@@ -210,10 +210,10 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
         commands.run('native-executor-root-build', tools['rustc'], '--edition=2024', '--test',
                      ROOT / NATIVE_ROOT_TEST, '-o', native_root)
         listed = commands.run('native-executor-root-list', native_root, '--list')
-        require(sum(line.endswith(b': test') for line in listed.splitlines()) == 5,
+        require(sum(line.endswith(b': test') for line in listed.splitlines()) == 7,
                 'rust-thread-inputs-native-executor-root-case-closure')
         commands.run('native-executor-root-run', native_root, '--test-threads=1')
-        summary['nativeExecutorRootControls'] = 5
+        summary['nativeExecutorRootControls'] = 7
         # The bounded evidence keeps the exact build/list/run logs and control
         # counts.  The four native runner executables are transient products,
         # not compiler inputs or runtime products, so do not duplicate them in
