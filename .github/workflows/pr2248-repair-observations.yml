@@ -1,0 +1,136 @@
+name: PR 2248 repair observations
+
+on:
+  push:
+    branches: [work/pr2248-qualification-repair-20261129]
+
+permissions:
+  contents: read
+
+jobs:
+  angular:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Reproduce the original peer conflict and resolve the complete Angular family
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/angular-repair"
+          mkdir "$evidence"
+          git rev-parse HEAD > "$evidence/source.txt"
+          node --version > "$evidence/node.txt"
+          npm --version > "$evidence/npm.txt"
+          cd examples/renderer-profile
+          cp package.json "$evidence/package.before.json"
+          cp package-lock.json "$evidence/package-lock.before.json"
+          set +e
+          npm ci --ignore-scripts --no-audit --no-fund > "$evidence/before.log" 2>&1
+          original=$?
+          set -e
+          test "$original" -ne 0
+          grep -q 'ERESOLVE' "$evidence/before.log"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path('package.json')
+          value = json.loads(path.read_bytes())
+          for name in value['dependencies']:
+              if name.startswith('@angular/'):
+                  value['dependencies'][name] = '22.2.6'
+          path.write_text(json.dumps(value, indent=2) + '\n')
+          PY
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund 2>&1 | tee "$evidence/resolve.log"
+          cp package.json "$evidence/package.json"
+          cp package-lock.json "$evidence/package-lock.json"
+          npm ci --ignore-scripts --no-audit --no-fund 2>&1 | tee "$evidence/install.log"
+          node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json 2>&1 | tee "$evidence/compiler.log"
+          node build.mjs 2>&1 | tee "$evidence/bundle.log"
+          node --input-type=module - <<'JS' | tee "$evidence/render.log"
+          import assert from 'node:assert/strict';
+          import { render } from './dist/server.js';
+          for (const [index, name] of ['CI first', 'CI second'].entries()) {
+            const result = JSON.parse(await render(name));
+            assert.equal(result.calls, index + 1);
+            assert.ok(result.html.includes('Hello ' + name));
+            assert.ok(result.html.includes('ng-state'));
+          }
+          console.log('Angular AOT, linker, server/client bundle and two native SSR calls passed');
+          JS
+          git diff -- examples/renderer-profile/package.json examples/renderer-profile/package-lock.json > "$evidence/change.patch"
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-angular-repair
+          path: ${{ runner.temp }}/angular-repair/
+          if-no-files-found: error
+          retention-days: 7
+  security-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-python@e0788870abf74690a1d3f187ba206c395748aee
+        with:
+          python-version: 3.13.5
+      - name: Install only the pinned scanners and run the real fail-closed canaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/security-review"
+          python3 -m pip install --requirement tools/requirements.lock
+          for tool in cargo-audit gitleaks zizmor; do
+            python3 tools/security_install.py --tool "$tool" --destination "$RUNNER_TEMP/security-tools"
+          done
+          python3 tools/security_selftest.py --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-canaries" > "$RUNNER_TEMP/security-review/canaries.json"
+      - name: Reobserve all tracked text without loading or extending any exceptions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from tools.security_common import digest, read_file
+          from tools.security_content import secrets
+          from tools.security_install import tool_lock
+          root = Path.cwd()
+          work = Path(os.environ['RUNNER_TEMP'])
+          output = work / 'security-review'
+          scratch = work / 'security-scan'
+          scratch.mkdir()
+          prior = json.loads((root / 'docs/evidence/security-false-positive-review-2026-11-14.json').read_bytes())
+          identities = {name: {'sha256': digest(read_file(root, name, 16 * 1024 * 1024)),
+                              'bytes': (root / name).stat().st_size}
+                        for name in prior['unchangedSourceFiles']}
+          assert identities == prior['unchangedSourceFiles'], 'previously reviewed source changed'
+          findings, observation = secrets(root, scratch, work / 'security-tools')
+          current = [item.public() for item in findings]
+          expected = prior['unchangedFingerprints']
+          assert all(item in current for item in expected), 'previous finding identity changed'
+          report = {'schema': 1, 'reviewedAt': datetime.now(timezone.utc).isoformat(),
+                    'sourceRevision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+                    'previousExceptionsSha256': digest(read_file(root, '.github/security/exceptions.json')),
+                    'unchangedSourceFiles': identities, 'previousFindingsReproduced': expected,
+                    'findings': current, 'observation': observation,
+                    'tools': tool_lock()['tools'], 'exceptionsApplied': False,
+                    'scannerCanaries': json.loads((output / 'canaries.json').read_bytes())}
+          (output / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-security-review
+          path: ${{ runner.temp }}/security-review/
+          if-no-files-found: error
+          retention-days: 7
