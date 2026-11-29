@@ -1,74 +1,49 @@
 name: PR 2248 repair observations
-
 on:
   push:
     branches: [work/pr2248-qualification-repair-20261129]
-
 permissions:
   contents: read
-
 jobs:
-  angular:
+  retain-tested-lock:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
-        with:
-          node-version: 24.19.0
-      - name: Reproduce the original peer conflict and resolve the complete Angular family
-        shell: bash
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/angular-repair"
-          mkdir "$evidence"
-          git rev-parse HEAD > "$evidence/source.txt"
-          node --version > "$evidence/node.txt"
-          npm --version > "$evidence/npm.txt"
-          cd examples/renderer-profile
-          cp package.json "$evidence/package.before.json"
-          cp package-lock.json "$evidence/package-lock.before.json"
-          set +e
-          npm ci --ignore-scripts --no-audit --no-fund > "$evidence/before.log" 2>&1
-          original=$?
-          set -e
-          test "$original" -ne 0
-          grep -q 'ERESOLVE' "$evidence/before.log"
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          path = Path('package.json')
-          value = json.loads(path.read_bytes())
-          for name in value['dependencies']:
-              if name.startswith('@angular/'):
-                  value['dependencies'][name] = '22.2.6'
-          path.write_text(json.dumps(value, indent=2) + '\n')
-          PY
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund 2>&1 | tee "$evidence/resolve.log"
-          cp package.json "$evidence/package.json"
-          cp package-lock.json "$evidence/package-lock.json"
-          npm ci --ignore-scripts --no-audit --no-fund 2>&1 | tee "$evidence/install.log"
-          node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json 2>&1 | tee "$evidence/compiler.log"
-          node build.mjs 2>&1 | tee "$evidence/bundle.log"
-          node --input-type=module - <<'JS' | tee "$evidence/render.log"
-          import assert from 'node:assert/strict';
-          import { render } from './dist/server.js';
-          for (const [index, name] of ['CI first', 'CI second'].entries()) {
-            const result = JSON.parse(await render(name));
-            assert.equal(result.calls, index + 1);
-            assert.ok(result.html.includes('Hello ' + name));
-            assert.ok(result.html.includes('ng-state'));
-          }
-          console.log('Angular AOT, linker, server/client bundle and two native SSR calls passed');
-          JS
-          git diff -- examples/renderer-profile/package.json examples/renderer-profile/package-lock.json > "$evidence/change.patch"
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        if: always()
+      - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389
         with:
           name: pr2248-angular-repair
-          path: ${{ runner.temp }}/angular-repair/
+          run-id: 46293136076
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/angular-repair
+      - name: Store only the independently checked npm output as Git objects
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP']) / 'angular-repair'
+          expected = {'package.json': '3ee4f79645999890c78fef5b765a2545642244bac0aeaf9d4a503e3d1cf64e54',
+                      'package-lock.json': '0ac7ee2345916168488b5eee53757c2891eae9ee2ab0be6484a89eaeef9bc8e5'}
+          result = {}
+          for name, checksum in expected.items():
+              raw = (root / name).read_bytes()
+              assert len(raw) <= 200000 and hashlib.sha256(raw).hexdigest() == checksum
+              request = json.dumps({'encoding': 'utf-8', 'content': raw.decode('utf-8')}).encode()
+              reply = subprocess.run(['gh', 'api', '--method', 'POST', 'repos/KirilsTurkins/latent-service-fabric/git/blobs', '--input', '-'], input=request, capture_output=True, check=True, timeout=30)
+              sha = json.loads(reply.stdout)['sha']
+              assert sha == hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+              result[name] = {'sha': sha, 'sha256': checksum, 'bytes': len(raw)}
+          (root / 'git-objects.json').write_text(json.dumps(result, indent=2) + '\n')
+          print(json.dumps(result))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2248-angular-git-objects
+          path: ${{ runner.temp }}/angular-repair/git-objects.json
           if-no-files-found: error
           retention-days: 7
   security-review:
@@ -78,10 +53,10 @@ jobs:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870abf74690a1d3f187ba206c395748aee
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
           python-version: 3.13.5
-      - name: Install only the pinned scanners and run the real fail-closed canaries
+      - name: Run pinned scanner canaries and reobserve unchanged false positives
         shell: bash
         run: |
           set -euo pipefail
@@ -91,16 +66,10 @@ jobs:
             python3 tools/security_install.py --tool "$tool" --destination "$RUNNER_TEMP/security-tools"
           done
           python3 tools/security_selftest.py --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-canaries" > "$RUNNER_TEMP/security-review/canaries.json"
-      - name: Reobserve all tracked text without loading or extending any exceptions
-        shell: bash
-        run: |
-          set -euo pipefail
           python3 - <<'PY'
           from datetime import datetime, timezone
-          import json
-          import os
+          import json, os, subprocess
           from pathlib import Path
-          import subprocess
           from tools.security_common import digest, read_file
           from tools.security_content import secrets
           from tools.security_install import tool_lock
@@ -132,5 +101,63 @@ jobs:
         with:
           name: pr2248-security-review
           path: ${{ runner.temp }}/security-review/
+          if-no-files-found: error
+          retention-days: 7
+  state-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_DEV_OVERFLOW_CHECKS: true
+      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: true
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+        with:
+          components: rustfmt, clippy
+      - uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-bin: false
+          save-if: false
+      - name: Reproduce the stale assertion and test independent mixed-effect validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/state-tests"
+          mkdir "$output"
+          git rev-parse HEAD > "$output/source.txt"
+          source=apps/latentd/src/config/state/tests.rs
+          cp "$source" "$output/tests.rs"
+          git show b7d39b481a5d0dba675020da372131d78ee9b4a8:"$source" > "$source"
+          set +e
+          cargo test -p latentd --lib --all-features --locked config::state::tests::deferred_event_requires_explicit_signed_authority_and_unambiguous_pins -- --exact --nocapture > "$output/before.log" 2>&1
+          original=$?
+          set -e
+          cp "$output/tests.rs" "$source"
+          test "$original" = 101
+          grep -q 'assertion failed: derive' "$output/before.log"
+          cargo fmt --all
+          cargo test -p latentd --lib --all-features --locked config::state:: -- --nocapture --test-threads=1 2>&1 | tee "$output/configuration.log"
+          cargo test -p latentd --lib --all-features --locked standalone::state::installations::tests:: -- --nocapture --test-threads=1 2>&1 | tee "$output/installations.log"
+          cargo clippy -p latentd --lib --all-features --locked --no-deps -- -D warnings 2>&1 | tee "$output/clippy.log"
+          cp "$source" "$output/tests.rs"
+          cp apps/latentd/src/config/state/tests/combined_effects.rs "$output/combined_effects.rs"
+          git diff --check
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-state-tests
+          path: ${{ runner.temp }}/state-tests/
           if-no-files-found: error
           retention-days: 7
