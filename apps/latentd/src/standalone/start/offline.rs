@@ -147,6 +147,7 @@ impl StandaloneNode {
             .inspection_profile()
             .map_err(|_| super::mode_error())?;
         let (http_callers, transport_callers) = state::inspection::callers(&settings)?;
+        let trigger_callers = state::inspection::trigger_callers(&settings)?;
         let catalogs = Catalogs::open_with_control(&settings, &control_runtime).await?;
         let bootstrap = catalogs.state.as_ref().ok_or_else(super::mode_error)?;
         let original = Arc::new(
@@ -266,7 +267,7 @@ impl StandaloneNode {
                 .map_or_else(Vec::new, |provider| provider.descriptors().to_vec()),
             configured_http_callers: http_callers,
             configured_transport_callers: transport_callers,
-            configured_trigger_callers: state::inspection::trigger_callers(&settings)?,
+            configured_trigger_callers: trigger_callers,
             state_provider_profile: profile.into(),
             state_configuration_digest: format!(
                 "sha256:{:x}",

@@ -281,16 +281,6 @@ impl Directory {
         };
         fs::unlinkat(&self.file, name, flags).map_err(errno)
     }
-    /// Replace one verified private regular sidecar atomically. Its caller must
-    /// sync this directory and retain uncertainty if that durability fence fails.
-    pub(crate) fn replace(&self, source: &str, target: &str, maximum: u64) -> Result<()> {
-        let source_file = self.open_file(source, false, false, maximum)?;
-        if self.present(target)? {
-            self.open_file(target, false, false, maximum)?;
-        }
-        self.file_matches(source, &source_file, maximum)?;
-        fs::renameat(&self.file, source, &self.file, target).map_err(errno)
-    }
 }
 fn safe_directory(m: &Metadata, private: bool) -> Result<()> {
     let uid = rustix::process::geteuid().as_raw();

@@ -34,6 +34,7 @@ Current action fields are:
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
 | `inspect-inbox-source` | `binding` |
+| `inspect-inbox-broker` | `binding` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -123,6 +124,16 @@ It returns the configured source's `inputBinding` (64 lowercase hex digits),
 the exact namespace `view` byte array, the `checkpointGeneration`, and whether
 the source is already enrolled.
 
+Use `inspect-inbox-broker` with the same binding, publication and policy for
+live JetStream progress. The node verifies the configured stream and durable
+consumer over the protected input connection. The report includes their
+creation times and the exact delivery and acknowledgement positions as
+decimal strings. For an enrolled source, `latestDeliveryHistory` reports a
+retained commit or rejection for the last delivered stream sequence only
+when the inbox marker, attempt and original command agree. An unconfirmed
+sequence requires review of the recovery window. This inspection performs
+no pull or acknowledgement. Resume remains a separate authorized operation.
+
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
 `expectedScope`, `view` as `expectedView`, and `checkpointGeneration` as
@@ -139,6 +150,13 @@ publication. Use the reported `recoveryKind` and `recoveryScope` in their state
 resource scopes. Include `read-result` for the same trigger scope. Before
 acknowledging the input, the node checks current permission to read the
 original terminal command.
+
+The configured trigger subject uses the recovery identity alphabet: ASCII
+letters, digits and `-_.:/@`. A transactional caller that cannot derive its
+original-caller recovery scope is rejected during configuration validation.
+Principal registration is not a capability grant: current signed publication,
+namespace and result-read policy checks still apply. The inspection reports no
+input credential reference, username, credential path or credential bytes.
 
 A stale inspection requires a fresh read. If an interrupted write leaves a
 checkpoint mismatch, startup and offline enrollment hold the source for

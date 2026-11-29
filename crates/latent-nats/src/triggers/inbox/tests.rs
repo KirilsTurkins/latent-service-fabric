@@ -187,6 +187,44 @@ fn trigger_principal_and_recovery_scope_match_the_dispatched_request() {
 }
 
 #[test]
+fn transactional_configuration_refuses_callers_that_cannot_recover_their_results() {
+    for value in ["input+alias", "input*", "input%alias", "input?alias", "input#alias"] {
+        for tenant in [false, true] {
+            let mut selected = config();
+            if tenant {
+                selected.bindings[0].tenant = value.into();
+            } else {
+                selected.bindings[0].principal_subject = value.into();
+            }
+            assert_eq!(selected.validate(), Err(EventError::InvalidEvent), "{value}");
+            let bytes = serde_json::to_vec(&selected).unwrap();
+            assert!(TriggerConfig::from_json(&bytes).is_err(), "{value}");
+
+            // Do not impose transactional result-ownership rules on the existing
+            // stateless trigger profile, which has no durable recovery caller.
+            selected.bindings[0].transaction = None;
+            assert!(selected.validate().is_ok(), "{value}");
+        }
+    }
+}
+
+#[test]
+fn transactional_configuration_preserves_the_recovery_identity_alphabet_and_bound() {
+    for subject in ["input-A_0.part:handler/v1@node".to_owned(), "x".repeat(128)] {
+        let mut selected = config();
+        selected.bindings[0].principal_subject = subject;
+        let bytes = selected.to_json().unwrap();
+        let decoded = TriggerConfig::from_json(&bytes).unwrap();
+        let principal = decoded.bindings[0].principal();
+        assert_eq!(principal, selected.bindings[0].principal());
+        assert!(CallerScope::derive(&principal, &RecoverySelection::OriginalCaller).is_ok());
+    }
+    let mut excessive = config();
+    excessive.bindings[0].principal_subject = "x".repeat(129);
+    assert_eq!(excessive.validate(), Err(EventError::InvalidEvent));
+}
+
+#[test]
 fn trusted_input_identity_separates_tenant_provider_stream_birth_scope_and_namespace() {
     let original = config();
     let baseline = delivery("input-broker", &original.bindings[0], 42, b"input");
