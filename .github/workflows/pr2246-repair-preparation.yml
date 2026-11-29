@@ -1,0 +1,141 @@
+name: PR 2246 isolated dependency and security preparation
+on:
+  push:
+    branches: [test/pr2246-repair-preparation-20261129]
+permissions:
+  contents: read
+jobs:
+  angular:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 077d6ff1b149eaa7c37f4b836e1693c45a522cc4
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Reproduce peer conflict then regenerate the same-line Angular lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/angular-repair"
+          mkdir "$out"
+          export REPAIR_OUT="$out"
+          cd examples/renderer-profile
+          node --version > "$out/node-version.txt"
+          npm --version > "$out/npm-version.txt"
+          set +e
+          timeout 180s npm ci --ignore-scripts --no-audit --no-fund > "$out/before.log" 2>&1
+          before=$?
+          set -e
+          test "$before" -ne 0
+          grep -q ERESOLVE "$out/before.log"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path('package.json')
+          value = json.loads(p.read_bytes())
+          names = ['@angular/common', '@angular/compiler', '@angular/compiler-cli', '@angular/core', '@angular/platform-browser', '@angular/platform-server', '@angular/router']
+          assert {k for k in value['dependencies'] if k.startswith('@angular/')} == set(names)
+          assert all(value['dependencies'][k] in ('22.2.4', '22.2.6') for k in names)
+          Path(os.environ['REPAIR_OUT'], 'before-package.json').write_bytes(p.read_bytes())
+          Path(os.environ['REPAIR_OUT'], 'before-package-lock.json').write_bytes(Path('package-lock.json').read_bytes())
+          value['dependencies'].update({k: '22.2.6' for k in names})
+          p.write_text(json.dumps(value, indent=2) + '\n')
+          PY
+          timeout 180s npm install --package-lock-only --ignore-scripts --no-audit --no-fund > "$out/lock-generation.log" 2>&1
+          timeout 300s npm ci --ignore-scripts --no-audit --no-fund > "$out/after.log" 2>&1
+          npm ls --all --json > "$out/dependency-tree.json"
+          cp package.json package-lock.json "$out/"
+          timeout 180s node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json > "$out/angular-compile.log" 2>&1
+          timeout 180s node build.mjs > "$out/bundle.log" 2>&1
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          out = Path(os.environ['REPAIR_OUT'])
+          report = {'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'npmCiPassed': True, 'npmLsAllPassed': True, 'angularCompilePassed': True, 'bundlePassed': True, 'componentOrSignedExecution': False, 'files': {}}
+          for name in ('package.json', 'package-lock.json'):
+              raw = Path(name).read_bytes()
+              report['files'][name] = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'gitBlob': hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()}
+          (out / 'validation.json').write_text(json.dumps(report, indent=2) + '\n')
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-angular-repair
+          path: ${{ runner.temp }}/angular-repair/
+          if-no-files-found: error
+          retention-days: 7
+  security-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 077d6ff1b149eaa7c37f4b836e1693c45a522cc4
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
+        with:
+          python-version: 3.13.5
+      - name: Install unchanged digest-pinned security tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tool in cargo-audit gitleaks zizmor; do
+            python3 tools/security_install.py --tool "$tool" --destination "$RUNNER_TEMP/security-tools"
+          done
+      - name: Fresh raw scan and unchanged false-positive identity review
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/security-review"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, tempfile
+          from dataclasses import asdict
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from tools.security_content import secrets
+          from tools.security_selftest import exercise
+          from tools.security_install import tool_lock
+          root = Path.cwd()
+          tools = Path(os.environ['RUNNER_TEMP']) / 'security-tools'
+          out = Path(os.environ['RUNNER_TEMP']) / 'security-review'
+          prior = json.loads((root / 'docs/evidence/security-false-positive-review-2026-11-14.json').read_bytes())
+          raw_exceptions = (root / '.github/security/exceptions.json').read_bytes()
+          exceptions = json.loads(raw_exceptions)['exceptions']
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
+              findings, observation = secrets(root, Path(scratch), tools)
+          rows = [asdict(item) for item in sorted(set(findings))]
+          report = {'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'reviewedAt': datetime.now(timezone.utc).isoformat(), 'previousExceptionsSha256': hashlib.sha256(raw_exceptions).hexdigest(), 'tools': tool_lock()['tools'], 'observation': observation, 'findings': rows, 'files': {}, 'sameExceptionIdentities': False, 'samePreviouslyReviewedSource': False, 'scannerCanaries': None}
+          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
+          identity = lambda row: tuple(row[k] for k in ('scanner', 'finding', 'path', 'package', 'fingerprint'))
+          assert {identity(row) for row in rows} == {identity(row) for row in exceptions} == {identity(row) for row in prior['unchangedFingerprints']}
+          report['sameExceptionIdentities'] = True
+          for name, old in prior['unchangedSourceFiles'].items():
+              raw = (root / name).read_bytes()
+              record = {'sha256': hashlib.sha256(raw).hexdigest(), 'bytes': len(raw)}
+              assert record == old, name
+              report['files'][name] = record
+          report['samePreviouslyReviewedSource'] = True
+          report['typedChecksFromUnchangedReviewedSource'] = prior['typedChecks']
+          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
+              report['scannerCanaries'] = exercise(tools, Path(scratch))
+          assert report['scannerCanaries']['status'] == 'pass'
+          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
+          (out / 'exceptions-before.json').write_bytes(raw_exceptions)
+          print(json.dumps({'findings': len(rows), 'sameIdentities': True, 'sameSources': True, 'canaries': report['scannerCanaries']['status']}))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-security-review
+          path: ${{ runner.temp }}/security-review/
+          if-no-files-found: error
+          retention-days: 7
