@@ -1,0 +1,90 @@
+name: PR 2248 follow-up
+on:
+  push:
+    branches: [work/pr2248-followup-20261129]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - run: |
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/source.tar.gz"
+          test "$(stat --format=%s "$RUNNER_TEMP/source.tar.gz")" -le 134217728
+          git rev-parse HEAD > "$RUNNER_TEMP/source.sha"
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2248-followup-source
+          path: |
+            ${{ runner.temp }}/source.tar.gz
+            ${{ runner.temp }}/source.sha
+          retention-days: 3
+          if-no-files-found: error
+  crypto:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_DEV_OVERFLOW_CHECKS: true
+      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: true
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+      - uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-all-crates: false
+          save-if: false
+      - name: Resolve patched cryptography and exercise signing consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/crypto"
+          cargo update -p curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/update.log"
+          cargo update --manifest-path tools/native-fixture/Cargo.toml -p curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/fixture-update.log"
+          git diff -- Cargo.lock tools/native-fixture/Cargo.lock > "$RUNNER_TEMP/crypto/locks.patch"
+          cp Cargo.lock "$RUNNER_TEMP/crypto/Cargo.lock"
+          cp tools/native-fixture/Cargo.lock "$RUNNER_TEMP/crypto/native-fixture-Cargo.lock"
+          cargo test --locked -p latent-signing -p latent-artifacts -p latent-policy -p latent-packaging 2>&1 | tee "$RUNNER_TEMP/crypto/tests.log"
+          cargo check --locked --manifest-path tools/native-fixture/Cargo.toml 2>&1 | tee "$RUNNER_TEMP/crypto/fixture-check.log"
+          python3 tools/security_install.py --tool cargo-audit --destination "$RUNNER_TEMP/security-tools"
+          python3 tools/security_scan.py rustsec --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" > "$RUNNER_TEMP/crypto/rustsec.json"
+      - name: Retain verified lock objects without changing branch refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, pathlib, subprocess
+          result = []
+          for name in ('Cargo.lock', 'tools/native-fixture/Cargo.lock'):
+              raw = pathlib.Path(name).read_bytes()
+              response = subprocess.run(['gh', 'api', '--method', 'POST', 'repos/KirilsTurkins/latent-service-fabric/git/blobs', '--input', '-'], input=json.dumps({'content': base64.b64encode(raw).decode(), 'encoding': 'base64'}).encode(), capture_output=True, check=True)
+              result.append({'path': name, 'sha': json.loads(response.stdout)['sha'], 'mode': '100644', 'type': 'blob'})
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'crypto', 'git-objects.json').write_text(json.dumps(result))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-crypto-upgrade
+          path: ${{ runner.temp }}/crypto/
+          retention-days: 7
+          if-no-files-found: error
