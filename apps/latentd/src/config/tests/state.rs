@@ -2,8 +2,7 @@ use super::*;
 use latent_core::BudgetProfile;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-#[test]
-fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
+fn incoming() -> (TempDir, NodeConfig, serde_json::Value) {
     use std::os::unix::fs::PermissionsExt;
 
     let (directory, mut config) = configured();
@@ -31,7 +30,7 @@ fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
     config.transactional_triggers = Some(super::super::TriggerInstallation {
         id: "incoming".into(),
         epoch: 1,
-        configuration_file: path.clone(),
+        configuration_file: path,
         credential_directory: directory.path().to_path_buf(),
         credentials: vec![super::super::TriggerCredentialFile {
             tenant: "a".into(),
@@ -40,6 +39,16 @@ fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
             username: None,
         }],
     });
+    (directory, config, configuration)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (directory, config, _) = incoming();
+    let path = directory.path().join("incoming.json");
     assert!(super::super::triggers::derive(&config).unwrap().is_some());
     let settings = config.derive().unwrap();
     assert!(settings.transactional_triggers.is_some());
@@ -61,6 +70,94 @@ fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
     assert!(failure(config.derive())
         .message
         .contains("transactionalTriggers.configurationProtection"));
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn incoming_principals_are_deduplicated_and_merge_only_into_their_tenant() {
+    let (directory, mut config, mut document) = incoming();
+    let baseline = config.derive().unwrap();
+    let original = &baseline.admission.tenants[&TenantId("examples".into())];
+    let template = document["bindings"][0].clone();
+    let mut alias = template.clone();
+    alias["id"] = "input-alias".into();
+    alias["consumer"] = "ALIAS".into();
+    document["bindings"].as_array_mut().unwrap().push(alias);
+    let mut existing = template;
+    existing["id"] = "existing-tenant-input".into();
+    existing["tenant"] = "examples".into();
+    existing["principalSubject"] = "existing-input".into();
+    existing["service"] = "examples/service".into();
+    existing["consumer"] = "EXAMPLES".into();
+    existing["filterSubject"] = "examples.event".into();
+    document["bindings"].as_array_mut().unwrap().push(existing);
+    config
+        .transactional_triggers
+        .as_mut()
+        .unwrap()
+        .credentials
+        .push(super::super::TriggerCredentialFile {
+            tenant: "examples".into(),
+            reference: "examples-input".into(),
+            file: "examples-credential".into(),
+            username: None,
+        });
+    fs::write(
+        directory.path().join("incoming.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+
+    let settings = config.derive().unwrap();
+    let incoming = &settings.admission.tenants[&TenantId("a".into())];
+    assert_eq!(
+        incoming.allowed_subjects,
+        std::collections::BTreeSet::from(["input".to_owned()])
+    );
+    assert_eq!(incoming.allowed_principal_kinds, [PrincipalKind::Trigger]);
+    assert_eq!(incoming.allowed_cell_classes, original.allowed_cell_classes);
+    assert_eq!(
+        incoming.allowed_trust_classes,
+        original.allowed_trust_classes
+    );
+    assert_eq!(
+        incoming.maximum_payload_bytes,
+        original.maximum_payload_bytes
+    );
+    assert_eq!(
+        incoming.limits.maximum_concurrent_activations,
+        original.limits.maximum_concurrent_activations
+    );
+    let existing = &settings.admission.tenants[&TenantId("examples".into())];
+    let mut subjects = original.allowed_subjects.clone();
+    subjects.insert("existing-input".into());
+    assert_eq!(existing.allowed_subjects, subjects);
+    assert_eq!(
+        existing.allowed_principal_kinds,
+        [PrincipalKind::Administrator, PrincipalKind::Trigger]
+    );
+    assert!(!existing.allowed_subjects.contains("input"));
+
+    config
+        .transactional_triggers
+        .as_mut()
+        .unwrap()
+        .credentials
+        .truncate(1);
+    assert!(failure(config.derive())
+        .message
+        .contains("transactionalTriggers.credentials"));
+
+    config.transactional_triggers = None;
+    let without = config.derive().unwrap();
+    let tenants = &without.admission.tenants;
+    assert!(!tenants.contains_key(&TenantId("a".into())));
+    let existing = &tenants[&TenantId("examples".into())];
+    assert_eq!(existing.allowed_subjects, original.allowed_subjects);
+    assert_eq!(
+        existing.allowed_principal_kinds,
+        original.allowed_principal_kinds
+    );
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

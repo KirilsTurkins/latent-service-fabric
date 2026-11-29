@@ -126,6 +126,67 @@ fn transactional_request_metadata_survives_trigger_display_rename() {
 }
 
 #[test]
+fn trigger_principal_and_recovery_scope_match_the_dispatched_request() {
+    use latent_capabilities::namespace::{CallerScope, RecoverySelection};
+    use latent_core::{PrincipalKind, TenantId};
+    use latent_policy::capability::RecoveryScopeKind;
+
+    let mut config = config();
+    let binding = &mut config.bindings[0];
+    let principal = binding.principal();
+    assert_eq!(principal.subject, "orders-ingress");
+    assert_eq!(principal.tenant, Some(TenantId("tenant-a".into())));
+    assert_eq!(principal.kind, PrincipalKind::Trigger);
+    assert!(principal.service.is_none());
+    assert!(principal.claims.is_empty());
+    let scope = CallerScope::derive(&principal, &RecoverySelection::OriginalCaller).unwrap();
+    assert_eq!(scope.owner_kind, "trigger");
+    assert_eq!(scope.kind, RecoveryScopeKind::OriginalCaller);
+    let deadline = latent_core::IncomingDeadline::new(
+        std::time::Instant::now() + std::time::Duration::from_secs(2),
+        1234,
+    );
+    let request = super::super::execution::root_request(
+        binding,
+        ActivationId("original-caller".into()),
+        deadline,
+    );
+    assert_eq!(request.principal, principal);
+    assert_eq!(request.target.tenant, TenantId("tenant-a".into()));
+
+    binding.id = "renamed-input".into();
+    binding.consumer = "REPLACEMENT".into();
+    let replay = super::super::execution::root_request(
+        binding,
+        ActivationId("recovered-caller".into()),
+        deadline,
+    );
+    assert_eq!(replay.principal, principal);
+    assert_eq!(
+        CallerScope::derive(&replay.principal, &RecoverySelection::OriginalCaller).unwrap(),
+        scope
+    );
+    for (tenant, subject) in [
+        ("tenant-b", "orders-ingress"),
+        ("tenant-a", "other-ingress"),
+    ] {
+        binding.tenant = tenant.into();
+        binding.principal_subject = subject.into();
+        let request = super::super::execution::root_request(
+            binding,
+            ActivationId("different-caller".into()),
+            deadline,
+        );
+        assert_eq!(request.principal, binding.principal());
+        assert_eq!(request.target.tenant, TenantId(tenant.into()));
+        assert_ne!(
+            CallerScope::derive(&request.principal, &RecoverySelection::OriginalCaller).unwrap(),
+            scope
+        );
+    }
+}
+
+#[test]
 fn trusted_input_identity_separates_tenant_provider_stream_birth_scope_and_namespace() {
     let original = config();
     let baseline = delivery("input-broker", &original.bindings[0], 42, b"input");

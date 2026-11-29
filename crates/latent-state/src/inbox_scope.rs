@@ -152,17 +152,22 @@ pub fn retained_scope(key: &RowKey, bytes: &[u8]) -> Result<InboxScope, StoreErr
 mod tests {
     use super::*;
 
-    #[test]
-    fn retained_scope_refuses_valid_bytes_under_a_different_processing_key() {
-        let source = InboxScope {
+    fn source() -> InboxScope {
+        InboxScope {
             tenant: "tenant".into(),
             namespace: "orders".into(),
             incarnation: 1,
+            entity: None,
             processing_scope: "incoming".into(),
             provider: "jetstream".into(),
             stream: "orders".into(),
             stream_created: "2026-11-23T00:00:00Z".into(),
-        };
+        }
+    }
+
+    #[test]
+    fn retained_scope_refuses_valid_bytes_under_a_different_processing_key() {
+        let source = source();
         let bytes = source.encode().unwrap();
         assert_eq!(
             retained_scope(&source.key().unwrap(), &bytes),
@@ -176,6 +181,49 @@ mod tests {
             retained_scope(&other.key().unwrap(), &bytes),
             Err(StoreError::Corrupt)
         );
+    }
+
+    #[test]
+    fn fixed_entity_changes_input_binding_without_forking_the_custody_key() {
+        let namespace = source();
+        let first = InboxScope {
+            entity: Some("order-7".into()),
+            ..namespace.clone()
+        };
+        let second = InboxScope {
+            entity: Some("order-8".into()),
+            ..namespace.clone()
+        };
+        // Changing the fixed entity must conflict with the original immutable
+        // custody record, not allocate a fresh logical processing scope.
+        assert_eq!(namespace.key().unwrap(), first.key().unwrap());
+        assert_eq!(first.key().unwrap(), second.key().unwrap());
+        assert_ne!(
+            namespace.input_binding().unwrap(),
+            first.input_binding().unwrap()
+        );
+        assert_ne!(
+            first.input_binding().unwrap(),
+            second.input_binding().unwrap()
+        );
+        for record in [namespace, first, second] {
+            let bytes = record.encode().unwrap();
+            assert_eq!(retained_scope(&record.key().unwrap(), &bytes), Ok(record));
+        }
+    }
+
+    #[test]
+    fn namespace_scope_preserves_the_existing_canonical_encoding() {
+        let source = source();
+        // An absent fixed entity retains the pre-entity bytes and checksum.
+        let json = br#"{"tenant":"tenant","namespace":"orders","incarnation":1,"processing_scope":"incoming","provider":"jetstream","stream":"orders","stream_created":"2026-11-23T00:00:00Z"}"#;
+        let mut bytes = json.to_vec();
+        let mut hash = Sha256::new();
+        hash.update(PREFIX);
+        hash.update(json);
+        bytes.extend_from_slice(&hash.finalize());
+        assert_eq!(source.encode().unwrap(), bytes);
+        assert_eq!(retained_scope(&source.key().unwrap(), &bytes), Ok(source));
     }
 }
 
