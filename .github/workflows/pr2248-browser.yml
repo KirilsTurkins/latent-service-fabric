@@ -7,7 +7,9 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
@@ -15,50 +17,133 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
         with:
           node-version: 24.19.0
-      - name: Observe actual browser bootstrap without changing application source
+      - name: Apply exact output-role defines without application shims
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          rows = [
+            ('examples/renderer-profile/build.mjs', 'fcf6f5289e924846e7ff8d9e66a472b3440127e087a2fcbe196bb39a0f22d2cd', "ngJitMode:'false'", "ngJitMode:'false',ngServerMode:name === 'server' ? 'true' : 'false'", 'f97d9c0e43799f98d39beab25d0d9b082371cc390df357a303b89d80152d77cf'),
+            ('tools/angular_build/bundle.mjs', 'f3b77cb29d6f5501cf083f108d10ef5f4f9fe8da8ad97dc4f5aca39f010a5cec', "ngJitMode: 'false'", "ngJitMode: 'false', ngServerMode: area === 'server' ? 'true' : 'false'", 'caf3075221c2b03934d3906bddbb6743394d6cf2432b4ea7f474ebc15e3ed291'),
+            ('tools/static-sites/build.mjs', 'b85b98df32c77408e4e4b92e9a54091c473acbb1c2672c705b8a80dae3ca0da9', "ngJitMode: 'false'", "ngJitMode: 'false', ngServerMode: 'false'", '2128c7ef4d3b27c29d5e54cda6aa71bafa04590436d610e0a9fc0ddc942ac45f')]
+          out = pathlib.Path(os.environ['RUNNER_TEMP'], 'browser'); out.mkdir()
+          for name, before, old, new, after in rows:
+              p = pathlib.Path(name); raw = p.read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == before and raw.count(old.encode()) == 1
+              raw = raw.replace(old.encode(), new.encode())
+              assert hashlib.sha256(raw).hexdigest() == after
+              p.write_bytes(raw)
+          (out / 'source-roles.json').write_text(json.dumps([{'path':r[0], 'before':r[1], 'after':r[4]} for r in rows]))
+          PY
+      - name: Compile the real profile and require its unchanged hydration assertions
         working-directory: examples/renderer-profile
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/browser"
           npm ci --ignore-scripts --no-audit --no-fund
-          node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json
-          node build.mjs
+          npm run build
+          node node-candidate.mjs > "$RUNNER_TEMP/browser/native-ssr.json"
           node --input-type=module <<'JS'
           import { render } from './dist/server.js';
           import { writeFile } from 'node:fs/promises';
           const {html} = JSON.parse(await render('Alice <unsafe>'));
           await writeFile('dist/wasmtime-rendered.html', html);
           JS
+          node hydrate.mjs /usr/bin/google-chrome > "$RUNNER_TEMP/browser/profile-native-ssr-hydration.json"
+      - name: Compile the production SSR and static CSR recipes
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$PWD/examples/renderer-profile"
+          input="$PWD/examples/angular-application"
+          output="$RUNNER_TEMP/angular-mode"
+          node tools/angular_build/bundle.mjs "$toolchain" "$input" "$output" configure
+          node "$toolchain/node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js" -p "$output/tsconfig.json"
+          node tools/angular_build/bundle.mjs "$toolchain" "$input" "$output" bundle
+          mkdir "$RUNNER_TEMP/csr-input"
+          cp examples/static-sites/csr/main.ts examples/static-sites/csr/order.ts "$RUNNER_TEMP/csr-input/"
+          printf 'export const BUILD_VERSION = "role-control";\n' > "$RUNNER_TEMP/csr-input/version.ts"
+          node tools/static-sites/build.mjs "$toolchain" "$RUNNER_TEMP/csr-input" "$RUNNER_TEMP/csr-output" configure
+          node "$toolchain/node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js" -p "$RUNNER_TEMP/csr-output/tsconfig.json"
+          node tools/static-sites/build.mjs "$toolchain" "$RUNNER_TEMP/csr-input" "$RUNNER_TEMP/csr-output" bundle
+      - name: Require real browser DOM reuse signals and lazy routing without framework globals
+        shell: bash
+        run: |
           node --input-type=module <<'JS'
-          import {chromium} from 'playwright-core';
+          import {createRequire} from 'node:module';
+          import {pathToFileURL} from 'node:url';
           import {readFile, writeFile} from 'node:fs/promises';
-          const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
-          const report={browser:browser.version(),events:[],nativeSsrOnly:true};
-          const add=(kind,text)=>{if(report.events.length<32) report.events.push({kind,text:String(text).slice(0,1024)});};
-          try {
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          const require=createRequire(path.resolve('examples/renderer-profile/package.json'));
+          const {chromium}=require('playwright-core');
+          const root=process.env.RUNNER_TEMP;
+          const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+          const report={browser:browser.version(),scope:'native-compiler-ssr-and-real-browser-only',signedNode:false,wasmtimeExecution:false,cases:[],errors:[]};
+          async function pageFor(html, scripts) {
             const page=await browser.newPage();
-            page.on('pageerror',e=>add('pageerror',e));
-            page.on('console',e=>add('console',e.text()));
-            page.on('requestfailed',r=>add('requestfailed',r.url()+':'+r.failure()?.errorText));
-            const html=await readFile('dist/wasmtime-rendered.html');
-            const client=await readFile('dist/client.js');
-            await page.route('**/*', route=>{
-              const url=route.request().url(); add('request',url);
+            page.on('pageerror', e=>{if(report.errors.length<16) report.errors.push(String(e).slice(0,512));});
+            await page.route('**/*',route=>{
+              const url=route.request().url();
               if(url==='https://renderer.invalid/') return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
-              if(url==='https://renderer.invalid/client.js') return route.fulfill({status:200,contentType:'text/javascript; charset=utf-8',body:client});
+              const body=scripts.get(url);
+              if(body) return route.fulfill({status:200,contentType:'text/javascript; charset=utf-8',body});
               return route.abort();
             });
             await page.goto('https://renderer.invalid/',{waitUntil:'domcontentloaded',timeout:15000});
+            return page;
+          }
+          try {
+            const {render}=await import(pathToFileURL(root+'/angular-mode/server.js'));
+            const {html}=await render({path:'/'},{principal:{subject:'Alice <unsafe>'}});
+            const client=await readFile(root+'/angular-mode/client.js');
+            assert.equal(client.includes(Buffer.from('lsf-private-server-fixture-234')),false);
+            const page=await pageFor(html.replace('__LSF_CLIENT_ASSET__','/client.js'),new Map([['https://renderer.invalid/client.js',client]]));
             await page.waitForFunction(()=>globalThis.lsfHydrated===true,null,{timeout:15000});
-            report.hydrated=true;
-          } catch(e) {report.failure=String(e).slice(0,2048);process.exitCode=1;}
-          finally {await browser.close(); await writeFile(process.env.RUNNER_TEMP+'/browser/report.json',JSON.stringify(report));console.log(JSON.stringify(report));}
+            assert.equal(await page.evaluate(()=>globalThis.serverHeading===document.getElementById('greeting')),true);
+            assert.equal(await page.locator('#greeting').textContent(),'Hello Alice <unsafe>');
+            assert.equal(await page.locator('#count').textContent(),'Count 0');
+            await page.locator('#count').click();
+            await page.waitForFunction(()=>document.getElementById('count').textContent==='Count 1',null,{timeout:15000});
+            assert.equal(await page.evaluate(()=>typeof globalThis.ngServerMode),'undefined');
+            assert.deepEqual(report.errors,[]);
+            report.cases.push('production-ssr-original-dom-escaped-text-and-signal-update');
+            await page.close();
+            const {outputs}=JSON.parse(await readFile(root+'/csr-output/outputs.json','utf8'));
+            const scripts=new Map();
+            for(const row of outputs) scripts.set('https://renderer.invalid/'+row.name,await readFile(root+'/csr-output/public/'+row.name));
+            const main=outputs.find(row=>row.entry).name;
+            const csr=await pageFor('<!doctype html><html><body><lsf-static-app></lsf-static-app><script type="module" src="/'+main+'"></script></body></html>',scripts);
+            await csr.waitForFunction(()=>document.getElementById('view')?.textContent==='Orders home',null,{timeout:15000});
+            await csr.locator('#order42').click();
+            await csr.waitForFunction(()=>document.getElementById('view')?.textContent==='Order 42',null,{timeout:15000});
+            await csr.locator('#order73').click();
+            await csr.waitForFunction(()=>document.getElementById('view')?.textContent==='Order 73',null,{timeout:15000});
+            assert.equal(await csr.evaluate(()=>typeof globalThis.ngServerMode),'undefined');
+            assert.deepEqual(report.errors,[]);
+            report.cases.push('static-csr-bootstrap-lazy-chunk-and-route-reuse');
+            report.status='passed';
+          } catch(e) {report.status='failed';report.failure=String(e).slice(0,2048);process.exitCode=1;}
+          finally {await browser.close();await writeFile(root+'/browser/recipe-browser.json',JSON.stringify(report));console.log(JSON.stringify(report));}
           JS
+      - name: Store only tested source blobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, subprocess
+          root=pathlib.Path(os.environ['RUNNER_TEMP'], 'browser')
+          objects=[]
+          for row in json.loads((root/'source-roles.json').read_bytes()):
+              raw=pathlib.Path(row['path']).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==row['after']
+              response=subprocess.run(['gh','api','--method','POST','repos/KirilsTurkins/latent-service-fabric/git/blobs','--input','-'],input=json.dumps({'content':base64.b64encode(raw).decode(),'encoding':'base64'}).encode(),capture_output=True,check=True)
+              objects.append({'path':row['path'],'sha':json.loads(response.stdout)['sha'],'mode':'100644','type':'blob'})
+          (root/'git-objects.json').write_text(json.dumps(objects))
+          PY
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2248-browser-diagnosis
+          name: pr2248-browser-fixed
           path: ${{ runner.temp }}/browser/
           retention-days: 7
           if-no-files-found: error
