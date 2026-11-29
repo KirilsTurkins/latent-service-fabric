@@ -62,7 +62,10 @@ mod tests {
                 }
                 let source = std::fs::read(temp.path().join("pending")).unwrap();
                 let target = std::fs::read(temp.path().join("record")).unwrap();
-                assert!(root.replace("pending", "record", 4).is_err(), "{name}: {invalid}");
+                assert!(
+                    root.replace("pending", "record", 4).is_err(),
+                    "{name}: {invalid}"
+                );
                 assert_eq!(std::fs::read(temp.path().join("pending")).unwrap(), source);
                 assert_eq!(std::fs::read(temp.path().join("record")).unwrap(), target);
             }
