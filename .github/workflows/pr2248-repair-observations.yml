@@ -39,7 +39,7 @@ jobs:
       - name: Validate exact review scope and retain independently tested files
         run: |
           python3 -m pip install --requirement tools/requirements.lock
-          python3 -B tools/pr2248_finalize_observations.py
+          python3 -B tools/pr2248_complete_observations.py
           python3 -B -m unittest tools.tests.test_security_baseline tools.tests.test_renderer_dependencies tools.tests.test_dev_link_diagnostics tools.tests.test_guest_compatibility_profiles tools.tests.test_c_threading_compatibility -v 2>&1 | tee "$RUNNER_TEMP/finalized/tests.log"
           python3 -B tools/validate_docs.py 2>&1 | tee "$RUNNER_TEMP/finalized/docs.log"
           python3 -B tools/validate_foundation.py 2>&1 | tee "$RUNNER_TEMP/finalized/foundation.log"
@@ -55,6 +55,7 @@ jobs:
           root = Path(os.environ['RUNNER_TEMP']) / 'finalized'
           files = json.loads((root / 'files.json').read_bytes())
           expected = {'examples/renderer-profile/package.json', 'examples/renderer-profile/package-lock.json',
+              'examples/renderer-profile/profile.json', 'examples/renderer-profile/README.md',
               'apps/latentd/src/config/state/tests.rs', 'apps/latentd/src/config/state/tests/combined_effects.rs',
               'tools/tests/test_renderer_dependencies.py', '.github/security/exceptions.json',
               'docs/evidence/security-false-positive-review-2026-11-29.json',

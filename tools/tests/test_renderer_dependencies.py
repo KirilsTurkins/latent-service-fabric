@@ -16,6 +16,7 @@ class RendererDependencies(unittest.TestCase):
         manifest = json.loads((fixture / "package.json").read_bytes())
         packages = json.loads((fixture / "package-lock.json").read_bytes())["packages"]
         declared = manifest["dependencies"]
+        profile = json.loads((fixture / "profile.json").read_bytes())
         self.assertEqual(packages[""]["dependencies"], declared)
         for name, version in declared.items():
             if not name.startswith("@angular/"):
@@ -23,6 +24,7 @@ class RendererDependencies(unittest.TestCase):
             with self.subTest(package=name):
                 locked = packages["node_modules/" + name]
                 self.assertEqual(locked["version"], version)
+                self.assertEqual(profile["angular"], version)
                 for peer, required in locked.get("peerDependencies", {}).items():
                     if not peer.startswith("@angular/") or not re.fullmatch(r"\d+\.\d+\.\d+", required):
                         continue
