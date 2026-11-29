@@ -104,7 +104,7 @@ class DeclaredRecipeCapture(unittest.TestCase):
 
 
 class AdvertisedRecipeDistribution(unittest.TestCase):
-    def stage(self, profile):
+    def stage(self, profile, *, missing=None):
         owned = tempfile.TemporaryDirectory()
         self.addCleanup(owned.cleanup)
         root = Path(owned.name)
@@ -116,8 +116,8 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
-                 "examples/echo-contract/deployment.json", build.HOST_MANIFESTS[profile]}
-        for name in names:
+                 "examples/echo-contract/deployment.json", *build.HOST_MANIFESTS.values()}
+        for name in names - {missing}:
             path = source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(name.encode())
@@ -126,18 +126,22 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
             dev_tool_distribution.recipe(payload, "go")
         return source, payload / "recipe"
 
-    def test_advertised_v4_distribution_still_works_without_any_v5_manifest(self):
-        source, staged = self.stage(V4)
-        self.assertFalse((source / build.HOST_MANIFESTS[V5]).exists())
-        self.assertFalse((staged / build.HOST_MANIFESTS[V5]).exists())
-        self.assertEqual((staged / build.HOST_MANIFESTS[V4]).read_bytes(),
-                         (source / build.HOST_MANIFESTS[V4]).read_bytes())
+    def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
+        # Installed compilers select a profile from the project's declared WIT,
+        # not the frontend's advertised default or an optional catalogue.
+        for advertised in build.HOST_MANIFESTS:
+            with self.subTest(advertised=advertised):
+                source, staged = self.stage(advertised)
+                for name in build.HOST_MANIFESTS.values():
+                    self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+                name = "tools/dev_workflow/transaction_binding.py"
+                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
 
-    def test_advertised_v5_distribution_retains_both_exact_manifest_inputs(self):
-        source, staged = self.stage(V5)
-        for profile in (V4, V5):
-            self.assertEqual((staged / build.HOST_MANIFESTS[profile]).read_bytes(),
-                             (source / build.HOST_MANIFESTS[profile]).read_bytes())
+    def test_distribution_refuses_each_missing_supported_manifest_without_fallback(self):
+        for name in build.HOST_MANIFESTS.values():
+            with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
+                self.stage(V4, missing=name)
+            self.assertTrue(str(failure.exception.filename).endswith(name))
 
 
 if __name__ == "__main__":
