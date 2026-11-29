@@ -5,69 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  angular:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          ref: 077d6ff1b149eaa7c37f4b836e1693c45a522cc4
-          persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
-        with:
-          node-version: 24.19.0
-      - name: Reproduce peer conflict then regenerate the same-line Angular lock
-        shell: bash
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/angular-repair"
-          mkdir "$out"
-          export REPAIR_OUT="$out"
-          cd examples/renderer-profile
-          node --version > "$out/node-version.txt"
-          npm --version > "$out/npm-version.txt"
-          set +e
-          timeout 180s npm ci --ignore-scripts --no-audit --no-fund > "$out/before.log" 2>&1
-          before=$?
-          set -e
-          test "$before" -ne 0
-          grep -q ERESOLVE "$out/before.log"
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          p = Path('package.json')
-          value = json.loads(p.read_bytes())
-          names = ['@angular/common', '@angular/compiler', '@angular/compiler-cli', '@angular/core', '@angular/platform-browser', '@angular/platform-server', '@angular/router']
-          assert {k for k in value['dependencies'] if k.startswith('@angular/')} == set(names)
-          assert all(value['dependencies'][k] in ('22.2.4', '22.2.6') for k in names)
-          Path(os.environ['REPAIR_OUT'], 'before-package.json').write_bytes(p.read_bytes())
-          Path(os.environ['REPAIR_OUT'], 'before-package-lock.json').write_bytes(Path('package-lock.json').read_bytes())
-          value['dependencies'].update({k: '22.2.6' for k in names})
-          p.write_text(json.dumps(value, indent=2) + '\n')
-          PY
-          timeout 180s npm install --package-lock-only --ignore-scripts --no-audit --no-fund > "$out/lock-generation.log" 2>&1
-          timeout 300s npm ci --ignore-scripts --no-audit --no-fund > "$out/after.log" 2>&1
-          npm ls --all --json > "$out/dependency-tree.json"
-          cp package.json package-lock.json "$out/"
-          timeout 180s node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json > "$out/angular-compile.log" 2>&1
-          timeout 180s node build.mjs > "$out/bundle.log" 2>&1
-          python3 - <<'PY'
-          import hashlib, json, os, subprocess
-          from pathlib import Path
-          out = Path(os.environ['REPAIR_OUT'])
-          report = {'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'npmCiPassed': True, 'npmLsAllPassed': True, 'angularCompilePassed': True, 'bundlePassed': True, 'componentOrSignedExecution': False, 'files': {}}
-          for name in ('package.json', 'package-lock.json'):
-              raw = Path(name).read_bytes()
-              report['files'][name] = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'gitBlob': hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()}
-          (out / 'validation.json').write_text(json.dumps(report, indent=2) + '\n')
-          PY
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        if: always()
-        with:
-          name: pr2246-angular-repair
-          path: ${{ runner.temp }}/angular-repair/
-          if-no-files-found: error
-          retention-days: 7
   security-review:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -81,61 +18,151 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
           python-version: 3.13.5
-      - name: Install unchanged digest-pinned security tools
+      - name: Acquire the authenticated Angular repair and unchanged pinned scanners
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          timeout 90s gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15327167838/zip | head -c 69929 > "$RUNNER_TEMP/angular.zip"
+          test "$(stat --format=%s "$RUNNER_TEMP/angular.zip")" = 69928
+          printf '%s  %s\n' 3b646ddd73d3fd823ee3fd8cfdaaf6122dd731e13763306ef34bc73fbf056d8a "$RUNNER_TEMP/angular.zip" | sha256sum --check --strict
           for tool in cargo-audit gitleaks zizmor; do
             python3 tools/security_install.py --tool "$tool" --destination "$RUNNER_TEMP/security-tools"
           done
-      - name: Fresh raw scan and unchanged false-positive identity review
+      - name: Recheck exact reviewed findings on the repaired source and all real scanner canaries
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/security-review"
+          mkdir "$RUNNER_TEMP/reviewed-repair"
           python3 - <<'PY'
-          import hashlib, json, os, subprocess, tempfile
+          import ast, hashlib, json, os, re, subprocess, tempfile, zipfile
           from dataclasses import asdict
-          from datetime import datetime, timezone
+          from datetime import date
           from pathlib import Path
           from tools.security_content import secrets
+          from tools.security_findings import load_exceptions, apply_exceptions
           from tools.security_selftest import exercise
           from tools.security_install import tool_lock
           root = Path.cwd()
           tools = Path(os.environ['RUNNER_TEMP']) / 'security-tools'
-          out = Path(os.environ['RUNNER_TEMP']) / 'security-review'
+          out = Path(os.environ['RUNNER_TEMP']) / 'reviewed-repair'
+          angular = {'package.json': (980, '3ee4f79645999890c78fef5b765a2545642244bac0aeaf9d4a503e3d1cf64e54'), 'package-lock.json': (148578, '0ac7ee2345916168488b5eee53757c2891eae9ee2ab0be6484a89eaeef9bc8e5')}
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP']) / 'angular.zip') as archive:
+              for name, (size, sha) in angular.items():
+                  raw = archive.read(name)
+                  assert len(raw) == size and hashlib.sha256(raw).hexdigest() == sha
+                  (root / 'examples/renderer-profile' / name).write_bytes(raw)
+                  (out / name).write_bytes(raw)
           prior = json.loads((root / 'docs/evidence/security-false-positive-review-2026-11-14.json').read_bytes())
-          raw_exceptions = (root / '.github/security/exceptions.json').read_bytes()
-          exceptions = json.loads(raw_exceptions)['exceptions']
+          original = (root / '.github/security/exceptions.json').read_bytes()
+          expired = json.loads(original)['exceptions']
           with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
               findings, observation = secrets(root, Path(scratch), tools)
           rows = [asdict(item) for item in sorted(set(findings))]
-          report = {'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'reviewedAt': datetime.now(timezone.utc).isoformat(), 'previousExceptionsSha256': hashlib.sha256(raw_exceptions).hexdigest(), 'tools': tool_lock()['tools'], 'observation': observation, 'findings': rows, 'files': {}, 'sameExceptionIdentities': False, 'samePreviouslyReviewedSource': False, 'scannerCanaries': None}
-          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
           identity = lambda row: tuple(row[k] for k in ('scanner', 'finding', 'path', 'package', 'fingerprint'))
-          assert {identity(row) for row in rows} == {identity(row) for row in exceptions} == {identity(row) for row in prior['unchangedFingerprints']}
-          report['sameExceptionIdentities'] = True
-          for name, old in prior['unchangedSourceFiles'].items():
+          assert {identity(row) for row in expired} == {identity(row) for row in prior['unchangedFingerprints']}
+          additions = {
+              '3f3625c889b4f1f37296ea7bdbb08ac9daddd096b4b65762d63a29901d7262f8',
+              '7fa563c4b29a4470a319b2ceb2bdc14516a1244c9f4544cf0f935ae8a6dcce8b',
+              '0670b003c6f2c89c64320a0376978dab73817b5e4f9855abb211ee59f507ff76',
+              '0bbaed15a02968939489f3986dbc7d22d43e83a2c85bd0a30356868fd4accab4',
+              'ce2bf2a6c8faf386f12e9cc3e00b377f0abf6165d40263bef12ed82043ce2ac8'}
+          assert len(rows) == 22 and {row['fingerprint'] for row in rows} == {row['fingerprint'] for row in expired} | additions
+          assert all(row['scanner'] == 'gitleaks' and row['finding'] == 'generic-api-key' and row['package'] == '' for row in rows)
+          files = dict(prior['unchangedSourceFiles'])
+          new_files = {
+              'docs/testing/evidence/stream-credential-handoff-2026-11-08.json': {'bytes': 5043, 'sha256': 'dd8ca87b7d331667e643d0c23e46a75cfab855875d8dd4765a3548996c581397'},
+              'docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json': {'bytes': 5160, 'sha256': 'dde0925799b5acafbca48e99cea613e99400b274457f6c27813b8ffbfec244b2'},
+              'tools/qualify_c_http_media.py': {'bytes': 12821, 'sha256': 'fa8aaf2d541731bfaba68d9b90e7ec4f0d36b903c126db0788c4e58431dd956a'}}
+          files.update(new_files)
+          for name, expected in files.items():
               raw = (root / name).read_bytes()
-              record = {'sha256': hashlib.sha256(raw).hexdigest(), 'bytes': len(raw)}
-              assert record == old, name
-              report['files'][name] = record
-          report['samePreviouslyReviewedSource'] = True
-          report['typedChecksFromUnchangedReviewedSource'] = prior['typedChecks']
-          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
+              assert {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == expected, name
+          for name in new_files:
+              if name.endswith('.json'):
+                  value = json.loads((root / name).read_bytes())['pythonSourceGitBlobs']
+                  for path in ('tools/outbound_stream_credential_scenario.py', 'tools/tests/test_outbound_stream_credential_scenario.py'):
+                      assert re.fullmatch('[0-9a-f]{40}', value[path])
+              else:
+                  text = (root / name).read_text()
+                  ast.parse(text)
+                  assert text.count("token = os.environ.get('GH_TOKEN')") == 1
+                  assert text.count("environment.update(GH_TOKEN=token, GH_PROMPT_DISABLED='1')") == 1
           with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
-              report['scannerCanaries'] = exercise(tools, Path(scratch))
-          assert report['scannerCanaries']['status'] == 'pass'
-          (out / 'review.json').write_text(json.dumps(report, indent=2) + '\n')
-          (out / 'exceptions-before.json').write_bytes(raw_exceptions)
-          print(json.dumps({'findings': len(rows), 'sameIdentities': True, 'sameSources': True, 'canaries': report['scannerCanaries']['status']}))
+              canaries = exercise(tools, Path(scratch))
+          assert canaries['status'] == 'pass' and len(canaries['canaries']) == 8
+          descriptions = {
+              'benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md': 'labelled API-journal SHA256 identity, not authentication material',
+              'benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json': 'direct_execution prepared-handle digest identity, not authentication material',
+              'crates/latent-wasmtime/tests/local_secrets/environment.rs': 'synthetic denied environment-variable name in a test, not a credential value',
+              'sdk/c-guest/runtime-fixtures/libucl/upstream/src/mum.h': 'public integer MUM hash-mixing prime, not a credential',
+              'docs/testing/evidence/stream-credential-handoff-2026-11-08.json': '40-hex source Git blob identity in pythonSourceGitBlobs, not a secret',
+              'docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json': '40-hex source Git blob identity in pythonSourceGitBlobs, not a secret',
+              'tools/qualify_c_http_media.py': 'environment assignment of the existing token variable with a prompt-disabled flag, not an embedded credential'}
+          assert {row['path'] for row in rows} == set(descriptions)
+          evidence_path = 'docs/evidence/security-false-positive-review-2026-11-29.json'
+          entries = []
+          for row in rows:
+              rationale = ('Explicit agent review on 2026-11-29 under user-authorized PR #2246 repair; no human-owner approval is claimed. '
+                  'The unchanged digest-pinned real Gitleaks scanner reproduced this exact complete normalized-file/location fingerprint on the Angular-repaired source. '
+                  'Reviewed classification: ' + descriptions[row['path']] + '. '
+                  'All eight maintained real-scanner canaries passed with fresh RustSec data. Only this exact rule/path/package/fingerprint is accepted until exclusive 2026-12-13; changed content or other occurrences remain unwaived. Source-free evidence: ' + evidence_path + '.')
+              entries.append({key: row[key] for key in ('scanner', 'finding', 'path', 'package', 'fingerprint')} | {'owner': '@KirilsTurkins', 'rationale': rationale, 'created': '2026-11-29', 'expires': '2026-12-13', 'review': 'https://github.com/KirilsTurkins/latent-service-fabric/pull/2246'})
+          (out / 'exceptions.json').write_text(json.dumps({'schema': 1, 'exceptions': entries}, sort_keys=True, separators=(',', ':')) + '\n')
+          parsed = load_exceptions(out, date(2026, 11, 29))
+          remaining, waived = apply_exceptions(findings, parsed)
+          assert not remaining and len(waived) == 22
+          evidence = {'schema': 'latent.security.false-positive-review.v1', 'reviewedAt': '2026-11-29', 'reviewer': 'agent under user-authorized PR #2246 continuation; no human-owner approval claimed', 'sourceBase': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'workflowRun': int(os.environ['GITHUB_RUN_ID']), 'previousExceptionsSha256': hashlib.sha256(original).hexdigest(), 'unchangedFingerprints': [row for row in rows if row['fingerprint'] not in additions], 'newlyReviewedFingerprints': [row for row in rows if row['fingerprint'] in additions], 'unchangedSourceFiles': files, 'typedChecks': descriptions, 'scannerCanaries': canaries, 'scannerTools': tool_lock()['tools'], 'observation': observation, 'created': '2026-11-29', 'expiresExclusive': '2026-12-13', 'angularOverlay': angular, 'scope': 'exact Gitleaks false positives only; no dependency or source-rule exception, wildcard exclusion, scanner change, or qualification pass implied'}
+          (out / 'security-false-positive-review-2026-11-29.json').write_text(json.dumps(evidence, indent=2, sort_keys=True) + '\n')
+          inventory = {}
+          for path in sorted(out.iterdir()):
+              raw = path.read_bytes()
+              inventory[path.name] = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'gitBlob': hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()}
+          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
+          print(json.dumps({'findingCount': len(rows), 'renewed': 17, 'newlyReviewed': 5, 'canaries': canaries['status']}))
           PY
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2246-security-review
-          path: ${{ runner.temp }}/security-review/
+          name: pr2246-reviewed-repair
+          path: ${{ runner.temp }}/reviewed-repair/
+          if-no-files-found: error
+          retention-days: 7
+  dotnet-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Read only the original bounded .NET failure records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/dotnet-diagnostics"
+          timeout 180s gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15325450707/zip | head -c 1064024720 > "$RUNNER_TEMP/dotnet.zip"
+          test "$(stat --format=%s "$RUNNER_TEMP/dotnet.zip")" = 1064024719
+          printf '%s  %s\n' d3092bacaf6c01e75f6c0971c46ee6e830e38df6ab5c79b384ccf08c944faa9b "$RUNNER_TEMP/dotnet.zip" | sha256sum --check --strict
+          unset GH_TOKEN
+          python3 - <<'PY'
+          import json, os, zipfile
+          from pathlib import Path
+          out = Path(os.environ['RUNNER_TEMP']) / 'dotnet-diagnostics'
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP']) / 'dotnet.zip') as z:
+              selected = [m for m in z.infolist() if '/dotnet-capsule-dependencies/node/' in '/' + m.filename and not m.is_dir()]
+              (out / 'entries.json').write_text(json.dumps([{'path': m.filename, 'bytes': m.file_size} for m in selected], indent=2))
+              total = 0
+              for index, m in enumerate(selected):
+                  if m.file_size > 1048576 or not m.filename.endswith(('.json', '.log', '.stdout', '.stderr')) or any(x in m.filename for x in ('config', 'secret', 'credential', 'key.pem')):
+                      continue
+                  total += m.file_size
+                  assert total <= 16777216
+                  (out / (str(index) + '-' + Path(m.filename).name)).write_bytes(z.read(m))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-dotnet-cancel-diagnostics
+          path: ${{ runner.temp }}/dotnet-diagnostics/
           if-no-files-found: error
           retention-days: 7
