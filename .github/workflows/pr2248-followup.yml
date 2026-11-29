@@ -13,8 +13,15 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/source.tar.gz"
-          test "$(stat --format=%s "$RUNNER_TEMP/source.tar.gz")" -le 134217728
+          python3 - <<'PY'
+          import os, pathlib, subprocess
+          names = subprocess.check_output(['git', 'ls-tree', '--name-only', 'HEAD']).decode().splitlines()
+          names = [name for name in names if name != 'benchmarks']
+          destination = pathlib.Path(os.environ['RUNNER_TEMP'], 'source.tar.gz')
+          subprocess.run(['git', 'archive', '--format=tar.gz', '--output', str(destination), 'HEAD', '--', *names], check=True)
+          print('archive bytes:', destination.stat().st_size)
+          assert destination.stat().st_size <= 134217728
+          PY
           git rev-parse HEAD > "$RUNNER_TEMP/source.sha"
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         with:
