@@ -18,6 +18,8 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
           python-version: 3.13.5
+      - name: Install existing locked validator dependencies
+        run: python3 -m pip install --requirement tools/requirements.lock
       - name: Acquire authenticated repaired inputs and unchanged digest-pinned scanners
         env:
           GH_TOKEN: ${{ github.token }}
