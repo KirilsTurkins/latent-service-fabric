@@ -101,6 +101,7 @@
           "tools/dev_workflow/__init__.py",
           "tools/dev_workflow/common.py",
           "tools/dev_workflow/dependencies.py",
+          "tools/dev_workflow/executable_approval.py",
           "tools/dev_workflow/paths.py",
           "tools/dev_workflow/project.py",
           "tools/dev_workflow/resource_inputs.py",
@@ -149,7 +150,7 @@
   "requiredJobs": [
     "qualify"
   ],
-  "reviewReason": "Run the existing qualification for selected development changes; grant the caller the read-only actions permission already requested by the nested diagnostic job.",
+  "reviewReason": "Run the existing qualification for selected development changes; grant the caller the read-only actions permission already requested by the nested diagnostic job. Include the executable approval source now captured by the .NET build recipe; preserve exact pull-request/development trigger parity, diagnostic pushes, jobs, permissions and qualification gates.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-guest-development.yml"
 }
