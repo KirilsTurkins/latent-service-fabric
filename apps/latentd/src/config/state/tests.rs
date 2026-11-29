@@ -250,7 +250,10 @@ fn combined_deferred_effects_retain_each_independent_installation_pin() {
     let operation = &settings.operations[0];
     assert_eq!(operation.policies, ["state"]);
     let http = operation.deferred_http.as_ref().unwrap();
-    assert_eq!(http.requirements_digest, format!("sha256:{}", "d".repeat(64)));
+    assert_eq!(
+        http.requirements_digest,
+        format!("sha256:{}", "d".repeat(64))
+    );
     assert_eq!(http.provider_id, "http");
     assert_eq!(http.provider_incarnation, "e".repeat(64));
     assert_eq!(http.credential_reference, "http-secret");
@@ -260,7 +263,10 @@ fn combined_deferred_effects_retain_each_independent_installation_pin() {
     assert_eq!(http.dispatch_policies, ["http-dispatch-policy"]);
     assert!(http.service_integration());
     let event = operation.deferred_event.as_ref().unwrap();
-    assert_eq!(event.requirements_digest, format!("sha256:{}", "f".repeat(64)));
+    assert_eq!(
+        event.requirements_digest,
+        format!("sha256:{}", "f".repeat(64))
+    );
     assert_eq!(event.provider_id, "events");
     assert_eq!(event.provider_incarnation, "a".repeat(64));
     assert_eq!(event.credential_reference, "events-secret");
@@ -285,7 +291,10 @@ fn combined_deferred_effects_validate_both_declarations_without_fallback() {
             ("stagingPolicies", serde_json::json!([])),
             ("dispatchPolicies", serde_json::json!([])),
             ("stagingPolicies", serde_json::json!(["stage", "stage"])),
-            ("dispatchPolicies", serde_json::json!(["dispatch", "dispatch"])),
+            (
+                "dispatchPolicies",
+                serde_json::json!(["dispatch", "dispatch"]),
+            ),
             (
                 "dispatchAuthority",
                 serde_json::json!({"formatVersion": 1, "mode": "original-caller"}),
