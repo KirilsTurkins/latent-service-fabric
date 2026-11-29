@@ -285,7 +285,8 @@ async fn transaction_host_inspection(incoming: bool) {
         .flat_map(|source| &source.configuration.bindings)
         .map(|binding| {
             let principal = binding.principal();
-            let scope = CallerScope::derive(&principal, &RecoverySelection::OriginalCaller).unwrap();
+            let scope =
+                CallerScope::derive(&principal, &RecoverySelection::OriginalCaller).unwrap();
             serde_json::json!({
                 "subject":principal.subject,"ownerKind":"trigger","tenant":binding.tenant,
                 "service":null,"recoveryKind":"original-caller","recoveryScope":scope.scope

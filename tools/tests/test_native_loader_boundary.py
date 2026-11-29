@@ -163,6 +163,7 @@ rustix = { version = "=1.1.6", features = ["fs"] }
             ("cfg", source.replace(marker, "mod tests {\n", 1)),
             ("commented cfg", source.replace(marker, "//" + marker, 1)),
             ("global allocator", source.replace("#[global_allocator]", "", 1)),
+            ("stop-first selector", source.replace("go-timer-overlap-stop-stop", "unreviewed-stop", 1)),
             ("duplicate allocator", source.replace("    pub(super) fn record_before_refund() {",
                 boundary.GO_OVERLAP_TEST_ALLOCATOR + "\n    pub(super) fn record_before_refund() {", 1)),
             ("allowance scope", source.replace(

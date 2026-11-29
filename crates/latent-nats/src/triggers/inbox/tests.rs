@@ -188,7 +188,13 @@ fn trigger_principal_and_recovery_scope_match_the_dispatched_request() {
 
 #[test]
 fn transactional_configuration_refuses_callers_that_cannot_recover_their_results() {
-    for value in ["input+alias", "input*", "input%alias", "input?alias", "input#alias"] {
+    for value in [
+        "input+alias",
+        "input*",
+        "input%alias",
+        "input?alias",
+        "input#alias",
+    ] {
         for tenant in [false, true] {
             let mut selected = config();
             if tenant {
@@ -196,7 +202,11 @@ fn transactional_configuration_refuses_callers_that_cannot_recover_their_results
             } else {
                 selected.bindings[0].principal_subject = value.into();
             }
-            assert_eq!(selected.validate(), Err(EventError::InvalidEvent), "{value}");
+            assert_eq!(
+                selected.validate(),
+                Err(EventError::InvalidEvent),
+                "{value}"
+            );
             let bytes = serde_json::to_vec(&selected).unwrap();
             assert!(TriggerConfig::from_json(&bytes).is_err(), "{value}");
 

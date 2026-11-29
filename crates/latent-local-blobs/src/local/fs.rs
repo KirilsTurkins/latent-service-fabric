@@ -2,7 +2,7 @@
 //! Private directories exclude writers outside the service identity. Inode and
 //! type checks additionally reject replacement between separate operations.
 use super::model::{LocalBlobError as Error, Result};
-use rustix::fs::{self, AtFlags, Mode, OFlags, RenameFlags};
+use rustix::fs::{self, AtFlags, Mode, OFlags};
 use std::{
     ffi::OsString,
     fs::{File, Metadata},
@@ -11,6 +11,9 @@ use std::{
     path::{Component, Path},
     sync::Arc,
 };
+
+// The retained-directory checks are shared; mutation semantics belong to each owner.
+mod operations;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Identity {
@@ -252,22 +255,6 @@ impl Directory {
         self.inject("sync")?;
         self.validate()?;
         self.file.sync_all().map_err(failure)
-    }
-    pub fn rename(&self, name: &str, target: &Self, new_name: &str) -> Result<()> {
-        #[cfg(test)]
-        self.inject("rename")?;
-        name_valid(name)?;
-        name_valid(new_name)?;
-        self.validate()?;
-        target.validate()?;
-        fs::renameat_with(
-            &self.file,
-            name,
-            &target.file,
-            new_name,
-            RenameFlags::NOREPLACE,
-        )
-        .map_err(errno)
     }
     pub fn unlink(&self, name: &str, directory: bool) -> Result<()> {
         #[cfg(test)]
