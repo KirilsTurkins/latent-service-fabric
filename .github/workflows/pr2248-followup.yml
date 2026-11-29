@@ -5,93 +5,50 @@ on:
 permissions:
   contents: read
 jobs:
-  source:
+  regressions:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          persist-credentials: false
-      - run: |
-          python3 - <<'PY'
-          import os, pathlib, subprocess
-          names = subprocess.check_output(['git', 'ls-tree', '--name-only', 'HEAD']).decode().splitlines()
-          names = [name for name in names if name != 'benchmarks']
-          destination = pathlib.Path(os.environ['RUNNER_TEMP'], 'source.tar.gz')
-          subprocess.run(['git', 'archive', '--format=tar.gz', '--output', str(destination), 'HEAD', '--', *names], check=True)
-          print('archive bytes:', destination.stat().st_size)
-          assert destination.stat().st_size <= 134217728
-          PY
-          git rev-parse HEAD > "$RUNNER_TEMP/source.sha"
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        with:
-          name: pr2248-followup-source
-          path: |
-            ${{ runner.temp }}/source.tar.gz
-            ${{ runner.temp }}/source.sha
-          retention-days: 3
-          if-no-files-found: error
-  crypto:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: write
-    env:
-      CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: true
-      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: true
-      CARGO_PROFILE_DEV_OVERFLOW_CHECKS: true
-      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: true
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
-      - uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
-          prefix-key: lsf-ci-dependencies-v2
-          shared-key: host-correctness
-          key: ubuntu-24.04
-          cache-targets: true
-          cache-bin: false
-          cache-workspace-crates: false
-          cache-all-crates: false
-          save-if: false
-      - name: Resolve patched cryptography and exercise signing consumers
+          python-version: 3.13.5
+      - name: Apply exact fixture repairs and run complete focused regressions
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/crypto"
-          cargo update -p curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/update.log"
-          cargo update --manifest-path tools/native-fixture/Cargo.toml -p curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/fixture-update.log"
-          git diff -- Cargo.lock tools/native-fixture/Cargo.lock > "$RUNNER_TEMP/crypto/locks.patch"
-          cp Cargo.lock "$RUNNER_TEMP/crypto/Cargo.lock"
-          cp tools/native-fixture/Cargo.lock "$RUNNER_TEMP/crypto/native-fixture-Cargo.lock"
-          cargo test --locked -p latent-signing -p latent-artifacts -p latent-policy -p latent-packaging 2>&1 | tee "$RUNNER_TEMP/crypto/tests.log"
-          cargo check --locked --manifest-path tools/native-fixture/Cargo.toml 2>&1 | tee "$RUNNER_TEMP/crypto/fixture-check.log"
-          python3 tools/security_install.py --tool cargo-audit --destination "$RUNNER_TEMP/security-tools"
-          python3 tools/security_scan.py rustsec --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" > "$RUNNER_TEMP/crypto/rustsec.json"
-      - name: Retain verified lock objects without changing branch refs
+          mkdir -p "$RUNNER_TEMP/regressions"
+          git apply --check tools/pr2248-python-fixes.patch
+          git apply tools/pr2248-python-fixes.patch
+          git diff --check
+          git fetch --no-tags --depth=1 origin 955da9c7465b88541e39b043203abb92782ae26a fb79a7ab6ea86f53baec78ee341aca075c14a2ef
+          python3 -m pip install --requirement tools/requirements.lock
+          python3 -B -m unittest tools.tests.test_go_deadline_provider_contract tools.tests.test_go_network_deadline_contract tools.tests.test_go_write_progress tools.tests.test_guest_compatibility_recipes tools.tests.test_java_namespace_read_backpressure tools.tests.test_dev_link_diagnostics tools.tests.test_guest_compatibility_profiles tools.tests.test_guest_compatibility tools.tests.test_guest_compatibility_context tools.tests.test_renderer_dependencies -v 2>&1 | tee "$RUNNER_TEMP/regressions/tests.log"
+      - name: Verify tested output identities and retain only source blobs
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           python3 - <<'PY'
-          import base64, json, os, pathlib, subprocess
-          result = []
-          for name in ('Cargo.lock', 'tools/native-fixture/Cargo.lock'):
-              raw = pathlib.Path(name).read_bytes()
-              response = subprocess.run(['gh', 'api', '--method', 'POST', 'repos/KirilsTurkins/latent-service-fabric/git/blobs', '--input', '-'], input=json.dumps({'content': base64.b64encode(raw).decode(), 'encoding': 'base64'}).encode(), capture_output=True, check=True)
-              result.append({'path': name, 'sha': json.loads(response.stdout)['sha'], 'mode': '100644', 'type': 'blob'})
-          pathlib.Path(os.environ['RUNNER_TEMP'], 'crypto', 'git-objects.json').write_text(json.dumps(result))
+          import base64, hashlib, json, os, pathlib, subprocess
+          rows=[('tools/go_network_deadline_reference.py','78ed5db792af72d38bee4783908e8b4f28930b12','3aa5601d86f87e7e83f979663c275372312c9bea'),('tools/tests/test_go_deadline_provider_contract.py','152bd8cda653d2dac436da5afd401c2ec317a852','e5bf4ed63531d69c6b8d4418271ded5d31f92ff4'),('tools/tests/test_go_network_deadline_contract.py','a1d54e75bfa8c2475dd5ddd682bb18dc2b48b15a','691071028a46898023be40679f16ebab329c7865'),('tools/tests/test_go_write_progress.py','7c61807ac99d63099923f7dd189aa0e6db590907','739d8c02b9bce2f6c6415b96db370e02cdc64a18'),('tools/tests/test_guest_compatibility_recipes.py','650f8a2f3bf35aa5efa16d31d35f50cba66e06d4','8e4fd259e351ef2a68a60b0309c6dba9b45a2eb0'),('tools/tests/test_java_namespace_read_backpressure.py','37a81b781d97e61d85c9d3628d07851d7b482f87','107e3acc152b4fb8f9e7667c096094bba61b0d20')]
+          objects=[]
+          for name,before,after in rows:
+              assert subprocess.check_output(['git','rev-parse','HEAD:'+name]).decode().strip()==before
+              raw=pathlib.Path(name).read_bytes()
+              assert hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()==after
+              response=subprocess.run(['gh','api','--method','POST','repos/KirilsTurkins/latent-service-fabric/git/blobs','--input','-'],input=json.dumps({'content':base64.b64encode(raw).decode(),'encoding':'base64'}).encode(),capture_output=True,check=True)
+              assert json.loads(response.stdout)['sha']==after
+              objects.append({'path':name,'sha':after,'mode':'100644','type':'blob'})
+          pathlib.Path(os.environ['RUNNER_TEMP'],'regressions','git-objects.json').write_text(json.dumps(objects))
           PY
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2248-crypto-upgrade
-          path: ${{ runner.temp }}/crypto/
+          name: pr2248-python-regressions
+          path: ${{ runner.temp }}/regressions/
           retention-days: 7
           if-no-files-found: error

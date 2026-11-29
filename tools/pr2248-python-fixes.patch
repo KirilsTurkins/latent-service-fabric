@@ -1,0 +1,192 @@
+diff --git a/tools/go_network_deadline_reference.py b/tools/go_network_deadline_reference.py
+index 78ed5db..3aa5601 100644
+--- a/tools/go_network_deadline_reference.py
++++ b/tools/go_network_deadline_reference.py
+@@ -92,7 +92,9 @@ def pending_deadline_contract(connection: bytes) -> None:
+ 
+     These source controls complement the live provider tests; they do not prove
+     physical timing. Read/write deadlines still narrow the original lifetime.
+-    Only plain-TCP readiness has a separate, non-renewing observation deadline.
++    Plain-TCP readiness has a separate, non-renewing observation deadline.
++    Host TLS also permits an immediate (zero-timeout) readiness observation;
++    positive TLS waits and all protected-owner operations retain I/O deadlines.
+     """
+     rows = re.findall(rb'(?ms)^    fn pending\([^\n]*\n.*?^    \}', connection)
+     if len(rows) != 1:
+@@ -102,7 +104,8 @@ def pending_deadline_contract(connection: bytes) -> None:
+         b'if timeout.is_some_and(|value| value > 10_000 || (value == 0 && direction != 2)) { '
+         b'return Err(error(StreamErrorCode::InvalidInput)); }',
+         b'let mut deadline = self.deadline.min(state.last_progress + self.idle);',
+-        b'let observation = direction == 2 && !socket.host_tls() && !socket.protected_owner();',
++        b'let observation = direction == 2 && !socket.protected_owner() '
++        b'&& (!socket.host_tls() || timeout == Some(0));',
+         b'let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value))); '
+         b'if !observation { if let Some(requested) = requested { '
+         b'deadline = deadline.min(requested); } } '
+diff --git a/tools/tests/test_go_deadline_provider_contract.py b/tools/tests/test_go_deadline_provider_contract.py
+index 152bd8c..e5bf4ed 100644
+--- a/tools/tests/test_go_deadline_provider_contract.py
++++ b/tools/tests/test_go_deadline_provider_contract.py
+@@ -22,8 +22,14 @@ class GoDeadlineProviderContractTests(unittest.TestCase):
+              b'value > 20_000 || (value == 0 && direction != 2)'),
+             (b'value > 10_000 || (value == 0 && direction != 2)',
+              b'value > 10_000'),
+-            (b'let observation = direction == 2 && !socket.host_tls() && !socket.protected_owner();',
++            (b'let observation = direction == 2\n'
++             b'            && !socket.protected_owner()\n'
++             b'            && (!socket.host_tls() || timeout == Some(0));',
+              b'let observation = true;'),
++            (b'let observation = direction == 2\n            && !socket.protected_owner()',
++             b'let observation = direction == 2'),
++            (b'!socket.host_tls() || timeout == Some(0)', b'!socket.host_tls() || timeout.is_some()'),
++            (b'!socket.host_tls() || timeout == Some(0)', b'!socket.host_tls()'),
+             (b'let mut deadline = self.deadline.min(state.last_progress + self.idle);',
+              b'let mut deadline = self.deadline;'),
+             (b'let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));',
+diff --git a/tools/tests/test_go_network_deadline_contract.py b/tools/tests/test_go_network_deadline_contract.py
+index a1d54e7..6910710 100644
+--- a/tools/tests/test_go_network_deadline_contract.py
++++ b/tools/tests/test_go_network_deadline_contract.py
+@@ -15,7 +15,7 @@ PENDING = b'''    fn pending(
+             return Err(error(StreamErrorCode::InvalidInput));
+         }
+         let mut deadline = self.deadline.min(state.last_progress + self.idle);
+-        let observation = direction == 2 && !socket.host_tls() && !socket.protected_owner();
++        let observation = direction == 2 && !socket.protected_owner() && (!socket.host_tls() || timeout == Some(0));
+         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
+         if !observation {
+             if let Some(requested) = requested {
+@@ -79,12 +79,19 @@ class PendingDeadlineGuardTests(unittest.TestCase):
+                 self.assertEqual(PENDING.count(old), 1)
+                 self.assert_refused(PENDING.replace(old, new) + callers())
+ 
+-    def test_observation_exception_remains_plain_tcp_readiness_only(self):
+-        for old in (b'direction == 2 && ', b'!socket.host_tls() && ',
+-                    b' && !socket.protected_owner()'):
+-            with self.subTest(marker=old):
++    def test_observation_exception_is_only_unprotected_readiness_and_immediate_tls(self):
++        mutations = (
++            (b'direction == 2 && ', b''),
++            (b'!socket.protected_owner() && ', b''),
++            (b'(!socket.host_tls() || timeout == Some(0))', b'true'),
++            (b'(!socket.host_tls() || timeout == Some(0))', b'!socket.host_tls()'),
++            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout.is_some())'),
++            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout == Some(1))'),
++        )
++        for old, new in mutations:
++            with self.subTest(marker=old, replacement=new):
+                 self.assertEqual(PENDING.count(old), 1)
+-                self.assert_refused(PENDING.replace(old, b'') + callers())
++                self.assert_refused(PENDING.replace(old, new) + callers())
+         self.assert_refused(PENDING.replace(b'if observation { requested } else { None }',
+                                             b'requested') + callers())
+         self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
+diff --git a/tools/tests/test_go_write_progress.py b/tools/tests/test_go_write_progress.py
+index 7c61807..739d8c0 100644
+--- a/tools/tests/test_go_write_progress.py
++++ b/tools/tests/test_go_write_progress.py
+@@ -102,7 +102,7 @@ class GoWriteProgressTests(unittest.TestCase):
+         deadline.contract((ROOT/q.TEMPLATE).read_bytes(),materials)
+         for name, marker in ((deadline.MATERIALS[0],b'self.limits.absolute_timeout_millis > 10_000'),
+                              (deadline.MATERIALS[2],b'value > 10_000 || (value == 0 && direction != 2)'),
+-                             (deadline.MATERIALS[2],b'direction == 2 && !socket.host_tls() && !socket.protected_owner()'),
++                             (deadline.MATERIALS[2],b'direction == 2\n            && !socket.protected_owner()\n            && (!socket.host_tls() || timeout == Some(0))'),
+                              (deadline.MATERIALS[2],b'let mut deadline = self.deadline.min(state.last_progress + self.idle);'),
+                              (deadline.MATERIALS[2],b'now + Duration::from_millis(u64::from(value))'),
+                              (deadline.MATERIALS[2],b'if !observation {'),
+@@ -110,6 +110,7 @@ class GoWriteProgressTests(unittest.TestCase):
+                              (deadline.MATERIALS[2],b'deadline = deadline.min(requested);'),
+                              (deadline.MATERIALS[2],b'observation_deadline: if observation { requested } else { None }'),
+                              (deadline.MATERIALS[3],b'r := raw.ConnectContext(ctx, request)')):
++            self.assertEqual(materials[name].count(marker),1)
+             altered=dict(materials);altered[name]=altered[name].replace(marker,b'changed',1)
+             with self.assertRaises(ValueError):deadline.contract((ROOT/q.TEMPLATE).read_bytes(),altered)
+     def test_close_guard_is_inside_each_fragment_and_has_a_pinned_actual_counterexample(self):
+diff --git a/tools/tests/test_guest_compatibility_recipes.py b/tools/tests/test_guest_compatibility_recipes.py
+index 650f8a2..8e4fd25 100644
+--- a/tools/tests/test_guest_compatibility_recipes.py
++++ b/tools/tests/test_guest_compatibility_recipes.py
+@@ -104,7 +104,7 @@ class DeclaredRecipeCapture(unittest.TestCase):
+ 
+ 
+ class AdvertisedRecipeDistribution(unittest.TestCase):
+-    def stage(self, profile):
++    def stage(self, profile, *, missing=None):
+         owned = tempfile.TemporaryDirectory()
+         self.addCleanup(owned.cleanup)
+         root = Path(owned.name)
+@@ -116,8 +116,8 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
+                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
+                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
+                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
+-                 "examples/echo-contract/deployment.json", build.HOST_MANIFESTS[profile]}
+-        for name in names:
++                 "examples/echo-contract/deployment.json", *build.HOST_MANIFESTS.values()}
++        for name in names - {missing}:
+             path = source / name
+             path.parent.mkdir(parents=True, exist_ok=True)
+             path.write_bytes(name.encode())
+@@ -126,18 +126,22 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
+             dev_tool_distribution.recipe(payload, "go")
+         return source, payload / "recipe"
+ 
+-    def test_advertised_v4_distribution_still_works_without_any_v5_manifest(self):
+-        source, staged = self.stage(V4)
+-        self.assertFalse((source / build.HOST_MANIFESTS[V5]).exists())
+-        self.assertFalse((staged / build.HOST_MANIFESTS[V5]).exists())
+-        self.assertEqual((staged / build.HOST_MANIFESTS[V4]).read_bytes(),
+-                         (source / build.HOST_MANIFESTS[V4]).read_bytes())
+-
+-    def test_advertised_v5_distribution_retains_both_exact_manifest_inputs(self):
+-        source, staged = self.stage(V5)
+-        for profile in (V4, V5):
+-            self.assertEqual((staged / build.HOST_MANIFESTS[profile]).read_bytes(),
+-                             (source / build.HOST_MANIFESTS[profile]).read_bytes())
++    def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
++        # Installed compilers select a profile from the project's declared WIT,
++        # not the frontend's advertised default or an optional catalogue.
++        for advertised in build.HOST_MANIFESTS:
++            with self.subTest(advertised=advertised):
++                source, staged = self.stage(advertised)
++                for name in build.HOST_MANIFESTS.values():
++                    self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
++                name = "tools/dev_workflow/transaction_binding.py"
++                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
++
++    def test_distribution_refuses_each_missing_supported_manifest_without_fallback(self):
++        for name in build.HOST_MANIFESTS.values():
++            with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
++                self.stage(V4, missing=name)
++            self.assertTrue(str(failure.exception.filename).endswith(name))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/tools/tests/test_java_namespace_read_backpressure.py b/tools/tests/test_java_namespace_read_backpressure.py
+index 37a81b7..107e3ac 100644
+--- a/tools/tests/test_java_namespace_read_backpressure.py
++++ b/tools/tests/test_java_namespace_read_backpressure.py
+@@ -20,11 +20,10 @@ def client(clock, *responses):
+ 
+ 
+ def recording(clock, directory, responses, *, calls=0):
+-    value = RecordingClient.__new__(RecordingClient)
+-    value.cancellation, value.calls, value.deadline = Mock(), calls, clock.now + 1000
+-    value.node, value.config, value.phase4 = None, Path('same-operator-config'), True
+-    value.executable, value.directory, value.environment = Path('synthetic-cli'), directory, {}
+-    value.evidence = Evidence(directory / 'retained')
++    value = RecordingClient(Path('synthetic-cli'), directory, Mock(), clock.now + 1000,
++                            Evidence(directory / 'retained'), phase4=True)
++    value.calls = calls
++    value.config = Path('same-operator-config')
+     created, completed = [], []
+     responses = iter(responses)
+ 
+@@ -200,6 +199,8 @@ class NamespaceReadBackpressureControls(unittest.TestCase):
+             with clock.installed(lifecycle), patch('tools.java_transaction_qualification.evidence.Process', process):
+                 self.assertEqual(lifecycle.inspect_namespace(observed, PUBLICATION)['commandCount'], '8')
+             self.assertEqual(created[0], created[1])
++            self.assertEqual(tuple(created[0][:8]), ('synthetic-cli', '--output', 'json', '--phase4',
++                                             '--config', 'same-operator-config', '--profile', 'operator'))
+             self.assertEqual(completed, [125., 125.])
+             self.assertEqual(observed.calls, 2)
+             for index, response in enumerate(responses, 1):
