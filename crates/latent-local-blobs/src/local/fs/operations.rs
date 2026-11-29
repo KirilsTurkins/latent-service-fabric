@@ -9,8 +9,14 @@ impl Directory {
         name_valid(new_name)?;
         self.validate()?;
         target.validate()?;
-        fs::renameat_with(&self.file, name, &target.file, new_name, RenameFlags::NOREPLACE)
-            .map_err(errno)
+        fs::renameat_with(
+            &self.file,
+            name,
+            &target.file,
+            new_name,
+            RenameFlags::NOREPLACE,
+        )
+        .map_err(errno)
     }
 }
 

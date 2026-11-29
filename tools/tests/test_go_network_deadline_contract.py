@@ -15,7 +15,9 @@ PENDING = b'''    fn pending(
             return Err(error(StreamErrorCode::InvalidInput));
         }
         let mut deadline = self.deadline.min(state.last_progress + self.idle);
-        let observation = direction == 2 && !socket.host_tls() && !socket.protected_owner();
+        let observation = direction == 2
+            && !socket.protected_owner()
+            && (!socket.host_tls() || timeout == Some(0));
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
             if let Some(requested) = requested {
@@ -79,16 +81,25 @@ class PendingDeadlineGuardTests(unittest.TestCase):
                 self.assertEqual(PENDING.count(old), 1)
                 self.assert_refused(PENDING.replace(old, new) + callers())
 
-    def test_observation_exception_remains_plain_tcp_readiness_only(self):
-        for old in (b'direction == 2 && ', b'!socket.host_tls() && ',
-                    b' && !socket.protected_owner()'):
+    def test_observation_exception_remains_native_readiness_only(self):
+        for old, new in (
+                (b'direction == 2', b'true'),
+                (b'!socket.protected_owner()', b'true'),
+                (b'(!socket.host_tls() || timeout == Some(0))', b'true')):
             with self.subTest(marker=old):
                 self.assertEqual(PENDING.count(old), 1)
-                self.assert_refused(PENDING.replace(old, b'') + callers())
+                self.assert_refused(PENDING.replace(old, new) + callers())
         self.assert_refused(PENDING.replace(b'if observation { requested } else { None }',
                                             b'requested') + callers())
         self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
                                             b'timeout == Some(0)') + callers())
+
+    def test_tls_observation_cannot_expand_to_positive_or_unbounded_waits(self):
+        marker = b'timeout == Some(0)'
+        self.assertEqual(PENDING.count(marker), 2)
+        for changed in (b'timeout.is_some()', b'timeout == Some(1)', b'timeout.is_none()'):
+            with self.subTest(changed=changed):
+                self.assert_refused(PENDING.replace(marker, changed, 1) + callers())
 
     def test_duplicate_missing_or_out_of_scope_methods_are_refused(self):
         self.assert_refused(callers())
