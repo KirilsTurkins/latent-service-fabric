@@ -1,0 +1,64 @@
+name: PR 2248 browser diagnosis
+on:
+  push:
+    branches: [work/pr2248-browser-20261129]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Observe actual browser bootstrap without changing application source
+        working-directory: examples/renderer-profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/browser"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json
+          node build.mjs
+          node --input-type=module <<'JS'
+          import { render } from './dist/server.js';
+          import { writeFile } from 'node:fs/promises';
+          const {html} = JSON.parse(await render('Alice <unsafe>'));
+          await writeFile('dist/wasmtime-rendered.html', html);
+          JS
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import {readFile, writeFile} from 'node:fs/promises';
+          const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+          const report={browser:browser.version(),events:[],nativeSsrOnly:true};
+          const add=(kind,text)=>{if(report.events.length<32) report.events.push({kind,text:String(text).slice(0,1024)});};
+          try {
+            const page=await browser.newPage();
+            page.on('pageerror',e=>add('pageerror',e));
+            page.on('console',e=>add('console',e.text()));
+            page.on('requestfailed',r=>add('requestfailed',r.url()+':'+r.failure()?.errorText));
+            const html=await readFile('dist/wasmtime-rendered.html');
+            const client=await readFile('dist/client.js');
+            await page.route('**/*', route=>{
+              const url=route.request().url(); add('request',url);
+              if(url==='https://renderer.invalid/') return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html});
+              if(url==='https://renderer.invalid/client.js') return route.fulfill({status:200,contentType:'text/javascript; charset=utf-8',body:client});
+              return route.abort();
+            });
+            await page.goto('https://renderer.invalid/',{waitUntil:'domcontentloaded',timeout:15000});
+            await page.waitForFunction(()=>globalThis.lsfHydrated===true,null,{timeout:15000});
+            report.hydrated=true;
+          } catch(e) {report.failure=String(e).slice(0,2048);process.exitCode=1;}
+          finally {await browser.close(); await writeFile(process.env.RUNNER_TEMP+'/browser/report.json',JSON.stringify(report));console.log(JSON.stringify(report));}
+          JS
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-browser-diagnosis
+          path: ${{ runner.temp }}/browser/
+          retention-days: 7
+          if-no-files-found: error
