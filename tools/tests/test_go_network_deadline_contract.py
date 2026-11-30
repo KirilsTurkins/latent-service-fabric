@@ -15,9 +15,7 @@ PENDING = b'''    fn pending(
             return Err(error(StreamErrorCode::InvalidInput));
         }
         let mut deadline = self.deadline.min(state.last_progress + self.idle);
-        let observation = direction == 2
-            && !socket.protected_owner()
-            && (!socket.host_tls() || timeout == Some(0));
+        let observation = direction == 2 && !socket.protected_owner() && (!socket.host_tls() || timeout == Some(0));
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
             if let Some(requested) = requested {
@@ -80,6 +78,24 @@ class PendingDeadlineGuardTests(unittest.TestCase):
             with self.subTest(marker=old):
                 self.assertEqual(PENDING.count(old), 1)
                 self.assert_refused(PENDING.replace(old, new) + callers())
+
+    def test_observation_exception_is_only_unprotected_readiness_and_immediate_tls(self):
+        mutations = (
+            (b'direction == 2 && ', b''),
+            (b'!socket.protected_owner() && ', b''),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'true'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'!socket.host_tls()'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout.is_some())'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout == Some(1))'),
+        )
+        for old, new in mutations:
+            with self.subTest(marker=old, replacement=new):
+                self.assertEqual(PENDING.count(old), 1)
+                self.assert_refused(PENDING.replace(old, new) + callers())
+        self.assert_refused(PENDING.replace(b'if observation { requested } else { None }',
+                                            b'requested') + callers())
+        self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
+                                            b'timeout == Some(0)') + callers())
 
     def test_observation_exception_remains_native_readiness_only(self):
         for old, new in (

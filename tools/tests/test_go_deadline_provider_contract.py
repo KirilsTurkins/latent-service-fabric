@@ -26,6 +26,14 @@ class GoDeadlineProviderContractTests(unittest.TestCase):
             (b'&& !socket.protected_owner()\n', b'&& true\n'),
             (b'(!socket.host_tls() || timeout == Some(0))',
              b'(!socket.host_tls() || timeout.is_some())'),
+            (b'let observation = direction == 2\n'
+             b'            && !socket.protected_owner()\n'
+             b'            && (!socket.host_tls() || timeout == Some(0));',
+             b'let observation = true;'),
+            (b'let observation = direction == 2\n            && !socket.protected_owner()',
+             b'let observation = direction == 2'),
+            (b'!socket.host_tls() || timeout == Some(0)', b'!socket.host_tls() || timeout.is_some()'),
+            (b'!socket.host_tls() || timeout == Some(0)', b'!socket.host_tls()'),
             (b'let mut deadline = self.deadline.min(state.last_progress + self.idle);',
              b'let mut deadline = self.deadline;'),
             (b'let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));',

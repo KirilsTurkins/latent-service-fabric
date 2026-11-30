@@ -92,8 +92,9 @@ def pending_deadline_contract(connection: bytes) -> None:
 
     These source controls complement the live provider tests; they do not prove
     physical timing. Read/write deadlines still narrow the original lifetime.
-    Plain-TCP readiness and zero-time native TLS readiness are observations.
-    Positive TLS waits and all reads/writes still use the narrower I/O deadline.
+    Plain-TCP readiness has a separate, non-renewing observation deadline.
+    Host TLS also permits an immediate (zero-timeout) readiness observation;
+    positive TLS waits and all protected-owner operations retain I/O deadlines.
     """
     rows = re.findall(rb'(?ms)^    fn pending\([^\n]*\n.*?^    \}', connection)
     if len(rows) != 1:

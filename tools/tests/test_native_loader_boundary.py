@@ -160,6 +160,11 @@ rustix = { version = "=1.1.6", features = ["fs"] }
         for name, changed in (
             ("alloc", source.replace("unsafe { System.alloc(layout) }", "std::ptr::null_mut()", 1)),
             ("dealloc", source.replace("unsafe { System.dealloc(pointer, layout) };", "", 1)),
+            ("payload release observation", source.replace("watch.payload_freed = true;", "", 1)),
+            ("billing release observation", source.replace("watch.billing_freed = true;", "", 1)),
+            ("refund observation", source.replace("tests::record_before_refund();", "", 1)),
+            ("physical release assertion", source.replace(
+                "assert!(observed.payload_freed && observed.billing_freed && observed.before_refund);", "", 1)),
             ("cfg", source.replace(marker, "mod tests {\n", 1)),
             ("commented cfg", source.replace(marker, "//" + marker, 1)),
             ("global allocator", source.replace("#[global_allocator]", "", 1)),

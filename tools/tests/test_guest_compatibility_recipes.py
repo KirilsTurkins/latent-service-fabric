@@ -159,6 +159,23 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                 self.stage(dev_tool_distribution.HOST_ABI, manifests=manifests, missing=missing)
             self.assertTrue(str(failure.exception.filename).endswith('/' + missing))
 
+    def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
+        # Installed compilers select a profile from the project's declared WIT,
+        # not the frontend's advertised default or an optional catalogue.
+        for advertised in build.HOST_MANIFESTS:
+            with self.subTest(advertised=advertised):
+                source, staged = self.stage(advertised, manifests=dict(build.HOST_MANIFESTS))
+                for name in build.HOST_MANIFESTS.values():
+                    self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+                name = "tools/dev_workflow/transaction_binding.py"
+                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+
+    def test_distribution_refuses_each_missing_supported_manifest_without_fallback(self):
+        for name in build.HOST_MANIFESTS.values():
+            with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
+                self.stage(V4, manifests=dict(build.HOST_MANIFESTS), missing=name)
+            self.assertTrue(str(failure.exception.filename).endswith(name))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -150,7 +150,7 @@
   "requiredJobs": [
     "qualify"
   ],
-  "reviewReason": "Run the existing qualification for selected development changes; grant the caller the read-only actions permission already requested by the nested diagnostic job. Include the executable approval source now captured by the .NET build recipe; preserve exact pull-request/development trigger parity, diagnostic pushes, jobs, permissions and qualification gates.",
+  "reviewReason": "Run the existing qualification for selected development changes; grant the caller the read-only actions permission already requested by the nested diagnostic job. Include the captured executable-approval recipe dependency in the identical pull-request and development path filters; job bodies, permissions and diagnostic branches remain unchanged.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-guest-development.yml"
 }

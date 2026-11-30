@@ -199,8 +199,8 @@ class NamespaceReadBackpressureControls(unittest.TestCase):
             with clock.installed(lifecycle), patch('tools.java_transaction_qualification.evidence.Process', process):
                 self.assertEqual(lifecycle.inspect_namespace(observed, PUBLICATION)['commandCount'], '8')
             self.assertEqual(created[0], created[1])
-            self.assertEqual(created[0][:8], ['synthetic-cli', '--output', 'json', '--phase4',
-                                             '--config', 'same-operator-config', '--profile', 'operator'])
+            self.assertEqual(tuple(created[0][:8]), ('synthetic-cli', '--output', 'json', '--phase4',
+                                             '--config', 'same-operator-config', '--profile', 'operator'))
             self.assertEqual(completed, [125., 125.])
             self.assertEqual(observed.calls, 2)
             for index, response in enumerate(responses, 1):
