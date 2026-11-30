@@ -37,7 +37,7 @@ if (mode === 'configure') {
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',
     outdir: path.join(output, 'public/assets'), entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
     minify: true, legalComments: 'eof', metafile: true, plugins: [plugin], nodePaths: [modules],
-    define: {ngDevMode: 'false', ngJitMode: 'false'}, sourcemap: false, logLevel: 'silent'});
+    define: {ngDevMode: 'false', ngJitMode: 'false', ngServerMode: 'false'}, sourcemap: false, logLevel: 'silent'});
   const inputs = Object.keys(result.metafile.inputs);
   assert.ok(inputs.length > 0 && inputs.length <= 4096);
   const dependencies = new Set();

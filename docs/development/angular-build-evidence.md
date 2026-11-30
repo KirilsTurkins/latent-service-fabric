@@ -1,6 +1,7 @@
 # Angular build implementation and validation
 
-The maintained builder compiles Angular 22.2.4 server and browser code,
+The maintained builder compiles server and browser code with the exact
+[locked Angular release](../../examples/renderer-profile/package.json),
 embeds the server in the qualified JavaScript component, composes the fixed
 public async adapter, and assembles a componentless `ssr-package`. It implements
 [#234](https://github.com/KirilsTurkins/latent-service-fabric/issues/234) for the

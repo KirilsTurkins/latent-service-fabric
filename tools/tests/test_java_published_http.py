@@ -11,6 +11,36 @@ from tools.rust_capsule_project import read_json, write_json
 
 
 class PublishedJavaHttp(unittest.TestCase):
+    def test_published_http_failure_artifacts_keep_control_results_not_private_workspaces(self):
+        from fnmatch import fnmatchcase
+        from tools.ci_lane_inventory import workflow_model
+        root = Path(__file__).resolve().parents[2]
+        model = workflow_model((root / '.github/workflows/java-guest-feasibility.yml').read_text())
+        steps = model['jobs']['compiler-component']['steps']
+        retention = next(step for step in steps
+                         if step.get('name') == 'Retain diagnostics, generated source and component candidates')
+        self.assertEqual(retention['if'], 'always()')
+        paths = retention['with']['path'].splitlines()
+        for branch in ('http-request/provider', 'webb-node'):
+            prefix = '${{ runner.temp }}/java-published-http/campaign/' + branch + '/'
+            for leaf in ('FAILED.json', 'controls/042.json', 'controls/timing-042.json',
+                         'controls/unexpected-control-diagnostics.json'):
+                with self.subTest(branch=branch, retained=leaf):
+                    self.assertTrue(any(fnmatchcase(prefix + leaf, pattern) for pattern in paths), leaf)
+            for leaf in ('node/config.json', 'client/config.json', 'peer/authorization',
+                         'releases/publisher-key.json', 'controls/credentials.json',
+                         'controls/raw.log', 'controls/0042.json'):
+                with self.subTest(branch=branch, excluded=leaf):
+                    self.assertFalse(any(fnmatchcase(prefix + leaf, pattern) for pattern in paths), leaf)
+
+    def test_published_http_evidence_job_matches_its_reviewed_contract(self):
+        from tools.ci_lane_inventory import structural_workflow, workflow_model
+        root = Path(__file__).resolve().parents[2]
+        model = structural_workflow(workflow_model(
+            (root / '.github/workflows/java-guest-feasibility.yml').read_text()))
+        contract = read_json(root / 'tools/ci/contracts/workflows/java-guest-feasibility.yml/jobs/compiler-component.json')
+        self.assertEqual(model['jobs']['compiler-component'], contract['definition'])
+
     def test_exact_transitive_jar_selection_rejects_changed_coordinates_edges_and_duplicates(self):
         def row(name, edges):
             return {'id': name, 'role': 'application', 'format': 'file',

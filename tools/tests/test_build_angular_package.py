@@ -296,6 +296,30 @@ console.log('source separation and reference boundaries passed');
             run_bounded([node, str(script), str(toolchain), str(root / 'good'), str(root / 'good-bundle'), 'configure'],
                         root / 'good', dict(os.environ), 30, 8192)
             self.assertTrue((root / 'good-bundle/tsconfig.json').is_file())
+            # Synthetic compiler output exercises the actual bundler's target
+            # definitions without requiring ambient browser/server globals.
+            # Real Angular compilation and hydration remain separate CI gates.
+            bundle = root / 'good-bundle'
+            for area in ('server', 'client'):
+                entry = bundle / 'compiled' / area / 'main.js'
+                entry.parent.mkdir(parents=True)
+                entry.write_text('globalThis.lsfAngularModes = [ngServerMode, ngDevMode, ngJitMode];\n')
+            run_bounded([node, str(script), str(toolchain), str(root / 'good'), str(bundle), 'bundle'],
+                        root / 'good', dict(os.environ), 30, 8192)
+            observed = run_bounded([node, '--input-type=module', '-e', '''
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {runInNewContext} from 'node:vm';
+const result = {};
+for (const area of ['server', 'client']) {
+  const context = {};
+  runInNewContext(readFileSync(path.join(process.argv[1], area + '.js'), 'utf8'), context, {timeout: 1000});
+  result[area] = context.lsfAngularModes;
+}
+console.log(JSON.stringify(result));
+''', str(bundle)], root, dict(os.environ), 30, 8192)
+            self.assertEqual(json.loads(observed.stdout),
+                             {'server': [True, False, False], 'client': [False, False, False]})
             for area in ('shared', 'client'):
                 for key in ('templateUrl', 'styleUrl', 'styleUrls'):
                     for location in ('server', 'outside'):

@@ -1,0 +1,38 @@
+{
+  "angular": {
+    "aotCompilation": "passed",
+    "artifact": 15322662652,
+    "artifactSha256": "c3dbd8868cfa05c3058ec3a3cefab7d86bb73510a249c34b5b2abe6c736f03be",
+    "browserHydrationExecuted": false,
+    "lifecycleScripts": false,
+    "lockSha256": "0ac7ee2345916168488b5eee53757c2891eae9ee2ab0be6484a89eaeef9bc8e5",
+    "manifestSha256": "3ee4f79645999890c78fef5b765a2545642244bac0aeaf9d4a503e3d1cf64e54",
+    "nativeSsrCalls": 2,
+    "node": "v24.19.0",
+    "npm": "11.17.0",
+    "npmCi": "passed",
+    "originalNpmCi": "ERESOLVE",
+    "peerChecksBypassed": false,
+    "serverAndClientBundle": "passed",
+    "signedNodeInvocations": 0,
+    "version": "22.2.6",
+    "wasmComponentExecuted": false,
+    "workflowRun": 46293136076
+  },
+  "integrationInput": "b7d39b481a5d0dba675020da372131d78ee9b4a8",
+  "pullRequest": 2248,
+  "schemaVersion": "latent.ci.repair-observations.v1",
+  "scope": "Focused dependency, configuration and security repairs, not full PR or six-language qualification",
+  "state": {
+    "artifact": 15323133645,
+    "artifactSha256": "e8ebe082b746c475ad7c874156582f4b90b7c3d2e44317b289e505781f66e043",
+    "combinedEffectsOwner": 2235,
+    "configurationTestsPassed": 19,
+    "explicitFixtureExportersIgnored": 3,
+    "installationTestsPassed": 16,
+    "latentdClippy": "passed",
+    "originalAssertion": "failed",
+    "productionAuthorityChanged": false,
+    "workflowRun": 46293744773
+  }
+}
