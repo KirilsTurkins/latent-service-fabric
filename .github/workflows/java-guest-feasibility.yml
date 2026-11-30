@@ -507,11 +507,19 @@ jobs:
             ${{ runner.temp }}/java-published-http/campaign/http-request/provider/qualification.json
             ${{ runner.temp }}/java-published-http/campaign/http-request/provider/after-*.json
             ${{ runner.temp }}/java-published-http/campaign/http-request/provider/controls/standard-*.json
+            ${{ runner.temp }}/java-published-http/campaign/http-request/provider/FAILED.json
+            ${{ runner.temp }}/java-published-http/campaign/http-request/provider/controls/[0-9][0-9][0-9].json
+            ${{ runner.temp }}/java-published-http/campaign/http-request/provider/controls/timing-[0-9][0-9][0-9].json
+            ${{ runner.temp }}/java-published-http/campaign/http-request/provider/controls/unexpected-control-diagnostics.json
             ${{ runner.temp }}/java-published-http/campaign/webb-build/*.json
             ${{ runner.temp }}/java-published-http/campaign/webb-build/compiler-logs/*-java-to-c.log
             ${{ runner.temp }}/java-published-http/campaign/webb-node/qualification.json
             ${{ runner.temp }}/java-published-http/campaign/webb-node/after-*.json
             ${{ runner.temp }}/java-published-http/campaign/webb-node/controls/standard-*.json
+            ${{ runner.temp }}/java-published-http/campaign/webb-node/FAILED.json
+            ${{ runner.temp }}/java-published-http/campaign/webb-node/controls/[0-9][0-9][0-9].json
+            ${{ runner.temp }}/java-published-http/campaign/webb-node/controls/timing-[0-9][0-9][0-9].json
+            ${{ runner.temp }}/java-published-http/campaign/webb-node/controls/unexpected-control-diagnostics.json
             ${{ runner.temp }}/java-private-http/qualification.json
             ${{ runner.temp }}/java-private-http/FAILED.json
             ${{ runner.temp }}/java-private-http/variant-*/build/BUILD-COMPLETE.json

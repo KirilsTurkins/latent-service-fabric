@@ -84,11 +84,13 @@ unsafe impl wasmtime::MemoryCreator for RefusingCreator {
 # Exact test-only allocator for the Go overlap physical-release observation.
 # Authenticate the entire source, including the cfg(test) module, then strip
 # only the reviewed item; every other unsafe site remains subject to the scan.
-# Reviewed StopReset/StopStop selection from #2244: only the enum, activation
-# labels and selector changed. The allocator, test-only scope, original charge
-# and physical-release-before-refund witness are unchanged.
 GO_OVERLAP_TEST = f"{CRATE}/src/development_go_timer_overlap.rs"
 GO_OVERLAP_TEST_MARKER = '#[cfg(test)]\nmod tests {\n'
+# Re-review after PR #2244: only the two stop-first Case variants, their fixed
+# activation labels and selector entries were added (six lines). Reversing
+# those additions reproduces the prior c80771db... source identity exactly;
+# the allocator, complete cfg(test) module and release-before-refund paths
+# remain byte-identical. Keep the whole-source and exact-item checks below.
 GO_OVERLAP_TEST_SHA256 = "43732af928143a2fbd12cc8dd270c7bc515485b79fd9680427b4c269ed8689a5"
 GO_OVERLAP_TEST_ALLOCATOR = '''    #[allow(unsafe_code, reason = "test-only exact allocator-release observation")]
     unsafe impl GlobalAlloc for WatchingAllocator {

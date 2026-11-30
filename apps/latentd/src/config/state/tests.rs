@@ -314,3 +314,5 @@ fn combined_deferred_effects_validate_both_declarations_without_fallback() {
         assert!(serde_json::from_value::<StateConfig>(wire).is_err());
     }
 }
+
+mod combined_effects;
