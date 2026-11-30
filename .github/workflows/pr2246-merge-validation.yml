@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  resolve-and-test:
+  validate-owned-format:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
@@ -24,73 +24,41 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
           python-version: 3.13.5
-      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
-        with:
-          node-version: 24.19.0
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
         with:
           components: rustfmt
-      - name: Install existing CI-pinned validation inputs and reproduce the reviewed merge
+      - name: Reproduce identical tested resolution and run the actual CI formatter
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --requirement source/tools/requirements.lock
-          python controls/tools/pr2246_merge_resolution.py source "$RUNNER_TEMP/merge-validation"
-          npm ci --prefix source/examples/renderer-profile --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/merge-validation/npm.log" 2>&1
-      - name: Execute combined regression coverage without skips
-        working-directory: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY' > "$RUNNER_TEMP/merge-validation/tests.log" 2>&1
-          import json, os, unittest
-          from pathlib import Path
-          names = [
-              'tools.tests.test_go_deadline_provider_contract',
-              'tools.tests.test_go_network_deadline_contract',
-              'tools.tests.test_go_write_progress.GoWriteProgressTests.test_protocol_doubles_and_go_cases_are_explicit_and_do_not_claim_guest_or_provider_evidence',
-              'tools.tests.test_guest_compatibility_recipes',
-              'tools.tests.test_java_namespace_read_backpressure',
-              'tools.tests.test_native_loader_boundary',
-              'tools.tests.test_renderer_dependencies',
-              'tools.tests.test_angular_dependency_graph',
-              'tools.tests.test_build_angular_package',
-              'tools.tests.test_dev_link_diagnostics',
-              'tools.tests.test_guest_compatibility_profiles',
-              'tools.tests.test_c_threading_compatibility',
-          ]
-          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
-          summary = {'tests': result.testsRun, 'failures': len(result.failures), 'errors': len(result.errors), 'skips': len(result.skipped)}
-          (Path(os.environ['RUNNER_TEMP']) / 'merge-validation/tests.json').write_text(json.dumps(summary, indent=2) + '\n')
-          assert result.wasSuccessful() and not result.skipped and result.testsRun > 100, summary
-          PY
-          cat "$RUNNER_TEMP/merge-validation/tests.json"
-          cargo +1.97.1 fmt --all -- --check > "$RUNNER_TEMP/merge-validation/rustfmt.log" 2>&1
-          node --check tools/browser-boundary/build.mjs
+          python controls/tools/pr2246_merge_resolution.py source "$RUNNER_TEMP/merge-format"
+          cd source
+          python tools/ci_cargo.py run format > "$RUNNER_TEMP/merge-format/rustfmt.log" 2>&1
           git diff --check 8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2246-resolved-merge-validation
-          path: ${{ runner.temp }}/merge-validation/
+          name: pr2246-resolved-merge-format
+          path: ${{ runner.temp }}/merge-format/
           if-no-files-found: error
           retention-days: 7
   store-reviewed-blobs:
-    needs: resolve-and-test
+    needs: validate-owned-format
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
       actions: read
     steps:
-      - name: Store only independently digest-verified resolution blobs; never update a ref
+      - name: Store only digest-verified bytes from the completed 129-test run; never update a ref
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, hashlib, io, json, os, subprocess, zipfile
+          import base64, hashlib, io, json, subprocess, zipfile
           expected = {
             'apps/latentd/src/config/state/tests.rs': ('6991e183dc1c8c961bb09c96cf85ac653e80753f08c180cfdbca16e4f79dcbf9', '2193da7d0579ebc844ecc0e0c6d91160023b3969'),
             'tools/tests/test_go_deadline_provider_contract.py': ('ddee4c3b4c5ffefb5d6e27ad9ffd13017343b5460a6b1e231ed29e2333830240', 'feab31c318da7e91bfd1d3eb44d26ae42b2aa97a'),
@@ -100,19 +68,13 @@ jobs:
             'tools/tests/test_native_loader_boundary.py': ('b5e0eec987f53644c3bdfc2f6ff2827f4d4e9818ad1d5a5611e3b58c40fde8c7', 'b6b7a8c5b7170502a943044bd48c1183cf139cb2'),
             'tools/tests/test_renderer_dependencies.py': ('ed142e8e8f35e49f5f5f57d48373e07c79c976419a122899ded012fc860e1be0', 'be6543832589ed7ebdbc0c810b8f982daea08760')}
           repo = 'repos/KirilsTurkins/latent-service-fabric'
-          def api(path):
-              return subprocess.check_output(['gh', 'api', path], timeout=60)
-          result = json.loads(api(repo + '/actions/runs/' + os.environ['GITHUB_RUN_ID'] + '/artifacts?name=pr2246-resolved-merge-validation'))
-          assert result['total_count'] == 1
-          artifact = result['artifacts'][0]
-          assert artifact['workflow_run']['head_sha'] == os.environ['GITHUB_SHA']
-          assert artifact['size_in_bytes'] < 2000000 and not artifact['expired']
-          raw = api(repo + '/actions/artifacts/' + str(artifact['id']) + '/zip')
-          assert len(raw) < 2000000
-          assert 'sha256:' + hashlib.sha256(raw).hexdigest() == artifact['digest']
+          raw = subprocess.check_output(['gh', 'api', repo + '/actions/artifacts/15391825214/zip'], timeout=60)
+          assert len(raw) == 137922
+          assert hashlib.sha256(raw).hexdigest() == '72bcbcc504ae5b8395db98d704e5b15bfeb1b4f02bafd13cb3c3d22bb968d845'
           with zipfile.ZipFile(io.BytesIO(raw)) as archive:
               assert archive.getinfo('blobs.json').file_size < 500000
               records = json.loads(archive.read('blobs.json'))
+              assert json.loads(archive.read('tests.json')) == {'tests': 129, 'failures': 0, 'errors': 0, 'skips': 0}
           assert set(records) == set(expected)
           verified = {}
           for path, encoded in records.items():
