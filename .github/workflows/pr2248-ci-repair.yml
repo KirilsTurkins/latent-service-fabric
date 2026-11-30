@@ -42,6 +42,8 @@ jobs:
           mkdir -p "$evidence/source"
           python3 tools/pr2248_ci_repair.py rust > "$evidence/patch-identities.json"
           cargo fmt --all
+          cp --parents crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs "$evidence/source/"
+          git diff > "$evidence/repair.patch"
           cargo test --locked -p latent-capabilities --lib dial_custody_tests 2>&1 | tee "$evidence/focused.log"
           for attempt in $(seq 1 50); do
             echo "Stress pass $attempt" >> "$evidence/stress.log"
@@ -51,9 +53,12 @@ jobs:
           cargo clippy --locked -p latent-capabilities --all-targets --all-features --no-deps 2>&1 | tee "$evidence/clippy.log"
           cargo fmt --all -- --check
           git diff --check
-          test "$(git diff --name-only)" = 'crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs'
-          git diff > "$evidence/repair.patch"
-          cp --parents crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs "$evidence/source/"
+          python3 - <<'PY'
+          import subprocess
+          status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=no'])
+          expected = b' M crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs\0'
+          assert status == expected, repr(status)
+          PY
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
