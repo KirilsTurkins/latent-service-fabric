@@ -13,7 +13,12 @@ const toolchain = path.resolve(toolsArgument);
 const output = path.resolve(outputArgument);
 const source = path.join(root, 'examples/browser-boundary');
 const tool = createRequire(path.join(toolchain, 'package.json'));
-assert.equal(tool('@angular/core/package.json').version, '22.2.4');
+// The repository manifest, not the supplied installation, selects the release.
+const profile = JSON.parse(await readFile(path.join(root, 'examples/renderer-profile/package.json'), 'utf8'));
+const angular = profile.dependencies['@angular/core'];
+assert.equal(typeof angular, 'string');
+assert.match(angular, /^[0-9]+\.[0-9]+\.[0-9]+$/);
+assert.equal(tool('@angular/core/package.json').version, angular);
 await mkdir(output, {recursive: true});
 const environment = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'WINDIR']
   .filter(name => process.env[name]).map(name => [name, process.env[name]]));
@@ -44,6 +49,6 @@ for (const [route, name] of [['/', 'home.html'], ['/next', 'next.html']]) {
   await writeFile(path.join(output, name), html);
   identities[name] = createHash('sha256').update(html).digest('hex');
 }
-await writeFile(path.join(output, 'build-receipt.json'), JSON.stringify({angular: '22.2.4', node: process.version,
+await writeFile(path.join(output, 'build-receipt.json'), JSON.stringify({angular, node: process.version,
   execution: 'controlled-node-ssr-not-component-execution', ...identities}));
-console.log(JSON.stringify({angular: '22.2.4', built: true, transferredSecrets: false, sourceSeparated: true}));
+console.log(JSON.stringify({angular, built: true, transferredSecrets: false, sourceSeparated: true}));
