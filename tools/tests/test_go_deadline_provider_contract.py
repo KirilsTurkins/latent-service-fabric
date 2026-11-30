@@ -22,10 +22,15 @@ class GoDeadlineProviderContractTests(unittest.TestCase):
              b'value > 20_000 || (value == 0 && direction != 2)'),
             (b'value > 10_000 || (value == 0 && direction != 2)',
              b'value > 10_000'),
+            # Plain TCP readiness and zero-time Linux TLS polls share the
+            # observation path; timed TLS and all reads/writes must not use it.
             (b'let observation = direction == 2\n'
              b'            && !socket.protected_owner()\n'
              b'            && (!socket.host_tls() || timeout == Some(0));',
              b'let observation = true;'),
+            (b'let observation = direction == 2', b'let observation = direction <= 2'),
+            (b'&& (!socket.host_tls() || timeout == Some(0))', b''),
+            (b'observation && timeout == Some(0)', b'timeout == Some(0)'),
             (b'let observation = direction == 2\n            && !socket.protected_owner()',
              b'let observation = direction == 2'),
             (b'!socket.host_tls() || timeout == Some(0)', b'!socket.host_tls() || timeout.is_some()'),

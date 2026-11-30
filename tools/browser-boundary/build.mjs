@@ -13,7 +13,11 @@ const toolchain = path.resolve(toolsArgument);
 const output = path.resolve(outputArgument);
 const source = path.join(root, 'examples/browser-boundary');
 const tool = createRequire(path.join(toolchain, 'package.json'));
-const angular = '22.2.6';
+// The repository manifest, not the supplied installation, selects the release.
+const profile = JSON.parse(await readFile(path.join(root, 'examples/renderer-profile/package.json'), 'utf8'));
+const angular = profile.dependencies['@angular/core'];
+assert.equal(typeof angular, 'string');
+assert.match(angular, /^[0-9]+\.[0-9]+\.[0-9]+$/);
 assert.equal(tool('@angular/core/package.json').version, angular);
 await mkdir(output, {recursive: true});
 const environment = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'WINDIR']

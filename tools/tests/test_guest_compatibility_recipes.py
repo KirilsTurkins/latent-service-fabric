@@ -116,7 +116,10 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
-                 "examples/echo-contract/deployment.json", *build.HOST_MANIFESTS.values()}
+                 "examples/echo-contract/deployment.json", "tools/dev_workflow/transaction_binding.py",
+                 *build.HOST_MANIFESTS.values()}
+        # Installed compilers must report every supported imported surface;
+        # individual v4 compilation captures above still need only v4 inputs.
         for name in names - {missing}:
             path = source / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,6 +128,31 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                 patch.object(dev_tool_distribution, "HOST_ABI", profile):
             dev_tool_distribution.recipe(payload, "go")
         return source, payload / "recipe"
+
+    def test_advertised_v4_distribution_retains_all_supported_manifest_inputs(self):
+        source, staged = self.stage(V4)
+        for name in build.HOST_MANIFESTS.values():
+            with self.subTest(manifest=name):
+                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+
+    def test_advertised_v5_distribution_retains_all_supported_manifest_inputs(self):
+        source, staged = self.stage(V5)
+        for name in (*build.HOST_MANIFESTS.values(), "tools/dev_workflow/transaction_binding.py"):
+            with self.subTest(input=name):
+                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+
+    def test_missing_supported_manifest_is_refused_without_fallback(self):
+        for name in build.HOST_MANIFESTS.values():
+            with self.subTest(manifest=name), self.assertRaises(FileNotFoundError) as caught:
+                self.stage(V4, missing=name)
+            self.assertTrue(Path(caught.exception.filename).as_posix().endswith("/source/" + name))
+
+    def test_missing_transaction_binding_is_refused(self):
+        name = "tools/dev_workflow/transaction_binding.py"
+        with self.assertRaises(FileNotFoundError) as caught:
+            self.stage(V5, missing=name)
+        self.assertTrue(Path(caught.exception.filename).as_posix().endswith("/source/" + name))
+
 
     def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
         # Installed compilers select a profile from the project's declared WIT,
@@ -137,11 +165,12 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                 name = "tools/dev_workflow/transaction_binding.py"
                 self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
 
+
     def test_distribution_refuses_each_missing_supported_manifest_without_fallback(self):
         for name in build.HOST_MANIFESTS.values():
             with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
                 self.stage(V4, missing=name)
-            self.assertTrue(str(failure.exception.filename).endswith(name))
+            self.assertTrue(Path(failure.exception.filename).as_posix().endswith("/source/" + name))
 
 
 if __name__ == "__main__":
