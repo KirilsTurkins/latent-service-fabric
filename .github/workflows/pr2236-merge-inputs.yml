@@ -1,52 +1,82 @@
-name: PR 2236 exact historical inputs
+name: PR 2236 exact merge validation
 on:
   push:
     branches: [diagnostics/pr2236-merge-inputs-20261130]
 permissions:
   contents: read
 jobs:
-  inputs:
+  python:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
-          ref: e3a485a6bba14d72758cc51d4b9d5f070022f3d4
-          path: proposed
+          ref: 67436817739915b1619ffc66a8d76be4016259e9
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
-          ref: 955da9c7465b88541e39b043203abb92782ae26a
-          path: baseline
-          persist-credentials: false
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          ref: fb79a7ab6ea86f53baec78ee341aca075c14a2ef
-          path: close
-          persist-credentials: false
-      - name: Export tracked historical objects absent from the exact head
+          python-version: '3.13.5'
+      - name: Verify the exact candidate and acquire unchanged test prerequisites
         shell: bash
         run: |
           set -euo pipefail
-          mkdir evidence
-          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/baseline/.git/objects:$GITHUB_WORKSPACE/close/.git/objects"
-          cd proposed
-          head=e3a485a6bba14d72758cc51d4b9d5f070022f3d4
-          baseline=955da9c7465b88541e39b043203abb92782ae26a
-          close=fb79a7ab6ea86f53baec78ee341aca075c14a2ef
-          git rev-list --objects "$baseline^{tree}" "$close^{tree}" --not "$head^{tree}" > ../evidence/objects.txt
-          for commit in "$baseline" "$close"; do
-            printf '%s %s\n' "$commit" "$(git rev-parse "$commit^{tree}")" >> ../evidence/identities.txt
-            printf '%s\n' "$commit" >> ../evidence/objects.txt
-            git show "$commit:sdk/go-guest/runtime/net_stream.go.in" | sha256sum >> ../evidence/template-digests.txt
-          done
-          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/historical-inputs.pack
-          cd ../evidence
-          sha256sum historical-inputs.pack > SHA256SUMS
-          rm objects.txt
+          test "$(git rev-parse HEAD)" = 67436817739915b1619ffc66a8d76be4016259e9
+          test "$(git rev-parse HEAD^{tree})" = 54849442bd8b6972eb5b9f913dcfe1c48bb93a9d
+          git fetch --no-tags --depth=1 origin 955da9c7465b88541e39b043203abb92782ae26a fb79a7ab6ea86f53baec78ee341aca075c14a2ef
+          python -m pip install -r tools/requirements.lock
+      - name: Run merged regression suites with the complete pinned CPython prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/pr2236-merge-evidence
+          git rev-parse HEAD HEAD^{tree} > target/pr2236-merge-evidence/source.txt
+          python -m unittest -v \
+            tools.tests.test_angular_dependency_graph tools.tests.test_renderer_dependencies \
+            tools.tests.test_browser_build_receipt tools.tests.test_phase3_security \
+            tools.tests.test_build_angular_package tools.tests.test_angular_build_runner \
+            tools.tests.test_guest_compatibility_profiles tools.tests.test_guest_compatibility_recipes \
+            tools.tests.test_c_threading_compatibility tools.tests.test_dev_link_diagnostics \
+            tools.tests.test_dev_contracts tools.tests.test_dev_workflow \
+            tools.tests.test_java_published_http tools.tests.test_java_scratch_wiring \
+            tools.tests.test_build_inventory tools.tests.test_ci_suite_inventory \
+            tools.tests.test_ci_suite_discovery tools.tests.test_ci_contracts \
+            tools.tests.test_go_deadline_provider_contract tools.tests.test_go_network_deadline_contract \
+            tools.tests.test_go_write_progress tools.tests.test_native_loader_boundary \
+            tools.tests.test_java_namespace_read_backpressure \
+            2>&1 | tee target/pr2236-merge-evidence/python.log
+          git diff --exit-code
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
         with:
-          name: pr2236-exact-historical-inputs
-          path: evidence/
-          if-no-files-found: error
-          retention-days: 3
+          name: pr2236-merge-python
+          path: target/pr2236-merge-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  formatting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 67436817739915b1619ffc66a8d76be4016259e9
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+        with:
+          toolchain: '1.97.1'
+          components: rustfmt
+      - name: Check formatting of the exact merged workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/pr2236-merge-evidence
+          git rev-parse HEAD HEAD^{tree} > target/pr2236-merge-evidence/source.txt
+          rustfmt --version | tee target/pr2236-merge-evidence/rustfmt-version.txt
+          cargo fmt --all -- --check 2>&1 | tee target/pr2236-merge-evidence/rustfmt.log
+          git diff --exit-code
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2236-merge-formatting
+          path: target/pr2236-merge-evidence/
+          if-no-files-found: warn
+          retention-days: 7
