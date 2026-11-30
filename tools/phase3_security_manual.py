@@ -67,12 +67,14 @@ def angular_qualification(report: dict) -> dict:
             "cancelledActivations": len(cancellations)}
 
 
-def validate_browser_build(report: dict, repo: Path) -> None:
-    profile = json.loads((repo / "examples/renderer-profile/profile.json").read_bytes(),
-                         object_pairs_hook=unique_object)
-    angular = profile.get("angular")
-    require(isinstance(angular, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", angular),
-            "browser-build-profile")
+def validate_browser_build(report: object, repo: Path) -> None:
+    # Match the checked-out recipe's pin, never a caller-supplied toolchain version.
+    manifest = json.loads((repo / "examples/renderer-profile/package.json").read_bytes(),
+                          object_pairs_hook=unique_object)
+    dependencies = manifest.get("dependencies") if isinstance(manifest, dict) else None
+    angular = dependencies.get("@angular/core") if isinstance(dependencies, dict) else None
+    require(isinstance(angular, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", angular) is not None,
+            "browser-angular-pin")
     require(isinstance(report, dict)
             and set(report) == {"angular", "built", "transferredSecrets", "sourceSeparated"}
             and report["angular"] == angular and report["built"] is True
@@ -129,7 +131,7 @@ def inputs(args, runner, directory: Path) -> tuple[dict[str, str], dict]:
     }
     built = runner.command([str(paths["browser_node"]), "tools/browser-boundary/build.mjs",
                             str(paths["browser_toolchain"]), str(directory / "browser")], timeout=180)
-    report = json.loads(built.stdout)
+    report = json.loads(built.stdout, object_pairs_hook=unique_object)
     validate_browser_build(report, runner.repo)
     return environment, identities
 

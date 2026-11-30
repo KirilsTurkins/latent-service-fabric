@@ -118,7 +118,8 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
-                 "examples/echo-contract/deployment.json", *manifests.values()}
+                 "examples/echo-contract/deployment.json", "tools/dev_workflow/transaction_binding.py",
+                 *manifests.values()}
         for name in names - {missing}:
             path = source / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -157,7 +158,14 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
         for missing in manifests.values():
             with self.subTest(missing=missing), self.assertRaises(FileNotFoundError) as failure:
                 self.stage(dev_tool_distribution.HOST_ABI, manifests=manifests, missing=missing)
-            self.assertTrue(str(failure.exception.filename).endswith('/' + missing))
+            self.assertTrue(Path(failure.exception.filename).as_posix().endswith("/source/" + missing))
+
+    def test_missing_transaction_binding_is_refused(self):
+        name = "tools/dev_workflow/transaction_binding.py"
+        for advertised in build.HOST_MANIFESTS:
+            with self.subTest(advertised=advertised), self.assertRaises(FileNotFoundError) as caught:
+                self.stage(advertised, manifests=dict(build.HOST_MANIFESTS), missing=name)
+            self.assertTrue(Path(caught.exception.filename).as_posix().endswith("/source/" + name))
 
     def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
         # Installed compilers select a profile from the project's declared WIT,
@@ -174,7 +182,7 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
         for name in build.HOST_MANIFESTS.values():
             with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
                 self.stage(V4, manifests=dict(build.HOST_MANIFESTS), missing=name)
-            self.assertTrue(str(failure.exception.filename).endswith(name))
+            self.assertTrue(Path(failure.exception.filename).as_posix().endswith("/source/" + name))
 
 
 if __name__ == "__main__":

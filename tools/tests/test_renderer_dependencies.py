@@ -14,13 +14,14 @@ class RendererDependencies(unittest.TestCase):
     def test_browser_boundary_uses_and_reports_the_current_exact_framework_pin(self):
         profile = json.loads((ROOT / "examples/renderer-profile/profile.json").read_bytes())
         script = (ROOT / "tools/browser-boundary/build.mjs").read_text(encoding="utf-8")
-        # The reviewed profile is the single version owner; do not require a
-        # second literal that can drift independently of the compiler lock.
-        self.assertRegex(profile["angular"], r"^\d+\.\d+\.\d+$")
-        self.assertIn("const profile = JSON.parse(await readFile(", script)
-        self.assertIn("path.join(root, 'examples/renderer-profile/profile.json'), 'utf8'", script)
-        self.assertIn("const angular = profile.angular;", script)
-        self.assertIn(r"assert.match(angular, /^\d+\.\d+\.\d+$/);", script)
+        manifest = json.loads((ROOT / "examples/renderer-profile/package.json").read_bytes())
+        pin = manifest["dependencies"]["@angular/core"]
+        self.assertRegex(pin, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertEqual(pin, profile["angular"])
+        self.assertIn("path.join(root, 'examples/renderer-profile/package.json')", script)
+        self.assertIn("const angular = profile.dependencies['@angular/core'];", script)
+        self.assertIn("assert.equal(typeof angular, 'string');", script)
+        self.assertIn(r"assert.match(angular, /^[0-9]+\.[0-9]+\.[0-9]+$/);", script)
         self.assertIn("assert.equal(tool('@angular/core/package.json').version, angular);", script)
         self.assertIn("JSON.stringify({angular, node: process.version,", script)
         self.assertIn("JSON.stringify({angular, built: true,", script)

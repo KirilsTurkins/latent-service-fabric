@@ -45,9 +45,9 @@ class BrowserBuildReceiptTests(unittest.TestCase):
         report = {"angular": angular, "built": True, "transferredSecrets": False, "sourceSeparated": True}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            profile = root / "examples/renderer-profile/profile.json"
-            profile.parent.mkdir(parents=True)
-            profile.write_text(json.dumps({"angular": angular}))
+            manifest = root / "examples/renderer-profile/package.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({"dependencies": {"@angular/core": angular}}))
             binary = root / "target/debug/latent-aot-compiler"
             binary.parent.mkdir(parents=True)
             binary.write_bytes(b"not-executed-binary-fixture")
@@ -61,19 +61,29 @@ class BrowserBuildReceiptTests(unittest.TestCase):
                 angular_build=root / "angular", browser_toolchain=root / "toolchain",
                 **{name: binary for name in ("cli", "node", "compiler", "web_component",
                                              "browser_node", "browser_chrome", "angular_compiler")})
-            for accepted in (True, False):
-                observed = report if accepted else {**report, "angular": "0.0.0"}
-                runner = argparse.Namespace(repo=root, deadline=time.monotonic() + 10,
-                    command=Mock(side_effect=[completed(b"v24.19.0\n"), completed(b"Chromium fixture\n"),
-                                               completed(json.dumps(observed).encode())]))
-                if accepted:
-                    environment, identities = manual.inputs(args, runner, root / "outputs")
-                    self.assertEqual(environment["LSF_BROWSER_TOOLCHAIN"], str(root / "toolchain"))
-                    self.assertIn("cargoCompiler", identities)
-                    self.assertEqual(runner.command.call_args.args[0][1], "tools/browser-boundary/build.mjs")
-                else:
-                    with self.assertRaisesRegex(artifacts.SecurityError, "browser-build-receipt"):
-                        manual.inputs(args, runner, root / "outputs")
+            observations = [
+                ("valid", json.dumps(report).encode(), None),
+                ("wrong-version", json.dumps({**report, "angular": "0.0.0"}).encode(),
+                 "browser-build-receipt"),
+            ]
+            # A duplicate followed by the expected value would be accepted by
+            # json.loads without the strict object hook.
+            for field in report:
+                duplicate = "{" + json.dumps(field) + ": null," + json.dumps(report)[1:]
+                observations.append((field, duplicate.encode(), "duplicate-inventory-key"))
+            for case, stdout, refusal in observations:
+                with self.subTest(case=case):
+                    runner = argparse.Namespace(repo=root, deadline=time.monotonic() + 10,
+                        command=Mock(side_effect=[completed(b"v24.19.0\n"), completed(b"Chromium fixture\n"),
+                                                   completed(stdout)]))
+                    if refusal is None:
+                        environment, identities = manual.inputs(args, runner, root / "outputs")
+                        self.assertEqual(environment["LSF_BROWSER_TOOLCHAIN"], str(root / "toolchain"))
+                        self.assertIn("cargoCompiler", identities)
+                        self.assertEqual(runner.command.call_args.args[0][1], "tools/browser-boundary/build.mjs")
+                    else:
+                        with self.assertRaisesRegex(artifacts.ArtifactError, refusal):
+                            manual.inputs(args, runner, root / "outputs")
 
 
 if __name__ == "__main__":
