@@ -565,8 +565,7 @@ impl DurableResult {
         committed_view_token: Vec<u8>,
     ) -> Result<Self, AtomicError> {
         value.validate().map_err(|_| AtomicError::Limit)?;
-        if value.bytes.len() > record.result_policy.maximum_result_bytes
-            || committed_version.incarnation != incarnation(&record.key)?
+        if committed_version.incarnation != incarnation(&record.key)?
             || committed_version.generation == 0
             || outcome == Outcome::Pending
             || (outcome == Outcome::Committed) != code.is_none()
@@ -582,6 +581,11 @@ impl DurableResult {
         )?;
         if identity.namespace != committed_version {
             return Err(AtomicError::Invalid);
+        }
+        // An installed result cap is a quota refusal, not malformed metadata.
+        // Keep structural validation ahead of the limit classification.
+        if value.bytes.len() > record.result_policy.maximum_result_bytes {
+            return Err(AtomicError::Limit);
         }
         let digest = result_payload_digest(
             outcome,
@@ -629,8 +633,8 @@ impl DurableResult {
     pub fn encode(&self) -> Result<Vec<u8>, AtomicError> {
         let mut out = Encoder::new(b"LCR\0\x03");
         out.identity(self.command);
-        out.number(self.attempt);
         out.identity(self.transaction);
+        out.number(self.attempt);
         out.0.push(outcome_tag(self.outcome));
         out.number(self.committed_version.incarnation);
         out.number(self.committed_version.generation);
