@@ -42,7 +42,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "tools/native-fixture/Cargo.lock",
-      "manifest_sha256": "0594e8a0ae81d727cabf591727c67cd8ee43ef24618eaafc83a19507407313f8",
+      "manifest_sha256": "9ac038970337bd3fd2701fdd63d860e1e1098df8ae2fc6ffdbb37b41808f8dae",
       "path": "tools/native-fixture/Cargo.toml"
     },
     {
@@ -89,7 +89,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "6b47f4a248b29fa7623b92cefdf166259d29148e0591852e11bd08a0e780239c",
+        "lock_sha256": "5d6dfb9c0b96e6ee87353d3b52b5503e005c79027f7f7f700dfa5f7bc77dc0cd",
         "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
       },
       "kind": "npm",
@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "51fe53a080c8a2721218c960b403762f03e17f6bdebaaf86cbf253378b82ac73",
+        "lock_sha256": "acfca4f7dacebd66f70b4822e2cd80e91391af4adf771d636862f42b8b1d78b9",
         "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
       },
       "kind": "npm",
@@ -255,7 +255,7 @@
       ],
       "kind": "nuget-locked",
       "lock": "sdk/dotnet/Latent.Sdk.Transport/packages.lock.json",
-      "manifest_sha256": "1712f32c386e00da5b14b48326de0a5504a787155187713d716a15b0877d7dfe",
+      "manifest_sha256": "73cb6c51a5618b4dca5dcac8c068c91db54150e7882be607d323f3cacfa6195f",
       "path": "sdk/dotnet/Latent.Sdk.Transport/Latent.Sdk.Transport.csproj",
       "runtime_identifier": "linux-x64"
     },

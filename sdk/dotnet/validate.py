@@ -21,7 +21,7 @@ PROTOS = ("latent/control/v1/common.proto", "latent/control/v1/policy.proto", "l
           "latent/control/v1/release.proto", "latent/control/v1/state.proto", "latent/transaction/v1/transaction.proto", "latent/control/v1/dispatcher.proto")
 SDK_VERSION = "8.0.428"
 RUNTIME_VERSION = "8.0.34"
-GRPC_TOOLS = "2.71.0"
+GRPC_TOOLS = "2.86.0"
 
 sys.path.insert(0, str(ROOT))
 from tools.security_common import decode_json, require

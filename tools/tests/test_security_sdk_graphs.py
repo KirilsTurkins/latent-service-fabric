@@ -433,7 +433,7 @@ class SdkGraphTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         packages, records = inventory(root)
         observed = {(item.name, item.version) for item in packages if item.path.startswith("sdk/dotnet/")}
-        self.assertEqual(observed, {("Google.Protobuf", "3.31.1"), ("Grpc.Core.Api", "2.71.0"), ("Grpc.Tools", "2.71.0"),
+        self.assertEqual(observed, {("Google.Protobuf", "3.36.2"), ("Grpc.Core.Api", "2.85.0"), ("Grpc.Tools", "2.86.0"),
                                    ("Microsoft.NETCore.App.Ref", "8.0.34"), ("Microsoft.NETCore.App.Runtime.linux-x64", "8.0.34"),
                                    ("Microsoft.AspNetCore.App.Ref", "8.0.34"), ("Microsoft.AspNetCore.App.Runtime.linux-x64", "8.0.34")})
         self.assertEqual(sum(item["coverage"] == "OSV" for item in records if item["path"].startswith("sdk/dotnet/")), 9)

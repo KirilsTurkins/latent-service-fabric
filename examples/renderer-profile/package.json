@@ -4,20 +4,20 @@
   "type": "module",
   "version": "0.0.0",
   "dependencies": {
-    "@angular/common": "22.2.6",
-    "@angular/compiler": "22.2.6",
-    "@angular/compiler-cli": "22.2.6",
-    "@angular/core": "22.2.6",
-    "@angular/platform-browser": "22.2.6",
-    "@angular/platform-server": "22.2.6",
-    "@angular/router": "22.2.6",
-    "@babel/core": "8.0.9",
-    "@bytecodealliance/componentize-js": "0.23.0",
-    "@bytecodealliance/jco": "1.42.0",
-    "@bytecodealliance/preview2-shim": "0.31.0",
+    "@angular/common": "22.3.0",
+    "@angular/compiler": "22.3.0",
+    "@angular/compiler-cli": "22.3.0",
+    "@angular/core": "22.3.0",
+    "@angular/platform-browser": "22.3.0",
+    "@angular/platform-server": "22.3.0",
+    "@angular/router": "22.3.0",
+    "@babel/core": "8.1.4",
+    "@bytecodealliance/componentize-js": "0.24.0",
+    "@bytecodealliance/jco": "1.43.0",
+    "@bytecodealliance/preview2-shim": "0.32.0",
     "esbuild": "0.28.2",
-    "playwright-core": "1.64.1",
-    "primeicons": "8.0.2",
+    "playwright-core": "1.65.1",
+    "primeicons": "8.1.0",
     "rxjs": "7.8.2",
     "typescript": "6.0.3"
   },
@@ -25,8 +25,8 @@
     "node": "24.19.0"
   },
   "overrides": {
-    "@bytecodealliance/weval": "0.5.0",
-    "minimatch": "11.0.1"
+    "@bytecodealliance/weval": "0.5.1",
+    "minimatch": "11.0.9"
   },
   "scripts": {
     "build": "node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json && node build.mjs && node componentize.mjs"
