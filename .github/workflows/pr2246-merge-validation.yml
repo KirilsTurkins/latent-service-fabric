@@ -44,9 +44,14 @@ jobs:
           assert merged.returncode in (0, 1), merged.stdout.decode()
           (out / 'merge.log').write_bytes(merged.stdout)
           conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
-          stages = {}
-          for path in conflicts:
-              stages[path] = {str(n): git('show', f':{n}:' + path).decode() for n in (1, 2, 3)}
+          print(json.dumps({'ancestor': ancestor, 'conflicts': conflicts}, indent=2))
+          stages = {p: {} for p in conflicts}
+          for entry in git('ls-files', '-u', '-z').decode().split('\0'):
+              if not entry:
+                  continue
+              metadata, path = entry.split('\t', 1)
+              mode, blob, stage = metadata.split()
+              stages[path][stage] = git('cat-file', 'blob', blob).decode()
           (out / 'conflicts.json').write_text(json.dumps(stages, indent=2) + '\n')
           changed = sorted(set(git('diff', '--name-only', head).decode().splitlines()))
           records = {}
@@ -62,11 +67,12 @@ jobs:
           (out / 'merged-files.json').write_text(json.dumps(records, indent=2) + '\n')
           (out / 'status.txt').write_bytes(git('status', '--short'))
           (out / 'merge.json').write_text(json.dumps({'head': head, 'base': base, 'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2) + '\n')
-          print(json.dumps({'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2))
+          print(json.dumps({'changed': changed}, indent=2))
           inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
           (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
           PY
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
         with:
           name: pr2246-merge-inputs
           path: ${{ runner.temp }}/merge-inputs/
