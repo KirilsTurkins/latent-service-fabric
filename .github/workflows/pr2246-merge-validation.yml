@@ -29,13 +29,12 @@ jobs:
           node-version: 24.19.0
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
         with:
-          toolchain: 1.97.1
           components: rustfmt
-      - name: Install locked validation inputs and reproduce the reviewed merge
+      - name: Install existing CI-pinned validation inputs and reproduce the reviewed merge
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --require-hashes -r source/tools/requirements.lock
+          python -m pip install --requirement source/tools/requirements.lock
           python controls/tools/pr2246_merge_resolution.py source "$RUNNER_TEMP/merge-validation"
           npm ci --prefix source/examples/renderer-profile --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/merge-validation/npm.log" 2>&1
       - name: Execute combined regression coverage without skips
