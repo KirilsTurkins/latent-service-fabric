@@ -276,3 +276,77 @@ async fn dropped_query_waiter_keeps_operation_until_the_actual_view_is_destroyed
     release.send(()).unwrap();
     fixture.shutdown().await;
 }
+
+#[test]
+fn quota_abort_observation_requires_the_exact_durable_code() {
+    assert_eq!(
+        aborted_observation(
+            Some(PlatformErrorCode::ResourceExhausted.wire_code()),
+            charged(),
+            None,
+        ),
+        failure_for_platform_error(
+            super::super::error(
+                PlatformErrorCode::ResourceExhausted,
+                "transaction-resource-exhausted",
+            ),
+            charged(),
+        )
+    );
+    for code in [None, Some("resource_exhausted"), Some("resource-exhausted ")] {
+        assert_eq!(
+            aborted_observation(code, charged(), None),
+            unavailable(charged())
+        );
+    }
+}
+
+#[test]
+fn quota_abort_keeps_matching_original_details_and_cannot_replace_other_faults() {
+    for (terminal_state, code) in [
+        (
+            ActivationTerminalState::ResourceExhausted,
+            PlatformErrorCode::ResourceExhausted,
+        ),
+        (
+            ActivationTerminalState::GuestTrap,
+            PlatformErrorCode::GuestTrap,
+        ),
+        (
+            ActivationTerminalState::Cancelled,
+            PlatformErrorCode::Cancelled,
+        ),
+    ] {
+        let error = PlatformError {
+            code,
+            message: "original execution fault".into(),
+            retryable: false,
+            details: vec![ErrorDetail {
+                kind: "original-execution-fault".into(),
+                fields: Metadata::from([("reason".into(), "retained original details".into())]),
+            }],
+        };
+        let original = ActivationOutcome::Failed {
+            terminal_state,
+            error: error.clone(),
+            consumption: BudgetConsumption::default(),
+        };
+        let expected = if code == PlatformErrorCode::ResourceExhausted {
+            ActivationOutcome::Failed {
+                terminal_state,
+                error,
+                consumption: charged(),
+            }
+        } else {
+            unavailable(charged())
+        };
+        assert_eq!(
+            aborted_observation(
+                Some(PlatformErrorCode::ResourceExhausted.wire_code()),
+                charged(),
+                Some(original),
+            ),
+            expected
+        );
+    }
+}
