@@ -1,0 +1,74 @@
+name: PR 2246 merge validation
+on:
+  push:
+    branches: [test/pr2246-merge-20261130]
+permissions:
+  contents: read
+jobs:
+  inspect-merge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf
+          persist-credentials: false
+          fetch-depth: 64
+      - name: Reproduce exact merge and retain bounded source and conflict inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=64 origin 7f361ca7dc5366656318fd5370d227c602987bd5
+          mkdir "$RUNNER_TEMP/merge-inputs"
+          export MERGE_OUT="$RUNNER_TEMP/merge-inputs"
+          git archive --format=tar.gz HEAD -- apps crates tools sdk/java-guest sdk/dotnet-guest sdk/rust sdk/transaction-contract sdk/profile wit schemas docs .github .cargo Cargo.toml Cargo.lock rust-toolchain.toml LICENSE NOTICE examples packaging CONTRIBUTING.md .gitignore > "$MERGE_OUT/head-source.tar.gz"
+          test "$(stat --format=%s "$MERGE_OUT/head-source.tar.gz")" -le 134217728
+          git config user.name 'PR integration validation'
+          git config user.email 'validation@example.invalid'
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          out = Path(os.environ['MERGE_OUT'])
+          head = '8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf'
+          base = '7f361ca7dc5366656318fd5370d227c602987bd5'
+          def git(*args):
+              return subprocess.check_output(['git', *args], timeout=120)
+          assert git('rev-parse', 'HEAD').decode().strip() == head
+          ancestor = git('merge-base', head, base).decode().strip()
+          instructions = {}
+          for rev in (head, base):
+              names = git('ls-tree', '-r', '--name-only', rev).decode().splitlines()
+              instructions[rev] = {p: git('show', rev + ':' + p).decode() for p in names if Path(p).name == 'AGENTS.md'}
+          (out / 'instructions.json').write_text(json.dumps(instructions, indent=2) + '\n')
+          merged = subprocess.run(['git', 'merge', '--no-commit', '--no-ff', base], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+          assert merged.returncode in (0, 1), merged.stdout.decode()
+          (out / 'merge.log').write_bytes(merged.stdout)
+          conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
+          stages = {}
+          for path in conflicts:
+              stages[path] = {str(n): git('show', f':{n}:' + path).decode() for n in (1, 2, 3)}
+          (out / 'conflicts.json').write_text(json.dumps(stages, indent=2) + '\n')
+          changed = sorted(set(git('diff', '--name-only', head).decode().splitlines()))
+          records = {}
+          for name in changed:
+              p = Path(name)
+              assert not p.is_symlink(), name
+              if not p.exists():
+                  records[name] = {'deleted': True}
+                  continue
+              data = p.read_bytes()
+              assert len(data) < 2000000, name
+              records[name] = {'content': data.decode(), 'sha256': hashlib.sha256(data).hexdigest(), 'blob': git('hash-object', name).decode().strip(), 'mode': '100755' if p.stat().st_mode & 0o111 else '100644'}
+          (out / 'merged-files.json').write_text(json.dumps(records, indent=2) + '\n')
+          (out / 'status.txt').write_bytes(git('status', '--short'))
+          (out / 'merge.json').write_text(json.dumps({'head': head, 'base': base, 'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2) + '\n')
+          print(json.dumps({'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2))
+          inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
+          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2246-merge-inputs
+          path: ${{ runner.temp }}/merge-inputs/
+          if-no-files-found: error
+          retention-days: 7
