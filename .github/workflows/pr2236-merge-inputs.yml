@@ -1,4 +1,4 @@
-name: PR 2236 exact merge inputs
+name: PR 2236 exact historical inputs
 on:
   push:
     branches: [diagnostics/pr2236-merge-inputs-20261130]
@@ -14,43 +14,39 @@ jobs:
           ref: e3a485a6bba14d72758cc51d4b9d5f070022f3d4
           path: proposed
           persist-credentials: false
-          fetch-depth: 16
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
-          ref: 7f361ca7dc5366656318fd5370d227c602987bd5
-          path: upstream
+          ref: 955da9c7465b88541e39b043203abb92782ae26a
+          path: baseline
           persist-credentials: false
-          fetch-depth: 2
-      - name: Export only tracked Git objects and exact identities
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: fb79a7ab6ea86f53baec78ee341aca075c14a2ef
+          path: close
+          persist-credentials: false
+      - name: Export tracked historical objects absent from the exact head
         shell: bash
         run: |
           set -euo pipefail
           mkdir evidence
-          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/upstream/.git/objects"
+          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/baseline/.git/objects:$GITHUB_WORKSPACE/close/.git/objects"
           cd proposed
           head=e3a485a6bba14d72758cc51d4b9d5f070022f3d4
-          base=7f361ca7dc5366656318fd5370d227c602987bd5
-          common=6f9d8cffd16e980cca52a62dca51c26e70cabb5b
-          test "$(git merge-base "$head" "$base")" = "$common"
-          for commit in "$head" "$base" "$common"; do
+          baseline=955da9c7465b88541e39b043203abb92782ae26a
+          close=fb79a7ab6ea86f53baec78ee341aca075c14a2ef
+          git rev-list --objects "$baseline^{tree}" "$close^{tree}" --not "$head^{tree}" > ../evidence/objects.txt
+          for commit in "$baseline" "$close"; do
             printf '%s %s\n' "$commit" "$(git rev-parse "$commit^{tree}")" >> ../evidence/identities.txt
-            git rev-list --objects "$commit^{tree}" >> ../evidence/objects.txt
             printf '%s\n' "$commit" >> ../evidence/objects.txt
+            git show "$commit:sdk/go-guest/runtime/net_stream.go.in" | sha256sum >> ../evidence/template-digests.txt
           done
-          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/merge-inputs.pack
-          git diff --stat "$common" "$head" > ../evidence/proposed-stat.txt
-          git diff --stat "$common" "$base" > ../evidence/upstream-stat.txt
-          set +e
-          git merge-tree --write-tree "$head" "$base" > ../evidence/merge-report.txt
-          status=$?
-          set -e
-          test "$status" -eq 0 -o "$status" -eq 1
+          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/historical-inputs.pack
           cd ../evidence
-          sha256sum merge-inputs.pack > SHA256SUMS
+          sha256sum historical-inputs.pack > SHA256SUMS
           rm objects.txt
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         with:
-          name: pr2236-exact-merge-inputs
+          name: pr2236-exact-historical-inputs
           path: evidence/
           if-no-files-found: error
           retention-days: 3
