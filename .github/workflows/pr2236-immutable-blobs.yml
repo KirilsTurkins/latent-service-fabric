@@ -39,20 +39,18 @@ jobs:
           native = pathlib.Path('tools/tests/test_native_loader_boundary.py').read_bytes()
           assert oid(native) == '3a7671b68dd4bcf35250bacc125cfda150629a23'
           marker = b'            ("duplicate allocator", source.replace("    pub(super) fn record_before_refund() {",\n'
-          addition = '''            # These safe-Rust edits leave the exact unsafe item untouched but
-                      # invalidate the physical-release witness protected by the file pin.
-                      ("release observation", source.replace(
-                          "watch.before_refund = watch.payload_freed && watch.billing_freed;",
-                          "watch.before_refund = true;", 1)),
-                      ("retained charge", source.replace("            drop(charge);",
-                          "            std::mem::forget(charge);", 1)),
-                      ("weakened witness", source.replace(
-                          "assert!(observed.payload_freed && observed.billing_freed && observed.before_refund);",
-                          "assert!(observed.payload_freed);", 1)),
-          '''
-          # Normalize only this literal's YAML indentation, not repository source.
-          lines = addition.splitlines(keepends=True)
-          addition = (lines[0] + ''.join(line[10:] for line in lines[1:])).encode()
+          addition = (
+              b'            # These safe-Rust edits leave the exact unsafe item untouched but\n'
+              b'            # invalidate the physical-release witness protected by the file pin.\n'
+              b'            ("release observation", source.replace(\n'
+              b'                "watch.before_refund = watch.payload_freed && watch.billing_freed;",\n'
+              b'                "watch.before_refund = true;", 1)),\n'
+              b'            ("retained charge", source.replace("            drop(charge);",\n'
+              b'                "            std::mem::forget(charge);", 1)),\n'
+              b'            ("weakened witness", source.replace(\n'
+              b'                "assert!(observed.payload_freed && observed.billing_freed && observed.before_refund);",\n'
+              b'                "assert!(observed.payload_freed);", 1)),\n'
+          )
           native = replace(native, marker, addition + marker)
           expected = [(write, 'a75138acf8e1094ee29e0ae675e3925c08c085e2'),
                       (native, '1f0e004463e11375bb284c25e30d1f868ed8064e')]
