@@ -1,0 +1,82 @@
+name: PR 2248 historical evidence and remaining failures
+on:
+  push:
+    branches: [diagnose/pr2248-historical-evidence-20261130]
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
+        with:
+          python-version: 3.13.5
+      - name: Retain bounded existing failure logs
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          root = pathlib.Path('observation'); root.mkdir(exist_ok=True)
+          repo = 'repos/KirilsTurkins/latent-service-fabric'
+          jobs = [141727795420]
+          result = subprocess.run(['gh','api',repo+'/actions/runs/46383436111/jobs'],capture_output=True,timeout=60)
+          if result.returncode == 0:
+              payload=json.loads(result.stdout)
+              (root/'java-jobs.json').write_text(json.dumps(payload, indent=2))
+              jobs.extend(j['id'] for j in payload['jobs'] if j['conclusion']=='failure')
+          for job in jobs:
+              result=subprocess.run(['gh','api',repo+f'/actions/jobs/{job}/logs'],capture_output=True,timeout=90)
+              lines=result.stdout.decode('utf-8-sig',errors='replace').splitlines()
+              selected=[line for line in lines if any(word in line for word in ('Traceback','WorkflowError','HTTP Error','failed:','ERROR:','##[error]'))]
+              (root/f'job-{job}.log').write_text('\n'.join(selected+lines[-180:])+'\n')
+          PY
+      - name: Test exact historical projections and current artifact boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p observation
+          python -m pip install --requirement tools/requirements.lock
+          python -B tools/pr2248_followup_repair.py
+          python -B -m unittest tools.tests.test_java_scratch_wiring tools.tests.test_java_http_spi tools.tests.test_java_resource_conformance tools.tests.test_java_published_http tools.tests.test_java_private_http tools.tests.test_java_standard_http_ownership -v > observation/tests.log 2>&1
+          git diff --check
+          git diff -- tools/tests/test_java_scratch_wiring.py > observation/repair.patch
+      - name: Retain exact tested source blob without changing a ref
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib, subprocess
+          name='tools/tests/test_java_scratch_wiring.py'
+          status=subprocess.check_output(['git','status','--porcelain=v1','-z','--untracked-files=no'])
+          assert status==(' M '+name+'\0').encode(), repr(status)
+          raw=pathlib.Path(name).read_bytes()
+          result=subprocess.run(['gh','api','--method','POST','repos/KirilsTurkins/latent-service-fabric/git/blobs','--input','-'],input=json.dumps({'content':base64.b64encode(raw).decode(),'encoding':'base64'}).encode(),capture_output=True,timeout=60,check=True)
+          sha=json.loads(result.stdout)['sha']
+          assert sha==hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+          pathlib.Path('observation/git-objects.json').write_text(json.dumps([{'path':name,'mode':'100644','type':'blob','sha':sha,'sha256':hashlib.sha256(raw).hexdigest()}],indent=2)+'\n')
+          pathlib.Path('observation/test_java_scratch_wiring.py').write_bytes(raw)
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2248-historical-${{ runner.os }}
+          path: observation/
+          if-no-files-found: error
+          retention-days: 7
