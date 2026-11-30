@@ -5,80 +5,127 @@ on:
 permissions:
   contents: read
 jobs:
-  inspect-merge:
-    runs-on: windows-2025
-    timeout-minutes: 10
+  resolve-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
+          path: controls
+          persist-credentials: false
+          sparse-checkout: tools/pr2246_merge_resolution.py
+          sparse-checkout-cone-mode: false
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
           ref: 8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf
+          path: source
           persist-credentials: false
           fetch-depth: 64
-      - name: Capture the exact merge without checkout newline conversion
-        shell: pwsh
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
+        with:
+          python-version: 3.13.5
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+        with:
+          toolchain: 1.97.1
+          components: rustfmt
+      - name: Install locked validation inputs and reproduce the reviewed merge
+        shell: bash
         run: |
-          @'
-          import hashlib, json, os, subprocess
+          set -euo pipefail
+          python -m pip install --require-hashes -r source/tools/requirements.lock
+          python controls/tools/pr2246_merge_resolution.py source "$RUNNER_TEMP/merge-validation"
+          npm ci --prefix source/examples/renderer-profile --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/merge-validation/npm.log" 2>&1
+      - name: Execute combined regression coverage without skips
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' > "$RUNNER_TEMP/merge-validation/tests.log" 2>&1
+          import json, os, unittest
           from pathlib import Path
-          out = Path(os.environ['RUNNER_TEMP']) / 'merge-inputs'
-          out.mkdir()
-          head = '8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf'
-          base = '7f361ca7dc5366656318fd5370d227c602987bd5'
-          def git(*args):
-              return subprocess.check_output(['git', *args], timeout=120)
-          assert git('rev-parse', 'HEAD').decode().strip() == head
-          git('config', 'core.autocrlf', 'false')
-          git('reset', '--hard', head)
-          git('fetch', '--no-tags', '--depth=64', 'origin', base)
-          git('config', 'user.name', 'PR integration validation')
-          git('config', 'user.email', 'validation@example.invalid')
-          ancestor = git('merge-base', head, base).decode().strip()
-          with (out / 'head-source.tar.gz').open('wb') as stream:
-              subprocess.run(['git', 'archive', '--format=tar.gz', head, '--', 'apps', 'crates', 'tools', 'sdk/java-guest', 'sdk/dotnet-guest', 'sdk/rust', 'sdk/transaction-contract', 'sdk/profile', 'wit', 'schemas', 'docs', '.github', '.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'LICENSE', 'NOTICE', 'examples', 'packaging', 'CONTRIBUTING.md', '.gitignore'], stdout=stream, check=True, timeout=120)
-          assert (out / 'head-source.tar.gz').stat().st_size <= 134217728
-          instructions = {}
-          for rev in (head, base):
-              names = git('ls-tree', '-r', '--name-only', rev).decode().splitlines()
-              instructions[rev] = {p: git('show', rev + ':' + p).decode() for p in names if Path(p).name == 'AGENTS.md'}
-          (out / 'instructions.json').write_text(json.dumps(instructions, indent=2) + '\n', encoding='utf-8')
-          merged = subprocess.run(['git', 'merge', '--no-commit', '--no-ff', base], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
-          assert merged.returncode in (0, 1), merged.stdout.decode()
-          (out / 'merge.log').write_bytes(merged.stdout)
-          conflicts = git('diff', '--name-only', '--diff-filter=U').decode().splitlines()
-          stages = {p: {} for p in conflicts}
-          index = {}
-          for entry in git('ls-files', '-s', '-z').decode().split('\0'):
-              if not entry:
-                  continue
-              metadata, path = entry.split('\t', 1)
-              mode, blob, stage = metadata.split()
-              index[path] = mode
-              if stage != '0':
-                  stages[path][stage] = git('cat-file', 'blob', blob).decode()
-          (out / 'conflicts.json').write_text(json.dumps(stages, indent=2) + '\n', encoding='utf-8')
-          changed = sorted(set(git('diff', '--name-only', head).decode().splitlines()))
-          records = {}
-          for name in changed:
-              p = Path(name)
-              assert not p.is_symlink(), name
-              if not p.exists():
-                  records[name] = {'deleted': True}
-                  continue
-              data = p.read_bytes()
-              assert len(data) < 2000000, name
-              records[name] = {'content': data.decode(), 'sha256': hashlib.sha256(data).hexdigest(), 'blob': hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest(), 'mode': index[name]}
-          (out / 'merged-files.json').write_text(json.dumps(records, indent=2) + '\n', encoding='utf-8')
-          (out / 'status.txt').write_bytes(git('status', '--short'))
-          (out / 'merge.json').write_text(json.dumps({'head': head, 'base': base, 'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2) + '\n', encoding='utf-8')
-          print(json.dumps({'ancestor': ancestor, 'conflicts': conflicts, 'changed': changed}, indent=2))
-          inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
-          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n', encoding='utf-8')
-          '@ | python -
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          names = [
+              'tools.tests.test_go_deadline_provider_contract',
+              'tools.tests.test_go_network_deadline_contract',
+              'tools.tests.test_go_write_progress.GoWriteProgressTests.test_protocol_doubles_and_go_cases_are_explicit_and_do_not_claim_guest_or_provider_evidence',
+              'tools.tests.test_guest_compatibility_recipes',
+              'tools.tests.test_java_namespace_read_backpressure',
+              'tools.tests.test_native_loader_boundary',
+              'tools.tests.test_renderer_dependencies',
+              'tools.tests.test_angular_dependency_graph',
+              'tools.tests.test_build_angular_package',
+              'tools.tests.test_dev_link_diagnostics',
+              'tools.tests.test_guest_compatibility_profiles',
+              'tools.tests.test_c_threading_compatibility',
+          ]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          summary = {'tests': result.testsRun, 'failures': len(result.failures), 'errors': len(result.errors), 'skips': len(result.skipped)}
+          (Path(os.environ['RUNNER_TEMP']) / 'merge-validation/tests.json').write_text(json.dumps(summary, indent=2) + '\n')
+          assert result.wasSuccessful() and not result.skipped and result.testsRun > 100, summary
+          PY
+          cat "$RUNNER_TEMP/merge-validation/tests.json"
+          cargo +1.97.1 fmt --all -- --check > "$RUNNER_TEMP/merge-validation/rustfmt.log" 2>&1
+          node --check tools/browser-boundary/build.mjs
+          git diff --check 8f01efd9ec78c6db75df280a7ab70e5fcf1e90cf
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2246-merge-inputs
-          path: ${{ runner.temp }}/merge-inputs/
+          name: pr2246-resolved-merge-validation
+          path: ${{ runner.temp }}/merge-validation/
           if-no-files-found: error
           retention-days: 7
+  store-reviewed-blobs:
+    needs: resolve-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Store only independently digest-verified resolution blobs; never update a ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, io, json, os, subprocess, zipfile
+          expected = {
+            'apps/latentd/src/config/state/tests.rs': ('6991e183dc1c8c961bb09c96cf85ac653e80753f08c180cfdbca16e4f79dcbf9', '2193da7d0579ebc844ecc0e0c6d91160023b3969'),
+            'tools/tests/test_go_deadline_provider_contract.py': ('ddee4c3b4c5ffefb5d6e27ad9ffd13017343b5460a6b1e231ed29e2333830240', 'feab31c318da7e91bfd1d3eb44d26ae42b2aa97a'),
+            'tools/tests/test_go_network_deadline_contract.py': ('373a3b63bd2522c9ca36721e2749d930b5bf6c38ca7aa7e34c1247784a05c0fb', '89206e7275fd5aecd5c0a5959978842a4d3b0ca5'),
+            'tools/tests/test_go_write_progress.py': ('3529b64150f8549680c9ad8b5097cdb5afc00aa9deed14fb65f75b0888ab5d0e', '2b112a917f51fc331a3349cfc6d812827ce497dc'),
+            'tools/tests/test_guest_compatibility_recipes.py': ('410d026eda9a1f91ae151d3c90be27b4dd899def7fa007eae6fb373cde7180eb', '91d3874203ecc42d152494209f077d506fcc884f'),
+            'tools/tests/test_native_loader_boundary.py': ('b5e0eec987f53644c3bdfc2f6ff2827f4d4e9818ad1d5a5611e3b58c40fde8c7', 'b6b7a8c5b7170502a943044bd48c1183cf139cb2'),
+            'tools/tests/test_renderer_dependencies.py': ('ed142e8e8f35e49f5f5f57d48373e07c79c976419a122899ded012fc860e1be0', 'be6543832589ed7ebdbc0c810b8f982daea08760')}
+          repo = 'repos/KirilsTurkins/latent-service-fabric'
+          def api(path):
+              return subprocess.check_output(['gh', 'api', path], timeout=60)
+          result = json.loads(api(repo + '/actions/runs/' + os.environ['GITHUB_RUN_ID'] + '/artifacts?name=pr2246-resolved-merge-validation'))
+          assert result['total_count'] == 1
+          artifact = result['artifacts'][0]
+          assert artifact['workflow_run']['head_sha'] == os.environ['GITHUB_SHA']
+          assert artifact['size_in_bytes'] < 2000000 and not artifact['expired']
+          raw = api(repo + '/actions/artifacts/' + str(artifact['id']) + '/zip')
+          assert len(raw) < 2000000
+          assert 'sha256:' + hashlib.sha256(raw).hexdigest() == artifact['digest']
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.getinfo('blobs.json').file_size < 500000
+              records = json.loads(archive.read('blobs.json'))
+          assert set(records) == set(expected)
+          verified = {}
+          for path, encoded in records.items():
+              data = base64.b64decode(encoded, validate=True)
+              sha256, blob = expected[path]
+              assert len(data) < 100000
+              assert hashlib.sha256(data).hexdigest() == sha256, path
+              assert hashlib.sha1(f'blob {len(data)}\0'.encode() + data).hexdigest() == blob, path
+              verified[path] = (encoded, blob)
+          for path, (encoded, blob) in verified.items():
+              created = json.loads(subprocess.check_output(['gh', 'api', '--method', 'POST', repo + '/git/blobs', '--input', '-'], input=json.dumps({'content': encoded, 'encoding': 'base64'}).encode(), timeout=60))
+              assert created['sha'] == blob
+              print(path + ' ' + blob)
+          print('Stored exactly seven approved blobs; no tree, commit, branch or policy ref changed.')
+          PY
