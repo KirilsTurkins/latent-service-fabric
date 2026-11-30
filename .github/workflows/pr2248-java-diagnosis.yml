@@ -16,20 +16,20 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, pathlib, subprocess
+          import os, pathlib, re, subprocess
           root = pathlib.Path(os.environ['RUNNER_TEMP'], 'java-diagnostics')
           root.mkdir()
           for job in (141485893736, 141485893832):
-              result = subprocess.run(['gh','api','repos/KirilsTurkins/latent-service-fabric/actions/jobs/'+str(job)+'/logs'],capture_output=True,timeout=60)
+              result = subprocess.run(['gh','api','--allow-escape-sequences','repos/KirilsTurkins/latent-service-fabric/actions/jobs/'+str(job)+'/logs'],capture_output=True,timeout=60,check=True)
               assert len(result.stdout) < 16*1024*1024 and len(result.stderr) < 65536
-              text = result.stdout.decode('utf-8-sig',errors='replace')
+              text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', result.stdout.decode('utf-8-sig',errors='replace'))
               lines = text.splitlines()
               selected = set()
               for index,line in enumerate(lines):
                   if 'Traceback (most recent call last)' in line or '##[error]' in line:
                       selected.update(range(max(0,index-5),min(len(lines),index+55)))
-              report = 'exit='+str(result.returncode)+'\n'+result.stderr.decode(errors='replace')+'\n'
-              report += '\n'.join(lines[index] for index in sorted(selected)) if selected else text[:8000]
+              assert selected
+              report = '\n'.join(lines[index] for index in sorted(selected))
               (root/(str(job)+'.txt')).write_text(report)
               print(report)
           PY
