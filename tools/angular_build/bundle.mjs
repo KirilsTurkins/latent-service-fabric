@@ -48,7 +48,7 @@ if (mode === 'configure') {
     const result = await build({entryPoints: [entry], bundle: true, format: 'esm', platform: 'browser',
       target: 'es2022', outfile: path.join(output, area + '.js'), minify: true,
       legalComments: 'eof', metafile: true, plugins: [plugin], nodePaths: [path.join(toolchain, 'node_modules')],
-      define: {ngDevMode: 'false', ngJitMode: 'false'}, sourcemap: false, logLevel: 'silent'});
+      define: {ngDevMode: 'false', ngJitMode: 'false', ngServerMode: area === 'server' ? 'true' : 'false'}, sourcemap: false, logLevel: 'silent'});
     const records = Object.keys(result.metafile.inputs);
     if (records.length > 4096) throw new Error('angular-bundle-input-count');
     for (const name of records) {
