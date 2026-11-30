@@ -69,16 +69,28 @@ def response(request_value: dict, result: dict, *, code: str = "success", uncert
 
 
 def result(value: dict, sent: dict) -> dict:
-    from .common import DevError
+    from .common import DevError, validate_link_diagnostic
     members(value, {"protocol", "requestId", "workspace", "code", "uncertain", "result"})
     require(value["protocol"] == PROTOCOL and value["requestId"] == sent["requestId"]
             and value["workspace"] == sent["workspace"], "backend-response-identity")
     require(type(value["uncertain"]) is bool and isinstance(value["result"], dict), "backend-response-format")
+    link_diagnostic = None
+    if "linkDiagnostic" in value["result"]:
+        try:
+            # Validate before the success path too: a link refusal is only
+            # meaningful for a known failed build with confirmed cleanup.
+            require(sent["operation"] == "build" and value["code"] == "guest-build-failed-last-deployment-retained"
+                    and not value["uncertain"], "backend-link-diagnostic-outcome")
+            link_diagnostic = validate_link_diagnostic(value["result"]["linkDiagnostic"])
+        except DevError as error:
+            # An invalid response cannot establish safe cleanup. In particular,
+            # never downgrade an uncertain reply so watch can continue mutating.
+            raise DevError(error.code, uncertain=True) from error
     if value["code"] != "success" or value["uncertain"]:
         # Only bounded static protocol codes are rendered; never arbitrary stderr.
         code = value["code"]
         require(isinstance(code, str) and _ERROR_CODE.fullmatch(code), "backend-response-code")
         from .diagnostics import validate
         diagnostics = validate(value["result"].get("diagnostics", []))
-        raise DevError(code, uncertain=value["uncertain"], diagnostics=diagnostics)
+        raise DevError(code, uncertain=value["uncertain"], diagnostics=diagnostics, link_diagnostic=link_diagnostic)
     return value["result"]

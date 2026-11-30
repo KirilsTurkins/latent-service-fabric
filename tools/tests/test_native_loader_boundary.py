@@ -160,9 +160,24 @@ rustix = { version = "=1.1.6", features = ["fs"] }
         for name, changed in (
             ("alloc", source.replace("unsafe { System.alloc(layout) }", "std::ptr::null_mut()", 1)),
             ("dealloc", source.replace("unsafe { System.dealloc(pointer, layout) };", "", 1)),
+            ("payload release observation", source.replace("watch.payload_freed = true;", "", 1)),
+            ("billing release observation", source.replace("watch.billing_freed = true;", "", 1)),
+            ("refund observation", source.replace("tests::record_before_refund();", "", 1)),
+            ("physical release assertion", source.replace(
+                "assert!(observed.payload_freed && observed.billing_freed && observed.before_refund);", "", 1)),
             ("cfg", source.replace(marker, "mod tests {\n", 1)),
             ("commented cfg", source.replace(marker, "//" + marker, 1)),
             ("global allocator", source.replace("#[global_allocator]", "", 1)),
+            # These safe-Rust edits leave the exact unsafe item untouched but
+            # invalidate the physical-release witness protected by the file pin.
+            ("release observation", source.replace(
+                "watch.before_refund = watch.payload_freed && watch.billing_freed;",
+                "watch.before_refund = true;", 1)),
+            ("retained charge", source.replace("            drop(charge);",
+                "            std::mem::forget(charge);", 1)),
+            ("weakened witness", source.replace(
+                "assert!(observed.payload_freed && observed.billing_freed && observed.before_refund);",
+                "assert!(observed.payload_freed);", 1)),
             ("duplicate allocator", source.replace("    pub(super) fn record_before_refund() {",
                 boundary.GO_OVERLAP_TEST_ALLOCATOR + "\n    pub(super) fn record_before_refund() {", 1)),
             ("allowance scope", source.replace(
