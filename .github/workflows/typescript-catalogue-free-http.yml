@@ -32,10 +32,10 @@ jobs:
           python-version: 3.13.17
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - name: Install locked Python controls
         run: python3 -m pip install -r tools/requirements.lock
       - name: Check complete isolated build closure and real peer controls

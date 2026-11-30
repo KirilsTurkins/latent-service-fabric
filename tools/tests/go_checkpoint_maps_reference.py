@@ -46,7 +46,7 @@ def reference(go, node):
         env['GOCACHE'] = str(root/'cache')
         if run([str(go), 'version'], env, root).strip() != b'go version go1.27.4 linux/amd64':
             raise ValueError('iterator-reference-go-version')
-        if run([str(node), '--version'], env, root).strip() != b'v24.19.0':
+        if run([str(node), '--version'], env, root).strip() != b'v24.22.3':
             raise ValueError('iterator-reference-node-version')
         goroot = Path(run([str(go), 'env', 'GOROOT'], env, root).decode().strip())
         maps_source = goroot/'src/maps/iter.go'

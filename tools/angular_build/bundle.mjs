@@ -7,7 +7,7 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {checkSource} from './guard.mjs';
 
 const [toolchain, input, output, mode] = process.argv.slice(2);
-if (process.version !== 'v24.19.0' || !['configure', 'bundle'].includes(mode)) throw new Error('angular-build-runtime');
+if (process.version !== 'v24.22.3' || !['configure', 'bundle'].includes(mode)) throw new Error('angular-build-runtime');
 const requireTool = createRequire(path.join(toolchain, 'package.json'));
 const ts = requireTool('typescript');
 const config = JSON.parse(await readFile(path.join(input, 'angular-build.json'), 'utf8'));

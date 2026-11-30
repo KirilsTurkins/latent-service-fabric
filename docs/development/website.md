@@ -26,7 +26,7 @@ unchanged; obsolete Wiki URLs have no compatibility requirement.
 
 ## Toolchain and installation
 
-Use Node **24.19.0**, Python **3.11 or newer**, and the repository-prepared
+Use Node **24.22.3**, Python **3.11 or newer**, and the repository-prepared
 npm **12.2.3** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
 [lock](../../website/package-lock.json) and

@@ -21,8 +21,8 @@ from tools.guest_dependency_inputs import RECIPE as FRONTEND_DEPENDENCY_RECIPE
 from tools.guest_authoring_frontend import RECIPE as AUTHORING_FRONTEND_RECIPE
 
 ROOT = Path(__file__).resolve().parents[1]
-WASM_VERSION = "1.263.0"
-WASM_SHA256 = "21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431"
+WASM_VERSION = "1.256.0"
+WASM_SHA256 = "0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d"
 RUST_VERSION = "1.97.1"
 
 

@@ -18,7 +18,7 @@ RAW = '''package latent_log_log
 func Write()
 type Field struct{}
 type LogError struct{}
-const (LevelInfo = 2; LevelError = 4; LogErrorBudgetExhausted = 0; LogErrorInvalidField = 1)
+const (Level_Info = 2; Level_Error = 4; LogError_BudgetExhausted = 0; LogError_InvalidField = 1)
 '''
 
 

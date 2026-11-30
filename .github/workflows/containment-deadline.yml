@@ -55,7 +55,7 @@ jobs:
           save-if: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - name: Build the tiny fixture and execute only the exact original deadline case
         run: >-
           python3 -B tools/qualify_containment_deadline.py

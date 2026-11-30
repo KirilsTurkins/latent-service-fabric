@@ -32,7 +32,7 @@ literal-loopback endpoint.
 
 ## Build and configure the edge
 
-The edge image pins Node.js 24.19.0 and its source files:
+The edge image pins Node.js 24.22.3 and its source files:
 
 ```sh
 docker build --tag lsf-edge:reviewed --file tools/trusted_edge/Dockerfile .

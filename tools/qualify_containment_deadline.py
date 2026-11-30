@@ -89,7 +89,7 @@ def qualify(output,revision):
         toolchain=tomllib.loads(read_file(ROOT/'tools/toolchain.toml',128*1024).decode('utf-8'))
         tools,pins=resolve_tools(toolchain,ROOT,environment);receipt['observedTools']=pins
         require(toolchain['rust']['toolchain']=='1.97.1'
-            and toolchain['contracts']['wasm-tools']=='1.263.0','normal-tool-pins')
+            and toolchain['contracts']['wasm-tools']=='1.256.0','normal-tool-pins')
         environment.update(RUSTC=str(tools['rustc']),RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['stage']='maintained-containment-core'
         inventory=commands.run('build-containment-core',tools['cargo'],'build','--locked',

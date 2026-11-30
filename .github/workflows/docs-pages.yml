@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
       - name: Install the reviewed browser tools in an unprivileged job
         run: |
           python3 website/toolchain/prepare.py

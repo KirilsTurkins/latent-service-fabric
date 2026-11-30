@@ -151,7 +151,7 @@ jobs:
           save-if: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - name: Verify standard source and executable ownership controls
         run: |
           python3 -m pip install --requirement tools/requirements.lock
@@ -165,18 +165,9 @@ jobs:
           python3 tools/run_rust_tls_reference.py --rustc "$(rustup which rustc)" --output "$RUNNER_TEMP/rust-tls-reference"
       - name: Authenticate actual complete thread component routing
         run: |
-          # The reviewed private routing graph depends on this encoder's fixup layout.
-          encoder="$RUNNER_TEMP/rust-routing-encoder"
-          mkdir -p "$encoder"
-          archive="$encoder/wasm-tools.tar.gz"
-          curl --fail --location --silent --show-error --retry 4 --max-time 90 --max-filesize 5862464 \
-            https://github.com/bytecodealliance/wasm-tools/releases/download/v1.254.0/wasm-tools-1.254.0-x86_64-linux.tar.gz --output "$archive"
-          printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.254.0-x86_64-linux/wasm-tools > "$encoder/wasm-tools"
-          chmod 755 "$encoder/wasm-tools"
           python3 -m unittest tools.tests.test_rust_thread_routing
           cargo build --locked --manifest-path sdk/rust-standard-runtime/stack-transform/Cargo.toml --target-dir "$RUNNER_TEMP/rust-stack-transform"
-          python3 tools/qualify_rust_thread_routing.py --transformer "$RUNNER_TEMP/rust-stack-transform/debug/latent-rust-std-stack-source-transform" --wasm-tools "$encoder/wasm-tools" --output "$RUNNER_TEMP/rust-thread-routing"
+          python3 tools/qualify_rust_thread_routing.py --transformer "$RUNNER_TEMP/rust-stack-transform/debug/latent-rust-std-stack-source-transform" --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/rust-thread-routing"
       - name: Build the exact current signed clock test harness
         run: |
           cargo test --locked -p latent-wasmtime --test clock_admission --no-run --message-format=json > "$RUNNER_TEMP/rust-standard-clock-native.json"
@@ -240,7 +231,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -307,7 +298,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -375,7 +366,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -441,7 +432,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -504,7 +495,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -566,7 +557,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -671,7 +662,7 @@ jobs:
           save-if: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'
@@ -862,7 +853,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
         with:
           version: '0.16.0'

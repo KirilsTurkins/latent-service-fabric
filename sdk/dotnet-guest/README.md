@@ -21,7 +21,7 @@ signed Linux-node transaction execution matrix are tracked by #389.
 Linux x86-64 is the qualified compiler host. The exact inputs are .NET SDK
 10.0.100, Componentize.NET SDK and WitBindgen 0.8.0-preview00011, NativeAOT LLVM
 10.0.0-rc.1.26306.1, WASI SDK 29.0 (LLVM 21.1.4), wit-bindgen 0.62.0 and
-wasm-tools 1.263.0. The six-package NuGet lock and SHA-512 package content
+wasm-tools 1.256.0. The six-package NuGet lock and SHA-512 package content
 hashes are checked. Application NuGet packages use the separate
 [capture and review workflow](../../docs/component-development/dotnet-dependencies.md);
 they cannot override the maintained compiler packages or execute arbitrary

@@ -86,12 +86,12 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.263.0
+          version: 1.256.0
       - name: Install the exact maintained compiler and generator
         run: |
           set -euo pipefail
           cargo install --git https://github.com/bytecodealliance/componentize-go --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
-          test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.263.0'
+          test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
           mkdir -p "$RUNNER_TEMP/go-synchronization-tools"
           curl --fail --location --max-time 180 --output "$RUNNER_TEMP/go-synchronization-tools/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
           echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $RUNNER_TEMP/go-synchronization-tools/go.tar.gz" | sha256sum --check --strict

@@ -103,7 +103,7 @@ class BuildInventoryTests(unittest.TestCase):
                 "sourcePath": "api.wit", "digest": digest(wit)}]}))
             tools = [{"name": name, "digest": digest(name.encode()), "size": len(name)}
                      for name in ("cargo", "rustc", "wasm-tools")]
-            toolchain = {"rust": {"toolchain": "1.97.1"}, "contracts": {"wasm-tools": "1.263.0"}}
+            toolchain = {"rust": {"toolchain": "1.97.1"}, "contracts": {"wasm-tools": "1.256.0"}}
             raw = collector.finish(package, toolchain, tools, reproducible=True)
             document = json.loads(raw)
             schema = json.loads((Path(__file__).resolve().parents[2] / "schemas/package-sbom-inputs.schema.json").read_bytes())

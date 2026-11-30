@@ -51,7 +51,7 @@ jobs:
         '
     - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
       with:
-        version: 1.263.0
+        version: 1.256.0
     - name: Authenticate original Go1.27.4 and componentize-go0.4.3 and prepare the maintained v5 compiler
       run: 'set -euo pipefail
 
@@ -79,7 +79,7 @@ jobs:
 
         test "$("$out/componentize-go" --version)" = ''componentize-go 0.5.4''
 
-        test "$(wasm-tools --version | cut -d '' '' -f 1,2)" = ''wasm-tools 1.263.0''
+        test "$(wasm-tools --version | cut -d '' '' -f 1,2)" = ''wasm-tools 1.256.0''
 
         python3 -B tools/go_guest/runtime.py --prepare-compiler "$out/go" --output "$out/go-async"
 

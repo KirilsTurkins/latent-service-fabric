@@ -38,11 +38,11 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | BLAKE3 / SHA-256 |                       1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
 | `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
-| `wasm-tools` |                              1.263.0 | WIT parsing, validation, componentization, and interface extraction |
+| `wasm-tools` |                              1.256.0 | WIT parsing, validation, componentization, and interface extraction |
 | Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
 | Python / `jsonschema` |                      3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
-| Go / Node / TypeScript / .NET |   1.27.4 / 24.19.0 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
-| Eclipse Temurin JDK |                           25.0.4.1+1 | Java SDK build and runtime qualification; Java 25 minimum runtime |
+| Go / Node / TypeScript / .NET |   1.27.4 / 24.22.3 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
+| Eclipse Temurin JDK |                           25.0.5.1+2 | Java SDK build and runtime qualification; Java 25 minimum runtime |
 | Gradle (optional Java build) |                                9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
 | Zig / Clang / C target | 0.16.0 / 21.1.0 / `x86_64-linux-gnu` | Pinned C11 header smoke test |
 
@@ -99,12 +99,11 @@ only the Temurin `-LTS` suffix is normalized. Every probe retains its 30-second
 limit. Gradle disables automatic discovery/downloads and uses `JAVA_HOME` with
 the same exact identity check and explicitly selected execution launcher.
 
-`tools/toolchain.toml` distinguishes runtime `25.0.4.1+1` from the exact
-`actions/setup-java` selector `25.0.4+101.0.LTS`. Adoptium's SemVer metadata
-encodes the fourth version component as `100 * patch + build`; here it is 101.
+`tools/toolchain.toml` distinguishes runtime `25.0.5.1+2` from the exact
+`actions/setup-java` selector `25.0.5+100000002.0.LTS`. Adoptium publishes this distribution identifier in the release metadata.
 Do not substitute a floating major, omit the build metadata, or pass the
 four-component runtime string as a SemVer selector. See the
-[Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.4.1%2B1)
+[Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2)
 and [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html).
 Gradle 9.9.3 is the pinned CI version; Java 25 requires Gradle 9.1.0 or newer.
 CI verifies the distribution against the committed SHA-256 before extraction.
@@ -181,7 +180,7 @@ rustup toolchain install 1.95.0 --profile minimal
 cargo +1.95.0 check --workspace --all-targets --all-features --locked
 ```
 
-Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.263.0 --locked` and Buf 1.75.0. The Rust thread-routing qualification separately verifies its frozen private component layout with wasm-tools 1.254.0. The workflow checks the release archive digest before extracting that encoder. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
+Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.256.0 --locked` and Buf 1.75.0. The shared component encoder is pinned to 1.256.0. Beginning with 1.257.0 its private fixup layout changes, so newer releases cannot reproduce the authenticated thread-routing graph. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
 
 ## Linux and evidence boundary
 

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from tools import guest_final_import_control as control
 
 
-# wasm-tools 1.263.0 parse of control.TEMPLATE, without names/custom sections.
+# wasm-tools 1.256.0 parse of control.TEMPLATE, without names/custom sections.
 TEMPLATE = bytes.fromhex(
     '0061736d0d00010007120142020140000100040005746f75636801000a2a010025'
     '646961676e6f737469633a756e6b6e6f776e2f66696e616c2d696d706f727440'

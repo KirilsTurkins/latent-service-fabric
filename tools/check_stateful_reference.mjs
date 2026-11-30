@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 
-assert.equal(process.version, 'v24.19.0');
+assert.equal(process.version, 'v24.22.3');
 assert.equal(process.argv.length, 3);
 const bytes = await readFile(process.argv[2]);
 assert.ok(bytes.length <= 32768);

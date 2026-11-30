@@ -107,7 +107,7 @@ update requires no ownership-local command-contract or historical hash refresh.
 
 The `actions/setup-node` v7.1.0 identity, [release notes](https://github.com/actions/setup-node/releases/tag/v7.1.0)
 and action definition were reviewed on **2026-10-26**. The action runs on Node 24
-and retains the workflows' explicit Node 24.19.0 version, npm cache inputs and
+and retains the workflows' explicit Node 24.22.3 version, npm cache inputs and
 dependency paths. The release adds version-file support and manifest-fetch
 retries; LSF continues to select its explicit version. Registry authentication
 inputs and required install/build commands are unchanged. This is an action

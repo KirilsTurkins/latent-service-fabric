@@ -49,7 +49,7 @@ class PublishedJavaWorkerOwnership(unittest.TestCase):
                     if len(timeouts) == 3:
                         self.assertIn('captureRuntime', argv)
                         raise CapturedEnough()
-                    version = b'openjdk version "25.0.4.1+1"' if len(timeouts) == 1 else b'Gradle 9.9.3'
+                    version = b'openjdk version "25.0.5.1+2"' if len(timeouts) == 1 else b'Gradle 9.9.3'
                     return SimpleNamespace(returncode=0, stdout=version, stderr=b'')
 
                 with patch.object(resolution.shutil, 'which', return_value=str(tool)), \

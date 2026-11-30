@@ -217,7 +217,7 @@ jobs:
           python3 -I -B dev_packaged_linux_host.py --inputs inputs.json --output "$RUNNER_TEMP/packaged-linux"
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
       - name: Execute the generated terminal devcontainer against a separate explicit SSH peer
         run: |
           cd "$RUNNER_TEMP/packaged-support"

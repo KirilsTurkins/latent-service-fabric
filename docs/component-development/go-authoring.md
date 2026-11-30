@@ -53,7 +53,7 @@ python3 tools/go_guest/runtime.py --prepare-compiler "$GO_TOOLS/go" --output "$G
 export PATH="$GO_TOOLS/go-async/bin:$PATH"
 cargo install --git https://github.com/bytecodealliance/componentize-go \
   --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
-cargo install --locked wasm-tools --version 1.263.0
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring

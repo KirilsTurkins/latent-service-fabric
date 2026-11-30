@@ -86,7 +86,7 @@ jobs:
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         if: matrix.language == 'c'
         with:
-          version: 1.263.0
+          version: 1.256.0
       - name: Install only the pinned C guest binding tool and compiler containment
         if: matrix.language == 'c'
         run: |

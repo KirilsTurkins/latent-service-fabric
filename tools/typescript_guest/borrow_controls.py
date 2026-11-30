@@ -195,7 +195,7 @@ def build(output: Path, tools: Path, prepared_products: Path, *, wasm_tools='was
         record['publicCompiler'] = splicer_build.compiler_inventory(tools)
         node = shutil.which('node', path=environment['PATH'])
         require(node is not None, 'borrow-controls-node-required')
-        require(run('node-version', node, '--version').strip() == b'v24.19.0', 'borrow-controls-pinned-node')
+        require(run('node-version', node, '--version').strip() == b'v24.22.3', 'borrow-controls-pinned-node')
         parser = tools / 'node_modules/acorn/dist/acorn.mjs'
         parser_identity = file_identity(parser, 2 * 1024**2)
         record['node'] = file_identity(Path(node), 128 * 1024**2)

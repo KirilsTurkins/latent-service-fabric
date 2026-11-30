@@ -15,7 +15,7 @@ preimages select the only three modified upstream files; the normal public
 header export installs the exact captured SDK header. Recipe sources and the
 selected derived files are checked again after the build.
 
-Use Linux x86-64, pinned Rust 1.97.1 with wasm32-wasip1, Node 24.19.0,
+Use Linux x86-64, pinned Rust 1.97.1 with wasm32-wasip1, Node 24.22.3,
 Python 3.13.17, Clang/LLVM 18, autoconf 2.13, m4 and the ordinary build prerequisites.
 The existing TypeScript workflow installs those host tools and runs:
 

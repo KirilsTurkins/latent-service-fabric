@@ -130,9 +130,9 @@ class Compiler:
         self.expected = expected
         self.node = discovered_host_tool("node", commands.environment["PATH"])
         self.wasm = discovered_host_tool("wasm-tools", commands.environment["PATH"])
-        if commands.run("node-version", self.node, "--version").strip() != b"v24.19.0":
+        if commands.run("node-version", self.node, "--version").strip() != b"v24.22.3":
             raise ValueError("unreviewed Node compiler host")
-        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.263.0"]:
+        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.256.0"]:
             raise ValueError("unreviewed component validator")
         if isolated_workspace is not None:
             self.original_tools, self.original_before = self.tools, self.identity()

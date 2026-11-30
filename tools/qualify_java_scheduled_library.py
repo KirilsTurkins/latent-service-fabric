@@ -194,7 +194,7 @@ def qualify(output, revision):
         receipt['javaComponentRecompiled'] = True
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         need(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.263.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['observedTools'] = pins
@@ -449,7 +449,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
             and report['nodeExecution'] == 'not-run' and report['fixture'] == fixture, 'shutdown-component')
         receipt.update(componentDigest=report['componentDigest'], javaComponentRecompiled=True)
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
-        need(toolchain['rust']['toolchain'] == '1.97.1' and toolchain['contracts']['wasm-tools'] == '1.263.0', 'normal-tool-pins')
+        need(toolchain['rust']['toolchain'] == '1.97.1' and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['observedTools'] = pins

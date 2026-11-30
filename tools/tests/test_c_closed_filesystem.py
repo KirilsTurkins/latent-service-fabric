@@ -77,10 +77,10 @@ class ClosedFilesystem(unittest.TestCase):
 
     def test_normal_compiler_admission_binds_port_and_refuses_changed_native_source(self):
         config = {'sdk': {'zig': '0.16.0'}, 'rust': {'dependencies': {'wit-bindgen': '0.62.0'}},
-                  'contracts': {'wit-bindgen-cli': '0.62.0', 'wasm-tools': '1.263.0'}}
+                  'contracts': {'wit-bindgen-cli': '0.62.0', 'wasm-tools': '1.256.0'}}
         installed = {name: self.root/name for name in ('zig', 'wit-bindgen', 'wasm-tools')}
         for tool in installed.values(): tool.write_bytes(b'fixture-tool')
-        versions = {'zig': '0.16.0', 'wit-bindgen': 'wit-bindgen 0.62.0', 'wasm-tools': 'wasm-tools 1.263.0'}
+        versions = {'zig': '0.16.0', 'wit-bindgen': 'wit-bindgen 0.62.0', 'wasm-tools': 'wasm-tools 1.256.0'}
         with self.selected(), patch.object(Compiler, 'run', lambda _self, name, *_: versions[name]):
             compiler = Compiler(self.root/'build', sdk=self.sdk, config=config, installed=installed)
             self.assertEqual(set(compiler.materials), {*installed, 'c-closed-filesystem-libc-0',

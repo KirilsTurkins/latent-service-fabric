@@ -167,15 +167,15 @@ jobs:
           archive="$RUNNER_TEMP/rust-http-wasm-tools.tar.gz"
           bindir="$RUNNER_TEMP/rust-http-wasm-tools-bin"
           mkdir "$bindir"
-          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/693335313 | head -c 5976063 > "$archive"
+          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 5976062
-          printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.263.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20539744
-          printf '%s  %s\n' 694cb37dcda84a5d557334c1db882b986e43061abdb0af976b41b1614ee4530b "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Acquire locked compiler dependencies
         run: |

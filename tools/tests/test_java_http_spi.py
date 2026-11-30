@@ -190,7 +190,8 @@ class JavaSpiManualWorkflow(unittest.TestCase):
                     step['uses'] = action_migrations[reference]
                     migrated.add(reference)
         self.assertEqual(migrated, set(action_migrations))
-        selected = yaml.safe_load((ROOT/name).read_text())
+        from tools.tests.test_sdk_scratch_qualification import historical_toolchain
+        selected = yaml.safe_load(historical_toolchain((ROOT/name).read_text()))
         from tools.tests.qualification_selection import restore_java_pre_tooling_view
         restore_java_pre_tooling_view(self, selected)
         private = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')
@@ -229,7 +230,7 @@ class JavaSpiManualWorkflow(unittest.TestCase):
         flag = selected[True]['workflow_dispatch']['inputs'].pop('java_http_spi')
         self.assertEqual(flag['type'], 'boolean');self.assertIs(flag['default'], False)
         job = selected['jobs'].pop('http-public-spi')
-        focused = yaml.safe_load((ROOT/'.github/workflows/java-http-fiber-lifecycle.yml').read_text())
+        focused = yaml.safe_load(historical_toolchain((ROOT/'.github/workflows/java-http-fiber-lifecycle.yml').read_text()))
         self.assertEqual(job, focused['jobs']['http-public-spi'])
         fetch=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Fetch exact original workflow baseline before SPI preservation controls')
         controls=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Check optional SPI authority, original exception and native receipt controls')

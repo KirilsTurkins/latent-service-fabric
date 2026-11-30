@@ -7,8 +7,8 @@ switch languages after the files are served by an LSF node.
 Use the `0.1.0-alpha.5` native CLI, node and matching repository checkout for
 this profile. Follow [native installation](../installation.md) to get the
 released binaries; building LSF from Rust source is unnecessary.
-The development examples use Angular **22.3.0**, PrimeNG **22.1.6**, Aura/Lara themes
-**3.1.1** and Docusaurus **3.10.2**. Other versions and plugins need their own
+The development examples use Angular **21.2.26**, PrimeNG **21.1.10**, Aura/Lara themes
+**2.0.3** and Docusaurus **3.10.2**. Other versions and plugins need their own
 browser checks.
 
 The current development builder additionally selects the optional signed

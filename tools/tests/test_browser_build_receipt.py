@@ -74,7 +74,7 @@ class BrowserBuildReceiptTests(unittest.TestCase):
             for case, stdout, refusal in observations:
                 with self.subTest(case=case):
                     runner = argparse.Namespace(repo=root, deadline=time.monotonic() + 10,
-                        command=Mock(side_effect=[completed(b"v24.19.0\n"), completed(b"Chromium fixture\n"),
+                        command=Mock(side_effect=[completed(b"v24.22.3\n"), completed(b"Chromium fixture\n"),
                                                    completed(stdout)]))
                     if refusal is None:
                         environment, identities = manual.inputs(args, runner, root / "outputs")

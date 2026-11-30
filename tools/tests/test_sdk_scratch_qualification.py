@@ -26,6 +26,31 @@ SECURITY_ACTION_PIN_INVERSES = (
 )
 
 
+def historical_toolchain(value):
+    """Restore reviewed tool version and release identities for archived workflow comparisons."""
+    pins = (
+        ('3.13.17', '3.13.5'),
+        ('24.22.3', '24.19.0'),
+        ('25.0.5.1+2', '25.0.4.1+1'),
+        ('25.0.5+100000002.0.LTS', '25.0.4+101.0.LTS'),
+        ('9.9.3', '9.1.0'),
+        ('4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b', 'a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806'),
+        ('1.256.0', '1.254.0'),
+        ('508962511', '483720667'),
+        ('0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d', 'd0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd'),
+        ('73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623', 'cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6'),
+        ('5872407', '5862464'),
+        ('5872408', '5862465'),
+        ('20266752', '20231696'),
+        ('114be5245 2026-08-10', 'bb58fdf91 2026-07-20'),
+    )
+    for current, previous in pins:
+        if isinstance(value, bytes):
+            current, previous = current.encode('ascii'), previous.encode('ascii')
+        value = value.replace(current, previous)
+    return value
+
+
 def historical_security_actions(value):
     """Invert only the eleven reviewed security pins before immutable old guards."""
     if type(value) not in (str, bytes):
@@ -42,7 +67,7 @@ def historical_security_actions(value):
         if value.count(prefix) != len(re.findall(re.escape(current) + terminal, value)):
             raise AssertionError('historical-workflow-exact-current-security-actions-required')
         value = value.replace(current, previous)
-    return value
+    return historical_toolchain(value)
 
 
 def replace_json(path, value):
@@ -294,7 +319,7 @@ class ScratchQualification(unittest.TestCase):
         self.assertNotIn('cargo test', commands)
         tools = [step['with'] for step in child['steps'] if 'setup@' in step.get('uses', '')
             or 'setup-zig@' in step.get('uses', '')]
-        self.assertIn({'version': '1.263.0'}, tools)
+        self.assertIn({'version': '1.256.0'}, tools)
         self.assertIn({'version': '0.16.0'}, tools)
         export = jobs['runtime']['steps'][-2]['run']
         self.assertIn('--export-bundle --language c', export)

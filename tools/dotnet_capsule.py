@@ -42,8 +42,8 @@ def install(directory: Path, wasi_sdk: Path):
     dotnet, wasm = shutil.which("dotnet"), shutil.which("wasm-tools")
     if not dotnet or command.run("dotnet-version", dotnet, "--version").strip() != b"10.0.100":
         raise ValueError(".NET SDK 10.0.100 is required")
-    if not wasm or command.run("wasm-tools-version", wasm, "--version").split()[:2] != [b"wasm-tools", b"1.263.0"]:
-        raise ValueError("wasm-tools 1.263.0 is required")
+    if not wasm or command.run("wasm-tools-version", wasm, "--version").split()[:2] != [b"wasm-tools", b"1.256.0"]:
+        raise ValueError("wasm-tools 1.256.0 is required")
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
     before = runtime_inputs(ROOT)
     command.run("runtime-compiler-version", "rustc", "--version")

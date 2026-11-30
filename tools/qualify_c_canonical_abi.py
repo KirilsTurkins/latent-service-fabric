@@ -174,8 +174,8 @@ def execute(output, tools):
     try:
         require(command([tools['zig'],'version'],'zig-version').strip() == b'0.16.0', 'c-abi-zig-version')
         require(command([tools['wit-bindgen'],'--version'],'bindgen-version').strip() == b'wit-bindgen-cli 0.62.0', 'c-abi-bindgen-version')
-        require(command([tools['wasm-tools'],'--version'],'wasm-version').strip().split()[:2] == [b'wasm-tools',b'1.263.0'], 'c-abi-wasm-version')
-        require(command([tools['node'],'--version'],'node-version').strip() == b'v24.19.0', 'c-abi-node-version')
+        require(command([tools['wasm-tools'],'--version'],'wasm-version').strip().split()[:2] == [b'wasm-tools',b'1.256.0'], 'c-abi-wasm-version')
+        require(command([tools['node'],'--version'],'node-version').strip() == b'v24.22.3', 'c-abi-node-version')
         generated, lock = generate(generated_run, ROOT/FIXTURE, WORLD, output/'generated', ROOT/'wit/platform',
                                    sync_core_abi=True)
         report['bindings'] = lock

@@ -291,7 +291,7 @@ def build(output: Path, library_root: Path, *, bindgen: str = 'wit-bindgen', was
         stage = 'actual-bindings'
         if run('bindgen-version',bindgen,'--version').strip() != b'wit-bindgen-cli 0.62.0':
             raise ValueError('typescript-native-pinned-bindgen-required')
-        if run('wasm-tools-version',wasm_tools,'--version').split()[:2] != [b'wasm-tools',b'1.263.0']:
+        if run('wasm-tools-version',wasm_tools,'--version').split()[:2] != [b'wasm-tools',b'1.256.0']:
             raise ValueError('typescript-native-pinned-wasm-tools-required')
 
         def generated(label, package, imports, dependencies):

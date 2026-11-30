@@ -35,7 +35,8 @@ class PeriodicDiagnosticTests(unittest.TestCase):
                 reference=step.get('uses')
                 if reference in pins:step['uses']=pins[reference];migrated.add(reference)
         self.assertEqual(migrated,set(pins))
-        actual=workflow_model((ROOT/source).read_text(encoding='utf8'))
+        from tools.tests.test_sdk_scratch_qualification import historical_toolchain
+        actual=workflow_model(historical_toolchain((ROOT/source).read_text(encoding='utf8')))
         selector=actual['on']['workflow_dispatch']['inputs'].pop('periodic_diagnostic')
         self.assertEqual(selector['type'],'boolean');self.assertIs(selector['default'],False)
         job=actual['jobs'].pop('periodic-diagnostic')

@@ -150,8 +150,8 @@ class StandardTlsSource(unittest.TestCase):
         deps = manifest['dependencies']
         self.assertEqual(deps['wasm-encoder']['version'], '=' + abi['coreTransform']['wasmEncoder'])
         self.assertEqual(deps['wasmparser'], '=' + abi['coreTransform']['wasmParser'])
-        self.assertEqual(abi['componentAssembly']['tool'], 'wasm-tools 1.263.0')
-        self.assertEqual(abi['componentAssembly']['observedWitComponentProducer'], '0.263.0')
+        self.assertEqual(abi['componentAssembly']['tool'], 'wasm-tools 1.256.0')
+        self.assertEqual(abi['componentAssembly']['observedWitComponentProducer'], '0.256.0')
         self.assertFalse(abi['componentAssembly']['qualifiedOwnedRustComponent'])
         prefix = abi['contextPrefix']
         self.assertEqual((prefix['bytes'], prefix['alignment']), (40, 8))

@@ -70,7 +70,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           package-manager-cache: false
       - name: Inventory all manifests and query current OSV data without builds or installs
         run: python3 controls/tools/security_scan.py dependencies --repo source --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan"

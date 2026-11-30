@@ -2,7 +2,7 @@
   "schemaVersion": "lsf.renderer.qualification.v1",
   "candidate": "angular-ssr-component-v1",
   "angular": "22.3.0",
-  "nodeBuild": "24.19.0",
+  "nodeBuild": "24.22.3",
   "componentizeJs": "0.24.0",
   "enableAot": false,
   "disableFeatures": ["stdio", "random", "clocks", "http", "fetch-event"],

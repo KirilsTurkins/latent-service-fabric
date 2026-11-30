@@ -67,7 +67,7 @@ class Compiler:
             raise ValueError("unreviewed-go-toolchain")
         if self.run("generator-version", "componentize-go", "--version").strip() != "componentize-go " + self.pins["componentizeGo"]["version"]:
             raise ValueError("unreviewed-componentize-go")
-        if self.run("validator-version", "wasm-tools", "--version").split()[:2] != ["wasm-tools", "1.263.0"]:
+        if self.run("validator-version", "wasm-tools", "--version").split()[:2] != ["wasm-tools", "1.256.0"]:
             raise ValueError("unreviewed-go-component-validator")
         self.goroot = Path(self.run("go-root", "go", "env", "GOROOT").strip())
         checked_sources(self.goroot, PREIMAGES)

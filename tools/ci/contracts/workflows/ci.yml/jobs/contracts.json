@@ -76,7 +76,7 @@
           "GH_TOKEN": "${{ github.token }}"
         },
         "name": "Install the verified wasm-tools release asset",
-        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/ci-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/ci-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/693335313 | head -c 5976063 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5976062\nprintf '%s  %s\\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.263.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20539744\nprintf '%s  %s\\n' 694cb37dcda84a5d557334c1db882b986e43061abdb0af976b41b1614ee4530b \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/ci-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/ci-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5872407\nprintf '%s  %s\\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.256.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20266752\nprintf '%s  %s\\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
         "shell": "bash"
       },
       {
@@ -103,7 +103,7 @@
         "with": {
           "cache": "npm",
           "cache-dependency-path": "sdk/typescript-client/package-lock.json",
-          "node-version": "24.19.0"
+          "node-version": "24.22.3"
         }
       },
       {
@@ -119,7 +119,7 @@
         "uses": "KirilsTurkins/lsf-setup-java",
         "with": {
           "distribution": "temurin",
-          "java-version": "25.0.4+101.0.LTS"
+          "java-version": "25.0.5+100000002.0.LTS"
         }
       },
       {

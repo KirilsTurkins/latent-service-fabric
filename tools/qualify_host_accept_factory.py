@@ -86,7 +86,7 @@ def qualify(output, revision):
         checked = source.verify(); receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.263.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])

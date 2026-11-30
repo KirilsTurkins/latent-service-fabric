@@ -44,14 +44,14 @@
         "with": {
           "cache": "npm",
           "cache-dependency-path": "sdk/typescript-client/package-lock.json",
-          "node-version": "24.19.0"
+          "node-version": "24.22.3"
         }
       },
       {
         "uses": "KirilsTurkins/lsf-setup-java",
         "with": {
           "distribution": "temurin",
-          "java-version": "25.0.4+101.0.LTS"
+          "java-version": "25.0.5+100000002.0.LTS"
         }
       },
       {

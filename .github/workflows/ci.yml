@@ -337,33 +337,33 @@ jobs:
           mkdir "$bindir"
           verified=false
           for attempt in 1 2 3; do
-            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/693335313 | head -c 5976063 > "$archive" &&
-               test "$(stat --format=%s "$archive")" = 5976062 &&
-               printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict; then
+            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive" &&
+               test "$(stat --format=%s "$archive")" = 5872407 &&
+               printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict; then
               verified=true
               break
             fi
           done
           unset GH_TOKEN
           if [ "$verified" != true ]; then
-            timeout 90s curl --fail --location --silent --show-error --max-filesize 5976062 \
-              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.263.0/wasm-tools-1.263.0-x86_64-linux.tar.gz | head -c 5976063 > "$archive"
+            timeout 90s curl --fail --location --silent --show-error --max-filesize 5872407 \
+              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.256.0/wasm-tools-1.256.0-x86_64-linux.tar.gz | head -c 5872408 > "$archive"
           fi
-          test "$(stat --format=%s "$archive")" = 5976062
-          printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.263.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20539744
-          printf '%s  %s\n' 694cb37dcda84a5d557334c1db882b986e43061abdb0af976b41b1614ee4530b "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Prepare the fixed native stream component fixture
         if: matrix.lane == 'tests'
         id: stream_outer_fixture
         run: |
           set -euo pipefail
-          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.263.0"'
-          wasm-tools --version | grep -E '^wasm-tools 1[.]254[.]0([[:space:]]|$)'
+          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.256.0"'
+          wasm-tools --version | grep -E '^wasm-tools 1[.]256[.]0([[:space:]]|$)'
           wat=crates/latent-wasmtime/src/host/native-stream-outers.wat
           test -f "$wat" && test ! -L "$wat"
           git cat-file blob "${GITHUB_SHA}:$wat" | cmp - "$wat"
@@ -448,7 +448,7 @@ jobs:
         if: (matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'
         uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: examples/renderer-profile/package-lock.json
       - name: Validate small Phase 3 resource regressions
@@ -467,25 +467,25 @@ jobs:
           mkdir "$bindir"
           verified=false
           for attempt in 1 2 3; do
-            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/693335313 | head -c 5976063 > "$archive" &&
-               test "$(stat --format=%s "$archive")" = 5976062 &&
-               printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict; then
+            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive" &&
+               test "$(stat --format=%s "$archive")" = 5872407 &&
+               printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict; then
               verified=true
               break
             fi
           done
           unset GH_TOKEN
           if [ "$verified" != true ]; then
-            timeout 90s curl --fail --location --silent --show-error --max-filesize 5976062 \
-              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.263.0/wasm-tools-1.263.0-x86_64-linux.tar.gz | head -c 5976063 > "$archive"
+            timeout 90s curl --fail --location --silent --show-error --max-filesize 5872407 \
+              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.256.0/wasm-tools-1.256.0-x86_64-linux.tar.gz | head -c 5872408 > "$archive"
           fi
-          test "$(stat --format=%s "$archive")" = 5976062
-          printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.263.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20539744
-          printf '%s  %s\n' 694cb37dcda84a5d557334c1db882b986e43061abdb0af976b41b1614ee4530b "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Prepare immutable browser lane component
         if: (matrix.lane == 'renderer-public') && needs.profile.outputs.renderer == 'true'
@@ -1029,15 +1029,15 @@ jobs:
           archive="$RUNNER_TEMP/ci-wasm-tools.tar.gz"
           bindir="$RUNNER_TEMP/ci-wasm-tools-bin"
           mkdir "$bindir"
-          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/693335313 | head -c 5976063 > "$archive"
+          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 5976062
-          printf '%s  %s\n' 21c036c1740a0552124c79c6e2170cb61c5b016005671a6d5bc06cf642165431 "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.263.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20539744
-          printf '%s  %s\n' 694cb37dcda84a5d557334c1db882b986e43061abdb0af976b41b1614ee4530b "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Install the verified Buf release asset
         env:
@@ -1072,7 +1072,7 @@ jobs:
       - name: Set up the Node SDK provider participant
         uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: sdk/typescript-client/package-lock.json
       - name: Set up the Go SDK provider participant
@@ -1084,8 +1084,8 @@ jobs:
         uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
         with:
           distribution: temurin
-          # Exact Temurin runtime 25.0.4.1+1; Adoptium SemVer patch/build encoding.
-          java-version: "25.0.4+101.0.LTS"
+          # Exact Temurin runtime 25.0.5.1+2; Adoptium SemVer patch/build encoding.
+          java-version: "25.0.5+100000002.0.LTS"
       - name: Set up the .NET SDK provider participant
         uses: KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef # v6.0.0 + upstream changes + LSF security fixes
         with:
@@ -1226,14 +1226,14 @@ jobs:
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: sdk/typescript-client/package-lock.json
       - uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
         with:
           distribution: temurin
-          # Exact Temurin runtime 25.0.4.1+1; Adoptium SemVer patch/build encoding.
-          java-version: "25.0.4+101.0.LTS"
+          # Exact Temurin runtime 25.0.5.1+2; Adoptium SemVer patch/build encoding.
+          java-version: "25.0.5+100000002.0.LTS"
       - uses: KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef # v6.0.0 + upstream changes + LSF security fixes
         with:
           dotnet-version: 8.0.428

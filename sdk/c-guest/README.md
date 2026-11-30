@@ -17,7 +17,7 @@ and pages retain their original view. The host owns commitment. The separately
 admitted Phase 4 profile and signed Linux-node matrix are tracked by #389.
 
 The maintained toolchain is Zig 0.16.0 (`zig cc`, default C11, `wasm32-wasi`, `-O2`),
-wit-bindgen 0.62.0 and wasm-tools 1.263.0. Generated bindings preserve WIT
+wit-bindgen 0.62.0 and wasm-tools 1.256.0. Generated bindings preserve WIT
 identity, async imports, `uint64_t`, UTF-8 strings, records, lists, options,
 results and owned/borrowed resources. They are generated from the selected WIT,
 not a handwritten second ABI. The contract derivation tool explicitly rejects

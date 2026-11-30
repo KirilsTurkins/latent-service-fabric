@@ -34,7 +34,7 @@ remain enforced. The opt-in build profile optimizes compiler implementation
 libraries while retaining host debug assertions and checked arithmetic.
 
 Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and Temurin JDK
-25.0.4.1+1 (the CI distribution identifier is `25.0.4+101.0.LTS`).
+25.0.5.1+2 (the CI distribution identifier is `25.0.5+100000002.0.LTS`).
 Set `JAVA_HOME` to that JDK and put its `bin` first on `PATH`.
 The maintained TeaVM 0.15.0 C backend compiles Java to a Wasm component;
 no JVM is deployed. Install the other pinned compiler tools from the LSF checkout:
@@ -54,7 +54,7 @@ tar -xzf "$JAVA_TOOLS/wasi-sdk.tar.gz" -C "$JAVA_TOOLS"
 export WASI_SDK_PATH="$JAVA_TOOLS/wasi-sdk-29.0-x86_64-linux"
 export PATH="$JAVA_TOOLS/gradle-9.9.3/bin:$PATH"
 cargo install --locked wit-bindgen-cli --version 0.62.0
-cargo install --locked wasm-tools --version 1.263.0
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring

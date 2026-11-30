@@ -6,7 +6,7 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const [toolchain, input, output, mode] = process.argv.slice(2);
-assert.equal(process.version, 'v24.19.0');
+assert.equal(process.version, 'v24.22.3');
 assert.ok(['configure', 'bundle'].includes(mode));
 const requireTool = createRequire(path.join(toolchain, 'package.json'));
 const modules = path.join(toolchain, 'node_modules');

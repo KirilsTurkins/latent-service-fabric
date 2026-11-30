@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "24.19.0" },
+  "engines": { "node": "24.22.3" },
   "dependencies": {
     "@bytecodealliance/componentize-js": "0.24.0",
     "@bytecodealliance/jco": "1.43.0",

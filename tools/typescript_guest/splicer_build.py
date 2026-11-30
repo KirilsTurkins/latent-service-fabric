@@ -113,7 +113,7 @@ def build(output: Path, tools: Path, *, node: str = 'node') -> dict:
         write_json(output/'compiler-inputs.json',namespace)
         tool_inputs = {name:file_identity(path) for name,path in (
             ('jco-package',package),('jco-entry',jco),('compiler-lock',tools/'package-lock.json'))}
-        if run('node-version',node,'--version').strip() != b'v24.19.0':
+        if run('node-version',node,'--version').strip() != b'v24.22.3':
             raise ValueError('typescript-source-splicer-pinned-node-required')
         if run('rust-version','rustc','--version').split()[:2] != [b'rustc',b'1.97.1']:
             raise ValueError('typescript-source-splicer-pinned-rust-required')

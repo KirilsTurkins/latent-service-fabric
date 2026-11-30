@@ -67,10 +67,10 @@ def forbidden_http(source: str, language: str) -> str:
         source = replace_once(source, '    "encoding/binary"',
             '    "encoding/binary"\n    http "wit_component/lsf/http"')
         return replace_once(source, '    if request.Reject { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_Rejected) }',
-            f'    forbidden := http.Send(http.Request{{Method: http.MethodGet, Url: "{URL}", Headers: []http.Header{{}},\n'
+            f'    forbidden := http.Send(http.Request{{Method: http.Method_Get, Url: "{URL}", Headers: []http.Header{{}},\n'
             '        Body: wit.None[[]uint8](), BodyMediaType: wit.None[string](),\n'
             '        IdempotencyKey: wit.None[string](), TimeoutMillis: wit.Some[uint64](1000)})\n'
-            '    denied := !forbidden.IsOk() && forbidden.Err().Tag() == http.HttpErrorPermissionDenied\n'
+            '    denied := !forbidden.IsOk() && forbidden.Err().Tag() == http.HttpError_PermissionDenied\n'
             '    if !denied { panic("strict transaction must return typed HTTP permission-denied") }\n'
             '    if denied { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_Rejected) }\n'
             '    if request.Reject { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_Rejected) }')

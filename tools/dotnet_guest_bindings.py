@@ -279,7 +279,7 @@ def generate(source: Path, output: Path, world: str, bindgen: str, wasm_tools: s
     require_owned(output)
     if run([bindgen, "--version"]).strip() != GENERATOR:
         raise BindingError("unqualified-wit-bindgen-version")
-    if run([wasm_tools, "--version"]).split()[:2] != ["wasm-tools", "1.263.0"]:
+    if run([wasm_tools, "--version"]).split()[:2] != ["wasm-tools", "1.256.0"]:
         raise BindingError("unqualified-wasm-tools-version")
     original = run([wasm_tools, "component", "wit", str(source), "--no-docs"])
     graph = contract_graph(json.loads(run([wasm_tools, "component", "wit", str(source), "--json"])))

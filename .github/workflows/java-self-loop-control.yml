@@ -24,7 +24,7 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
         with:
           distribution: temurin
-          java-version: 25.0.4+101.0.LTS
+          java-version: 25.0.5+100000002.0.LTS
       - name: Exercise the actual selected plugin and loop controls
         run: |
           python3 -m pip install --requirement tools/requirements.lock

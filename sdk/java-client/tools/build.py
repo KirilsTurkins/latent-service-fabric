@@ -43,6 +43,8 @@ def download_locked(url, artifact):
         except urllib.error.HTTPError as error:
             retry_after = error.headers.get("Retry-After", "0") if error.headers else "0"
             error.close()
+            if location != url and error.code in (403, 404):
+                continue
             if (attempt == 2 or error.code not in (429, 502, 503, 504)
                     or not retry_after.isascii() or not retry_after.isdigit()
                     or len(retry_after) > 2 or int(retry_after) > 10):
@@ -53,6 +55,8 @@ def download_locked(url, artifact):
             time.sleep(max(delay, int(retry_after)))
         except (urllib.error.URLError, ConnectionResetError, TimeoutError) as error:
             reason = error.reason if isinstance(error, urllib.error.URLError) else error
+            if location != url:
+                continue
             if attempt == 2 or not isinstance(reason, (ConnectionResetError, TimeoutError)):
                 raise
             time.sleep(1 << attempt)
