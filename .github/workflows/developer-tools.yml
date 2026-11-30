@@ -277,6 +277,17 @@ jobs:
         with:
           path: ${{ runner.temp }}/compiler-archives
           key: compiler-archives-v1-${{ runner.os }}-${{ matrix.language }}-${{ hashFiles('tools/build_dev_guest_tools.py', 'tools/dev_guest_tools.py', 'tools/dev_tool_distribution.py', 'tools/install_guest_bindgen.py', 'tools/dev_managed_distribution.py', 'tools/dev_go_distribution.py', 'tools/dev_typescript_distribution.py') }}
+      - name: Reuse the already verified wasm-tools release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -L "$LSF_DEV_COMPILER_CACHE"
+          mkdir -p "$LSF_DEV_COMPILER_CACHE"
+          digest=$(sha256sum "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" | cut -d ' ' -f 1)
+          entry="$LSF_DEV_COMPILER_CACHE/$digest.archive"
+          if [[ ! -e "$entry" && ! -L "$entry" ]]; then
+            ln "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" "$entry"
+          fi
       - name: Stage the pinned relocatable Python prefix
         run: |
           image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'

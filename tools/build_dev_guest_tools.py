@@ -98,6 +98,20 @@ def download(destination: Path, source: dict, *, cache: Path | None = None) -> N
                         incoming = urllib.request.urlopen(
                             source["url"], timeout=min(DOWNLOAD_SOCKET_TIMEOUT_SECONDS, remaining))
                         break
+                    except urllib.error.HTTPError as error:
+                        # An expired signed redirect can be cached by the release CDN.
+                        # Refresh only the original release URL, before accepting a body.
+                        url = source["url"]
+                        if error.code != 618 or not url.startswith("https://github.com/") or "/releases/download/" not in url:
+                            raise
+                        error.close()
+                        remaining = deadline - time.monotonic()
+                        require(remaining > 0, "compiler-download-deadline")
+                        separator = "&" if "?" in url else "?"
+                        request = urllib.request.Request(f"{url}{separator}lsf_refresh={time.time_ns()}",
+                                                         headers={"Cache-Control": "no-cache"})
+                        incoming = urllib.request.urlopen(request, timeout=min(DOWNLOAD_SOCKET_TIMEOUT_SECONDS, remaining))
+                        break
                     except (TimeoutError, urllib.error.URLError) as error:
                         timed_out = isinstance(error, TimeoutError) or isinstance(error.reason, TimeoutError)
                         if not timed_out or attempt + 1 == attempts:
