@@ -4,9 +4,8 @@ on:
     branches: [test/pr2246-continuation-20261130]
 permissions:
   contents: read
-  actions: read
 jobs:
-  diagnostics:
+  browser-diagnostics:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -14,89 +13,39 @@ jobs:
         with:
           ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
           persist-credentials: false
-      - name: Capture and sanitize existing failure logs without terminal interpretation
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Reproduce browser hydration with bounded page errors on actual Angular output
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/diagnostics"
+          mkdir "$RUNNER_TEMP/browser-diagnostics"
+          cd examples/renderer-profile
+          npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/browser-diagnostics/install.log" 2>&1
+          node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json
+          node build.mjs
+          node --input-type=module - <<'JS'
+          import {render} from './dist/server.js';
+          import {writeFile} from 'node:fs/promises';
+          await writeFile('dist/wasmtime-rendered.html', JSON.parse(await render('Alice <unsafe>')).html);
+          JS
           python3 - <<'PY'
-          import hashlib, json, os, re, subprocess
           from pathlib import Path
-          out = Path(os.environ['RUNNER_TEMP']) / 'diagnostics'
-          prefix = 'repos/KirilsTurkins/latent-service-fabric'
-          tracked = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
-          instructions = {name: Path(name).read_text() for name in tracked if name and Path(name).name == 'AGENTS.md'}
-          (out / 'repository-instructions.json').write_text(json.dumps(instructions, indent=2) + '\n')
-          summaries = []
-          for run in (46306455241, 46306455242):
-              raw = subprocess.check_output(['gh', 'api', f'{prefix}/actions/runs/{run}/jobs?per_page=100'], timeout=60)
-              assert len(raw) < 4000000
-              jobs = json.loads(raw)
-              (out / f'{run}-jobs.json').write_bytes(raw)
-              for job in jobs['jobs']:
-                  if job['conclusion'] != 'failure':
-                      continue
-                  data = subprocess.check_output(['gh', 'api', '--allow-escape-sequences', f"{prefix}/actions/jobs/{job['id']}/logs"], timeout=90)
-                  assert len(data) < 32000000
-                  text = re.sub(r'\x1b\[[0-9;]*m', '', data.decode('utf-8-sig'))
-                  text = ''.join(c for c in text if ord(c) >= 32 or c in '\n\r\t')
-                  (out / f"{job['id']}.log").write_text(text)
-                  lines = text.splitlines()
-                  hits = [i for i, line in enumerate(lines) if any(x in line for x in ('Traceback', 'panicked at', '##[error]', 'FAILED', 'Error:', 'WorkflowError:', 'error:'))]
-                  selected = sorted({n for i in hits for n in range(max(0, i-4), min(len(lines), i+24))})
-                  summaries.append({'run': run, 'job': job['id'], 'name': job['name'], 'failureContext': [lines[i] for i in selected][-250:]})
-          (out / 'failures.json').write_text(json.dumps(summaries, indent=2) + '\n')
-          inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
-          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
-          print(json.dumps(summaries, indent=2))
+          p = Path('hydrate.mjs')
+          text = p.read_text()
+          text = text.replace("const errors=[];", "const errors=[];let diagnostics=0;page.on('console',m=>{if(diagnostics++<16) console.error(JSON.stringify({kind:'console',type:m.type(),text:m.text().slice(0,2000)}));});page.on('pageerror',e=>{if(diagnostics++<16) console.error(JSON.stringify({kind:'pageerror',message:String(e).slice(0,4000),stack:e.stack?.slice(0,4000)}));});")
+          old = 'await page.waitForFunction(()=>globalThis.lsfHydrated===true,null,{timeout:15000});'
+          assert text.count(old) == 1
+          text = text.replace(old, "try { " + old + " } catch (error) { console.error(JSON.stringify({kind:'timeout',dom:await page.evaluate(()=>({ready:document.readyState,body:document.body.innerText,hydrated:globalThis.lsfHydrated,heading:!!globalThis.serverHeading}))})); throw error; }")
+          Path('diagnose-hydrate.mjs').write_text(text)
           PY
+          google-chrome --version | tee "$RUNNER_TEMP/browser-diagnostics/chrome.txt"
+          node diagnose-hydrate.mjs "$(command -v google-chrome)" > "$RUNNER_TEMP/browser-diagnostics/hydration.log" 2>&1
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2246-current-failure-logs
-          path: ${{ runner.temp }}/diagnostics/
-          if-no-files-found: error
-          retention-days: 7
-  signing-compatibility:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-    steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
-      - name: Apply exact authenticated repair and exercise legacy compatibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/compatibility"
-          python3 - <<'PY'
-          import hashlib, io, subprocess, zipfile
-          from pathlib import Path
-          raw = subprocess.check_output(['gh', 'api', 'repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15356676187/zip'], timeout=90)
-          assert len(raw) == 43755 and hashlib.sha256(raw).hexdigest() == '4e6ecea9fb8b1b08e8b106f0f96f801cd8e608f01b6ce70ac843c6b95d925ef2'
-          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-              for name, path in {'workspace-Cargo.lock': 'Cargo.lock', 'native-fixture-Cargo.lock': 'tools/native-fixture/Cargo.lock', 'signing-Cargo.toml': 'crates/latent-signing/Cargo.toml'}.items():
-                  Path(path).write_bytes(archive.read(name))
-          PY
-          unset GH_TOKEN
-          cargo test --locked -p latent-signing --lib --features ed25519-dalek/legacy_compatibility crypto::tests 2>&1 | tee "$RUNNER_TEMP/compatibility/legacy-tests.log"
-          rustup toolchain install 1.95.0 --profile minimal --no-self-update
-          cargo +1.95.0 check --locked -p latent-signing 2>&1 | tee "$RUNNER_TEMP/compatibility/msrv-check.log"
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        if: always()
-        with:
-          name: pr2246-signing-compatibility
-          path: ${{ runner.temp }}/compatibility/
+          name: pr2246-browser-diagnostics
+          path: ${{ runner.temp }}/browser-diagnostics/
           if-no-files-found: error
           retention-days: 7
