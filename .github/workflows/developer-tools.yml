@@ -286,7 +286,7 @@ jobs:
           digest=$(sha256sum "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" | cut -d ' ' -f 1)
           entry="$LSF_DEV_COMPILER_CACHE/$digest.archive"
           if [[ ! -e "$entry" && ! -L "$entry" ]]; then
-            ln "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" "$entry"
+            cp --no-clobber "$RUNNER_TEMP/sdk-wasm-tools.tar.gz" "$entry"
           fi
       - name: Stage the pinned relocatable Python prefix
         run: |
