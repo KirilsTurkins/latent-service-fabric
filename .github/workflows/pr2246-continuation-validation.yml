@@ -1,0 +1,128 @@
+name: PR 2246 continuation validation
+on:
+  push:
+    branches: [test/pr2246-continuation-20261130]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
+          persist-credentials: false
+      - name: Capture exact source and bounded existing failure logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/diagnostics"
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/diagnostics/source.tar.gz"
+          test "$(stat --format=%s "$RUNNER_TEMP/diagnostics/source.tar.gz")" -le 134217728
+          git rev-parse HEAD > "$RUNNER_TEMP/diagnostics/source.sha"
+          python3 - <<'PY'
+          import hashlib, json, os, re, subprocess
+          from pathlib import Path
+          out = Path(os.environ['RUNNER_TEMP']) / 'diagnostics'
+          prefix = 'repos/KirilsTurkins/latent-service-fabric'
+          summaries = []
+          for run in (46306455241, 46306455242):
+              raw = subprocess.check_output(['gh', 'api', f'{prefix}/actions/runs/{run}/jobs?per_page=100'], timeout=60)
+              assert len(raw) < 4000000
+              jobs = json.loads(raw)
+              (out / f'{run}-jobs.json').write_bytes(raw)
+              for job in jobs['jobs']:
+                  if job['conclusion'] != 'failure':
+                      continue
+                  data = subprocess.check_output(['gh', 'api', f"{prefix}/actions/jobs/{job['id']}/logs"], timeout=90)
+                  assert len(data) < 32000000
+                  (out / f"{job['id']}.log").write_bytes(data)
+                  lines = re.sub(r'\x1b\[[0-9;]*m', '', data.decode('utf-8-sig')).splitlines()
+                  hits = [i for i, line in enumerate(lines) if any(x in line for x in ('Traceback', 'panicked at', '##[error]', 'FAILED', 'Error:', 'WorkflowError:', 'error:'))]
+                  selected = sorted({n for i in hits for n in range(max(0, i-4), min(len(lines), i+24))})
+                  summaries.append({'run': run, 'job': job['id'], 'name': job['name'], 'failureContext': [lines[i] for i in selected][-250:]})
+          (out / 'failures.json').write_text(json.dumps(summaries, indent=2) + '\n')
+          inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
+          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
+          print(json.dumps(summaries, indent=2))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-current-diagnostics
+          path: ${{ runner.temp }}/diagnostics/
+          if-no-files-found: error
+          retention-days: 7
+  cryptography:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+        with:
+          components: rustfmt
+      - name: Resolve patched cryptography in both maintained build graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/crypto"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('crates/latent-signing/Cargo.toml')
+          text = p.read_text()
+          old = 'curve25519-dalek = { version = "=5.0.0", default-features = false }'
+          assert text.count(old) == 1
+          p.write_text(text.replace(old, old.replace('=5.0.0', '=5.1.0')))
+          PY
+          cargo update --package curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/resolve-workspace.log"
+          cargo update --manifest-path tools/native-fixture/Cargo.toml --package curve25519-dalek --precise 5.1.0 2>&1 | tee "$RUNNER_TEMP/crypto/resolve-fixture.log"
+          git diff --check
+          git diff --binary > "$RUNNER_TEMP/crypto/repair.patch"
+          cp Cargo.lock "$RUNNER_TEMP/crypto/workspace-Cargo.lock"
+          cp tools/native-fixture/Cargo.lock "$RUNNER_TEMP/crypto/native-fixture-Cargo.lock"
+          cp crates/latent-signing/Cargo.toml "$RUNNER_TEMP/crypto/signing-Cargo.toml"
+      - name: Execute signing tests and compile the independent native fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked -p latent-signing 2>&1 | tee "$RUNNER_TEMP/crypto/signing-tests.log"
+          cargo check --locked --manifest-path tools/native-fixture/Cargo.toml 2>&1 | tee "$RUNNER_TEMP/crypto/native-fixture-check.log"
+      - name: Audit every tracked Rust lock with the unchanged scanner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/security_install.py --tool cargo-audit --destination "$RUNNER_TEMP/security-tools"
+          unset GH_TOKEN
+          python3 tools/security_scan.py rustsec --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" > "$RUNNER_TEMP/crypto/rustsec.json"
+      - name: Record exact repair identities
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          out = Path(os.environ['RUNNER_TEMP']) / 'crypto'
+          inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest(), 'gitBlob': hashlib.sha1(b'blob ' + str(p.stat().st_size).encode() + b'\0' + p.read_bytes()).hexdigest()} for p in out.iterdir()}
+          (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-cryptography-repair
+          path: ${{ runner.temp }}/crypto/
+          if-no-files-found: error
+          retention-days: 7
