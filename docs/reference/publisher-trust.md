@@ -79,8 +79,8 @@ does not promise that every accepted key is in the prime-order subgroup.
 
 Direct crypto dependencies are pinned: `ed25519-dalek` 3.0.0 for signing/strict
 verification, `ed25519` 3.0.0 with PKCS#8 buffer zeroization, `curve25519-dalek`
-5.0.0 for the independent canonical-scalar check, `getrandom` 0.4.3 for OS entropy,
-and `zeroize` 1.9.0 for owned secret buffers. A dedicated CI check enables the
+5.1.0 for the independent canonical-scalar check, `getrandom` 0.4.3 for OS entropy,
+and `zeroize` 1.9.1 for owned secret buffers. A dedicated CI check enables the
 upstream legacy compatibility feature and verifies that LSF still rejects
 noncanonical signatures. Key generation belongs in host provisioning; early OS
 entropy initialization can wait even though its memory use is bounded.
