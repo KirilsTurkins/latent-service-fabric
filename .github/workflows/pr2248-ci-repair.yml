@@ -1,73 +1,11 @@
-name: PR 2248 remaining CI repairs
+name: PR 2248 verified source handoff
 on:
   push:
     branches: [work/pr2248-ci-repair-20261130]
 permissions:
   contents: read
 jobs:
-  rust:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-      CARGO_PROFILE_TEST_DEBUG: 0
-      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: true
-      CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: true
-      CARGO_PROFILE_DEV_OVERFLOW_CHECKS: true
-      CARGO_PROFILE_TEST_OVERFLOW_CHECKS: true
-    steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
-        with:
-          components: rustfmt, clippy
-      - uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334
-        with:
-          prefix-key: lsf-ci-dependencies-v2
-          shared-key: host-correctness
-          key: ubuntu-24.04
-          cache-targets: true
-          cache-bin: false
-          cache-workspace-crates: false
-          cache-all-crates: false
-          save-if: false
-      - name: Exercise actual locks and original physical-retirement assertions
-        shell: bash
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/rust"
-          mkdir -p "$evidence/source"
-          python3 tools/pr2248_ci_repair.py rust > "$evidence/patch-identities.json"
-          cargo fmt --all
-          cp --parents crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs "$evidence/source/"
-          git diff > "$evidence/repair.patch"
-          cargo test --locked -p latent-capabilities --lib dial_custody_tests 2>&1 | tee "$evidence/focused.log"
-          for attempt in $(seq 1 50); do
-            echo "Stress pass $attempt" >> "$evidence/stress.log"
-            cargo test --locked -p latent-capabilities --lib dial_custody_tests >> "$evidence/stress.log" 2>&1
-          done
-          cargo test --locked -p latent-capabilities --lib 2>&1 | tee "$evidence/library.log"
-          cargo clippy --locked -p latent-capabilities --all-targets --all-features --no-deps 2>&1 | tee "$evidence/clippy.log"
-          cargo fmt --all -- --check
-          git diff --check
-          python3 - <<'PY'
-          import subprocess
-          status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=no'])
-          expected = b' M crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs\0'
-          assert status == expected, repr(status)
-          PY
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        if: always()
-        with:
-          name: pr2248-rust-retirement-repair
-          path: ${{ runner.temp }}/rust/
-          retention-days: 7
-          if-no-files-found: error
   retain:
-    needs: [rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -77,6 +15,8 @@ jobs:
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389
         with:
           name: pr2248-rust-retirement-repair
+          run-id: 46381742492
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/rust
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389
         with:
@@ -84,21 +24,35 @@ jobs:
           run-id: 46377721160
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/browser
-      - name: Store only tested source blobs without updating refs
+      - name: Verify executed checks and store exact source objects without updating refs
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           python3 - <<'PY'
-          import base64, hashlib, json, os, pathlib, subprocess
+          import base64, hashlib, json, os, pathlib, re, subprocess
           root = pathlib.Path(os.environ['RUNNER_TEMP'])
+          def log(category, name):
+              return re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', (root/category/name).read_text())
+          assert 'test result: ok. 7 passed; 0 failed;' in log('rust', 'focused.log')
+          stress = log('rust', 'stress.log')
+          assert stress.count('Stress pass ') == 50
+          assert stress.count('test result: ok. 7 passed; 0 failed;') == 50
+          assert 'test result: ok. 283 passed; 0 failed;' in log('rust', 'library.log')
+          assert 'Finished `dev` profile' in log('rust', 'clippy.log')
+          assert '"angular":"22.2.6","built":true' in log('browser', 'build.log')
           result = []
-          files = [('rust', 'crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs'), ('browser', 'tools/browser-boundary/build.mjs'), ('browser', 'tools/tests/test_renderer_dependencies.py')]
-          for category, name in files:
+          files = [
+              ('rust', 'crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs', '295972b1acd368d657c09db766e1c620664d8e46'),
+              ('browser', 'tools/browser-boundary/build.mjs', '9a4dfda66b595ed184ce4c763efdabef5450597c'),
+              ('browser', 'tools/tests/test_renderer_dependencies.py', '91ace50fabc53401ba61dbf9fde74ebb6568d00e'),
+          ]
+          for category, name, expected in files:
               raw = (root/category/'source'/name).read_bytes()
+              sha = hashlib.sha1(b'blob '+str(len(raw)).encode()+bytes([0])+raw).hexdigest()
+              assert sha == expected, name
               response = subprocess.run(['gh','api','--method','POST','repos/KirilsTurkins/latent-service-fabric/git/blobs','--input','-'], input=json.dumps({'content':base64.b64encode(raw).decode(),'encoding':'base64'}).encode(),capture_output=True,timeout=30,check=True)
-              sha = json.loads(response.stdout)['sha']
-              assert sha == hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              assert json.loads(response.stdout)['sha'] == expected
               result.append({'path':name,'mode':'100644','type':'blob','sha':sha,'sha256':hashlib.sha256(raw).hexdigest()})
           (root/'git-objects.json').write_text(json.dumps(result, indent=2)+'\n')
           PY
