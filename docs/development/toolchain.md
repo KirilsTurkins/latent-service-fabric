@@ -26,7 +26,7 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | `protoc-bin-vendored` |                                3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` |                               0.26.6 | Direct TLS adapter dependency |
 | Tracing / tracing-subscriber |                      0.1.44 / 0.3.23 | Structured instrumentation baseline and compile probe |
-| Wasmtime |                               48.0.9 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
+| Wasmtime |                               48.0.10 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
 | redb |                                5.0.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
 | `wasmparser` |                               0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
 | `wasm-encoder` |                               0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
@@ -39,11 +39,11 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
 | `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
 | `wasm-tools` |                              1.254.0 | WIT parsing, validation, componentization, and interface extraction |
-| Buf |                               1.72.0 | Protobuf linting and independent descriptor-set generation |
+| Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
 | Python / `jsonschema` |                      3.13.5 / 4.26.0 | Repository and Draft 2020-12 schema validation |
 | Go / Node / TypeScript / .NET |   1.27.4 / 24.19.0 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
 | Eclipse Temurin JDK |                           25.0.4.1+1 | Java SDK build and runtime qualification; Java 25 minimum runtime |
-| Gradle (optional Java build) |                                9.1.0 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
+| Gradle (optional Java build) |                                9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
 | Zig / Clang / C target | 0.16.0 / 21.1.0 / `x86_64-linux-gnu` | Pinned C11 header smoke test |
 
 The Rust macro and installed CLI have separate pins in `tools/toolchain.toml`:
@@ -106,7 +106,7 @@ Do not substitute a floating major, omit the build metadata, or pass the
 four-component runtime string as a SemVer selector. See the
 [Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.4.1%2B1)
 and [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html).
-Gradle 9.1.0 is the pinned CI version; Java 25 requires Gradle 9.1.0 or newer.
+Gradle 9.9.3 is the pinned CI version; Java 25 requires Gradle 9.1.0 or newer.
 CI verifies the distribution against the committed SHA-256 before extraction.
 
 From the repository root, with the selected JDK and Python available:
@@ -181,7 +181,7 @@ rustup toolchain install 1.95.0 --profile minimal
 cargo +1.95.0 check --workspace --all-targets --all-features --locked
 ```
 
-Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.254.0 --locked` and Buf 1.72.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
+Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.254.0 --locked` and Buf 1.75.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
 
 ## Linux and evidence boundary
 

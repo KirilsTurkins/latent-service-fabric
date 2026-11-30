@@ -55,11 +55,11 @@ jobs:
       run: |
         set -euo pipefail
         curl --fail --location --retry 3 --max-time 180 \
-          https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+          https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
           -o "$RUNNER_TEMP/gradle.zip"
-        echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
+        echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
         unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-        echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+        echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
         curl --fail --location --max-time 180 \
           https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
           -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
@@ -361,17 +361,17 @@ jobs:
       shell: bash
       run: 'set -euo pipefail
 
-        curl --fail --location --proto ''=https'' --tlsv1.2 --max-time 180 https://services.gradle.org/distributions/gradle-9.1.0-bin.zip
+        curl --fail --location --proto ''=https'' --tlsv1.2 --max-time 180 https://services.gradle.org/distributions/gradle-9.9.3-bin.zip
         --output "$RUNNER_TEMP/compatibility-gradle.zip"
 
-        echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/compatibility-gradle.zip"
+        echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/compatibility-gradle.zip"
         | sha256sum --check --strict
 
         unzip -q "$RUNNER_TEMP/compatibility-gradle.zip" -d "$RUNNER_TEMP"
 
-        export PATH="$RUNNER_TEMP/gradle-9.1.0/bin:$PATH"
+        export PATH="$RUNNER_TEMP/gradle-9.9.3/bin:$PATH"
 
-        echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+        echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
 
         python3 -B tools/qualify_compatibility_closure.py --prepare-java-cache --tools "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
         --output "$RUNNER_TEMP/compatibility-java-prerequisite"'

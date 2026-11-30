@@ -54,7 +54,7 @@ class directory/dependency path for embedding. No Gradle or Maven installation
 is needed for this standalone path. Both builds check every produced SDK class
 header and reject empty outputs, a stale target or preview bytecode.
 
-The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.1.0
+The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.9.3
 with the distribution SHA-256 from `tools/toolchain.toml`. It uses the same
 locked preparation and explicitly selected Temurin 25 compiler/test launcher.
 Automatic JDK downloads/discovery are disabled; `JAVA_HOME` must identify the

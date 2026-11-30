@@ -54,10 +54,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --requirement tools/requirements.lock
-          curl --fail --location --retry 3 --max-time 180 https://services.gradle.org/distributions/gradle-9.1.0-bin.zip -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
+          curl --fail --location --retry 3 --max-time 180 https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check --strict
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           compiler_root=$(mktemp -d /tmp/latent-java-worker.XXXXXXXX)
           timeout --signal=TERM --kill-after=5 1195 python3 -B tools/java_guest/compiler_profile_distribution.py stage --root "$compiler_root" --output "$RUNNER_TEMP/java-normal-compiler-product.json" > "$RUNNER_TEMP/java-normal-compiler-path.txt"
           compiler_sdk=$(cat "$RUNNER_TEMP/java-normal-compiler-path.txt")

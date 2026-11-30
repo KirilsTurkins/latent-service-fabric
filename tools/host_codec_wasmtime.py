@@ -11,17 +11,17 @@ from tools.rust_capsule_project import ROOT, read_file
 
 PROVIDER = "crates/vendor/wasmtime"
 NAME = "wasmtime"
-VERSION = "48.0.9"
-COHORT = "wasmtime-48.0.9-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42"
-RECORD_SHA256 = "376a3071a2cdfbfc12061b25aacea01cd755537a65f694e442b018b9c4986666"
+VERSION = "48.0.10"
+COHORT = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42"
+RECORD_SHA256 = "9decb1896edf8384372ee42a4889cad9762f34a5594d80b398839fe9aa43d39c"
 # Explicit reviewed postimages; the remaining original files use the immutable
 # registry inventory. Changing a claimed record or patch cannot authorize bytes.
-POSTIMAGES = {'Cargo.lock': {'bytes': 61171, 'sha256': '0108554c7f3c4dbd14837c824ecc6ffd55f84f1f8b834cea7c0042eb2ddb5a96'},
- 'Cargo.toml': {'bytes': 11138, 'sha256': 'e2a487c1516ab852b3c16f660aecda7dd8e3eb7d179b7ed1f95969821fa10c2a'},
- 'latent-dynamic-memory.patch': {'bytes': 805964,
-                                 'sha256': '427fd64cd446424a070c28746c938e0083a535ebb6b30b97a3d77cd215892519'},
- 'README.latent.md': {'bytes': 62283,
-                      'sha256': '551e3e60dfdbf6cdfd06bdf55c9d6804492e5cf9f3ac34ba077d249b8b080d75'},
+POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e6053f837539055683bba433015d2550aa9144a033e'},
+ 'Cargo.toml': {'bytes': 11155, 'sha256': '72dbc00a738ba8fb07a109ca3a0a0c0ea5b91c280d17a5badeeb841e887d61a1'},
+ 'latent-dynamic-memory.patch': {'bytes': 805148,
+                                 'sha256': 'e95e049d6108cbba87913b743733ec4b2e037ca7c0ab18409fbf5d853842de49'},
+ 'README.latent.md': {'bytes': 62462,
+                      'sha256': 'e9cf4ef38805a7c4203a790f8d44629d8b0f98af261f65fa43b2f94124620ddf'},
  'src/runtime/component/concurrent/abort.rs': {'bytes': 27109,
                                                'sha256': '3e15b4c7493da1e268efdc3979cda4d8db628a7a1bfef308f8d04250d53600ef'},
  'src/runtime/component/concurrent/call_future.rs': {'bytes': 9465,
@@ -82,8 +82,8 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61171, 'sha256': '0108554c7f3c4dbd14837c82
                                      'sha256': '64cfd587747010f281df5192cd50ac8f052ee256e7df9ec100840f8d791f8e75'},
  'src/runtime/component/matching.rs': {'bytes': 9471,
                                        'sha256': '6f7a6165a8efe819f49de8e6f95d8b6b28dba5c4eaee400f0af70d74a3017f4f'},
- 'src/runtime/component/mod.rs': {'bytes': 33579,
-                                  'sha256': '3751a70fc24bd195d42edd3d88c878e75c53505e4e694287bde0c838a43f78b9'},
+ 'src/runtime/component/mod.rs': {'bytes': 33580,
+                                  'sha256': '903cfbca75e42498118a3ea48b85d88c8cacf88ec9b1e638726ab234c6bd1801'},
  'src/runtime/component/resource_table.rs': {'bytes': 35816,
                                              'sha256': '488174f61d1af70d63012f28cafa305a2558e5d383d947a4abc5420dcc15cc74'},
  'src/runtime/component/resource_types.rs': {'bytes': 5025,
@@ -144,7 +144,7 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61171, 'sha256': '0108554c7f3c4dbd14837c82
                                               'sha256': '639c4eee08ad84ba93e45bcd696a1f3cc3238642f932f3f38d6c08a6f161c921'},
  'src/runtime.rs': {'bytes': 6393,
                     'sha256': '3290f57919f6dc6b6f797ee55cd62504ce31e91500741501e261f2c7e4eac970'}}
-DEPENDENCY = {"path": PROVIDER, "version": "=48.0.9", "default-features": False,
+DEPENDENCY = {"path": PROVIDER, "version": "=48.0.10", "default-features": False,
     "features": ["component-model", "component-model-async", "cranelift",
                  "pooling-allocator", "runtime", "std", "wit-parser"]}
 
@@ -170,8 +170,8 @@ def verify_cache_dependency(root: Path, record: dict) -> dict:
         and cache["schema"] == "latent.wasmtime-cache-zstd-backport.v1"
         and cache["name"] == "wasmtime-internal-cache" and cache["version"] == VERSION
         and cache["provider"] == CACHE_PROVIDER
-        and cache["registryArchive"] == "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.9.crate"
-        and cache["registrySha256"] == "5e6294e00c31bc4ad09b5354825cf32b08fbcfc19aaa49691fefe705ea088c82",
+        and cache["registryArchive"] == "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.10.crate"
+        and cache["registrySha256"] == "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b",
         "cache-backport-profile")
     original = {row["path"]: {"sha256": row["sha256"], "bytes": row["bytes"]}
         for row in cache["originalFiles"]}
@@ -198,7 +198,7 @@ def verify_cache_dependency(root: Path, record: dict) -> dict:
         "cache-patched-manifest")
     parent = tomllib.loads(read_file(root / PROVIDER / "Cargo.toml", 128 * 1024).decode())
     require(parent["dependencies"]["wasmtime-cache"] == {
-        "version": "=48.0.9", "path": "../wasmtime-cache", "optional": True,
+        "version": "=48.0.10", "path": "../wasmtime-cache", "optional": True,
         "package": "wasmtime-internal-cache"}, "cache-local-selection")
     workspace = tomllib.loads(read_file(root / "Cargo.toml", 128 * 1024).decode())["workspace"]
     require(CACHE_PROVIDER in workspace.get("exclude", [])

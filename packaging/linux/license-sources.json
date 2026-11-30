@@ -74,30 +74,30 @@
     },
     {
       "repository": "https://github.com/bytecodealliance/wasmtime",
-      "sourceCommit": "6d94ceb1b955f52bafbe0892836b2a91a0bb6649",
+      "sourceCommit": "0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d",
       "license": "Apache-2.0 WITH LLVM-exception",
-      "sourceUrl": "https://github.com/bytecodealliance/wasmtime/blob/6d94ceb1b955f52bafbe0892836b2a91a0bb6649/LICENSE",
+      "sourceUrl": "https://github.com/bytecodealliance/wasmtime/blob/0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d/LICENSE",
       "donor": {
         "name": "wasmtime",
-        "version": "48.0.9",
+        "version": "48.0.10",
         "file": "LICENSE"
       },
       "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
       "packages": {
-        "cranelift-assembler-x64": "0.135.9",
-        "cranelift-assembler-x64-meta": "0.135.9",
-        "cranelift-bitset": "0.135.9",
-        "cranelift-isle": "0.135.9",
-        "cranelift-srcgen": "0.135.9",
-        "pulley-interpreter": "48.0.9",
-        "pulley-macros": "48.0.9",
-        "wasmtime-internal-component-macro": "48.0.9",
-        "wasmtime-internal-component-util": "48.0.9",
-        "wasmtime-internal-core": "48.0.9",
-        "wasmtime-internal-jit-debug": "48.0.9",
-        "wasmtime-internal-jit-icache-coherence": "48.0.9",
-        "wasmtime-internal-versioned-export-macros": "48.0.9",
-        "wasmtime-internal-wit-bindgen": "48.0.9"
+        "cranelift-assembler-x64": "0.135.10",
+        "cranelift-assembler-x64-meta": "0.135.10",
+        "cranelift-bitset": "0.135.10",
+        "cranelift-isle": "0.135.10",
+        "cranelift-srcgen": "0.135.10",
+        "pulley-interpreter": "48.0.10",
+        "pulley-macros": "48.0.10",
+        "wasmtime-internal-component-macro": "48.0.10",
+        "wasmtime-internal-component-util": "48.0.10",
+        "wasmtime-internal-core": "48.0.10",
+        "wasmtime-internal-jit-debug": "48.0.10",
+        "wasmtime-internal-jit-icache-coherence": "48.0.10",
+        "wasmtime-internal-versioned-export-macros": "48.0.10",
+        "wasmtime-internal-wit-bindgen": "48.0.10"
       }
     }
   ]

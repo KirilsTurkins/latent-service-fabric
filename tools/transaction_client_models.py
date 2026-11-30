@@ -40,8 +40,8 @@ def renderer():
 
 def descriptor() -> dict:
     version = subprocess.run(["buf", "--version"], capture_output=True, check=True, timeout=10).stdout.strip()
-    if version != b"1.72.0":
-        raise ValueError("transaction client generation requires pinned Buf 1.72.0")
+    if version != b"1.75.0":
+        raise ValueError("transaction client generation requires pinned Buf 1.75.0")
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="transaction-client-descriptor-", dir=ROOT / "target") as directory:
         path = Path(directory) / "descriptor.json"

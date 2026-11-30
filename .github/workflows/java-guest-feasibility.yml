@@ -261,11 +261,11 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           # The independent historical feasibility helper still requires its
           # original explicit SDK. Ordinary BaseCompiler routes use the sealed
           # promoted product below; no old helper/version gate is weakened.
@@ -808,11 +808,11 @@ jobs:
           sudo apt-get install --yes bubblewrap protobuf-compiler pkg-config libssl-dev
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/dependency-gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/dependency-gradle.zip" | sha256sum --check --strict
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/dependency-gradle.zip" | sha256sum --check --strict
           unzip -q "$RUNNER_TEMP/dependency-gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           curl --fail --location --max-time 180 \
             https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
             -o "$RUNNER_TEMP/dependency-wasi-sdk.tar.gz"
@@ -884,11 +884,11 @@ jobs:
           set -euo pipefail
           python3 -m pip install --requirement tools/requirements.lock
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           curl --fail --location --max-time 180 \
             https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
             -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
@@ -957,9 +957,9 @@ jobs:
         version: 1.254.0
     - name: Install only the pinned ordinary Java component compiler
       shell: bash
-      run: "set -euo pipefail\npython3 -m pip install --requirement tools/requirements.lock\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.1.0-bin.zip\
-        \ \\\n  -o \"$RUNNER_TEMP/gradle.zip\"\necho \"a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip\" | sha256sum --check\n\
-        unzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.1.0/bin\" >> \"$GITHUB_PATH\"\ncurl --fail --location --max-time 180\
+      run: "set -euo pipefail\npython3 -m pip install --requirement tools/requirements.lock\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip\
+        \ \\\n  -o \"$RUNNER_TEMP/gradle.zip\"\necho \"4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip\" | sha256sum --check\n\
+        unzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.9.3/bin\" >> \"$GITHUB_PATH\"\ncurl --fail --location --max-time 180\
         \ \\\n  https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \\\n  -o \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\n\
         echo \"87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171  $RUNNER_TEMP/wasi-sdk.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\
         \ -C \"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/java-bindgen\"\necho \"$RUNNER_TEMP/java-bindgen\" >> \"$GITHUB_PATH\"\n"
@@ -1069,8 +1069,8 @@ jobs:
         version: 1.254.0
     - name: Install the same pinned Java compiler tools without any native Cargo build
       shell: bash
-      run: "set -euo pipefail\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \\\n  -o \"$RUNNER_TEMP/gradle.zip\"\necho \"a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806\
-        \  $RUNNER_TEMP/gradle.zip\" | sha256sum --check\nunzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.1.0/bin\" >> \"$GITHUB_PATH\"\ntimeout --signal=KILL 180s curl\
+      run: "set -euo pipefail\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \\\n  -o \"$RUNNER_TEMP/gradle.zip\"\necho \"4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b\
+        \  $RUNNER_TEMP/gradle.zip\" | sha256sum --check\nunzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.9.3/bin\" >> \"$GITHUB_PATH\"\ntimeout --signal=KILL 180s curl\
         \ --fail --location \\\n  --retry 3 --retry-all-errors --retry-delay 1 --max-time 60 \\\n  https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \\\
         \n  -o \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\necho \"87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171  $RUNNER_TEMP/wasi-sdk.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\
         \ -C \"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/java-bindgen\"\necho \"$RUNNER_TEMP/java-bindgen\" >> \"$GITHUB_PATH\"\n"
@@ -1180,11 +1180,11 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           python3 -B -m unittest tools.tests.test_java_normal_fiber_component_inputs tools.tests.test_java_public_wineh -v
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           curl --fail --location --max-time 180 \
             https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
             -o "$RUNNER_TEMP/wasi-sdk.tar.gz"
@@ -1200,11 +1200,11 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           python3 -B -m unittest tools.tests.test_java_normal_fiber_component_inputs tools.tests.test_java_public_wineh tools.tests.test_java_llvm_ssa_consumer tools.tests.test_java_http_fibers.PublicCopyCostObservation tools.tests.test_java_public_wineh_preclang -v
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/java-bindgen"
           echo "$RUNNER_TEMP/java-bindgen" >> "$GITHUB_PATH"
       - name: Install the same prerequisites for the separately admitted private-scalar backend
@@ -1215,11 +1215,11 @@ jobs:
           python3 -m pip install --requirement tools/requirements.lock
           python3 -B -m unittest tools.tests.test_java_llvm_private_store_consumer -v
           curl --fail --location --retry 3 --max-time 180 \
-            https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+            https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
             -o "$RUNNER_TEMP/gradle.zip"
-          echo "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+          echo "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-9.1.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-9.9.3/bin" >> "$GITHUB_PATH"
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/java-bindgen"
           echo "$RUNNER_TEMP/java-bindgen" >> "$GITHUB_PATH"
       - name: Compile the unchanged public C with the independently qualified backend

@@ -23,14 +23,14 @@ tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 wasm-encoder = "0.263.0"
 wasmparser = "0.263.0"
-wasmtime = "48.0.9"
+wasmtime = "48.0.10"
 wit-bindgen = "0.63.0"
 
 [contracts]
 # CLI-generated C/C#/Java fixtures retain their separately reviewed generator.
 wit-bindgen-cli = "0.62.0"
 wasm-tools = "1.254.0"
-buf = "1.72.0"
+buf = "1.75.0"
 python = "3.13.5"
 jsonschema = "4.26.0"
 
@@ -44,8 +44,8 @@ typescript = "7.0.2"
 java = "25.0.4.1+1"
 # Adoptium's SemVer encodes the fourth version component as 100 * patch + build.
 java_setup = "25.0.4+101.0.LTS"
-gradle = "9.1.0"
-gradle_sha256 = "a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806"
+gradle = "9.9.3"
+gradle_sha256 = "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
 dotnet = "8.0.428"
 zig = "0.16.0"
 zig_clang = "21.1.0"

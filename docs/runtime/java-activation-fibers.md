@@ -255,7 +255,7 @@ continuation entry seams on JDK 25.0.3; they establish the pump ordering, not
 full guest thread or runtime qualification.
 
 On the preceding three-mode executor source, the repaired SDK was compiled through the unchanged pinned JDK 25.0.4.1,
-Gradle 9.1.0 and WASI SDK 29 tools. Component `2a541dcf` validates and the same
+Gradle 9.9.3 and WASI SDK 29 tools. Component `2a541dcf` validates and the same
 application passes all nine reference-JDK numeric controls. A normal native
 runtime rebuilt from the exact source passes mode 0, but mode 1 traps after
 63,498 microseconds with 6,085,988 fuel and 9,373,512 peak bytes under the original
