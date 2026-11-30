@@ -1,0 +1,56 @@
+name: PR 2236 exact merge inputs
+on:
+  push:
+    branches: [diagnostics/pr2236-merge-inputs-20261130]
+permissions:
+  contents: read
+jobs:
+  inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: e3a485a6bba14d72758cc51d4b9d5f070022f3d4
+          path: proposed
+          persist-credentials: false
+          fetch-depth: 16
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 7f361ca7dc5366656318fd5370d227c602987bd5
+          path: upstream
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Export only tracked Git objects and exact identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/upstream/.git/objects"
+          cd proposed
+          head=e3a485a6bba14d72758cc51d4b9d5f070022f3d4
+          base=7f361ca7dc5366656318fd5370d227c602987bd5
+          common=6f9d8cffd16e980cca52a62dca51c26e70cabb5b
+          test "$(git merge-base "$head" "$base")" = "$common"
+          for commit in "$head" "$base" "$common"; do
+            printf '%s %s\n' "$commit" "$(git rev-parse "$commit^{tree}")" >> ../evidence/identities.txt
+            git rev-list --objects "$commit^{tree}" >> ../evidence/objects.txt
+            printf '%s\n' "$commit" >> ../evidence/objects.txt
+          done
+          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/merge-inputs.pack
+          git diff --stat "$common" "$head" > ../evidence/proposed-stat.txt
+          git diff --stat "$common" "$base" > ../evidence/upstream-stat.txt
+          set +e
+          git merge-tree --write-tree "$head" "$base" > ../evidence/merge-report.txt
+          status=$?
+          set -e
+          test "$status" -eq 0 -o "$status" -eq 1
+          cd ../evidence
+          sha256sum merge-inputs.pack > SHA256SUMS
+          rm objects.txt
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2236-exact-merge-inputs
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 3
