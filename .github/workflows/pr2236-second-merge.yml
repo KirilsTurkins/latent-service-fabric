@@ -1,50 +1,125 @@
-name: PR 2236 incremental merge inputs
+name: PR 2236 second merge validation
 on:
   push:
     branches: [diagnostics/pr2236-second-merge-20261130]
+    paths: [.github/workflows/pr2236-second-merge.yml]
 permissions:
   contents: read
 jobs:
-  inputs:
+  python:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
-          ref: 67436817739915b1619ffc66a8d76be4016259e9
-          path: proposed
+          ref: cfa0be40c9f706677b8530bc61a600ec231e71a6
           persist-credentials: false
-          fetch-depth: 2
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
         with:
-          ref: 31be0e888fdea3e20e23e7ccd0d69d78c241913e
-          path: upstream
-          persist-credentials: false
-          fetch-depth: 2
-      - name: Export only tracked Git objects absent from the retained common tree
+          python-version: 3.13.5
+      - name: Acquire unchanged prerequisites and historical counterexamples
         shell: bash
         run: |
           set -euo pipefail
-          mkdir evidence
-          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/upstream/.git/objects"
-          cd proposed
-          head=67436817739915b1619ffc66a8d76be4016259e9
-          base=31be0e888fdea3e20e23e7ccd0d69d78c241913e
-          common=7f361ca7dc5366656318fd5370d227c602987bd5
-          for commit in "$head" "$base" "$common"; do
-            printf '%s %s\n' "$commit" "$(git rev-parse "$commit^{tree}")" >> ../evidence/identities.txt
-          done
-          git rev-list --objects "$head^{tree}" "$base^{tree}" --not "$common^{tree}" > ../evidence/objects.txt
-          printf '%s\n' "$head" "$base" >> ../evidence/objects.txt
-          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/incremental.pack
-          git diff --stat "$common" "$head" > ../evidence/proposed-stat.txt
-          git diff --stat "$common" "$base" > ../evidence/upstream-stat.txt
-          cd ../evidence
-          sha256sum incremental.pack > SHA256SUMS
-          rm objects.txt
+          test "$(git rev-parse HEAD)" = cfa0be40c9f706677b8530bc61a600ec231e71a6
+          test "$(git rev-parse HEAD^{tree})" = 941963f179fa92c138c82ebb68ce30d41270b52d
+          python -m pip install -r tools/requirements.lock
+          git fetch --no-tags --depth=1 origin 955da9c7465b88541e39b043203abb92782ae26a fb79a7ab6ea86f53baec78ee341aca075c14a2ef
+      - name: Run merged regressions with the complete pinned CPython prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/pr2236-validation
+          python --version | tee target/pr2236-validation/python-version.txt
+          python -m unittest -v \
+            tools.tests.test_angular_build_runner \
+            tools.tests.test_angular_dependency_graph \
+            tools.tests.test_browser_build_receipt \
+            tools.tests.test_build_angular_package \
+            tools.tests.test_build_inventory \
+            tools.tests.test_c_threading_compatibility \
+            tools.tests.test_ci_contracts \
+            tools.tests.test_ci_python_policy \
+            tools.tests.test_ci_suite_discovery \
+            tools.tests.test_ci_suite_inventory \
+            tools.tests.test_dev_contracts \
+            tools.tests.test_dev_link_diagnostics \
+            tools.tests.test_dev_workflow \
+            tools.tests.test_go_deadline_provider_contract \
+            tools.tests.test_go_network_deadline_contract \
+            tools.tests.test_go_network_read_barrier \
+            tools.tests.test_go_write_progress \
+            tools.tests.test_guest_compatibility_profiles \
+            tools.tests.test_guest_compatibility_recipes \
+            tools.tests.test_java_namespace_read_backpressure \
+            tools.tests.test_java_published_http \
+            tools.tests.test_java_scratch_wiring \
+            tools.tests.test_native_loader_boundary \
+            tools.tests.test_phase3_security \
+            tools.tests.test_renderer_dependencies 2>&1 | tee target/pr2236-validation/python.txt
+          git diff --exit-code
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
         with:
-          name: pr2236-second-merge-inputs
-          path: evidence/
+          name: pr2236-second-merge-python
+          path: target/pr2236-validation/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
+  formatting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: cfa0be40c9f706677b8530bc61a600ec231e71a6
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+        with:
+          toolchain: 1.97.1
+          components: rustfmt
+      - name: Run the maintained owned-source formatting recipe
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cfa0be40c9f706677b8530bc61a600ec231e71a6
+          test "$(git rev-parse HEAD^{tree})" = 941963f179fa92c138c82ebb68ce30d41270b52d
+          mkdir -p target/pr2236-validation
+          rustc --version | tee target/pr2236-validation/rust-version.txt
+          python3 tools/ci_cargo.py run format 2>&1 | tee target/pr2236-validation/format.txt
+          git diff --exit-code
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2236-second-merge-formatting
+          path: target/pr2236-validation/
+          if-no-files-found: error
+          retention-days: 7
+  browser-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: cfa0be40c9f706677b8530bc61a600ec231e71a6
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Run browser unit tests with the pinned Node release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = cfa0be40c9f706677b8530bc61a600ec231e71a6
+          test "$(git rev-parse HEAD^{tree})" = 941963f179fa92c138c82ebb68ce30d41270b52d
+          mkdir -p target/pr2236-validation
+          node --version | tee target/pr2236-validation/node-version.txt
+          node --check tools/browser-boundary/build.mjs
+          node --test tools/tests/browser_application.test.mjs tools/tests/browser_hydration.test.mjs 2>&1 | tee target/pr2236-validation/browser-unit.txt
+          git diff --exit-code
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2236-second-merge-browser-unit
+          path: target/pr2236-validation/
+          if-no-files-found: error
+          retention-days: 7
