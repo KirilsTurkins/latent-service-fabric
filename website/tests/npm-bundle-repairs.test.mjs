@@ -111,7 +111,7 @@ test('npm pack retains normal ignore-walk behavior', async () => {
       cwd: directory, encoding: 'utf8', timeout: 30000,
       env: {...process.env, npm_config_userconfig: path.join(directory, 'empty-npmrc'), npm_config_cache: path.join(directory, 'cache')},
     });
-    const files = JSON.parse(output)[0].files.map(file => file.path);
+    const files = JSON.parse(output)['lsf-pack-test'].files.map(file => file.path);
     assert.ok(files.includes('index.js'));
     assert.ok(!files.includes('debug.log'));
   } finally {

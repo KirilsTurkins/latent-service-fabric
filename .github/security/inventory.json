@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "532cc21dbc860be57cbd882be01b1c9b52570feaa978adc7625d45316f1e84ab",
+        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -90,7 +90,7 @@
           }
         },
         "lock_sha256": "7c5c2cef300c04b6966e22f47c779767adeec0ab2ac24d53b046e01432f52e7f",
-        "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
+        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "532cc21dbc860be57cbd882be01b1c9b52570feaa978adc7625d45316f1e84ab",
+        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -117,8 +117,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "6a8808a0114d6a287510b8d59a2fd79e7e8f62118264863e76ccebd54ec4dc5d",
-        "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
+        "lock_sha256": "97e4fe3c5e666cf26b9c2224b808685fa5495b440b747cab8995b99be589214a",
+        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "532cc21dbc860be57cbd882be01b1c9b52570feaa978adc7625d45316f1e84ab",
-        "integrity": "sha512-XgOJgU7oO/M5YMdw/vrHPfmXpabgt1OzVU13xDLLpqBsUu3viT/f3w1LETqLKTQQpyi10ZCJshRCYVHBpYvwNw==",
-        "lock_sha256": "1b4dd1699f27e5095c96f6534a470551f2955d3f9d040f7eb517bc4fb826ce82",
-        "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
+        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
+        "integrity": "sha512-6uzJleBdfKX2HzwPULygyf62ioCFonIUFJWEk1YQEZ/SLuGnNRkKI7QJ5zHoiuZEN+T0DLlhG8UETvj9Nz3elQ==",
+        "lock_sha256": "2c42621cbd892acc46b89799b14762019e3448bf4a433b6bc934aeca5642e7fa",
+        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
@@ -197,14 +197,14 @@
       "absent_when_directory_missing": "sdk/java-guest/feasibility",
       "kind": "maven-locked",
       "lock": "sdk/java-guest/feasibility/dependencies.lock.json",
-      "manifest_sha256": "ab17bfdc9cd20d51c74c57b35f64a0df70a054fa072f831e8f68701a2f550341",
+      "manifest_sha256": "937699015e8182df956ee0488981784a44dc66f9dd342b447fe23c75a636bc95",
       "path": "sdk/java-guest/feasibility/build.gradle"
     },
     {
       "absent_when_directory_missing": "sdk/java-guest",
       "kind": "maven-locked",
       "lock": "sdk/java-guest/feasibility/dependencies.lock.json",
-      "manifest_sha256": "2b3fe140d01a599c01583beb1037343db18dd30a25f6f1a946c0ddcfbfebc8fc",
+      "manifest_sha256": "ffb075fa083c20e2f6332566b80e3d0f07237bca223aee82b7cd5775af282174",
       "path": "sdk/java-guest/compiler.gradle"
     },
     {

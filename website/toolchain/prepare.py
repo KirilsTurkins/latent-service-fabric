@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-11.19.1-lsf-bundle-v6"
+PROFILE = "npm-12.2.3-lsf-bundle-v7"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -238,7 +238,7 @@ BUNDLE_REPAIR_FILES = {
 def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict) -> dict[str, tuple[bytes, int]]:
     """Repair all shipped glob entry points and minimatch from the pinned npm archive."""
     if (set(repair) != {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            or repair["schema"] != 1 or repair["profile"] != "npm-11.19.1-lsf-glob-minimatch-source-v1"
+            or repair["schema"] != 1 or repair["profile"] != "npm-12.2.3-lsf-glob-minimatch-source-v1"
             or repair["name"] != base["name"] or repair["version"] != base["version"]
             or repair["upstreamIntegrity"] != base["integrity"]):
         raise ValueError("bundle repair identity")
@@ -288,7 +288,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
             bundle_repair: dict | None = None, base_pin: dict | None = None) -> bytes:
     files = unpack(base)
     manifest = package(files)
-    if manifest["name"] != "npm" or manifest["version"] != "11.19.1":
+    if manifest["name"] != "npm" or manifest["version"] != "12.2.3":
         raise ValueError("unexpected npm source")
     if any(name in files for name in ("package/package-lock.json", "package/npm-shrinkwrap.json")):
         raise ValueError("embedded npm lock requires separate review")
@@ -305,7 +305,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
         if old["name"] != name or old["version"] != pin["from"]:
             raise ValueError("unexpected original bundled package")
         expected = ({"balanced-match": "^4.0.2"} if name == "brace-expansion" else
-                    {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"} if name == "postcss-selector-parser" else {})
+                    {"util-deprecate": "^1.0.2"} if name == "postcss-selector-parser" else {})
         if (new["name"] != name or new["version"] != pin["version"]
                 or new.get("dependencies", {}) != expected
                 or new.get("optionalDependencies") or new.get("peerDependencies")
@@ -324,7 +324,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
             if any(key.startswith(prefix + "node_modules/") for key in files):
                 raise ValueError("shadowed replacement dependency requires review")
         if name == "postcss-selector-parser":
-            if old.get("dependencies") != expected or any(key.startswith(prefix + "node_modules/") for key in files):
+            if old.get("dependencies") != {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"} or any(key.startswith(prefix + "node_modules/") for key in files):
                 raise ValueError("replacement dependency graph requires review")
             for dependency_name, version in (("cssesc", "3.0.0"), ("util-deprecate", "1.0.2")):
                 dependency = package(files, "package/node_modules/" + dependency_name + "/")
@@ -333,6 +333,8 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
                         or dependency.get("peerDependencies") or dependency.get("bundleDependencies")
                         or dependency.get("bundledDependencies")):
                     raise ValueError("replacement dependency graph requires review")
+            # Selector-parser 7.2 dropped the sole dependency on cssesc in this npm archive.
+            files = {path: item for path, item in files.items() if not path.startswith("package/node_modules/cssesc/")}
         if name == "http-cache-semantics" and repair is not None:
             if repair["upstreamIntegrity"] != pin["integrity"]:
                 raise ValueError("source repair archive identity drift")

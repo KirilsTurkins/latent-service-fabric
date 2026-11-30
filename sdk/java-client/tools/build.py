@@ -32,9 +32,12 @@ def run(command, timeout=90):
 def download_locked(url, artifact):
     # A setup GET can be repeated after a finite Maven throttle/server response.
     # Never retry an integrity mismatch or put partial/unverified bytes in cache.
+    central = "https://repo.maven.apache.org/maven2/"
+    mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
     for attempt in range(3):
+        location = mirror + url[len(central):] if attempt == 0 and url.startswith(central) else url
         try:
-            with urllib.request.urlopen(url, timeout=30) as response:
+            with urllib.request.urlopen(location, timeout=30) as response:
                 content = response.read(artifact["size"] + 1)
             break
         except urllib.error.HTTPError as error:

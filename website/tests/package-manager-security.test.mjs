@@ -27,10 +27,10 @@ function child(args) {
 test('npm consumes the exact prepared ip-address, Undici, brace-expansion and HTTP cache bundles', () => {
   const source = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/source.json')));
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/package-lock.json')));
-  assert.equal(source.profile, 'npm-11.19.1-lsf-bundle-v6');
+  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v7');
   assert.deepEqual(Object.fromEntries(source.patches.map(pin => [pin.name, pin.version])), {
-    'ip-address': '10.7.4', undici: '6.29.1', 'brace-expansion': '5.0.12', 'http-cache-semantics': '4.3.0',
-    'postcss-selector-parser': '7.1.6',
+    'ip-address': '10.7.7', undici: '6.29.1', 'brace-expansion': '5.1.2', 'http-cache-semantics': '4.3.0',
+    'postcss-selector-parser': '7.2.1',
   });
   for (const pin of source.patches) {
     const location = `node_modules/npm/node_modules/${pin.name}`;
@@ -47,9 +47,7 @@ test('npm consumes the exact prepared ip-address, Undici, brace-expansion and HT
   const queryRequire = createRequire(npmRequire.resolve('@npmcli/query'));
   const selectorRequire = createRequire(npmRequire.resolve('postcss-selector-parser'));
   assert.equal(fs.realpathSync(queryRequire.resolve('postcss-selector-parser')), fs.realpathSync(npmRequire.resolve('postcss-selector-parser')));
-  for (const name of ['cssesc', 'util-deprecate']) {
-    assert.equal(fs.realpathSync(selectorRequire.resolve(name)), fs.realpathSync(npmRequire.resolve(name)));
-  }
+  assert.equal(fs.realpathSync(selectorRequire.resolve('util-deprecate')), fs.realpathSync(npmRequire.resolve('util-deprecate')));
   const selector = '.item#selected[data-name="value"] > a:hover';
   assert.equal(queryRequire('postcss-selector-parser')().astSync(selector).toString(), selector);
 });

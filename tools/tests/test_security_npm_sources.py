@@ -154,7 +154,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         for name, old, version, dependencies in [
                 ("ip-address", "10.5.0", "10.7.2", {}), ("undici", "6.28.0", "6.28.1", {}),
                 ("brace-expansion", "5.0.9", "5.0.12", {"balanced-match": "^4.0.2"}),
-                ("postcss-selector-parser", "7.1.4", "7.1.6", {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"})]:
+                ("postcss-selector-parser", "7.1.6", "7.2.1", {"util-deprecate": "^1.0.2"})]:
             files = {"package/package.json": (json.dumps({"name": name, "version": version,
                      "dependencies": dependencies}).encode(), 0o644)}
             raw = tarball(files)
@@ -176,7 +176,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                             "integrity": sources.integrity(sources.distribution(material[name])), "advisories": []}
             (patches if name == "http-cache-semantics" else libraries).append(
                 {**pin, "from": "4.2.0"} if name == "http-cache-semantics" else pin)
-        base_files = {"package/package.json": (b'{"name":"npm","version":"11.19.1"}', 0o644),
+        base_files = {"package/package.json": (b'{"name":"npm","version":"12.2.3"}', 0o644),
                       "package/node_modules/balanced-match/package.json": (b'{"name":"balanced-match","version":"4.0.4"}', 0o644),
                       "package/node_modules/cssesc/package.json": (b'{"name":"cssesc","version":"3.0.0"}', 0o644),
                       "package/node_modules/util-deprecate/package.json": (b'{"name":"util-deprecate","version":"1.0.2"}', 0o644)}
@@ -186,6 +186,7 @@ class NpmSourceRepairTests(unittest.TestCase):
             "dependencies": {"brace-expansion": "^5.0.5"}}).encode(), 0o644)
         base_files.update({"package/" + path: (b"fixture original bytes", 0o644) for path in sources.BUNDLE_REPAIR_FILES})
         derived = base_files.copy()
+        del derived["package/node_modules/cssesc/package.json"]
         for pin in patches:
             prefix = "package/node_modules/" + pin["name"] + "/"
             old = {"name": pin["name"], "version": pin["from"]}
@@ -196,9 +197,9 @@ class NpmSourceRepairTests(unittest.TestCase):
             base_files[prefix + "package.json"] = json.dumps(old).encode(), 0o644
             derived.update({prefix + name.removeprefix("package/"): value for name, value in material[pin["name"]].items()})
         raw_inputs["npm"] = tarball(base_files)
-        base_pin = {"name": "npm", "version": "11.19.1", "integrity": sources.integrity(raw_inputs["npm"])}
-        bundle_repair = {"schema": 1, "profile": "npm-11.19.1-lsf-glob-minimatch-source-v1",
-            "name": "npm", "version": "11.19.1", "upstreamIntegrity": base_pin["integrity"],
+        base_pin = {"name": "npm", "version": "12.2.3", "integrity": sources.integrity(raw_inputs["npm"])}
+        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
+            "name": "npm", "version": "12.2.3", "upstreamIntegrity": base_pin["integrity"],
             "files": [{"path": path, "beforeSha256": sources.digest(b"fixture original bytes"),
                        "afterSha256": sources.digest(b"fixture repaired bytes"),
                        "edits": [{"before": "fixture original bytes", "after": "fixture repaired bytes", "count": 1}]}
@@ -206,7 +207,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-glob-minimatch.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-11.19.1-lsf-bundle-v6", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v7", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-glob-minimatch.json", "sha256": sources.digest(encoded_bundle)}}

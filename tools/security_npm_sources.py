@@ -134,7 +134,7 @@ BUNDLE_REPAIR_FILES = {
 def bundle_source_repair(files: dict, repair: dict, base: dict) -> dict:
     """Independently reconstruct the fixed npm bundle without executing it."""
     require(set(repair) == {"schema", "profile", "name", "version", "upstreamIntegrity", "files"}
-            and repair["schema"] == 1 and repair["profile"] == "npm-11.19.1-lsf-glob-minimatch-source-v1"
+            and repair["schema"] == 1 and repair["profile"] == "npm-12.2.3-lsf-glob-minimatch-source-v1"
             and repair["name"] == base["name"] and repair["version"] == base["version"]
             and repair["upstreamIntegrity"] == base["integrity"], "npm-bundle-repair-identity")
     for name, version, dependencies in (
@@ -1111,7 +1111,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
-            and source["schema"] == 1 and source["profile"] == "npm-11.19.1-lsf-bundle-v6"
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v7"
             and isinstance(source["patches"], list) and len(source["patches"]) == 5
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
@@ -1126,7 +1126,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
         files = members(raw)
         dependencies = {"balanced-match": "^4.0.2"} if pin["name"] == "brace-expansion" else (
             {"fill-range": "^7.1.1"} if pin["name"] == "braces" else
-            {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"} if pin["name"] == "postcss-selector-parser" else {})
+            {"util-deprecate": "^1.0.2"} if pin["name"] == "postcss-selector-parser" else {})
         manifest(files, pin["name"], pin["version"], dependencies)
         material[pin["name"]] = files
     receipts = []
@@ -1151,7 +1151,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                          "repair_sha256": digest(raw), "files": len(repair["files"]), "locks": [],
                          "advisories": reviewed["advisories"]})
     base = source["base"]
-    require(base["name"] == "npm" and base["version"] == "11.19.1", "npm-repair-bundle-identity")
+    require(base["name"] == "npm" and base["version"] == "12.2.3", "npm-repair-bundle-identity")
     raw = fetch(base)
     require(integrity(raw) == base["integrity"], "npm-repair-upstream-integrity")
     bundle = members(raw)
@@ -1161,7 +1161,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             "npm-repair-bundle-graph")
     reviewed = policy["bundle_repair"]
     require(set(reviewed) == {"profile", "repair_sha256", "advisories"}
-            and reviewed["profile"] == "npm-11.19.1-lsf-glob-minimatch-source-v1"
+            and reviewed["profile"] == "npm-12.2.3-lsf-glob-minimatch-source-v1"
             and set(reviewed["advisories"]) == {"glob", "minimatch"}, "npm-bundle-repair-policy")
     repair_path = "website/toolchain/repairs/npm-glob-minimatch.json"
     repair_raw = read_file(repo, repair_path).replace(b"\r\n", b"\n")
@@ -1184,6 +1184,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                     "npm-repair-shadowed-bundle-dependency")
             for dependency_name, version in (("cssesc", "3.0.0"), ("util-deprecate", "1.0.2")):
                 manifest(bundle, dependency_name, version, {}, "package/node_modules/"+dependency_name+"/")
+            bundle = {path: item for path, item in bundle.items() if not path.startswith("package/node_modules/cssesc/")}
         bundle = {key: value for key, value in bundle.items() if not key.startswith(prefix)}
         bundle.update({prefix + key.removeprefix("package/"): value for key, value in material[name].items()})
     bundle = bundle_source_repair(bundle, decode_json(repair_raw), base)

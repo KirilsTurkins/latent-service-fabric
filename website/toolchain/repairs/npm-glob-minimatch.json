@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "profile": "npm-11.19.1-lsf-glob-minimatch-source-v1",
+  "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
   "name": "npm",
-  "version": "11.19.1",
-  "upstreamIntegrity": "sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==",
+  "version": "12.2.3",
+  "upstreamIntegrity": "sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==",
   "files": [
     {
       "path": "node_modules/minimatch/dist/commonjs/index.js",

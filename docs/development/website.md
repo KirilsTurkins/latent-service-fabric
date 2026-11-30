@@ -27,16 +27,16 @@ unchanged; obsolete Wiki URLs have no compatibility requirement.
 ## Toolchain and installation
 
 Use Node **24.19.0**, Python **3.11 or newer**, and the repository-prepared
-npm **11.19.1** bundle. These website pins do not change the SDK or
+npm **12.2.3** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
 [lock](../../website/package-lock.json) and
 [reviewed identities](../../website/content/toolchain.json) are isolated from
 root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-The explicit `npm-11.19.1-lsf-bundle-v6` derivation replaces npm's bundled
+The explicit `npm-12.2.3-lsf-bundle-v7` derivation replaces npm's bundled
 `ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
-with 10.7.4/6.29.1/5.0.12/4.3.0/7.2.1 before executing the package manager.
+with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 before executing the package manager.
 Preparation authenticates eight registry archives and four SHA-bound source repair
 documents, executes no package code and writes deterministic TARs under ignored
 `target/`. The npm bundle includes the maintained HTTP cache repair; website and
@@ -50,8 +50,7 @@ minimatch inlined in glob; its upstream package versions remain in the inventory
 The brace-expansion replacement retains only its reviewed `balanced-match` requirement
 and the exact 4.0.4 package already present in the authenticated npm archive;
 new dependencies or nested shadow copies are rejected.
-The selector parser retains its exact existing `cssesc` 3.0.0 and
-`util-deprecate` 1.0.2 dependencies. The website and framework inventories also
+The selector parser now depends only on `util-deprecate` 1.0.2. The website and framework inventories also
 pin tinypool 2.2.0, source-map-js 1.3.0, postcss-selector-parser 7.2.1 and KaTeX
 0.19.1, including transitive copies, for the October 2026 advisory fixes. Current
 website overrides also pin serialize-javascript 7.1.4, launch-editor 2.14.2 and

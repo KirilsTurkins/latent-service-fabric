@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f",
-  "builder_sha256": "532cc21dbc860be57cbd882be01b1c9b52570feaa978adc7625d45316f1e84ab",
+  "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d",
+  "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
   "repairs": {
     "braces": {
       "version": "3.0.3",
@@ -36,8 +36,8 @@
     }
   },
   "bundle_repair": {
-    "profile": "npm-11.19.1-lsf-glob-minimatch-source-v1",
-    "repair_sha256": "757e5b038711df505a20508a6429845a4ef4c03cec51e541fd4ce55a408fd0a3",
+    "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
+    "repair_sha256": "c34987f2616d41d2ce85e32465dd8392e067dbc9d19eba2ec442dfa23c7f59f2",
     "advisories": {
       "glob": [
         {
