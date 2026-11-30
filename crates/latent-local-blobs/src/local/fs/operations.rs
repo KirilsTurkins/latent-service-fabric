@@ -24,10 +24,18 @@ impl Directory {
 mod tests {
     use super::super::Error;
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn temporary_root() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap()
+    }
 
     #[test]
     fn immutable_publication_refuses_overwrite_without_consuming_the_stage() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = temporary_root();
         let root = Directory::root(temp.path(), false).unwrap();
         let staging = root.child("staging", true).unwrap();
         let objects = root.child("objects", true).unwrap();
@@ -48,7 +56,7 @@ mod tests {
 
     #[test]
     fn immutable_publication_retains_the_original_rename_failure_boundary() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = temporary_root();
         let root = Directory::root(temp.path(), false).unwrap();
         let staging = root.child("staging", true).unwrap();
         let objects = root.child("objects", true).unwrap();

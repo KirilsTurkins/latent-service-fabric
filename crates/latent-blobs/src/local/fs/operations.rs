@@ -19,10 +19,17 @@ mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
+    fn temporary_root() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap()
+    }
+
     #[test]
     fn verified_sidecar_publication_preserves_create_and_replace_recovery() {
         for existing in [false, true] {
-            let temp = tempfile::tempdir().unwrap();
+            let temp = temporary_root();
             let root = Directory::root(temp.path(), false).unwrap();
             root.write_new("pending", b"new").unwrap();
             if existing {
@@ -41,7 +48,7 @@ mod tests {
     fn sidecar_replacement_refuses_unverified_source_and_destination() {
         for name in ["pending", "record"] {
             for invalid in ["symlink", "hardlink", "public", "oversized"] {
-                let temp = tempfile::tempdir().unwrap();
+                let temp = temporary_root();
                 let root = Directory::root(temp.path(), false).unwrap();
                 root.write_new("pending", b"new").unwrap();
                 root.write_new("record", b"old").unwrap();
