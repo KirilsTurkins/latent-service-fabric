@@ -38,7 +38,8 @@ jobs:
           import base64, hashlib, json, os, pathlib, subprocess
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'retention'
           names=['.github/workflows/java-guest-feasibility.yml','tools/ci/contracts/workflows/java-guest-feasibility.yml/jobs/compiler-component.json','tools/tests/test_java_published_http.py']
-          assert set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()) == set(names)
+          status=subprocess.check_output(['git','status','--porcelain=v1','-z','--untracked-files=no'])
+          assert set(status.split(b'\0')) == {b''} | {b' M '+name.encode() for name in names}, repr(status)
           result=[]
           for name in names:
               raw=pathlib.Path(name).read_bytes()
