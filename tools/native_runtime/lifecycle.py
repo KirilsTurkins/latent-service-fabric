@@ -11,7 +11,7 @@ import secrets
 import stat
 import time
 
-from . import archive, files
+from . import archive, cgroups, files
 from .checks import current
 from .common import document, encode, execute, require
 from .configuration import LOCAL, approve_compiler, load, provision, validate_layout
@@ -39,12 +39,7 @@ def stop_service(*, stateful: bool = False) -> None:
     require(status == 0 and output.strip() == b"0", "node-process-not-stopped")
     status, output = systemctl("show", "lsf.service", "--property=ControlGroup", "--value")
     require(status == 0, "service-cgroup-observation-failed")
-    group = output.decode().strip()
-    if group:
-        require(group.startswith("/system.slice/lsf.service") and ".." not in group, "unexpected-service-cgroup")
-        processes = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
-        if processes.exists():
-            require(not files.read(processes, 32768).strip(), "compiler-children-not-reaped")
+    cgroups.require_empty(output)
     if stateful:
         status, output = systemctl("show", "lsf.service", "--property=Result", "--property=ExecMainCode",
                                    "--property=ExecMainStatus", "--property=ExecMainStartTimestampMonotonic")

@@ -19,7 +19,7 @@ on:
       - tools/native_runtime/**
       - tools/native_runtime_build.py
       - tools/build_native_runtime.py
-      - tools/tests/test_native_runtime.py
+      - tools/tests/test_native_runtime*.py
       - tools/run_native_vm.py
       - tools/native_vm_guest.py
       - tools/native-vm-profile.json
@@ -65,7 +65,7 @@ jobs:
         run: python3 -m pip install --requirement tools/requirements.lock
       - name: Fast native artifact and installer safety checks
         run: |
-          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_release_gate
+          python3 -m unittest tools.tests.test_native_runtime tools.tests.test_native_runtime_cgroups tools.tests.test_native_release_gate
           python3 tools/validate_workflow_actions.py
           python3 tools/validate_docs.py
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1

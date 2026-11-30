@@ -300,6 +300,16 @@ separate cleanup/transport/worker joins, then terminates the entire owned cgroup
 compiler children; forced killing is failure, not a clean shutdown proof. Check
 the node's final `stopped` record with `clean:true`. Restart bursts are bounded.
 
+Managed systemd upgrade and removal require the unified cgroup-v2 hierarchy at
+`/sys/fs/cgroup`. After stopping, the installer checks the fixed
+`system.slice/lsf.service` group even if systemd has cleared `ControlGroup`.
+An existing group must report `populated 0` in `cgroup.events`; an empty
+`cgroup.procs` file alone does not exclude live processes in descendant groups.
+An absent service group is accepted only after the v2 hierarchy is observed.
+Missing, unreadable or malformed event files are a failed retirement check,
+not permission to continue; restore observability and retry without removing
+state, changing cgroup paths or weakening the shutdown checks.
+
 The unit restricts privileges, writable paths and core dumps. It deliberately
 does not use `MemoryDenyWriteExecute`, PID hiding, a second blanket syscall filter
 or private-user remapping: Wasmtime executable mappings and the approved compiler's
