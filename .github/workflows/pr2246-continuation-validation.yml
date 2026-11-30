@@ -14,21 +14,21 @@ jobs:
         with:
           ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
           persist-credentials: false
-      - name: Capture bounded relevant source and existing failure logs
+      - name: Capture and sanitize existing failure logs without terminal interpretation
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/diagnostics"
-          git archive --format=tar.gz HEAD -- apps crates tools sdk/java-guest sdk/dotnet-guest sdk/rust sdk/transaction-contract sdk/profile wit schemas docs .github .cargo Cargo.toml Cargo.lock rust-toolchain.toml LICENSE NOTICE examples > "$RUNNER_TEMP/diagnostics/source.tar.gz"
-          test "$(stat --format=%s "$RUNNER_TEMP/diagnostics/source.tar.gz")" -le 134217728
-          git rev-parse HEAD > "$RUNNER_TEMP/diagnostics/source.sha"
           python3 - <<'PY'
           import hashlib, json, os, re, subprocess
           from pathlib import Path
           out = Path(os.environ['RUNNER_TEMP']) / 'diagnostics'
           prefix = 'repos/KirilsTurkins/latent-service-fabric'
+          tracked = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          instructions = {name: Path(name).read_text() for name in tracked if name and Path(name).name == 'AGENTS.md'}
+          (out / 'repository-instructions.json').write_text(json.dumps(instructions, indent=2) + '\n')
           summaries = []
           for run in (46306455241, 46306455242):
               raw = subprocess.check_output(['gh', 'api', f'{prefix}/actions/runs/{run}/jobs?per_page=100'], timeout=60)
@@ -38,17 +38,16 @@ jobs:
               for job in jobs['jobs']:
                   if job['conclusion'] != 'failure':
                       continue
-                  data = subprocess.check_output(['gh', 'api', f"{prefix}/actions/jobs/{job['id']}/logs"], timeout=90)
+                  data = subprocess.check_output(['gh', 'api', '--allow-escape-sequences', f"{prefix}/actions/jobs/{job['id']}/logs"], timeout=90)
                   assert len(data) < 32000000
-                  (out / f"{job['id']}.log").write_bytes(data)
-                  lines = re.sub(r'\x1b\[[0-9;]*m', '', data.decode('utf-8-sig')).splitlines()
+                  text = re.sub(r'\x1b\[[0-9;]*m', '', data.decode('utf-8-sig'))
+                  text = ''.join(c for c in text if ord(c) >= 32 or c in '\n\r\t')
+                  (out / f"{job['id']}.log").write_text(text)
+                  lines = text.splitlines()
                   hits = [i for i, line in enumerate(lines) if any(x in line for x in ('Traceback', 'panicked at', '##[error]', 'FAILED', 'Error:', 'WorkflowError:', 'error:'))]
                   selected = sorted({n for i in hits for n in range(max(0, i-4), min(len(lines), i+24))})
                   summaries.append({'run': run, 'job': job['id'], 'name': job['name'], 'failureContext': [lines[i] for i in selected][-250:]})
           (out / 'failures.json').write_text(json.dumps(summaries, indent=2) + '\n')
-          tracked = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
-          instructions = {name: Path(name).read_text() for name in tracked if name and Path(name).name == 'AGENTS.md'}
-          (out / 'repository-instructions.json').write_text(json.dumps(instructions, indent=2) + '\n')
           inventory = {p.name: {'bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
           (out / 'inventory.json').write_text(json.dumps(inventory, indent=2) + '\n')
           print(json.dumps(summaries, indent=2))
@@ -56,41 +55,48 @@ jobs:
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         if: always()
         with:
-          name: pr2246-current-diagnostics
+          name: pr2246-current-failure-logs
           path: ${{ runner.temp }}/diagnostics/
           if-no-files-found: error
           retention-days: 7
-  store-reviewed-blobs:
+  signing-compatibility:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: read
+    timeout-minutes: 15
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - name: Store only digest-verified repair bytes; no checkout, code execution or ref update
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 586ae6f64c31af7ebf1dec20971ebf0eea2f290d
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+      - name: Apply exact authenticated repair and exercise legacy compatibility
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          mkdir "$RUNNER_TEMP/compatibility"
           python3 - <<'PY'
-          import base64, hashlib, io, json, subprocess, zipfile
-          prefix = 'repos/KirilsTurkins/latent-service-fabric'
-          raw = subprocess.check_output(['gh', 'api', prefix + '/actions/artifacts/15356676187/zip'], timeout=90)
+          import hashlib, io, subprocess, zipfile
+          from pathlib import Path
+          raw = subprocess.check_output(['gh', 'api', 'repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15356676187/zip'], timeout=90)
           assert len(raw) == 43755 and hashlib.sha256(raw).hexdigest() == '4e6ecea9fb8b1b08e8b106f0f96f801cd8e608f01b6ce70ac843c6b95d925ef2'
-          expected = {
-            'workspace-Cargo.lock': (113076, 'a141086ec348e2527e2d41d5e7814f8eaf65e69ea704d59b02aa7c60516f695b'),
-            'native-fixture-Cargo.lock': (25021, '66c828b41ed07db68544b31a5fec4cff8524885f0e7276ff09438d6c70d1acff'),
-            'signing-Cargo.toml': (886, 'b4c3d24c69619ceaf9202a07f995cd1431f61299b270e2be6ff3c0a89f01f2eb')}
-          result = {}
           with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-              for name, (size, sha) in expected.items():
-                  content = archive.read(name)
-                  assert len(content) == size and hashlib.sha256(content).hexdigest() == sha
-                  blob = hashlib.sha1(b'blob ' + str(size).encode() + b'\0' + content).hexdigest()
-                  request = json.dumps({'encoding': 'base64', 'content': base64.b64encode(content).decode()}).encode()
-                  stored = json.loads(subprocess.check_output(['gh', 'api', '--method', 'POST', prefix + '/git/blobs', '--input', '-'], input=request, timeout=60))
-                  assert stored['sha'] == blob
-                  result[name] = blob
-          print(json.dumps(result, indent=2))
+              for name, path in {'workspace-Cargo.lock': 'Cargo.lock', 'native-fixture-Cargo.lock': 'tools/native-fixture/Cargo.lock', 'signing-Cargo.toml': 'crates/latent-signing/Cargo.toml'}.items():
+                  Path(path).write_bytes(archive.read(name))
           PY
+          unset GH_TOKEN
+          cargo test --locked -p latent-signing --lib --features ed25519-dalek/legacy_compatibility crypto::tests 2>&1 | tee "$RUNNER_TEMP/compatibility/legacy-tests.log"
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          cargo +1.95.0 check --locked -p latent-signing 2>&1 | tee "$RUNNER_TEMP/compatibility/msrv-check.log"
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2246-signing-compatibility
+          path: ${{ runner.temp }}/compatibility/
+          if-no-files-found: error
+          retention-days: 7
