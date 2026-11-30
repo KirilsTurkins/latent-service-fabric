@@ -93,7 +93,20 @@ def download(directory, name, item):
             with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
                 data = response.read(MAX_DOWNLOAD_BYTES + 1)
         except (urllib.error.URLError, TimeoutError) as error:
-            data = _asset_fallback(name, item, error, started)
+            if (isinstance(error, urllib.error.HTTPError) and error.code == 618
+                    and item["url"].startswith("https://github.com/")
+                    and "/releases/download/" in item["url"]):
+                # A proxy can cache a release redirect beyond the signed URL's expiry.
+                remaining = DOWNLOAD_TIMEOUT_SECONDS - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise
+                error.close()
+                refresh = urllib.request.Request(item["url"] + "?refresh=" + str(time.time_ns()),
+                                                 headers={"User-Agent": "latent-c-sdk-build"})
+                with urllib.request.urlopen(refresh, timeout=remaining) as response:
+                    data = response.read(MAX_DOWNLOAD_BYTES + 1)
+            else:
+                data = _asset_fallback(name, item, error, started)
         if len(data) > MAX_DOWNLOAD_BYTES or hashlib.sha256(data).hexdigest() != item["sha256"]:
             raise RuntimeError(f"dependency integrity failure: {name}")
         path.write_bytes(data)

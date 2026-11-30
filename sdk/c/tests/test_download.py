@@ -77,6 +77,18 @@ class CDependencyDownloadTests(unittest.TestCase):
                 BUILD.download(self.directory, "nghttp2.download", self.item)
             first.assert_not_called()
 
+    def test_expired_redirect_refreshes_the_same_release_with_remaining_timeout(self):
+        response = Response(self.payload)
+        with patch.object(BUILD.urllib.request, "urlopen", side_effect=[self.failure(618), response]) as fetch, \
+                patch.object(BUILD.time, "time_ns", return_value=123), \
+                patch.object(BUILD.time, "monotonic", side_effect=(100.0, 111.0)):
+            path = BUILD.download(self.directory, "nghttp2.download", self.item)
+        self.assertEqual(path.read_bytes(), self.payload)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_args.args[0].full_url, BUILD.NGHTTP2_URL + "?refresh=123")
+        self.assertEqual(fetch.call_args.kwargs["timeout"], 19)
+        self.assertEqual(response.requested, BUILD.MAX_DOWNLOAD_BYTES + 1)
+
     def test_504_uses_only_anonymous_exact_asset_and_original_digest(self):
         response = Response(self.payload)
         opener = SimpleNamespace(open=unittest.mock.Mock(return_value=response))
