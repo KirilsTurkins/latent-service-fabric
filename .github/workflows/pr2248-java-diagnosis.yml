@@ -1,0 +1,41 @@
+name: PR 2248 Java failure diagnostics
+on:
+  push:
+    branches: [work/pr2248-java-diagnosis-20261130]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-errors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch only existing logs and retain their failure context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess
+          root = pathlib.Path(os.environ['RUNNER_TEMP'], 'java-diagnostics')
+          root.mkdir()
+          for job in (141485893736, 141485893832):
+              result = subprocess.run(['gh','api','repos/KirilsTurkins/latent-service-fabric/actions/jobs/'+str(job)+'/logs'],capture_output=True,timeout=60)
+              assert len(result.stdout) < 16*1024*1024 and len(result.stderr) < 65536
+              text = result.stdout.decode('utf-8-sig',errors='replace')
+              lines = text.splitlines()
+              selected = set()
+              for index,line in enumerate(lines):
+                  if 'Traceback (most recent call last)' in line or '##[error]' in line:
+                      selected.update(range(max(0,index-5),min(len(lines),index+55)))
+              report = 'exit='+str(result.returncode)+'\n'+result.stderr.decode(errors='replace')+'\n'
+              report += '\n'.join(lines[index] for index in sorted(selected)) if selected else text[:8000]
+              (root/(str(job)+'.txt')).write_text(report)
+              print(report)
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2248-java-original-errors
+          path: ${{ runner.temp }}/java-diagnostics/
+          retention-days: 7
+          if-no-files-found: error
