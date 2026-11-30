@@ -633,8 +633,8 @@ impl DurableResult {
     pub fn encode(&self) -> Result<Vec<u8>, AtomicError> {
         let mut out = Encoder::new(b"LCR\0\x03");
         out.identity(self.command);
-        out.identity(self.transaction);
         out.number(self.attempt);
+        out.identity(self.transaction);
         out.0.push(outcome_tag(self.outcome));
         out.number(self.committed_version.incarnation);
         out.number(self.committed_version.generation);
