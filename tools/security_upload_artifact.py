@@ -13,7 +13,7 @@ PROFILE = "upload-artifact-glob-minimatch-source-v1"
 DEEP_VERIFIER = ".lsf-source/verify-installed-deepmerge.mjs"
 TREE = "671a59ec07208d10b7e56b65c4905a3e5182cbe0"
 RUN = 43523231069
-GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-10-30T23:15:04.503965Z"}]
+GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-11-30T16:00:17.656153820Z"}]
 MINI_ADVISORIES = [{"id": "GHSA-g3hv-75wg-m249", "modified": "2026-11-04T17:01:25.850114Z"}]
 
 ACTION_INPUTS = {'action.yml': ('.github/security/actions/upload-artifact/action.yml.snapshot',

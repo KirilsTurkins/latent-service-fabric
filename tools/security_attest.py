@@ -206,7 +206,7 @@ PACKAGES = [{'name': 'deepmerge',
   'license': 'BlueOak-1.0.0'}]
 
 DEEP_ADVISORIES = [{"id": "GHSA-gcqx-w48m-w2h4", "modified": "2026-10-27T21:45:04.256048Z"}]
-GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-10-30T23:15:04.503965Z"}]
+GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-11-30T16:00:17.656153820Z"}]
 MINI_ADVISORIES = [{"id": "GHSA-g3hv-75wg-m249", "modified": "2026-11-04T17:01:25.850114Z"}]
 REPAIR_PROFILES = {
     ("deepmerge", "4.3.1"): "deepmerge-4.3.1-lsf-prototype-v1",
