@@ -61,7 +61,7 @@ Wasmtime runtime source
   Other locked Wasmtime packages retain their separate upstream identities.
 
 bytes retained-owner source
-  crates/vendor/bytes contains the bytes 1.12.1 source package with the
+  crates/vendor/bytes contains the bytes 1.12.2 source package with the
   separately identified retained-owner change.
   Copyright (c) 2018 Carl Lerche.
   Terms: MIT. The original LICENSE and UPSTREAM.json are retained alongside

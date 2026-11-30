@@ -46,16 +46,16 @@ def componentizer_adapter(original:bytes)->tuple[bytes,dict]:
     The caller writes a fresh copy into its owned protected compiler staging
     directory. All original public compiler inputs remain separately verified.
     """
-    expected='e58ef4f3b126f4a3fd07c61b368930bbf02dd0029f0f03e4c6928528e994e559'
+    expected='2d85cde1324c606cd0ddb8163789ef17e7e9556e15b235eb0d9f0e7e03a2550b'
     if hashlib.sha256(original).hexdigest()!=expected:
         raise ValueError('unreviewed-componentize-js-source')
     anchors=[
-      (b"import { splicer } from '../lib/spidermonkey-embedding-splicer.js';",
-       b"import { splicer as publicSplicer } from '../lib/spidermonkey-embedding-splicer.js';"),
-      (b'  const engine = getEnginePath(opts);',
-       b'  const engine = getEnginePath(opts);\n'
-       b"  if (!opts.lsfSplicer || typeof opts.lsfSplicer !== 'object' || typeof opts.lsfSplicer.spliceBindings !== 'function' || typeof opts.lsfSplicer.stubWasi !== 'function') throw new Error('source-built-splicer-callable-export-required');\n"
-       b'  const splicer = opts.lsfSplicer;'),
+      (b"""  const { splicer, witPath: splicerWitPath } = await createSplicer(
+    witWorld == null ? witPath : undefined,
+  );""",
+       b"""  if (!opts.lsfSplicer || typeof opts.lsfSplicer !== 'object' || typeof opts.lsfSplicer.spliceBindings !== 'function' || typeof opts.lsfSplicer.stubWasi !== 'function') throw new Error('source-built-splicer-callable-export-required');
+  const splicer = opts.lsfSplicer;
+  const splicerWitPath = maybeWindowsPath(witPath);"""),
       (b'  return {\n    component,\n',b'  return {\n    core: finalBin,\n    component,\n'),
       (b'  await writeFile(initializerPath, jsBindings);',
        b'  jsBindings = opts.lsfBindings(jsBindings);\n  await writeFile(initializerPath, jsBindings);'),

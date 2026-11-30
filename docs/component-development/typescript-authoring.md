@@ -21,7 +21,7 @@ uses a pinned copy of the maintained guest SDK.
 
 Use Linux x86-64, Python 3.13.5, Node 24.19.0, Rust 1.97.1 and
 wasm-tools 1.254.0. The reviewed compiler lock pins TypeScript 7.0.2,
-jco 1.34.0, ComponentizeJS 0.22.0 and esbuild 0.28.2. Node is a build tool,
+jco 1.43.0, ComponentizeJS 0.24.0 and esbuild 0.28.2. Node is a build tool,
 never a process owned by a deployed capsule. From the LSF checkout:
 
 ```sh

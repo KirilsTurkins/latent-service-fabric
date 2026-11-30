@@ -87,7 +87,7 @@ class ManifestTests(unittest.TestCase):
             old["version"]: {"metadata": old, "publisher": "publisher"}}, "currentVersion": old["version"]}
         release = SimpleNamespace(metadata=new, publisher="publisher")
         profile = {"hostAbiProfile": verify.TRANSACTION_ABI, "hostAbiDigest": "sha256:" + "a" * 64,
-                   "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "4.4.0"}}
+                   "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
         new["engine"]["transactionState"] = copy.deepcopy(profile)
         lifecycle.compatible(state, release, True, configuration.LOCAL)
         old["engine"]["transactionState"] = profile
@@ -385,7 +385,7 @@ class FileTests(unittest.TestCase):
         abi = document(abi_bytes)
         profile = {"hostAbiProfile": abi["id"], "hostAbiDigest": abi["digest"],
                    "abiFileSha256": hashlib.sha256(abi_bytes).hexdigest(),
-                   "store": {**verify.TRANSACTION_STORE, "engineVersion": "4.4.0"}}
+                   "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
         self.assertEqual(checks.abi_profile(ROOT, {}, engine), engine["hostAbiProfile"])
         with self.assertRaisesRegex(InstallError, "does-not-admit-transaction-state"):
             checks.abi_profile(ROOT, {"state": {}}, engine)

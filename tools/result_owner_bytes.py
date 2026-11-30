@@ -9,17 +9,17 @@ from tools.security_common import SecurityError, decode_json, digest, read_file,
 
 PROVIDER = 'crates/vendor/bytes'
 MANIFEST = PROVIDER + '/Cargo.toml'
-VERSION = '1.12.1'
-ARCHIVE_SHA256 = 'fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04'
-RECORD_SHA256 = '4998d6526aa21969ea021d4f781fa36ebaf64b2e7ceeea67daee0f4b51b6c2d3'
+VERSION = '1.12.2'
+ARCHIVE_SHA256 = '776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c'
+RECORD_SHA256 = 'fad24586cff18be663159a894c2cb7ac5cd43ab85456d08942298888740298e0'
 HOST_PATCH = {'bytes': {'path': PROVIDER}}
 REGISTRY_PACKAGE = {'name': 'bytes', 'version': VERSION,
     'source': 'registry+https://github.com/rust-lang/crates.io-index',
     'checksum': ARCHIVE_SHA256}
 POSTIMAGES = {
-    'Cargo.toml': {'bytes': 2601, 'sha256': '989921f4afccdec4c5076d4ded65428b22ff42899475eeff847e7bd2cc68ace6'},
-    'src/bytes.rs': {'bytes': 52875, 'sha256': 'f35381f1e1e385b2888c101f1c927c078d1122556d2418750e9a431522c79f2f'},
-    'PHYSICAL-RETIREMENT.md': {'bytes': 2072, 'sha256': '5256a9077f2fcd0876c575d964ac939186717e09f1919aa5ce42aa7e493f3b86'},
+    'Cargo.toml': {'bytes': 2662, 'sha256': '3475e801049faf00b3603898d12cae5dc79dd65218fb30449a8ae5feeb32f02e'},
+    'src/bytes.rs': {'bytes': 53123, 'sha256': 'db1e98020ffe4b79257640c2590d9d9ca9127199336b9f3d08f6eed94f897354'},
+    'PHYSICAL-RETIREMENT.md': {'bytes': 2072, 'sha256': '0e5ff511fc6b8a63f420918a296a2a90e1667ae4b438cd28535888e5521bee60'},
     'tests/test_owner_retirement.rs': {'bytes': 6913, 'sha256': '12f0d01f0963eb72c1c1f8ae74a8ffcfac2c6d9b7dbae149af04c3806ead26f9'},
 }
 
@@ -39,11 +39,11 @@ def _verify(repo: Path) -> dict:
     require(set(origin) == {'name', 'version', 'crateSha256', 'source', 'originalFiles'}
             and origin['name'] == 'bytes' and origin['version'] == VERSION
             and origin['crateSha256'] == ARCHIVE_SHA256
-            and origin['source'] == 'https://static.crates.io/crates/bytes/bytes-1.12.1.crate'
-            and len(origin['originalFiles']) == 38, 'unreviewed-result-bytes-origin')
+            and origin['source'] == 'https://static.crates.io/crates/bytes/bytes-1.12.2.crate'
+            and len(origin['originalFiles']) == 39, 'unreviewed-result-bytes-origin')
     files = {**origin['originalFiles'], **POSTIMAGES,
              'UPSTREAM.json': {'bytes': len(raw), 'sha256': RECORD_SHA256}}
-    require(len(files) == 41, 'unreviewed-result-bytes-membership')
+    require(len(files) == 42, 'unreviewed-result-bytes-membership')
     expected_directories = {PROVIDER}
     for name in files:
         expected_directories.update(PROVIDER + '/' + parent.as_posix()

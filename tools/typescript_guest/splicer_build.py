@@ -106,7 +106,7 @@ def build(output: Path, tools: Path, *, node: str = 'node') -> dict:
         package = tools/'node_modules/@bytecodealliance/jco/package.json'
         package_raw = read_file(package)
         metadata = json.loads(package_raw)
-        if metadata.get('version') != '1.34.0' or metadata.get('name') != '@bytecodealliance/jco':
+        if metadata.get('version') != '1.43.0' or metadata.get('name') != '@bytecodealliance/jco':
             raise ValueError('typescript-source-splicer-pinned-jco-required')
         jco = tools/'node_modules/@bytecodealliance/jco/dist/jco.js'
         namespace = compiler_inventory(tools)

@@ -21,10 +21,10 @@ class ResultBytesAdvisoryIdentity(unittest.TestCase):
         paths = tracked_paths(ROOT)
         checked = selected.origin(ROOT, paths)
         self.assertEqual((checked['name'], checked['version'], checked['checksum']),
-                         ('bytes', '1.12.1', bounded.ARCHIVE_SHA256))
+                         ('bytes', '1.12.2', bounded.ARCHIVE_SHA256))
         self.assertEqual(len(checked['files']), 41)
         packages, records = inventory(ROOT)
-        self.assertIn(Package('crates.io', 'bytes', '1.12.1', selected.MANIFEST), packages)
+        self.assertIn(Package('crates.io', 'bytes', '1.12.2', selected.MANIFEST), packages)
         self.assertEqual(next(row for row in records if row['path'] == selected.MANIFEST)['coverage'],
                          'OSV-and-RustSec-authenticated-origin')
         for changed in ([path for path in paths if path != selected.MANIFEST],
@@ -78,7 +78,7 @@ class ResultBytesAdvisoryIdentity(unittest.TestCase):
         paths = [path for path in tracked_paths(ROOT)
                  if path == 'Cargo.lock' or path.startswith(bounded.PROVIDER + '/')]
         observed = []
-        expected = finding('rustsec', 'RUSTSEC-2099-0002', selected.MANIFEST, 'bytes@1.12.1')
+        expected = finding('rustsec', 'RUSTSEC-2099-0002', selected.MANIFEST, 'bytes@1.12.2')
 
         def audit(payload, path, *_):
             observed.append(path)

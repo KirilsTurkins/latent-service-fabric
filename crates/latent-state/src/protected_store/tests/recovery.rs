@@ -1,5 +1,5 @@
 use super::*;
-use redb::ReadableDatabase;
+use redb::{ReadableDatabase, ReadableTable};
 
 #[test]
 fn malformed_and_unsupported_formats_fail_readiness_without_empty_replacement() {
@@ -20,7 +20,7 @@ fn malformed_and_unsupported_formats_fail_readiness_without_empty_replacement() 
         .open(&path)
         .unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-    let db = redb::Database::builder().create_file(file).unwrap();
+    let db = redb::Database::builder().create_with_backend(redb::backends::FileBackend::new(file)).unwrap();
     let tx = db.begin_write().unwrap();
     {
         let mut table = tx

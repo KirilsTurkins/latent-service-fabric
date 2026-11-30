@@ -27,8 +27,8 @@ serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["net", "io-util"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-webpki-roots = "=1.0.11"
-zeroize = { version = "=1.9.1", features = ["alloc"] }
+webpki-roots = "=1.0.12"
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 
 [dev-dependencies]
 latent-artifacts = { path = "../latent-artifacts" }

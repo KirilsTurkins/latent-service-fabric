@@ -24,7 +24,7 @@ const importProfile = 'spidermonkey-activation-promises-clocks-imports-v1';
 const useImportAdapter = prepareImport || !!sourceSplicer;
 const bytes = await readFile(compiler);
 if (createHash('sha256').update(bytes).digest('hex') !==
-    'e58ef4f3b126f4a3fd07c61b368930bbf02dd0029f0f03e4c6928528e994e559') {
+    '2d85cde1324c606cd0ddb8163789ef17e7e9556e15b235eb0d9f0e7e03a2550b') {
   throw new Error('unreviewed-componentize-js-source');
 }
 const original = bytes.toString('utf8');
@@ -35,23 +35,21 @@ if (original.split(bindingWrite).length !== 2) throw new Error('compiler-binding
 let adapted = original.replace(before, '  return {\n    core: finalBin,\n    component,\n')
   .replace(bindingWrite, '  jsBindings = opts.lsfBindings(jsBindings);\n' + bindingWrite);
 if (useImportAdapter) {
-  const importAnchor = "import { splicer } from '../lib/spidermonkey-embedding-splicer.js';";
-  const selectionAnchor = '  const engine = getEnginePath(opts);';
-  if (adapted.split(importAnchor).length !== 2 || adapted.split(selectionAnchor).length !== 2) {
-    throw new Error('compiler-source-splicer-hook-drift');
-  }
-  adapted = adapted.replace(importAnchor, "import { splicer as publicSplicer } from '../lib/spidermonkey-embedding-splicer.js';")
-    .replace(selectionAnchor, selectionAnchor +
-      "\n  if (!opts.lsfSplicer || typeof opts.lsfSplicer !== 'object' || typeof opts.lsfSplicer.spliceBindings !== 'function' || typeof opts.lsfSplicer.stubWasi !== 'function') throw new Error('source-built-splicer-callable-export-required');" +
-      '\n  const splicer = opts.lsfSplicer;');
+  const selectionAnchor = `  const { splicer, witPath: splicerWitPath } = await createSplicer(
+    witWorld == null ? witPath : undefined,
+  );`;
+  if (adapted.split(selectionAnchor).length !== 2) throw new Error('compiler-source-splicer-hook-drift');
+  adapted = adapted.replace(selectionAnchor, `  if (!opts.lsfSplicer || typeof opts.lsfSplicer !== 'object' || typeof opts.lsfSplicer.spliceBindings !== 'function' || typeof opts.lsfSplicer.stubWasi !== 'function') throw new Error('source-built-splicer-callable-export-required');
+  const splicer = opts.lsfSplicer;
+  const splicerWitPath = maybeWindowsPath(witPath);`);
 }
-// Exact pinned public adapter shape (SHA256 e58ef4f3...994e559). Do not
+// Exact pinned public adapter shape (SHA256 2d85cde1...3a2550b). Do not
 // wrap or make asynchronous its original synchronous spliceBindings API.
 const spliceAnchor = `  let { wasm, jsBindings, exports, imports } = splicer.spliceBindings(
     await readFile(engine),
     [...features],
     witWorld,
-    maybeWindowsPath(witPath),
+    splicerWitPath,
     worldName,
     false,
   );`;

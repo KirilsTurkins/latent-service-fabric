@@ -27,7 +27,7 @@ from tools.rust_capsule_project import ROOT, digest, inventory, snapshot, write_
 from tools.stage_runtime_wit import stage
 
 LIBRARIES = {'github.com/reactivex/rxgo/v2': ('v2.5.0', 'rxgo.Defer/BackOffRetry/Observe'),
-             'github.com/cenkalti/backoff/v4': ('v4.0.0', 'backoff.NewConstantBackOff/WithMaxRetries/WithContext')}
+             'github.com/cenkalti/backoff/v4': ('v4.3.0', 'backoff.NewConstantBackOff/WithMaxRetries/WithContext')}
 RUNTIME_SOURCES = {'github.com/reactivex/rxgo/v2': ('observable_operator.go', 'iterable_defer.go'),
                    'github.com/cenkalti/backoff/v4': ('retry.go', 'timer.go')}
 
@@ -36,7 +36,7 @@ def library_evidence(declaration: dict, native: dict, artifacts: list[dict]) -> 
     libraries = direct_libraries(declaration, native, artifacts, LIBRARIES)
     rxgo, backoff = (next(row for row in libraries if row['module'] == name) for name in LIBRARIES)
     edges = [edge for edge in native['edges'] if edge['owner'] == rxgo['module'] + '@' + rxgo['version']
-             and edge['dependency'] == backoff['module'] + '@' + backoff['version']
+             and edge['dependency'] == backoff['module'] + '@v4.0.0'
              and edge['selected'] == backoff['artifact']]
     if len(edges) != 1:
         raise ValueError('Go-published-runtime-library-edge-missing')
@@ -74,7 +74,7 @@ def capture(project: Path, go: Path) -> dict:
         run_bounded([str(go), 'mod', 'tidy'], project, environment, 120, 4 * 1024 * 1024)
         # Generated bindings consume the pinned SDK runtime even though the
         # business source itself imports no Component Model or LSF APIs.
-        run_bounded([str(go), 'mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.2.3'],
+        run_bounded([str(go), 'mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.4.1'],
                     project, environment, 10, 16384)
         run_bounded([str(go), 'mod', 'download', 'all'], project, environment, 120, 1024 * 1024)
         declaration = json.loads(run_bounded([str(go), 'mod', 'edit', '-json'], project,

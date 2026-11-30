@@ -19,6 +19,15 @@ def declaration_aliases(source: str) -> str:
     """
     if "export { _delete as delete };" not in source:
         return source
+    # Newer Jco already emits a valid ambient declaration, optionally with
+    # generated JSDoc between the alias and the declaration.
+    current = re.compile(
+        r"export \{ _delete as delete \};\n(?:/\*\*(?:(?!\*/)[\s\S])*\*/\n)?"
+        r"declare function _delete\(transaction: Transaction, key: Uint8Array\): (?:void|Promise<void>);"
+    )
+    if (source.count("export { _delete as delete };") == 1 and current.search(source)
+            and "/** @module Interface latent:state/key-value@0.2.0 **/" in source):
+        return source
     expected = ("export { _delete as delete };\n"
                 "function _delete(transaction: Transaction, key: Uint8Array): void;")
     if (source.count(expected) != 1 or

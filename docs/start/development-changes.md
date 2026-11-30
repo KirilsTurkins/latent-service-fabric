@@ -60,7 +60,7 @@ into a claim that every current runtime/profile combination passed.
 
 The maintained Wasmtime source now includes selected allocation-admission hooks;
 the engine source cohort is part of compatibility identity alongside its version.
-Current source selects Wasmtime 48.0.8 and redb 4.4.0. The
+Current source selects Wasmtime 48.0.9 and redb 5.0.0. The
 [toolchain table](../development/toolchain.md#selected-versions) owns exact pins;
 the persisted state decoder label remains a separate compatibility contract.
 Capability handles, output bytes, native work and audit buffers may retain original

@@ -178,9 +178,9 @@ revisions for this exact lock can receive source-repair credit.
 
 The selector-parser repair introduced by v4 remains at upstream 7.1.6 with its
 exact dependency graph. The selected v6 bundle also carries ip-address 10.7.4
-and undici 6.29.1. Current frontend locks pin tinypool 2.1.2, source-map-js 1.2.2,
-KaTeX 0.18.2, serialize-javascript 7.1.3, launch-editor 2.14.2 and
-follow-redirects 1.16.1. The [website toolchain guide](website.md) owns the
+and undici 6.29.1. Current frontend locks pin tinypool 2.2.0, source-map-js 1.3.0,
+KaTeX 0.19.1, serialize-javascript 7.1.4, launch-editor 2.14.2 and
+follow-redirects 1.16.3. The [website toolchain guide](website.md) owns the
 installation sequence. Every resolved upstream package remains visible to OSV;
 old v4 scan observations keep their original distribution identity.
 

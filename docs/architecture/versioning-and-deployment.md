@@ -220,7 +220,7 @@ has an explicit stage, completion and separately authorized resume; generic
 namespace resume cannot replace its original checkpoint and review.
 
 A compatible engine dependency upgrade can still change the installed provider
-configuration identity. Current redb 4.4.0 selects a different digest from 4.3.0;
+configuration identity. Current redb 5.0.0 selects a different digest from 4.3.0;
 old signed state-provider bindings require deliberate reissuance under current
 authority. This is separate from the retained `records-v1` decoder identifier and
 does not imply that business rows were migrated. See

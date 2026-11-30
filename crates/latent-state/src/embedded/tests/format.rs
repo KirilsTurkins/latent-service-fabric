@@ -9,7 +9,7 @@ fn native_builder() -> redb::Builder {
 }
 
 fn legacy(path: &std::path::Path) -> Database {
-    let db = native_builder().create_file(file(path)).unwrap();
+    let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(path))).unwrap();
     disk_format::initialize(&db).unwrap();
     let mut tx = db.begin_write().unwrap();
     tx.set_durability(Durability::Immediate).unwrap();
@@ -160,7 +160,7 @@ fn malformed_inconsistent_and_unknown_upgrade_metadata_refuses_without_rewriting
             EmbeddedStore::open_file(file(&path), StoreLimits::default()),
             Err(StoreError::Corrupt | StoreError::UnsupportedFormat)
         ));
-        let db = native_builder().create_file(file(&path)).unwrap();
+        let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(&path))).unwrap();
         assert_eq!(description(&db), original);
         let tx = db.begin_read().unwrap();
         let rows = tx.open_table(ROWS).unwrap();
@@ -186,7 +186,7 @@ fn original_row_ceiling_is_checked_before_any_upgrade_intent() {
         ),
         Err(StoreError::Capacity)
     ));
-    let db = native_builder().create_file(file(&path)).unwrap();
+    let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(&path))).unwrap();
     assert_eq!(disk_format::inspect(&db), Ok(State::Legacy));
     assert_eq!(
         description(&db),
@@ -202,7 +202,7 @@ fn owned_format_upgrade_child() {
     let wanted = std::env::var("LATENT_FORMAT_CHILD_STAGE").unwrap();
     let path = std::path::Path::new(&root).join("store.redb");
     let was_empty = path.metadata().map_or(true, |metadata| metadata.len() == 0);
-    let db = native_builder().create_file(file(&path)).unwrap();
+    let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(&path))).unwrap();
     EmbeddedStore::open_database_with_checkpoint(db, StoreLimits::default(), was_empty, |stage| {
         let name = match stage {
             Checkpoint::NewEngineOpened => "engine",
@@ -268,7 +268,7 @@ async fn interrupted_first_creation_refuses_unseeded_engine_and_recovers_durable
                 EmbeddedStore::open_file(file(&path), StoreLimits::default()),
                 Err(StoreError::UnsupportedFormat)
             ));
-            let db = native_builder().create_file(file(&path)).unwrap();
+            let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(&path))).unwrap();
             assert!(db.begin_read().unwrap().open_table(META).is_err());
             assert!(path.metadata().unwrap().len() > 0);
         } else {
@@ -298,7 +298,7 @@ async fn interrupted_v1_upgrade_reopens_same_business_rows_and_never_downgrades(
         let path = directory.path().join("store.redb");
         drop(legacy(&path));
         interrupt(directory.path(), stage).await;
-        let db = native_builder().create_file(file(&path)).unwrap();
+        let db = native_builder().create_with_backend(redb::backends::FileBackend::new(file(&path))).unwrap();
         assert_eq!(
             disk_format::inspect(&db),
             Ok(if stage == "intent" {

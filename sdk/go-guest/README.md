@@ -66,7 +66,7 @@ version-locked and hashed; application sources are captured before compilation
 and checked again afterward.
 
 The project includes the actual `go.mod` and `go.sum` used to assemble the
-generated component module. The SDK pins `go.bytecodealliance.org/pkg v0.2.3`;
+generated component module. The SDK pins `go.bytecodealliance.org/pkg v0.4.1`;
 application modules and local replacements use the separate
 [native lock, capture and review workflow](../../docs/component-development/go-dependencies.md).
 That workflow cannot replace the SDK runtime dependency or fall back to an
