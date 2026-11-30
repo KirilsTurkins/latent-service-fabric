@@ -206,9 +206,6 @@ fn deferred_event_requires_explicit_signed_authority_and_unambiguous_pins() {
     duplicate["operations"][0]["deferredEvent"]["dispatchPolicies"] =
         serde_json::json!(["dispatch", "dispatch"]);
     assert!(derive(&serde_json::from_value(duplicate).unwrap(), &data()).is_err());
-    let mut both = wire.clone();
-    both["operations"][0]["deferredHttp"] = wire["operations"][0]["deferredEvent"].clone();
-    assert!(derive(&serde_json::from_value(both).unwrap(), &data()).is_err());
     let mut omitted = wire.clone();
     omitted["operations"][0]["deferredEvent"]
         .as_object_mut()
@@ -217,4 +214,103 @@ fn deferred_event_requires_explicit_signed_authority_and_unambiguous_pins() {
     assert!(serde_json::from_value::<StateConfig>(omitted).is_err());
     wire["operations"][0]["deferredEvent"] = serde_json::Value::Null;
     assert!(serde_json::from_value::<StateConfig>(wire).is_err());
+}
+
+// HTTP and event installation are independently pinned. Neither declaration
+// grants authority, and enabling one must not bypass validation of the other.
+fn combined_deferred_effects() -> serde_json::Value {
+    let mut wire = input();
+    for (field, provider, digest, incarnation) in [
+        ("deferredHttp", "http", "d", "e"),
+        ("deferredEvent", "events", "f", "a"),
+    ] {
+        wire["operations"][0][field] = serde_json::json!({
+            "requirementsDigest": format!("sha256:{}", digest.repeat(64)),
+            "providerId": provider,
+            "providerIncarnation": incarnation.repeat(64),
+            "credentialReference": format!("{provider}-secret"),
+            "stagingBinding": format!("{provider}-stage"),
+            "stagingPolicies": [format!("{provider}-stage-policy")],
+            "dispatchBinding": format!("{provider}-dispatch"),
+            "dispatchPolicies": [format!("{provider}-dispatch-policy")],
+            "dispatchAuthority": {"formatVersion": 1, "mode": "signed-service-integration"}
+        });
+    }
+    wire
+}
+
+#[test]
+fn combined_deferred_effects_retain_each_independent_installation_pin() {
+    let settings = derive(
+        &serde_json::from_value(combined_deferred_effects()).unwrap(),
+        &data(),
+    )
+    .unwrap();
+    assert_eq!(settings.operations.len(), 1);
+    let operation = &settings.operations[0];
+    assert_eq!(operation.policies, ["state"]);
+    let http = operation.deferred_http.as_ref().unwrap();
+    assert_eq!(
+        http.requirements_digest,
+        format!("sha256:{}", "d".repeat(64))
+    );
+    assert_eq!(http.provider_id, "http");
+    assert_eq!(http.provider_incarnation, "e".repeat(64));
+    assert_eq!(http.credential_reference, "http-secret");
+    assert_eq!(http.staging_binding, "http-stage");
+    assert_eq!(http.staging_policies, ["http-stage-policy"]);
+    assert_eq!(http.dispatch_binding, "http-dispatch");
+    assert_eq!(http.dispatch_policies, ["http-dispatch-policy"]);
+    assert!(http.service_integration());
+    let event = operation.deferred_event.as_ref().unwrap();
+    assert_eq!(
+        event.requirements_digest,
+        format!("sha256:{}", "f".repeat(64))
+    );
+    assert_eq!(event.provider_id, "events");
+    assert_eq!(event.provider_incarnation, "a".repeat(64));
+    assert_eq!(event.credential_reference, "events-secret");
+    assert_eq!(event.staging_binding, "events-stage");
+    assert_eq!(event.staging_policies, ["events-stage-policy"]);
+    assert_eq!(event.dispatch_binding, "events-dispatch");
+    assert_eq!(event.dispatch_policies, ["events-dispatch-policy"]);
+    assert_eq!(event.dispatch_authority.format_version, 1);
+    assert_eq!(event.dispatch_authority.mode, "signed-service-integration");
+}
+
+#[test]
+fn combined_deferred_effects_validate_both_declarations_without_fallback() {
+    for effect in ["deferredHttp", "deferredEvent"] {
+        for (field, value) in [
+            ("requirementsDigest", serde_json::json!("sha256:invalid")),
+            ("providerIncarnation", serde_json::json!("invalid")),
+            ("providerId", serde_json::json!("")),
+            ("credentialReference", serde_json::json!("")),
+            ("stagingBinding", serde_json::json!("")),
+            ("dispatchBinding", serde_json::json!("")),
+            ("stagingPolicies", serde_json::json!([])),
+            ("dispatchPolicies", serde_json::json!([])),
+            ("stagingPolicies", serde_json::json!(["stage", "stage"])),
+            (
+                "dispatchPolicies",
+                serde_json::json!(["dispatch", "dispatch"]),
+            ),
+            (
+                "dispatchAuthority",
+                serde_json::json!({"formatVersion": 1, "mode": "original-caller"}),
+            ),
+            (
+                "dispatchAuthority",
+                serde_json::json!({"formatVersion": 2, "mode": "signed-service-integration"}),
+            ),
+        ] {
+            let mut wire = combined_deferred_effects();
+            wire["operations"][0][effect][field] = value;
+            let config = serde_json::from_value(wire).unwrap();
+            assert!(derive(&config, &data()).is_err(), "{effect}.{field}");
+        }
+        let mut wire = combined_deferred_effects();
+        wire["operations"][0][effect] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<StateConfig>(wire).is_err());
+    }
 }
