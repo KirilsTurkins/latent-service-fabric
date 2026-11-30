@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class RendererDependencies(unittest.TestCase):
+    def test_browser_boundary_uses_and_reports_the_current_exact_framework_pin(self):
+        profile = json.loads((ROOT / "examples/renderer-profile/profile.json").read_bytes())
+        script = (ROOT / "tools/browser-boundary/build.mjs").read_text(encoding="utf-8")
+        pin = re.search(r"^const angular = '([^']+)';$", script, re.MULTILINE)
+        self.assertIsNotNone(pin, "browser boundary requires an explicit reviewed framework pin")
+        self.assertEqual(pin.group(1), profile["angular"])
+        self.assertIn("assert.equal(tool('@angular/core/package.json').version, angular);", script)
+        self.assertIn("JSON.stringify({angular, node: process.version,", script)
+        self.assertIn("JSON.stringify({angular, built: true,", script)
+
     def test_locked_angular_peers_match_the_declared_framework_versions(self):
         fixture = ROOT / "examples/renderer-profile"
         manifest = json.loads((fixture / "package.json").read_bytes())
