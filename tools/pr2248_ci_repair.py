@@ -78,6 +78,33 @@ async fn pool_snapshot_waits_for_registry_and_client_observation_locks() {
     text = replace(text, old, '    let snapshot = pool_snapshot(&setup.pools).await;\n')
     assert text.count('setup.pools.snapshot().unwrap().metadata_bytes') == 2
     text = text.replace('setup.pools.snapshot().unwrap().metadata_bytes', 'pool_snapshot(&setup.pools).await.metadata_bytes')
+    # These two tests use explicit native retirement workers. Serialize their
+    # one-shot steps with background maintenance, which otherwise may hold idle.
+    text = replace(text,
+        '    let worker = std::thread::spawn(move || runner.progress_original_stream_quarantine());',
+        '''    let owner = Arc::clone(&setup.pools.inner);
+    let worker = std::thread::spawn(move || {
+        // Finish any concurrent maintenance pass before this one-shot step.
+        let _maintenance = owner.maintenance.lock().unwrap();
+        runner.progress_original_stream_quarantine();
+    });''')
+    text = replace(text,
+        '''    let worker = std::thread::spawn(move || {
+        catch_unwind(AssertUnwindSafe(|| {
+            runner.progress_original_stream_quarantine()
+        }))
+    });''',
+        '''    let owner = Arc::clone(&setup.pools.inner);
+    let worker = std::thread::spawn(move || {
+        // Only this test worker drives the pending destructor. The ordinary
+        // maintenance pass must finish inspecting the idle table first.
+        let _maintenance = owner.maintenance.lock().unwrap();
+        // Keep the guard outside catch_unwind: the deliberately panicking
+        // waker must not poison unrelated pool maintenance.
+        catch_unwind(AssertUnwindSafe(|| {
+            runner.progress_original_stream_quarantine()
+        }))
+    });''')
     return replace(text, '#[tokio::test(flavor = "multi_thread", worker_threads = 2)]\nasync fn failed_dial_original_quota_survives_real_socket_retirement()',
         helper + '#[tokio::test(flavor = "multi_thread", worker_threads = 2)]\nasync fn failed_dial_original_quota_survives_real_socket_retirement()')
 
