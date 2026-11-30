@@ -14,24 +14,10 @@ RUN grep -q 'http://archive.ubuntu.com/ubuntu' /etc/apt/sources.list.d/ubuntu.so
     -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
     -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
     /etc/apt/sources.list.d/ubuntu.sources
-# Only the timestamped, signed archive supplies indexes. APT can fetch the
-# exact .deb bytes from the ordinary Ubuntu pool and checks their index hashes.
-RUN printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1 type:deb\nhttps://snapshot.ubuntu.com/ubuntu/%s/\tpriority:2\n' "$UBUNTU_SNAPSHOT" > /tmp/lsf-mirrors \
-    && printf 'Types: deb\nURIs: mirror+file:/tmp/lsf-mirrors\nSuites: noble noble-updates noble-security\nComponents: main\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' > /tmp/lsf-build.sources \
-    && set -- -o Dir::Etc::sourcelist=/tmp/lsf-build.sources -o Dir::Etc::sourceparts=- \
-       -o Acquire::Retries=2 -o Acquire::https::Timeout=15 \
-    && apt-get "$@" update -qq --error-on=any \
-    && apt-get "$@" install -y --no-install-recommends \
-    ca-certificates=20260816ubuntu0.24.04.2 openssl=3.0.13-0ubuntu3.16 \
-    libexpat1=2.6.1-2ubuntu0.7 libgdbm6t64=1.23-5.1build1 \
-    libgdbm-compat4t64=1.23-5.1build1 libreadline8t64=8.2-4build1 \
-    libicu74=74.2-1ubuntu3.1 \
-    readline-common=8.2-4build1 libsqlite3-0=3.45.1-1ubuntu2.11 \
-    python3=3.12.3-0ubuntu2.1 python3-minimal=3.12.3-0ubuntu2.1 \
-    libpython3-stdlib=3.12.3-0ubuntu2.1 python3.12=3.12.3-1ubuntu0.17 \
-    python3.12-minimal=3.12.3-1ubuntu0.17 libpython3.12-stdlib=3.12.3-1ubuntu0.17 \
-    libpython3.12-minimal=3.12.3-1ubuntu0.17 \
-    && rm /tmp/lsf-mirrors /tmp/lsf-build.sources \
+# Hashes for the complete package closure come from Ubuntu's signed indexes.
+COPY ubuntu-packages.lock install-ubuntu-packages.sh /tmp/
+RUN sh /tmp/install-ubuntu-packages.sh "$UBUNTU_SNAPSHOT" /tmp/ubuntu-packages.lock \
+    && rm -f /tmp/install-ubuntu-packages.sh /tmp/ubuntu-packages.lock \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=python /usr/local/ /usr/local/
 RUN rm -rf /usr/local/lib/python3.13/site-packages /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13

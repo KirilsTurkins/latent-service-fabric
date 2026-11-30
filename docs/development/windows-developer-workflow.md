@@ -564,8 +564,13 @@ additional Ubuntu package versions against the
 disables automatic drive mounts and Windows executable interop. It does not
 contain an LSF runtime, guest compiler, kernel or user credentials. Docker is a
 contributor image-build tool; the end-user Windows backend uses WSL2 directly.
-The image receipt records the snapshot ID. APT verifies snapshot metadata with Ubuntu’s archive keyring and checks package
-bytes from either the ordinary archive or the snapshot against those signed indexes; updating the snapshot is an explicit recipe change.
+The image receipt records the snapshot ID. The WSL and qualification package locks
+include every additional or upgraded package required by the pinned base image.
+Each SHA-256 comes from the amd64 main package indexes covered by Ubuntu's
+signed noble, noble-updates and noble-security release metadata. The builder
+verifies the locked bytes from Ubuntu's archive, security mirror or snapshot,
+then installs the local files with the remote APT sources disabled. Refresh
+both locks against the new signed indexes when changing the base or snapshot.
 
 Candidate checksum inventories are attested only on branch/manual workflow runs.
 Pull-request runs remain unsigned. Offline verification additionally requires an

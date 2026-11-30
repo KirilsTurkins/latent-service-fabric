@@ -21,10 +21,10 @@ SDK = Path(__file__).resolve().parents[1]
 ROOT = SDK.parents[1]
 MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 30
-NGHTTP2_URL = "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.gz"
-NGHTTP2_SHA256 = "aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5"
-NGHTTP2_ASSET = "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/494019933"
-NGHTTP2_ASSET_BYTES = 3_104_002
+NGHTTP2_URL = "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.gz"
+NGHTTP2_SHA256 = "0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc"
+NGHTTP2_ASSET = "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/701787899"
+NGHTTP2_ASSET_BYTES = 3_092_496
 
 
 def run(command, *, cwd=None, environment=None, log=None, timeout=300):

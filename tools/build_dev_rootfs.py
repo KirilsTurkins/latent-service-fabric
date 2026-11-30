@@ -52,6 +52,8 @@ def main() -> int:
     (context / "source.json").write_bytes(encode(identity))
     helper(context / "helper.pyz")
     for source, destination in (("packaging/dev/wsl.Dockerfile", "Dockerfile"), ("packaging/dev/wsl.conf", "wsl.conf"),
+                                ("packaging/dev/wsl-ubuntu.lock", "ubuntu-packages.lock"),
+                                ("packaging/dev/install-ubuntu-packages.sh", "install-ubuntu-packages.sh"),
                                 ("tools/dev_rootfs_inventory.py", "rootfs_inventory.py"),
                                 ("LICENSE", "LSF-LICENSE"), ("NOTICE", "LSF-NOTICE")):
         shutil.copyfile(ROOT / source, context / destination)
