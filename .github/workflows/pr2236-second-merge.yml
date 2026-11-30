@@ -1,0 +1,50 @@
+name: PR 2236 incremental merge inputs
+on:
+  push:
+    branches: [diagnostics/pr2236-second-merge-20261130]
+permissions:
+  contents: read
+jobs:
+  inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 67436817739915b1619ffc66a8d76be4016259e9
+          path: proposed
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: 31be0e888fdea3e20e23e7ccd0d69d78c241913e
+          path: upstream
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Export only tracked Git objects absent from the retained common tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          export GIT_ALTERNATE_OBJECT_DIRECTORIES="$GITHUB_WORKSPACE/upstream/.git/objects"
+          cd proposed
+          head=67436817739915b1619ffc66a8d76be4016259e9
+          base=31be0e888fdea3e20e23e7ccd0d69d78c241913e
+          common=7f361ca7dc5366656318fd5370d227c602987bd5
+          for commit in "$head" "$base" "$common"; do
+            printf '%s %s\n' "$commit" "$(git rev-parse "$commit^{tree}")" >> ../evidence/identities.txt
+          done
+          git rev-list --objects "$head^{tree}" "$base^{tree}" --not "$common^{tree}" > ../evidence/objects.txt
+          printf '%s\n' "$head" "$base" >> ../evidence/objects.txt
+          cut -d ' ' -f 1 ../evidence/objects.txt | sort -u | git pack-objects --stdout > ../evidence/incremental.pack
+          git diff --stat "$common" "$head" > ../evidence/proposed-stat.txt
+          git diff --stat "$common" "$base" > ../evidence/upstream-stat.txt
+          cd ../evidence
+          sha256sum incremental.pack > SHA256SUMS
+          rm objects.txt
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2236-second-merge-inputs
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 3
