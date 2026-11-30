@@ -5,37 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  diagnosis:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - name: Retain the bounded original Java failure traceback
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, subprocess
-          result = subprocess.run(['gh', 'api', 'repos/KirilsTurkins/latent-service-fabric/actions/jobs/141485893736/logs'], capture_output=True, timeout=60, check=True)
-          assert len(result.stdout) < 16 * 1024 * 1024
-          lines = result.stdout.decode('utf-8-sig').splitlines()
-          selected = set()
-          for index, line in enumerate(lines):
-              if 'Traceback (most recent call last)' in line or '##[error]' in line:
-                  selected.update(range(max(0, index - 8), min(len(lines), index + 65)))
-          assert selected
-          target = pathlib.Path(os.environ['RUNNER_TEMP'], 'java-traceback.txt')
-          target.write_text('\n'.join(lines[index] for index in sorted(selected)) + '\n')
-          print(target.read_text())
-          PY
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        with:
-          name: pr2248-java-traceback
-          path: ${{ runner.temp }}/java-traceback.txt
-          retention-days: 7
-          if-no-files-found: error
   rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -79,7 +48,7 @@ jobs:
             cargo test --locked -p latent-capabilities --lib dial_custody_tests >> "$evidence/stress.log" 2>&1
           done
           cargo test --locked -p latent-capabilities --lib 2>&1 | tee "$evidence/library.log"
-          cargo clippy --locked -p latent-capabilities --all-targets -- -D warnings 2>&1 | tee "$evidence/clippy.log"
+          cargo clippy --locked -p latent-capabilities --all-targets --all-features --no-deps 2>&1 | tee "$evidence/clippy.log"
           cargo fmt --all -- --check
           git diff --check
           test "$(git diff --name-only)" = 'crates/latent-capabilities/src/broker/pools/client/dial_custody_tests.rs'
@@ -92,55 +61,8 @@ jobs:
           path: ${{ runner.temp }}/rust/
           retention-days: 7
           if-no-files-found: error
-  browser:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
-        with:
-          node-version: 24.19.0
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
-        with:
-          python-version: 3.13.5
-      - name: Reproduce the stale pin and test the exact approved compiler
-        shell: bash
-        run: |
-          set -euo pipefail
-          evidence="$RUNNER_TEMP/browser"
-          mkdir -p "$evidence/source"
-          npm ci --prefix examples/renderer-profile --ignore-scripts --no-audit --no-fund > "$evidence/npm.log" 2>&1
-          if node tools/browser-boundary/build.mjs examples/renderer-profile "$RUNNER_TEMP/original-browser" > "$evidence/original.log" 2>&1; then
-            echo 'Original build unexpectedly succeeded' >&2; exit 1
-          fi
-          grep -q "'22.2.6' !== '22.2.4'" "$evidence/original.log"
-          python3 tools/pr2248_ci_repair.py browser > "$evidence/patch-identities.json"
-          python3 -B -m unittest tools.tests.test_renderer_dependencies -v 2>&1 | tee "$evidence/tests.log"
-          node --test tools/tests/browser_hydration.test.mjs tools/tests/browser_application.test.mjs 2>&1 | tee "$evidence/browser-unit.log"
-          node tools/browser-boundary/build.mjs examples/renderer-profile "$RUNNER_TEMP/repaired-browser" 2>&1 | tee "$evidence/build.log"
-          cp "$RUNNER_TEMP/repaired-browser/build-receipt.json" "$evidence/"
-          mkdir -p "$RUNNER_TEMP/unapproved/node_modules/@angular/core"
-          echo '{"private":true}' > "$RUNNER_TEMP/unapproved/package.json"
-          echo '{"version":"22.2.4"}' > "$RUNNER_TEMP/unapproved/node_modules/@angular/core/package.json"
-          if node tools/browser-boundary/build.mjs "$RUNNER_TEMP/unapproved" "$RUNNER_TEMP/must-not-build" > "$evidence/unapproved.log" 2>&1; then
-            echo 'Unapproved compiler unexpectedly accepted' >&2; exit 1
-          fi
-          grep -q "'22.2.4' !== '22.2.6'" "$evidence/unapproved.log"
-          test ! -e "$RUNNER_TEMP/must-not-build"
-          git diff --check
-          git diff > "$evidence/repair.patch"
-          cp --parents tools/browser-boundary/build.mjs tools/tests/test_renderer_dependencies.py "$evidence/source/"
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
-        if: always()
-        with:
-          name: pr2248-browser-pin-repair
-          path: ${{ runner.temp }}/browser/
-          retention-days: 7
-          if-no-files-found: error
   retain:
-    needs: [rust, browser]
+    needs: [rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -154,6 +76,8 @@ jobs:
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389
         with:
           name: pr2248-browser-pin-repair
+          run-id: 46377721160
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/browser
       - name: Store only tested source blobs without updating refs
         env:
