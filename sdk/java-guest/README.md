@@ -31,7 +31,7 @@ execution claim; a compiler build does not authorize runtime release publication
 
 The maintained TeaVM **0.15.0 C backend**, Temurin **25.0.4.1+1**, Gradle **9.9.3**,
 WASI-SDK **29** / Clang **21.1.4**, wit-bindgen **0.62.0 C**, and wasm-tools
-**1.254.0** compile ordinary Java implementations into Wasm components.
+**1.263.0** compile ordinary Java implementations into Wasm components.
 The obsolete TeaVM-WASI generator is not used. Build machines run JVM processes;
 capsules do not deploy or retain a JVM, Java server, guest host thread or event loop.
 

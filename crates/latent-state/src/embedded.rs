@@ -192,7 +192,9 @@ impl EmbeddedStore {
         let was_empty = file.metadata().map_err(|_| StoreError::Unavailable)?.len() == 0;
         let mut builder = Database::builder();
         builder.set_cache_size(limits.cache_bytes);
-        let db = builder.create_with_backend(redb::backends::FileBackend::new(file)).map_err(|_| StoreError::Corrupt)?;
+        let db = builder
+            .create_with_backend(redb::backends::FileBackend::new(file))
+            .map_err(|_| StoreError::Corrupt)?;
         Self::open_database(db, limits, was_empty, None)
     }
 

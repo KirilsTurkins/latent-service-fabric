@@ -103,7 +103,7 @@ A test creates these utilities explicitly. Merely linking a service crate create
 
 ## Clean-checkout sequence
 
-The supported reference environment is Linux or WSL. Install the pinned Rust toolchains and targets, Python 3.13.5, `wasm-tools` 1.254.0, Buf 1.75.0, and the language SDK prerequisites documented in [toolchain.md](toolchain.md). A system `protoc` is not required because Rust generation uses the pinned vendored binary.
+The supported reference environment is Linux or WSL. Install the pinned Rust toolchains and targets, Python 3.13.5, `wasm-tools` 1.263.0, Buf 1.75.0, and the language SDK prerequisites documented in [toolchain.md](toolchain.md). A system `protoc` is not required because Rust generation uses the pinned vendored binary.
 
 Run:
 

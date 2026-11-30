@@ -133,7 +133,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(read_file(ROOT, path).replace(b"\r\n", b"\n"))
             packages = npm_packages(root, original)
-            self.assertEqual(len(packages), 1454)
+            self.assertEqual(len(packages), 1473)
             lock = json.loads(read_file(root, original["lock"]))
             for change in ("alias", "version", "integrity"):
                 entry, changed = copy.deepcopy(original), copy.deepcopy(lock)

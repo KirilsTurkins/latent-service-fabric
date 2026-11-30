@@ -43,7 +43,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Check exact owner, refusal and bounded-retention controls
         run: |
           mkdir -p "$RUNNER_TEMP/dotnet-monitor-cancel"

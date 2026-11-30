@@ -30,7 +30,7 @@ MAX_BINARY = 64 * 1024 * 1024
 MAX_SOURCE = 4 * 1024 * 1024
 # The pinned CLI can report its exact upstream build suffix, as the hosted
 # installation does. A matching version prefix with another suffix is refused.
-WASM_REPORTS = (b'wasm-tools 1.254.0', b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)')
+WASM_REPORTS = (b'wasm-tools 1.263.0', b'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)')
 FILES = (ADAPTER, 'raw-runtime.wasm', 'reference.wit.json', 'adapter.wit.json')
 SHARED = tuple('sdk/dotnet-guest/runtime/http/' + name + '.rs'
     for name in ('owner', 'quota'))
@@ -107,7 +107,7 @@ def _bounded_record(value):
     require(isinstance(value, dict) and set(value) == required, 'prepared-receipt-fields')
     require(value['schemaVersion'] == SCHEMA and value['profile'] == profile.PROFILE
         and value['target'] == TARGET and value['rust'] == RUST
-        and value['rustCommit'] == RUST_COMMIT and value['wasmTools'] == '1.254.0'
+        and value['rustCommit'] == RUST_COMMIT and value['wasmTools'] == '1.263.0'
         and value['qualification'] == 'compiled-adapter-only'
         and value['authority'] == 'none'
         and value['signedQualification'] is False
@@ -259,7 +259,7 @@ def install(directory: Path):
             256 * 1024 * 1024) for name, row in tools_before.items()), 'runtime-tools-changed')
         require(time.monotonic() < commands.deadline, 'installer-original-deadline')
         record = {'schemaVersion': SCHEMA, 'profile': profile.PROFILE, 'target': TARGET,
-            'rust': RUST, 'rustCommit': RUST_COMMIT, 'wasmTools': '1.254.0',
+            'rust': RUST, 'rustCommit': RUST_COMMIT, 'wasmTools': '1.263.0',
             'sourceDigest': digest(source), 'sourceRows': len(decode_json(source)),
             'tools': tools_before, 'files': {name: _identity(directory / name, name) for name in FILES},
             'composerSelection': composer.selection(ROOT / 'sdk/dotnet-guest'),

@@ -294,9 +294,9 @@ class SecurityFixtureTests(unittest.TestCase):
     def test_renderer_toolchain_removes_the_unpatched_archive_extractor(self) -> None:
         path = "examples/renderer-profile/package.json"
         manifest = decode_json(read_file(ROOT, path))
-        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.0")
+        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.1")
         packages = npm_packages(ROOT, {"path": path, "lock": "examples/renderer-profile/package-lock.json"})
-        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.0"})
+        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.1"})
         self.assertFalse(any(package.name == "decompress" or package.name.startswith("decompress-") for package in packages))
 
     def test_bundled_dependencies_require_reviewed_integrity_pinned_owner(self) -> None:

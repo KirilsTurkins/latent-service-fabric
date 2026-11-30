@@ -54,7 +54,7 @@ jobs:
           version: '0.16.0'
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install only normal captured C compiler prerequisites
         run: |
           python3 -B tools/install_guest_bindgen.py "$RUNNER_TEMP/c-minimal-bindgen"

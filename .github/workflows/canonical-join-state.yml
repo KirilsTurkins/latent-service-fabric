@@ -59,7 +59,7 @@ jobs:
           save-if: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Build only one locked host target and execute the exact four remaining controls
         run: >-
           python3 -B tools/qualify_canonical_join_state.py

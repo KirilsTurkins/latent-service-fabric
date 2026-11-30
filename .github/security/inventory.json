@@ -117,7 +117,7 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "acfca4f7dacebd66f70b4822e2cd80e91391af4adf771d636862f42b8b1d78b9",
+        "lock_sha256": "6a8808a0114d6a287510b8d59a2fd79e7e8f62118264863e76ccebd54ec4dc5d",
         "source_sha256": "4fda54fe92644dc7c05726f8143c62bbb2ed2dd672a26d00992dd530d7e24d1f"
       },
       "kind": "npm",

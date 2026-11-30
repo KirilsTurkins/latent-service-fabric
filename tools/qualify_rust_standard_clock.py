@@ -115,7 +115,7 @@ def run(archive: Path, output: Path, rust_bin: Path, wasm_tools: Path, *,
         (output / 'guest-build').mkdir()
         commands = Commands(project, output / 'guest-build', environment, deadline_seconds=300, command_seconds=180)
         version = commands.run('component-tool-version', wasm_tools, '--version').decode().strip()
-        require(version.split()[:2] == ['wasm-tools', '1.254.0'], 'rust-std-clock-component-tool-pin')
+        require(version.split()[:2] == ['wasm-tools', '1.263.0'], 'rust-std-clock-component-tool-pin')
         # Capture the fixture's ordinary locked graph separately before compile.
         # This never enables network resolution in the compiler stage.
         commands.run('capture-offline-fixture-lock', rust_bin / 'cargo', 'generate-lockfile', '--offline')

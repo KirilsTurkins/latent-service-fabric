@@ -40,7 +40,7 @@ jobs:
       run: python3 -B -m unittest tools.tests.test_sdk_explicit_fallback -v
     - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
       with:
-        version: 1.254.0
+        version: 1.263.0
     - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
       with:
         version: 0.16.0
@@ -69,7 +69,7 @@ jobs:
         curl --fail --location --proto ''=https'' --tlsv1.2 --max-time 180 --output
         "$out/componentize-go.tar.gz" https://github.com/bytecodealliance/componentize-go/releases/download/v0.4.3/componentize-go-linux-amd64.tar.gz
 
-        echo "1061d845f550df5d9477612a7d458a31b1e2b8bdc95823704e42e5064deb0c52  $out/componentize-go.tar.gz"
+        echo "51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486  $out/componentize-go.tar.gz"
         | sha256sum --check --strict
 
         tar -xzf "$out/componentize-go.tar.gz" -C "$out" componentize-go
@@ -79,9 +79,9 @@ jobs:
 
         chmod 755 "$out/componentize-go"
 
-        test "$("$out/componentize-go" --version)" = ''componentize-go 0.4.3''
+        test "$("$out/componentize-go" --version)" = ''componentize-go 0.5.4''
 
-        test "$(wasm-tools --version | cut -d '' '' -f 1,2)" = ''wasm-tools 1.254.0''
+        test "$(wasm-tools --version | cut -d '' '' -f 1,2)" = ''wasm-tools 1.263.0''
 
         python3 -B tools/go_guest/runtime.py --prepare-compiler "$out/go" --output
         "$out/go-async"

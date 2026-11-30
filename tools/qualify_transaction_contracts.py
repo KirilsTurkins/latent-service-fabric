@@ -104,7 +104,7 @@ def compile_contract(language: str, output: Path, commands: Commands, *, tools: 
                      wasi_sdk: Path | None) -> tuple[Path, dict]:
     if language == "rust":
         required = {"cargo": "cargo 1.97.1", "rustc": "rustc 1.97.1",
-                    "wit-bindgen": "wit-bindgen-cli 0.62.0", "wasm-tools": "wasm-tools 1.254.0"}
+                    "wit-bindgen": "wit-bindgen-cli 0.62.0", "wasm-tools": "wasm-tools 1.263.0"}
         # Resolving a Unix cargo/rustc proxy symlink executes rustup itself and
         # observes the proxy's version. Reuse the maintained authoring selector
         # to obtain the exact pinned compiler binaries, independently of PATH's

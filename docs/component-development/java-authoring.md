@@ -54,7 +54,7 @@ tar -xzf "$JAVA_TOOLS/wasi-sdk.tar.gz" -C "$JAVA_TOOLS"
 export WASI_SDK_PATH="$JAVA_TOOLS/wasi-sdk-29.0-x86_64-linux"
 export PATH="$JAVA_TOOLS/gradle-9.9.3/bin:$PATH"
 cargo install --locked wit-bindgen-cli --version 0.62.0
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.263.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring

@@ -67,7 +67,7 @@ class Compiler:
             raise ValueError("unreviewed-go-toolchain")
         if self.run("generator-version", "componentize-go", "--version").strip() != "componentize-go " + self.pins["componentizeGo"]["version"]:
             raise ValueError("unreviewed-componentize-go")
-        if self.run("validator-version", "wasm-tools", "--version").split()[:2] != ["wasm-tools", "1.254.0"]:
+        if self.run("validator-version", "wasm-tools", "--version").split()[:2] != ["wasm-tools", "1.263.0"]:
             raise ValueError("unreviewed-go-component-validator")
         self.goroot = Path(self.run("go-root", "go", "env", "GOROOT").strip())
         checked_sources(self.goroot, PREIMAGES)
@@ -132,7 +132,7 @@ class Compiler:
         # No other module graph can be selected by a generated or handwritten
         # go.mod. The single reviewed package is vendored before runtime overlay.
         module = (generated / "go.mod").read_text()
-        if module != "module wit_component\n\ngo 1.25\n\nrequire (\n    go.bytecodealliance.org/pkg v0.2.3\n)\n":
+        if module != "module wit_component\n\ngo 1.25\n\nrequire (\n    go.bytecodealliance.org/pkg v0.4.1\n)\n":
             raise ValueError("generated-go-module-drift")
         selected_module = None
         if self.application_closure is not None:

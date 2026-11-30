@@ -41,7 +41,7 @@
       {
         "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
         "with": {
-          "version": "1.254.0"
+          "version": "1.263.0"
         }
       },
       {

@@ -85,7 +85,7 @@ Preparation must also verify exact public exports and component/profile/package
 bindings before execution; it must never discover compatibility by running an
 untrusted renderer inside the node.
 
-ComponentizeJS 0.22.0 rejects direct async WIT export generation. The private
+The original ComponentizeJS 0.22.0 qualification rejected direct async WIT export generation. The private
 synchronous proof export drains JavaScript promises, and the selected production
 direction uses the fixed async web adapter. Its required real-component gate
 checks Wasmtime calls, finite cell ownership, cancellation and progress on the

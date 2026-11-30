@@ -48,7 +48,7 @@ jobs:
           save-if: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Fetch only the immutable producer source before its verification
         run: git fetch --no-tags --depth=1 origin fc9b44a6b8dce9effd6b490f1a169a7ad8edbf12
       - name: Check exact finite wait selection results and original lifecycle boundaries

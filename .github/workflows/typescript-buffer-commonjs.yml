@@ -50,7 +50,7 @@ jobs:
           package-manager-cache: false
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Fetch immutable normal host source for unchanged receipt verification
         run: |
           git fetch --no-tags --depth=1 origin 77bf0e3f3b68e17342b6146abd6f2de34a3efa00

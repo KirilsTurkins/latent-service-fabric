@@ -31,7 +31,7 @@ npm **11.19.1** bundle. These website pins do not change the SDK or
 Angular qualification profiles. [The private package](../../website/package.json),
 [lock](../../website/package-lock.json) and
 [reviewed identities](../../website/content/toolchain.json) are isolated from
-root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.0 and TypeScript 5.9.3
+root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
 The explicit `npm-11.19.1-lsf-bundle-v6` derivation replaces npm's bundled

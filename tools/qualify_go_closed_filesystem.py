@@ -37,7 +37,7 @@ def prepare_adapter_inputs(output, environment, commands):
     """Prepare both exact inputs without substituting a Rust execution result."""
     original, current = adapter_sources()
     version = commands.run('closed-adapter-tool-version', 'wasm-tools', '--version')
-    require(len(version) <= 512 and version.decode().strip().split()[:2] == ['wasm-tools', '1.254.0'],
+    require(len(version) <= 512 and version.decode().strip().split()[:2] == ['wasm-tools', '1.263.0'],
             'Go-closed-adapter-pinned-wasm-tools-required')
     binaries = {}
     for label, source in [('old', original), ('current', current)]:
@@ -49,7 +49,7 @@ def prepare_adapter_inputs(output, environment, commands):
     require(adapter_sources() == (original, current), 'Go-closed-adapter-source-changed')
     return {'sourceSha256': hashlib.sha256(current).hexdigest(),
             'originalSourceSha256': hashlib.sha256(original).hexdigest(), 'wasm': binaries,
-            'wasmTools': '1.254.0', 'actualAdapterExecution': False}
+            'wasmTools': '1.263.0', 'actualAdapterExecution': False}
 
 
 def prepare_adapters(output):

@@ -38,7 +38,7 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | BLAKE3 / SHA-256 |                       1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
 | Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
 | `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
-| `wasm-tools` |                              1.254.0 | WIT parsing, validation, componentization, and interface extraction |
+| `wasm-tools` |                              1.263.0 | WIT parsing, validation, componentization, and interface extraction |
 | Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
 | Python / `jsonschema` |                      3.13.5 / 4.26.0 | Repository and Draft 2020-12 schema validation |
 | Go / Node / TypeScript / .NET |   1.27.4 / 24.19.0 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
@@ -181,7 +181,7 @@ rustup toolchain install 1.95.0 --profile minimal
 cargo +1.95.0 check --workspace --all-targets --all-features --locked
 ```
 
-Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.254.0 --locked` and Buf 1.75.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
+Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.263.0 --locked` and Buf 1.75.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
 
 ## Linux and evidence boundary
 

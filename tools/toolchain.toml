@@ -29,7 +29,7 @@ wit-bindgen = "0.63.0"
 [contracts]
 # CLI-generated C/C#/Java fixtures retain their separately reviewed generator.
 wit-bindgen-cli = "0.62.0"
-wasm-tools = "1.254.0"
+wasm-tools = "1.263.0"
 buf = "1.75.0"
 python = "3.13.5"
 jsonschema = "4.26.0"

@@ -82,12 +82,12 @@ jobs:
       - name: Install the pinned stream fixture compiler
         uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Prepare the fixed native stream component fixture
         id: stream_outer_fixture
         run: |
           set -euo pipefail
-          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.254.0"'
+          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.263.0"'
           wasm-tools --version | grep -E '^wasm-tools 1[.]254[.]0([[:space:]]|$)'
           wat=crates/latent-wasmtime/src/host/native-stream-outers.wat
           test -f "$wat" && test ! -L "$wat"

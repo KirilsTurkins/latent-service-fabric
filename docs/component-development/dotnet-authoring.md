@@ -34,7 +34,7 @@ curl --fail --location --max-time 180 \
   --output "$DOTNET_COMPILERS/wasi-sdk.tar.gz"
 printf '%s  %s\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 "$DOTNET_COMPILERS/wasi-sdk.tar.gz" | sha256sum --check --strict
 tar -xzf "$DOTNET_COMPILERS/wasi-sdk.tar.gz" -C "$DOTNET_COMPILERS"
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.263.0
 python3 tools/install_guest_bindgen.py "$DOTNET_COMPILERS/bindgen"
 export PATH="$DOTNET_COMPILERS/bindgen:$PATH"
 rustup target add wasm32-unknown-unknown --toolchain 1.97.1

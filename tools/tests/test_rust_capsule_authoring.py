@@ -255,7 +255,7 @@ class RustProjectTests(unittest.TestCase):
         expected = {*project.PROJECTION_RECIPE, "Cargo.toml", "Cargo.lock",
                     *(host_bytes.PROVIDER + "/" + name for name in verified["files"])}
         self.assertEqual(set(materials), expected)
-        self.assertEqual(len(materials), 45)
+        self.assertEqual(len(materials), 46)
         self.assertTrue(expected <= set(build.selected_recipe()))
         self.assertTrue(expected <= set(application.RECIPE))
         self.assertTrue(set(project.PROJECTION_RECIPE) <= set(git_capture.MATERIALS))

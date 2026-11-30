@@ -294,7 +294,7 @@ class ScratchQualification(unittest.TestCase):
         self.assertNotIn('cargo test', commands)
         tools = [step['with'] for step in child['steps'] if 'setup@' in step.get('uses', '')
             or 'setup-zig@' in step.get('uses', '')]
-        self.assertIn({'version': '1.254.0'}, tools)
+        self.assertIn({'version': '1.263.0'}, tools)
         self.assertIn({'version': '0.16.0'}, tools)
         export = jobs['runtime']['steps'][-2]['run']
         self.assertIn('--export-bundle --language c', export)

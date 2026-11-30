@@ -288,8 +288,8 @@ context prefix is recorded in [thread-abi.json](thread-abi.json); CURRENT V5 and
 the frozen activation interface remain unchanged.
 
 The core transform uses `wasm-encoder` and `wasmparser` version 0.263.0.
-Component assembly uses the separately pinned `wasm-tools` version 1.254.0,
-whose encoded producer is `wit-component` version 0.254.0. A small explicit
+Component assembly uses the separately pinned `wasm-tools` version 1.263.0,
+whose encoded producer is `wit-component` version 0.263.0. A small explicit
 WAT module-graph campaign uses that normal assembly and authenticates the actual
 final main/private-thunk/fixup graph. It recomputes the fixed admission body,
 requires the real imported Native start provider and a bounded original callback

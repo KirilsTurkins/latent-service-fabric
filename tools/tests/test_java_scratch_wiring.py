@@ -64,7 +64,7 @@ def original_compiler_parent(test, parent, *, historical_security=True):
     wasm_pin = ('9244ec9f4725400c84054e3e6ec97514cadddf53' if historical_security
                 else '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce')
     steps[steps.index(wasm[0])] = {'uses': 'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@' + wasm_pin,
-                                  'with': {'version': '1.254.0'}}
+                                  'with': {'version': '1.263.0'}}
     # The independently qualified final-import pair was added after the old
     # baseline. Preserve an exact guard on both complete steps before removal.
     for name, expected in (

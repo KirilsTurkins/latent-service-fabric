@@ -45,6 +45,21 @@
       }
     },
     {
+      "repository": "https://github.com/grpc/grpc-rust",
+      "sourceCommit": "4c0f455c264fe2ec9f9ab5d0cc7fd2824d5daf70",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/grpc/grpc-rust/blob/4c0f455c264fe2ec9f9ab5d0cc7fd2824d5daf70/LICENSE",
+      "donor": {
+        "name": "tonic",
+        "version": "0.14.9",
+        "file": "LICENSE"
+      },
+      "sha256": "5c686e0f7978412b49187ae0e9f77e9b52eea9d8d2e6c0de8694b35817d873b1",
+      "packages": {
+        "tonic-prost": "0.14.9"
+      }
+    },
+    {
       "repository": "https://github.com/bytecodealliance/wasmtime",
       "sourceCommit": "72bc45bd197c46718df0c02b8d4cbc1cb610ab2d",
       "license": "Apache-2.0 WITH LLVM-exception",

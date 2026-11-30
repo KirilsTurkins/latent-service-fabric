@@ -25,7 +25,7 @@ def project(raw: Path, adapter: Path, output: Path):
         'adapter': file_identity(adapter, 'closed-runtime', 64*1024*1024),
         'tool': file_identity(wasm, 'wasm-tools'), 'commandLimits': {'overallSeconds': 900, 'perCommandSeconds': 600}}
     try:
-        if commands.run('validator-version', wasm, '--version').split()[:2] != [b'wasm-tools', b'1.254.0']:
+        if commands.run('validator-version', wasm, '--version').split()[:2] != [b'wasm-tools', b'1.263.0']:
             raise ValueError('unreviewed-internal-io-component-validator')
         compiler = SimpleNamespace(commands=commands, wasm=wasm, run=commands.run)
         original = json.loads(commands.run('original-wit', wasm, 'component', 'wit', raw, '--json'))

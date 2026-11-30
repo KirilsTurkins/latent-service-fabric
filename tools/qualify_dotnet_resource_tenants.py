@@ -25,7 +25,7 @@ from tools.run_rust_capsule_workflow import write_workflow_receipt
 MATERIALS=('tools/qualify_dotnet_resource_tenants.py','tools/dotnet_resource_originals.py',
  'tools/dotnet_resource_recomposition.py','tools/dotnet_guest/closed_io.py',
  'tools/dotnet_guest/internal_io.py','tools/dotnet_guest/composer.py','tools/dotnet_guest/compatibility.py')
-VERSIONS=(b'wasm-tools 1.254.0',b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)')
+VERSIONS=(b'wasm-tools 1.263.0',b'wasm-tools 1.263.0 (7a2fa422c 2026-10-30)')
 
 
 def run(native, producer, output):

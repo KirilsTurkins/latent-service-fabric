@@ -94,12 +94,12 @@ class BuildProvenanceTests(unittest.TestCase):
                     stdout = str(paths[argv[-1]]).encode()
                 else:
                     tool = Path(argv[0]).stem
-                    stdout = f"{tool} {'1.254.0' if tool == 'wasm-tools' else '1.97.1'}".encode()
+                    stdout = f"{tool} {'1.263.0' if tool == 'wasm-tools' else '1.97.1'}".encode()
                 return subprocess.CompletedProcess(argv, 0, stdout, b"")
             with mock.patch("tools.build_observation.shutil.which", side_effect=lambda name, **_: str(paths[name])), \
                     mock.patch("tools.build_observation.run_bounded", side_effect=command):
                 selected, materials = resolve_tools({"rust": {"toolchain": "1.97.1"},
-                    "contracts": {"wasm-tools": "1.254.0"}}, root, {})
+                    "contracts": {"wasm-tools": "1.263.0"}}, root, {})
             self.assertEqual(selected["cargo"], paths["cargo"])
             self.assertEqual(selected["rustc"], paths["rustc"])
             self.assertEqual({row["name"] for row in materials}, {"cargo", "rustc", "wasm-tools"})

@@ -60,7 +60,7 @@ class EvidenceTests(unittest.TestCase):
                  ('zig-version', '0.16.0\n', '0.16.0'),
                  ('clang-version', 'clang version 21.1.4 (https://github.com/llvm/llvm-project)\n', '21.1.4'),
                  ('wit-bindgen-version', 'wit-bindgen-cli 0.62.0\n', '0.62.0'),
-                 ('wasm-tools-version', 'wasm-tools 1.254.0\n', '1.254.0')]
+                 ('wasm-tools-version', 'wasm-tools 1.263.0\n', '1.263.0')]
         for stage, log, expected in cases:
             with self.subTest(stage=stage):
                 probe.verify_version(stage, log, expected)

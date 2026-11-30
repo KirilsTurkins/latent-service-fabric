@@ -637,7 +637,7 @@ locally built and modified for diagnosis, so they do not qualify a distribution.
 The Rust and C tool candidates reuse the maintained #544/#545 project creators
 and compiler recipes. Each supplies greeting, word-count and shipping templates
 with the existing vendored SDK. The Rust Linux prefix includes Python
-3.13.5, Rust 1.97.1 and its standard libraries, wasm-tools 1.254.0, wit-bindgen
+3.13.5, Rust 1.97.1 and its standard libraries, wasm-tools 1.263.0, wit-bindgen
 0.62.0, and Zig 0.16.0 for the native linker. The linker targets the supported
 glibc 2.39 userspace. Rustup and an ambient system compiler are not required in
 the workspace. The C prefix supplies Python, Zig, the same binding/component

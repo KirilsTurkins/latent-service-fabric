@@ -131,7 +131,7 @@ jobs:
         run: python3 -B -m unittest discover -s sdk/java-guest/tests -p test_client.py -v
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install the same pinned Java compiler tools without any native Cargo build
         shell: bash
         run: |
@@ -241,7 +241,7 @@ jobs:
         run: python3 -B tools/wait_runtime_native_products.py --output "$RUNNER_TEMP/java-http-phase-prepared"
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install the same pinned Java compiler tools without any native Cargo build
         shell: bash
         run: |
@@ -358,7 +358,7 @@ jobs:
         run: python3 -B tools/wait_runtime_native_products.py --output "$RUNNER_TEMP/java-http-spi-prepared"
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install the same pinned Java compiler tools without any native Cargo build
         shell: bash
         run: |
@@ -531,7 +531,7 @@ jobs:
           java-version: 25.0.4+101.0.LTS
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install the same pinned Java compiler tools without any native Cargo build
         shell: bash
         run: |
@@ -631,7 +631,7 @@ jobs:
           java-version: 25.0.4+101.0.LTS
       - uses: KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce # v1.1.3 + upstream changes + LSF security fixes
         with:
-          version: 1.254.0
+          version: 1.263.0
       - name: Install the same pinned Java compiler tools without any native Cargo build
         shell: bash
         run: |
