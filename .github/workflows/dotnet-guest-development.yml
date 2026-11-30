@@ -93,6 +93,7 @@ on:
       - 'tools/dev_workflow/__init__.py'
       - 'tools/dev_workflow/common.py'
       - 'tools/dev_workflow/dependencies.py'
+      - 'tools/dev_workflow/executable_approval.py'
       - 'tools/dev_workflow/paths.py'
       - 'tools/dev_workflow/project.py'
       - 'tools/dev_workflow/resource_inputs.py'
