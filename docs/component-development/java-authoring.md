@@ -33,7 +33,7 @@ budget does not change node defaults; cancellation and shorter caller deadlines
 remain enforced. The opt-in build profile optimizes compiler implementation
 libraries while retaining host debug assertions and checked arithmetic.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and Temurin JDK
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and Temurin JDK
 25.0.4.1+1 (the CI distribution identifier is `25.0.4+101.0.LTS`).
 Set `JAVA_HOME` to that JDK and put its `bin` first on `PATH`.
 The maintained TeaVM 0.15.0 C backend compiles Java to a Wasm component;

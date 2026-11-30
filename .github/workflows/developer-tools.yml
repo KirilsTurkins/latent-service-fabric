@@ -172,7 +172,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Exercise controller boundaries and actual owned subprocesses
         run: python -m unittest tools.tests.test_dev_workflow tools.tests.test_dev_contracts tools.tests.test_dev_build_cache tools.tests.test_dev_watch tools.tests.test_dev_tools tools.tests.test_dev_tool_install tools.tests.test_dev_node_policies tools.tests.test_dev_http_fixture tools.tests.test_dev_blob_fixture tools.tests.test_dev_secret_fixture tools.tests.test_dev_metric_fixture tools.tests.test_dev_local_service_fixture tools.tests.test_dev_event_fixture tools.tests.test_dev_fixture_cleanup tools.tests.test_build_process tools.tests.test_dev_executable_approval
       - name: Exercise library authoring frontend and Java dependency boundaries
@@ -212,7 +212,7 @@ jobs:
         id: python-setup
         continue-on-error: true
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Recover the pinned Python release after setup download failure
         if: steps.python-setup.outcome == 'failure'
         env:
@@ -222,15 +222,15 @@ jobs:
           set -euo pipefail
           archive="$RUNNER_TEMP/guest-python.tar.gz"
           python_root="$RUNNER_TEMP/guest-python"
-          timeout 180s gh api -H 'Accept: application/octet-stream' repos/actions/python-versions/releases/assets/263151873 | head -c 129234020 > "$archive"
+          timeout 180s gh api -H 'Accept: application/octet-stream' repos/actions/python-versions/releases/assets/664486433 | head -c 102741464 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 129234019
-          printf '%s  %s\n' c12a003f80a8cb0df9fa15aee369ab5c9512976edff9405dded164e2c6922e1b "$archive" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 102741463
+          printf '%s  %s\n' f0b66c1cb0614c6ab2b8ff7500e93c3b34bf3691eb5073050f9e4e56a513e932 "$archive" | sha256sum --check --strict
           mkdir "$python_root"
           tar -xzf "$archive" -C "$python_root" --no-same-owner
           ln -s python3.13 "$python_root/bin/python"
           export LD_LIBRARY_PATH="$python_root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          test "$("$python_root/bin/python" --version)" = 'Python 3.13.5'
+          test "$("$python_root/bin/python" --version)" = 'Python 3.13.17'
           "$python_root/bin/python" -m pip --version
           printf '%s\n' "$python_root/bin" >> "$GITHUB_PATH"
           printf 'LD_LIBRARY_PATH=%s\n' "$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
@@ -279,7 +279,7 @@ jobs:
           key: compiler-archives-v1-${{ runner.os }}-${{ matrix.language }}-${{ hashFiles('tools/build_dev_guest_tools.py', 'tools/dev_guest_tools.py', 'tools/dev_tool_distribution.py', 'tools/install_guest_bindgen.py', 'tools/dev_managed_distribution.py', 'tools/dev_go_distribution.py', 'tools/dev_typescript_distribution.py') }}
       - name: Stage the pinned relocatable Python prefix
         run: |
-          image='python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419'
+          image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'
           container=$(docker create "$image")
           trap 'docker rm "$container"' EXIT
           prefix="$RUNNER_TEMP/guest-tools-cpython"
@@ -632,7 +632,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Install exact hashed frontend build inputs
         run: python -m pip install --require-hashes -r tools/dev-frontend-windows.lock
       - name: Build native frontend and isolated Linux helper
@@ -753,7 +753,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       # Do not extend a partially installed toolchain from the hosted image at
       # the first cargo invocation. Own the installation for this job instead.
       - name: Isolate the Linux portable Rust toolchain
@@ -822,7 +822,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes
         with:
           name: windows-portable-subset-${{ github.sha }}
@@ -859,7 +859,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Build reviewed image and observed package license inventory
         run: python tools/build_dev_rootfs.py --output target/dev-wsl
       - name: Attest image candidate without release authority
@@ -895,7 +895,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes
         with:
@@ -938,7 +938,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Install the maintained recipe reader dependencies
         run: python -m pip install --requirement tools/requirements.lock
       - name: Select the runner-owned compiler archive cache

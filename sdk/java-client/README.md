@@ -16,7 +16,7 @@ Their existence does not make additional management RPCs supported client APIs.
 ## Clean build
 
 The build and minimum runtime baseline is **Java 25**. Repository qualification
-uses **Eclipse Temurin 25.0.4.1+1** and Python 3.13.5, pinned in
+uses **Eclipse Temurin 25.0.4.1+1** and Python 3.13.17, pinned in
 `tools/toolchain.toml`. Main sources, generated protocol classes, examples and
 tests all target non-preview Java 25 class files (69.0). The new SDK JAR cannot
 run on Java 21: upgrade the consuming application's build/runtime before adopting

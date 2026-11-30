@@ -36,7 +36,7 @@ The examples allow up to 120 seconds for a cold invocation, including component
 compilation. Warm calls still start with fresh guest state. This is an explicit
 example budget, not a change to the node's default execution limits.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and the exact Go async toolchain
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and the exact Go async toolchain
 below. The maintained source overlay applies the reviewed `wasiOnIdle` scheduler
 hook to the pinned upstream Go compiler. TinyGo and a build without this overlay
 are outside the maintained compiler profile. These prerequisites install compiler tools only;

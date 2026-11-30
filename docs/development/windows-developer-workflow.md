@@ -142,7 +142,7 @@ owner (#544–#549), immutable template revision, ABI, build host, pinned tools,
 explicit input roots, exclusions, output paths and application scenarios.
 It integrates the six merged language owners' artifacts and build recipes.
 
-The Linux helper uses pinned Python 3.13.5, negotiated before any operation.
+The Linux helper uses pinned Python 3.13.17, negotiated before any operation.
 The managed guest provides it at `/usr/local/bin/python3.13`; the distro's own
 system Python is separate. A preprovisioned SSH host needs that same reviewed
 helper/interpreter layout. Direct Linux connections explicitly select both paths.
@@ -637,7 +637,7 @@ locally built and modified for diagnosis, so they do not qualify a distribution.
 The Rust and C tool candidates reuse the maintained #544/#545 project creators
 and compiler recipes. Each supplies greeting, word-count and shipping templates
 with the existing vendored SDK. The Rust Linux prefix includes Python
-3.13.5, Rust 1.97.1 and its standard libraries, wasm-tools 1.263.0, wit-bindgen
+3.13.17, Rust 1.97.1 and its standard libraries, wasm-tools 1.263.0, wit-bindgen
 0.62.0, and Zig 0.16.0 for the native linker. The linker targets the supported
 glibc 2.39 userspace. Rustup and an ambient system compiler are not required in
 the workspace. The C prefix supplies Python, Zig, the same binding/component
@@ -1047,7 +1047,7 @@ python -m pip install --require-hashes -r tools/dev-frontend-windows.lock
 python tools/build_dev_frontend.py --output target/dev-candidate
 ```
 
-Use Python 3.13.5 for the reproducible Windows packaging environment. The
+Use Python 3.13.17 for the reproducible Windows packaging environment. The
 `--output` directory must be new. `build.json` records source dirtiness, actual
 frontend/helper/lock digests and the precise smoke-test boundary. It never
 asserts authenticated publication or managed-node qualification.

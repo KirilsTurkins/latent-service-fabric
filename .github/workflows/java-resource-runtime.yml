@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Fetch only the exact authenticated native observer source
         run: git fetch --no-tags --depth=1 origin f9192fb5785ca7bed8b33dbb869b3d775b72ab4b
       - name: Check resource capture, explicit authority and actual pending refusal controls
@@ -125,7 +125,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Fetch exact original Java compiler and native observer sources
         run: |
           git fetch --no-tags --depth=1 origin 7c50aa12f251567eff90b410bf5362a5ace7b7ff
@@ -195,7 +195,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Fetch only the exact authenticated native observer source
         run: git fetch --no-tags --depth=1 origin 6fd19eab2c224fc31481d03de5008de4d3e4429e
       - name: Check resource capture, explicit authority and actual pending refusal controls

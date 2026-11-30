@@ -15,7 +15,7 @@ it holds the paths and helper functions used by later steps.
 ## 1. Get the source and build LSF
 
 This walkthrough uses the `0.1.0-alpha.5` source tag. Use Linux with Git,
-Python 3.13.5, Rust 1.97.1 and wasm-tools 1.254.0 installed.
+Python 3.13.17, Rust 1.97.1 and wasm-tools 1.263.0 installed.
 The [toolchain setup](../development/toolchain.md) describes those prerequisites.
 You do not need Docker, Kubernetes or a cloud account. Windows users can use a
 Linux environment such as WSL for these commands.

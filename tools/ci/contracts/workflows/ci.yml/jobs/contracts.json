@@ -16,7 +16,7 @@
         "with": {
           "cache": "pip",
           "cache-dependency-path": "tools/requirements.lock",
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {

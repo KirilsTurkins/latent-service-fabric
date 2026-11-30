@@ -205,7 +205,7 @@ class RootReturnNormalControls(unittest.TestCase):
                     selected.qualify_current_products(untouched, artifact / 'unexecuted-tools', '0' * 40)
                 self.assertFalse(untouched.exists())
             with patch.object(selected.sys, 'platform', 'linux'), \
-                    patch.object(selected.sys, 'version_info', (3, 13, 5)), \
+                    patch.object(selected.sys, 'version_info', (3, 13, 17)), \
                     self.assertRaisesRegex(WorkflowError, 'root-return-current-clean-source'):
                 selected.qualify_current_products(untouched, artifact / 'unexecuted-tools',
                                                   'invalid', local=True)

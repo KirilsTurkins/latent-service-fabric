@@ -29,7 +29,7 @@ records those independent limits and the earlier reported failure.
 
 Follow the [Java authoring guide](java-authoring.md) to install the pinned
 Temurin 25.0.4.1+1, TeaVM 0.15.0 C backend, Gradle 9.9.3, WASI-SDK 29,
-wit-bindgen 0.62.0 and wasm-tools 1.254.0. Run the commands from the runtime
+wit-bindgen 0.62.0 and wasm-tools 1.263.0. Run the commands from the runtime
 checkout using Python 3.13.5. `DOMAIN` is an independent project created with
 `tools/java_capsule.py`, containing its authoritative WIT, Java source, descriptor
 and captured SDK. `ADAPTER` must be a fresh directory outside that project.

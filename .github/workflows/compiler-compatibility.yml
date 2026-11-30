@@ -42,7 +42,7 @@ jobs:
       run: git fetch --no-tags --depth=1 origin c7134289f446cb3171eb0ffd800a94afc2a5209f
     - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
       with:
-        python-version: 3.13.5
+        python-version: 3.13.17
     - uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
       with:
         distribution: temurin
@@ -173,7 +173,7 @@ jobs:
       run: git fetch --no-tags --depth=1 origin c7134289f446cb3171eb0ffd800a94afc2a5209f
     - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
       with:
-        python-version: 3.13.5
+        python-version: 3.13.17
     - uses: KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef # v6.0.0 + upstream changes + LSF security fixes
       with:
         dotnet-version: 10.0.100
@@ -302,7 +302,7 @@ jobs:
         persist-credentials: false
     - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
       with:
-        python-version: 3.13.5
+        python-version: 3.13.17
     - name: Bind original qualified native source and locked reader dependencies
       run: 'git fetch --no-tags --depth=1 origin 17e8e622ecd3307a246196cbb5ca06c0fac37301
 
@@ -479,7 +479,7 @@ jobs:
         persist-credentials: false
     - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
       with:
-        python-version: 3.13.5
+        python-version: 3.13.17
     - name: Install only locked readers
       run: python3 -m pip install --requirement tools/requirements.lock
     - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes

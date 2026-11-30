@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
@@ -161,7 +161,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           components: rustfmt, clippy
@@ -233,7 +233,7 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && matrix.lane == 'tests' }}
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Install pinned validation dependencies
@@ -792,7 +792,7 @@ jobs:
         run: docker pull ghcr.io/project-zot/zot-minimal-linux-amd64@sha256:f1ffb7a5bbddc0feea83646e29c587ecf39b3193733b447749d4c9ead111a395
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Check owned registry prerequisites before building
         id: oci_preflight
         run: python3 tools/run_oci_registry_tests.py --preflight --diagnostic-root "$RUNNER_TEMP/owned-oci"
@@ -937,7 +937,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Fetch the source-bound Python policy baseline
@@ -1190,7 +1190,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           toolchain: 1.97.1

@@ -1,5 +1,5 @@
 # Build-time Docker only. End users import the authenticated rootfs with WSL2.
-FROM python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419 AS python
+FROM python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS python
 FROM ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3
 ARG DEBIAN_FRONTEND=noninteractive
 ARG UBUNTU_SNAPSHOT=20261129T120000Z
@@ -30,6 +30,6 @@ COPY source.json /opt/latent-dev/source.json
 RUN ldconfig && chmod 0755 /opt/latent-dev && chmod 0644 /opt/latent-dev/* /etc/wsl.conf \
     && /usr/local/bin/python3.13 -I /opt/latent-dev/rootfs_inventory.py \
     && /usr/bin/python3 -I -c 'import ctypes, fcntl, hashlib, json, ssl, subprocess, tarfile, zipfile' \
-    && /usr/local/bin/python3.13 -I -c 'import bz2, ctypes, dbm.gnu, fcntl, hashlib, lzma, readline, sqlite3, ssl, zipfile; import sys; assert sys.version_info[:3] == (3, 13, 5)'
+    && /usr/local/bin/python3.13 -I -c 'import bz2, ctypes, dbm.gnu, fcntl, hashlib, lzma, readline, sqlite3, ssl, zipfile; import sys; assert sys.version_info[:3] == (3, 13, 17)'
 # No listener, system service, compiler, kernel or caller credentials in this image.
 CMD ["/usr/sbin/nologin"]

@@ -40,7 +40,7 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
 | `wasm-tools` |                              1.263.0 | WIT parsing, validation, componentization, and interface extraction |
 | Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
-| Python / `jsonschema` |                      3.13.5 / 4.26.0 | Repository and Draft 2020-12 schema validation |
+| Python / `jsonschema` |                      3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
 | Go / Node / TypeScript / .NET |   1.27.4 / 24.19.0 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
 | Eclipse Temurin JDK |                           25.0.4.1+1 | Java SDK build and runtime qualification; Java 25 minimum runtime |
 | Gradle (optional Java build) |                                9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |

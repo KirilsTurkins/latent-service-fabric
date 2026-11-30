@@ -85,7 +85,7 @@ def python(payload: Path, prefix: Path) -> set[str]:
     shutil.copytree(prefix / "lib/python3.13", payload / "sdk/python/lib/python3.13",
         ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests", "idlelib",
                                       "tkinter", "_tkinter.so", "_tkinter.*.so", "turtledemo", "ensurepip"))
-    copy(prefix / "lib/python3.13/LICENSE.txt", payload / "licenses/CPython-3.13.5.txt")
+    copy(prefix / "lib/python3.13/LICENSE.txt", payload / "licenses/CPython-3.13.17.txt")
     launcher = payload / "sdk/bin/python"
     launcher.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     launcher.write_text('#!/bin/sh\nbase="${0%/*}/../python"\nLD_LIBRARY_PATH="$base/lib" '
@@ -185,7 +185,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
     require(inventory["sourceCommit"] == commit, "guest-template-tool-source-mismatch")
     creator = {"rust": rust_capsule_project, "c": c_capsule_project, "java": java_capsule_project,
                "dotnet": dotnet_project, "go": go_capsule_project, "typescript": typescript_project}[language]
-    tools = [("python", "sdk/bin/python", "3.13.5"), ("recipe", "recipe/tools/dev_guest_recipe.py", "1"),
+    tools = [("python", "sdk/bin/python", "3.13.17"), ("recipe", "recipe/tools/dev_guest_recipe.py", "1"),
              ("contracts", "sdk/bin/capsule-contracts", commit),
              ("test-signer", "sdk/bin/capsule-test-signer", commit),
              ("wasm-tools", "sdk/bin/wasm-tools", WASM_VERSION), ("wit-bindgen", "sdk/bin/wit-bindgen", BINDGEN_VERSION)]

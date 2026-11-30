@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Verify successful push origin, exact attempt, immutable artifact and fresh source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,7 +94,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes
         with:
           artifact-ids: ${{ needs.select.outputs.artifact_id }}

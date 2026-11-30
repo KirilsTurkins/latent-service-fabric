@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           targets: wasm32-unknown-unknown
@@ -32,7 +32,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r tools/requirements.lock
       - name: Stage the unchanged pinned Python prefix
         run: |
-          image='python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419'
+          image='python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530'
           container=$(docker create "$image")
           trap 'docker rm "$container"' EXIT
           prefix="$RUNNER_TEMP/local-service-cpython"

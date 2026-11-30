@@ -24,7 +24,7 @@ The [installed library qualification](../testing/c-installed-library.md) records
 source-candidate compilation and declaration-review checks separately from release
 authentication and frontend watch operation.
 
-Use Linux, Python 3.13.5, Zig 0.16.0, Rust 1.97.1 for the host tools,
+Use Linux, Python 3.13.17, Zig 0.16.0, Rust 1.97.1 for the host tools,
 wasm-tools 1.263.0 and wit-bindgen-cli
 0.62.0. Follow the [toolchain setup](../development/toolchain.md), install
 `tools/requirements.lock` in your Python environment, and run these commands

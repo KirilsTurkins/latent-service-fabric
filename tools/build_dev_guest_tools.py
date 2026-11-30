@@ -28,7 +28,7 @@ from tools.dev_workflow.project import LANGUAGES
 from tools.install_guest_bindgen import URL as BINDGEN_URL
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON_IMAGE = "python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419"
+PYTHON_IMAGE = "python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530"
 SOURCES = {
     # One explicit mirror listed by Zig for automation. The reviewed archive
     # bytes remain pinned below. Only opening timeouts may retry this same URL,
@@ -298,7 +298,7 @@ def main() -> int:
     distribution.recipe(payload, args.language, rust_http_runtime=args.rust_http_runtime is not None)
     for name in executables:
         (payload / name).chmod(0o700)
-    run("python-version", payload / "sdk/bin/python", "-I", "-B", "-c", "import sys; assert sys.version_info[:3] == (3, 13, 5)")
+    run("python-version", payload / "sdk/bin/python", "-I", "-B", "-c", "import sys; assert sys.version_info[:3] == (3, 13, 17)")
     inventory = distribution.compiler_inventory(payload, commit, args.language, host_abi=args.host_abi)
     distribution.templates(payload, commit, args.language, host_abi=args.host_abi)
     metadata = json.loads(run("metadata", tools["cargo"], "metadata", "--locked", "--format-version", "1",
@@ -360,7 +360,7 @@ def main() -> int:
     for name, version, location, comment in (
         ("rust", distribution.RUST_VERSION, "https://static.rust-lang.org/dist/channel-rust-" + distribution.RUST_VERSION + ".toml",
          "Official installed compiler and stdlib; copyright manifests and license texts in licenses/rust."),
-        ("cpython", "3.13.5", "https://www.python.org/ftp/python/3.13.5/Python-3.13.5.tar.xz", "Binary prefix from " + PYTHON_IMAGE)):
+        ("cpython", "3.13.17", "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tar.xz", "Binary prefix from " + PYTHON_IMAGE)):
         if name == "rust" and args.language != "rust":
             continue
         extra.append({"SPDXID": "SPDXRef-tool-" + name, "name": name, "versionInfo": version, "downloadLocation": location,

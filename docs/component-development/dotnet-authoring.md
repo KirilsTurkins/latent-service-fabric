@@ -12,7 +12,7 @@ need to work below the packaged workflow.
 Create an independent C# project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and .NET SDK **10.0.100**.
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and .NET SDK **10.0.100**.
 The captured compiler uses Componentize.NET 0.8.0-preview00011 and its exact
 NativeAOT LLVM dependency lock. This experimental profile is not a general .NET
 host: no JIT, dynamic assemblies, qualified thread pool, timers or

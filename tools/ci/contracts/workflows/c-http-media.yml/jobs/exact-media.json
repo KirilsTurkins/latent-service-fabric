@@ -16,7 +16,7 @@
       {
         "uses": "KirilsTurkins/lsf-setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {

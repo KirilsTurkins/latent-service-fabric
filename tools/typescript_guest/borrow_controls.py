@@ -142,7 +142,7 @@ def diagnostic_phase(label, arguments, *, run, deadline, output, phases):
 
 def build(output: Path, tools: Path, prepared_products: Path, *, wasm_tools='wasm-tools') -> dict:
     require(sys.platform == 'linux' and platform.machine() in {'x86_64', 'AMD64'}, 'borrow-controls-linux-x86-64')
-    require(sys.version_info[:3] == (3, 13, 5), 'borrow-controls-pinned-python')
+    require(sys.version_info[:3] == (3, 13, 17), 'borrow-controls-pinned-python')
     tools = tools.resolve(strict=True)
     from tools import typescript_borrow_retry_inputs as retry
     prepared_products = prepared_products.resolve(strict=True)
