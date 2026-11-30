@@ -181,7 +181,7 @@ rustup toolchain install 1.95.0 --profile minimal
 cargo +1.95.0 check --workspace --all-targets --all-features --locked
 ```
 
-Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.263.0 --locked` and Buf 1.75.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
+Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.263.0 --locked` and Buf 1.75.0. The Rust thread-routing qualification separately verifies its frozen private component layout with wasm-tools 1.254.0. The workflow checks the release archive digest before extracting that encoder. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
 
 ## Linux and evidence boundary
 

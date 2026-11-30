@@ -13,7 +13,7 @@ GUARD = ".lsf-source/apply-verified-sources.cjs"
 DEEP_VERIFIER = ".lsf-source/verify-installed-deepmerge.mjs"
 TREE = "7dceed127681e55bdc8e163ae2f8f4f42d01c0d7"
 RUN = 43523076094
-GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-11-30T16:00:17.656153820Z"}]
+GLOB_ADVISORIES = [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "2026-11-30T16:00:17.656153Z"}]
 MINI_ADVISORIES = [{"id": "GHSA-g3hv-75wg-m249", "modified": "2026-11-04T17:01:25.850114Z"}]
 DEEP_ADVISORIES = [{"id": "GHSA-gcqx-w48m-w2h4", "modified": "2026-10-27T21:45:04.256048Z"}]
 

@@ -198,7 +198,7 @@ impl Reencode for RewriteAdmission {
         if self.derived_names {
             derived_names::subsection(self, names, section)
         } else {
-            reencode::utils::parse_custom_name_subsection(self, names, section)
+            derived_names::ordered_subsection(self, names, section)
         }
     }
     fn parse_function_section(
