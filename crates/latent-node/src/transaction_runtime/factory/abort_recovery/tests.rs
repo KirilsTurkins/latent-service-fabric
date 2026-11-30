@@ -1,3 +1,5 @@
+mod quota;
+
 use super::*;
 use crate::transaction_runtime::tests::fixture::Fixture;
 use crate::transaction_runtime::CommandCompletion;
