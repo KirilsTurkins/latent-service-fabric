@@ -59,11 +59,19 @@ def locked(root: Path) -> bytes:
     workspace = tomllib.loads(read(root, "Cargo.lock").decode())["package"]
     if len(rows) != 17:
         raise ValueError("stack-reference-lock-size")
+    # Workspace lockfiles qualify names when multiple versions coexist.
+    versions = {row["name"]: row["version"] for row in rows}
+    def resolved(row):
+        return {**row, "dependencies": [
+            dep if " " in dep else f"{dep} {versions.get(dep, '')}"
+            for dep in row.get("dependencies", [])
+        ]}
+    workspace_rows = [resolved(row) for row in workspace]
     for row in rows:
         if "source" not in row:
             if row != {"name": "node-worker-stack-reference", "version": "0.0.0", "dependencies": ["tokio"]}:
                 raise ValueError("stack-reference-local-package")
-        elif row not in workspace:
+        elif resolved(row) not in workspace_rows:
             from tools import result_owner_bytes as host_bytes
             from tools.security_common import SecurityError
 

@@ -22,7 +22,7 @@ class ResultBytesAdvisoryIdentity(unittest.TestCase):
         checked = selected.origin(ROOT, paths)
         self.assertEqual((checked['name'], checked['version'], checked['checksum']),
                          ('bytes', '1.12.2', bounded.ARCHIVE_SHA256))
-        self.assertEqual(len(checked['files']), 41)
+        self.assertEqual(len(checked['files']), 42)
         packages, records = inventory(ROOT)
         self.assertIn(Package('crates.io', 'bytes', '1.12.2', selected.MANIFEST), packages)
         self.assertEqual(next(row for row in records if row['path'] == selected.MANIFEST)['coverage'],
