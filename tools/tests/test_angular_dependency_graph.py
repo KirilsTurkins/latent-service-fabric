@@ -18,6 +18,8 @@ class AngularDependencyGraphTests(unittest.TestCase):
         manifest = json.loads((PROFILE / 'package.json').read_bytes())
         lock = json.loads((PROFILE / 'package-lock.json').read_bytes())
         dependencies = manifest['dependencies']
+        profile = json.loads((PROFILE / 'profile.json').read_bytes())
+        self.assertEqual(profile['angular'], dependencies['@angular/core'])
         angular = {name: version for name, version in dependencies.items()
                    if name.startswith('@angular/')}
         self.assertIn('@angular/core', angular)

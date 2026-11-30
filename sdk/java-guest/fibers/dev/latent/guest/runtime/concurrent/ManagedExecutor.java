@@ -697,6 +697,9 @@ final class ManagedExecutor extends AbstractExecutorService implements Activatio
                     if (pending != null) pending.transferState = QUARANTINED;
                     Activation.fenceUncertainCompletion();
                 }
+                // Retained Thread targets must be inert before the last worker
+                // can publish termination or settle the original executor owner.
+                worker.clear();
                 removeWorker(current);
                 if (!queue.isEmpty() && !interrupting) {
                     if (!retiring && workers.size() < parallelism - startingWorkers

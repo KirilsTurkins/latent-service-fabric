@@ -168,6 +168,7 @@ rustix = { version = "=1.1.6", features = ["fs"] }
             ("cfg", source.replace(marker, "mod tests {\n", 1)),
             ("commented cfg", source.replace(marker, "//" + marker, 1)),
             ("global allocator", source.replace("#[global_allocator]", "", 1)),
+            ("stop-first selector", source.replace("go-timer-overlap-stop-stop", "unreviewed-stop", 1)),
             # These safe-Rust edits leave the exact unsafe item untouched but
             # invalidate the physical-release witness protected by the file pin.
             ("release observation", source.replace(
