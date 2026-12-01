@@ -1,14 +1,9 @@
 name: PR 2254 CI diagnostic
-
 on:
   push:
     branches: [diagnostic/pr2254-ci-a45831ae]
-
 permissions:
   contents: read
-  actions: read
-  checks: read
-
 jobs:
   inspect:
     runs-on: ubuntu-24.04
@@ -22,40 +17,52 @@ jobs:
         with:
           node-version: 24.22.3
       - name: Capture the server-side validation message
-        shell: bash
         run: |
-          set -euo pipefail
           mkdir "$RUNNER_TEMP/pr2254-parser"
           curl --fail --location --retry 2 --max-time 60 https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46626223846 -o "$RUNNER_TEMP/pr2254-parser/run.html"
-      - name: Compare original and bounded artifact interpolation with GitHub's parser
-        shell: bash
+      - name: Compare original and bounded interpolation with GitHub's parser
         run: |
           set -euo pipefail
-          export JAVA_WORKFLOW="$GITHUB_WORKSPACE/.github/workflows/java-guest-feasibility.yml"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          original = Path('.github/workflows/java-guest-feasibility.yml').read_text()
+          start = original.index('      - name: Retain diagnostics, generated source and component candidates')
+          block = original.index('          path: |\n', start)
+          begin = block + len('          path: |\n')
+          body = re.match(r'(?:            .*\n)+', original[begin:])[0]
+          opener = '$' + '{{'
+          variable = opener + ' runner.temp }}'
+          assert body.count(variable) == 258
+          formatted = body.replace(variable, '{0}')
+          assert "'" not in formatted
+          candidate = original[:block] + '          path: |-\n' + '            ' + opener + " format('" + formatted.lstrip() + "            ', runner.temp) }}\n" + original[begin + len(body):]
+          out = Path(os.environ['RUNNER_TEMP']) / 'pr2254-parser'
+          (out / 'original.yml').write_text(original)
+          (out / 'candidate.yml').write_text(candidate)
+          PY
           cd "$RUNNER_TEMP/pr2254-parser"
-          npm install --ignore-scripts --no-audit --no-fund @actions/workflow-parser
+          npm install --ignore-scripts --no-audit --no-fund @actions/workflow-parser @actions/expressions yaml
           node --input-type=module <<'JS' | tee parser.log
-          import {readFileSync, writeFileSync} from 'node:fs';
+          import {readFileSync} from 'node:fs';
           import {parseWorkflow} from '@actions/workflow-parser';
           import {inspect} from 'node:util';
-          const original = readFileSync(process.env.JAVA_WORKFLOW, 'utf8');
+          import assert from 'node:assert/strict';
+          import YAML from 'yaml';
           const trace = {error: console.error, info: console.log, verbose: () => {}};
-          const start = original.indexOf('      - name: Retain diagnostics, generated source and component candidates');
-          if (start < 0) throw new Error('upload step not found');
-          const blockStart = original.indexOf('          path: |\n', start);
-          const bodyStart = blockStart + '          path: |\n'.length;
-          const tail = original.slice(bodyStart);
-          const match = tail.match(/^(?:            .*\n)+/);
-          if (!match) throw new Error('path block not found');
-          const body = match[0];
-          if (!body.includes('${{ runner.temp }}')) throw new Error('expected interpolation missing');
-          const formatted = body.replaceAll('${{ runner.temp }}', '{0}').replaceAll("'", "''");
-          const candidate = original.slice(0, bodyStart) + '            ${{ format(\'' + formatted.trimStart() + "            ', runner.temp) }}\n" + tail.slice(body.length);
+          const getPaths = text => YAML.parse(text).jobs['compiler-component'].steps.find(s => s.name === 'Retain diagnostics, generated source and component candidates').with.path;
+          const original = readFileSync('original.yml', 'utf8');
+          const candidate = readFileSync('candidate.yml', 'utf8');
+          const prefix = '$' + '{{' + " format('";
+          const suffix = "', runner.temp) }}";
+          const paths = getPaths(candidate);
+          assert(paths.startsWith(prefix) && paths.endsWith(suffix));
+          assert.equal(paths.slice(prefix.length, -suffix.length).replaceAll('{0}', '$' + '{{ runner.temp }}'), getPaths(original));
           for (const [name, content] of [['original.yml', original], ['candidate.yml', candidate]]) {
-            writeFileSync(name, content);
             const parsed = parseWorkflow({name, content}, trace);
             console.log(name, inspect(parsed.context.errors, {depth: 6}));
           }
+          console.log('Exact artifact paths, order and trailing newline preserved.');
           JS
           npm view npm version dependencies engines --json > npm-latest.json
           tar -czf parser-packages.tar.gz node_modules package.json package-lock.json
