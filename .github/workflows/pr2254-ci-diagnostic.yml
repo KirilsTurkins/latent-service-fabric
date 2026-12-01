@@ -21,38 +21,50 @@ jobs:
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
         with:
           node-version: 24.22.3
-      - name: Retain exact source inputs missing from the TypeScript archive
+      - name: Capture the server-side validation message
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/pr2254-diagnostic"
-          git archive --format=tar.gz -o "$RUNNER_TEMP/pr2254-diagnostic/source.tar.gz" HEAD .github website examples/framework-compatibility
-          git rev-parse HEAD > "$RUNNER_TEMP/pr2254-diagnostic/source.sha"
-      - name: Check Java workflow syntax without executing its jobs
+          mkdir "$RUNNER_TEMP/pr2254-parser"
+          curl --fail --location --retry 2 --max-time 60 https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46626223846 -o "$RUNNER_TEMP/pr2254-parser/run.html"
+      - name: Compare original and bounded artifact interpolation with GitHub's parser
         shell: bash
         run: |
           set -euo pipefail
-          GOBIN="$RUNNER_TEMP/pr2254-diagnostic" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          status=0
-          "$RUNNER_TEMP/pr2254-diagnostic/actionlint" -color=false -shellcheck= -pyflakes= .github/workflows/java-guest-feasibility.yml > "$RUNNER_TEMP/pr2254-diagnostic/actionlint.log" 2>&1 || status=$?
-          cat "$RUNNER_TEMP/pr2254-diagnostic/actionlint.log"
-          printf '%s\n' "$status" > "$RUNNER_TEMP/pr2254-diagnostic/actionlint.status"
-      - name: Inspect fixed package releases and retain authenticated package bytes
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/pr2254-diagnostic"
-          node --version
-          npm --version
-          npm view cross-spawn@7.1.0 version engines dependencies dist --json > cross-spawn.json
-          npm view glob@14.0.6 version engines dependencies dist --json > glob.json
-          npm pack --ignore-scripts cross-spawn@7.1.0 glob@14.0.6 --json > packages.json
-          cat cross-spawn.json glob.json
+          export JAVA_WORKFLOW="$GITHUB_WORKSPACE/.github/workflows/java-guest-feasibility.yml"
+          cd "$RUNNER_TEMP/pr2254-parser"
+          npm install --ignore-scripts --no-audit --no-fund @actions/workflow-parser
+          node --input-type=module <<'JS' | tee parser.log
+          import {readFileSync, writeFileSync} from 'node:fs';
+          import {parseWorkflow} from '@actions/workflow-parser';
+          import {inspect} from 'node:util';
+          const original = readFileSync(process.env.JAVA_WORKFLOW, 'utf8');
+          const trace = {error: console.error, info: console.log, verbose: () => {}};
+          const start = original.indexOf('      - name: Retain diagnostics, generated source and component candidates');
+          if (start < 0) throw new Error('upload step not found');
+          const blockStart = original.indexOf('          path: |\n', start);
+          const bodyStart = blockStart + '          path: |\n'.length;
+          const tail = original.slice(bodyStart);
+          const match = tail.match(/^(?:            .*\n)+/);
+          if (!match) throw new Error('path block not found');
+          const body = match[0];
+          if (!body.includes('${{ runner.temp }}')) throw new Error('expected interpolation missing');
+          const formatted = body.replaceAll('${{ runner.temp }}', '{0}').replaceAll("'", "''");
+          const candidate = original.slice(0, bodyStart) + '            ${{ format(\'' + formatted.trimStart() + "            ', runner.temp) }}\n" + tail.slice(body.length);
+          for (const [name, content] of [['original.yml', original], ['candidate.yml', candidate]]) {
+            writeFileSync(name, content);
+            const parsed = parseWorkflow({name, content}, trace);
+            console.log(name, inspect(parsed.context.errors, {depth: 6}));
+          }
+          JS
+          npm view npm version dependencies engines --json > npm-latest.json
+          tar -czf parser-packages.tar.gz node_modules package.json package-lock.json
+          rm -rf node_modules
       - name: Retain diagnostics
         if: always()
         uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         with:
-          name: pr2254-ci-diagnostic
-          path: ${{ runner.temp }}/pr2254-diagnostic
+          name: pr2254-parser-diagnostic
+          path: ${{ runner.temp }}/pr2254-parser
           retention-days: 3
           if-no-files-found: error
