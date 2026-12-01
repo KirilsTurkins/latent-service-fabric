@@ -1,0 +1,39 @@
+name: PR 2254 security repair workspace
+on:
+  push:
+    branches: [work/pr-2254-security-repair]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          persist-credentials: false
+          path: source
+      - name: Capture the exact source and public package metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr2254-inputs"
+          git -C source archive --format=tar.gz HEAD > "$RUNNER_TEMP/pr2254-inputs/source.tar.gz"
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-inputs'
+          for name, version in [('cross-spawn', '7.1.0'), ('glob', '14.0.6'), ('npm', '12.2.3')]:
+              url = f'https://registry.npmjs.org/{name}/{version}'
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  metadata = json.load(response)
+              (output / f'{name}-{version}.json').write_text(json.dumps(metadata, indent=2) + '\n')
+              with urllib.request.urlopen(metadata['dist']['tarball'], timeout=60) as response:
+                  (output / f'{name}-{version}.tgz').write_bytes(response.read())
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2254-security-inputs
+          path: ${{ runner.temp }}/pr2254-inputs
+          retention-days: 3
+          if-no-files-found: error
