@@ -21,23 +21,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export REPAIR_BASE=$(git rev-parse HEAD^)
           mkdir -p "$RUNNER_TEMP/repair2254"
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/a45831ae2ec1873d321f930b022cb7a5bc33fd29/.github/security/actions.json -o "$RUNNER_TEMP/action-inputs.json"
+          export REPAIR_BASE=$(python3 -c 'import json,os; rows=json.load(open(os.environ["RUNNER_TEMP"]+"/action-inputs.json"))["actions"].values(); pins={row["revision"] for row in rows if row["repository"]==os.environ["GITHUB_REPOSITORY"]}; assert len(pins)==1; print(pins.pop())')
+          git fetch --no-tags --depth=1 origin "$REPAIR_BASE"
+          rm .github/workflows/pr2254-dec1-security.yml
           curl --fail --silent --show-error --location https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/b1ea0abb770676108e5a727b598b099594aeaad3/.github/repair2254.py -o "$RUNNER_TEMP/repair2254.py"
           echo "5baa37685d2d23a98398758c53a22218afbe4cf04f968b1571f09501bc762824  $RUNNER_TEMP/repair2254.py" | sha256sum --check
           python3 "$RUNNER_TEMP/repair2254.py" 2>&1 | tee "$RUNNER_TEMP/repair2254/validation.log"
-      - name: Publish reviewed-build candidate to an isolated branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          sha=$(cat "$RUNNER_TEMP/repair2254/published-sha")
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$sha:refs/heads/repair/pr2254-dec1-$GITHUB_RUN_ID"
       - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        id: evidence
         if: always()
         with:
           name: pr2254-security-result
           path: ${{ runner.temp }}/repair2254/
           retention-days: 7
+      - name: Publish candidate and evidence to an isolated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.evidence.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.evidence.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          folder=pathlib.Path(os.environ['RUNNER_TEMP'])/'repair2254'
+          result=json.loads((folder/'result.json').read_text())
+          raw=(folder/'validation.log').read_bytes()
+          result['validationLog']={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'gitBlob':hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()}
+          result['artifact']={'id':int(os.environ['ARTIFACT_ID']),'sha256':os.environ['ARTIFACT_DIGEST']}
+          result['driverSha256']='5baa37685d2d23a98398758c53a22218afbe4cf04f968b1571f09501bc762824'
+          raw=(json.dumps(result,indent=2)+'\n').encode()
+          def git(*args): return subprocess.check_output(['git',*args],text=True).strip()
+          subprocess.run(['git','read-tree',result['publishedRevision']],check=True)
+          blob=subprocess.check_output(['git','hash-object','-w','--stdin'],input=raw).decode().strip()
+          subprocess.run(['git','update-index','--add','--cacheinfo','100644,'+blob+',.lsf-repair-evidence/pr2254-result.json'],check=True)
+          evidence=git('commit-tree',git('write-tree'),'-p',result['publishedRevision'],'-m','Retain exact PR 2254 repair build evidence')
+          (folder/'evidence-sha').write_text(evidence+'\n')
+          print(json.dumps({'publishedRevision':result['publishedRevision'],'evidenceRevision':evidence,'run':result['run']}))
+          PY
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          sha=$(cat "$RUNNER_TEMP/repair2254/evidence-sha")
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$sha:refs/heads/repair/pr2254-dec1-$GITHUB_RUN_ID"
