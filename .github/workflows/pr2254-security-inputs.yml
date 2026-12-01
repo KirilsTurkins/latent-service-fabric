@@ -1,0 +1,68 @@
+name: PR2254 security repair inputs
+on:
+  push:
+    branches: [chore/pr2254-security-inputs]
+    paths: [.github/workflows/pr2254-security-inputs.yml]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          persist-credentials: false
+      - name: Capture tracked sources and published dependency bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/repair-inputs"
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/repair-inputs/repository.tar.gz"
+          python3 - <<'PY'
+          import base64, concurrent.futures, hashlib, json, os, pathlib, urllib.request
+          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'repair-inputs'
+          def acquire(url, name, maximum=100*1024*1024):
+              with urllib.request.urlopen(url, timeout=90) as response:
+                  if response.status != 200: raise ValueError(url)
+                  data = response.read(maximum+1)
+              if len(data) > maximum: raise ValueError('input bound: '+name)
+              (output/name).write_bytes(data)
+              return data
+          source = json.loads(pathlib.Path('website/toolchain/source.json').read_text())
+          pins = [(p['name'], p['version']) for p in [source['base'], *source['patches'], *source['libraries']]]
+          pins += [('cross-spawn', '7.0.6'), ('cross-spawn', '7.1.0'), ('glob','13.0.6'), ('glob','14.0.2'), ('glob','14.0.6')]
+          def package(pin):
+              name, version = pin
+              metadata = json.loads(acquire('https://registry.npmjs.org/'+name+'/'+version, name+'-'+version+'.json', 1024*1024))
+              raw = acquire(metadata['dist']['tarball'], name+'-'+version+'.tgz', 32*1024*1024)
+              if metadata['dist']['integrity'] != 'sha512-'+base64.b64encode(hashlib.sha512(raw).digest()).decode():
+                  raise ValueError('registry identity: '+name)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              list(pool.map(package, sorted(set(pins))))
+          actions = json.loads(pathlib.Path('.github/security/actions.json').read_text())['actions']
+          selected = {}
+          for reference, record in actions.items():
+              if record.get('kind') == 'npm':
+                  selected[(record['repository'], record['revision'])] = record
+          def action(identity):
+              repo, revision = identity
+              acquire('https://codeload.github.com/'+repo+'/tar.gz/'+revision,
+                      repo.split('/')[-1]+'-'+revision+'.tar.gz')
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              list(pool.map(action, sorted(selected)))
+          for identity in ['GHSA-ghv9-86vm-4v8m', 'GHSA-qxr8-q827-836c']:
+              acquire('https://api.osv.dev/v1/vulns/'+identity, identity+'.json', 1024*1024)
+          index = {p.name: {'bytes':p.stat().st_size, 'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+                   for p in sorted(output.iterdir())}
+          (output/'SHA256.json').write_text(json.dumps(index, indent=2)+'\n')
+          print(json.dumps({'packages':len(set(pins)), 'actionRepositories':len(selected), 'files':len(index)}))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2254-security-inputs
+          path: ${{ runner.temp }}/repair-inputs/
+          if-no-files-found: error
+          retention-days: 7
