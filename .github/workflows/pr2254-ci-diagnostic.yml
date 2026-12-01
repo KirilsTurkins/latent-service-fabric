@@ -1,32 +1,44 @@
-name: PR 2254 CI diagnostic
+name: PR 2254 Java repair validation
 on:
   push:
     branches: [diagnostic/pr2254-ci-a45831ae]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  inspect:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      LSF_PYTHON_POLICY_BASE: a45831ae2ec1873d321f930b022cb7a5bc33fd29
     steps:
       - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
         with:
           ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
-          persist-credentials: false
+          fetch-depth: 0
+      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee
+        with:
+          python-version: 3.13.17
       - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
         with:
           node-version: 24.22.3
-      - name: Capture the server-side validation message
-        run: |
-          mkdir "$RUNNER_TEMP/pr2254-parser"
-          curl --fail --location --retry 2 --max-time 60 https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46626223846 -o "$RUNNER_TEMP/pr2254-parser/run.html"
-      - name: Compare original and bounded interpolation with GitHub's parser
+      - name: Apply the exact reviewed repair without diagnostic workflow files
         run: |
           set -euo pipefail
+          mkdir "$RUNNER_TEMP/java-repair"
+          python3 -m pip install --requirement tools/requirements.lock
+          git fetch --no-tags --depth=1 origin c13cbc5440dc87737e87bd3e0aecb30e798ca050
+          git show c13cbc5440dc87737e87bd3e0aecb30e798ca050:tools/ci/pr2254-python.patch.gz.b64 > "$RUNNER_TEMP/java-repair/python.patch.gz.b64"
           python3 - <<'PY'
-          import os, re
+          import base64, gzip, hashlib, json, os, re, subprocess
           from pathlib import Path
-          original = Path('.github/workflows/java-guest-feasibility.yml').read_text()
+          out = Path(os.environ['RUNNER_TEMP']) / 'java-repair'
+          payload = gzip.decompress(base64.b64decode((out / 'python.patch.gz.b64').read_bytes()))
+          assert hashlib.sha256(payload).hexdigest() == '9130228dcc30e06d52e1342aacfaac864aec60868ee31f9c7218fc8a43969f2a'
+          subprocess.run(['git', 'apply', '--check', '-'], input=payload, check=True)
+          subprocess.run(['git', 'apply', '-'], input=payload, check=True)
+          path = Path('.github/workflows/java-guest-feasibility.yml')
+          original = path.read_text()
+          (out / 'original.yml').write_text(original)
           start = original.index('      - name: Retain diagnostics, generated source and component candidates')
           block = original.index('          path: |\n', start)
           begin = block + len('          path: |\n')
@@ -35,43 +47,78 @@ jobs:
           variable = opener + ' runner.temp }}'
           assert body.count(variable) == 258
           formatted = body.replace(variable, '{0}')
-          assert "'" not in formatted
-          candidate = original[:block] + '          path: |-\n' + '            ' + opener + " format('" + formatted.lstrip() + "            ', runner.temp) }}\n" + original[begin + len(body):]
-          out = Path(os.environ['RUNNER_TEMP']) / 'pr2254-parser'
-          (out / 'original.yml').write_text(original)
-          (out / 'candidate.yml').write_text(candidate)
+          assert not any(c in formatted.replace('{0}', '') for c in "{}'")
+          replacement = ('          # Reuse one format argument: implicit interpolation here exceeds\n'
+                         '          # the Actions expression limit of 255 function arguments.\n'
+                         '          path: |-\n' + '            ' + opener + " format('" + formatted.lstrip() + "            ', runner.temp) }}\n")
+          path.write_text(original[:block] + replacement + original[begin + len(body):])
+          (out / 'candidate.yml').write_text(path.read_text())
+          from tools.ci_lane_inventory import structural_workflow, workflow_model
+          from tools.tests.test_java_scratch_wiring import runner_temp_artifact_paths
+          contract_path = Path('tools/ci/contracts/workflows/java-guest-feasibility.yml/jobs/compiler-component.json')
+          contract = json.loads(contract_path.read_text())
+          before = contract['definition']
+          after = structural_workflow(workflow_model(path.read_text()))['jobs']['compiler-component']
+          from copy import deepcopy
+          normalized = deepcopy(after)
+          retained = next(s for s in normalized['steps'] if s.get('name') == 'Retain diagnostics, generated source and component candidates')
+          retained['with']['path'] = runner_temp_artifact_paths(retained['with']['path'])
+          assert normalized == before, 'Repair must preserve all job semantics, paths and authority'
+          contract['definition'] = after
+          contract['reviewReason'] = 'Reuse one runner.temp format argument to stay within GitHub Actions expression limits; retain every artifact path and newline, commands, conditions, permissions, deadlines and private-workspace exclusions unchanged.'
+          contract_path.write_text(json.dumps(contract, sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\n')
           PY
-          cd "$RUNNER_TEMP/pr2254-parser"
-          npm install --ignore-scripts --no-audit --no-fund @actions/workflow-parser @actions/expressions yaml
-          node --input-type=module <<'JS' | tee parser.log
+      - name: Verify the original failure and repaired value using GitHub expressions
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/java-repair"
+          npm install --ignore-scripts --no-audit --no-fund @actions/expressions@0.3.62 yaml@2.9.1
+          node --input-type=module <<'JS' | tee expressions.log
           import {readFileSync} from 'node:fs';
-          import {parseWorkflow} from '@actions/workflow-parser';
-          import {inspect} from 'node:util';
-          import assert from 'node:assert/strict';
+          import {Parser, Lexer, Evaluator, data} from '@actions/expressions';
           import YAML from 'yaml';
-          const trace = {error: console.error, info: console.log, verbose: () => {}};
-          const getPaths = text => YAML.parse(text).jobs['compiler-component'].steps.find(s => s.name === 'Retain diagnostics, generated source and component candidates').with.path;
-          const original = readFileSync('original.yml', 'utf8');
-          const candidate = readFileSync('candidate.yml', 'utf8');
-          const prefix = '$' + '{{' + " format('";
-          const suffix = "', runner.temp) }}";
-          const paths = getPaths(candidate);
-          assert(paths.startsWith(prefix) && paths.endsWith(suffix));
-          assert.equal(paths.slice(prefix.length, -suffix.length).replaceAll('{0}', '$' + '{{ runner.temp }}'), getPaths(original));
-          for (const [name, content] of [['original.yml', original], ['candidate.yml', candidate]]) {
-            const parsed = parseWorkflow({name, content}, trace);
-            console.log(name, inspect(parsed.context.errors, {depth: 6}));
+          import assert from 'node:assert/strict';
+          const paths = text => YAML.parse(text).jobs['compiler-component'].steps.find(s=>s.name === 'Retain diagnostics, generated source and component candidates').with.path;
+          const before = paths(readFileSync('original.yml','utf8'));
+          const after = paths(readFileSync('candidate.yml','utf8'));
+          const variable = '$' + '{{ runner.temp }}';
+          let n=0;
+          const template = before.replaceAll(variable,()=>'{'+n+++'}');
+          const implicit = "format('" + template + "', " + Array(n).fill('runner.temp').join(', ') + ')';
+          const parse = x => new Parser(new Lexer(x).lex().tokens,['runner'],[]).parse();
+          assert.throws(()=>parse(implicit), /Too many parameters supplied/);
+          console.log(`Original implicit format rejected with ${n+1} arguments.`);
+          const expression = parse(after.slice(3,-2));
+          for (const temp of ['/tmp/runner', '/tmp/runner space/üñicode', "C:\\runner's work\\_temp"]) {
+            const context = new data.Dictionary({key:'runner',value:new data.Dictionary({key:'temp',value:new data.StringData(temp)})});
+            assert.equal(new Evaluator(expression,context).evaluate().coerceString(),before.replaceAll(variable,temp));
           }
-          console.log('Exact artifact paths, order and trailing newline preserved.');
+          console.log('Fixed expression evaluates to exactly the original path list for Linux, Unicode/spaces and Windows paths.');
           JS
-          npm view npm version dependencies engines --json > npm-latest.json
-          tar -czf parser-packages.tar.gz node_modules package.json package-lock.json
           rm -rf node_modules
-      - name: Retain diagnostics
+      - name: Run full-source regression and contract checks
+        run: |
+          set -euo pipefail
+          python3 -m unittest tools.tests.test_validate_workflow_actions tools.tests.test_java_published_http tools.tests.test_java_scratch_wiring tools.tests.test_java_final_import tools.tests.test_ci_lane_inventory tools.tests.test_ci_coverage tools.tests.test_ci_contracts tools.tests.test_ci_python_policy 2>&1 | tee "$RUNNER_TEMP/java-repair/tests.log"
+          python3 tools/validate_workflow_actions.py | tee "$RUNNER_TEMP/java-repair/actions.log"
+          python3 tools/ci_coverage.py --receipt target/ci/pr2254-java-repair.json | tee "$RUNNER_TEMP/java-repair/contracts.log"
+          git diff --check
+      - name: Publish only the validated changes on a separate candidate branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/workflows/java-guest-feasibility.yml tools/workflow_action_yaml.py tools/validate_workflow_actions.py tools/tests/test_validate_workflow_actions.py tools/tests/test_java_scratch_wiring.py tools/tests/test_java_published_http.py tools/ci/contracts/workflows/java-guest-feasibility.yml/jobs/compiler-component.json
+          git diff --cached --stat | tee "$RUNNER_TEMP/java-repair/diff-stat.txt"
+          git diff --cached --binary > "$RUNNER_TEMP/java-repair/repair.patch"
+          git commit -m 'Fix Java workflow format argument overflow without changing retained evidence' -m 'Use one shared runner.temp argument instead of 258 implicit interpolations. Preserve every artifact path, trailing newline, command and permission. Reject over-limit implicit format scalars during repository action validation, including composite actions, while respecting expression string quoting. Keep historical path guards semantic and update the reviewed job contract.'
+          git rev-parse HEAD > "$RUNNER_TEMP/java-repair/revision.txt"
+          git push --force-with-lease=refs/heads/repair/pr2254-java-interpolation: origin HEAD:refs/heads/repair/pr2254-java-interpolation
+      - name: Retain repair and validation evidence
         if: always()
         uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
         with:
-          name: pr2254-parser-diagnostic
-          path: ${{ runner.temp }}/pr2254-parser
-          retention-days: 3
+          name: pr2254-java-repair
+          path: ${{ runner.temp }}/java-repair
+          retention-days: 7
           if-no-files-found: error
