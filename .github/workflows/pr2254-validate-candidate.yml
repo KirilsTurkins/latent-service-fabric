@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: 24.22.3
           package-manager-cache: false
+      - uses: KirilsTurkins/lsf-setup-python@61258001ff27cd3ba6750bd211c98f23682faea1
+        with:
+          python-version: 3.13.17
       - name: Authenticate immutable build inputs and reproduce local candidate
         env:
           GH_TOKEN: ${{ github.token }}
