@@ -1,0 +1,106 @@
+name: PR 2254 repaired tree qualification
+on:
+  push:
+    branches: [work/pr-2254-main-fix]
+permissions:
+  contents: write
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the exact PR parent
+        uses: KirilsTurkins/lsf-checkout@4fa688760c849f2465ef98512c5283072e80449c # v7.0.1 security fork
+        with:
+          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          path: source
+          persist-credentials: false
+      - name: Check out authenticated patch recipe separately
+        uses: KirilsTurkins/lsf-checkout@4fa688760c849f2465ef98512c5283072e80449c # v7.0.1 security fork
+        with:
+          path: recipe
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@e48ea627e167133c59fd48f3f899f8d370a7ecb5 # v7.1.0 security fork
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: KirilsTurkins/lsf-setup-python@be86283035d325eb37d73070ba69f1cff2d145f1 # v7.1.0 security fork
+        with:
+          python-version: 3.13.17
+      - name: Apply exact patch and create clean candidate
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ../recipe/.pr2254/apply_fix.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Fix December cross-spawn and glob security baseline regressions'
+          git diff-tree --stat HEAD > "$RUNNER_TEMP/pr2254-main-result/diff-stat.txt"
+          git rev-parse HEAD | tee "$RUNNER_TEMP/pr2254-main-result/candidate.txt"
+      - name: Live SDK advisory scan
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/security_scan.py dependencies --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" | tee "$RUNNER_TEMP/pr2254-main-result/security-dependencies.json"
+      - name: Security controls and workflow contracts
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --only-binary=:all: --no-deps --require-hashes --requirement .github/security/requirements.txt
+          python3 -m unittest discover -s tools/tests -p 'test_security*.py' 2>&1 | tee "$RUNNER_TEMP/pr2254-main-result/security-tests.log"
+          python3 tools/validate_workflow_actions.py | tee "$RUNNER_TEMP/pr2254-main-result/workflow-actions.log"
+          python3 tools/ci_coverage.py | tee "$RUNNER_TEMP/pr2254-main-result/workflow-coverage.log"
+      - name: Reproduce and install verified npm bundle
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s website/toolchain/tests -v 2>&1 | tee "$RUNNER_TEMP/pr2254-main-result/npm-preparation-tests.log"
+          python3 website/toolchain/prepare.py | tee "$RUNNER_TEMP/pr2254-main-result/npm-preparation.log"
+          npm ci --prefix website/toolchain --ignore-scripts --no-audit --no-fund
+          node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix website --ignore-scripts --no-audit --no-fund
+          node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix examples/framework-compatibility --ignore-scripts --no-audit --no-fund
+      - name: Website type checking and all tests
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node website/toolchain/node_modules/npm/bin/npm-cli.js run check --prefix website 2>&1 | tee "$RUNNER_TEMP/pr2254-main-result/website-check.log"
+          node website/toolchain/node_modules/npm/bin/npm-cli.js test --prefix website 2>&1 | tee "$RUNNER_TEMP/pr2254-main-result/website-tests.log"
+      - name: Publish only the clean qualified commit
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse HEAD^)" = a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-main-result'
+          manifest = json.loads((output/'manifest.json').read_bytes())
+          for name, expected in manifest.items():
+              path = pathlib.Path(name)
+              actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+              assert actual == expected, name
+          result = {'status': 'passed', 'revision': subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+                    'tree': subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip(),
+                    'parent': 'a45831ae2ec1873d321f930b022cb7a5bc33fd29', 'run': int(os.environ['GITHUB_RUN_ID']),
+                    'recipeRevision': os.environ['GITHUB_SHA'], 'changedPaths': len(manifest)}
+          (output/'qualification.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+          gh auth setup-git
+          git push origin HEAD:refs/heads/work/pr-2254-security-qualified
+      - name: Retain validation evidence
+        if: always()
+        uses: KirilsTurkins/lsf-upload-artifact@209470fe698edd29e4dc02a6c42cfdf59d8fdda9 # v7.0.2 security fork
+        with:
+          name: pr2254-main-qualification
+          path: ${{ runner.temp }}/pr2254-main-result
+          retention-days: 7
+          if-no-files-found: warn
