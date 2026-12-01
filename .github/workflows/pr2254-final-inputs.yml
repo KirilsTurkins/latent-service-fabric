@@ -1,0 +1,58 @@
+name: PR 2254 final repair inputs
+on:
+  push:
+    branches: [automation/pr2254-security-repair-20261201]
+    paths: [.github/workflows/pr2254-final-inputs.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify immutable attestation and wrapper candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess,urllib.request
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'pr2254-final-inputs';root.mkdir()
+          def git(path,*args): return subprocess.check_output(['git','-C',str(path),*args],text=True).strip()
+          def identity(raw): return {'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'gitBlob':hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()}
+          def api(path):
+              req=urllib.request.Request('https://api.github.com/repos/KirilsTurkins/'+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'User-Agent':'LSF-PR2254-repair'})
+              with urllib.request.urlopen(req,timeout=60) as response:return json.load(response)
+          repo='lsf-attest';path=root/repo
+          subprocess.run(['git','clone','--quiet','--depth','2','--single-branch','--branch','repair/pr2254-dec1-46630340935','https://github.com/KirilsTurkins/'+repo+'.git',str(path)],check=True)
+          run=api(repo+'/actions/runs/46630340935');jobs=api(repo+'/actions/runs/46630340935/jobs')['jobs']
+          assert run['status']=='completed' and run['conclusion']=='success'
+          result={key:run[key] for key in ['id','head_sha','status','conclusion','html_url']}
+          result['evidenceRevision']=git(path,'rev-parse','HEAD')
+          result['evidence']=json.loads((path/'.lsf-repair-evidence/pr2254-result.json').read_text())
+          result['jobs']=[{key:job[key] for key in ['id','name','status','conclusion','steps']} for job in jobs]
+          (root/'attest-result.json').write_text(json.dumps(result,indent=2)+'\n')
+          wrappers={}
+          for repo,base,head,old,new in [
+              ('lsf-attest-build-provenance','d67c304058531c46441ba89c83b3bbe075fd9d00','c4bc8ba5a2513f442042c6f23d43b4087ccd2093','ac3d77bef0ab118e8a29decb53e9f03622ee7299','98b690047893a539da6abe1ca66716c270438766'),
+              ('lsf-upload-pages-artifact','e6e68b294bf8395e09cb1979426d1b579ef1760d','e0388e7908097f93f335abf2c97688543cbd301c','c37718fd4e24a4c372572ce4f21b3969a72ba8dc','8a10bd75d77c2ed66846c854f7c80d52d0e5a2a5')]:
+              path=root/repo
+              subprocess.run(['git','clone','--quiet','--depth','1','--single-branch','--branch','repair/pr2254-dec1-security','https://github.com/KirilsTurkins/'+repo+'.git',str(path)],check=True)
+              assert git(path,'rev-parse','HEAD')==head
+              git(path,'fetch','--no-tags','--depth=1','origin',base)
+              assert git(path,'diff','--name-only',base,head)=='action.yml'
+              before=subprocess.check_output(['git','-C',str(path),'show',base+':action.yml']);after=(path/'action.yml').read_bytes()
+              assert before.count(old.encode())==1 and after==before.replace(old.encode(),new.encode())
+              wrappers[repo]={'schema':2,'repository':'KirilsTurkins/'+repo,'base':base,'publishedRevision':head,'publishedTree':git(path,'rev-parse','HEAD^{tree}'),'previousChild':old,'child':new,'before':identity(before),'after':identity(after),'exactSingleReplacement':True,'verificationRun':int(os.environ['GITHUB_RUN_ID']),'scope':'Exact composite metadata pin replacement only; no signed SDK or release qualification.'}
+          (root/'wrapper-results.json').write_text(json.dumps(wrappers,indent=2)+'\n')
+          for path in root.glob('lsf-*'):subprocess.run(['rm','-rf',str(path/'.git')],check=True)
+          print(json.dumps({'attest':result['evidence']['publishedRevision'],'wrappers':wrappers}),flush=True)
+          PY
+          tar -czf "$RUNNER_TEMP/pr2254-final-inputs.tar.gz" -C "$RUNNER_TEMP" pr2254-final-inputs
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2254-final-inputs
+          path: ${{ runner.temp }}/pr2254-final-inputs.tar.gz
+          retention-days: 7
+          compression-level: 0
