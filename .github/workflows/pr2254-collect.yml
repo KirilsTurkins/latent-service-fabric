@@ -1,0 +1,77 @@
+name: PR 2254 collect repair evidence
+on:
+  push:
+    branches: [automation/pr2254-security-repair-20261201]
+    paths: [.github/workflows/pr2254-collect.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          persist-credentials: false
+      - name: Collect exact candidate trees and fresh run outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import concurrent.futures, importlib.util, json, os, pathlib, subprocess, urllib.request
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'pr2254-collected'
+          root.mkdir()
+          def api(path):
+              req=urllib.request.Request('https://api.github.com/repos/KirilsTurkins/'+path,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ['GH_TOKEN'],'User-Agent':'LSF-PR2254-repair'})
+              with urllib.request.urlopen(req,timeout=60) as response: return json.load(response)
+          names=['checkout','cache','setup-node','setup-python','setup-java','setup-dotnet','attest','setup-go','upload-artifact','download-artifact','deploy-pages','bytecodealliance-actions']
+          def collect(name):
+              repo='lsf-'+name
+              runs=api(repo+'/actions/runs?branch=automation%2Fpr2254-dec1-security&event=push&per_page=5')['workflow_runs']
+              run=next(row for row in runs if row['name']=='PR 2254 December security rebuild')
+              result={key:run[key] for key in ['id','head_sha','status','conclusion','html_url']}
+              jobs=api(repo+'/actions/runs/'+str(run['id'])+'/jobs')['jobs']
+              result['jobs']=[{key:job[key] for key in ['id','name','status','conclusion','steps']} for job in jobs]
+              if run['conclusion']=='success':
+                  branch='repair/pr2254-dec1-'+str(run['id'])
+                  path=root/'repos'/repo
+                  subprocess.run(['git','clone','--quiet','--depth','2','--single-branch','--branch',branch,'https://github.com/KirilsTurkins/'+repo+'.git',str(path)],check=True)
+                  result['evidenceRevision']=subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'],text=True).strip()
+                  result['evidence']=json.loads((path/'.lsf-repair-evidence/pr2254-result.json').read_text())
+                  subprocess.run(['rm','-rf',str(path/'.git')],check=True)
+              else:
+                  for job in jobs:
+                      if job['conclusion']=='failure':
+                          try:
+                              req=urllib.request.Request('https://api.github.com/repos/KirilsTurkins/'+repo+'/actions/jobs/'+str(job['id'])+'/logs',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'User-Agent':'LSF-PR2254-repair'})
+                              with urllib.request.urlopen(req,timeout=60) as response: text=response.read().decode()
+                              (root/(repo+'-failed.log')).write_text(text)
+                              print(repo+' failure tail: '+text[-4500:],flush=True)
+                          except Exception as error: result['logError']=type(error).__name__
+              print(json.dumps({repo:{key:value for key,value in result.items() if key not in ['evidence','jobs']}}),flush=True)
+              return repo,result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool: results=dict(pool.map(collect,names))
+          (root/'results.json').write_text(json.dumps(results,indent=2)+'\n')
+          spec=importlib.util.spec_from_file_location('prepare','website/toolchain/prepare.py')
+          prepare=importlib.util.module_from_spec(spec);spec.loader.exec_module(prepare)
+          source=json.load(open('website/toolchain/source.json'))
+          for pin in [source['base'],*source['patches'],*source['libraries']]: prepare.acquire(pin,root/'npm-inputs',False)
+          for name,version in [('cross-spawn','7.1.0'),('glob','14.0.6')]:
+              with urllib.request.urlopen('https://registry.npmjs.org/'+name+'/'+version,timeout=30) as response: meta=json.load(response)
+              (root/'npm-inputs'/(name+'-'+version+'.json')).write_text(json.dumps(meta,indent=2)+'\n')
+              prepare.acquire({'name':name,'version':version,'integrity':meta['dist']['integrity']},root/'npm-inputs',False)
+          PY
+          tar -czf "$RUNNER_TEMP/pr2254-collected.tar.gz" -C "$RUNNER_TEMP" pr2254-collected
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2254-collected
+          path: |
+            ${{ runner.temp }}/pr2254-collected.tar.gz
+            ${{ runner.temp }}/pr2254-collected/results.json
+            ${{ runner.temp }}/pr2254-collected/*-failed.log
+          retention-days: 7
+          compression-level: 0
