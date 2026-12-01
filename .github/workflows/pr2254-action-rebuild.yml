@@ -1,0 +1,43 @@
+name: PR 2254 action dependency rebuild
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.19.0
+      - name: Rebuild and test exact repaired dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          export REPAIR_BASE=$(git rev-parse HEAD^)
+          mkdir -p "$RUNNER_TEMP/repair2254"
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/b1ea0abb770676108e5a727b598b099594aeaad3/.github/repair2254.py -o "$RUNNER_TEMP/repair2254.py"
+          echo "5baa37685d2d23a98398758c53a22218afbe4cf04f968b1571f09501bc762824  $RUNNER_TEMP/repair2254.py" | sha256sum --check
+          python3 "$RUNNER_TEMP/repair2254.py" 2>&1 | tee "$RUNNER_TEMP/repair2254/validation.log"
+      - name: Publish reviewed-build candidate to an isolated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          sha=$(cat "$RUNNER_TEMP/repair2254/published-sha")
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$sha:refs/heads/repair/pr2254-dec1-$GITHUB_RUN_ID"
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        if: always()
+        with:
+          name: pr2254-security-result
+          path: ${{ runner.temp }}/repair2254/
+          retention-days: 7
