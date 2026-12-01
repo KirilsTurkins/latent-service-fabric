@@ -4,36 +4,66 @@ on:
     branches: [work/pr-2254-security-repair]
 permissions:
   contents: read
+  actions: read
 jobs:
-  source:
+  collect:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
-        with:
-          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
-          persist-credentials: false
-          path: source
-      - name: Capture the exact source and public package metadata
+      - name: Collect public rebuild evidence and locked npm archives
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/pr2254-inputs"
-          git -C source archive --format=tar.gz HEAD > "$RUNNER_TEMP/pr2254-inputs/source.tar.gz"
           python3 - <<'PY'
-          import json, os, pathlib, urllib.request
-          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-inputs'
-          for name, version in [('cross-spawn', '7.1.0'), ('glob', '14.0.6'), ('npm', '12.2.3')]:
-              url = f'https://registry.npmjs.org/{name}/{version}'
-              with urllib.request.urlopen(url, timeout=30) as response:
-                  metadata = json.load(response)
-              (output / f'{name}-{version}.json').write_text(json.dumps(metadata, indent=2) + '\n')
-              with urllib.request.urlopen(metadata['dist']['tarball'], timeout=60) as response:
-                  (output / f'{name}-{version}.tgz').write_bytes(response.read())
+          import base64, hashlib, json, os, pathlib, subprocess, urllib.request
+          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-evidence'
+          output.mkdir()
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], timeout=60))
+          names = ['checkout', 'bytecodealliance-actions', 'buf-setup-action', 'cache', 'setup-node', 'setup-python', 'setup-java', 'setup-go', 'setup-dotnet', 'upload-artifact', 'download-artifact', 'deploy-pages', 'attest']
+          summary = []
+          for name in names:
+              repo = 'KirilsTurkins/lsf-' + name
+              destination = output / name
+              destination.mkdir()
+              runs = api(f'repos/{repo}/actions/runs?branch=work%2Fpr-2254-security-repair&per_page=20')['workflow_runs']
+              runs = [r for r in runs if r['name'] == 'PR 2254 dependency rebuild']
+              if not runs:
+                  summary.append({'repository': repo, 'status': 'not-started'})
+                  continue
+              run = runs[0]
+              jobs = api(f'repos/{repo}/actions/runs/{run["id"]}/jobs')['jobs']
+              artifacts = api(f'repos/{repo}/actions/runs/{run["id"]}/artifacts')['artifacts']
+              row = {'repository': repo, 'run': run['id'], 'head': run['head_sha'], 'status': run['status'], 'conclusion': run['conclusion'], 'jobs': jobs, 'artifacts': artifacts}
+              (destination / 'run.json').write_text(json.dumps(row, indent=2) + '\n')
+              for item in artifacts:
+                  if item['name'] == 'pr2254-dependency-rebuild':
+                      target = destination / 'evidence.zip'
+                      with target.open('wb') as stream:
+                          subprocess.run(['gh', 'api', f'repos/{repo}/actions/artifacts/{item["id"]}/zip'], stdout=stream, check=True, timeout=120)
+                      assert 'sha256:' + hashlib.sha256(target.read_bytes()).hexdigest() == item['digest']
+              summary.append({key: row[key] for key in ('repository', 'run', 'head', 'status', 'conclusion')})
+          (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+          print(json.dumps(summary, indent=2))
+          source_url = 'https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/a45831ae2ec1873d321f930b022cb7a5bc33fd29/website/toolchain/source.json'
+          with urllib.request.urlopen(source_url, timeout=30) as response:
+              source = json.load(response)
+          inputs = output / 'npm-inputs'
+          inputs.mkdir()
+          for pin in [source['base'], *source['patches'], *source['libraries']]:
+              name, version = pin['name'], pin['version']
+              filename = f'{name}-{version}.tgz'
+              with urllib.request.urlopen(f'https://registry.npmjs.org/{name}/-/{filename}', timeout=60) as response:
+                  raw = response.read(16 * 1024 * 1024 + 1)
+              assert len(raw) <= 16 * 1024 * 1024 and 'sha512-' + base64.b64encode(hashlib.sha512(raw).digest()).decode() == pin['integrity']
+              (inputs / filename).write_bytes(raw)
           PY
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 security fork
+        if: always()
         with:
-          name: pr2254-security-inputs
-          path: ${{ runner.temp }}/pr2254-inputs
-          retention-days: 3
+          name: pr2254-collected-evidence
+          path: ${{ runner.temp }}/pr2254-evidence
+          retention-days: 7
           if-no-files-found: error
