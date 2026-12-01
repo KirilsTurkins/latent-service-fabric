@@ -10,19 +10,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Collect public rebuild evidence and locked npm archives
+      - name: Collect public rebuild evidence
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, hashlib, json, os, pathlib, subprocess, urllib.request
+          import hashlib, json, os, pathlib, subprocess
           output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-evidence'
           output.mkdir()
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', path], timeout=60))
-          names = ['checkout', 'bytecodealliance-actions', 'buf-setup-action', 'cache', 'setup-node', 'setup-python', 'setup-java', 'setup-go', 'setup-dotnet', 'upload-artifact', 'download-artifact', 'deploy-pages', 'attest']
+          names = ['checkout', 'bytecodealliance-actions', 'buf-setup-action', 'cache', 'setup-node', 'setup-python', 'setup-java', 'setup-go', 'setup-dotnet', 'upload-artifact', 'download-artifact', 'deploy-pages', 'attest', 'attest-build-provenance', 'upload-pages-artifact']
           summary = []
           for name in names:
               repo = 'KirilsTurkins/lsf-' + name
@@ -47,20 +47,8 @@ jobs:
               summary.append({key: row[key] for key in ('repository', 'run', 'head', 'status', 'conclusion')})
           (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
           print(json.dumps(summary, indent=2))
-          source_url = 'https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/a45831ae2ec1873d321f930b022cb7a5bc33fd29/website/toolchain/source.json'
-          with urllib.request.urlopen(source_url, timeout=30) as response:
-              source = json.load(response)
-          inputs = output / 'npm-inputs'
-          inputs.mkdir()
-          for pin in [source['base'], *source['patches'], *source['libraries']]:
-              name, version = pin['name'], pin['version']
-              filename = f'{name}-{version}.tgz'
-              with urllib.request.urlopen(f'https://registry.npmjs.org/{name}/-/{filename}', timeout=60) as response:
-                  raw = response.read(16 * 1024 * 1024 + 1)
-              assert len(raw) <= 16 * 1024 * 1024 and 'sha512-' + base64.b64encode(hashlib.sha512(raw).digest()).decode() == pin['integrity']
-              (inputs / filename).write_bytes(raw)
           PY
-      - uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 security fork
+      - uses: KirilsTurkins/lsf-upload-artifact@209470fe698edd29e4dc02a6c42cfdf59d8fdda9 # v7.0.2 security fork
         if: always()
         with:
           name: pr2254-collected-evidence
