@@ -1,0 +1,58 @@
+name: PR 2254 CI diagnostic
+
+on:
+  push:
+    branches: [diagnostic/pr2254-ci-a45831ae]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13
+        with:
+          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a
+        with:
+          node-version: 24.22.3
+      - name: Retain exact source inputs missing from the TypeScript archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/pr2254-diagnostic"
+          git archive --format=tar.gz -o "$RUNNER_TEMP/pr2254-diagnostic/source.tar.gz" HEAD .github website examples/framework-compatibility
+          git rev-parse HEAD > "$RUNNER_TEMP/pr2254-diagnostic/source.sha"
+      - name: Check Java workflow syntax without executing its jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP/pr2254-diagnostic" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          status=0
+          "$RUNNER_TEMP/pr2254-diagnostic/actionlint" -color=false -shellcheck= -pyflakes= .github/workflows/java-guest-feasibility.yml > "$RUNNER_TEMP/pr2254-diagnostic/actionlint.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/pr2254-diagnostic/actionlint.log"
+          printf '%s\n' "$status" > "$RUNNER_TEMP/pr2254-diagnostic/actionlint.status"
+      - name: Inspect fixed package releases and retain authenticated package bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pr2254-diagnostic"
+          node --version
+          npm --version
+          npm view cross-spawn@7.1.0 version engines dependencies dist --json > cross-spawn.json
+          npm view glob@14.0.6 version engines dependencies dist --json > glob.json
+          npm pack --ignore-scripts cross-spawn@7.1.0 glob@14.0.6 --json > packages.json
+          cat cross-spawn.json glob.json
+      - name: Retain diagnostics
+        if: always()
+        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc
+        with:
+          name: pr2254-ci-diagnostic
+          path: ${{ runner.temp }}/pr2254-diagnostic
+          retention-days: 3
+          if-no-files-found: error
