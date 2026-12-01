@@ -1,0 +1,41 @@
+name: PR 2254 isolated action repair
+on:
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
+permissions:
+  contents: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 security fork
+        with:
+          ref: ${{ inputs.base }}
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 security fork
+        with:
+          node-version: 24.19.0
+      - name: Authenticate repair recipe
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 60 https://raw.githubusercontent.com/KirilsTurkins/latent-service-fabric/e697111974b1e6abef41f11f255be9b8c46a83b2/.pr2254/repair_action.py -o "$RUNNER_TEMP/repair_action.py"
+          echo "bd9de60594a8f793ac41bd3faed472a89acdd20de805a0b8befd00572d8ed1d0  $RUNNER_TEMP/repair_action.py" | sha256sum --check
+      - name: Repair, rebuild and test
+        run: python3 "$RUNNER_TEMP/repair_action.py" build
+      - name: Publish tested source on isolated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$RUNNER_TEMP/repair_action.py" publish
+      - name: Retain validation evidence
+        if: always()
+        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 security fork
+        with:
+          name: pr2254-dependency-rebuild
+          path: ${{ runner.temp }}/pr2254-action-result
+          retention-days: 7
+          if-no-files-found: warn
