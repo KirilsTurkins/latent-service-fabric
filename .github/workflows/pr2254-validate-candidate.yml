@@ -1,0 +1,128 @@
+name: PR 2254 validate dependency repair
+on:
+  push:
+    branches: [automation/pr2254-security-repair-20261201]
+    paths: [.github/workflows/pr2254-validate-candidate.yml]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out isolated repair inputs
+        uses: KirilsTurkins/lsf-checkout@56cdc09125817f4a42f15ceae4ed2b5df3801f2a
+        with:
+          path: repair-inputs
+          persist-credentials: false
+      - name: Check out unchanged PR head
+        uses: KirilsTurkins/lsf-checkout@56cdc09125817f4a42f15ceae4ed2b5df3801f2a
+        with:
+          ref: a45831ae2ec1873d321f930b022cb7a5bc33fd29
+          path: source
+          persist-credentials: false
+      - uses: KirilsTurkins/lsf-setup-node@baa1cd3e3013f2b0338e5ba4d3b266b4df81583b
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Authenticate immutable build inputs and reproduce local candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr2254-validation"
+          sudo mkdir -p /mnt/data
+          sudo chown "$(id -u):$(id -g)" /mnt/data
+          ln -s "$GITHUB_WORKSPACE/source" /mnt/data/lsf
+          python3 -m venv "$RUNNER_TEMP/security-python"
+          "$RUNNER_TEMP/security-python/bin/pip" install --only-binary=:all: --no-deps --require-hashes -r source/.github/security/requirements.txt
+          echo "$RUNNER_TEMP/security-python/bin" >> "$GITHUB_PATH"
+          gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15477098587/zip > /mnt/data/collected.zip
+          gh api repos/KirilsTurkins/latent-service-fabric/actions/artifacts/15478639112/zip > /mnt/data/final.zip
+          echo 'f08b373fcfea3fd596a90c6d52337e47989ac32d72c9b8735ab8273c481539a6  /mnt/data/collected.zip' | sha256sum --check
+          echo 'b76326b8517e4bcabd9c4f3acc2f4dde9ff4729d3c4b6ddaf1647103475dcf70  /mnt/data/final.zip' | sha256sum --check
+          python3 - <<'PY'
+          import pathlib,tarfile,zipfile,base64,lzma,hashlib
+          for file in ('collected','final'):
+              with zipfile.ZipFile('/mnt/data/'+file+'.zip') as archive:
+                  member=next(name for name in archive.namelist() if name.endswith('.tar.gz'))
+                  target=pathlib.Path('/mnt/data')/pathlib.Path(member).name
+                  target.write_bytes(archive.read(member))
+              with tarfile.open(target) as archive: archive.extractall('/mnt/data',filter='data')
+          root=pathlib.Path('repair-inputs/.github')
+          encoded=''.join((root/f'pr2254-semantic-xz-{part}.b64').read_text().strip() for part in range(1,6))
+          patch=lzma.decompress(base64.b64decode(encoded,validate=True))
+          assert len(patch)==94860 and hashlib.sha256(patch).hexdigest()=='7b12b03c5962847675880b1632a659535083907aadb539e9276f104ebd866f7b'
+          pathlib.Path('/mnt/data/semantic.patch').write_bytes(patch)
+          PY
+          cd source
+          "$RUNNER_TEMP/security-python/bin/python" ../repair-inputs/.github/pr2254-integrate.py
+          git apply --check /mnt/data/semantic.patch
+          git apply /mnt/data/semantic.patch
+          python3 - <<'PY'
+          import pathlib,json,hashlib,subprocess,shutil,os
+          for directory in ('website','examples/framework-compatibility'):
+              path=pathlib.Path(directory)/'package-lock.json';lock=json.loads(path.read_text())
+              row=lock['packages']['node_modules/cross-spawn'];assert row['version']=='7.0.6'
+              row.update(version='7.1.0',resolved='https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.0.tgz',integrity='sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==')
+              path.write_text(json.dumps(lock,separators=(',',':'))+'\n')
+          path=pathlib.Path('website/toolchain/package-lock.json');lock=json.loads(path.read_text())
+          target='file:../../target/website-package-manager/npm-12.2.3-lsf-bundle-v8.tar'
+          lock['packages']['']['dependencies']['npm']=target
+          lock['packages']['node_modules/npm']['resolved']=target
+          lock['packages']['node_modules/npm']['integrity']='sha512-tqwAwnNPZY8ohXv9SkXfeODjVWX90VttqkhyWW9zxQ2NrE1SfX2DE2AcAxt7QvS4ItDLwS2H7s3qo9H+7pqEhw=='
+          path.write_text(json.dumps(lock,separators=(',',':'))+'\n')
+          subprocess.run(['git','add','-A'],check=True)
+          paths=subprocess.check_output(['git','diff','--cached','--name-only','--diff-filter=ACDMR'],text=True).splitlines()
+          manifest={p:hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest() if pathlib.Path(p).exists() else None for p in paths}
+          raw=(json.dumps(manifest,sort_keys=True,separators=(',',':'))+'\n').encode()
+          evidence=pathlib.Path(os.environ['RUNNER_TEMP'])/'pr2254-validation'
+          (evidence/'candidate-manifest.json').write_bytes(raw)
+          actual=hashlib.sha256(raw).hexdigest();print('Candidate manifest:',len(paths),'files',actual)
+          assert actual=='00d3db9c2994911e70f6e9e50e20659f92d7d3675bbd3191a1c6ee3da3bd3db0'
+          shutil.copytree('/mnt/data/pr2254-collected/npm-inputs','target/website-package-manager/inputs',dirs_exist_ok=True)
+          PY
+          git diff --cached --check
+          git config user.name 'LSF dependency repair'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Repair newly indexed cross-spawn and glob advisories with verified source rebuilds'
+          git rev-parse HEAD | tee "$RUNNER_TEMP/pr2254-validation/candidate-sha"
+          git diff --stat HEAD^ HEAD > "$RUNNER_TEMP/pr2254-validation/diff-stat.txt"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/repair/pr2254-security-candidate-$GITHUB_RUN_ID"
+      - name: Rerun the originally failing live SDK advisory scan
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/security_scan.py dependencies --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" | tee "$RUNNER_TEMP/pr2254-validation/dependency-scan.json"
+      - name: Validate workflow pins and all security regressions
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/validate_workflow_actions.py 2>&1 | tee "$RUNNER_TEMP/pr2254-validation/workflow-validation.log"
+          python -m unittest discover -s tools/tests -p 'test_security*.py' 2>&1 | tee "$RUNNER_TEMP/pr2254-validation/security-tests.log"
+          python -m unittest discover -s website/toolchain/tests -p 'test_*.py' 2>&1 | tee "$RUNNER_TEMP/pr2254-validation/npm-builder-tests.log"
+      - name: Verify the prepared npm bundle and real locked installations
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python website/toolchain/prepare.py --offline
+          npm ci --prefix website/toolchain --ignore-scripts --no-audit --no-fund
+          node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix website --ignore-scripts --no-audit --no-fund
+          node website/toolchain/node_modules/npm/bin/npm-cli.js ci --prefix examples/framework-compatibility --ignore-scripts --no-audit --no-fund
+          node website/toolchain/node_modules/npm/bin/npm-cli.js run check --prefix website 2>&1 | tee "$RUNNER_TEMP/pr2254-validation/website-check.log"
+          node website/toolchain/node_modules/npm/bin/npm-cli.js test --prefix website 2>&1 | tee "$RUNNER_TEMP/pr2254-validation/website-tests.log"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+      - uses: KirilsTurkins/lsf-upload-artifact@8a10bd75d77c2ed66846c854f7c80d52d0e5a2a5
+        if: always()
+        with:
+          name: pr2254-candidate-validation
+          path: ${{ runner.temp }}/pr2254-validation/
+          retention-days: 7
