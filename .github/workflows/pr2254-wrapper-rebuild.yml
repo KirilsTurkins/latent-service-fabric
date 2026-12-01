@@ -1,0 +1,87 @@
+name: PR 2254 composite wrapper repair
+on:
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
+permissions:
+  contents: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: KirilsTurkins/lsf-checkout@4fa688760c849f2465ef98512c5283072e80449c # v7.0.1 security fork
+        with:
+          ref: ${{ inputs.base }}
+          persist-credentials: false
+      - name: Validate exact wrapper change and child bundles
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, urllib.request
+          root = pathlib.Path.cwd()
+          output = pathlib.Path(os.environ['RUNNER_TEMP']) / 'pr2254-action-result'
+          output.mkdir()
+          repository = os.environ['GITHUB_REPOSITORY']
+          selected = {
+            'KirilsTurkins/lsf-attest-build-provenance': ('KirilsTurkins/lsf-attest', 'ac3d77bef0ab118e8a29decb53e9f03622ee7299', '5d18b7fe8b3a9af342b2ee67e011c3623b499532'),
+            'KirilsTurkins/lsf-upload-pages-artifact': ('KirilsTurkins/lsf-upload-artifact', 'c37718fd4e24a4c372572ce4f21b3969a72ba8dc', '209470fe698edd29e4dc02a6c42cfdf59d8fdda9'),
+          }
+          child, before, after = selected[repository]
+          def identity(raw):
+              return {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'gitBlob': hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()}
+          path = root / 'action.yml'
+          original = path.read_bytes()
+          assert original.count((child+'@'+before).encode()) == 1
+          replacement = original.replace((child+'@'+before).encode(), (child+'@'+after).encode())
+          path.write_bytes(replacement)
+          child_root = output / 'child'
+          subprocess.run(['git', 'clone', '--quiet', '--no-checkout', 'https://github.com/'+child+'.git', str(child_root)], check=True, timeout=120)
+          subprocess.run(['git', '-C', str(child_root), 'checkout', '--quiet', after], check=True, timeout=30)
+          assert subprocess.check_output(['git', '-C', str(child_root), 'rev-parse', 'HEAD'], text=True).strip() == after
+          outputs = {str(p.relative_to(child_root)): identity(p.read_bytes()) for p in (child_root/'dist').rglob('*') if p.is_file()}
+          assert outputs and all(v['bytes'] > 0 for v in outputs.values())
+          result = {'repository': repository, 'base': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+                    'diagnosticHead': os.environ['GITHUB_SHA'], 'run': int(os.environ['GITHUB_RUN_ID']), 'status': 'passed',
+                    'childRepository': child, 'childRevision': after, 'childTree': subprocess.check_output(['git','-C',str(child_root),'rev-parse','HEAD^{tree}'], text=True).strip(),
+                    'exactSingleReplacement': True, 'before': identity(original), 'after': identity(replacement), 'childOutputs': outputs}
+          (output/'build-result.json').write_text(json.dumps(result, indent=2)+'\n')
+          (output/'validation.log').write_text('Exact single child-reference replacement verified.\nChild commit and complete dist identities verified.\n'+json.dumps(result, sort_keys=True)+'\n')
+          import shutil
+          shutil.rmtree(child_root)
+          PY
+      - name: Publish isolated verified wrapper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = 'action.yml'
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add action.yml
+          git commit -m 'Pin verified dependency-repaired child action'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/work/pr-2254-security-fixed
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          output = pathlib.Path(os.environ['RUNNER_TEMP'])/'pr2254-action-result'
+          path = output/'build-result.json'
+          result = json.loads(path.read_bytes())
+          result['publishedRevision'] = subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          result['publishedTree'] = subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip()
+          path.write_text(json.dumps(result,indent=2)+'\n')
+          subprocess.run(['git','archive','--format=tar.gz','--output='+str(output/'source.tar.gz'),'HEAD'],check=True)
+          print(json.dumps(result))
+          PY
+      - uses: KirilsTurkins/lsf-upload-artifact@209470fe698edd29e4dc02a6c42cfdf59d8fdda9 # v7.0.2 security fork
+        if: always()
+        with:
+          name: pr2254-dependency-rebuild
+          path: ${{ runner.temp }}/pr2254-action-result
+          retention-days: 7
+          if-no-files-found: error
