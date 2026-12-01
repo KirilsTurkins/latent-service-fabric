@@ -43,13 +43,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m pip install --only-binary=:all: --no-deps --require-hashes --requirement .github/security/requirements.txt
           python3 tools/security_scan.py dependencies --repo . --tools "$RUNNER_TEMP/security-tools" --scratch "$RUNNER_TEMP/security-scan" | tee "$RUNNER_TEMP/pr2254-main-result/security-dependencies.json"
       - name: Security controls and workflow contracts
         working-directory: source
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --only-binary=:all: --no-deps --require-hashes --requirement .github/security/requirements.txt
           python3 -m unittest discover -s tools/tests -p 'test_security*.py' 2>&1 | tee "$RUNNER_TEMP/pr2254-main-result/security-tests.log"
           python3 tools/validate_workflow_actions.py | tee "$RUNNER_TEMP/pr2254-main-result/workflow-actions.log"
           python3 tools/ci_coverage.py | tee "$RUNNER_TEMP/pr2254-main-result/workflow-coverage.log"
