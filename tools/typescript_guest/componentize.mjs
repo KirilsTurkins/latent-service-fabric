@@ -41,7 +41,10 @@ if (useImportAdapter) {
   if (adapted.split(selectionAnchor).length !== 2) throw new Error('compiler-source-splicer-hook-drift');
   adapted = adapted.replace(selectionAnchor, `  if (!opts.lsfSplicer || typeof opts.lsfSplicer !== 'object' || typeof opts.lsfSplicer.spliceBindings !== 'function' || typeof opts.lsfSplicer.stubWasi !== 'function') throw new Error('source-built-splicer-callable-export-required');
   const splicer = opts.lsfSplicer;
-  const splicerWitPath = maybeWindowsPath(witPath);`);
+  // The projected WIT already contains every dependency. Keep the source-built
+  // splicer's WASI filesystem closed instead of exposing host paths to it.
+  if (witWorld == null) witWorld = await readFile(witPath, 'utf8');
+  const splicerWitPath = undefined;`);
 }
 // Exact pinned public adapter shape (SHA256 2d85cde1...3a2550b). Do not
 // wrap or make asynchronous its original synchronous spliceBindings API.
