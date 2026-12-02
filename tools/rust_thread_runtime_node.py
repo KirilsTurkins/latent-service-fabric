@@ -23,7 +23,7 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import (RecordingClient, configure as configure_base, delete_all,
     deploy, finish_call, sample, selected_revision, start_call)
 from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
-from tools.rust_thread_runtime_package import IMPORTS, PROFILE, RUN, SOURCE, WRAPPED
+from tools.rust_thread_runtime_package import IMPORTS, PROFILE, RETAINED
 from tools.sdk_provider_scenario import start_provider
 
 SERVICE = 'ordinary-thread-inputs'
@@ -135,15 +135,15 @@ def cleanup_owner(record):
         stack.close()
 
 
-def run(artifact: Path, native: dict, output: Path):
+def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
-    require(component == WRAPPED, 'rust-thread-exact-retained-component-not-caller-selected')
+    require(component == origin.wrapped, 'rust-thread-exact-retained-component-not-caller-selected')
     before = {name: file_identity(path) for name, path in native.items()}
     projection = read_json(artifact / 'qualification-projection.json', 65536)
     require(projection['componentDigest'] == component['sha256']
             and projection['selectedHostProfile'] == PROFILE
-            and projection['compilerSource'] == SOURCE and projection['compilerRun'] == str(RUN)
+            and projection['compilerSource'] == origin.source and projection['compilerRun'] == str(origin.run)
             and projection['applicationRecompiled'] is False,
             'rust-thread-explicit-original-compiler-projection')
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
