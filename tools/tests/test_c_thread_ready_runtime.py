@@ -64,6 +64,15 @@ def before_deadline_sampling(text):
 
 def before_post(text):
     current = hashlib.sha256(text.encode()).hexdigest()
+    if current == '57ee60b9d9c90e6caf1cb1bfd54dab95cdb065c79044bdf81fbbac44456f0f54':
+        for addition in ("        from tools.c_http_media_peer import PostProgrammePeer as Peer\n",
+                         "            if is_post:\n                record['requestMediaTypes'] = peer.verified_media_types()\n"):
+            if text.count(addition) != 1:
+                raise AssertionError('c-thread-post-media-source')
+            text = text.replace(addition, '', 1)
+        current = hashlib.sha256(text.encode()).hexdigest()
+        if current != '0e1d266e93f5edfe923fac3ee0ff2a36104a482815b940e408512cf74338a200':
+            raise AssertionError('c-thread-before-post-media-source')
     if current == '0e1d266e93f5edfe923fac3ee0ff2a36104a482815b940e408512cf74338a200':
         text = before_deadline_sampling(text)
         current = hashlib.sha256(text.encode()).hexdigest()
