@@ -7,6 +7,8 @@ result-read and effect permissions described in
 [installed transaction RPCs](../development/installed-transaction-rpc.md).
 The six [transaction clients](../development/transaction-clients.md) expose the
 same original-identity recovery boundary on their existing transports.
+To create a test namespace and submit its first browser command, see
+[Run a stateful order draft](run-stateful-order-draft.md).
 
 Current installed recovery remains a Development workflow with outstanding
 complete terminal/pending native and packaged qualification. The
@@ -161,6 +163,39 @@ insufficient grounds for another edit. [Transaction HTTP](../development/transac
 
 ## Choose operator actions deliberately
 
+To stop new dispatch while investigating an outage, use the authorized
+node-scoped dispatcher control. Take `OwnerEpoch` and `Revision` from the
+current inspection and retain the original values with `PauseOperationId`.
+
+```bash
+latent --phase4 dispatcher inspect --scope node
+latent --phase4 dispatcher pause --scope node --operation-id "$PauseOperationId" \
+  --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
+latent --phase4 dispatcher inspect --scope node
+```
+
+Use the response's `published` status and the current `paused` observation to
+confirm the pause. The snapshot exposes claims, active jobs and physical owners
+independently. Use those fields to inspect draining work. If the pause response
+is lost, recover it using the original generation and operation ID.
+
+```bash
+latent --phase4 dispatcher operation --scope node --original-action pause \
+  --operation-id "$PauseOperationId" \
+  --expected-owner-epoch "$OwnerEpoch" --expected-revision "$Revision"
+```
+
+Resume after reviewing current authority and outstanding work. Use a new
+operation ID and the owner epoch and revision from a fresh inspection.
+
+```bash
+latent --phase4 dispatcher resume --scope node --operation-id "$ResumeOperationId" \
+  --expected-owner-epoch "$ResumeOwnerEpoch" --expected-revision "$ResumeRevision"
+```
+
+Restored histories require their own reconciliation and resume workflow.
+[Dispatcher control contract](../development/dispatcher-management-contract.md)
+
 `state plan-effect` prepares a checked redrive, reconcile or terminate plan with
 the inspected record version, policy digest, original operation ID and reason.
 `state apply-effect` submits its exact encoded plan once. After response loss,
@@ -186,3 +221,42 @@ receipt does not approve a transactional restore. The operator CLI commands
 above expose inspection and effect management, not a general checkpoint/restore
 workflow; those native and packaged acceptance requirements remain separate.
 Code rollback cannot reverse an external action.
+
+## Stage and review an older-history restore
+
+Use the protected native recovery command on the stopped, supported Linux
+installation. Keep the operator credential in its protected file and prepare
+each bounded request using the
+[installed recovery action schemas](../testing/installed-transaction-recovery.md).
+This walkthrough uses the profile that binds review to the exact paused view
+and snapshot.
+
+```bash
+latentd transaction-recovery --config "$NativeConfig" \
+  --credential-file "$OperatorCredential" --tenant "$Tenant" \
+  --request-file "$RecoveryRequest"
+```
+
+1. Quiesce the original namespace and let its physical owners retire. Run
+   `snapshot` with the protected archive destination and retain the returned
+   snapshot and manifest digests.
+2. Select the exact archive, a fresh private destination store and a separate
+   checkpoint directory. Run `inspect-restore` and review the loss window.
+   Pass its original `windowDigest` as `windowAcknowledgement` to `restore`.
+3. Select the returned `destinationIdentity` in the restored configuration.
+   Install current scoped policies through the metadata-only node
+   configuration with an empty state operation list. The authorized operator
+   needs `namespace-review-recovery` on the selected publication and
+   namespace. Stop that node before opening another offline request. Keep
+   application dispatch paused.
+4. Compare retained effects with current provider records. If an original
+   pending effect was accepted after the backup, use `inspect-close-effects`
+   to select its exact identity. Submit its reviewed plan and acknowledgement
+   through `close-effects`. The resulting `closed-without-redrive` receipt
+   records the operator decision and leaves the provider's history intact.
+5. Run `inspect-namespace` and use its `view` as `expectedView` in `review`.
+   Include the original `snapshotDigest` and `windowAcknowledgement`.
+   Inspect again after approval and pass the current `view` as
+   `expectedView` in a separate `resume` request. Reopen the admitted
+   application with its current grants. Query the new recovery epoch before
+   choosing a new edit.
