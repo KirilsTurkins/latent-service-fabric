@@ -37,17 +37,17 @@ func version(value wit.Option[state.VersionedValue]) wit.Option[[]byte] {
 }
 func Edit(request api.EditRequest) wit.Result[api.Draft, api.BusinessError] {
     a, b, valid := keys(request.DraftId)
-    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorInvalidDraft) }
-    if request.Units > 10000 { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorInvalidUnits) }
+    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_InvalidDraft) }
+    if request.Units > 10000 { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_InvalidUnits) }
     command := state.AcquireCommand().Ok(); defer command.Close()
     if command.Info().Ok().View.Namespace != "order-drafts-" + request.DraftId {
-        return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorInvalidDraft)
+        return wit.Err[api.Draft, api.BusinessError](api.BusinessError_InvalidDraft)
     }
     primary := command.Get(a).Ok()
     previous, _, valid := decode(primary, command.Get(b).Ok())
     if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_MalformedState) }
-    if previous != request.ExpectedRevision { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorStaleEdit) }
-    if previous == ^uint64(0) { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorRevisionOverflow) }
+    if previous != request.ExpectedRevision { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_StaleEdit) }
+    if previous == ^uint64(0) { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_RevisionOverflow) }
     revision := previous + 1
     valueBytes := make([]byte, 12)
     binary.LittleEndian.PutUint64(valueBytes, revision)
@@ -64,10 +64,10 @@ func Edit(request api.EditRequest) wit.Result[api.Draft, api.BusinessError] {
 }
 func Query(id string) wit.Result[api.Draft, api.BusinessError] {
     a, b, valid := keys(id)
-    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorInvalidDraft) }
+    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_InvalidDraft) }
     query := state.AcquireQuery().Ok(); defer query.Close()
     if query.Info().Ok().Namespace != "order-drafts-" + id {
-        return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorInvalidDraft)
+        return wit.Err[api.Draft, api.BusinessError](api.BusinessError_InvalidDraft)
     }
     primary := query.Get(a).Ok()
     revision, units, valid := decode(primary, query.Get(b).Ok())
