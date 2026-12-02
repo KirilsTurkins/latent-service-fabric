@@ -36,12 +36,12 @@ Create an application outside the checkout through the existing captured SDK
 creators:
 
 ```sh
-python tools/stateful_reference_project.py --language rust --draft-id alice --output ../order-draft-rust
-python tools/stateful_reference_project.py --language c --draft-id alice --output ../order-draft-c
-python tools/stateful_reference_project.py --language typescript --draft-id alice --output ../order-draft-typescript
-python tools/stateful_reference_project.py --language go --draft-id alice --output ../order-draft-go
-python tools/stateful_reference_project.py --language java --draft-id alice --output ../order-draft-java
-python tools/stateful_reference_project.py --language dotnet --draft-id alice --output ../order-draft-dotnet
+python tools/stateful_reference_project.py --language rust --draft-id alice --name order-draft-rust-alice --output ../order-draft-rust
+python tools/stateful_reference_project.py --language c --draft-id alice --name order-draft-c-alice --output ../order-draft-c
+python tools/stateful_reference_project.py --language typescript --draft-id alice --name order-draft-typescript-alice --output ../order-draft-typescript
+python tools/stateful_reference_project.py --language go --draft-id alice --name order-draft-go-alice --output ../order-draft-go
+python tools/stateful_reference_project.py --language java --draft-id alice --name order-draft-java-alice --output ../order-draft-java
+python tools/stateful_reference_project.py --language dotnet --draft-id alice --name order-draft-dotnet-alice --output ../order-draft-dotnet
 ```
 
 These commands create editable sources without selecting an HTTP provider.
@@ -53,7 +53,8 @@ companion. The node's strict edit operation installs `deferredHttp` and
 `deferredEvent` with their own current staging and dispatch policies. Fresh
 query operations need neither provider setting.
 
-For a disposable node with separate Alice and Bob publications, sign both
+For the paired browser run, create Bob's project with `--draft-id bob` and a separate name such as
+`--name order-draft-c-bob`. Then sign both
 completed builds together with
 `capsule_authoring demo-sign-transaction <private-output> <alice-build> <bob-build>`.
 For the browser workflow, build `angular` with `tools/build_angular_package.py`
@@ -150,9 +151,12 @@ six-backend scope, the actual `latent` executable, protected operator/Alice clie
 configurations, the pinned Node executable, and the browser inputs above. Each
 backend entry has its language and two `entities` entries, `alice` and `bob`;
 each supplies the ordinary assembled build directory, its actual admitted
-publication, result/state policy identities and explicit deployment grants.
-The conductor preserves the browser's 240-second deadline and records real
-deployment/trigger CAS receipts and current original-command/effect inspections.
+publication, result/state policy identities and exact installed deployment grants.
+Apply those deployments and configure their state operations before starting the
+node. The conductor verifies each selected deployment and switches its HTTP
+triggers while the node retains the deployments captured at startup. It keeps
+the 240-second browser deadline and records trigger CAS receipts and original
+command and effect inspections.
 It writes private inputs and evidence outside the checkout. Its receipt describes
 the common browser boundary separately from inbox, provider recovery, schema,
 retention, dormancy and packaged-workflow qualification.

@@ -104,14 +104,24 @@ class StatefulReferenceConductor(unittest.TestCase):
                 conductor.regular(root, "input", 4)
             self.assertEqual(conductor.regular(root, "input", 5), b"12345")
 
-    def test_unknown_deployment_result_stops_without_trigger_or_mutation_retry(self):
+    def test_browser_selection_keeps_the_installed_deployment_and_switches_only_triggers(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             backend = conductor.Backend.read("java", "alice", fixture(root), PUBLICATION)
+            grants = [{"capability": conductor.STATE_CAPABILITY, "policy": "draft-state",
+                       "operations": ["acquire-query", "get-query", "query-info"]},
+                      {"capability": conductor.INTENT_CAPABILITY, "policy": "draft-intent"}]
+            manifest = copy.deepcopy(backend.deployment)
+            manifest["spec"]["grants"] = list(reversed(copy.deepcopy(grants)))
+            manifest["spec"]["grants"][1]["operations"].reverse()
+
             class Client:
                 directory = root
-                calls = 0
-                arguments = []
+
+                def __init__(self):
+                    self.calls = 0
+                    self.arguments = []
+
                 def call(self, *arguments, **kwargs):
                     self.calls += 1
                     self.arguments.append(arguments)
@@ -121,16 +131,38 @@ class StatefulReferenceConductor(unittest.TestCase):
                             "service": conductor.decode(backend.companion)["capsule"], "admitted": True,
                             "packageDigest": "sha256:" + "3" * 64}}}
                     if arguments[:2] == ("deployment", "get"):
-                        return {"data": {"deployment": None, "stateVersion": "1"}}
-                    return {"outcomeKnown": False, "data": {}}
+                        return {"data": {"deployment": {"generation": "9", "manifest": manifest,
+                                                        "publication": {"id": PUBLICATION}}}}
+                    if arguments[:2] == ("route", "get"):
+                        return {"data": {"snapshot": {"services": [{"routeId": backend.deployment["metadata"]["name"],
+                            "revisions": [{"revisionId": "revision-v1:sha256:" + "7" * 64}]}]}}}
+                    if arguments[:2] == ("trigger", "get"):
+                        return {"data": {"stateVersion": "12", "trigger": None}}
+                    if arguments[:2] == ("trigger", "apply"):
+                        return {"outcomeKnown": False, "data": {}}
+                    raise AssertionError(arguments)
+
+            client = Client()
+            selected = conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
+                                        grants=grants, install_triggers=False)
+            self.assertEqual(selected["published"]["deploymentGeneration"], 9)
+            self.assertEqual(selected["triggerReceipts"], [])
+            self.assertEqual(client.calls, 3)
+            self.assertFalse(any("apply" in arguments for arguments in client.arguments))
+
             client = Client()
             with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
                 conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
-                    grants=[{"capability": capability, "policy": "draft-policy"} for capability in
-                            ("latent:state/key-value@0.2.0", "latent:intents/staging@0.1.0")])
-            self.assertEqual(client.calls, 3)
-            self.assertEqual(sum("apply" in arguments for arguments in client.arguments), 1)
-            self.assertFalse(any("trigger" in arguments for arguments in client.arguments))
+                                 grants=grants)
+            self.assertEqual(client.calls, 5)
+            self.assertEqual([args[:2] for args in client.arguments if "apply" in args], [("trigger", "apply")])
+
+            manifest["spec"]["grants"][1].pop("operations")
+            client = Client()
+            with self.assertRaisesRegex(RuntimeError, "selected-app-deployment-identity"):
+                conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
+                                 grants=grants)
+            self.assertEqual(client.calls, 2)
 
     def test_original_attestation_refuses_cross_publication_and_requires_explicit_entity(self):
         with tempfile.TemporaryDirectory() as temporary:

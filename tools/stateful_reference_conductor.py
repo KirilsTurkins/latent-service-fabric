@@ -14,6 +14,8 @@ from tools.phase2_operator_scenario import receipt
 from tools.stateful_reference_deployment import derive
 
 WORLD = "examples:order-draft/service@1.0.0"
+STATE_CAPABILITY = "latent:state/key-value@0.2.0"
+INTENT_CAPABILITY = "latent:intents/staging@0.1.0"
 BUILD_TYPES = {language: "https://latent.dev/build/" + name + "/v1" for language, name in (
     ("rust", "rust-capsule"), ("c", "c-guest"), ("typescript", "typescript-capsule"),
     ("go", "go-capsule"), ("java", "java-capsule"), ("dotnet", "dotnet-capsule"))}
@@ -111,40 +113,48 @@ class Backend:
                 "companionDigest": digest(self.companion)}
 
 
+def grant_specifications(grants: list[dict]) -> dict:
+    require(isinstance(grants, list) and 2 <= len(grants) <= 16,
+            "explicit-app-state-and-intent-policy-grants")
+    selected = {}
+    for grant in grants:
+        require(isinstance(grant, dict) and {"capability", "policy"} <= set(grant)
+                and set(grant) <= {"capability", "policy", "operations"},
+                "closed-app-deployment-grant")
+        capability, policy = grant["capability"], grant["policy"]
+        restriction = grant.get("operations", [])
+        require(isinstance(capability, str) and capability not in selected
+                and isinstance(policy, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", policy)
+                and isinstance(restriction, list) and len(restriction) <= 16
+                and all(isinstance(operation, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", operation)
+                        for operation in restriction)
+                and len(set(restriction)) == len(restriction), "bounded-app-deployment-grant")
+        selected[capability] = (policy, frozenset(restriction))
+    require({STATE_CAPABILITY, INTENT_CAPABILITY} <= selected.keys(), "explicit-app-state-and-intent-policy-grants")
+    return selected
+
+
 def select(client, backend: Backend, *, result_policy: str, state_policies: list[str], grants: list[dict],
            install_triggers: bool = True) -> dict:
-    """One explicit deployment mutation and bounded trigger CAS, without retry."""
+    """Verify the deployment kept by native state admission and switch its HTTP triggers."""
     require(type(install_triggers) is bool, "explicit-app-trigger-switch")
+    expected_grants = grant_specifications(grants)
+    require(state_policies == [expected_grants[STATE_CAPABILITY][0]], "exact-installed-app-state-policy")
+    declaration = decode(backend.companion)
     release = client.call("release", "get", "--publication", backend.publication)["data"]["release"]
     require(isinstance(release, dict) and release["publication"]["id"] == backend.publication
             and release["publication"]["tenant"] == "examples" and release["digest"] == backend.component_digest
             and release.get("admitted") is True and release.get("world") == WORLD
-            and release.get("service") == decode(backend.companion)["capsule"]
+            and release.get("service") == declaration["capsule"]
             and isinstance(release.get("packageDigest"), str)
             and re.fullmatch(r"sha256:[0-9a-f]{64}", release["packageDigest"]), "actual-admitted-app-publication")
-    manifest = json.loads(json.dumps(backend.deployment))
-    manifest["spec"]["publication"] = backend.publication
-    require(isinstance(grants, list) and 2 <= len(grants) <= 16
-            and all(isinstance(row, dict) and set(row) == {"capability", "policy"}
-                    and isinstance(row["capability"], str) and isinstance(row["policy"], str)
-                    and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", row["policy"]) for row in grants)
-            and len({row["capability"] for row in grants}) == len(grants)
-            and {"latent:state/key-value@0.2.0", "latent:intents/staging@0.1.0"}
-                <= {row["capability"] for row in grants}, "explicit-app-state-and-intent-policy-grants")
-    manifest["spec"]["grants"] = [dict(row) for row in grants]
-    name = manifest["metadata"]["name"]
-    prior = client.call("deployment", "get", name, "--operation-snapshot", codes=(0, 6))["data"]
-    path = client.directory / f"app-deployment-{client.calls}.json"
-    write_json(path, manifest)
-    operation = f"app-deploy-{client.calls}"
-    changed = client.call("--rpc-timeout-ms", "300000", "deployment", "apply", path,
-                          "--operation-id", operation, "--expected-generation",
-                          prior["deployment"]["generation"] if prior.get("deployment") else "0",
-                          "--expected-state-version", prior["stateVersion"], timeout=310)
-    receipt(changed, operation)
-    deployed = client.call("deployment", "get", name)["data"]["deployment"]
-    require(deployed["publication"]["id"] == backend.publication and deployed["manifest"]["spec"]["release"]
-            == backend.component_digest, "selected-app-deployment-identity")
+    name = backend.deployment["metadata"]["name"]
+    deployed = client.call("deployment", "get", name, codes=(0, 6))["data"].get("deployment")
+    require(isinstance(deployed, dict) and (deployed.get("publication") or {}).get("id") == backend.publication,
+            "selected-app-deployment-identity")
+    spec = deployed["manifest"]["spec"]
+    require(spec["release"] == backend.component_digest and spec["service"] == declaration["capsule"]
+            and grant_specifications(spec["grants"]) == expected_grants, "selected-app-deployment-identity")
     routes = client.call("route", "get")["data"]["snapshot"]["services"]
     selected = [row for row in routes if row["routeId"] == name]
     require(len(selected) == 1 and len(selected[0]["revisions"]) == 1, "one-selected-app-revision")
