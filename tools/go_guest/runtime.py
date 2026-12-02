@@ -42,7 +42,7 @@ def replace_once(text: str, old: str, new: str) -> str:
     return text.replace(old, new, 1)
 
 
-GO_PACKAGE_RUNTIME_SHA256 = "abff1455a417b51e77e83e01da34fe1048330a9fe0e7d607bb5265f2162eb9b5"
+GO_PACKAGE_RUNTIME_SHA256 = "f90c4f4b663cb32cc15892e7c1d4a0ef0be01d5f66976c58d1be0d5b0ac7db9c"
 FAKE_NETWORK_SHA256 = "784b369c57be52fa87ace5f10e07e3c24b45d549639e1487734b793024188df3"
 
 

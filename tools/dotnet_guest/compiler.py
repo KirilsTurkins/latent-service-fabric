@@ -115,7 +115,7 @@ class Compiler:
             LC_ALL="C.UTF-8", LANG="C.UTF-8")
         if commands.run("dotnet-version", self.dotnet, "--version").strip() != SDK_VERSION.encode():
             raise ValueError(".NET SDK 10.0.100 is required")
-        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.254.0"]:
+        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.256.0"]:
             raise ValueError("unreviewed component validator")
         if commands.run("wit-bindgen-version", self.bindgen, "--version").strip() != b"wit-bindgen-cli 0.62.0":
             raise ValueError("unreviewed WIT generator")

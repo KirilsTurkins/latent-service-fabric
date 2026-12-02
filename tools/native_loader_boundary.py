@@ -86,7 +86,12 @@ unsafe impl wasmtime::MemoryCreator for RefusingCreator {
 # only the reviewed item; every other unsafe site remains subject to the scan.
 GO_OVERLAP_TEST = f"{CRATE}/src/development_go_timer_overlap.rs"
 GO_OVERLAP_TEST_MARKER = '#[cfg(test)]\nmod tests {\n'
-GO_OVERLAP_TEST_SHA256 = "c80771db84cd7358a595c46a3ea63a268519c70e1690bd2bb74bdb21a5671c81"
+# Re-review after PR #2244: only the two stop-first Case variants, their fixed
+# activation labels and selector entries were added (six lines). Reversing
+# those additions reproduces the prior c80771db... source identity exactly;
+# the allocator, complete cfg(test) module and release-before-refund paths
+# remain byte-identical. Keep the whole-source and exact-item checks below.
+GO_OVERLAP_TEST_SHA256 = "43732af928143a2fbd12cc8dd270c7bc515485b79fd9680427b4c269ed8689a5"
 GO_OVERLAP_TEST_ALLOCATOR = '''    #[allow(unsafe_code, reason = "test-only exact allocator-release observation")]
     unsafe impl GlobalAlloc for WatchingAllocator {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
@@ -268,7 +273,7 @@ def validate(root: Path) -> list[str]:
     if workspace["lints"]["rust"].get("unsafe_code") != "forbid":
         errors.append("workspace unsafe_code must remain forbid")
     engine = workspace["dependencies"]["wasmtime"]
-    if engine.get("version") != "=48.0.9" or engine.get("default-features") is not False:
+    if engine.get("version") != "=48.0.10" or engine.get("default-features") is not False:
         errors.append("native loader requires review of the pinned Wasmtime engine")
     if "parallel-compilation" in engine.get("features", []):
         errors.append("isolated compiler must not enable parallel-compilation")

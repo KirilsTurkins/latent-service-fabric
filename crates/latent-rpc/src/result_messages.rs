@@ -82,13 +82,15 @@ impl Message for Success {
             ),
             5 => (
                 "metadata",
-                encoding::hash_map::merge(
-                    encoding::string::merge,
-                    encoding::string::merge,
-                    &mut self.metadata,
-                    buf,
-                    ctx,
-                ),
+                encoding::check_wire_type(WireType::LengthDelimited, wire).and_then(|()| {
+                    encoding::hash_map::merge(
+                        encoding::string::merge,
+                        encoding::string::merge,
+                        &mut self.metadata,
+                        buf,
+                        ctx,
+                    )
+                }),
             ),
             _ => return encoding::skip_field(wire, tag, buf, ctx),
         };
@@ -182,13 +184,15 @@ impl Message for DeclaredError {
             ),
             5 => (
                 "metadata",
-                encoding::hash_map::merge(
-                    encoding::string::merge,
-                    encoding::string::merge,
-                    &mut self.metadata,
-                    buf,
-                    ctx,
-                ),
+                encoding::check_wire_type(WireType::LengthDelimited, wire).and_then(|()| {
+                    encoding::hash_map::merge(
+                        encoding::string::merge,
+                        encoding::string::merge,
+                        &mut self.metadata,
+                        buf,
+                        ctx,
+                    )
+                }),
             ),
             _ => return encoding::skip_field(wire, tag, buf, ctx),
         };

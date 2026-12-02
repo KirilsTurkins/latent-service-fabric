@@ -14,8 +14,19 @@ PENDING = b'''    fn pending(
         if timeout.is_some_and(|value| value > 10_000 || (value == 0 && direction != 2)) {
             return Err(error(StreamErrorCode::InvalidInput));
         }
+        if timeout == Some(0) {
+            let immediate = cfg!(target_os = "linux")
+                && state.socket.as_mut().is_some_and(|physical| {
+                    physical
+                        .resource()
+                        .stream
+                        .as_ref()
+                        .is_some_and(|socket| !socket.protected_owner())
+                });
+            if !immediate { return Err(error(StreamErrorCode::InvalidInput)); }
+        }
         let mut deadline = self.deadline.min(state.last_progress + self.idle);
-        let observation = direction == 2 && !socket.host_tls() && !socket.protected_owner();
+        let observation = direction == 2 && !socket.protected_owner() && (!socket.host_tls() || timeout == Some(0));
         let requested = timeout.map(|value| now + Duration::from_millis(u64::from(value)));
         if !observation {
             if let Some(requested) = requested {
@@ -79,9 +90,29 @@ class PendingDeadlineGuardTests(unittest.TestCase):
                 self.assertEqual(PENDING.count(old), 1)
                 self.assert_refused(PENDING.replace(old, new) + callers())
 
-    def test_observation_exception_remains_plain_tcp_readiness_only(self):
-        for old in (b'direction == 2 && ', b'!socket.host_tls() && ',
-                    b' && !socket.protected_owner()'):
+    def test_observation_exception_is_only_unprotected_readiness_and_immediate_tls(self):
+        mutations = (
+            (b'direction == 2 && ', b''),
+            (b'!socket.protected_owner() && ', b''),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'true'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'!socket.host_tls()'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout.is_some())'),
+            (b'(!socket.host_tls() || timeout == Some(0))', b'(!socket.host_tls() || timeout == Some(1))'),
+        )
+        for old, new in mutations:
+            with self.subTest(marker=old, replacement=new):
+                self.assertEqual(PENDING.count(old), 1)
+                self.assert_refused(PENDING.replace(old, new) + callers())
+        self.assert_refused(PENDING.replace(b'if observation { requested } else { None }',
+                                            b'requested') + callers())
+        self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
+                                            b'timeout == Some(0)') + callers())
+
+
+    def test_tls_observation_requires_a_zero_time_linux_poll_on_an_unprotected_owner(self):
+        for old in (b'direction == 2 && ', b'!socket.host_tls() || ', b' || timeout == Some(0)',
+                    b' && !socket.protected_owner()', b'cfg!(target_os = "linux")',
+                    b'if !immediate', b'.is_some_and(|socket| !socket.protected_owner())'):
             with self.subTest(marker=old):
                 self.assertEqual(PENDING.count(old), 1)
                 self.assert_refused(PENDING.replace(old, b'') + callers())
@@ -89,6 +120,28 @@ class PendingDeadlineGuardTests(unittest.TestCase):
                                             b'requested') + callers())
         self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
                                             b'timeout == Some(0)') + callers())
+
+    def test_observation_exception_remains_native_readiness_only(self):
+        observation = (b'let observation = direction == 2 && !socket.protected_owner() '
+                       b'&& (!socket.host_tls() || timeout == Some(0));')
+        self.assertEqual(PENDING.count(observation), 1)
+        for old, new in (
+                (b'direction == 2', b'true'),
+                (b'!socket.protected_owner()', b'true'),
+                (b'(!socket.host_tls() || timeout == Some(0))', b'true')):
+            with self.subTest(marker=old):
+                changed = observation.replace(old, new)
+                self.assert_refused(PENDING.replace(observation, changed) + callers())
+
+    def test_tls_observation_cannot_expand_to_positive_or_unbounded_waits(self):
+        marker = b'timeout == Some(0)'
+        self.assertIn(marker, PENDING)
+        offset = -1
+        while (offset := PENDING.find(marker, offset + 1)) >= 0:
+            for changed in (b'timeout.is_some()', b'timeout == Some(1)', b'timeout.is_none()'):
+                with self.subTest(offset=offset, changed=changed):
+                    mutated = PENDING[:offset] + changed + PENDING[offset + len(marker):]
+                    self.assert_refused(mutated + callers())
 
     def test_duplicate_missing_or_out_of_scope_methods_are_refused(self):
         self.assert_refused(callers())

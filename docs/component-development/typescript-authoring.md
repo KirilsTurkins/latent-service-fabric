@@ -19,14 +19,14 @@ Create an independent TypeScript project, edit its typed contract, and run its s
 package on a local node. Your application lives outside the LSF checkout and
 uses a pinned copy of the maintained guest SDK.
 
-Use Linux x86-64, Python 3.13.5, Node 24.19.0, Rust 1.97.1 and
-wasm-tools 1.254.0. The reviewed compiler lock pins TypeScript 7.0.2,
-jco 1.34.0, ComponentizeJS 0.22.0 and esbuild 0.28.2. Node is a build tool,
+Use Linux x86-64, Python 3.13.17, Node 24.22.3, Rust 1.97.1 and
+wasm-tools 1.256.0. The reviewed compiler lock pins TypeScript 7.0.2,
+jco 1.43.0, ComponentizeJS 0.24.0 and esbuild 0.28.2. Node is a build tool,
 never a process owned by a deployed capsule. From the LSF checkout:
 
 ```sh
 python3 -m pip install -r tools/requirements.lock
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.256.0
 export LSF_TYPESCRIPT_TOOLS="$PWD/target/typescript-guest-tools"
 python3 tools/typescript_capsule.py install-tools "$LSF_TYPESCRIPT_TOOLS"
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \

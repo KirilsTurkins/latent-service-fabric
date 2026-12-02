@@ -4,6 +4,6 @@
     (func (export "post") (param i32) unreachable))
   (core instance $guest (instantiate $guest))
   (func $value (result u32)
-    (canon lift (core func $guest "value") (post-return (func $guest "post"))))
+    (canon lift (core func $guest "value") (post-return (core func $guest "post"))))
   (instance $api (export "value" (func $value)))
   (export "tests:adversarial/api@0.1.0" (instance $api)))

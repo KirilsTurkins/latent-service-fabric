@@ -17,7 +17,7 @@ from tools.go_guest import checkpoints, runtime
 
 ROOT = Path(__file__).resolve().parents[2]
 GO_SHA256 = 'de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050'
-NODE_SHA256 = 'bc17c508ffeed0ec622934f9b7fa72f8e78da65350e63c3eceb56fa688aa5e12'
+NODE_SHA256 = 'a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01'
 RECORD = re.compile(rb'kind=(strings|bytes) sibling=(true|false) count=1 yields=([0-9]+)\n\Z')
 
 
@@ -45,7 +45,7 @@ def reference(go, node):
         env['GOCACHE'] = str(root/'cache')
         if run([str(go), 'version'], env, root).strip() != b'go version go1.27.4 linux/amd64':
             raise ValueError('text-iterator-reference-go-version')
-        if run([str(node), '--version'], env, root).strip() != b'v24.19.0':
+        if run([str(node), '--version'], env, root).strip() != b'v24.22.3':
             raise ValueError('text-iterator-reference-node-version')
         goroot = Path(run([str(go), 'env', 'GOROOT'], env, root).decode().strip())
         standard = {'strings': (checkpoints.STANDARD_STRING_ITERATOR, checkpoints.STANDARD_STRING_ITERATOR_SHA256),

@@ -34,7 +34,7 @@ class CThreadReadyHandoff(unittest.TestCase):
             with patch.object(tools, 'host_codec_funcrefs_native_products', fixed, create=True), \
                     patch.dict('sys.modules', {'tools.host_codec_funcrefs_native_products': fixed}), \
                     patch.object(selected.sys, 'platform', 'linux'), \
-                    patch.object(selected.sys, 'version_info', (3, 13, 5)), \
+                    patch.object(selected.sys, 'version_info', (3, 13, 17)), \
                     patch.object(selected.os, 'geteuid', return_value=1000, create=True), \
                     patch.object(selected, 'source_inputs', return_value={}), \
                     patch.object(selected, 'native_evidence', side_effect=WorkflowError('fixed-source-refused')) as admission, \

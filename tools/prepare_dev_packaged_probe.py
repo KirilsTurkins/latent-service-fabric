@@ -74,7 +74,8 @@ def main():
         shutil.copyfile(ROOT / 'tools' / (name + '.py'), target / (name + '.py'))
     guide = ROOT / 'docs/learn/deliver-and-recover-a-capsule.md'
     shutil.copyfile(guide, target / 'deliver-and-recover-a-capsule.md')
-    shutil.copyfile(ROOT / 'packaging/dev/qualification.Dockerfile', target / 'qualification.Dockerfile')
+    for name in ('qualification.Dockerfile', 'qualification-ubuntu.lock', 'install-ubuntu-packages.sh'):
+        shutil.copyfile(ROOT / 'packaging/dev' / name, target / name)
     root = ROOT / 'packaging/dev/qualification-trusted-root.jsonl'
     checked(hashlib.sha256(root.read_bytes()).hexdigest() == TRUSTED_ROOT_SHA, 'independent-trust-root-changed')
     shutil.copyfile(root, target / 'trusted_root.jsonl')

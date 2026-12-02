@@ -1,6 +1,7 @@
 # Angular build implementation and validation
 
-The maintained builder compiles Angular 22.2.4 server and browser code,
+The maintained builder compiles server and browser code with the exact
+[locked Angular release](../../examples/renderer-profile/package.json),
 embeds the server in the qualified JavaScript component, composes the fixed
 public async adapter, and assembles a componentless `ssr-package`. It implements
 [#234](https://github.com/KirilsTurkins/latent-service-fabric/issues/234) for the
@@ -11,7 +12,7 @@ not start a node, publish a package, sign evidence or authorize execution.
 ## Build an application
 
 Provision Python 3.13.5, the repository's exact Rust and wasm-tools versions, the
-`wasm32-unknown-unknown` target, and Node 24.19.0. The approved tooling root must
+`wasm32-unknown-unknown` target, and Node 24.22.3. The approved tooling root must
 have the exact [qualification package and lock](../../examples/renderer-profile/package.json).
 Install those tools explicitly; application dependency installation and npm
 lifecycle hooks are not part of the recipe:

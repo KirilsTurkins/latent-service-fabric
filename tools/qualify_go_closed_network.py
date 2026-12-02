@@ -50,7 +50,7 @@ def qualify(output: Path) -> dict:
     try:
         if commands.run('go-version', tools['go'], 'version').split() != [b'go', b'version', b'go1.27.4', b'linux/amd64']:
             raise ValueError('Go-closed-network-compiler-identity')
-        if commands.run('node-version', tools['node'], '--version').strip() != b'v24.19.0':
+        if commands.run('node-version', tools['node'], '--version').strip() != b'v24.22.3':
             raise ValueError('Go-closed-network-reference-engine-identity')
         goroot = Path(commands.run('go-root', tools['go'], 'env', 'GOROOT').decode().strip())
         original = checked_sources(goroot, {'net/net_fake.go': FAKE_NETWORK_SHA256})['net/net_fake.go']

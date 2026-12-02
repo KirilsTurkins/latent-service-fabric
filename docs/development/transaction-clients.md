@@ -192,7 +192,7 @@ Browser command/query/recovery execution must use the purpose-built authenticate
 HTTP boundary rather than private management RPC.
 
 Regenerate models with the repository's Buf, Rust and Go formatters. The
-[toolchain manifest](../../tools/toolchain.toml) pins Buf 1.72.0, Rust 1.97.1 and Go 1.27.4.
+[toolchain manifest](../../tools/toolchain.toml) pins Buf 1.75.0, Rust 1.97.1 and Go 1.27.4.
 
 ```bash
 python3 tools/transaction_client_models.py --check

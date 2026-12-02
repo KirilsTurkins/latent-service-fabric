@@ -186,7 +186,8 @@ fn guest(async_export: bool, yielding: bool) -> Module {
             Instruction::I32Load(MemArg {
                 offset: 0,
                 align: 2,
-                memory_index: 0,
+                target: wasm_encoder::MemArgTarget::Memory(0),
+                ordering: None,
             }),
             Instruction::LocalGet(0),
             Instruction::I32Ne,
@@ -197,7 +198,8 @@ fn guest(async_export: bool, yielding: bool) -> Module {
             Instruction::I32Load(MemArg {
                 offset: 0,
                 align: 2,
-                memory_index: 0,
+                target: wasm_encoder::MemArgTarget::Memory(0),
+                ordering: None,
             }),
             Instruction::I32Const(2),
             Instruction::I32Ne,
@@ -231,7 +233,8 @@ fn guest(async_export: bool, yielding: bool) -> Module {
                 Instruction::I32Load(MemArg {
                     offset: 0,
                     align: 2,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }),
                 Instruction::I32Const(42),
                 Instruction::I32Ne,

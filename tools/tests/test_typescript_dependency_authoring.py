@@ -101,7 +101,7 @@ class NpmDependencyAuthoring(unittest.TestCase):
     def resolver_command(self, command, cwd, environment, seconds, maximum):
         self.calls.append((list(command), Path(cwd), dict(environment), seconds, maximum))
         if command[1:] == ['--version']:
-            raw = b'v24.19.0\n'
+            raw = b'v24.22.3\n'
         elif command[-1] == '--version':
             raw = b'11.6.0\n'
         elif command[1:] == ['-p', 'process.arch']:

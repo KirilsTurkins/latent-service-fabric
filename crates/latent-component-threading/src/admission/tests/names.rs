@@ -76,13 +76,23 @@ fn internal_name_remap_preserves_frozen_row_order_and_original_referents() {
 }
 
 #[test]
-fn sorted_names_have_identical_public_and_private_derivation_bytes_and_receipts() {
+fn public_names_are_ordered_after_the_raw_function_moves_to_the_end() {
     for kind in [1, 2, 3, 4] {
         let input = with_names(&named(kind, &[0, 1, 2], &[0, 1]));
-        assert_eq!(
-            transform_owned_thread_admission(&input, hash(&input)).unwrap(),
-            transform_derived_thread_admission(&input, hash(&input)).unwrap()
-        );
+        let (public, _) = transform_owned_thread_admission(&input, hash(&input)).unwrap();
+        let (private, _) = transform_derived_thread_admission(&input, hash(&input)).unwrap();
+        if kind == 4 {
+            assert_eq!(public, private);
+        } else {
+            assert_eq!(
+                payload(&public),
+                payload(&with_names(&named(kind, &[0, 2, 4], &[0, 1])))
+            );
+            assert_eq!(
+                payload(&private),
+                payload(&with_names(&named(kind, &[0, 4, 2], &[0, 1])))
+            );
+        }
     }
 }
 
