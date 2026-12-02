@@ -156,38 +156,6 @@ static void *timed_worker(void *opaque) {
 }
 static int timed_c11_worker(void *opaque) { return (int)(uintptr_t)timed_worker(opaque); }
 
-static unsigned timed_validation(void) {
-    struct timespec zero = {0}, bad = {0, 1000000000L}, remaining = {91, 92};
-    latent_runtime_activation_observation_t before, after;
-    latent_runtime_activation_error_t error = 255;
-    if (!latent_runtime_activation_observe(&before, &error)) return 2;
-    if (!(nanosleep(&zero, &remaining) == 0 && errno == 23)) return 3;
-    if (!(remaining.tv_sec == 0 && remaining.tv_nsec == 0)) return 4;
-    remaining = (struct timespec){91, 92};
-    if (!(nanosleep(&bad, &remaining) == -1 && errno == EINVAL)) return 5;
-    if (!(remaining.tv_sec == 91 && remaining.tv_nsec == 92)) return 6; errno = 23;
-    if (!(thrd_sleep(&bad, &remaining) == -2 && errno == 23)) return 7;
-    if (!(remaining.tv_sec == 91 && remaining.tv_nsec == 92)) return 8;
-    if (!(thrd_sleep(&zero, &remaining) == 0 && errno == 23)) return 9;
-    if (!(remaining.tv_sec == 0 && remaining.tv_nsec == 0)) return 10;
-    if (!(latent_runtime_activation_observe(&after, &error))) return 11;
-    if (!(before.tasks == after.tasks && before.waits == after.waits && before.timers == after.timers)) return 12;
-    if (!(before.results == after.results && before.native_owners == after.native_owners)) return 13;
-    if (before.executors != after.executors || before.queued_work != after.queued_work
-            || before.parked_tasks != after.parked_tasks || before.admission_failures != after.admission_failures) return 14;
-    /* The host can retain another physical stack even between two observe
-     * replies alone. All seven original logical buckets stay equal here.
-     * Each invocation must also retire its actual native memory at the node. */
-    if (!before.native_memory_bytes || !after.native_memory_bytes
-            || before.native_memory_bytes > 32u * 1024u * 1024u
-            || after.native_memory_bytes > 32u * 1024u * 1024u) return 15;
-    /* This real provider call can retain native transport memory after its
-     * reply. Run it outside the measurement of the local zero/invalid waits. */
-    unsigned char entropy[8];
-    if (!(getentropy(entropy, sizeof(entropy)) == 0 && errno == 23)) return 1;
-    return 0;
-}
-
 /* Keep the child unfinished during the first join. The fixture barrier uses
  * normal public primitives and the runtime owns the child's final C/TLS exit. */
 static void *join_ready_worker(void *unused) {
@@ -263,6 +231,38 @@ static bool join_ready_under_pressure(probe_string_t *input, probe_string_t *res
     number(&cursor, pending.waits); *cursor++ = ':'; number(&cursor, joined.waits); *cursor++ = ':';
     number(&cursor, released.waits); *cursor++ = ':'; number(&cursor, destructed); *cursor = 0;
     probe_string_dup(result, output); probe_string_free(input); return true;
+}
+
+static unsigned timed_validation(void) {
+    struct timespec zero = {0}, bad = {0, 1000000000L}, remaining = {91, 92};
+    latent_runtime_activation_observation_t before, after;
+    latent_runtime_activation_error_t error = 255;
+    if (!latent_runtime_activation_observe(&before, &error)) return 2;
+    if (!(nanosleep(&zero, &remaining) == 0 && errno == 23)) return 3;
+    if (!(remaining.tv_sec == 0 && remaining.tv_nsec == 0)) return 4;
+    remaining = (struct timespec){91, 92};
+    if (!(nanosleep(&bad, &remaining) == -1 && errno == EINVAL)) return 5;
+    if (!(remaining.tv_sec == 91 && remaining.tv_nsec == 92)) return 6; errno = 23;
+    if (!(thrd_sleep(&bad, &remaining) == -2 && errno == 23)) return 7;
+    if (!(remaining.tv_sec == 91 && remaining.tv_nsec == 92)) return 8;
+    if (!(thrd_sleep(&zero, &remaining) == 0 && errno == 23)) return 9;
+    if (!(remaining.tv_sec == 0 && remaining.tv_nsec == 0)) return 10;
+    if (!(latent_runtime_activation_observe(&after, &error))) return 11;
+    if (!(before.tasks == after.tasks && before.waits == after.waits && before.timers == after.timers)) return 12;
+    if (!(before.results == after.results && before.native_owners == after.native_owners)) return 13;
+    if (before.executors != after.executors || before.queued_work != after.queued_work
+            || before.parked_tasks != after.parked_tasks || before.admission_failures != after.admission_failures) return 14;
+    /* The host can retain another physical stack even between two observe
+     * replies alone. All seven original logical buckets stay equal here.
+     * Each invocation must also retire its actual native memory at the node. */
+    if (!before.native_memory_bytes || !after.native_memory_bytes
+            || before.native_memory_bytes > 32u * 1024u * 1024u
+            || after.native_memory_bytes > 32u * 1024u * 1024u) return 15;
+    /* This real provider call can retain native transport memory after its
+     * reply. Run it outside the measurement of the local zero/invalid waits. */
+    unsigned char entropy[8];
+    if (!(getentropy(entropy, sizeof(entropy)) == 0 && errno == 23)) return 1;
+    return 0;
 }
 
 static bool timed_children(probe_string_t *input, probe_string_t *result, probe_string_t *error) {
