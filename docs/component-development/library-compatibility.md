@@ -26,7 +26,9 @@ private package names. Both Rust variants used the same installed compiler and
 unchanged Waki and Golem clients. Both .NET variants used the same NativeAOT
 recipe, Flurl and Refit. Each Rust variant passed ten signed calls and two
 pre-entry refusals. Each .NET variant passed twenty signed calls and two
-pre-I/O refusals. The peers closed all connections after each run.
+pre-I/O refusals. On December 2 a fresh .NET authoring kit and five native
+binaries from development commit `43e7425b7874` exercised a third pair. The
+same twenty signed calls and two refusals passed. All peer connections closed.
 [Package names, component digests and signed results](../testing/evidence/sdk-private-coordinate-pairs-2026-12-02.json)
 
 Recipes select from four frozen manifest identities using the authoritative

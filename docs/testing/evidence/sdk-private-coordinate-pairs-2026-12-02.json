@@ -266,6 +266,95 @@
         "peerContacts": 15,
         "cleanShutdown": true
       }
-    ]
+    ],
+    "developmentRerun": {
+      "observedOn": "2026-12-02",
+      "source": "43e7425b7874420f3a147f3bec4a2897a202e543",
+      "compilerEntry": "tools/qualify_dotnet_published_http.py",
+      "installedAuthoringTools": {
+        "sha256": "sha256:d816a4a5060f2d662542fd3e25610b9240c905b7ed98ebfb90aa34a53482ee4d",
+        "bytes": 2110
+      },
+      "nativeTemplatesReceipt": {
+        "sha256": "sha256:d195971d23876b86efef7732cc6ba7906675b1aa361bb2463e9c0fa6e11a24fe",
+        "bytes": 31157
+      },
+      "nativeBinaries": {
+        "latent": {
+          "sha256": "sha256:2dff33dd27542b505e689bd3825bceca177bf37ad6e9f18421e32c8326fcd28e",
+          "bytes": 76875928
+        },
+        "latentd": {
+          "sha256": "sha256:3a8b5c9e474a3e3a0772eabb26291d38d96bb08109a3829d43e2e982d53b9e28",
+          "bytes": 210404384
+        },
+        "examples/package": {
+          "sha256": "sha256:ddfb2a6e66ab05c0b012dc4e0ae4886eba747e63840ed2208f554edc5b0c6336",
+          "bytes": 19742256
+        },
+        "examples/capsule_contracts": {
+          "sha256": "sha256:c051e20a1a70187408ccbf6da647102b7bad43c9678e5c48c5ee9196b141725c",
+          "bytes": 14460352
+        },
+        "examples/capsule_authoring": {
+          "sha256": "sha256:1b3e82dfe32c77c7eac2bac26917b80905bfa2d28fc1691829a11cb561171ef7",
+          "bytes": 26912392
+        }
+      },
+      "compilerSourceInventory": "sha256:9bc8f549db9b0f563538291db84af8c3c13abe5eb227f3904a8dc02da227557f",
+      "packages": [
+        {
+          "identity": "Outside.Http.1df9383812dafca8cd7d.Alpha",
+          "version": "1.0.0",
+          "source": "sha256:24a0eacc2721bfe7d167a85f7e2eca42401a719e9cf59692af9ed80311127347",
+          "assembly": "sha256:39ffdbb4763084513ab62f89a74823fb6843a40b33732507ef5d9dd188d0c772",
+          "archive": "sha256:414cc9b10e65f881cbf6ee2f0a192f88262a94a6f2b2f72275b9c07a779ec4a9",
+          "embeddedResource": {
+            "name": "outside.price-card",
+            "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+            "bytes": 58
+          }
+        },
+        {
+          "identity": "Outside.Http.1df9383812dafca8cd7d.Delta",
+          "version": "1.0.0",
+          "source": "sha256:b4ad88f7aab8a3d8817b7492806a2da50d6997a8059c44408ac21a5a407c7e28",
+          "assembly": "sha256:3ecbcea2bdf76fe9bc5533e4a7726f0a251739986472a4c6878c28585ffa2780",
+          "archive": "sha256:33a4d62bd97f2ac48bfad3545e68f430bf169c9014aea17a66a22716ff4b093a",
+          "embeddedResource": {
+            "name": "outside.price-card",
+            "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+            "bytes": 58
+          }
+        }
+      ],
+      "acceptedNuGetLock": "sha256:d1ca1fee9e4d123c77193a9ff438b8275a5267370342a08278cc2e4bd4c52b37",
+      "guestInputs": {
+        "sha256": "sha256:76580f107020f6275110c26709d9c33dd3e1fd4d1d61aa0425517234921a374f",
+        "bytes": 5053
+      },
+      "buildReceipt": {
+        "sha256": "sha256:3edbef111b689c1cb3fe14b1f12cbaa0139b6044f28d110d5847c60695a123da",
+        "bytes": 5897
+      },
+      "component": {
+        "sha256": "sha256:d6a161cfa087c03b7bc53bcd9f9223bb3251dbbd13e5e8f034b2dc3f8fdc0b9e",
+        "bytes": 10813045
+      },
+      "qualificationReceipt": {
+        "sha256": "sha256:58eb756fe8291f13bda153d574ca5196b16ffc9566acdfddfc74c69dbac7c1a4",
+        "bytes": 29713
+      },
+      "signedReceipt": {
+        "sha256": "sha256:4d5c9f8dc699c3086d6647958ad4e7c15abfc33cd9f03347e0330a7e586c19c3",
+        "bytes": 48917
+      },
+      "executedCases": 20,
+      "preIoRefusals": 2,
+      "peerContacts": 15,
+      "cleanShutdown": true,
+      "publisherAuthenticated": false,
+      "hermetic": false
+    }
   }
 }
