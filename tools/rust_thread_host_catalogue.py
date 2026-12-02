@@ -22,14 +22,21 @@ ADDITIONAL_ROOT_SYMBOLS = (
     '_RNvMs1_NtCsffIcXob95CF_16futures_executor11thread_poolNtB5_10ThreadPool14spawn_admitted',
     '_RNvMs1_NtCsffIcXob95CF_16futures_executor11thread_poolNtB5_10ThreadPool3new')
 
+WORKER_U64_BODY = 'sha256:1284860cddf5a0929699cbc920a36eec8d14b0610ced8906449891fba31ede38'
+WORKER_U64_ROOT_SYMBOLS = (
+    '_RNvMs1_NtCshE7ulslybXJ_16futures_executor15lsf_thread_poolNtB5_4Pool12admit_future',
+    '_RNvMs1_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPool14spawn_admitted',
+    '_RNvMs1_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPool3new')
+
 
 def reviewed_roots(manifest: dict) -> None:
     """Require all public lifecycle roots and the three private ThreadPool roots."""
     nodes = {row['id']: row for row in manifest['nodes']}
     actual = {(row['export'], nodes.get(row['node'], {}).get('originalSymbol'))
               for row in manifest['roots']}
-    expected = ({(name, name) for name in ROOT_EXPORTS}
-                | {(None, name) for name in ADDITIONAL_ROOT_SYMBOLS})
+    private = (WORKER_U64_ROOT_SYMBOLS if manifest.get('originalBodyImageDigest') == WORKER_U64_BODY
+               else ADDITIONAL_ROOT_SYMBOLS)
+    expected = {(name, name) for name in ROOT_EXPORTS} | {(None, name) for name in private}
     graph.require(len(manifest['roots']) == len(actual) == len(expected) == 11
                   and actual == expected, 'rust-host-catalogue-reviewed-roots')
 
@@ -161,9 +168,11 @@ def catalogue(core: bytes, libraries: tuple[graph.Library, ...], observation: di
 def rust_records(image: bytes, manifest: dict) -> bytes:
     """Emit borrowed immutable typed records; no runtime JSON/global cache."""
     reviewed_roots(manifest)
+    worker_u64 = manifest['originalBodyImageDigest'] == WORKER_U64_BODY
+    expected_nodes, expected_edges = (1236, 5414) if worker_u64 else (1221, 5246)
     graph.require(manifest['originalBodyImageDigest'] == graph.digest(image)
-                  and len(manifest['nodes']) == 1221
-                  and sum(len(row['references']) for row in manifest['nodes']) == 5246,
+                  and len(manifest['nodes']) == expected_nodes
+                  and sum(len(row['references']) for row in manifest['nodes']) == expected_edges,
                   'rust-host-catalogue-reviewed-membership')
 
     def quoted(value):
@@ -198,7 +207,8 @@ def rust_records(image: bytes, manifest: dict) -> bytes:
         '// Generated from authentic original compiler objects; see reviewed origin manifest.',
         '// Full bodies are borrowed from the immutable original image, never supplied by a guest.',
         'use super::{Node, Reference, Root, Signature, Target};',
-        'pub(super) static BODIES: &[u8] = include_bytes!("rust_catalogue/original-body-image.bin");',
+        'pub(super) static BODIES: &[u8] = include_bytes!("' +
+        ('original-body-image.bin' if worker_u64 else 'rust_catalogue/original-body-image.bin') + '");',
         'pub(super) const ORIGIN_HEAD: &str = ' + quoted(manifest['origin']['head']) + ';',
         'pub(super) const ORIGIN_RECIPE: &str = ' + quoted(manifest['origin']['sourceRecipeDigest']) + ';',
         'pub(super) const BODY_DIGEST: &str = ' + quoted(manifest['originalBodyImageDigest']) + ';',

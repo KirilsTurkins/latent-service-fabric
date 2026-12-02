@@ -9,6 +9,25 @@ use super::StoreError;
 mod compaction;
 use compaction::{IoKind, IoState};
 
+#[derive(Debug)]
+pub(super) struct FileCapacityExceeded;
+
+impl std::fmt::Display for FileCapacityExceeded {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("transaction store physical byte limit")
+    }
+}
+
+impl std::error::Error for FileCapacityExceeded {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreFileCapacity {
+    pub observed_bytes: u64,
+    pub limit_bytes: u64,
+    pub growth_headroom_bytes: u64,
+    pub compaction_active: bool,
+}
+
 /// Engine close observation only; worker retirement proves actual destruction.
 #[derive(Clone, Debug)]
 pub struct StoreFileStatus {
@@ -21,6 +40,22 @@ pub struct StoreFileStatus {
 }
 
 impl StoreFileStatus {
+    pub(super) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
+        let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
+        if self.close_observed() {
+            return Err(StoreError::Unavailable);
+        }
+        Ok(StoreFileCapacity {
+            observed_bytes: state.file_bytes,
+            limit_bytes: state.maximum_file_bytes,
+            growth_headroom_bytes: state
+                .maximum_file_bytes
+                .checked_sub(state.file_bytes)
+                .ok_or(StoreError::Capacity)?,
+            compaction_active: state.active.is_some(),
+        })
+    }
+
     #[must_use]
     pub fn close_failed(&self) -> bool {
         self.close.load(Ordering::Acquire) == 2
@@ -92,7 +127,7 @@ impl BoundedFile {
         if end.is_none_or(|end| end > self.maximum) {
             Err(io::Error::new(
                 io::ErrorKind::StorageFull,
-                "transaction store physical byte limit",
+                FileCapacityExceeded,
             ))
         } else {
             Ok(())

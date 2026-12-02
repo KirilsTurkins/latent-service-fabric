@@ -33,6 +33,10 @@ Current action fields are:
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
+| `compact-namespace` | exact `expectedView` byte array from `inspect-namespace` |
+| `sweep-result-bodies` | exact `expectedView` and `expectedGeneration` from `inspect-namespace` |
+| `inspect-result-maintenance` | none |
+| `expire-result-body` | `commandId`, exact `expectedView` and `expectedGeneration` from `inspect-result-maintenance` |
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
@@ -56,7 +60,47 @@ includes the original review digest. Review the selected publication's
 pending, dispatching, uncertain, blocked and retry counts before retiring it.
 These counts describe the authorized namespace view and leave retained work
 available for drain or explicit reconciliation. Run the check while the
-publication still has inspection authority.
+publication still has inspection authority. The bounded `retainedFormats` array names
+each retained decoder dependency and reports its row, byte and unresolved
+counts as decimal strings. One record can require more than one decoder.
+
+Namespace inspection reports the protected file through `storeCapacity`, including
+its observed length, configured limit, growth headroom and compaction activity.
+To compact a stopped installation, use `compact-namespace` with its exact
+`expectedView` and the protected `state-checkpoint` permission. The worker
+rechecks the view and current authority before using the bounded redb compactor.
+The profile allows 8 MiB of work, 64 MiB of read and write I/O each, up to
+8192 I/O operations and 256 KiB of file growth within five seconds. The
+receipt reports the actual file sizes, I/O and elapsed time. Physical
+uncertainty holds the store for recovery. Business records and recovery
+floors are preserved by successful compaction.
+
+For a stopped single-namespace installation with its namespace active and
+ready, use `sweep-result-bodies` with protected `purge-expired-payload`
+permission. Copy the inspected `view`
+and `resultMaintenance.generation` into the request as `expectedView` and
+`expectedGeneration`. Use null if there is no progress yet. Each call advances
+one indexed page under the protected clock. After a restart, the reviewed
+generation resumes that same pass. Check `passComplete` to stop, and inspect
+again after an uncertain return. Only eligible expired response bodies and
+their own payload references are released. Command identities, inbox history
+and unresolved effect references remain protective.
+
+For a known command in a stopped multi-namespace installation, use
+`inspect-result-maintenance` under the selected publication and copy its
+`view` and `generation` into `expire-result-body`. Supply the original
+64-character lowercase hexadecimal command ID. The worker checks that the
+current command belongs to the selected namespace and that its response
+retention deadline has passed. The receipt reports reclaimed response bytes
+and the new maintenance generation. The shared sweep cursor stays in place;
+related effects and inbox records retain their original identities.
+
+To review a staged restore, use the restored namespace's inspected `view` as
+`expectedView`, the original snapshot digest and the restore's acknowledged
+window digest. Review requires the same paused namespace and current authority
+after all required work is reconciled. Resending the identical review after a
+lost response recovers its original approval while that exact view remains
+current. Start a separate explicit resume after reviewing the receipt.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
@@ -143,10 +187,41 @@ live JetStream progress. The node verifies the configured stream and durable
 consumer over the protected input connection. The report includes their
 creation times and the exact delivery and acknowledgement positions as
 decimal strings. For an enrolled source, `latestDeliveryHistory` reports a
-retained commit or rejection for the last delivered stream sequence only
-when the inbox marker, attempt and original command agree. An unconfirmed
-sequence requires review of the recovery window. This inspection performs
-no pull or acknowledgement. Resume remains a separate authorized operation.
+retained commit or rejection for the last delivered stream sequence when the
+inbox marker, attempt and original command agree. It reports retained pending
+or technical abort when the configured trigger's recovery scope, original
+command and current attempt agree. An unconfirmed sequence requires review of
+the recovery window. Pending, abort and unconfirmed observations give no
+permission to acknowledge or retry. This inspection performs no pull or
+acknowledgement. Resume remains a separate authorized operation.
+At startup, the protected input owner qualifies each configured stream and
+consumer before the node accepts traffic. Unavailable or changed broker
+bindings cause startup to fail within the configured deadline.
+Set `transactionalTriggers.startPaused` to true in the protected node
+configuration to keep the input owner paused after a planned restart. The
+node can still serve ordinary application traffic. The flag defaults to false.
+An offline `resume` can reactivate an ordinarily quiesced namespace with
+enrolled input when the original recovery epoch and external inbox custody
+still match. Clear the pause flag on the next protected restart to accept
+deliveries. A restored epoch requires explicit inbox reconciliation.
+
+To approve one retry, stop the node and use the broker inspection report.
+When the latest delivery has a retained technical abort, copy the complete
+`latestDeliveryAbort` object to `approvedRetry` inside the same binding's
+`transaction` declaration in the protected trigger configuration. Add your
+original `requestId` to the object. Keep the sequence, command identity,
+attempt generation, transaction identity and owner fence unchanged. The
+sequence and attempt generation are decimal strings. The three identities
+are lowercase hexadecimal strings.
+
+The consumer uses that authorization selector only if it receives the same
+sequence on the original qualified source. The normal transaction owner checks
+the actual payload fingerprint, exact aborted attempt, captured source and
+current policy before it accepts a retry. The same request ID recovers the
+same attempt on repeated delivery. Pending or unconfirmed history remains
+held for review. Remove the retry selector when recovery is complete. If the
+consumer has exhausted its configured deliveries, this declaration does not
+rewind its position or grant another delivery.
 
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
