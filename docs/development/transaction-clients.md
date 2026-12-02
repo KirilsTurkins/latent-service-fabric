@@ -220,5 +220,11 @@ The existing two-update fixture defaults to `2`. Keep the original minimum
 view token and independently supplied expected view when selecting a different
 signed aggregate.
 
+For the caller-scope refusal probe, set `LSF_401_SCOPE_TOKEN` to the other
+caller's credential. Use the same namespace, incarnation, publication, command
+key and operation as the original successful request. Set `LSF_401_OPERATION`
+when the operation differs from `update`. Set `LSF_401_ENTITY` when the original
+command is entity-scoped.
+
 The full client matrix, backup/migration and packaged qualification remain
 separate acceptance work.
