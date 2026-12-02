@@ -327,6 +327,40 @@ test('business rejection recovery does not refresh expected revision or retry a 
   assert.equal(calls, 2);
 });
 
+test('an aborted response without an attempt cannot authorize a retry', async () => {
+  const app = client(async () => {
+    const value = await response('aborted').json();
+    value['attempt-id'] = null;
+    value['abort-fence']['attempt-id'] = null;
+    return new Response(JSON.stringify(value), {status: 409});
+  });
+  app.prepare('demo', '0', 3);
+  assert.equal((await app.submit()).disposition, 'aborted');
+  assert.equal(app.canRetryAborted(), false);
+  await assert.rejects(app.retryAborted(), /foreign-abort-proof/);
+});
+
+test('a delayed recovery cannot replace the abort proof for a newer attempt', async () => {
+  let release, calls = 0;
+  const app = client(async () => {
+    if (++calls === 1) return response('aborted');
+    if (calls === 2) return new Promise(resolve => { release = resolve; });
+    const value = await response('aborted').json();
+    value['attempt-id'] = '2';
+    value['abort-fence']['attempt-id'] = '2';
+    return new Response(JSON.stringify(value), {status: 409});
+  });
+  const key = app.prepare('demo', '0', 3);
+  await app.submit();
+  const delayed = app.recover();
+  assert.equal((await app.retryAborted()).disposition, 'aborted');
+  release(response('aborted'));
+  await assert.rejects(delayed, /stale-command-attempt/);
+  assert.equal(app.last['abort-fence']['attempt-id'], '2');
+  assert.equal(app.pending.key, key);
+  assert.equal(app.canRetryAborted(), true);
+});
+
 test('a proven abort can be explicitly finished without retry', async () => {
   const app = client(async () => response('aborted'));
   app.prepare('demo', '0', 3);

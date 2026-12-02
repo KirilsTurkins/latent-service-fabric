@@ -145,7 +145,14 @@ export class App {
       this.effectStates.set(states);
     }, 'Effect status is unavailable.');
   }
-  async retryAborted() { await this.run(async client => this.update(await client.retryAborted())); }
+  async retryAborted() {
+    await this.run(async client => {
+      const result = await client.retryAborted();
+      this.update(result);
+      if (result.disposition === 'committed' && client.pending)
+        this.update(await client.query(client.pending.draftId));
+    });
+  }
   finishOriginal() {
     if (!this.client || this.busy() || !this.terminal()) return;
     this.client.finishOriginal(); this.originalRetained.set(false); this.status.set('idle');

@@ -252,6 +252,10 @@ export class DraftClient {
     } else {
       if (!response['command-id']) throw new Error('missing-command-identity');
       if (this.last?.['command-id'] && response['command-id'] !== this.last['command-id']) throw new Error('foreign-command-response');
+      const observedAttempt = this.last?.['attempt-id'];
+      const returnedAttempt = response['attempt-id'];
+      if (observedAttempt && (!returnedAttempt || Number(returnedAttempt) < Number(observedAttempt)))
+        throw new Error('stale-command-attempt');
       if (this.last && ['committed', 'rejected'].includes(this.last.disposition) &&
           response.disposition !== this.last.disposition) throw new Error('terminal-command-regression');
       this.status = response.disposition;
@@ -329,7 +333,7 @@ export class DraftClient {
     if (!this.pending || this.status !== 'aborted' || this.last?.disposition !== 'aborted' || !this.last['abort-fence']) throw new Error('affirmative-original-abort-proof-required');
     const proof = this.last['abort-fence'];
     if (!record(proof) || Object.keys(proof).sort().join(',') !== 'attempt-id,command-id,owner-fence,transaction-id' ||
-        proof['command-id'] !== this.last['command-id'] || proof['attempt-id'] !== this.last['attempt-id'] ||
+        !this.last['attempt-id'] || proof['command-id'] !== this.last['command-id'] || proof['attempt-id'] !== this.last['attempt-id'] ||
         typeof proof['transaction-id'] !== 'string' || !/^[0-9a-f]{64}$/.test(proof['transaction-id']) || unbase64(proof['owner-fence']).length !== 32)
       throw new Error('foreign-abort-proof');
     return {
