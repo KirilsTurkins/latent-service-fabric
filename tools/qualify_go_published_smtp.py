@@ -23,16 +23,16 @@ from tools.go_guest.activation import STACK_PROFILE
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, snapshot
 from tools.stage_runtime_wit import stage
 
-SMTP_VERSION = 'v0.25.1'
+SMTP_VERSION = 'v0.26.0'
 LIBRARIES = {
     'github.com/emersion/go-smtp': (SMTP_VERSION, 'smtp.Dial/DialStartTLS/Noop/SendMail/Quit'),
     'github.com/reactivex/rxgo/v2': ('v2.5.0', 'rxgo.Defer/BackOffRetry/Observe'),
-    'github.com/cenkalti/backoff/v4': ('v4.0.0', 'backoff.NewConstantBackOff/WithMaxRetries'),
+    'github.com/cenkalti/backoff/v4': ('v4.3.0', 'backoff.NewConstantBackOff/WithMaxRetries'),
 }
 LOST_REPLY_LIBRARIES = {
     'github.com/emersion/go-smtp': (SMTP_VERSION, 'smtp.Dial/Mail/Rcpt/Data/Noop/Quit'),
     'github.com/reactivex/rxgo/v2': ('v2.5.0', 'captured but not exercised by the lost-reply fixture'),
-    'github.com/cenkalti/backoff/v4': ('v4.0.0', 'captured but not exercised by the lost-reply fixture'),
+    'github.com/cenkalti/backoff/v4': ('v4.3.0', 'captured but not exercised by the lost-reply fixture'),
 }
 SASL = 'github.com/emersion/go-sasl'
 SASL_VERSION = 'v0.0.0-20241020182733-b788ff22d5a6'
@@ -60,7 +60,7 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
         ('github.com/emersion/go-smtp', SMTP_VERSION, 'client.go'),
         (SASL, SASL_VERSION, 'sasl.go'),
         ('github.com/reactivex/rxgo/v2', 'v2.5.0', 'observable_operator.go'),
-        ('github.com/cenkalti/backoff/v4', 'v4.0.0', 'timer.go'),
+        ('github.com/cenkalti/backoff/v4', 'v4.3.0', 'timer.go'),
     ):
         node = nodes[module]
         selected = [row for row in artifacts if row['id'] == node['id']]

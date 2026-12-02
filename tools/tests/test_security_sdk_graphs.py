@@ -134,12 +134,12 @@ class SdkGraphTests(unittest.TestCase):
         covered, record = wasmtime_inventory(root, entry, paths)
         self.assertEqual(covered, {bounded.PROVIDER + "/Cargo.toml", bounded.PROVIDER + "/Cargo.lock"})
         self.assertEqual(record["name"], "wasmtime")
-        self.assertEqual(record["version"], "48.0.9")
-        self.assertEqual(record["upstreamArchiveSha256"], "71cab574d3d3805d7ee7a791d4172fabab13fdee199101d51abc9c1c0d634018")
+        self.assertEqual(record["version"], "48.0.10")
+        self.assertEqual(record["upstreamArchiveSha256"], "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1")
         self.assertEqual(record["buildLock"], "Cargo.lock")
         self.assertEqual(record["upstreamSourceLockSha256"], digest(read_file(root, entry["lock"])))
         packages, records = inventory(root)
-        self.assertIn(Package("crates.io", "wasmtime", "48.0.9", entry["path"]), packages)
+        self.assertIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
         self.assertIn(record, records)
         for altered in ({**entry, "lock": "Cargo.lock"}, {**entry, "kind": "cargo"}):
             with self.subTest(entry=altered), self.assertRaisesRegex(SecurityError, "unreviewed-bounded-wasmtime-inventory"):
@@ -160,7 +160,7 @@ class SdkGraphTests(unittest.TestCase):
         legacy = [path for path in paths if not path.startswith(bounded.PROVIDER + "/")]
         with patch("tools.security_inventory.tracked_paths", return_value=legacy):
             packages, records = inventory(root)
-        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.9", entry["path"]), packages)
+        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
         self.assertEqual(next(row for row in records if row["path"] == entry["path"])["coverage"], "not-shipped-at-source-revision")
         for orphan in ("Cargo.toml", "README.latent.md", "extra/Cargo.toml"):
             with self.subTest(orphan=orphan), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, bounded.PROVIDER + "/" + orphan]), \
@@ -433,7 +433,7 @@ class SdkGraphTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         packages, records = inventory(root)
         observed = {(item.name, item.version) for item in packages if item.path.startswith("sdk/dotnet/")}
-        self.assertEqual(observed, {("Google.Protobuf", "3.31.1"), ("Grpc.Core.Api", "2.71.0"), ("Grpc.Tools", "2.71.0"),
+        self.assertEqual(observed, {("Google.Protobuf", "3.36.2"), ("Grpc.Core.Api", "2.85.0"), ("Grpc.Tools", "2.86.0"),
                                    ("Microsoft.NETCore.App.Ref", "8.0.34"), ("Microsoft.NETCore.App.Runtime.linux-x64", "8.0.34"),
                                    ("Microsoft.AspNetCore.App.Ref", "8.0.34"), ("Microsoft.AspNetCore.App.Runtime.linux-x64", "8.0.34")})
         self.assertEqual(sum(item["coverage"] == "OSV" for item in records if item["path"].startswith("sdk/dotnet/")), 9)

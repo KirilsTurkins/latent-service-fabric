@@ -16,9 +16,10 @@ _METADATA_URL = re.compile(r"(?m)^[ \t]+- ([^\s]+)$")
 _RATE_LIMITED_POM = re.compile(
     r"(?m)^[ \t]*> Could not resolve (?P<coordinate>org\.teavm:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+)\.\n"
     r"[ \t]+Required by:\n[ \t]+buildscript of root project 'lsf-java-guest-feasibility'\n"
+    r"(?:[ \t]+> Repository MavenRepo is disabled due to earlier error below:\n)?"
     r"[ \t]+> Could not resolve (?P=coordinate)\.\n"
     r"[ \t]+> Could not get resource '(?P<url>https://[^'\s]+)'\.\n"
-    r"[ \t]+> Could not GET '(?P=url)'\. Received status code 429 from server: Too Many Requests$"
+    r"[ \t]+> Could not GET '(?P=url)'\.(?: |\n[ \t]+> )Received status code 429 from server: Too Many Requests$"
 )
 
 

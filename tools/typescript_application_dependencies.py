@@ -344,7 +344,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
         (work / 'package.json').write_bytes(canonical(staged_declaration))
         (work / 'package-lock.json').write_bytes(canonical(staged_lock))
         version = run_bounded([str(node), '--version'], owned, environment, 10, 16384).stdout.decode().strip()
-        if version != 'v24.19.0':
+        if version != 'v24.22.3':
             raise DependencyError('npm-node-host-not-pinned')
         npm_version = run_bounded([str(node), str(npm), '--version'], owned, environment, 10, 16384).stdout.decode().strip()
         run_bounded([str(node), str(npm), 'ci', '--ignore-scripts', '--bin-links=false', '--install-links=true',

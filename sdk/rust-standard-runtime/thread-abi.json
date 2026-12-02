@@ -3,15 +3,15 @@
   "target": "wasm32-unknown-unknown",
   "compiler": "1.97.1",
   "coreTransform": {
-    "wasmEncoder": "0.262.0",
-    "wasmParser": "0.262.0"
+    "wasmEncoder": "0.263.0",
+    "wasmParser": "0.263.0"
   },
   "componentAssembly": {
-    "tool": "wasm-tools 1.254.0",
-    "observedWitComponentProducer": "0.254.0",
+    "tool": "wasm-tools 1.256.0",
+    "observedWitComponentProducer": "0.256.0",
     "qualifiedOwnedRustComponent": false
   },
-  "engine": "48.0.9",
+  "engine": "48.0.10",
   "contextSlot": 1,
   "preservedWitBindgenContextSlot": 0,
   "contextPrefix": {

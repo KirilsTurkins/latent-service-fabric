@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { WASI } from 'node:wasi';
 
-if (process.version !== 'v24.19.0' || process.argv.length !== 3) {
+if (process.version !== 'v24.22.3' || process.argv.length !== 3) {
   throw new Error('closed-network-reference-tool-identity');
 }
 const bytes = await readFile(process.argv[2]);

@@ -64,7 +64,7 @@ def build(args):
     with tempfile.TemporaryDirectory(prefix='lsf-framework-build-') as temporary:
         environment = build_environment(Path(temporary))
         environment.update(HOME=temporary, USERPROFILE=temporary, CI='true')
-        require(run([node, '--version'], environment).strip() == b'v24.19.0', 'node-version')
+        require(run([node, '--version'], environment).strip() == b'v24.22.3', 'node-version')
         run([node, TOOLCHAIN / 'node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js',
              '-p', TOOLCHAIN / 'angular/tsconfig.json'], environment)
         for name in NAMES:

@@ -113,7 +113,7 @@ workspaces, omit `-Provision` to reuse it.
 
 ## If you use Linux
 
-Use Ubuntu 24.04 x86-64, Linux 6.8 or newer, and Python 3.13.5 at
+Use Ubuntu 24.04 x86-64, Linux 6.8 or newer, and Python 3.13.17 at
 `/usr/local/bin/python3.13`. Run as your ordinary account. Your host administrator
 supplies this interpreter; the downloaded frontend contains the helper.
 
@@ -230,7 +230,7 @@ operation. See [Developer commands](../how-to/developer-commands.md).
 
 The administrator supplies a dedicated unprivileged account, its private SSH
 identity file, and an independently verified known-hosts file. The remote helper
-must be installed at `/opt/latent-dev/helper.pyz`, with Python 3.13.5 at
+must be installed at `/opt/latent-dev/helper.pyz`, with Python 3.13.17 at
 `/usr/local/bin/python3.13`. Keep the private identity outside the application
 source. An unknown or changed host key fails before the helper runs.
 

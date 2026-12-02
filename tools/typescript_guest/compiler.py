@@ -19,6 +19,15 @@ def declaration_aliases(source: str) -> str:
     """
     if "export { _delete as delete };" not in source:
         return source
+    # Newer Jco already emits a valid ambient declaration, optionally with
+    # generated JSDoc between the alias and the declaration.
+    current = re.compile(
+        r"export \{ _delete as delete \};\n(?:/\*\*(?:(?!\*/)[\s\S])*\*/\n)?"
+        r"declare function _delete\(transaction: Transaction, key: Uint8Array\): (?:void|Promise<void>);"
+    )
+    if (source.count("export { _delete as delete };") == 1 and current.search(source)
+            and "/** @module Interface latent:state/key-value@0.2.0 **/" in source):
+        return source
     expected = ("export { _delete as delete };\n"
                 "function _delete(transaction: Transaction, key: Uint8Array): void;")
     if (source.count(expected) != 1 or
@@ -121,9 +130,9 @@ class Compiler:
         self.expected = expected
         self.node = discovered_host_tool("node", commands.environment["PATH"])
         self.wasm = discovered_host_tool("wasm-tools", commands.environment["PATH"])
-        if commands.run("node-version", self.node, "--version").strip() != b"v24.19.0":
+        if commands.run("node-version", self.node, "--version").strip() != b"v24.22.3":
             raise ValueError("unreviewed Node compiler host")
-        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.254.0"]:
+        if commands.run("wasm-tools-version", self.wasm, "--version").split()[:2] != [b"wasm-tools", b"1.256.0"]:
             raise ValueError("unreviewed component validator")
         if isolated_workspace is not None:
             self.original_tools, self.original_before = self.tools, self.identity()

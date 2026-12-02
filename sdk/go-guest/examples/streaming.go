@@ -6,11 +6,11 @@ import (
 )
 
 func Run(which uint32, url string, _ uint64) uint64 {
-	r := http.Open(http.Request{Method: http.MethodPost, Url: url, Headers: []http.Header{},
+	r := http.Open(http.Request{Method: http.Method_Post, Url: url, Headers: []http.Header{},
 		BodyLength: wit.Some[uint64](4), BodyMediaType: wit.Some("text/plain"),
 		IdempotencyKey: wit.None[string](), TimeoutMillis: wit.Some[uint64](1000)})
 	if r.IsErr() {
-		if r.Err().Tag() == http.HttpErrorPermissionDenied {
+		if r.Err().Tag() == http.HttpError_PermissionDenied {
 			return 10
 		}
 		panic("unexpected streaming open error")
@@ -43,7 +43,7 @@ func Run(which uint32, url string, _ uint64) uint64 {
 		count += uint64(len(next.Some().Bytes().Ok()))
 	}
 	response.Body.Trailers().Ok()
-	if response.Body.Trailers().Err().Tag() != http.HttpErrorInvalidState {
+	if response.Body.Trailers().Err().Tag() != http.HttpError_InvalidState {
 		panic("repeated trailers accepted")
 	}
 	return count

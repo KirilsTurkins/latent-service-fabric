@@ -1,6 +1,6 @@
 //! Finite physical compaction on the original engine and file backend.
 use super::{EmbeddedStore, ExpectedRow, FencedStoreError, StoreError, ROWS};
-use redb::{Database, ReadableDatabase};
+use redb::{Database, ReadableDatabase, ReadableTable};
 use std::sync::{atomic::Ordering, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -153,7 +153,7 @@ impl EmbeddedStore {
             quarantine: &self.quarantined,
             completed: false,
         };
-        let result = database.compact();
+        let result = database.compact(redb::CompactionMode::Balanced);
         let report = lease.finish(result.is_ok(), result.as_ref().ok().copied());
         if result.is_err() || report.stop.is_some() {
             return Err(StoreError::CommitUncertain.into());
