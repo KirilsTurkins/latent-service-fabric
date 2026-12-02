@@ -3,6 +3,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { registerHooks } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { coreIntegerLowering } from './signed64.mjs';
@@ -63,13 +64,16 @@ adapted = adapted.replace(spliceAnchor,
   if (opts.lsfSpliceTap !== undefined && opts.lsfSpliceTap(lsfSpliceResult) !== lsfSpliceResult)
     throw new Error('compiler-splice-tap-result-identity');
   let { wasm, jsBindings, exports, imports } = lsfSpliceResult;`);
-const path = join(dirname(compiler), useImportAdapter ? 'componentize.lsf-import-v1.mjs' : 'componentize.lsf-core-v2.mjs');
-try {
-  await writeFile(path, adapted, { flag: 'wx' });
-} catch (error) {
-  if (error.code !== 'EEXIST' || await readFile(path, 'utf8') !== adapted) throw error;
-}
-const { componentize } = await import(pathToFileURL(path));
+// Keep the verified compiler installation read-only and resolve its package
+// imports and assets from the original module URL.
+const compilerUrl = pathToFileURL(compiler).href;
+const hooks = registerHooks({
+  load(url, context, nextLoad) {
+    if (url === compilerUrl) return { format: 'module', source: adapted, shortCircuit: true };
+    return nextLoad(url, context);
+  },
+});
+const { componentize } = await import(compilerUrl).finally(() => hooks.deregister());
 if (!witPath || prepareImport) process.exit(0); // Prepare/hash before the build.
 // Wizer's host cache requires a home/config location even for an isolated UID
 // with no passwd entry. Keep it in this compiler attempt, without inheriting
