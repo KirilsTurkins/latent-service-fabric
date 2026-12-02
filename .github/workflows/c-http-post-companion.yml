@@ -106,7 +106,7 @@
           }
         }
       ],
-      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && github.ref == 'refs/heads/feat/sdk-690-c-http-post-20261031' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && ((github.ref == 'refs/heads/feat/sdk-690-c-http-post-20261031' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/sdk/690-signed-c-http-completion-20261202' || github.ref == 'refs/heads/development')))"
     }
   }
 }

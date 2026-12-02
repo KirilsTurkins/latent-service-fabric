@@ -739,6 +739,7 @@ def run_http(artifact: Path, native: dict, output: Path, *, deadline, runtime_pr
     is_post = client_kind == 'libfetch-post'
     if is_post:
         from tools import c_http_post_companion as post
+        from tools.c_http_media_peer import PostProgrammePeer as Peer
     if client_state is not None:
         require(expanded and type(client_state) is dict
                 and set(client_state) == {'calls', 'controlAttempts', 'retainedBytes'}
@@ -822,6 +823,8 @@ def run_http(artifact: Path, native: dict, output: Path, *, deadline, runtime_pr
             require([row['case'] for row in record['cases']] == list(cases)
                     and peer.observation()['startedRequests'] == (4 if is_post else 1 if is_outside else 2 if is_libucl else 6),
                     'c-libucl-five-cells-two-contacts' if is_libucl else 'c-libfetch-five-cells-six-contacts')
+            if is_post:
+                record['requestMediaTypes'] = peer.verified_media_types()
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'c-libfetch-after-deletes', 0)
             stop(client, node); record['nodeShutdown'] = stopped_record(node)

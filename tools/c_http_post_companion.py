@@ -220,7 +220,7 @@ def qualify(args):
     stage = 'source'
     def source_inputs(capture=False):
         rows = http_sources(commands, output, capture=capture, runtime_profile=FETCH_STANDARD_PROFILE)
-        for name in (SELF, PROBE, HISTORICAL, ".github/workflows/c-http-post-companion.yml"):
+        for name in (SELF, PROBE, HISTORICAL, 'tools/c_http_media_peer.py', ".github/workflows/c-http-post-companion.yml"):
             rows[name] = file_identity(ROOT / name, 4 * 1024**2)
             if capture:
                 q = output / 'owner-inputs' / name; q.parent.mkdir(parents=True, exist_ok=True)
@@ -268,13 +268,16 @@ def qualify(args):
             client_deadline=float(min(commands.deadline, time.monotonic() + 240)))
         require(result['node']['status'] == 'passed'
                 and [row['case'] for row in result['node']['cases']] == list(CASES), 'c-post-exact-four-outcomes')
+        require(result['node']['requestMediaTypes'] == {'postContentType': MEDIA,
+                'exactPostMatches': 3, 'freshGetContentTypeAbsent': True}, 'c-post-media-coverage')
         require(helpers == source_inputs() and source_identity(ROOT) == source
                 and sdk == inventory(c_capsule_project.sdk_inputs(ROOT, threading=True))
                 and original == inventory(snapshot(project))
                 and result['nativeTuple'] == ordinary_tuple(receipt, native)
                 and tools == {n: file_identity(p, 512 * 1024**2) for n, p in installed.items()},
                 'c-post-all-actual-inputs-still-exact')
-        result.update(status='passed', sharedClientCounters=state, tools=tools, commands=commands.records)
+        result.update(status='passed', contentTypePresenceOnly=False, exactContentTypeValueRuntimeQualified=True,
+                      sharedClientCounters=state, tools=tools, commands=commands.records)
         commands.run('source-still-clean', 'git', 'diff', '--exit-code', 'HEAD', '--')
         require(time.monotonic() < commands.deadline, 'c-post-original-parent-deadline')
         write_json(output / 'qualified.json', result)
