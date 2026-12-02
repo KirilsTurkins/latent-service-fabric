@@ -7,6 +7,7 @@ use redb::{
 use std::{
     collections::BTreeSet,
     fs::File,
+    io::ErrorKind,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, RwLock, RwLockReadGuard, TryLockError,
@@ -201,9 +202,10 @@ impl EmbeddedStore {
     fn staging_write_error(&self, error: StorageError) -> StoreError {
         match error {
             StorageError::Io(error)
-                if error
-                    .get_ref()
-                    .is_some_and(|source| source.is::<bounded_file::FileCapacityExceeded>()) =>
+                if matches!(
+                    error.kind(),
+                    ErrorKind::StorageFull | ErrorKind::QuotaExceeded
+                ) =>
             {
                 // A failed backend write/resize poisons redb's open handle even
                 // though this request never reached its acceptance fence.
