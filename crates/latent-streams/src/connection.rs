@@ -132,26 +132,31 @@ pub(crate) struct Socket {
 #[cfg(test)]
 type SocketDropHook = Box<dyn FnOnce() + Send>;
 #[cfg(test)]
-static SOCKET_DROP_HOOK: Mutex<
-    Option<(
+static SOCKET_DROP_HOOKS: Mutex<
+    Vec<(
         std::sync::Weak<latent_capabilities::broker::CapabilitySession>,
         SocketDropHook,
     )>,
-> = Mutex::new(None);
+> = Mutex::new(Vec::new());
 
 #[cfg(test)]
 pub(crate) fn observe_socket_drop(
     session: &Arc<latent_capabilities::broker::CapabilitySession>,
     hook: SocketDropHook,
 ) {
-    let mut slot = SOCKET_DROP_HOOK.lock().unwrap();
-    assert!(slot.is_none());
-    *slot = Some((Arc::downgrade(session), hook));
+    let owner = Arc::downgrade(session);
+    let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+    assert!(hooks.iter().all(|(other, _)| !owner.ptr_eq(other)));
+    hooks.push((owner, hook));
 }
 
 #[cfg(test)]
-pub(crate) fn clear_socket_drop_observer() {
-    SOCKET_DROP_HOOK.lock().unwrap().take();
+pub(crate) fn clear_socket_drop_observer(
+    session: &Arc<latent_capabilities::broker::CapabilitySession>,
+) {
+    let owner = Arc::downgrade(session);
+    let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+    hooks.retain(|(other, _)| !owner.ptr_eq(other));
 }
 
 impl Drop for Socket {
@@ -159,17 +164,14 @@ impl Drop for Socket {
         #[cfg(test)]
         {
             let hook = {
-                let mut slot = SOCKET_DROP_HOOK.lock().unwrap();
-                if slot.as_ref().is_some_and(|(weak, _)| {
+                let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+                let index = hooks.iter().position(|(weak, _)| {
                     weak.upgrade().is_some_and(|original| {
                         self._kernel_scope
                             .with_session(|session| session.is_same_session(&original))
                     })
-                }) {
-                    slot.take()
-                } else {
-                    None
-                }
+                });
+                index.map(|i| hooks.swap_remove(i))
             };
             if let Some((_, hook)) = hook {
                 hook();
@@ -378,6 +380,8 @@ impl Drop for PhysicalSocket {
 )]
 struct State {
     socket: Option<PhysicalSocket>,
+    // The original socket has left this lock and its destructor is still running.
+    retiring_socket: bool,
     pending: usize,
     // Read, write/send-shutdown, readiness, and one abort-both control.
     busy: [bool; 4],
@@ -394,6 +398,11 @@ struct State {
     retired_read_delivered: u64,
     attempted_write: bool,
     last_progress: Instant,
+}
+impl State {
+    fn has_physical_socket(&self) -> bool {
+        self.socket.is_some() || self.retiring_socket
+    }
 }
 pub(crate) struct Connection {
     state: Mutex<State>,
@@ -741,6 +750,7 @@ pub(crate) async fn connect(
         Connection {
             state: Mutex::new(State {
                 socket: Some(socket),
+                retiring_socket: false,
                 pending: 0,
                 busy: [false; 4],
                 closing: false,
@@ -1304,7 +1314,7 @@ impl ConnectionOwner {
         let done = self
             .state
             .try_lock()
-            .is_ok_and(|state| state.closing && state.pending == 0 && state.socket.is_none());
+            .is_ok_and(|state| state.closing && state.pending == 0 && !state.has_physical_socket());
         if done {
             self.registry.release(self);
         }
@@ -1446,13 +1456,22 @@ impl ConnectionOwner {
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if state.closing && state.pending == 0 {
+            if state.closing && state.pending == 0 && state.socket.is_some() {
+                state.retiring_socket = true;
                 state.socket.take()
             } else {
                 None
             }
         };
-        drop(physical);
+        if let Some(physical) = physical {
+            // Drop outside the lock. Only this owner may publish its completion.
+            // If it unwinds, custody remains visible and the close cannot succeed.
+            drop(physical);
+            self.state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retiring_socket = false;
+        }
         self.release_retiring_if_done();
         self.changed.notify_waiters();
     }
@@ -1522,7 +1541,7 @@ impl ConnectionOwner {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let phase = if state.closing {
-            if state.socket.is_some() {
+            if state.has_physical_socket() {
                 StreamState::Stopping
             } else if state.failure.is_some() {
                 StreamState::Failed
@@ -1548,7 +1567,7 @@ impl ConnectionOwner {
         let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
         Ok(StreamUsage {
             owners: 1,
-            connections: usize::from(state.socket.is_some()),
+            connections: usize::from(state.has_physical_socket()),
             pending_operations: state.pending,
             retained_chunks: self.transfer.outstanding_chunks(),
             #[cfg(any(test, feature = "development-outbound"))]

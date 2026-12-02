@@ -226,7 +226,7 @@ async fn failed_dial_socket_drops_before_original_connection_reservation() {
         timeout_millis: None,
     };
     let result = fixture.provider.start(&session, request).unwrap().await;
-    crate::connection::clear_socket_drop_observer();
+    crate::connection::clear_socket_drop_observer(&session);
     assert!(result.is_err());
     let (connections, live_calls) = received.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(connections, 1);
@@ -1969,4 +1969,89 @@ fn secondary_panic_payload_destructor_can_interrupt_the_retirement_walk() {
         Some("secondary panic payload destructor failed")
     );
     assert!(!visited_next);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_waits_for_actual_socket_destructor() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut configuration = config();
+    configuration.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let endpoint = configuration.destinations[0].endpoint.clone();
+    let fixture = Fixture::new(configuration);
+    let (session, control) = fixture.session(5000);
+    let session = Arc::new(session);
+    let session_bytes = control.native_session_bytes();
+    let stream = fixture
+        .provider
+        .start(
+            &session,
+            StreamConnectRequest {
+                endpoint,
+                timeout_millis: None,
+            },
+        )
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let pending = stream.read(64, None).unwrap();
+    let mut close = Box::pin(stream.close());
+    let (reached, wait) = std::sync::mpsc::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    crate::connection::observe_socket_drop(
+        &session,
+        Box::new(move || {
+            let _ = reached.send(());
+            let _ = release.recv_timeout(Duration::from_secs(10));
+        }),
+    );
+    let dropping = std::thread::spawn(move || drop(pending));
+    wait.recv_timeout(Duration::from_secs(2))
+        .expect("actual Socket destructor");
+    let early = tokio::time::timeout(Duration::from_millis(50), close.as_mut()).await;
+    let completed_early = early.is_ok();
+    let usage_during = fixture.provider.usage().unwrap();
+    let pool_during = fixture.pools.snapshot().unwrap().connections;
+    let memory_during = control.budget.host_memory_bytes();
+    let mut byte = [0];
+    let peer_during = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte)).await;
+    resume.send(()).unwrap();
+    dropping.join().unwrap();
+    crate::connection::clear_socket_drop_observer(&session);
+    let close_result = match early {
+        Ok(result) => result,
+        Err(_) => tokio::time::timeout(Duration::from_secs(1), close.as_mut())
+            .await
+            .unwrap(),
+    };
+    drop(close);
+    let peer_after = tokio::time::timeout(Duration::from_secs(1), peer.read(&mut byte))
+        .await
+        .unwrap();
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+    assert!(
+        peer_during.is_err(),
+        "peer remains open while its Socket destructor is paused"
+    );
+    assert!(
+        matches!(peer_after, Ok(0) | Err(_)),
+        "peer closes when destructor returns"
+    );
+    assert!(!completed_early, "close completed while the actual Socket destructor was paused; usage={usage_during:?}, pool={pool_during}, session={session_bytes}, memory={memory_during}");
+    assert_eq!(
+        usage_during.connections, 1,
+        "socket must stay visible during destruction"
+    );
+    assert_eq!(pool_during, 1, "original pool charge must remain held");
+    assert!(
+        memory_during >= session_bytes + 96 * 1024,
+        "original socket memory remains paid"
+    );
+    assert!(
+        close_result.is_ok(),
+        "close completes after actual destruction"
+    );
 }
