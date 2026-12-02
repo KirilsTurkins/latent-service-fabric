@@ -42,6 +42,37 @@ function heldPausedPayload(port: number): Promise<string> {
   });
 }
 
+function nestedTimeoutListeners(socket: Socket): void {
+  let levels = 0, tailCalls = 0;
+  function first(this: Socket): void {
+    if (this !== socket) throw new Error('node-net:listener-receiver');
+    if (++levels < 16) socket.emit('timeout');
+  }
+  function tail(): void { ++tailCalls; }
+  socket.on('timeout', first);
+  for (let i = 0; i < 7; ++i) socket.on('timeout', tail);
+  socket.emit('timeout');
+  if (levels !== 16 || tailCalls !== 112 || socket.listenerCount('timeout') !== 8)
+    throw new Error('node-net:nested-listener-count');
+  socket.removeAllListeners('timeout');
+
+  let depth = 0, trace = '';
+  const late = () => { trace += 'l'; };
+  const added = () => { trace += 'a'; };
+  socket.on('timeout', () => {
+    trace += 'f';
+    if (depth++ < 2) {
+      socket.off('timeout', late).on('timeout', added);
+      socket.emit('timeout');
+    }
+  });
+  socket.on('timeout', late).on('timeout', late);
+  socket.emit('timeout');
+  if (trace !== 'fffaalall' || socket.listenerCount('timeout') !== 3)
+    throw new Error('node-net:nested-listener-snapshot');
+  socket.removeAllListeners('timeout');
+}
+
 export const api = {
   run(mode: number, port: number): Promise<string> {
     if (mode === 7) return heldPausedPayload(port);
@@ -54,7 +85,10 @@ export const api = {
         const socket = net.createConnection(port, '127.0.0.1');
         let received = '', ended = false, finished = false;
         socket.on('error', reject);
-        socket.on('connect', () => socket.end('q'));
+        socket.on('connect', () => {
+          nestedTimeoutListeners(socket);
+          socket.end('q');
+        });
         socket.on('data', bytes => { received += bytes.toString('utf8'); });
         socket.on('end', () => { ended = true; });
         socket.on('finish', () => { finished = true; });
