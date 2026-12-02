@@ -2011,7 +2011,23 @@ async fn close_waits_for_actual_socket_destructor() {
     let early = tokio::time::timeout(Duration::from_millis(50), close.as_mut()).await;
     let completed_early = early.is_ok();
     let usage_during = fixture.provider.usage().unwrap();
-    let pool_during = fixture.pools.snapshot().unwrap().connections;
+    // The node control task also reads this pool. Keep the destructor barrier
+    // held and inspect the first available snapshot, regardless of its count.
+    let pool_during = tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            match fixture.pools.snapshot() {
+                Ok(snapshot) => break snapshot.connections,
+                Err(error)
+                    if latent_capabilities::broker::is_authority_bookkeeping_busy(&error) =>
+                {
+                    tokio::task::yield_now().await;
+                }
+                Err(error) => panic!("pool snapshot during socket destruction: {error:?}"),
+            }
+        }
+    })
+    .await
+    .expect("pool snapshot remained busy during socket destruction");
     let memory_during = control.budget.host_memory_bytes();
     let mut byte = [0];
     let peer_during = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte)).await;
