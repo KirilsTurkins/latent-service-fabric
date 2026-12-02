@@ -166,7 +166,7 @@ def build(output: Path) -> dict:
         environment['PATH'] = str(wasi/'bin')+':'+environment['PATH']
         record['buildTools'] = {}
         for tool, expected in (('rustc', b'rustc 1.97.1'), ('cargo', b'cargo 1.97.1'),
-                               (str(cbindgen), b'cbindgen 0.29.2'), ('node', b'v24.19.0')):
+                               (str(cbindgen), b'cbindgen 0.29.2'), ('node', b'v24.22.3')):
             probe = run_bounded_result([tool, '--version'], output, environment,
                 timeout_seconds=min(10, deadline-time.monotonic()), max_output_bytes=16384)
             if probe.returncode or not probe.stdout.strip().startswith(expected):

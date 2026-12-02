@@ -57,8 +57,8 @@ class CDependencyDownloadTests(unittest.TestCase):
     def test_lock_and_public_asset_are_fixed_to_the_reviewed_release(self):
         lock = json.loads((SDK / "dependencies.lock.json").read_bytes())["nghttp2"]
         self.assertEqual(lock["url"], BUILD.NGHTTP2_URL)
-        self.assertEqual(lock["sha256"], "aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5")
-        self.assertEqual(BUILD.NGHTTP2_ASSET, "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/494019933")
+        self.assertEqual(lock["sha256"], "0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc")
+        self.assertEqual(BUILD.NGHTTP2_ASSET, "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/701787899")
 
     def test_success_and_cache_keep_the_original_hash_gate(self):
         response = Response(self.payload)
@@ -76,6 +76,18 @@ class CDependencyDownloadTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cached dependency integrity failure"):
                 BUILD.download(self.directory, "nghttp2.download", self.item)
             first.assert_not_called()
+
+    def test_expired_redirect_refreshes_the_same_release_with_remaining_timeout(self):
+        response = Response(self.payload)
+        with patch.object(BUILD.urllib.request, "urlopen", side_effect=[self.failure(618), response]) as fetch, \
+                patch.object(BUILD.time, "time_ns", return_value=123), \
+                patch.object(BUILD.time, "monotonic", side_effect=(100.0, 111.0)):
+            path = BUILD.download(self.directory, "nghttp2.download", self.item)
+        self.assertEqual(path.read_bytes(), self.payload)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_args.args[0].full_url, BUILD.NGHTTP2_URL + "?refresh=123")
+        self.assertEqual(fetch.call_args.kwargs["timeout"], 19)
+        self.assertEqual(response.requested, BUILD.MAX_DOWNLOAD_BYTES + 1)
 
     def test_504_uses_only_anonymous_exact_asset_and_original_digest(self):
         response = Response(self.payload)

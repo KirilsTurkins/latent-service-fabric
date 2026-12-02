@@ -31,7 +31,7 @@ func Run(which uint32, url string) string {
 		}()
 	}
 	defer sibling.Wait()
-	uploadResult := stream.OpenContext(ctx, stream.Request{Method: stream.MethodGet, Url: url,
+	uploadResult := stream.OpenContext(ctx, stream.Request{Method: stream.Method_Get, Url: url,
 		Headers: []stream.Header{}, BodyLength: wit.Some[uint64](0),
 		BodyMediaType: wit.None[string](), IdempotencyKey: wit.None[string](),
 		TimeoutMillis: wit.None[uint64]()})

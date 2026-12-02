@@ -6,7 +6,7 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const [toolchain, input, output, mode] = process.argv.slice(2);
-assert.equal(process.version, 'v24.19.0');
+assert.equal(process.version, 'v24.22.3');
 assert.ok(['configure', 'bundle'].includes(mode));
 const requireTool = createRequire(path.join(toolchain, 'package.json'));
 const modules = path.join(toolchain, 'node_modules');
@@ -37,7 +37,7 @@ if (mode === 'configure') {
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',
     outdir: path.join(output, 'public/assets'), entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
     minify: true, legalComments: 'eof', metafile: true, plugins: [plugin], nodePaths: [modules],
-    define: {ngDevMode: 'false', ngJitMode: 'false'}, sourcemap: false, logLevel: 'silent'});
+    define: {ngDevMode: 'false', ngJitMode: 'false', ngServerMode: 'false'}, sourcemap: false, logLevel: 'silent'});
   const inputs = Object.keys(result.metafile.inputs);
   assert.ok(inputs.length > 0 && inputs.length <= 4096);
   const dependencies = new Set();

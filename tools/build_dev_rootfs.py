@@ -22,7 +22,7 @@ from tools.dev_workflow.common import encode, require
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGES = {"ubuntu": "ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3",
-          "python": "python@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419"}
+          "python": "python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530"}
 
 
 def run(*argv, **kwargs):
@@ -52,6 +52,8 @@ def main() -> int:
     (context / "source.json").write_bytes(encode(identity))
     helper(context / "helper.pyz")
     for source, destination in (("packaging/dev/wsl.Dockerfile", "Dockerfile"), ("packaging/dev/wsl.conf", "wsl.conf"),
+                                ("packaging/dev/wsl-ubuntu.lock", "ubuntu-packages.lock"),
+                                ("packaging/dev/install-ubuntu-packages.sh", "install-ubuntu-packages.sh"),
                                 ("tools/dev_rootfs_inventory.py", "rootfs_inventory.py"),
                                 ("LICENSE", "LSF-LICENSE"), ("NOTICE", "LSF-NOTICE")):
         shutil.copyfile(ROOT / source, context / destination)
@@ -81,8 +83,8 @@ def main() -> int:
             "downloadLocation": "https://archive.ubuntu.com/ubuntu", "filesAnalyzed": False,
             "licenseDeclared": "NOASSERTION", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
             "comment": "Redistributed package copyright and license terms: " + package["licenseFile"]})
-    packages.append({"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": "3.13.5", "filesAnalyzed": False,
-        "downloadLocation": "https://www.python.org/ftp/python/3.13.5/Python-3.13.5.tar.xz", "licenseDeclared": "Python-2.0",
+    packages.append({"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": "3.13.17", "filesAnalyzed": False,
+        "downloadLocation": "https://www.python.org/ftp/python/3.13.17/Python-3.13.17.tar.xz", "licenseDeclared": "Python-2.0",
         "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION", "comment": "Binary from " + IMAGES["python"]})
     sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
         "name": "LSF developer WSL Ubuntu image", "documentNamespace": "https://github.com/KirilsTurkins/latent-service-fabric/dev-wsl-sbom/" + commit,

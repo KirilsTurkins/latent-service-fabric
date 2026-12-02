@@ -16,7 +16,7 @@ Their existence does not make additional management RPCs supported client APIs.
 ## Clean build
 
 The build and minimum runtime baseline is **Java 25**. Repository qualification
-uses **Eclipse Temurin 25.0.4.1+1** and Python 3.13.5, pinned in
+uses **Eclipse Temurin 25.0.5.1+2** and Python 3.13.17, pinned in
 `tools/toolchain.toml`. Main sources, generated protocol classes, examples and
 tests all target non-preview Java 25 class files (69.0). The new SDK JAR cannot
 run on Java 21: upgrade the consuming application's build/runtime before adopting
@@ -54,7 +54,7 @@ class directory/dependency path for embedding. No Gradle or Maven installation
 is needed for this standalone path. Both builds check every produced SDK class
 header and reject empty outputs, a stale target or preview bytecode.
 
-The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.1.0
+The optional Gradle path requires **Gradle 9.1.0 or newer**; CI installs 9.9.3
 with the distribution SHA-256 from `tools/toolchain.toml`. It uses the same
 locked preparation and explicitly selected Temurin 25 compiler/test launcher.
 Automatic JDK downloads/discovery are disabled; `JAVA_HOME` must identify the
@@ -74,7 +74,7 @@ See [toolchain setup and evidence](../../docs/development/toolchain.md#java-25-s
 
 The flat [dependency lock](dependencies.lock.json) pins every dependency and
 both native generators by HTTPS Maven Central path, exact size and SHA-256:
-gRPC-Java 1.84.0 and protobuf/protoc 3.25.9. A missing artifact is downloaded
+gRPC-Java 1.86.0 and protobuf/protoc 4.36.2. A missing artifact is downloaded
 with a finite timeout/size; a mismatching cached artifact is rejected, not used
 or silently replaced. Builds do not resolve version ranges or invoke remote
 Gradle plugins. Generation uses the repository's authoritative protobuf files.
@@ -89,8 +89,8 @@ python3 sdk/java-client/tools/lock_dependencies.py
 The last two commands emit reviewable `apply_patch` updates; they do not rewrite
 tracked files. Updating dependency versions is an explicit lock-review task.
 Upstream API/dependency references are the pinned
-[gRPC-Java sources](https://github.com/grpc/grpc-java/tree/v1.84.0) and
-[published protobuf dependency](https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.25.9/protobuf-java-3.25.9.pom).
+[gRPC-Java sources](https://github.com/grpc/grpc-java/tree/v1.86.0) and
+[published protobuf dependency](https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/4.36.2/protobuf-java-4.36.2.pom).
 
 ## Configure and call
 
@@ -270,7 +270,7 @@ python3 tools/run_sdk_provider_workflow.py \
 
 ### Java 25 dependency launch profile
 
-The pinned Protobuf 3.25.9 uses `sun.misc.Unsafe` memory access, and the shaded
+The pinned Protobuf 4.36.2 uses `sun.misc.Unsafe` memory access, and the shaded
 Netty dependency probes a native library. Java 25 allows those operations by
 default but emits JVM warnings to stderr. The normal Gradle and standalone
 transport suites deliberately keep those warnings visible and pass without

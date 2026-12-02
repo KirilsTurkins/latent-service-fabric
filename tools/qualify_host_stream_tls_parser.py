@@ -30,7 +30,7 @@ CASES = {
 }
 OLD_CASE = "tls13-five-thousand-tiny-certificates-old"
 PARSER_CEILING = 64 * 1024
-CURRENT_LOCK_SHA256 = "dda1ce8c6266f69d48bd62c06da1f9d4b0b9bed8ef40569e6d8d210aaf2b0b05"
+CURRENT_LOCK_SHA256 = "9e1bdd18493bb156f75994e8a903bf371f7c67105c01c35e5d197cc1b9c2ac2d"
 
 
 def current_reference_lock() -> bytes:

@@ -156,7 +156,7 @@ def build(args):
         environment = build_environment(temporary)
         # Node subprocesses receive no inherited npm settings, tokens or Node options.
         environment['HOME'] = environment['USERPROFILE'] = str(temporary)
-        require(run([node, '--version'], environment).strip() == b'v24.19.0', 'node-version')
+        require(run([node, '--version'], environment).strip() == b'v24.22.3', 'node-version')
         for name in NAMES:
             started = int(time.time())
             output = args.output / name

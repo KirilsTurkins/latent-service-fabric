@@ -400,7 +400,7 @@ def compile_guests(language: str, output: Path, *, tools: Path | None = None, wa
             # two authored guest projects, not the workspace or another session.
             command.environment["CARGO_TARGET_DIR"] = str(output / "rust-target")
             wasm = Path(shutil.which("wasm-tools", path=command.environment["PATH"]) or "missing-wasm-tools").resolve(strict=True)
-            if command.run("validator-version", wasm, "--version").split()[:2] != [b"wasm-tools", b"1.254.0"]:
+            if command.run("validator-version", wasm, "--version").split()[:2] != [b"wasm-tools", b"1.256.0"]:
                 raise ValueError("unreviewed authored guest validator")
             expected = surface(json.loads(command.run("authored-wit", wasm, "component", "wit", work / "wit", "--json")), WORLD)
             cache_selection = {} if java_read_only_cache is None else {"java_read_only_cache": java_read_only_cache}

@@ -3,69 +3,69 @@
   "maven": "https://repo.maven.apache.org/maven2/",
   "artifacts": [
     {
-      "path": "io/grpc/grpc-api/1.84.0/grpc-api-1.84.0.jar",
-      "sha256": "a2a57594571a4392751609bf4c63cf838ba7dcdbc8e5fd07983c313cb1565ac8",
-      "size": 346588,
+      "path": "io/grpc/grpc-api/1.86.0/grpc-api-1.86.0.jar",
+      "sha256": "3e048f3dc30deafb3e0439c6fdcedd52147aa410085d34284200a2f561938817",
+      "size": 347396,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-core/1.84.0/grpc-core-1.84.0.jar",
-      "sha256": "750c08018e22014cb5e6b6ac64fd4d0b2302b7db9cb2b83a1e0914d0561ed71c",
-      "size": 661896,
+      "path": "io/grpc/grpc-core/1.86.0/grpc-core-1.86.0.jar",
+      "sha256": "52ae254adab51964b8b9493bdfdc89355c5459a04e63d3a4b7f964f31b74064f",
+      "size": 667409,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-context/1.84.0/grpc-context-1.84.0.jar",
-      "sha256": "e6f6e5db0d704e34d03f013cceb6be326c9ed3916346378ca1587ed41f943080",
+      "path": "io/grpc/grpc-context/1.86.0/grpc-context-1.86.0.jar",
+      "sha256": "449dbd2f312f278cc0f75f46a7621f51de0f56f7fe6808453083f19df9830906",
       "size": 293,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-util/1.84.0/grpc-util-1.84.0.jar",
-      "sha256": "b64b8eedb714ec8c22ddc57361c7f2c0718cd51fa9d44a8cff68b30c117a6c23",
-      "size": 108997,
+      "path": "io/grpc/grpc-util/1.86.0/grpc-util-1.86.0.jar",
+      "sha256": "22dc43b43ed5d51e8ae22bfd363c00c8931486026285c50d66ee0531154dedf1",
+      "size": 115055,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-stub/1.84.0/grpc-stub-1.84.0.jar",
-      "sha256": "5d7c9eac0386fbf6f1c9dc90171034939093c9f72196bd9242acf819c5f10a4a",
+      "path": "io/grpc/grpc-stub/1.86.0/grpc-stub-1.86.0.jar",
+      "sha256": "ff4a45fa9bfbedf9f5cda3a2e9834d4da5ed32fc9ed003cc0823d69cd00a65f4",
       "size": 61670,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-protobuf/1.84.0/grpc-protobuf-1.84.0.jar",
-      "sha256": "076ad68d91d59132970dd739ff908d0b8fffea9fb0ccbea9310d933e0a677802",
+      "path": "io/grpc/grpc-protobuf/1.86.0/grpc-protobuf-1.86.0.jar",
+      "sha256": "ae40df2c07a21df6d0a89620fe2e1956bf7054b3778bd67c45d0a32089703d4e",
       "size": 5204,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-protobuf-lite/1.84.0/grpc-protobuf-lite-1.84.0.jar",
-      "sha256": "12827fd4ba3d75f7ab5fceb3296c5ac9f473826e6b2aa67684d32879b7fa239b",
+      "path": "io/grpc/grpc-protobuf-lite/1.86.0/grpc-protobuf-lite-1.86.0.jar",
+      "sha256": "cb88d44187f2cdddccf590953b4cc132342fd61e42e48722061b251e61ad033d",
       "size": 7815,
       "platform": "any"
     },
     {
-      "path": "io/grpc/grpc-netty-shaded/1.84.0/grpc-netty-shaded-1.84.0.jar",
-      "sha256": "f07624d7ca0b0bce8dded33dfe261fd9be59168bb6a77f0580ab09ecd22f113d",
-      "size": 10855978,
+      "path": "io/grpc/grpc-netty-shaded/1.86.0/grpc-netty-shaded-1.86.0.jar",
+      "sha256": "36d7ae19b586edd03e20c5075b043b701fef8946ed7624c7ac5e21e607c447dc",
+      "size": 10918645,
       "platform": "any"
     },
     {
-      "path": "com/google/protobuf/protobuf-java/3.25.9/protobuf-java-3.25.9.jar",
-      "sha256": "df18b719cd0c5a11e569013216cc9de47a0a954adeede685c0f98ce4c42d4d1a",
-      "size": 1876598,
+      "path": "com/google/protobuf/protobuf-java/4.36.2/protobuf-java-4.36.2.jar",
+      "sha256": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
+      "size": 1795062,
       "platform": "any"
     },
     {
-      "path": "com/google/api/grpc/proto-google-common-protos/2.64.1/proto-google-common-protos-2.64.1.jar",
-      "sha256": "beb8107f340dc0bb04bf40d1a61631a21e450c58aad93c160959f0292136d99f",
-      "size": 2861414,
+      "path": "com/google/api/grpc/proto-google-common-protos/2.82.0/proto-google-common-protos-2.82.0.jar",
+      "sha256": "3b65da59f807ea6b4f27335c41b8fe669e5aa6df85b54a109b891ab56965fc3e",
+      "size": 2830148,
       "platform": "any"
     },
     {
-      "path": "com/google/guava/guava/33.7.2-android/guava-33.7.2-android.jar",
-      "sha256": "b949fe975a32421c1a2633c07a4f1578b462f2f467668aa0a4023c5ff7c4a808",
-      "size": 2982159,
+      "path": "com/google/guava/guava/33.8.0-android/guava-33.8.0-android.jar",
+      "sha256": "c88b3bd93382316b00a387b629d2cc2620119e16c46554b07fa14e9aa07f990e",
+      "size": 2992246,
       "platform": "any"
     },
     {
@@ -81,9 +81,9 @@
       "platform": "any"
     },
     {
-      "path": "com/google/code/gson/gson/2.14.0/gson-2.14.0.jar",
-      "sha256": "2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f",
-      "size": 313604,
+      "path": "com/google/code/gson/gson/2.15.0/gson-2.15.0.jar",
+      "sha256": "96d3dd843dc2911de01cdabcd50064cb9e860353102a0a78c96fd833d396fc7d",
+      "size": 316396,
       "platform": "any"
     },
     {
@@ -93,9 +93,9 @@
       "platform": "any"
     },
     {
-      "path": "com/google/errorprone/error_prone_annotations/2.50.0/error_prone_annotations-2.50.0.jar",
-      "sha256": "4667724877f1d37a689202da191e23efa7657c62eef93ccdac406eccfe5cdd0a",
-      "size": 20252,
+      "path": "com/google/errorprone/error_prone_annotations/2.53.0/error_prone_annotations-2.53.0.jar",
+      "sha256": "cd2d6921538eaa749a38b026c7a2bebad8c4d461add3177ddc07187755fac644",
+      "size": 20731,
       "platform": "any"
     },
     {
@@ -111,9 +111,9 @@
       "platform": "any"
     },
     {
-      "path": "org/codehaus/mojo/animal-sniffer-annotations/1.27/animal-sniffer-annotations-1.27.jar",
-      "sha256": "cfd7e51a828fe6b98bc0dbb99e34900c9e9012322cb9ddd57fd8dd0b02da5e27",
-      "size": 3194,
+      "path": "org/codehaus/mojo/animal-sniffer-annotations/1.29.2/animal-sniffer-annotations-1.29.2.jar",
+      "sha256": "98273a86343bf3aba047ef081060c6bb149c0ba67f2260e98bdb06636fb73a46",
+      "size": 3200,
       "platform": "any"
     },
     {
@@ -135,27 +135,27 @@
       "platform": "any"
     },
     {
-      "path": "com/google/protobuf/protoc/3.25.9/protoc-3.25.9-windows-x86_64.exe",
-      "sha256": "614f1fa619853cd8aa05817bd6b97eb03dd96d4bdbb79561fa8ae005e44d3973",
-      "size": 11565811,
+      "path": "com/google/protobuf/protoc/4.36.2/protoc-4.36.2-windows-x86_64.exe",
+      "sha256": "5a1b5350308309c9729ce4484a798981f281c10909144c4bdefd6a37688e4b1f",
+      "size": 13269764,
       "platform": "windows-x86_64"
     },
     {
-      "path": "io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-windows-x86_64.exe",
-      "sha256": "1d0b584f436c2521542a98914d8e6c42ba0aa5d86b459bc632e4c3884a3b5d4d",
-      "size": 2016256,
+      "path": "io/grpc/protoc-gen-grpc-java/1.86.0/protoc-gen-grpc-java-1.86.0-windows-x86_64.exe",
+      "sha256": "2c7c122fe69e75786d580325c0399827b8e15c974b3162a26b82a7e8094e7ed5",
+      "size": 2043904,
       "platform": "windows-x86_64"
     },
     {
-      "path": "com/google/protobuf/protoc/3.25.9/protoc-3.25.9-linux-x86_64.exe",
-      "sha256": "277c8548ead748ac3e600d3b860f114d36a1311dff29568cd95115ad65f59e2f",
-      "size": 8856872,
+      "path": "com/google/protobuf/protoc/4.36.2/protoc-4.36.2-linux-x86_64.exe",
+      "sha256": "f6ee22d65361338459208da8bff801c9ca689741cba9187b34990dd45198f864",
+      "size": 10627256,
       "platform": "linux-x86_64"
     },
     {
-      "path": "io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-linux-x86_64.exe",
-      "sha256": "907c2d4efc2bae9b21cada75c31b36f3821e15b7be96311e214a6be65bcd20aa",
-      "size": 7999464,
+      "path": "io/grpc/protoc-gen-grpc-java/1.86.0/protoc-gen-grpc-java-1.86.0-linux-x86_64.exe",
+      "sha256": "d3371fe26b3682a8c6b4d740e8db512e43cb5e80efdb7efe91b6b191bb1ce07e",
+      "size": 8068656,
       "platform": "linux-x86_64"
     }
   ]

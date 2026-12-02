@@ -657,7 +657,7 @@ def qualify_node(output,revision):
         tool_pins['owner-python'] = {'path':str(owner_python),'target':str(owner_python.resolve()),
             **native.identity(read_file(owner_python.resolve(),256*1024**2))}
         native.require(run('owner-python-version',owner_python,'--version',seconds=30).strip() ==
-            b'Python 3.13.5','node-pinned-owner-python')
+            b'Python 3.13.17','node-pinned-owner-python')
         run('locked-python-dependencies',owner_python,'-m','pip','install',
             '--requirement',ROOT/'tools/requirements.lock',seconds=180)
         if os.environ.get('GITHUB_REF_NAME') in (native.NODE_IDENTITY_BRANCH,native.NODE_PREFIX_BRANCH,native.NODE_SETUP_BRANCH,native.NODE_FIXUP_BRANCH,native.NODE_INTX_BRANCH,native.NODE_BAR3_BRANCH):

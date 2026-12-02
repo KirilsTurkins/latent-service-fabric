@@ -26,9 +26,9 @@ func lsfHTTPUnsupported(feature string) error {
 
 func lsfHTTPFailure(ctx context.Context, failure lsfHTTP.HttpError) error {
 	if ctx.Err() != nil { return ctx.Err() }
-	if failure.Tag() == lsfHTTP.HttpErrorUnexpectedEof { return io.ErrUnexpectedEOF }
-	if failure.Tag() == lsfHTTP.HttpErrorCancelled { return context.Canceled }
-	if failure.Tag() == lsfHTTP.HttpErrorDeadlineExceeded { return context.DeadlineExceeded }
+	if failure.Tag() == lsfHTTP.HttpError_UnexpectedEof { return io.ErrUnexpectedEOF }
+	if failure.Tag() == lsfHTTP.HttpError_Cancelled { return context.Canceled }
+	if failure.Tag() == lsfHTTP.HttpError_DeadlineExceeded { return context.DeadlineExceeded }
 	names := []string{"invalid-url", "invalid-request", "permission-denied", "request-too-large",
 		"response-too-large", "deadline-exceeded", "cancelled", "budget-exhausted", "dns-failed",
 		"tls-failed", "connection-failed", "unavailable", "uncertain", "invalid-state",
@@ -89,9 +89,9 @@ func lsfTransportRoundTrip(t *Transport, req *Request) (*Response, error) {
 	}
 	method := req.Method
 	if method == "" { method = MethodGet }
-	methods := map[string]lsfHTTP.Method{MethodGet: lsfHTTP.MethodGet, MethodHead: lsfHTTP.MethodHead,
-		MethodPost: lsfHTTP.MethodPost, MethodPut: lsfHTTP.MethodPut, MethodPatch: lsfHTTP.MethodPatch,
-		MethodDelete: lsfHTTP.MethodDelete, MethodOptions: lsfHTTP.MethodOptions}
+	methods := map[string]lsfHTTP.Method{MethodGet: lsfHTTP.Method_Get, MethodHead: lsfHTTP.Method_Head,
+		MethodPost: lsfHTTP.Method_Post, MethodPut: lsfHTTP.Method_Put, MethodPatch: lsfHTTP.Method_Patch,
+		MethodDelete: lsfHTTP.Method_Delete, MethodOptions: lsfHTTP.Method_Options}
 	selected, supported := methods[method]
 	if !supported { return nil, lsfHTTPUnsupported("request method") }
 	if invalid := validateHeaders(req.Header); invalid != "" { return nil, errors.New("http: invalid request header") }

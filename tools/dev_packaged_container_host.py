@@ -79,9 +79,9 @@ def run(config, linux_output, output):
     try:
         support = Path(__file__).resolve().parent
         node = shutil.which('node')
-        require(node is not None and call([node, '--version'], 10).strip() == b'v24.19.0', 'reviewed-node-tool-required')
+        require(node is not None and call([node, '--version'], 10).strip() == b'v24.22.3', 'reviewed-node-tool-required')
         cli = extract_cli(support / 'devcontainer-cli.tgz', output / 'cli')
-        report['terminalTool'] = {'version': '0.89.0', 'archiveSha512Base64': CLI_SHA512, 'node': '24.19.0'}
+        report['terminalTool'] = {'version': '0.89.0', 'archiveSha512Base64': CLI_SHA512, 'node': '24.22.3'}
         manifest, report['bootstrap'] = authenticate(config, output, target='linux-x86_64')
         executable = extract(Path(config['artifacts']['linux']), manifest, output / 'frontend')
         setup = output / 'setup'

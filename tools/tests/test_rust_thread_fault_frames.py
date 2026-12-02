@@ -56,9 +56,9 @@ class RustThreadFaultFramesTests(unittest.TestCase):
         conditional = [step for step in job['steps'] if step.get('if') not in (None, 'always()')]
         self.assertEqual([step.get('uses', step.get('name')).split('@', 1)[0]
                           for step in conditional], [
-            'KirilsTurkins/lsf-setup-node',
-            'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup',
-            'KirilsTurkins/lsf-setup-zig',
+            'actions/setup-node',
+            'bytecodealliance/actions/wasm-tools/setup',
+            'mlugg/setup-zig',
             'Prepare the existing captured compiler isolation and binding tool'])
         for step in conditional:
             self.assertEqual(step['if'], selector)
@@ -70,7 +70,7 @@ class RustThreadFaultFramesTests(unittest.TestCase):
         self.assertIn('--expected-head "$EXPECTED_HEAD"', build['run'])
         self.assertIn('tools/compile_rust_owned_thread_inputs.py', build['run'])
         cache = next(step for step in job['steps']
-                     if step.get('uses', '').startswith('KirilsTurkins/lsf-rust-cache@'))
+                     if step.get('uses', '').startswith('Swatinem/rust-cache@'))
         self.assertIs(cache['with']['save-if'], False)
         retained = job['steps'][-1]
         self.assertEqual(retained['if'], 'always()')

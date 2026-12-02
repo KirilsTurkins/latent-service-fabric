@@ -69,10 +69,11 @@ def download_archive() -> bytes:
     try:
         return read_before_deadline(URL)
     except urllib.error.HTTPError as error:
-        if error.code != 504:
+        # GitHub returns 618 when a cached release redirect has expired.
+        if error.code not in (504, 618):
             raise
         error.close()
-        reason = "HTTP 504"
+        reason = f"HTTP {error.code}"
     except TimeoutError:
         # The response context has closed and any partially read bytes are
         # discarded before the fixed asset is fetched under the same deadline.

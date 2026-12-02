@@ -46,8 +46,8 @@ def main() -> None:
     arguments = parser.parse_args()
     environment = go_environment()
     pinned_version()
-    if run(["buf", "--version"], environment) != "1.72.0":
-        raise ValueError("Go generation requires repository-pinned Buf 1.72.0")
+    if run(["buf", "--version"], environment) != "1.75.0":
+        raise ValueError("Go generation requires repository-pinned Buf 1.75.0")
     TOOLS.mkdir(parents=True, exist_ok=True)
     suffix = ".exe" if os.name == "nt" else ""
     for name, (module, version) in PLUGINS.items():

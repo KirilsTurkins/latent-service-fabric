@@ -142,7 +142,7 @@ owner (#544–#549), immutable template revision, ABI, build host, pinned tools,
 explicit input roots, exclusions, output paths and application scenarios.
 It integrates the six merged language owners' artifacts and build recipes.
 
-The Linux helper uses pinned Python 3.13.5, negotiated before any operation.
+The Linux helper uses pinned Python 3.13.17, negotiated before any operation.
 The managed guest provides it at `/usr/local/bin/python3.13`; the distro's own
 system Python is separate. A preprovisioned SSH host needs that same reviewed
 helper/interpreter layout. Direct Linux connections explicitly select both paths.
@@ -560,12 +560,17 @@ The Windows bundle contains the standalone frontend, helper and release-mode
 portable host, with the existing Rust SPDX/license inventory and the actual
 Python/bootloader license texts. The Ubuntu image pins both OCI input digests and
 additional Ubuntu package versions against the
-[Ubuntu snapshot](https://snapshot.ubuntu.com/) `20260924T120000Z`, retains its observed package licenses, and
+[Ubuntu snapshot](https://snapshot.ubuntu.com/) `20261129T120000Z`, retains its observed package licenses, and
 disables automatic drive mounts and Windows executable interop. It does not
 contain an LSF runtime, guest compiler, kernel or user credentials. Docker is a
 contributor image-build tool; the end-user Windows backend uses WSL2 directly.
-The image receipt records the snapshot ID. Package signatures remain verified
-with Ubuntu's archive keyring; updating the snapshot is an explicit recipe change.
+The image receipt records the snapshot ID. The WSL and qualification package locks
+include every additional or upgraded package required by the pinned base image.
+Each SHA-256 comes from the amd64 main package indexes covered by Ubuntu's
+signed noble, noble-updates and noble-security release metadata. The builder
+verifies the locked bytes from Ubuntu's archive, security mirror or snapshot,
+then installs the local files with the remote APT sources disabled. Refresh
+both locks against the new signed indexes when changing the base or snapshot.
 
 Candidate checksum inventories are attested only on branch/manual workflow runs.
 Pull-request runs remain unsigned. Offline verification additionally requires an
@@ -632,7 +637,7 @@ locally built and modified for diagnosis, so they do not qualify a distribution.
 The Rust and C tool candidates reuse the maintained #544/#545 project creators
 and compiler recipes. Each supplies greeting, word-count and shipping templates
 with the existing vendored SDK. The Rust Linux prefix includes Python
-3.13.5, Rust 1.97.1 and its standard libraries, wasm-tools 1.254.0, wit-bindgen
+3.13.17, Rust 1.97.1 and its standard libraries, wasm-tools 1.256.0, wit-bindgen
 0.62.0, and Zig 0.16.0 for the native linker. The linker targets the supported
 glibc 2.39 userspace. Rustup and an ambient system compiler are not required in
 the workspace. The C prefix supplies Python, Zig, the same binding/component
@@ -1042,7 +1047,7 @@ python -m pip install --require-hashes -r tools/dev-frontend-windows.lock
 python tools/build_dev_frontend.py --output target/dev-candidate
 ```
 
-Use Python 3.13.5 for the reproducible Windows packaging environment. The
+Use Python 3.13.17 for the reproducible Windows packaging environment. The
 `--output` directory must be new. `build.json` records source dirtiness, actual
 frontend/helper/lock digests and the precise smoke-test boundary. It never
 asserts authenticated publication or managed-node qualification.

@@ -9,21 +9,21 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
-          "node-version": "24.19.0"
+          "node-version": "24.22.3"
         }
       },
       {
@@ -33,7 +33,7 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -47,13 +47,13 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
         "with": {
-          "version": "1.254.0"
+          "version": "1.256.0"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
@@ -107,7 +107,7 @@
       {
         "if": "always()",
         "name": "Retain the bounded public diagnostic artifact",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "rust-http-thread-composition-diagnostic-${{ github.sha }}",

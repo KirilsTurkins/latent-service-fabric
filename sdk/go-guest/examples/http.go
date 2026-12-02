@@ -6,12 +6,12 @@ import (
 )
 
 func Run(which uint32, url string, _ uint64) uint64 {
-	method := http.MethodPost
+	method := http.Method_Post
 	if which == 0 {
-		method = http.MethodGet
+		method = http.Method_Get
 	}
 	if which == 1 {
-		method = http.MethodHead
+		method = http.Method_Head
 	}
 	r := http.Send(http.Request{Method: method, Url: url, Headers: []http.Header{},
 		Body: wit.Some([]byte("payload")), BodyMediaType: wit.Some("text/plain"),
@@ -20,9 +20,9 @@ func Run(which uint32, url string, _ uint64) uint64 {
 		return uint64(r.Ok().Status) + 1000*uint64(len(r.Ok().Body))
 	}
 	switch r.Err().Tag() {
-	case http.HttpErrorPermissionDenied:
+	case http.HttpError_PermissionDenied:
 		return 10
-	case http.HttpErrorUncertain:
+	case http.HttpError_Uncertain:
 		return 11
 	default:
 		panic("unexpected HTTP outcome")

@@ -4,7 +4,7 @@ import path from 'node:path';
 import {writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 const [toolchain, stage] = process.argv.slice(2);
-if (process.version !== 'v24.19.0') throw new Error('angular-build-runtime');
+if (process.version !== 'v24.22.3') throw new Error('angular-build-runtime');
 // 0.22.0 exports only an ESM import condition, not a CommonJS require entry.
 // This exact module path is part of the observed, pinned tool tree.
 const {componentize} = await import(pathToFileURL(path.join(toolchain,

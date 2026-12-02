@@ -731,7 +731,7 @@ def node_qemu_extract(archive,directory,deadline):
     # Its absolute macOS X11 link is never materialized or followed.
     excluded_root = 'qemu-11.1.2/roms/edk2'
     rows,total,headers,excluded,excluded_bytes = {},0,0,0,0
-    # CPython3.13.5 stream=True disables TarFile's otherwise unbounded member
+    # CPython3.13.17 stream=True disables TarFile's otherwise unbounded member
     # cache. Retain ONLY selected TarInfo entries under the existing65536 cap.
     with tarfile.open(archive,'r:xz',stream=True) as bundle:
         members = []

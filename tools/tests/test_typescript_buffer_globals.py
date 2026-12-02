@@ -22,7 +22,7 @@ class BufferGlobalControls(unittest.TestCase):
         root = Path(selected)
         for name in ('esbuild/lib/main.js', 'acorn/dist/acorn.mjs', 'typescript/bin/tsc'):
             self.assertTrue((root/'node_modules'/name).is_file(), name)
-        self.assertEqual(subprocess.check_output([node, '--version'], text=True).strip(), 'v24.19.0')
+        self.assertEqual(subprocess.check_output([node, '--version'], text=True).strip(), 'v24.22.3')
         return node, root
 
     def javascript(self, body):

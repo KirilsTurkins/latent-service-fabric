@@ -331,7 +331,7 @@ def _current(frontend, api, workspace, root, output, releases, cancellation, *, 
 
 def qualify(configuration, output, *, diagnostics=False):
     require(type(diagnostics) is bool, "packaged-java-explicit-diagnostic-campaign")
-    require(sys.platform == "linux" and os.geteuid() != 0 and sys.version_info[:3] == (3, 13, 5),
+    require(sys.platform == "linux" and os.geteuid() != 0 and sys.version_info[:3] == (3, 13, 17),
             "packaged-java-unprivileged-pinned-linux-conductor-required")
     require(configuration["independentPolicyApproved"] is True
         and configuration["consentProvisionAndInstall"] is True, "packaged-java-independent-approval-required")
