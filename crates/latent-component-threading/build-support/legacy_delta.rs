@@ -225,26 +225,30 @@ mod tests {
             include_bytes!("../src/rust_catalogue/catalogue-original-core.wasm");
         let current_component: &[u8] =
             include_bytes!("../src/rust_catalogue/catalogue-normal-component.wasm");
-        let ((original, component), (foreign_original, foreign_component)) =
-            if cfg!(feature = "rust-thread-diagnostic-legacy") {
-                (
-                    (legacy_original.as_slice(), legacy_component.as_slice()),
-                    (current_original, current_component),
-                )
-            } else {
-                (
-                    (current_original, current_component),
-                    (legacy_original.as_slice(), legacy_component.as_slice()),
-                )
-            };
-        let verify = crate::rust_component::verify_rust_component_routing;
-        assert!(verify(original, component).is_ok());
-        for (candidate_original, candidate_component) in [
-            (foreign_original, foreign_component),
-            (foreign_original, component),
-            (original, foreign_component),
-        ] {
-            assert!(verify(candidate_original, candidate_component).is_err());
+        let worker_original: &[u8] =
+            include_bytes!("../src/rust_catalogue/worker-u64-v1/original-core.wasm");
+        let worker_component: &[u8] =
+            include_bytes!("../src/rust_catalogue/worker-u64-v1/normal-component.wasm");
+        let pairs = [
+            (legacy_original.as_slice(), legacy_component.as_slice()),
+            (current_original, current_component),
+            (worker_original, worker_component),
+        ];
+        let selected = if cfg!(feature = "rust-thread-diagnostic-legacy") {
+            0
+        } else if cfg!(rust_worker_u64_catalogue) {
+            2
+        } else {
+            1
+        };
+        for (original_index, (original, _)) in pairs.iter().enumerate() {
+            for (component_index, (_, component)) in pairs.iter().enumerate() {
+                assert_eq!(
+                    crate::rust_component::verify_rust_component_routing(original, component)
+                        .is_ok(),
+                    original_index == selected && component_index == selected
+                );
+            }
         }
     }
     #[test]

@@ -26,7 +26,12 @@ from tools.rust_capsule_project import checked_path, decode_json, digest, fresh,
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = '.github/workflows/rust-owned-thread-inputs.yml'
 CRATE = 'crates/latent-component-threading/'
-SOURCE_MECHANISM_CASES = 80
+REQUIRED_SOURCE_CONTROLS = {
+    b'legacy_delta_tests::tests::selected_catalogue_never_admits_the_other_authenticated_origin',
+    b'rust_objects::tests::rust_original_catalogue_checks_complete_bodies_and_every_real_global_import_referent',
+    b'rust_objects::tests::rust_original_derivation_closes_private_owner_dispatch_result_area_and_system_failure',
+    b'rust_component::tests::rust_normal_component_recomputes_original_graph_and_rejects_envelope_or_main_changes',
+}
 NATIVE_TLS_TEST = 'sdk/rust-standard-runtime/tests/thread_tls_native.rs'
 NATIVE_WAIT_TEST = 'sdk/rust-standard-runtime/tests/thread_wait_driver_native.rs'
 NATIVE_SYNC_TEST = 'sdk/rust-standard-runtime/tests/thread_sync_native.rs'
@@ -36,6 +41,10 @@ CRATE_SOURCES = tuple(CRATE + 'src/' + name for name in (
     'c_abi.rs', 'c_component.rs', 'c_context.rs', 'c_lifecycle.rs',
     'c_preimage.rs', 'c_root.rs', 'c_template.rs', 'bin/c-context.rs', 'bin/rust-context.rs',
     'rust_objects.rs', 'rust_component.rs', 'rust_catalogue.rs',
+    'admission/names.rs', 'admission/derived_names.rs', 'admission/tests/names.rs',
+    *('rust_catalogue/worker-u64-v1/' + asset for asset in (
+        'catalogue.rs', 'original-body-image.bin', 'origin.json', 'normal-component-shell.bin',
+        'original-core.wasm', 'normal-component.wasm')),
     'rust_catalogue/original-body-image.bin', 'rust_catalogue/origin.json',
     'rust_catalogue/normal-component-shell.bin', 'rust_catalogue/original-wit-metadata.bin',
     'rust_catalogue/adapted-wit-metadata.bin',
@@ -54,6 +63,18 @@ RECIPE = tuple(dict.fromkeys((
     'tools/rust_standard_thread_capture.py', 'tools/rust_owned_thread_component.py',
     *result_controls.RECIPE, *CRATE_SOURCES, *std.recipe(threads=True),
     NATIVE_TLS_TEST, NATIVE_WAIT_TEST, NATIVE_SYNC_TEST, NATIVE_ROOT_TEST)))
+
+
+def executed_source_controls(listing, execution):
+    listed = [line.removesuffix(b': test') for line in listing.splitlines() if line.endswith(b': test')]
+    passed = [line[5:-7] for line in execution.splitlines()
+              if line.startswith(b'test ') and line.endswith(b' ... ok')]
+    count = len(listed)
+    summary = f'test result: ok. {count} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'.encode()
+    require(0 < count <= 512 and len(set(listed)) == count and REQUIRED_SOURCE_CONTROLS <= set(listed)
+            and sorted(passed) == sorted(listed) and summary in execution,
+            'rust-thread-inputs-exact-source-mechanism-controls')
+    return count
 
 
 def git(*args, input=None):
@@ -76,7 +97,7 @@ def sources(expected, application_diagnostic=False):
     if application_diagnostic:
         from tools import compile_rust_owned_thread_application as application
         selected = tuple(dict.fromkeys((*RECIPE, *application.RECIPE)))
-    require(len(selected) <= 256, 'rust-thread-inputs-source-count')
+    require(len(selected) <= 272, 'rust-thread-inputs-source-count')
     queries = ''.join(expected + ':' + name + '\n' for name in selected).encode()
     raw = git('cat-file', '--batch', input=queries)
     offset, total, rows = 0, 0, []
@@ -223,8 +244,9 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
         for native_control in (native_tls, native_wait, native_sync, native_root):
             native_control.unlink()
         summary['stage'] = 'tool-build'
+        catalogue_features = ('--features', 'rust-thread-worker-u64-catalogue') if application_diagnostic else ()
         cargo = commands.run('rust-context-build', tools['cargo'], 'build', '--locked',
-            '--package', 'latent-component-threading', '--bin', 'rust-context', '--message-format=json')
+            '--package', 'latent-component-threading', *catalogue_features, '--bin', 'rust-context', '--message-format=json')
         emitted = emitted_tool(cargo, target)
         identity = file_identity(emitted, 'rust-context', 32 * 1024 * 1024)
         (output / 'tool').mkdir()
@@ -253,11 +275,11 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
             # Retain unsigned diagnostic encoding before historical-pair controls.
             # Every native library source control still must pass for owner success.
             summary['stage'] = 'source-mechanism-controls'
-            controls = commands.run('owned-core-source-mechanism-controls', tools['cargo'], 'test', '--locked',
-                '--package', 'latent-component-threading', '--lib', '--', '--test-threads=1')
-            require(f'test result: ok. {SOURCE_MECHANISM_CASES} passed; 0 failed; 0 ignored;'.encode() in controls,
-                    'rust-thread-inputs-exact-source-mechanism-controls')
-            summary['sourceMechanismControlsPassed'] = SOURCE_MECHANISM_CASES
+            test_command = (tools['cargo'], 'test', '--locked', '--package',
+                            'latent-component-threading', *catalogue_features, '--lib', '--')
+            listing = commands.run('owned-core-source-mechanism-list', *test_command, '--list')
+            controls = commands.run('owned-core-source-mechanism-controls', *test_command, '--test-threads=1')
+            summary['sourceMechanismControlsPassed'] = executed_source_controls(listing, controls)
         summary['stage'] = 'recheck'
         require(sources(expected_head, application_diagnostic) == original, 'rust-thread-inputs-source-mutated')
         require(distribution(rust_bin.parent) == compiler
