@@ -10,7 +10,7 @@ from tools.standard_http.protocol import FixtureError, Request
 
 
 class MediaPeerObservation(unittest.TestCase):
-    def test_all_three_posts_and_fresh_get_have_their_original_media_type(self):
+    def test_all_three_posts_and_both_gets_have_their_original_media_type(self):
         for changed in (None, *PostProgrammePeer.METHODS):
             with self.subTest(changed=changed), patch.object(Peer, '_complete_request'):
                 peer = object.__new__(PostProgrammePeer)
@@ -25,7 +25,7 @@ class MediaPeerObservation(unittest.TestCase):
                 if changed is None:
                     self.assertEqual(peer.verified_media_types(), {
                         'postContentType': EXPECTED.decode('ascii'), 'exactPostMatches': 3,
-                        'freshGetContentTypeAbsent': True})
+                        'freshGetContentTypeAbsent': True, 'truncatedGetContentTypeAbsent': True})
                 else:
                     with self.assertRaisesRegex(WorkflowError, 'c-post-media-missing-or-different'):
                         peer.verified_media_types()
