@@ -212,6 +212,10 @@ def run_node(artifact, native, output, deadline):
             stage = 'two-signed-semaphore-activations'
             record['semaphoreCases'] = [invoke(client, probe, target, output, 'c-semaphore-' + label, 'sem')
                                         for label in ('initial', 'fresh')]
+            stage = 'drain-audit-before-deployment-cleanup'
+            # The guest can retire while its optional audit observations
+            # still own the queue bytes needed by the cleanup mutation.
+            owner.wait_audit_idle(client, target, output, 'cleanup')
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'c-once-after-deletes', 0)
             stop(client, node)
