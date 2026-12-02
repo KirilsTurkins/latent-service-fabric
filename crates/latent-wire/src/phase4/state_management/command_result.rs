@@ -52,6 +52,11 @@ fn identity_error(reason: &'static str) -> PlatformError {
     super::error(latent_core::PlatformErrorCode::DeadlineExceeded, reason)
 }
 
+pub(super) struct ReadSelection {
+    pub command_manager: Option<latent_node::LocalActivationManager>,
+    pub delegated_owner: Option<String>,
+}
+
 enum ReadError {
     Store(StoreError),
     Refused(PlatformError),
@@ -105,11 +110,29 @@ pub(super) async fn execute(
     binding: Arc<StateManagementBinding>,
     deadline: Instant,
     permit: Arc<dyn StateManagementReservation>,
-    command_manager: Option<latent_node::LocalActivationManager>,
+    selection: ReadSelection,
 ) -> Result<OwnedPhase4Response, PlatformError> {
     let selector = selector(&request)?;
-    let caller =
-        recovery_bindings::scope(&inner, &context, selector.shared_recovery_scope.as_deref())?;
+    let delegated = selection.delegated_owner.is_some();
+    let (caller, operation) = if let Some(subject) = selection.delegated_owner {
+        use latent_capabilities::namespace::{CallerScope, RecoverySelection};
+        let original = latent_core::InvocationPrincipal {
+            tenant: context.principal().tenant.clone(),
+            kind: latent_core::PrincipalKind::User,
+            subject,
+            service: None,
+            claims: Default::default(),
+        };
+        (
+            CallerScope::derive(&original, &RecoverySelection::OriginalCaller)?,
+            "read-delegated-result",
+        )
+    } else {
+        (
+            recovery_bindings::scope(&inner, &context, selector.shared_recovery_scope.as_deref())?,
+            operation(&request),
+        )
+    };
     let started = inner.services.clock.monotonic_now();
     let decision = authorization::EffectDecision {
         services: &inner.services,
@@ -120,7 +143,7 @@ pub(super) async fn execute(
         deadline,
         input_bytes: request.encoded_len(),
     }
-    .seal(operation(&request))?;
+    .seal(operation)?;
     let mut policy_deadline = None;
     inner
         .services
@@ -152,7 +175,14 @@ pub(super) async fn execute(
         entity: selector.entity.clone(),
         client_key: selector.client_key.clone(),
     };
-    let mut pending = audit::begin(&inner, &context, &binding, &request).await?;
+    let mut pending = audit::begin(
+        &inner,
+        &context,
+        &binding,
+        &request,
+        delegated.then_some(key.recovery_scope.as_str()),
+    )
+    .await?;
     let read = Arc::new(ReadAuthority {
         inner: Arc::clone(&inner),
         binding,
@@ -160,7 +190,8 @@ pub(super) async fn execute(
         permit,
         key,
         deadline,
-        command_manager,
+        command_manager: selection.command_manager,
+        delegated,
     });
     read.before_lookup()?;
     let keeper = Arc::clone(&read);
@@ -352,7 +383,15 @@ fn lookup(
                         .journal()
                         .owns_original_command(&record, &owner.read.inner.services.store)
                 });
-            projection::response(request, &record, result.as_ref(), original_running)?
+            let mut response =
+                projection::response(request, &record, result.as_ref(), original_running)?;
+            if owner.read.delegated {
+                let contract::Response::LookupCommand(value) = &mut response else {
+                    return Err(invalid().into());
+                };
+                value.command.as_mut().ok_or_else(invalid)?.proven_abort = None;
+            }
+            response
         }
     };
     Ok((response, owner))

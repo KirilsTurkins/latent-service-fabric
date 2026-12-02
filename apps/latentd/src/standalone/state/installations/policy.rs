@@ -162,6 +162,7 @@ pub(super) fn management_binding(
         "namespace-destroy",
         "namespace-recreate",
         "read-result",
+        "read-delegated-result",
         "inspect-effect",
         "cancel-command",
         "effect-plan",

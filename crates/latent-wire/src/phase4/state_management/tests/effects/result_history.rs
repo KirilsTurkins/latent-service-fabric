@@ -12,6 +12,84 @@ use latent_rpc::transaction::v1 as t;
 use std::sync::atomic::Ordering;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn delegated_result_needs_the_current_dedicated_policy_for_the_exact_original_scope() {
+    let mut fixture = HistoryFixture::new().await;
+    let lookup = request(&fixture.effect);
+    let read = |subject| effects_fixture::reader(subject);
+    let refuse = fixture
+        .backend
+        .lookup_delegated_command(read("bob"), lookup.clone(), "alice".into(), None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(refuse.code, PlatformErrorCode::PermissionDenied);
+    let mut policy = fixture.effect.fixture.document.clone();
+    let rules = policy["rules"].as_array_mut().unwrap();
+    let mut delegated = rules
+        .iter()
+        .find(|rule| rule["id"] == "alice-effect-reader")
+        .unwrap()
+        .clone();
+    delegated["id"] = "bob-delegated-original-result".into();
+    delegated["principals"] = serde_json::json!([{"kind": "user", "subject": "bob"}]);
+    delegated["operations"] = serde_json::json!(["read-delegated-result"]);
+    rules.push(delegated);
+    fixture
+        .effect
+        .fixture
+        .update(Some(&policy), "approve-delegated-reader");
+    for (actor, original) in [("carol", "alice"), ("bob", "carol")] {
+        assert_eq!(
+            fixture
+                .backend
+                .lookup_delegated_command(read(actor), lookup.clone(), original.into(), None)
+                .await
+                .err()
+                .unwrap()
+                .code,
+            PlatformErrorCode::PermissionDenied
+        );
+    }
+    assert!(fixture
+        .backend
+        .execute_state(read("bob"), lookup.clone().into())
+        .await
+        .is_err());
+    let response = fixture
+        .backend
+        .lookup_delegated_command(read("bob"), lookup.clone(), "alice".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(inspection(&response), &fixture.original);
+    response.owner.with_current(&mut || {}).unwrap();
+
+    let mut forged = lookup.clone();
+    forged.command.as_mut().unwrap().shared_recovery_scope = Some("caller-controlled".into());
+    assert!(fixture
+        .backend
+        .lookup_delegated_command(read("bob"), forged, "alice".into(), None)
+        .await
+        .is_err());
+
+    let original_policy = fixture.effect.fixture.document.clone();
+    fixture
+        .effect
+        .fixture
+        .update(Some(&original_policy), "withdraw-delegated-reader");
+    assert_eq!(
+        response.owner.with_current(&mut || {}).err().unwrap().code,
+        PlatformErrorCode::PermissionDenied
+    );
+    assert!(fixture
+        .backend
+        .lookup_delegated_command(read("bob"), lookup, "alice".into(), None)
+        .await
+        .is_err());
+    drop(response);
+    fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn actual_original_result_and_commit_keep_old_schema_under_current_binding() {
     let mut fixture = HistoryFixture::new().await;
     let before = rows(&fixture.effect).await;

@@ -202,6 +202,9 @@ pub(in crate::standalone::http) fn recover(
     let installation =
         selected(services, route, &revision).map_err(super::super::dispatch::status)?;
     let principal = invocation.context().principal().clone();
+    let delegated_owner = route
+        .delegated_result_owner(&principal)
+        .map_err(|error| error.status().unwrap_or(0))?;
     let deadline = invocation.deadline();
     let sample = shared.services.clock.sample();
     let (unix, expiry) =
@@ -224,11 +227,22 @@ pub(in crate::standalone::http) fn recover(
         id: revision.publication.ok_or(403u16)?.as_str().into(),
     };
     let request = recovery_request(command, authorization, facts.effect_id());
-    let response = services.management.execute_with_command_manager(
-        context,
-        request,
-        Some(shared.services.manager.clone()),
-    );
+    let manager = Some(shared.services.manager.clone());
+    let response = if let Some(original_user) = delegated_owner {
+        let latent_rpc::phase4::Request::LookupCommand(request) = request else {
+            return Err(403);
+        };
+        services.management.lookup_delegated_command(
+            context,
+            *request,
+            original_user.into(),
+            manager,
+        )
+    } else {
+        services
+            .management
+            .execute_with_command_manager(context, request, manager)
+    };
     Ok(Box::pin(async move {
         let _installation = installation;
         let response = response.await;
