@@ -1854,7 +1854,7 @@ fn derive_source_core_with_limits(
         .ok_or("rust-source-panic-function-remap")?;
     let threaded_module = Original::parse_with_limits(&threaded, limits)?;
     let panic_body_digest = Sha256::digest(threaded_module.body(panic_function)?).into();
-    let (rooted, root) = super::transform_owned_guarded_canonical_root_with_system_panic_trap(
+    let (rooted, root) = super::root::guarded_root_with_panic::<false>(
         &threaded,
         thread.stack.derived_digest,
         &thread,
