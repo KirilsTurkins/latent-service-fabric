@@ -239,6 +239,27 @@ test('fresh query after acknowledgement uses the committed view without replacin
   assert.equal(app.pending, undefined);
 });
 
+test('recovering a lost commit raises the next query floor above the pre-submit view', async () => {
+  const committedToken = namespaceToken.slice();
+  committedToken[43] = 2;
+  const committedView = Buffer.from(committedToken).toString('base64');
+  const app = new DraftClient(routes, {
+    origin: 'https://node.example',
+    initialView: {draftId: 'demo', revision: '1', units: 3, namespaceView: view},
+    fetcher: async (url, options) => {
+      if (url.includes('/edit')) throw new Error('lost original result');
+      if (url.includes('/result')) return response('committed', {token: committedToken, revision: '2'});
+      assert.equal(options.headers.get('if-state-view'), committedView);
+      return response('query', {token: committedToken, revision: '2'});
+    },
+  });
+  const key = app.prepare('demo', '1', 4);
+  await assert.rejects(app.submit(), /lost original result/);
+  assert.equal((await app.recover()).value.revision, '2');
+  assert.equal(app.pending.key, key);
+  assert.equal((await app.query('demo')).value.revision, '2');
+});
+
 test('hydration and fresh queries keep their view across recovery of an older original result', async () => {
   const newerToken = namespaceToken.slice();
   newerToken[43] = 2;
@@ -332,6 +353,27 @@ test('explicit technical-abort retry retains the original command and fences fur
   assert.ok(requests[1].headers.get('command-abort-fence'));
   await assert.rejects(app.retryAborted(), /abort-proof-required/);
   assert.equal(requests.length, 2);
+});
+
+test('a second explicit retry of the same recovered abort preserves its original operation key', async () => {
+  const requests = [];
+  const app = client(async (url, options) => {
+    requests.push(options);
+    if (requests.length === 2) throw new Error('retry reply lost');
+    if (requests.length === 4) return response('committed');
+    return response('aborted');
+  });
+  const key = app.prepare('demo', '0', 3, false, '"absent"');
+  await app.submit();
+  await assert.rejects(app.retryAborted(), /retry reply lost/);
+  assert.equal((await app.recover()).disposition, 'aborted');
+  assert.equal(requests[2].method, 'GET');
+  assert.equal((await app.retryAborted()).disposition, 'committed');
+  for (const header of ['idempotency-key', 'command-retry-key', 'command-abort-fence', 'if-match']) {
+    assert.equal(requests[3].headers.get(header), requests[1].headers.get(header));
+  }
+  assert.equal(requests[3].headers.get('idempotency-key'), key);
+  assert.equal(requests[3].body, requests[1].body);
 });
 
 test('u64 business revisions retain every original bit in requests and decoded results', async () => {
