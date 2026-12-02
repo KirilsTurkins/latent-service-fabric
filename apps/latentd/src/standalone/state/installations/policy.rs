@@ -2,7 +2,7 @@ use latent_artifacts::{LifecycleScope, PublicationRef, SelectedTransactionAsset}
 use latent_core::{PlatformError, ServiceId, StateNamespaceId};
 use latent_manifest::{DeploymentManifest, TransactionBinding};
 use latent_node::PolicyCallBinding;
-use latent_policy::capability::GrantRestriction;
+use latent_policy::capability::{GrantRestriction, PolicyStore, RecordKind};
 use latent_state::namespace::NamespaceQuota;
 use latent_wire::phase4::StateManagementBinding;
 
@@ -64,6 +64,35 @@ pub(in crate::standalone::state) fn state_binding(
             ceiling: None,
         },
     })
+}
+
+/// A durably revoked dispatch policy leaves its signed installation available
+/// for protected history reads, with no authority to stage or send that effect.
+/// The caller checks the captured policy generation when installing the rule.
+pub(super) fn dispatch_enabled(
+    store: &PolicyStore,
+    tenant: &str,
+    policies: &[String],
+    binding: &str,
+    deadline: std::time::Instant,
+) -> Result<bool, PlatformError> {
+    let mut enabled = true;
+    for (kind, id) in policies
+        .iter()
+        .map(|id| (RecordKind::Policy, id.as_str()))
+        .chain(std::iter::once((RecordKind::ProviderBinding, binding)))
+    {
+        let revoked = store
+            .record_revoked(tenant, kind, id, deadline)?
+            .ok_or_else(|| {
+                crate::standalone::error(
+                    latent_core::PlatformErrorCode::PermissionDenied,
+                    "deferred-dispatch-policy-not-installed",
+                )
+            })?;
+        enabled &= !revoked;
+    }
+    Ok(enabled)
 }
 
 pub(super) fn maximum_quota(
