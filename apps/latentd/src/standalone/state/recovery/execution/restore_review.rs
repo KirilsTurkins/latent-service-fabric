@@ -7,9 +7,7 @@ use latent_state::{
         history::{history_key, HistoryStatus},
         namespace_record_key, NamespaceStatus,
     },
-    recovery::{
-        guard_key, namespace_resume::NamespaceRecoveryView, RecoveryGuard, RecoveryStatus,
-    },
+    recovery::{guard_key, namespace_resume::NamespaceRecoveryView, RecoveryGuard, RecoveryStatus},
 };
 
 pub(super) struct PreparedReview {
@@ -119,10 +117,7 @@ fn prepare_selected(
     )
     .map_err(|_| StoreError::Corrupt)?;
     for (key, value) in [
-        (
-            record,
-            namespace.encode().map_err(|_| StoreError::Corrupt)?,
-        ),
+        (record, namespace.encode().map_err(|_| StoreError::Corrupt)?),
         (
             history,
             observed.history.encode().map_err(|_| StoreError::Corrupt)?,

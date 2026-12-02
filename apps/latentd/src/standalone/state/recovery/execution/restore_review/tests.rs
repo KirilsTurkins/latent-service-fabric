@@ -293,10 +293,7 @@ fn stale_observations_cannot_approve_replacement_rows_with_the_same_view_token()
                 "namespace" => {
                     let mut namespace = observed.namespace.clone();
                     namespace.pins.retained_results += 1;
-                    (
-                        fixture.namespace_key.clone(),
-                        namespace.encode().unwrap(),
-                    )
+                    (fixture.namespace_key.clone(), namespace.encode().unwrap())
                 }
                 "history" => {
                     let mut history = observed.history.clone();

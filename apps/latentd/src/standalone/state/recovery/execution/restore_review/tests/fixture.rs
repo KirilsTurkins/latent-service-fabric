@@ -2,9 +2,7 @@ use super::*;
 use latent_core::{StateNamespaceId, TenantId};
 use latent_state::{
     embedded::{EmbeddedStore, RowMutation, StoreLimits},
-    namespace::{
-        history::NamespaceHistory, NamespaceQuota, NamespaceRecord, NamespaceTransition,
-    },
+    namespace::{history::NamespaceHistory, NamespaceQuota, NamespaceRecord, NamespaceTransition},
 };
 
 pub(super) struct Fixture {
