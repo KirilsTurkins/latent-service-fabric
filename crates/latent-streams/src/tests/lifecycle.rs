@@ -2013,21 +2013,7 @@ async fn close_waits_for_actual_socket_destructor() {
     let usage_during = fixture.provider.usage().unwrap();
     // The node control task also reads this pool. Keep the destructor barrier
     // held and inspect the first available snapshot, regardless of its count.
-    let pool_during = tokio::time::timeout(Duration::from_secs(1), async {
-        loop {
-            match fixture.pools.snapshot() {
-                Ok(snapshot) => break snapshot.connections,
-                Err(error)
-                    if latent_capabilities::broker::is_authority_bookkeeping_busy(&error) =>
-                {
-                    tokio::task::yield_now().await;
-                }
-                Err(error) => panic!("pool snapshot during socket destruction: {error:?}"),
-            }
-        }
-    })
-    .await
-    .expect("pool snapshot remained busy during socket destruction");
+    let pool_during = socket_pool_connections(&fixture).await;
     let memory_during = control.budget.host_memory_bytes();
     let mut byte = [0];
     let peer_during = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte)).await;
@@ -2070,4 +2056,96 @@ async fn close_waits_for_actual_socket_destructor() {
         close_result.is_ok(),
         "close completes after actual destruction"
     );
+}
+
+async fn socket_pool_connections(fixture: &Fixture) -> usize {
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            match fixture.pools.snapshot() {
+                Ok(snapshot) => break snapshot.connections,
+                Err(error)
+                    if latent_capabilities::broker::is_authority_bookkeeping_busy(&error) =>
+                {
+                    tokio::task::yield_now().await;
+                }
+                Err(error) => panic!("pool snapshot during socket destruction: {error:?}"),
+            }
+        }
+    })
+    .await
+    .expect("pool snapshot remained busy during socket destruction")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_keeps_socket_charged_until_maintenance_releases_transport() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut configuration = config();
+    configuration.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
+    let request = StreamConnectRequest {
+        endpoint: configuration.destinations[0].endpoint.clone(),
+        timeout_millis: None,
+    };
+    let fixture = Fixture::new(configuration);
+    let (session, control) = fixture.session(5000);
+    let session_bytes = control.native_session_bytes();
+    let stream = fixture
+        .provider
+        .start(&session, request)
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let connection = fixture
+        .provider
+        .inner
+        .connections
+        .snapshot(0)
+        .unwrap()
+        .unwrap();
+    let (entered, wait) = std::sync::mpsc::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    let maintenance = std::thread::spawn(move || {
+        connection.maintenance_step_with(Instant::now(), |transport| {
+            transport.maintenance();
+            entered.send(()).unwrap();
+            release.recv_timeout(Duration::from_secs(5)).unwrap();
+        });
+    });
+    wait.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut close = Box::pin(stream.close());
+    let early = tokio::time::timeout(Duration::from_millis(50), close.as_mut()).await;
+    let completed_early = early.is_ok();
+    let usage = fixture.provider.usage().unwrap();
+    let pool = socket_pool_connections(&fixture).await;
+    let bytes = control.budget.host_memory_bytes();
+    let mut byte = [0];
+    let still_open = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte))
+        .await
+        .is_err();
+    resume.send(()).unwrap();
+    maintenance.join().unwrap();
+    let result = match early {
+        Ok(result) => result,
+        Err(_) => tokio::time::timeout(Duration::from_secs(1), close.as_mut())
+            .await
+            .unwrap(),
+    };
+    drop(close);
+    let eof = tokio::time::timeout(Duration::from_secs(1), peer.read(&mut byte))
+        .await
+        .unwrap();
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+    assert!(
+        still_open,
+        "peer descriptor must remain open during the maintenance borrow"
+    );
+    assert!(!completed_early, "close returned while maintenance held the real transport; connections={}, pool={pool}, memory={bytes}", usage.connections);
+    assert_eq!(usage.connections, 1);
+    assert_eq!(pool, 1);
+    assert!(bytes >= session_bytes + 96 * 1024);
+    assert!(result.is_ok());
+    assert!(matches!(eof, Ok(0) | Err(_)));
 }

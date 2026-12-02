@@ -183,10 +183,19 @@ impl Drop for Socket {
     }
 }
 impl Socket {
+    // Both maintenance and a concurrent retirement check may have lent the
+    // transport to code outside the connection lock. The pooled Socket still
+    // owns the descriptor's memory charge through the last such borrow.
+    fn has_exclusive_transport(&mut self) -> bool {
+        self.stream
+            .as_mut()
+            .is_none_or(|transport| Arc::get_mut(transport).is_some())
+    }
+
     // The ONLY registered callback is this fixed private host function. No
     // guest function, closure, receipt field or timeout is accepted as proof.
     fn retire_quarantined(&mut self) -> bool {
-        if !self.protected_selected {
+        if !self.protected_selected || !self.has_exclusive_transport() {
             return false;
         }
         if let Some(connection) = &self._quarantined_connection {
@@ -1321,6 +1330,14 @@ impl ConnectionOwner {
     }
 
     pub(crate) fn maintenance_step(&self, now: Instant) {
+        self.maintenance_step_with(now, crate::transport::Transport::maintenance);
+    }
+
+    pub(crate) fn maintenance_step_with(
+        &self,
+        now: Instant,
+        maintain: impl FnOnce(&crate::transport::Transport),
+    ) {
         self.release_retiring_if_done();
         let transport = {
             let Ok(mut state) = self.state.try_lock() else {
@@ -1332,7 +1349,7 @@ impl ConnectionOwner {
                 .and_then(|physical| physical.resource().stream.as_ref().map(Arc::clone))
         };
         if let Some(transport) = transport {
-            transport.maintenance();
+            maintain(&transport);
         }
         self.drain_closed();
         let expired = match self.state.try_lock() {
@@ -1456,7 +1473,13 @@ impl ConnectionOwner {
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if state.closing && state.pending == 0 && state.socket.is_some() {
+            if state.closing
+                && state.pending == 0
+                && state
+                    .socket
+                    .as_mut()
+                    .is_some_and(|physical| physical.resource().has_exclusive_transport())
+            {
                 state.retiring_socket = true;
                 state.socket.take()
             } else {
