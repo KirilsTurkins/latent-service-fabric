@@ -293,7 +293,11 @@ fn quota_abort_observation_requires_the_exact_durable_code() {
             charged(),
         )
     );
-    for code in [None, Some("resource_exhausted"), Some("resource-exhausted ")] {
+    for code in [
+        None,
+        Some("resource_exhausted"),
+        Some("resource-exhausted "),
+    ] {
         assert_eq!(
             aborted_observation(code, charged(), None),
             unavailable(charged())
