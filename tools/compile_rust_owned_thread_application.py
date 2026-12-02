@@ -436,7 +436,7 @@ def native_normal_proof(commands, context_tool, wasm_tools, output):
                  '--features', 'cm-threading,cm-async,cm-async-stackful,cm-more-async-builtins')
     receipt = decode_json(read_file(output / 'native-normal/receipt.json'))
     catalogue = decode_json(read_file(builder.ROOT /
-        'crates/latent-component-threading/src/rust_catalogue/origin.json'))
+        'crates/latent-component-threading/src/rust_catalogue/worker-u64-v1/origin.json'))
     result = file_identity(output / 'native-normal/component.wasm', 'authenticated-normal-component',
                            2 * 1024 * 1024)
     require(receipt['schemaVersion'] == 'latent.rust.authenticated-original-source.v1'
