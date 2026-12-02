@@ -187,10 +187,41 @@ live JetStream progress. The node verifies the configured stream and durable
 consumer over the protected input connection. The report includes their
 creation times and the exact delivery and acknowledgement positions as
 decimal strings. For an enrolled source, `latestDeliveryHistory` reports a
-retained commit or rejection for the last delivered stream sequence only
-when the inbox marker, attempt and original command agree. An unconfirmed
-sequence requires review of the recovery window. This inspection performs
-no pull or acknowledgement. Resume remains a separate authorized operation.
+retained commit or rejection for the last delivered stream sequence when the
+inbox marker, attempt and original command agree. It reports retained pending
+or technical abort when the configured trigger's recovery scope, original
+command and current attempt agree. An unconfirmed sequence requires review of
+the recovery window. Pending, abort and unconfirmed observations give no
+permission to acknowledge or retry. This inspection performs no pull or
+acknowledgement. Resume remains a separate authorized operation.
+At startup, the protected input owner qualifies each configured stream and
+consumer before the node accepts traffic. Unavailable or changed broker
+bindings cause startup to fail within the configured deadline.
+Set `transactionalTriggers.startPaused` to true in the protected node
+configuration to keep the input owner paused after a planned restart. The
+node can still serve ordinary application traffic. The flag defaults to false.
+An offline `resume` can reactivate an ordinarily quiesced namespace with
+enrolled input when the original recovery epoch and external inbox custody
+still match. Clear the pause flag on the next protected restart to accept
+deliveries. A restored epoch requires explicit inbox reconciliation.
+
+To approve one retry, stop the node and use the broker inspection report.
+When the latest delivery has a retained technical abort, copy the complete
+`latestDeliveryAbort` object to `approvedRetry` inside the same binding's
+`transaction` declaration in the protected trigger configuration. Add your
+original `requestId` to the object. Keep the sequence, command identity,
+attempt generation, transaction identity and owner fence unchanged. The
+sequence and attempt generation are decimal strings. The three identities
+are lowercase hexadecimal strings.
+
+The consumer uses that authorization selector only if it receives the same
+sequence on the original qualified source. The normal transaction owner checks
+the actual payload fingerprint, exact aborted attempt, captured source and
+current policy before it accepts a retry. The same request ID recovers the
+same attempt on repeated delivery. Pending or unconfirmed history remains
+held for review. Remove the retry selector when recovery is complete. If the
+consumer has exhausted its configured deliveries, this declaration does not
+rewind its position or grant another delivery.
 
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
