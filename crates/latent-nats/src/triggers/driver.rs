@@ -52,9 +52,7 @@ impl NatsTriggers {
         // of how many dormant bindings are configured.
         let result = Box::pin(self.delivery(manager, stop, tenant, index)).await;
         if let Err(error) = result {
-            tick(&self.monitor.0.rejected);
-            self.retry_after[index] =
-                Some(Instant::now() + Duration::from_millis(self.config.redelivery_delay_millis));
+            self.backoff_rejection(index);
             if error == EventError::Cancelled {
                 return Err(error);
             }
@@ -75,6 +73,11 @@ impl NatsTriggers {
             self.monitor.record(report);
         }
         result
+    }
+    fn backoff_rejection(&mut self, index: usize) {
+        tick(&self.monitor.0.rejected);
+        self.retry_after[index] =
+            Some(Instant::now() + Duration::from_millis(self.config.redelivery_delay_millis));
     }
     fn next_binding(&mut self) -> Option<(usize, usize)> {
         for _ in 0..self.tenants.len() {
@@ -184,16 +187,36 @@ impl NatsTriggers {
                     (TriggerTerminal::Exhausted, Ack::Terminate, false, None)
                 }
             } else {
-                let transaction = if let Some(delivery) = &delivery {
+                let transaction = (|| -> Result<_> {
+                    let Some(delivery) = &delivery else {
+                        return Ok(None);
+                    };
                     let factory = self
                         .transaction_admission
                         .as_ref()
                         .ok_or(EventError::PermissionDenied)?;
                     let admission = factory.admission(&reservation, delivery)?;
                     reservation.bind_transaction(admission.clone())?;
-                    Some((delivery, admission))
-                } else {
-                    None
+                    Ok(Some((delivery, admission)))
+                })();
+                let transaction = match transaction {
+                    Ok(transaction) => transaction,
+                    Err(EventError::Cancelled) => return Err(EventError::Cancelled),
+                    Err(error) => {
+                        // This physical delivery was already authenticated. Keep its
+                        // observed broker identity even though no guest was admitted.
+                        self.backoff_rejection(index);
+                        return Ok(Some(TriggerStep {
+                            configuration_epoch: self.monitor.0.epoch,
+                            trigger_index: index,
+                            stream_sequence: identity.sequence,
+                            delivery_count: identity.delivery,
+                            route_generation,
+                            terminal: TriggerTerminal::RecoveryRequired,
+                            acknowledgement: Acknowledgement::NotSent,
+                            error: Some(error),
+                        }));
+                    }
                 };
                 tick(&self.monitor.0.executions);
                 execute(reservation, message.payload(), stop, transaction).await

@@ -134,6 +134,10 @@ Configuration replacement uses the provider registry's checked epoch transition.
 `TriggerMonitor::snapshot` reports bounded aggregate counts. `last_step()` retains
 one fixed-size terminal/error report with configuration epoch, binding index,
 stream sequence, delivery count, pinned route generation and acknowledgement state.
+When a scoped admission refuses an authenticated transactional delivery, the
+report keeps its stream sequence and delivery count and shows `NotSent` for the
+acknowledgement. Operators can identify the held input before deciding how to
+recover it.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker
