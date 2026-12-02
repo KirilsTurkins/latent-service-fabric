@@ -3,7 +3,7 @@
 use super::*;
 use wasmparser::{ElementItems, ElementKind};
 
-mod derived_names;
+pub(super) mod derived_names;
 #[cfg(test)]
 mod names;
 
@@ -198,7 +198,7 @@ impl Reencode for RewriteAdmission {
         if self.derived_names {
             derived_names::subsection(self, names, section)
         } else {
-            derived_names::ordered_subsection(self, names, section)
+            derived_names::ordered_subsection(self, self.plan.function, names, section)
         }
     }
     fn parse_function_section(

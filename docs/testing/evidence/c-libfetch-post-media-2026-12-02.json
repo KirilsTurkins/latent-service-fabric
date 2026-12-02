@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "latent.c.libfetch.post-media.evidence.v1",
+  "scope": "Signed ordinary libfetch using fetchReqHTTP through the local unprivileged Linux standalone node and controlled HTTP peer.",
+  "baselineSource": "0df3ccb0ec9c1a15fb450d33b4da048eef13f7bd",
+  "baselineReceiptSha256": "c25bbbec07bd4daaa2a3eb212dc4742be246c89f0c1fb19ffe2a83ebff4a81f1",
+  "baselineComponent": {
+    "sha256": "sha256:62901ced42734f832036ce298c8e1fc05e3719331d3c7f00997a9e12342d43c4",
+    "bytes": 132793
+  },
+  "baselineExactContentTypeValueRuntimeQualified": false,
+  "implementation": {
+    "sourceHead": "b053efde9444f74d6de63f48d80733112940177d",
+    "sourceTree": "67069929ec2152037c3f0158aa5ac67b426a49cd",
+    "receiptSha256": "af2fb91a4a5027592213b5d0056aa33cd6fcb3c4ba5e4c97f8b9f3faf891bddf",
+    "component": {
+      "sha256": "sha256:62901ced42734f832036ce298c8e1fc05e3719331d3c7f00997a9e12342d43c4",
+      "bytes": 132793
+    },
+    "nativeReceipt": {
+      "sha256": "sha256:313ee8fcf8c1f1f9886eb14ec89145d6d2e2ea66af94cf25a8a942ab7c12df43",
+      "bytes": 1496
+    },
+    "nativeBinaries": {
+      "latent": "sha256:56132e846bd6025e77e523dedd8f02059147668282968bd892638d3212320bbf",
+      "latentd": "sha256:3eb9ad7358f5bf61c4d1d4502c1dea8323bd9da55a45f34eb096a325b7b8ed8b",
+      "package": "sha256:f0b45ea190d943320eb8c2d62d31391f9de7ea11c5a3ecd0ca1c25d17bc56c25",
+      "capsule_contracts": "sha256:0f40feb26989ec8a4aec5de5e0ded543dc1cb1f286657766ef8a1c8b21d0e454",
+      "capsule_authoring": "sha256:573d5b85080820ff42a0d2a205aeea3fd275deae9941ee343670c68356c46098"
+    },
+    "hostAbiProfile": "lsf-host-abi-phase3-v5",
+    "wasmtimeVersion": "48.0.10",
+    "exactContentTypeValueRuntimeQualified": true,
+    "requestMediaTypes": {
+      "postContentType": "text/plain; charset=utf-8",
+      "exactPostMatches": 3,
+      "freshGetContentTypeAbsent": true
+    },
+    "cells": [
+      {
+        "case": "post-echo",
+        "exitCode": 0,
+        "method": "POST",
+        "startedRequests": 1,
+        "bodyBytes": 22,
+        "committedMutations": 0,
+        "completedResponseWrites": 1,
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0,
+        "externalCommitAtCancellation": null
+      },
+      {
+        "case": "post-uncertain",
+        "exitCode": 3,
+        "method": "POST",
+        "startedRequests": 1,
+        "bodyBytes": 22,
+        "committedMutations": 1,
+        "completedResponseWrites": 0,
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0,
+        "externalCommitAtCancellation": null
+      },
+      {
+        "case": "post-cancel",
+        "exitCode": 4,
+        "method": "POST",
+        "startedRequests": 1,
+        "bodyBytes": 22,
+        "committedMutations": 1,
+        "completedResponseWrites": 0,
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0,
+        "externalCommitAtCancellation": true
+      },
+      {
+        "case": "fresh-get",
+        "exitCode": 0,
+        "method": "GET",
+        "startedRequests": 1,
+        "bodyBytes": 0,
+        "committedMutations": 0,
+        "completedResponseWrites": 1,
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0,
+        "externalCommitAtCancellation": null
+      }
+    ],
+    "nodeReaped": true,
+    "cleanNodeShutdown": true,
+    "peerStopped": true,
+    "retainedListeningOrigins": 0
+  },
+  "programme": "tools/c_http_post_companion.py"
+}

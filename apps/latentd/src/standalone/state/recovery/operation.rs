@@ -170,14 +170,19 @@ async fn prepare(
             &request.request,
             Action::InspectNamespace {}
                 | Action::InspectPayloadOwners { .. }
+                | Action::CompactNamespace { .. }
+                | Action::SweepResultBodies { .. }
+                | Action::InspectResultMaintenance {}
+                | Action::ExpireResultBody { .. }
                 | Action::Snapshot { .. }
                 | Action::InspectRestore { .. }
                 | Action::Restore { .. }
                 | Action::InspectCloseEffects { .. }
                 | Action::CloseEffects { .. }
+                | Action::Resume { .. }
         )
     {
-        // Recovery and resume require explicit inbox reconciliation.
+        // Restored inbox history requires explicit reconciliation.
         return Err(super::denied());
     }
     let clock = ProtectedEffectClock::admit(
