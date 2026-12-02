@@ -159,9 +159,10 @@ static struct frame *start(bool edit, probe_string_t id) {
 }
 probe_callback_code_t exports_examples_order_draft_api_edit(exports_examples_order_draft_api_edit_request_t *request) {
     struct frame *f = start(true, request->draft_id);
-    if (!f->id.len) return finish(f, true, EXPORTS_EXAMPLES_ORDER_DRAFT_API_BUSINESS_ERROR_INVALID_DRAFT);
-    if (request->units > 10000) return finish(f, true, EXPORTS_EXAMPLES_ORDER_DRAFT_API_BUSINESS_ERROR_INVALID_UNITS);
     f->expected = request->expected_revision; f->units = request->units; f->reject = request->reject;
+    exports_examples_order_draft_api_edit_request_free(request);
+    if (!f->id.len) return finish(f, true, EXPORTS_EXAMPLES_ORDER_DRAFT_API_BUSINESS_ERROR_INVALID_DRAFT);
+    if (f->units > 10000) return finish(f, true, EXPORTS_EXAMPLES_ORDER_DRAFT_API_BUSINESS_ERROR_INVALID_UNITS);
     latent_state_key_value_state_error_t denied;
     lsf_require(lsf_state_acquire_command(&f->scope, &f->command, &denied));
     latent_state_key_value_command_info_t info = {0};
@@ -174,6 +175,7 @@ probe_callback_code_t exports_examples_order_draft_api_edit(exports_examples_ord
 }
 probe_callback_code_t exports_examples_order_draft_api_query(probe_string_t *id) {
     struct frame *f = start(false, *id);
+    probe_string_free(id);
     if (!f->id.len) return finish(f, true, EXPORTS_EXAMPLES_ORDER_DRAFT_API_BUSINESS_ERROR_INVALID_DRAFT);
     latent_state_key_value_state_error_t denied;
     lsf_require(lsf_state_acquire_query(&f->scope, &f->query, &denied));
