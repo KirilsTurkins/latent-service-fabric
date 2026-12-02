@@ -136,6 +136,17 @@ class StatefulReferenceConductor(unittest.TestCase):
                     if arguments[:2] == ("route", "get"):
                         return {"data": {"snapshot": {"services": [{"routeId": backend.deployment["metadata"]["name"],
                             "revisions": [{"revisionId": "revision-v1:sha256:" + "7" * 64}]}]}}}
+                    if arguments[:2] == ("release", "lifecycle"):
+                        return {"outcomeKnown": True, "data": {"status": {
+                            "eligibility": "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE", "record": {
+                                "publication": {"id": PUBLICATION, "tenant": "examples"},
+                                "componentDigest": backend.component_digest, "generation": "9",
+                                "state": "RELEASE_LIFECYCLE_STATE_ADMITTED"}}}}
+                    if arguments[2:4] == ("release", "prepare"):
+                        return {"outcomeKnown": True, "data": {
+                            "publication": {"id": PUBLICATION, "tenant": "examples"},
+                            "lifecycleGeneration": "9", "componentDigest": backend.component_digest,
+                            "prepared": True, "executionAuthorized": False}}
                     if arguments[:2] == ("trigger", "get"):
                         return {"data": {"stateVersion": "12", "trigger": None}}
                     if arguments[:2] == ("trigger", "apply"):
@@ -147,7 +158,8 @@ class StatefulReferenceConductor(unittest.TestCase):
                                         grants=grants, install_triggers=False)
             self.assertEqual(selected["published"]["deploymentGeneration"], 9)
             self.assertEqual(selected["triggerReceipts"], [])
-            self.assertEqual(client.calls, 3)
+            self.assertEqual(client.calls, 5)
+            self.assertTrue(any(args[2:4] == ("release", "prepare") for args in client.arguments))
             self.assertFalse(any("apply" in arguments for arguments in client.arguments))
 
             client = Client()

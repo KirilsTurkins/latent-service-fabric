@@ -134,6 +134,33 @@ def grant_specifications(grants: list[dict]) -> dict:
     return selected
 
 
+def prepare_backend(client, backend: Backend) -> None:
+    """Prepare an admitted component before the browser's request deadline starts."""
+    identity = {"id": backend.publication, "tenant": "examples"}
+    lifecycle = client.call("release", "lifecycle", "--publication", backend.publication)
+    status = lifecycle["data"].get("status")
+    require(lifecycle["outcomeKnown"] is True and isinstance(status, dict),
+            "known-app-publication-lifecycle")
+    record = status.get("record")
+    require(isinstance(record, dict) and record.get("publication") == identity
+            and record.get("componentDigest") == backend.component_digest
+            and record.get("state") == "RELEASE_LIFECYCLE_STATE_ADMITTED"
+            and status.get("eligibility") == "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE",
+            "current-app-publication-lifecycle")
+    generation = record.get("generation")
+    require(isinstance(generation, str) and re.fullmatch(r"[1-9][0-9]{0,19}", generation)
+            and int(generation) < 2**64, "bounded-app-publication-generation")
+    prepared = client.call("--rpc-timeout-ms", "120000", "release", "prepare",
+                           "--publication", backend.publication, "--lifecycle-generation", generation,
+                           "--maximum-wait-ms", "120000", timeout=130)
+    data = prepared["data"]
+    require(prepared["outcomeKnown"] is True and isinstance(data, dict)
+            and data.get("prepared") is True and data.get("executionAuthorized") is False and data == {
+        "publication": identity, "lifecycleGeneration": generation,
+        "componentDigest": backend.component_digest, "prepared": True, "executionAuthorized": False,
+    }, "prepared-app-publication-identity")
+
+
 def select(client, backend: Backend, *, result_policy: str, state_policies: list[str], grants: list[dict],
            install_triggers: bool = True) -> dict:
     """Verify the deployment kept by native state admission and switch its HTTP triggers."""
@@ -163,6 +190,8 @@ def select(client, backend: Backend, *, result_policy: str, state_policies: list
                  "deploymentGeneration": int(deployed["generation"]), "companionDigest": digest(backend.companion)}
     inputs = derive(backend.companion, published, entity=backend.entity, incarnation="1",
                     result_policy=result_policy, state_policies=state_policies)
+    if not install_triggers:
+        prepare_backend(client, backend)
     mutations = []
     for trigger in inputs["triggers"] if install_triggers else []:
         trigger_name = trigger["metadata"]["name"]
