@@ -162,12 +162,16 @@ class StatefulReferenceConductor(unittest.TestCase):
             self.assertTrue(any(args[2:4] == ("release", "prepare") for args in client.arguments))
             self.assertFalse(any("apply" in arguments for arguments in client.arguments))
 
-            client = Client()
-            with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
-                conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
-                                 grants=grants)
-            self.assertEqual(client.calls, 5)
-            self.assertEqual([args[:2] for args in client.arguments if "apply" in args], [("trigger", "apply")])
+            operation_ids = []
+            for _ in range(2):
+                client = Client()
+                with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
+                    conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
+                                     grants=grants)
+                self.assertEqual(client.calls, 5)
+                [apply] = [args for args in client.arguments if args[:2] == ("trigger", "apply")]
+                operation_ids.append(apply[apply.index("--operation-id") + 1])
+            self.assertNotEqual(*operation_ids)
 
             manifest["spec"]["grants"][1].pop("operations")
             client = Client()

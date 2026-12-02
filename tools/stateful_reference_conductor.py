@@ -7,6 +7,7 @@ import base64
 import json
 from pathlib import Path
 import re
+from uuid import uuid4
 
 from tools.dev_workflow.transaction_binding import validate
 from tools.phase2_operator_process import require, write_json
@@ -196,9 +197,9 @@ def select(client, backend: Backend, *, result_policy: str, state_policies: list
     for trigger in inputs["triggers"] if install_triggers else []:
         trigger_name = trigger["metadata"]["name"]
         previous = client.call("trigger", "get", trigger_name, codes=(0, 6))["data"]
-        source = client.directory / f"app-trigger-{client.calls}.json"
+        operation = f"app-trigger-{uuid4().hex}"
+        source = client.directory / f"{operation}.json"
         write_json(source, trigger)
-        operation = f"app-trigger-{client.calls}"
         result = client.call("trigger", "apply", source, "--operation-id", operation,
                              "--expected-generation", previous["trigger"]["generation"] if previous["trigger"] else "0",
                              "--expected-state-version", previous["stateVersion"])

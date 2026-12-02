@@ -118,6 +118,11 @@ Deploy the signed frontend as `stateful-reference` with the approved Angular
 renderer limits and one outbound request. Use the ordinary two control workers
 so the covered clock can renew during package verification. Keep two execution
 cells available so a renderer can fetch a fresh query through the same listener.
+Set the renderer's scoped HTTP GET output ceiling to cover the provider's
+response reservation. The provider reserves the configured maximum body bytes,
+twice the maximum header bytes, 64 bytes per allowed header and 1,024 bytes of
+overhead before sending the request. The reservation applies even when the
+draft response is smaller.
 Pass `--renderer-selection ../renderer-selection.json` to the deployment helper
 with the frontend's current `publication`, `revision` and `deploymentGeneration`.
 Apply the emitted exact GET and HEAD document triggers alongside the draft API
