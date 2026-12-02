@@ -130,7 +130,7 @@ def qualify(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -322,7 +322,7 @@ def qualify_cache_repair(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -461,7 +461,7 @@ def qualify_consumer_cell(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -619,7 +619,7 @@ def qualify_producer_cell(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -780,7 +780,7 @@ def qualify_producer_factories(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -932,7 +932,7 @@ def qualify_io_operations(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -1151,7 +1151,7 @@ def qualify_io_graph(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -1385,7 +1385,7 @@ def qualify_io_copy(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -1631,7 +1631,7 @@ def qualify_blob_copy(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -1877,7 +1877,7 @@ def qualify_blob_input(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -2086,7 +2086,7 @@ def qualify_http_input(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -2286,7 +2286,7 @@ def qualify_http_metadata(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -2473,7 +2473,7 @@ def qualify_http_ip_format(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -2650,7 +2650,7 @@ def qualify_lift_result_memory(output, revision):
         receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'lift-result-normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'lift-result-normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         receipt['observedTools'] = pins
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
@@ -2819,7 +2819,7 @@ def qualify_node_bootstrap(output, revision):
         write_json(output / 'source-inputs.json', before)
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'node-normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'node-normal-tool-pins')
         rustup = shutil.which('rustup', path=environment.get('PATH'))
         wasm = shutil.which('wasm-tools', path=environment.get('PATH'))
         require(rustup and wasm, 'node-required-installed-tools')
@@ -3040,7 +3040,7 @@ def qualify_call_memory(output, revision, *, _resource_table=False, _call_result
         checked = source.verify(); receipt['wasmtimeSource'] = checked
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         require(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'call-memory-normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'call-memory-normal-tool-pins')
         rustup = shutil.which('rustup', path=environment.get('PATH'))
         wasm = shutil.which('wasm-tools', path=environment.get('PATH'))
         require(rustup and wasm, 'call-memory-required-installed-tools')

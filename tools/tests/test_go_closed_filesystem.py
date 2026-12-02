@@ -43,7 +43,7 @@ class GoClosedFilesystem(unittest.TestCase):
                 def run(self, stage, *command):
                     calls.append(command)
                     if command == ('wasm-tools', '--version'):
-                        return b'wasm-tools 1.254.0\n'
+                        return b'wasm-tools 1.256.0\n'
                     self_source, destination = Path(command[2]), Path(command[4])
                     parsed.append(self_source.read_bytes())
                     destination.write_bytes(b'controlled-test-wasm')
@@ -59,7 +59,7 @@ class GoClosedFilesystem(unittest.TestCase):
             self.assertEqual([call[:2] for call in calls[1:]], [('wasm-tools', 'parse')] * 2)
 
     def test_prepare_only_refuses_unknown_parser_and_oversized_binary_before_passing_any_input(self):
-        for version, size in [(b'wasm-tools 1.255.0\n', 8), (b'wasm-tools 1.254.0\n', 65537)]:
+        for version, size in [(b'wasm-tools 1.255.0\n', 8), (b'wasm-tools 1.256.0\n', 65537)]:
             with self.subTest(version=version, size=size), tempfile.TemporaryDirectory() as temporary:
                 environment, calls = {}, []
                 class Commands:

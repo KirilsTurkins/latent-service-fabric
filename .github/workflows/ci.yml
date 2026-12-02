@@ -59,7 +59,7 @@ jobs:
       fast_packages: ${{ steps.select.outputs.fast_packages }}
       expected_jobs: ${{ steps.select.outputs.expected_jobs }}
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -98,12 +98,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
@@ -140,7 +140,7 @@ jobs:
       - name: Retain CI contract diagnostics even on validation failure
         id: contract_evidence
         if: always()
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-contracts-${{ github.sha }}
           path: target/ci/observed-inventory.json
@@ -156,12 +156,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           components: rustfmt, clippy
@@ -187,7 +187,7 @@ jobs:
           python3 tools/ci_fast.py --packages-json "$packages" --output "$RUNNER_TEMP/ci-fast/narrow"
       - name: Retain exact host dependency, discovery and timing receipts
         if: always()
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-host-correctness-${{ github.sha }}
           path: ${{ runner.temp }}/ci-fast/
@@ -205,7 +205,7 @@ jobs:
       matrix:
         lane: [checks, tests, qualification, provider, renderer-public, renderer-angular, publications, angular-t1]
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
@@ -220,7 +220,7 @@ jobs:
           CARGO_INCREMENTAL: "0"
         run: python3 tools/ci_cargo_cache.py --github-output "$GITHUB_OUTPUT" > "$RUNNER_TEMP/lsf-cargo-cache-identity.json"
       - name: Restore compiled Rust dependencies
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ inputs.cargo_dependency_cache == 'recipe' && steps.cargo-cache-identity.outputs.prefix || 'lsf-ci-dependencies-v2' }}
           shared-key: host-correctness
@@ -231,9 +231,9 @@ jobs:
           cache-all-crates: false
           cache-on-failure: false
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && matrix.lane == 'tests' }}
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Install pinned validation dependencies
@@ -337,33 +337,33 @@ jobs:
           mkdir "$bindir"
           verified=false
           for attempt in 1 2 3; do
-            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/483720667 | head -c 5862465 > "$archive" &&
-               test "$(stat --format=%s "$archive")" = 5862464 &&
-               printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict; then
+            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive" &&
+               test "$(stat --format=%s "$archive")" = 5872407 &&
+               printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict; then
               verified=true
               break
             fi
           done
           unset GH_TOKEN
           if [ "$verified" != true ]; then
-            timeout 90s curl --fail --location --silent --show-error --max-filesize 5862464 \
-              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.254.0/wasm-tools-1.254.0-x86_64-linux.tar.gz | head -c 5862465 > "$archive"
+            timeout 90s curl --fail --location --silent --show-error --max-filesize 5872407 \
+              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.256.0/wasm-tools-1.256.0-x86_64-linux.tar.gz | head -c 5872408 > "$archive"
           fi
-          test "$(stat --format=%s "$archive")" = 5862464
-          printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.254.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20231696
-          printf '%s  %s\n' cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6 "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Prepare the fixed native stream component fixture
         if: matrix.lane == 'tests'
         id: stream_outer_fixture
         run: |
           set -euo pipefail
-          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.254.0"'
-          wasm-tools --version | grep -E '^wasm-tools 1[.]254[.]0([[:space:]]|$)'
+          python3 -c 'import tomllib; assert tomllib.load(open("tools/toolchain.toml", "rb"))["contracts"]["wasm-tools"] == "1.256.0"'
+          wasm-tools --version | grep -E '^wasm-tools 1[.]256[.]0([[:space:]]|$)'
           wat=crates/latent-wasmtime/src/host/native-stream-outers.wat
           test -f "$wat" && test ! -L "$wat"
           git cat-file blob "${GITHUB_SHA}:$wat" | cmp - "$wat"
@@ -417,7 +417,7 @@ jobs:
           python3 tools/test.py run --suite selection.metadata-working-set --inventory "$RUNNER_TEMP/lsf-workspace-tests.jsonl" --context ci 2>&1 | tee "$RUNNER_TEMP/metadata-working-set.log"
       - name: Retain metadata working-set inputs and publication/apply/reopen costs
         if: always() && matrix.lane == 'qualification' && steps.metadata-working-set.outcome != '' && steps.metadata-working-set.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: metadata-working-set-observations-${{ matrix.lane }}
           path: ${{ runner.temp }}/metadata-working-set.log
@@ -438,7 +438,7 @@ jobs:
         run: python3 tools/qualify_local_payload_recovery.py
       - name: Retain the bounded Phase 3 security receipt
         if: always() && matrix.lane == 'qualification'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase3-security-pr-${{ github.sha }}-${{ matrix.lane }}
           path: target/phase3-security/pr-receipt.json
@@ -446,9 +446,9 @@ jobs:
           retention-days: 14
       - name: Set up the qualified Angular build runtime
         if: (matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'
-        uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: examples/renderer-profile/package-lock.json
       - name: Validate small Phase 3 resource regressions
@@ -467,25 +467,25 @@ jobs:
           mkdir "$bindir"
           verified=false
           for attempt in 1 2 3; do
-            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/483720667 | head -c 5862465 > "$archive" &&
-               test "$(stat --format=%s "$archive")" = 5862464 &&
-               printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict; then
+            if timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive" &&
+               test "$(stat --format=%s "$archive")" = 5872407 &&
+               printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict; then
               verified=true
               break
             fi
           done
           unset GH_TOKEN
           if [ "$verified" != true ]; then
-            timeout 90s curl --fail --location --silent --show-error --max-filesize 5862464 \
-              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.254.0/wasm-tools-1.254.0-x86_64-linux.tar.gz | head -c 5862465 > "$archive"
+            timeout 90s curl --fail --location --silent --show-error --max-filesize 5872407 \
+              https://github.com/bytecodealliance/wasm-tools/releases/download/v1.256.0/wasm-tools-1.256.0-x86_64-linux.tar.gz | head -c 5872408 > "$archive"
           fi
-          test "$(stat --format=%s "$archive")" = 5862464
-          printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.254.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20231696
-          printf '%s  %s\n' cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6 "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Prepare immutable browser lane component
         if: (matrix.lane == 'renderer-public') && needs.profile.outputs.renderer == 'true'
@@ -497,7 +497,7 @@ jobs:
           wasm-tools validate "$RUNNER_TEMP/browser-component/application.wasm"
       - name: Retain source-built S3 fixture and failure evidence
         if: always() && steps.s3_fixture.outcome != '' && steps.s3_fixture.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-built-s3-fixture-${{ github.sha }}-${{ matrix.lane }}
           path: |
@@ -522,7 +522,7 @@ jobs:
           python3 tools/run_ci_lanes.py --inventory "$RUNNER_TEMP/lsf-workspace-tests.jsonl" --renderer "$CI_LANE_RENDERER" --workers "$CI_LANE_WORKERS" --lane "$CI_NATIVE_LANE" --output "$RUNNER_TEMP/ci-lanes"
       - name: Retain bounded CI lane timing and completion receipts
         if: always() && (matrix.lane == 'provider' || ((matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular') && needs.profile.outputs.renderer == 'true')) && steps.integration_lanes.outcome != '' && steps.integration_lanes.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-integration-lanes-${{ github.sha }}-${{ matrix.lane }}
           path: ${{ runner.temp }}/ci-lanes/
@@ -530,7 +530,7 @@ jobs:
           retention-days: 14
       - name: Retain bounded browser boundary observations
         if: always() && (matrix.lane == 'renderer-public') && needs.profile.outputs.renderer == 'true' && steps.integration_lanes.outcome != '' && steps.integration_lanes.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-boundary-observations-${{ matrix.lane }}
           path: |
@@ -644,7 +644,7 @@ jobs:
           python3 tools/build_angular_package.py --input-root examples/angular-application --toolchain-root examples/renderer-profile --cli "$RUNNER_TEMP/lsf-angular-package-assembler" --target-root "$RUNNER_TEMP/angular-build" --output "$RUNNER_TEMP/angular-build/actual" --cargo-target-dir "$PWD/target" --repository https://example.com/source
       - name: Restore isolated Angular compiler dependencies
         if: (matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v3
           shared-key: angular-release-compiler
@@ -683,7 +683,7 @@ jobs:
           python3 tools/run_angular_t1_workflow.py --cli "$RUNNER_TEMP/angular-t1-bin/latent" --node "$RUNNER_TEMP/angular-t1-bin/latentd" --compiler "$RUNNER_TEMP/angular-t1-bin/latent-aot-compiler" --fixture-root "$RUNNER_TEMP/angular-t1-fixture" > "$RUNNER_TEMP/phase2-gate/angular-t1-receipt.json"
       - name: Retain compact Phase 2 gate receipts
         if: always() && (matrix.lane == 'publications' || matrix.lane == 'angular-t1')
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-2-gate-${{ github.sha }}-${{ matrix.lane }}
           path: ${{ runner.temp }}/phase2-gate/*.json
@@ -691,7 +691,7 @@ jobs:
           retention-days: 7
       - name: Set up the bounded resource guest compiler
         if: matrix.lane == 'angular-t1' && github.event_name == 'workflow_dispatch' && inputs.run_phase3_resources
-        uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: "0.16.0"
       - name: Build fresh resource guest inputs
@@ -716,7 +716,7 @@ jobs:
           python3 tools/run_phase3_resource_acceptance.py --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/phase3-resource-matrix" --guest-capsules "$PWD/target/phase3-resource-guests" --angular-build "$RUNNER_TEMP/angular-build/actual" --compiler "$RUNNER_TEMP/angular-t1-bin/latent-aot-compiler" --host-condition shared-github-runner
       - name: Retain immutable Phase 3 resource attempts
         if: matrix.lane == 'angular-t1' && always() && github.event_name == 'workflow_dispatch' && inputs.run_phase3_resources
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase3-resource-${{ github.sha }}-${{ matrix.lane }}
           path: |
@@ -727,7 +727,7 @@ jobs:
 
       - name: Retain the opt-in dependency-cache identity
         if: always() && steps.cargo-cache-identity.outcome == 'success'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cargo-dependency-cache-identity-${{ github.sha }}-${{ matrix.lane }}
           path: ${{ runner.temp }}/lsf-cargo-cache-identity.json
@@ -735,7 +735,7 @@ jobs:
           retention-days: 7
       - name: Retain exact workspace test discovery and custom-harness execution
         if: always() && matrix.lane == 'tests'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-runtime-discovery-${{ github.sha }}-${{ matrix.lane }}
           path: |
@@ -751,7 +751,7 @@ jobs:
 
       - name: Retain attempted renderer ownership diagnostics
         if: always() && (matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && steps.renderer_preflight.outcome != '' && steps.renderer_preflight.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: owned-renderer-${{ github.sha }}-${{ matrix.lane }}
           path: |
@@ -767,12 +767,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Restore compiled Rust dependencies
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2
           shared-key: host-correctness
@@ -784,15 +784,15 @@ jobs:
           cache-on-failure: false
           save-if: false
       - name: Receive bounded observed echo inputs
-        uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: phase-2-observed-echo-${{ github.sha }}
           path: target/capsules/echo-provenance
       - name: Fetch pinned disposable registry
         run: docker pull ghcr.io/project-zot/zot-minimal-linux-amd64@sha256:f1ffb7a5bbddc0feea83646e29c587ecf39b3193733b447749d4c9ead111a395
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - name: Check owned registry prerequisites before building
         id: oci_preflight
         run: python3 tools/run_oci_registry_tests.py --preflight --diagnostic-root "$RUNNER_TEMP/owned-oci"
@@ -811,7 +811,7 @@ jobs:
       - name: Validate bounded authenticated OCI distribution
         run: python3 tools/run_oci_registry_tests.py --test-manifest "$RUNNER_TEMP/lsf-oci-tests.jsonl" --state-file "$RUNNER_TEMP/lsf-oci-registry.json" --provenance-input target/capsules/echo-provenance --diagnostic-root "$RUNNER_TEMP/owned-oci"
       - name: Receive bounded public web component
-        uses: KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389 # v8.0.2 + upstream changes + LSF security fixes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: phase-3-web-contract-${{ github.sha }}
           path: target/capsules/web-contract
@@ -823,7 +823,7 @@ jobs:
 
       - name: Retain attempted registry ownership diagnostics
         if: always() && steps.oci_preflight.outcome != '' && steps.oci_preflight.outcome != 'skipped'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: owned-oci-${{ github.sha }}
           path: |
@@ -840,12 +840,12 @@ jobs:
     # 60m publication + 30m reopen, with build/cleanup/evidence-upload headroom.
     timeout-minutes: 120
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Restore compiled Rust dependencies
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2
           shared-key: host-correctness
@@ -871,7 +871,7 @@ jobs:
           cargo test -p latentd --test catalog_scale --locked production_catalog_100k -- --exact --ignored --nocapture --test-threads=1 2>&1 | tee catalog-scale.log
       - name: Retain catalog acceptance evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_catalog_scale
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: catalog-scale-${{ github.sha }}
           path: |
@@ -886,14 +886,14 @@ jobs:
     if: needs.profile.outputs.profile == 'full' || needs.profile.outputs.profile == 'fast'
     runs-on: ubuntu-24.04
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Install the declared minimum supported Rust toolchain
         run: rustup toolchain install 1.95.0 --profile minimal --no-self-update
       - name: Restore compiled Rust dependencies
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v2
           shared-key: msrv-correctness
@@ -915,7 +915,7 @@ jobs:
         run: python3 tools/ci_fast.py --msrv --packages-json "$CI_FAST_PACKAGES" --output "$RUNNER_TEMP/ci-fast-msrv"
       - name: Retain narrow MSRV timing evidence
         if: always() && needs.profile.outputs.profile == 'fast'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-host-msrv-${{ github.sha }}
           path: ${{ runner.temp }}/ci-fast-msrv/
@@ -932,12 +932,12 @@ jobs:
       matrix:
         lane: [python, bindings, runtime, standalone, sdk-provider, measurements, optimization]
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
           cache: pip
           cache-dependency-path: tools/requirements.lock
       - name: Fetch the source-bound Python policy baseline
@@ -1003,7 +1003,7 @@ jobs:
         with:
           targets: wasm32-wasip2,wasm32-unknown-unknown
       - name: Restore compiled Rust dependencies
-        uses: KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334 # v2.9.3 + upstream changes + LSF security fixes
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: lsf-ci-dependencies-v3-contract-profiles
           shared-key: ${{ matrix.lane == 'measurements' && 'frozen-collector' || matrix.lane == 'optimization' && 'optimization-smoke' || matrix.lane == 'bindings' && 'host-correctness' || 'host-contracts' }}
@@ -1029,15 +1029,15 @@ jobs:
           archive="$RUNNER_TEMP/ci-wasm-tools.tar.gz"
           bindir="$RUNNER_TEMP/ci-wasm-tools-bin"
           mkdir "$bindir"
-          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/483720667 | head -c 5862465 > "$archive"
+          timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 5862464
-          printf '%s  %s\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd "$archive" | sha256sum --check --strict
-          tar -xOzf "$archive" wasm-tools-1.254.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
-          test "$(stat --format=%s "$bindir/wasm-tools")" = 20231696
-          printf '%s  %s\n' cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6 "$bindir/wasm-tools" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 5872407
+          printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+          tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+          test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+          printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
           chmod 755 "$bindir/wasm-tools"
-          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'
+          test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
       - name: Install the verified Buf release asset
         env:
@@ -1045,49 +1045,49 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/lsf-buf-1.72.0.tar.gz"
-          destination="$RUNNER_TEMP/lsf-buf-1.72.0"
+          archive="$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz"
+          destination="$RUNNER_TEMP/lsf-buf-1.75.0"
           mkdir "$destination"
-          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/480772583 | head -c 37851982 > "$archive"
+          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 37851981
-          printf '%s  %s\n' a9c6186cf6fcf062b247345e1b7b12c26f580c1b2a4bbf4d3fe080abf85ceee8 "$archive" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 32801981
+          printf '%s  %s\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 "$archive" | sha256sum --check --strict
           tar -xzf "$archive" -C "$destination" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint
           bindir="$destination/buf/bin"
-          test "$(stat --format=%s "$bindir/buf")" = 54050978
-          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 41365666
-          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 30810274
+          test "$(stat --format=%s "$bindir/buf")" = 46764192
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 28741792
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 21487776
           printf '%s  %s\n' \
-            8720830e26a733da55bb89bcd3cb44849c0965fc0c44fb5d691cccdc64dca5af "$bindir/buf" \
-            58cece373a057f6031bcbab1fdab1a774206b2ad15617fe61ae7bb1adda2b745 "$bindir/protoc-gen-buf-breaking" \
-            6b50ee2ef0876c73ad430522ee98c7070e41eaabeba649256278bd8dc92571a1 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
+            fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b "$bindir/buf" \
+            369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce "$bindir/protoc-gen-buf-breaking" \
+            162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
           chmod 755 "$bindir/buf" "$bindir/protoc-gen-buf-breaking" "$bindir/protoc-gen-buf-lint"
-          test "$("$bindir/buf" --version)" = 1.72.0
+          test "$("$bindir/buf" --version)" = 1.75.0
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
-      - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: "0.16.0"
       - name: Install verified guest binding generator
         run: python3 tools/install_guest_bindgen.py "${RUNNER_TEMP}/lsf-guest-tools" >> "${GITHUB_PATH}"
       - name: Set up the Node SDK provider participant
-        uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: sdk/typescript-client/package-lock.json
       - name: Set up the Go SDK provider participant
-        uses: KirilsTurkins/lsf-setup-go@92a5903f5ff2b45e67c517d23c18501025a55a12 # v7.0.0 + upstream changes + LSF security fixes
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.27.4
           cache-dependency-path: sdk/go/go.sum
       - name: Set up the Java SDK provider participant
-        uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          # Exact Temurin runtime 25.0.4.1+1; Adoptium SemVer patch/build encoding.
-          java-version: "25.0.4+101.0.LTS"
+          # Exact Temurin runtime 25.0.5.1+2; Adoptium SemVer patch/build encoding.
+          java-version: "25.0.5+100000002.0.LTS"
       - name: Set up the .NET SDK provider participant
-        uses: KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef # v6.0.0 + upstream changes + LSF security fixes
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.428
       - name: Validate contracts, echo component, and generated bindings
@@ -1097,7 +1097,7 @@ jobs:
         run: tools/validate_contracts.sh "$CI_CONTRACT_LANE"
       - name: Retain Python discovery and execution observations
         if: always() && matrix.lane == 'python'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-discovery-${{ github.sha }}
           path: target/ci/python-discovery.json
@@ -1105,7 +1105,7 @@ jobs:
           retention-days: 7
       - name: Pass bounded observed build inputs to registry verification
         if: matrix.lane == 'runtime'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-2-observed-echo-${{ github.sha }}
           path: target/capsules/echo-provenance/
@@ -1113,7 +1113,7 @@ jobs:
           retention-days: 1
       - name: Pass the bounded public web component to registry verification
         if: matrix.lane == 'runtime'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-3-web-contract-${{ github.sha }}
           path: target/capsules/web-contract/component.wasm
@@ -1121,7 +1121,7 @@ jobs:
           retention-days: 1
       - name: Retain bounded conformance and provider diagnostics
         if: always() && (matrix.lane == 'standalone' || matrix.lane == 'sdk-provider')
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-1-bounded-conformance-${{ github.sha }}-${{ matrix.lane }}
           path: |
@@ -1132,7 +1132,7 @@ jobs:
           retention-days: 14
       - name: Retain Phase 1 measurement collector smoke diagnostics
         if: always() && matrix.lane == 'measurements'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-1-measurement-smoke-${{ github.sha }}
           path: target/phase1-measurements/
@@ -1147,7 +1147,7 @@ jobs:
           python3 tools/run_optimization_benchmarks.py --profile smoke
       - name: Retain optimization benchmark smoke evidence
         if: always() && matrix.lane == 'optimization'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-1-optimization-smoke-${{ github.sha }}
           path: target/optimization-benchmarks/
@@ -1160,7 +1160,7 @@ jobs:
           cat target/capsules/echo/sha256.txt
       - name: Upload echo capsule build evidence
         if: matrix.lane == 'runtime'
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase-0-echo-capsule-${{ github.sha }}
           path: |
@@ -1185,17 +1185,17 @@ jobs:
     if: needs.profile.outputs.profile == 'full'
     runs-on: ubuntu-24.04
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
         with:
           toolchain: 1.97.1
           components: rustfmt
-      - uses: KirilsTurkins/lsf-setup-go@92a5903f5ff2b45e67c517d23c18501025a55a12 # v7.0.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: 1.27.4
           cache-dependency-path: sdk/go/go.sum
@@ -1205,39 +1205,39 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/lsf-buf-1.72.0.tar.gz"
-          destination="$RUNNER_TEMP/lsf-buf-1.72.0"
+          archive="$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz"
+          destination="$RUNNER_TEMP/lsf-buf-1.75.0"
           mkdir "$destination"
-          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/480772583 | head -c 37851982 > "$archive"
+          timeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > "$archive"
           unset GH_TOKEN
-          test "$(stat --format=%s "$archive")" = 37851981
-          printf '%s  %s\n' a9c6186cf6fcf062b247345e1b7b12c26f580c1b2a4bbf4d3fe080abf85ceee8 "$archive" | sha256sum --check --strict
+          test "$(stat --format=%s "$archive")" = 32801981
+          printf '%s  %s\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 "$archive" | sha256sum --check --strict
           tar -xzf "$archive" -C "$destination" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint
           bindir="$destination/buf/bin"
-          test "$(stat --format=%s "$bindir/buf")" = 54050978
-          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 41365666
-          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 30810274
+          test "$(stat --format=%s "$bindir/buf")" = 46764192
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-breaking")" = 28741792
+          test "$(stat --format=%s "$bindir/protoc-gen-buf-lint")" = 21487776
           printf '%s  %s\n' \
-            8720830e26a733da55bb89bcd3cb44849c0965fc0c44fb5d691cccdc64dca5af "$bindir/buf" \
-            58cece373a057f6031bcbab1fdab1a774206b2ad15617fe61ae7bb1adda2b745 "$bindir/protoc-gen-buf-breaking" \
-            6b50ee2ef0876c73ad430522ee98c7070e41eaabeba649256278bd8dc92571a1 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
+            fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b "$bindir/buf" \
+            369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce "$bindir/protoc-gen-buf-breaking" \
+            162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 "$bindir/protoc-gen-buf-lint" | sha256sum --check --strict
           chmod 755 "$bindir/buf" "$bindir/protoc-gen-buf-breaking" "$bindir/protoc-gen-buf-lint"
-          test "$("$bindir/buf" --version)" = 1.72.0
+          test "$("$bindir/buf" --version)" = 1.75.0
           printf '%s\n' "$bindir" >> "$GITHUB_PATH"
-      - uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.19.0
+          node-version: 24.22.3
           cache: npm
           cache-dependency-path: sdk/typescript-client/package-lock.json
-      - uses: KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2 # v6.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          # Exact Temurin runtime 25.0.4.1+1; Adoptium SemVer patch/build encoding.
-          java-version: "25.0.4+101.0.LTS"
-      - uses: KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef # v6.0.0 + upstream changes + LSF security fixes
+          # Exact Temurin runtime 25.0.5.1+2; Adoptium SemVer patch/build encoding.
+          java-version: "25.0.5+100000002.0.LTS"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.428
-      - uses: KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3 # v2.2.1 + upstream changes + LSF security fixes
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: "0.16.0"
       - name: Install the checksum-pinned Java-compatible Gradle
@@ -1259,7 +1259,7 @@ jobs:
         run: gradle --no-daemon --console=plain -p sdk/java-client clean
       - name: Restore locked Java SDK transport dependencies
         id: java-transport-deps
-        uses: KirilsTurkins/lsf-cache/restore@2571c499f8aa6b4db4b4b5632bea291d6be58dc8 # v6.1.0 + upstream changes + LSF security fixes
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: sdk/java-client/build/deps
           key: java-client-transport-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('sdk/java-client/dependencies.lock.json') }}
@@ -1278,7 +1278,7 @@ jobs:
           echo 'Gradle qualification passed' | tee -a "$RUNNER_TEMP/java-sdk/gradle.log"
       - name: Save verified Java SDK transport dependencies from development
         if: github.ref == 'refs/heads/development' && github.event_name != 'pull_request' && steps.java-transport-deps.outputs.cache-hit != 'true'
-        uses: KirilsTurkins/lsf-cache/save@2571c499f8aa6b4db4b4b5632bea291d6be58dc8 # v6.1.0 + upstream changes + LSF security fixes
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: sdk/java-client/build/deps
           key: ${{ steps.java-transport-deps.outputs.cache-primary-key }}
@@ -1301,7 +1301,7 @@ jobs:
           python3 -m unittest tools.tests.test_transaction_client_models
       - name: Retain Java SDK qualification diagnostics
         if: always()
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: java-sdk-qualification-${{ github.sha }}
           path: ${{ runner.temp }}/java-sdk/
@@ -1316,7 +1316,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           filter: blob:none

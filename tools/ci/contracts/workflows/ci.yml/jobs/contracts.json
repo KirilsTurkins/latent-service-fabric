@@ -6,17 +6,17 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "cache": "pip",
           "cache-dependency-path": "tools/requirements.lock",
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
@@ -57,7 +57,7 @@
       },
       {
         "name": "Restore compiled Rust dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -76,7 +76,7 @@
           "GH_TOKEN": "${{ github.token }}"
         },
         "name": "Install the verified wasm-tools release asset",
-        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/ci-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/ci-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/483720667 | head -c 5862465 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5862464\nprintf '%s  %s\\n' d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.254.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20231696\nprintf '%s  %s\\n' cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6 \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/ci-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/ci-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5872407\nprintf '%s  %s\\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.256.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20266752\nprintf '%s  %s\\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
         "shell": "bash"
       },
       {
@@ -84,11 +84,11 @@
           "GH_TOKEN": "${{ github.token }}"
         },
         "name": "Install the verified Buf release asset",
-        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/lsf-buf-1.72.0.tar.gz\"\ndestination=\"$RUNNER_TEMP/lsf-buf-1.72.0\"\nmkdir \"$destination\"\ntimeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/480772583 | head -c 37851982 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 37851981\nprintf '%s  %s\\n' a9c6186cf6fcf062b247345e1b7b12c26f580c1b2a4bbf4d3fe080abf85ceee8 \"$archive\" | sha256sum --check --strict\ntar -xzf \"$archive\" -C \"$destination\" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint\nbindir=\"$destination/buf/bin\"\ntest \"$(stat --format=%s \"$bindir/buf\")\" = 54050978\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-breaking\")\" = 41365666\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-lint\")\" = 30810274\nprintf '%s  %s\\n' \\\n  8720830e26a733da55bb89bcd3cb44849c0965fc0c44fb5d691cccdc64dca5af \"$bindir/buf\" \\\n  58cece373a057f6031bcbab1fdab1a774206b2ad15617fe61ae7bb1adda2b745 \"$bindir/protoc-gen-buf-breaking\" \\\n  6b50ee2ef0876c73ad430522ee98c7070e41eaabeba649256278bd8dc92571a1 \"$bindir/protoc-gen-buf-lint\" | sha256sum --check --strict\nchmod 755 \"$bindir/buf\" \"$bindir/protoc-gen-buf-breaking\" \"$bindir/protoc-gen-buf-lint\"\ntest \"$(\"$bindir/buf\" --version)\" = 1.72.0\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/lsf-buf-1.75.0.tar.gz\"\ndestination=\"$RUNNER_TEMP/lsf-buf-1.75.0\"\nmkdir \"$destination\"\ntimeout 120s gh api -H 'Accept: application/octet-stream' repos/bufbuild/buf/releases/assets/664187730 | head -c 32801982 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 32801981\nprintf '%s  %s\\n' 7168a06e29bd5eb8d1530848f242264f7a86b9b8af3b2e811570fbea0c929a30 \"$archive\" | sha256sum --check --strict\ntar -xzf \"$archive\" -C \"$destination\" buf/bin/buf buf/bin/protoc-gen-buf-breaking buf/bin/protoc-gen-buf-lint\nbindir=\"$destination/buf/bin\"\ntest \"$(stat --format=%s \"$bindir/buf\")\" = 46764192\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-breaking\")\" = 28741792\ntest \"$(stat --format=%s \"$bindir/protoc-gen-buf-lint\")\" = 21487776\nprintf '%s  %s\\n' \\\n  fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b \"$bindir/buf\" \\\n  369ea71da6054161c53f0d447099e4b87652f6593dc7df44778e71f85423cdce \"$bindir/protoc-gen-buf-breaking\" \\\n  162b91d73cfd99cd39bd2d740f1b99b2afe9309f2cfb568a15e53f7837604250 \"$bindir/protoc-gen-buf-lint\" | sha256sum --check --strict\nchmod 755 \"$bindir/buf\" \"$bindir/protoc-gen-buf-breaking\" \"$bindir/protoc-gen-buf-lint\"\ntest \"$(\"$bindir/buf\" --version)\" = 1.75.0\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
         "shell": "bash"
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
@@ -99,16 +99,16 @@
       },
       {
         "name": "Set up the Node SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
           "cache": "npm",
           "cache-dependency-path": "sdk/typescript-client/package-lock.json",
-          "node-version": "24.19.0"
+          "node-version": "24.22.3"
         }
       },
       {
         "name": "Set up the Go SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-go",
+        "uses": "actions/setup-go",
         "with": {
           "cache-dependency-path": "sdk/go/go.sum",
           "go-version": "1.27.4"
@@ -116,15 +116,15 @@
       },
       {
         "name": "Set up the Java SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-java",
+        "uses": "actions/setup-java",
         "with": {
           "distribution": "temurin",
-          "java-version": "25.0.4+101.0.LTS"
+          "java-version": "25.0.5+100000002.0.LTS"
         }
       },
       {
         "name": "Set up the .NET SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-dotnet",
+        "uses": "actions/setup-dotnet",
         "with": {
           "dotnet-version": "8.0.428"
         }
@@ -140,7 +140,7 @@
       {
         "if": "always() && matrix.lane == 'python'",
         "name": "Retain Python discovery and execution observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "python-discovery-${{ github.sha }}",
@@ -151,7 +151,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Pass bounded observed build inputs to registry verification",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-2-observed-echo-${{ github.sha }}",
@@ -162,7 +162,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Pass the bounded public web component to registry verification",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-3-web-contract-${{ github.sha }}",
@@ -173,7 +173,7 @@
       {
         "if": "always() && (matrix.lane == 'standalone' || matrix.lane == 'sdk-provider')",
         "name": "Retain bounded conformance and provider diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-bounded-conformance-${{ github.sha }}-${{ matrix.lane }}",
@@ -184,7 +184,7 @@
       {
         "if": "always() && matrix.lane == 'measurements'",
         "name": "Retain Phase 1 measurement collector smoke diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-measurement-smoke-${{ github.sha }}",
@@ -200,7 +200,7 @@
       {
         "if": "always() && matrix.lane == 'optimization'",
         "name": "Retain optimization benchmark smoke evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-optimization-smoke-${{ github.sha }}",
@@ -216,7 +216,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Upload echo capsule build evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-0-echo-capsule-${{ github.sha }}",

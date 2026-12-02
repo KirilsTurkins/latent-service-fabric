@@ -194,6 +194,21 @@ checkpoint by one source. Restart the node after the recovery report confirms
 success and clean physical retirement. The broker qualifies the configured
 stream incarnation and consumer during delivery.
 
+Run `latentd inspect-transaction-hosts` with that protected configuration to read
+the trigger's caller scope from `configuredTriggerCallers`. Apply the required
+state and intent grants to the exact trigger subject, namespace and current
+publication. Use the reported `recoveryKind` and `recoveryScope` in their state
+resource scopes. Include `read-result` for the same trigger scope. Before
+acknowledging the input, the node checks current permission to read the
+original terminal command.
+
+The configured trigger subject uses the recovery identity alphabet: ASCII
+letters, digits and `-_.:/@`. A transactional caller that cannot derive its
+original-caller recovery scope is rejected during configuration validation.
+Principal registration is not a capability grant: current signed publication,
+namespace and result-read policy checks still apply. The inspection reports no
+input credential reference, username, credential path or credential bytes.
+
 A stale inspection requires a fresh read. If an interrupted write leaves a
 checkpoint mismatch, startup and offline enrollment hold the source for
 reconciliation. Keep both the original database and external checkpoint.

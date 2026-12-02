@@ -40,8 +40,9 @@ def archive(files, *, stamp=12):
 
 class PreparationTests(unittest.TestCase):
     def setUp(self):
-        self.base = [('package/package.json', {'name': 'npm', 'version': '11.19.1'}),
+        self.base = [('package/package.json', {'name': 'npm', 'version': '12.2.3'}),
                      ('package/bin/npm-cli.js', b'never executed'),
+                     ('package/node_modules/tar/package.json', {'name': 'tar', 'version': '7.5.22'}),
                      ('package/node_modules/ip-address/package.json', {'name': 'ip-address', 'version': '10.5.0'}),
                      ('package/node_modules/ip-address/obsolete.js', b'old removed bytes'),
                      ('package/node_modules/undici/package.json', {'name': 'undici', 'version': '6.28.0'}),
@@ -66,12 +67,12 @@ class PreparationTests(unittest.TestCase):
         for name, old, new in [('ip-address', '10.5.0', '10.7.4'), ('undici', '6.28.0', '6.29.1'),
                                ('http-cache-semantics', '4.2.0', '4.3.0'),
                                ('postcss-selector-parser', '7.1.4', '7.1.6'),
-                               ('brace-expansion', '5.0.9', '5.0.12')]:
+                               ('tar', '7.5.22', '8.0.5'), ('brace-expansion', '5.0.9', '5.0.12')]:
             manifest = {'name': name, 'version': new}
             if name == 'brace-expansion':
                 manifest['dependencies'] = {'balanced-match': '^4.0.2'}
             elif name == 'postcss-selector-parser':
-                manifest['dependencies'] = {'cssesc': '^3.0.0', 'util-deprecate': '^1.0.2'}
+                manifest['dependencies'] = {'util-deprecate': '^1.0.2'}
             raw = archive([('package/package.json', manifest),
                            ('package/index.js', b'patched bytes')])
             self.patches.append(({'name': name, 'from': old, 'version': new, 'integrity': prepare.integrity(raw)}, raw))
@@ -141,11 +142,11 @@ class PreparationTests(unittest.TestCase):
     def test_selector_uses_only_the_exact_existing_reviewed_dependencies(self):
         raw = prepare.compose(archive(self.base), self.patches)
         with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as reader:
-            for name, version in [('cssesc', '3.0.0'), ('util-deprecate', '1.0.2')]:
-                dependency = json.loads(reader.extractfile(f'package/node_modules/{name}/package.json').read())
-                self.assertEqual(dependency, {'name': name, 'version': version})
+            self.assertNotIn('package/node_modules/cssesc/package.json', reader.getnames())
+            dependency = json.loads(reader.extractfile('package/node_modules/util-deprecate/package.json').read())
+            self.assertEqual(dependency, {'name': 'util-deprecate', 'version': '1.0.2'})
             replacement = json.loads(reader.extractfile('package/node_modules/postcss-selector-parser/package.json').read())
-            self.assertEqual(replacement['dependencies'], {'cssesc': '^3.0.0', 'util-deprecate': '^1.0.2'})
+            self.assertEqual(replacement['dependencies'], {'util-deprecate': '^1.0.2'})
 
     def test_selector_rejects_changed_dependencies_and_shadowed_resolution(self):
         for name, version in [('cssesc', '3.0.0'), ('util-deprecate', '1.0.2')]:
@@ -169,7 +170,7 @@ class PreparationTests(unittest.TestCase):
 
     def test_selector_rejects_unreviewed_replacement_graphs(self):
         selected, _ = next(row for row in self.patches if row[0]['name'] == 'postcss-selector-parser')
-        expected = {'cssesc': '^3.0.0', 'util-deprecate': '^1.0.2'}
+        expected = {'util-deprecate': '^1.0.2'}
         manifest = {'name': selected['name'], 'version': selected['version'], 'dependencies': expected}
         for field, value in [('dependencies', {'cssesc': '*', 'util-deprecate': '^1.0.2'}),
                              ('dependencies', {'cssesc': '^3.0.0'}), ('optionalDependencies', {'other': '1.0.0'}),
@@ -200,12 +201,12 @@ class PreparationTests(unittest.TestCase):
     def test_selector_uses_only_the_existing_exact_dependencies(self):
         raw = prepare.compose(archive(self.base), self.patches)
         with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as reader:
-            for name, version in [('cssesc', '3.0.0'), ('util-deprecate', '1.0.2')]:
-                dependency = json.loads(reader.extractfile(f'package/node_modules/{name}/package.json').read())
-                self.assertEqual(dependency, {'name': name, 'version': version})
+            self.assertNotIn('package/node_modules/cssesc/package.json', reader.getnames())
+            dependency = json.loads(reader.extractfile('package/node_modules/util-deprecate/package.json').read())
+            self.assertEqual(dependency, {'name': 'util-deprecate', 'version': '1.0.2'})
             replacement = json.loads(reader.extractfile('package/node_modules/postcss-selector-parser/package.json').read())
             self.assertEqual(replacement['version'], '7.1.6')
-            self.assertEqual(replacement['dependencies'], {'cssesc': '^3.0.0', 'util-deprecate': '^1.0.2'})
+            self.assertEqual(replacement['dependencies'], {'util-deprecate': '^1.0.2'})
 
     def test_replacements_reject_unreviewed_requirements_and_hidden_package_graphs(self):
         pin, _ = self.patches[-1]
@@ -227,9 +228,9 @@ class PreparationTests(unittest.TestCase):
 
     def test_bundle_repair_requires_every_entry_and_exact_source(self):
         files = prepare.unpack(archive(self.base))
-        pin = {'name': 'npm', 'version': '11.19.1', 'integrity': 'exact upstream'}
-        repair = {'schema': 1, 'profile': 'npm-11.19.1-lsf-glob-minimatch-source-v1',
-                  'name': 'npm', 'version': '11.19.1', 'upstreamIntegrity': pin['integrity'],
+        pin = {'name': 'npm', 'version': '12.2.3', 'integrity': 'exact upstream'}
+        repair = {'schema': 1, 'profile': 'npm-12.2.3-lsf-glob-minimatch-source-v1',
+                  'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': pin['integrity'],
                   'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                              'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),
                              'edits': [{'before': 'fixture original bytes', 'after': 'fixture repaired bytes', 'count': 1}]}
@@ -292,7 +293,7 @@ class PreparationTests(unittest.TestCase):
             cache = root / 'inputs'
             cache.mkdir()
             base = archive(self.base)
-            (cache / 'npm-11.19.1.tgz').write_bytes(base)
+            (cache / 'npm-12.2.3.tgz').write_bytes(base)
             for pin, raw in self.patches:
                 (cache / f'{pin["name"]}-{pin["version"]}.tgz').write_bytes(raw)
             repairs = []
@@ -323,10 +324,10 @@ class PreparationTests(unittest.TestCase):
                 repair_path.write_bytes(encoded)
                 repairs.append({'path': 'repairs/' + name + '.json', 'sha256': hashlib.sha256(encoded).hexdigest()})
             config = {'schema': 1, 'profile': prepare.PROFILE,
-                      'base': {'name': 'npm', 'version': '11.19.1', 'integrity': prepare.integrity(base)},
+                      'base': {'name': 'npm', 'version': '12.2.3', 'integrity': prepare.integrity(base)},
                       'patches': [pin for pin, _ in self.patches], 'libraries': libraries, 'repairs': repairs}
-            bundle_document = {'schema': 1, 'profile': 'npm-11.19.1-lsf-glob-minimatch-source-v1',
-                'name': 'npm', 'version': '11.19.1', 'upstreamIntegrity': prepare.integrity(base),
+            bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-glob-minimatch-source-v1',
+                'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': prepare.integrity(base),
                 'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),
                     'afterSha256': hashlib.sha256(b'fixture repaired bytes').hexdigest(),
                     'edits': [{'before': 'fixture original bytes', 'after': 'fixture repaired bytes', 'count': 1}]}

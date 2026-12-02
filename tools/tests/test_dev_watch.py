@@ -277,7 +277,7 @@ run_bounded_result([sys.executable,'-c',child],cwd=Path.cwd(),env=environment(),
                 selected = descriptor()
                 python = Path(sys.executable).resolve()
                 selected["build"].update(argv=["python", "-I", "slow.py", str(Path.cwd())], timeoutSeconds=12,
-                    tools=[{"name": "python", "path": python.name, "version": "3.13.5",
+                    tools=[{"name": "python", "path": python.name, "version": "3.13.17",
                             "sha256": paths.digest_file(python.parent, python.name, 268435456)[0]}])
                 state.atomic(root, "inputs.json", selected)
                 script = """import sys

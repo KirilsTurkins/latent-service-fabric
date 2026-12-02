@@ -20,11 +20,10 @@ def client(clock, *responses):
 
 
 def recording(clock, directory, responses, *, calls=0):
-    value = RecordingClient.__new__(RecordingClient)
-    value.cancellation, value.calls, value.deadline = Mock(), calls, clock.now + 1000
-    value.node, value.config, value.phase4 = None, Path('same-operator-config'), True
-    value.executable, value.directory, value.environment = Path('synthetic-cli'), directory, {}
-    value.evidence = Evidence(directory / 'retained')
+    value = RecordingClient(Path('synthetic-cli'), directory, Mock(), clock.now + 1000,
+                            Evidence(directory / 'retained'), phase4=True)
+    value.calls = calls
+    value.config = Path('same-operator-config')
     created, completed = [], []
     responses = iter(responses)
 
@@ -200,6 +199,8 @@ class NamespaceReadBackpressureControls(unittest.TestCase):
             with clock.installed(lifecycle), patch('tools.java_transaction_qualification.evidence.Process', process):
                 self.assertEqual(lifecycle.inspect_namespace(observed, PUBLICATION)['commandCount'], '8')
             self.assertEqual(created[0], created[1])
+            self.assertEqual(tuple(created[0][:8]), ('synthetic-cli', '--output', 'json', '--phase4',
+                                             '--config', 'same-operator-config', '--profile', 'operator'))
             self.assertEqual(completed, [125., 125.])
             self.assertEqual(observed.calls, 2)
             for index, response in enumerate(responses, 1):

@@ -15,7 +15,7 @@ def maintained(descriptor: dict) -> bool:
             and recipe['outputRoot'] == 'output' and recipe['hostTargets'] == ['linux-x86_64']
             and recipe.get('inventory', {}).get('path') == 'guest-tools.json'
             and tools.get('python', {}).get('path') == 'sdk/bin/python'
-            and tools.get('python', {}).get('version') == '3.13.5'
+            and tools.get('python', {}).get('version') == '3.13.17'
             and tools.get('recipe', {}).get('path') == 'recipe/tools/dev_guest_recipe.py'
             and tools.get('recipe', {}).get('version') == '1')
 

@@ -1,6 +1,6 @@
 # C dependency selection and security review
 
-Reviewed on **2026-09-19**. The machine-readable source is
+Dependency selections updated **2026-11-30**. The advisory review below dates from **2026-09-19**. The machine-readable source is
 [`dependencies.lock.json`](dependencies.lock.json). Download SHA-256 verification
 is mandatory, not a best-effort fallback. The supported native build and
 compatibility evidence is [recorded separately](EVIDENCE.md).
@@ -9,9 +9,9 @@ compatibility evidence is [recorded separately](EVIDENCE.md).
 
 | Component | Exact selection | Role |
 | --- | --- | --- |
-| nghttp2 | 1.70.0, Git `85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2` | Native C HTTP/2 library only |
+| nghttp2 | 1.71.0, Git `80dcb8140af050fac91a7e6af4fc6dd013404bd1` | Native C HTTP/2 library only |
 | sfparse | Git `88a137ab8864556bf6d44cc5639c06f6bafcee57` | Runtime source bundled inside nghttp2 |
-| nanopb | 0.4.9.2, Git `160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f` | Native C protobuf runtime and official C generator |
+| nanopb | 0.4.9.3, Git `93550bb52a6216a7396d0a168a42b3a88223d811` | Native C protobuf runtime and official C generator |
 | protoc | 36.2, Git `2c74169b34066ceb8ddb6b882fcb3fb32d737a55` | Official Linux x86-64 generator executable only |
 | Python protobuf | 7.36.2 | Descriptor generation and independent test peer only |
 | Python h2 | 4.4.1 | Independent HTTP/2 test peer only |
@@ -28,32 +28,32 @@ The runtime consists of liblatent (including nanopb), libnghttp2 (including
 sfparse), and system libc. nghttp2 application/HTTP3/TLS/mruby dependencies are not
 compiled by `--enable-lib-only`. The release's C++23 application requirement is
 not a requirement for this C library profile. Matching protoc 36.2/Python protobuf
-7.36.2 and nanopb 0.4.9.2 successfully generate/compile the authoritative selected
+7.36.2 and nanopb 0.4.9.3 successfully generate/compile the authoritative selected
 proto3 messages with the supported C11 compiler. Python wheels are extracted into
 the selected build directory, not installed into the host environment.
 
 ## Verified source bindings
 
-- The nghttp2 `v1.70.0` annotated tag object is
-  `b69da4c2656bb66311c2a84bb2f4a3a1da2da393`; it points to exactly
-  `85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2`. GitHub reports its tag signature valid.
+- The nghttp2 `v1.71.0` annotated tag object is
+  `2f414c395d02b52042a9435687ae9132a04603a5`; it points to exactly
+  `80dcb8140af050fac91a7e6af4fc6dd013404bd1`. GitHub reports its tag signature valid.
   This is a recorded upstream verification result, not a claim that the local
   build independently established a signing-key trust policy.
-  [Tag object](https://api.github.com/repos/nghttp2/nghttp2/git/tags/b69da4c2656bb66311c2a84bb2f4a3a1da2da393).
-- The release asset `nghttp2-1.70.0.tar.gz` publishes SHA-256
-  `aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5`, matching both
+  [Tag object](https://api.github.com/repos/nghttp2/nghttp2/git/tags/2f414c395d02b52042a9435687ae9132a04603a5).
+- The release asset `nghttp2-1.71.0.tar.gz` publishes SHA-256
+  `0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc`, matching both
   the lock and the downloaded archive. All **53** `lib/**/*.c` / `lib/**/*.h`
   files present in the pinned Git tree matched the archive's Git blob hashes.
   Generated configure/build files are not included in that source-file count.
-  [Release](https://github.com/nghttp2/nghttp2/releases/tag/v1.70.0),
-  [pinned source tree](https://github.com/nghttp2/nghttp2/tree/85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2/lib).
+  [Release](https://github.com/nghttp2/nghttp2/releases/tag/v1.71.0),
+  [pinned source tree](https://github.com/nghttp2/nghttp2/tree/80dcb8140af050fac91a7e6af4fc6dd013404bd1/lib).
 - Bundled sfparse C/header bytes match the upstream commit exactly: SHA-256
   `90c8f4627a0cf41d421bf2b186d9c9061f5087b23c8015021853788fc529d4c7` and
   `fa99f26ea080137b0f79c3f8799e7513aa1a97fb4c9a4fb1cc42869c17bfac5d` respectively.
   [Pinned sfparse](https://github.com/ngtcp2/sfparse/tree/88a137ab8864556bf6d44cc5639c06f6bafcee57).
-- nanopb tag `0.4.9.2` directly names the locked commit. The codeload URL itself
+- nanopb tag `0.4.9.3` directly names the locked commit. The codeload URL itself
   selects that commit, not a mutable branch.
-  [Tag reference](https://api.github.com/repos/nanopb/nanopb/git/ref/tags/0.4.9.2).
+  [Tag reference](https://api.github.com/repos/nanopb/nanopb/git/ref/tags/0.4.9.3).
 - Protobuf annotated tag `v36.2`, object
   `424e1b0a184baa5a3c75061a1febd5f60a0a3707`, resolves to the locked compiler source
   commit. The prebuilt Linux archive is independently hash-pinned.
@@ -68,8 +68,8 @@ not a warranty against undisclosed defects or omitted advisory databases.
 
 | Upstream records | Decision for this pin/profile |
 | --- | --- |
-| nghttp2 [GHSA-6933-cjhr-5qg6](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-6933-cjhr-5qg6), CVE-2026-27135 | Assertion/state-validation fix is 1.68.1; 1.70.0 is later. Optional extension handlers implicated by the record are not enabled here. |
-| nghttp2 [GHSA-x6x3-gv8h-m57q](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-x6x3-gv8h-m57q), CVE-2024-28182 | CONTINUATION fix is 1.61.0; 1.70.0 is later. Client also caps continuations at four. |
+| nghttp2 [GHSA-6933-cjhr-5qg6](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-6933-cjhr-5qg6), CVE-2026-27135 | Assertion/state-validation fix is 1.68.1; 1.71.0 is later. Optional extension handlers implicated by the record are not enabled here. |
+| nghttp2 [GHSA-x6x3-gv8h-m57q](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-x6x3-gv8h-m57q), CVE-2024-28182 | CONTINUATION fix is 1.61.0; 1.71.0 is later. Client also caps continuations at four. |
 | nghttp2 [GHSA-6pcr-v3hg-752p](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-6pcr-v3hg-752p), [GHSA-vx74-f528-fxqg](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-vx74-f528-fxqg), [GHSA-q5wr-xfw9-q7xr](https://github.com/nghttp2/nghttp2/security/advisories/GHSA-q5wr-xfw9-q7xr) | Published memory-leak, Rapid Reset and SETTINGS fixes are 1.55.1, 1.57.0 and 1.41.0; all precede this pin. Our session storage, settings and ACK queues also remain bounded. |
 | nanopb [GHSA-p24j-vqcp-x988](https://github.com/nanopb/nanopb/security/advisories/GHSA-p24j-vqcp-x988) | Callback/oneof pointer corruption affects <=0.4.9.1. Pin includes 0.4.9.2 fix; generated oneofs additionally have separate storage (`no_unions`). |
 | nanopb [GHSA-9w99-4pfq-6396](https://github.com/nanopb/nanopb/security/advisories/GHSA-9w99-4pfq-6396) | Merely upgrading is insufficient: the new recursion limit is opt-in. This build defines `PB_MESSAGE_NESTING_MAX=16` and the adapter independently enforces depth 16. |
@@ -87,8 +87,8 @@ used by this C build. Prebuilt protoc's entire embedded binary dependency closur
 is **not** independently inventoried by this C source graph.
 
 Retain the upstream notices when distributing the selected libraries, including
-nghttp2 [COPYING](https://github.com/nghttp2/nghttp2/blob/85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2/COPYING),
-nanopb [LICENSE.txt](https://github.com/nanopb/nanopb/blob/160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f/LICENSE.txt),
+nghttp2 [COPYING](https://github.com/nghttp2/nghttp2/blob/80dcb8140af050fac91a7e6af4fc6dd013404bd1/COPYING),
+nanopb [LICENSE.txt](https://github.com/nanopb/nanopb/blob/93550bb52a6216a7396d0a168a42b3a88223d811/LICENSE.txt),
 sfparse [COPYING](https://github.com/ngtcp2/sfparse/blob/88a137ab8864556bf6d44cc5639c06f6bafcee57/COPYING),
 and the compiler/Python distributions' notices. The build preserves the original
 source and wheel license files; it does not relicense upstream code.

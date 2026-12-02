@@ -223,7 +223,8 @@ fn component() -> Vec<u8> {
         Instruction::I32Load(MemArg {
             offset: 0,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         }),
         Instruction::Call(5),
         Instruction::I32Const(0),
@@ -279,7 +280,8 @@ fn component() -> Vec<u8> {
         Instruction::I32Load(MemArg {
             offset: 0,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         }),
         Instruction::Call(5),
         Instruction::I32Const(0),

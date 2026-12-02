@@ -1,4 +1,4 @@
-FROM node:24.19.0-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 RUN groupadd --gid 10001 lsf-edge && useradd --uid 10001 --gid 10001 --no-create-home lsf-edge
 COPY --chown=0:0 tools/trusted_edge/config.mjs tools/trusted_edge/request.mjs tools/trusted_edge/edge.mjs tools/trusted_edge/upstream.mjs tools/trusted_edge/compressed.mjs tools/trusted_edge/representation.mjs /opt/lsf/edge/
 COPY --chown=0:0 tools/static-release/files.mjs tools/static-release/model.mjs /opt/lsf/static-release/

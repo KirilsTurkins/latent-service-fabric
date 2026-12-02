@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "module": "wit_component",
   "goVersion": "1.27.4",
-  "manifestSha256": "9aa682de83ffde713c905f665eeac08f595c6cb572d1c8ddee6dfa941d015cc6",
-  "sumSha256": "73ad28498d9e4d29465f668e1c6b85cd69fc638380054d1f4537e82301e9bd44",
+  "manifestSha256": "4e888c74bce410168b1ddaf1dd492d73a4471cb8c53ee5dfb3b94e812c554a98",
+  "sumSha256": "bd8ef7269bbe20513b50fce873b83c5b386a41f3d6bd98cc2acc45977d35c54c",
   "modules": [
     {
       "path": "go.bytecodealliance.org/pkg",
-      "version": "v0.2.3",
-      "sum": "h1:So9zHg8ahW+TH1JmgBHgIYuKHcinLiEcpV1tqVEZvLA=",
-      "goModSum": "h1:OjA+V8g3uUFixeCKFfamm6sYhTJdg8fvwEdJ2GO0GSk="
+      "version": "v0.4.1",
+      "sum": "h1:adtvExJ42Lg3s46Hs2REAW0PeVrdF6wj9VKK83OwNOQ=",
+      "goModSum": "h1:3Y4rSI/nLUEb57ZMXbEWDbblC/GWfZPRMh/qdxJTmMM="
     }
   ],
   "tools": []

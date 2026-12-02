@@ -12,7 +12,7 @@ need to work below the packaged workflow.
 Create an independent C# project, edit its typed contract, and run its signed
 package on a local node. Your application lives outside the LSF checkout.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and .NET SDK **10.0.100**.
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and .NET SDK **10.0.100**.
 The captured compiler uses Componentize.NET 0.8.0-preview00011 and its exact
 NativeAOT LLVM dependency lock. This experimental profile is not a general .NET
 host: no JIT, dynamic assemblies, qualified thread pool, timers or
@@ -34,7 +34,7 @@ curl --fail --location --max-time 180 \
   --output "$DOTNET_COMPILERS/wasi-sdk.tar.gz"
 printf '%s  %s\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 "$DOTNET_COMPILERS/wasi-sdk.tar.gz" | sha256sum --check --strict
 tar -xzf "$DOTNET_COMPILERS/wasi-sdk.tar.gz" -C "$DOTNET_COMPILERS"
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.256.0
 python3 tools/install_guest_bindgen.py "$DOTNET_COMPILERS/bindgen"
 export PATH="$DOTNET_COMPILERS/bindgen:$PATH"
 rustup target add wasm32-unknown-unknown --toolchain 1.97.1

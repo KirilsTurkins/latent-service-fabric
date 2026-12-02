@@ -22,12 +22,12 @@ class PeriodicDiagnosticTests(unittest.TestCase):
         # Migrate only these reviewed immutable action identities in the frozen
         # comparison; retain the original Git blob and every other model field.
         pins={
-            'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6':'KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334',
-            'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':'KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13',
-            'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68':'KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef',
-            'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97':'KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee',
-            'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc',
-            'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613':'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce',
+            'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6':'Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0',
+            'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+            'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68':'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
+            'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97':'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0',
+            'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
+            'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613':'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613',
         }
         migrated=set()
         for previous in old['jobs'].values():
@@ -35,7 +35,8 @@ class PeriodicDiagnosticTests(unittest.TestCase):
                 reference=step.get('uses')
                 if reference in pins:step['uses']=pins[reference];migrated.add(reference)
         self.assertEqual(migrated,set(pins))
-        actual=workflow_model((ROOT/source).read_text(encoding='utf8'))
+        from tools.tests.test_sdk_scratch_qualification import historical_toolchain
+        actual=workflow_model(historical_toolchain((ROOT/source).read_text(encoding='utf8')))
         selector=actual['on']['workflow_dispatch']['inputs'].pop('periodic_diagnostic')
         self.assertEqual(selector['type'],'boolean');self.assertIs(selector['default'],False)
         job=actual['jobs'].pop('periodic-diagnostic')

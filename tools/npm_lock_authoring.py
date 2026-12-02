@@ -153,7 +153,7 @@ def create_lock(project: Path, *, node: Path | None = None, npm: Path | None = N
             # regenerates it from the explicit application declarations privately.
             work = native._mirror(app, owned)
             (work / 'package-lock.json').unlink(missing_ok=True)
-            if run_bounded([str(node), '--version'], owned, environment, 10, 16384).stdout.strip() != b'v24.19.0':
+            if run_bounded([str(node), '--version'], owned, environment, 10, 16384).stdout.strip() != b'v24.22.3':
                 raise DependencyError('npm-node-host-not-pinned')
             npm_version = run_bounded([str(node), str(npm), '--version'], owned, environment, 10, 16384).stdout.decode().strip()
             run_bounded([str(node), str(npm), 'install', '--package-lock-only', '--ignore-scripts', '--install-links=true',

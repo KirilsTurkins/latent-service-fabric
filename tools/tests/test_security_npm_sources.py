@@ -133,7 +133,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(read_file(ROOT, path).replace(b"\r\n", b"\n"))
             packages = npm_packages(root, original)
-            self.assertEqual(len(packages), 1454)
+            self.assertEqual(len(packages), 1473)
             lock = json.loads(read_file(root, original["lock"]))
             for change in ("alias", "version", "integrity"):
                 entry, changed = copy.deepcopy(original), copy.deepcopy(lock)
@@ -153,8 +153,9 @@ class NpmSourceRepairTests(unittest.TestCase):
         patches = []
         for name, old, version, dependencies in [
                 ("ip-address", "10.5.0", "10.7.2", {}), ("undici", "6.28.0", "6.28.1", {}),
+                ("tar", "7.5.22", "8.0.5", {}),
                 ("brace-expansion", "5.0.9", "5.0.12", {"balanced-match": "^4.0.2"}),
-                ("postcss-selector-parser", "7.1.4", "7.1.6", {"cssesc": "^3.0.0", "util-deprecate": "^1.0.2"})]:
+                ("postcss-selector-parser", "7.1.6", "7.2.1", {"util-deprecate": "^1.0.2"})]:
             files = {"package/package.json": (json.dumps({"name": name, "version": version,
                      "dependencies": dependencies}).encode(), 0o644)}
             raw = tarball(files)
@@ -176,7 +177,7 @@ class NpmSourceRepairTests(unittest.TestCase):
                             "integrity": sources.integrity(sources.distribution(material[name])), "advisories": []}
             (patches if name == "http-cache-semantics" else libraries).append(
                 {**pin, "from": "4.2.0"} if name == "http-cache-semantics" else pin)
-        base_files = {"package/package.json": (b'{"name":"npm","version":"11.19.1"}', 0o644),
+        base_files = {"package/package.json": (b'{"name":"npm","version":"12.2.3"}', 0o644),
                       "package/node_modules/balanced-match/package.json": (b'{"name":"balanced-match","version":"4.0.4"}', 0o644),
                       "package/node_modules/cssesc/package.json": (b'{"name":"cssesc","version":"3.0.0"}', 0o644),
                       "package/node_modules/util-deprecate/package.json": (b'{"name":"util-deprecate","version":"1.0.2"}', 0o644)}
@@ -186,6 +187,7 @@ class NpmSourceRepairTests(unittest.TestCase):
             "dependencies": {"brace-expansion": "^5.0.5"}}).encode(), 0o644)
         base_files.update({"package/" + path: (b"fixture original bytes", 0o644) for path in sources.BUNDLE_REPAIR_FILES})
         derived = base_files.copy()
+        del derived["package/node_modules/cssesc/package.json"]
         for pin in patches:
             prefix = "package/node_modules/" + pin["name"] + "/"
             old = {"name": pin["name"], "version": pin["from"]}
@@ -196,9 +198,9 @@ class NpmSourceRepairTests(unittest.TestCase):
             base_files[prefix + "package.json"] = json.dumps(old).encode(), 0o644
             derived.update({prefix + name.removeprefix("package/"): value for name, value in material[pin["name"]].items()})
         raw_inputs["npm"] = tarball(base_files)
-        base_pin = {"name": "npm", "version": "11.19.1", "integrity": sources.integrity(raw_inputs["npm"])}
-        bundle_repair = {"schema": 1, "profile": "npm-11.19.1-lsf-glob-minimatch-source-v1",
-            "name": "npm", "version": "11.19.1", "upstreamIntegrity": base_pin["integrity"],
+        base_pin = {"name": "npm", "version": "12.2.3", "integrity": sources.integrity(raw_inputs["npm"])}
+        bundle_repair = {"schema": 1, "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
+            "name": "npm", "version": "12.2.3", "upstreamIntegrity": base_pin["integrity"],
             "files": [{"path": path, "beforeSha256": sources.digest(b"fixture original bytes"),
                        "afterSha256": sources.digest(b"fixture repaired bytes"),
                        "edits": [{"before": "fixture original bytes", "after": "fixture repaired bytes", "count": 1}]}
@@ -206,7 +208,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-glob-minimatch.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-11.19.1-lsf-bundle-v6", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v8", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-glob-minimatch.json", "sha256": sources.digest(encoded_bundle)}}
@@ -217,8 +219,10 @@ class NpmSourceRepairTests(unittest.TestCase):
         control = {"schema": 1, "source_sha256": sources.digest(source_path.read_bytes()),
                    "builder_sha256": sources.digest(builder.read_bytes()), "repairs": policy,
                    "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle),
-                       "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"}],
-                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"}]}}}
+                       "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"},
+                                               {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"}],
+                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
+                                                    {"id": "GHSA-c859-jr93-m5j4", "modified": "reviewed-escape"}]}}}
         (root / "npm-source-repairs.json").write_text(json.dumps(control), encoding="utf-8")
         entries, packages = [], []
         for directory in ("website", "examples/framework-compatibility", "website/toolchain"):
@@ -330,191 +334,3 @@ class NpmSourceRepairTests(unittest.TestCase):
                 with patch.object(sources, "POLICY", root), self.assertRaisesRegex(
                         SecurityError, "npm-repair-package-graph|npm-repair-shadowed-bundle-dependency"):
                     sources.verify_sources(root, packages, config, fetch)
-
-
-    def checkout_fixture(self, root):
-        policy = json.loads(read_file(POLICY, "action-source-repairs.json"))
-        controls = root / "controls"
-        controls.mkdir()
-        (controls / "action-source-repairs.json").write_text(json.dumps(policy))
-        for row in (policy["bindings"] | policy["assets"]).values():
-            target = root / row["snapshot"]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(read_file(ROOT, row["snapshot"]))
-        (root / ".github/security/actions.json").write_bytes(read_file(ROOT, ".github/security/actions.json"))
-        entry = {"path": sources.CHECKOUT_PREFIX + "package.json", "kind": "npm",
-                 "lock": sources.CHECKOUT_PREFIX + "package-lock.json",
-                 "source_repair": sources.CHECKOUT_PROFILE}
-        raw = read_file(root, policy["assets"]["upstream"]["snapshot"])
-        return controls, entry, lambda pin: raw
-
-    def test_checkout_published_source_reconstructs_and_resolves_only_its_exact_advisory(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            controls, entry, fetch = self.checkout_fixture(root)
-            with patch.object(sources, "POLICY", controls):
-                packages = npm_packages(root, entry)
-                receipts = sources.verify_sources(root, packages, {"manifests": [entry]}, fetch)
-            self.assertEqual(len(packages), 581)
-            self.assertEqual(len(receipts), 1)
-            self.assertEqual(receipts[0]["action"], sources.CHECKOUT_REFERENCE)
-            known = finding("osv", "GHSA-gcqx-w48m-w2h4", entry["lock"], "npm:deepmerge@4.3.1")
-            foreign = finding("osv", known.finding, ".github/security/actions/setup-node/package-lock.json", known.package)
-            observations = [{"advisories": [{"package": {"name": "deepmerge", "version": "4.3.1", "path": known.path},
-                                              **receipts[0]["advisories"][0]}]}]
-            self.assertEqual(sources.resolve_findings([known, foreign], observations, receipts), ([foreign], [known]))
-            observations[0]["advisories"][0]["modified"] = "future-revision"
-            self.assertEqual(sources.resolve_findings([known], observations, receipts), ([known], []))
-
-    def test_checkout_source_rejects_graph_revision_source_and_build_drift(self):
-        changes = (
-            (".github/security/actions.json", lambda value: value.replace(b"4d310727", b"0d310727")),
-            (sources.CHECKOUT_PREFIX + "package-lock.json", lambda value: value.replace(b'"license": "MIT"', b'"license": "ISC"', 1)),
-            (".github/security/actions/checkout-source/deepmerge-4.3.1.repaired.tar", lambda value: value + b"drift"),
-            (".github/security/actions/checkout-source/repair.json", lambda value: value.replace(b"__proto__", b"__other__", 1)),
-            (".github/security/actions/checkout-source/declaration.json", lambda value: value.replace(b'"forkBuildVerified": false', b'"forkBuildVerified": true')),
-            (".github/security/actions/checkout-source/fork-build.json", lambda value: value.replace(b'"jobConclusion": "success"', b'"jobConclusion": "failure"')))
-        for name, mutate in changes:
-            with self.subTest(path=name), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                controls, entry, fetch = self.checkout_fixture(root)
-                target = root / name
-                before = target.read_bytes()
-                after = mutate(before)
-                self.assertNotEqual(before, after)
-                target.write_bytes(after)
-                with patch.object(sources, "POLICY", controls), self.assertRaises(SecurityError):
-                    packages = npm_packages(root, entry)
-                    sources.verify_sources(root, packages, {"manifests": [entry]}, fetch)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            controls, entry, fetch = self.checkout_fixture(root)
-            with patch.object(sources, "POLICY", controls):
-                packages = npm_packages(root, entry)
-                with self.assertRaises(SecurityError):
-                    sources.verify_sources(root, packages, {"manifests": [entry]}, lambda pin: fetch(pin) + b"drift")
-
-    def test_all_additional_action_sources_bind_exact_revisions_and_resolve_only_their_locks(self):
-        inventory = json.loads(read_file(ROOT, ".github/security/inventory.json"))
-        entries = [entry for entry in inventory["manifests"]
-                   if entry.get("source_repair") == sources.ACTION_PROFILE]
-        packages = [package for entry in entries for package in npm_packages(ROOT, entry)]
-        upstream = read_file(ROOT, ".github/security/actions/checkout-source/deepmerge-4.3.1.original.tgz")
-        with patch.object(sources, "verify_minimatch_action_sources", return_value=[]), \
-                patch.object(sources, "verify_java_minimatch_action_sources", return_value=[]), \
-                patch.object(sources.dotnet_sources, "verify_sources", return_value=[]), \
-                patch.object(sources, "verify_node_minimatch_action_sources", return_value=[]):
-            receipts = sources.verify_sources(ROOT, packages, {"manifests": entries}, lambda pin: upstream)
-        expected = set(sources.ACTION_REFERENCES.values()) - {sources.security_upload_artifact.REFERENCE}
-        self.assertEqual(len(entries), len(expected))
-        self.assertEqual(len(receipts), len(expected))
-        self.assertEqual({receipt["action"] for receipt in receipts}, expected)
-        self.assertEqual({receipt["profile"] for receipt in receipts}, {sources.ACTION_PROFILE})
-        advisory = receipts[0]["advisories"][0]
-        findings = [finding("osv", advisory["id"], entry["lock"], "npm:deepmerge@4.3.1")
-                    for entry in entries]
-        observations = [{"advisories": [{"package": {"name": "deepmerge", "version": "4.3.1",
-                                                       "path": item.path}, **advisory}]}
-                        for item in findings]
-        self.assertEqual(sources.resolve_findings(findings, observations, receipts), ([], findings))
-        foreign = finding("osv", advisory["id"], ".github/security/actions/attest/package-lock.json",
-                          "npm:deepmerge@4.3.1")
-        self.assertEqual(sources.resolve_findings([foreign], observations, receipts), ([foreign], []))
-
-    def cache_fixture(self, root):
-        controls, _, fetch = self.checkout_fixture(root)
-        for name in (sources.CACHE_PREFIX + "package.json", sources.CACHE_PREFIX + "package-lock.json",
-                     sources.CACHE_PREFIX + "restore/action.yml.snapshot",
-                     sources.CACHE_PREFIX + "save/action.yml.snapshot",
-                     ".github/security/actions/deepmerge-source/installed-verifier.mjs.snapshot"):
-            target = root / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(read_file(ROOT, name))
-        entry = {"path": sources.CACHE_PREFIX + "package.json", "kind": "npm",
-                 "lock": sources.CACHE_PREFIX + "package-lock.json", "source_repair": sources.ACTION_PROFILE}
-        return controls, entry, fetch
-
-    def test_cache_receipt_binds_both_actions_and_only_the_exact_advisory(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            controls, entry, fetch = self.cache_fixture(root)
-            with patch.object(sources, "POLICY", controls):
-                packages = npm_packages(root, entry)
-                receipts = sources.verify_sources(root, packages, {"manifests": [entry]}, fetch)
-            self.assertEqual(len(receipts), 1)
-            self.assertEqual(receipts[0]["action"], sources.CACHE_RESTORE_REFERENCE)
-            self.assertEqual(receipts[0]["related_actions"], [sources.CACHE_SAVE_REFERENCE])
-            advisory = receipts[0]["advisories"][0]
-            known = finding("osv", advisory["id"], entry["lock"], "npm:deepmerge@4.3.1")
-            foreign = finding("osv", advisory["id"], ".github/security/actions/attest/package-lock.json", known.package)
-            observations = [{"advisories": [{"package": {"name": "deepmerge", "version": "4.3.1",
-                                                           "path": known.path}, **advisory}]}]
-            self.assertEqual(sources.resolve_findings([known, foreign], observations, receipts), ([foreign], [known]))
-            observations[0]["advisories"][0]["modified"] = "future-revision"
-            self.assertEqual(sources.resolve_findings([known], observations, receipts), ([known], []))
-            with patch.object(sources, "POLICY", controls), self.assertRaises(SecurityError):
-                npm_packages(root, {key: value for key, value in entry.items() if key != "source_repair"})
-
-    def test_cache_receipt_refuses_entrypoint_revision_and_snapshot_drift(self):
-        changes = ("missing-save", "save-revision", "save-metadata", "restore-metadata", "verifier",
-                   "duplicate-file", "snapshot")
-        for change in changes:
-            with self.subTest(change=change), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                controls, entry, fetch = self.cache_fixture(root)
-                registry_path = root / ".github/security/actions.json"
-                registry = json.loads(registry_path.read_bytes())
-                restore = registry["actions"][sources.CACHE_RESTORE_REFERENCE]
-                save = registry["actions"][sources.CACHE_SAVE_REFERENCE]
-                if change == "missing-save":
-                    del registry["actions"][sources.CACHE_SAVE_REFERENCE]
-                elif change == "save-revision":
-                    save["revision"] = "0" * 40
-                elif change == "save-metadata":
-                    save["metadata"]["source"] = "restore/action.yml"
-                elif change == "restore-metadata":
-                    restore["metadata"]["snapshot"] = sources.CACHE_PREFIX + "save/action.yml.snapshot"
-                elif change == "verifier":
-                    next(row for row in save["files"] if row["source"] == sources.ACTION_VERIFIER_SOURCE)["sha256"] = "0" * 64
-                elif change == "duplicate-file":
-                    save["files"].append(copy.deepcopy(save["files"][0]))
-                else:
-                    target = root / (sources.CACHE_PREFIX + "package.json")
-                    payload = target.read_bytes() + b"\n"
-                    target.write_bytes(payload)
-                    replacement = hashlib.sha256(payload).hexdigest()
-                    for action in (restore, save):
-                        row = next(row for row in action["files"] if row["source"] == "package.json")
-                        row["sha256"] = row["source_sha256"] = replacement
-                registry_path.write_text(json.dumps(registry), encoding="utf-8")
-                with patch.object(sources, "POLICY", controls), self.assertRaises(SecurityError):
-                    packages = npm_packages(root, entry)
-                    sources.verify_sources(root, packages, {"manifests": [entry]}, fetch)
-
-    def test_checkout_source_never_admits_unselected_or_registry_graphs_as_repaired(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            controls, entry, fetch = self.checkout_fixture(root)
-            with patch.object(sources, "POLICY", controls):
-                unselected = {key: value for key, value in entry.items() if key != "source_repair"}
-                with self.assertRaises(SecurityError):
-                    npm_packages(root, unselected)
-                foreign = {**entry, "path": ".github/security/actions/setup-node/package.json"}
-                owner = json.loads(read_file(root, entry["path"]))
-                lock = json.loads(read_file(root, entry["lock"]))
-                with self.assertRaises(SecurityError):
-                    sources.action_library_sources(root, foreign, owner, lock)
-                del owner["devDependencies"]["deepmerge"]
-                del lock["packages"][""]["devDependencies"]["deepmerge"]
-                node = lock["packages"]["node_modules/deepmerge"]
-                node["resolved"] = "https://registry.npmjs.org/deepmerge/-/deepmerge-4.3.1.tgz"
-                node["integrity"] = sources.integrity(fetch({}))
-                for name, value in ((entry["path"], owner), (entry["lock"], lock)):
-                    (root / name).write_text(json.dumps(value))
-                self.assertEqual(sources.action_library_sources(root, entry, owner, lock), {})
-                packages = npm_packages(root, entry)
-                self.assertEqual(sources.verify_sources(root, packages, {"manifests": [entry]}, fetch), [])
-
-
-if __name__ == "__main__":
-    unittest.main()

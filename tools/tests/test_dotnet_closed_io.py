@@ -21,8 +21,8 @@ class ClosedIO(unittest.TestCase):
         self.directory = Path(self.owned.name)
         self.wasm = shutil.which('wasm-tools')
         version = subprocess.check_output([self.wasm, '--version'], timeout=10).decode().strip()
-        self.assertIn(version, ('wasm-tools 1.254.0',
-            'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'))
+        self.assertIn(version, ('wasm-tools 1.256.0',
+            'wasm-tools 1.256.0 (114be5245 2026-08-10)'))
 
     def run_tool(self, stage, executable, *arguments):
         return subprocess.run([str(executable), *map(str, arguments)], stdout=subprocess.PIPE,
@@ -122,10 +122,10 @@ class ClosedIO(unittest.TestCase):
 class CodecVersionSpelling(unittest.TestCase):
     def test_only_the_exact_pinned_bare_and_official_build_forms_are_accepted(self):
         from unittest.mock import patch
-        valid = ('wasm-tools 1.254.0', 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)')
-        invalid = ('wasm-tools 1.254.1', 'wasm-tools 1.254.0-extra',
-                   'wasm-tools 1.254.0 (000000000 2026-07-20)',
-                   'wasm-tools 1.254.0 (bb58fdf91 2026-07-20) extra')
+        valid = ('wasm-tools 1.256.0', 'wasm-tools 1.256.0 (114be5245 2026-08-10)')
+        invalid = ('wasm-tools 1.254.1', 'wasm-tools 1.256.0-extra',
+                   'wasm-tools 1.256.0 (000000000 2026-07-20)',
+                   'wasm-tools 1.256.0 (114be5245 2026-08-10) extra')
         for version in (*valid, *invalid):
             with self.subTest(version=version), patch.object(subprocess, 'check_output',
                     return_value=(version+'\n').encode()):

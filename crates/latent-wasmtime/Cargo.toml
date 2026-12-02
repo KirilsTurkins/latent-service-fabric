@@ -80,7 +80,7 @@ serde_json.workspace = true
 sha2.workspace = true
 wasmtime = { workspace = true, features = ["gc", "gc-drc"] }
 wasmparser.workspace = true
-zeroize = { version = "=1.9.1", features = ["alloc"] }
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 close_fds = "=0.3.2"
@@ -108,7 +108,7 @@ latent-admission = { path = "../latent-admission" }
 latent-control-store = { path = "../latent-control-store" }
 tempfile.workspace = true
 wasm-encoder.workspace = true
-wit-parser = { version = "=0.262.0", default-features = false, features = ["std"] }
+wit-parser = { version = "=0.263.0", default-features = false, features = ["std"] }
 latent-node = { path = "../latent-node" }
 latent-scheduler = { path = "../latent-scheduler" }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }

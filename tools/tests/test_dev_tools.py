@@ -832,6 +832,7 @@ class CompilerDownloadBounds(unittest.TestCase):
         self.assertFalse(self.path.exists())
 
     def test_enabled_connection_retries_do_not_retry_http_or_other_transport_errors(self):
+        import io
         self.source["connectionAttempts"] = 3
         errors = [self.builder.urllib.error.HTTPError(self.source["url"], 403, "denied", {}, None),
                   self.builder.urllib.error.URLError(ConnectionResetError("reset"))]
@@ -843,6 +844,17 @@ class CompilerDownloadBounds(unittest.TestCase):
                 self.assertIs(caught.exception, failure)
                 self.assertEqual(opened.call_count, 1)
                 self.assertFalse(self.path.exists())
+
+        url = "https://github.com/example/compiler/releases/download/v1/archive.tar.gz"
+        self.source["url"] = url
+        expired = self.builder.urllib.error.HTTPError(url, 618, "jwt:expired", {}, None)
+        with patch.object(self.builder.urllib.request, "urlopen", side_effect=[expired, io.BytesIO(self.data)]) as opened:
+            self.builder.download(self.path, self.source)
+        self.assertEqual(self.path.read_bytes(), self.data)
+        self.assertEqual(opened.call_count, 2)
+        refreshed = opened.call_args.args[0]
+        self.assertEqual(refreshed.full_url.split("?", 1)[0], url)
+        self.assertEqual(refreshed.get_header("Cache-control"), "no-cache")
 
     def test_partial_body_timeout_is_not_retried_or_cached(self):
         from unittest.mock import Mock
