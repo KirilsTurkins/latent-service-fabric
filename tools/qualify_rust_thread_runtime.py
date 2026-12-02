@@ -12,7 +12,6 @@ from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity, inventory, source_identity
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, write_json
-from tools import rust_thread_runtime_native_products as native_source
 from tools.rust_thread_runtime_package import RETAINED, WORKER_U64, prepare
 from tools.qualify_host_codec_native import PRODUCTS
 from tools.rust_thread_runtime_node import run
@@ -52,6 +51,7 @@ def qualify(prepared: Path | None, compiler_materials: Path, output: Path, *, wo
     try:
         require((prepared is None) != (worker_target is None), 'rust-thread-select-one-host')
         if worker_target is None:
+            from tools import rust_thread_runtime_native_products as native_source
             native = native_source.verify_prepared(prepared)
             products = native_source.native_products(prepared)
             origin = RETAINED
