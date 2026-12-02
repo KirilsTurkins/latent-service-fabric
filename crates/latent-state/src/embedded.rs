@@ -2,7 +2,7 @@
 //! multi-backend abstraction. A caller supplies an already protected descriptor.
 use redb::{
     Database, Durability, ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata,
-    TableDefinition,
+    StorageError, TableDefinition,
 };
 use std::{
     collections::BTreeSet,
@@ -45,6 +45,15 @@ pub enum StoreError {
     Unavailable,
     CommitUncertain,
     SnapshotExpired,
+}
+
+fn staging_write_error(error: StorageError) -> StoreError {
+    match error {
+        StorageError::Io(error) if error.kind() == std::io::ErrorKind::StorageFull => {
+            StoreError::Capacity
+        }
+        _ => StoreError::Unavailable,
+    }
 }
 
 /// A final host acceptance failure is a proven pre-commit failure, separate
@@ -526,11 +535,9 @@ impl EmbeddedStore {
                 if let Some(value) = mutation.value {
                     table
                         .insert(key.as_slice(), value.as_slice())
-                        .map_err(|_| StoreError::Unavailable)?;
+                        .map_err(staging_write_error)?;
                 } else {
-                    table
-                        .remove(key.as_slice())
-                        .map_err(|_| StoreError::Unavailable)?;
+                    table.remove(key.as_slice()).map_err(staging_write_error)?;
                 }
             }
             Self::charge_table(self.limits, &table, || Ok(()))?;
