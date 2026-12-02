@@ -44,7 +44,7 @@ pub(super) fn prepare(
         view,
         observed,
         inventory,
-        ReviewInput {
+        &ReviewInput {
             expected_view,
             snapshot,
             acknowledged_window,
@@ -65,7 +65,7 @@ fn prepare_selected(
     view: &ReadView,
     observed: &NamespaceRecoveryView,
     inventory: &RetainedInventory,
-    input: ReviewInput<'_>,
+    input: &ReviewInput<'_>,
     current: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<PreparedReview, StoreError> {
     let snapshot =

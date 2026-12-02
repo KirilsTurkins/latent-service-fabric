@@ -88,7 +88,7 @@ impl Fixture {
         }
     }
 
-    pub fn observed(&self, view: &ReadView) -> NamespaceRecoveryView {
+    pub fn observed(view: &ReadView) -> NamespaceRecoveryView {
         NamespaceRecoveryView::capture(
             view,
             &TenantId("tenant".into()),
@@ -112,8 +112,8 @@ impl Fixture {
         current: impl FnOnce() -> Result<(), StoreError>,
     ) -> Result<PreparedReview, StoreError> {
         let view = self.store.snapshot().unwrap();
-        let observed = self.observed(&view);
-        prepare_selected(&view, &observed, inventory, self.input(), current)
+        let observed = Self::observed(&view);
+        prepare_selected(&view, &observed, inventory, &self.input(), current)
     }
 
     pub fn accept(&self) {
