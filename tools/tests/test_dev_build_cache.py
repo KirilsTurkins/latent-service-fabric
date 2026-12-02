@@ -96,7 +96,7 @@ class BuildAttempts(unittest.TestCase):
         self.descriptor = descriptor()
         self.descriptor["build"].update(argv=["python", "-I", "stage.py"],
             hostTargets=["windows-x86_64", "linux-x86_64"], timeoutSeconds=10,
-            tools=[{"name": "python", "path": self.python.name, "version": "3.13.5",
+            tools=[{"name": "python", "path": self.python.name, "version": "3.13.17",
                     "sha256": paths.digest_file(self.python.parent, self.python.name, 268435456)[0]}])
 
     def inputs(self, program: bytes):

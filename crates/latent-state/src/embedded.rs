@@ -192,7 +192,9 @@ impl EmbeddedStore {
         let was_empty = file.metadata().map_err(|_| StoreError::Unavailable)?.len() == 0;
         let mut builder = Database::builder();
         builder.set_cache_size(limits.cache_bytes);
-        let db = builder.create_file(file).map_err(|_| StoreError::Corrupt)?;
+        let db = builder
+            .create_with_backend(redb::backends::FileBackend::new(file))
+            .map_err(|_| StoreError::Corrupt)?;
         Self::open_database(db, limits, was_empty, None)
     }
 
@@ -573,7 +575,7 @@ impl EmbeddedStore {
         self.db
             .get_mut()
             .map_err(|_| StoreError::Unavailable)?
-            .compact()
+            .compact(redb::CompactionMode::Balanced)
             .map_err(|_| StoreError::Unavailable)
     }
 
@@ -750,7 +752,7 @@ impl ReadView {
             .open_table(ROWS)
             .map_err(|_| StoreError::Corrupt)?;
         let mut range = table
-            .range::<&[u8]>(start.as_slice()..)
+            .range(start.as_slice()..)
             .map_err(|_| StoreError::Corrupt)?;
         let first = range.next().transpose().map_err(|_| StoreError::Corrupt)?;
         Ok(first.is_some_and(|(key, _)| key.value().starts_with(&start)))
@@ -810,7 +812,7 @@ impl ReadView {
         let mut bytes = 0usize;
         let mut more = false;
         for row in table
-            .range::<&[u8]>((lower, std::ops::Bound::Unbounded))
+            .range((lower, std::ops::Bound::Unbounded))
             .map_err(|_| StoreError::Corrupt)?
         {
             let (key, value) = row.map_err(|_| StoreError::Corrupt)?;

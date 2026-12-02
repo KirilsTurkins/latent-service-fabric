@@ -28,7 +28,7 @@ The small hosted reference builds the same ordinary `net.Listen` and
 once with only this exact socket derivation. It requires the upstream TCP/UDP
 fake listener successes and both corrected standard `errors.ErrUnsupported`
 results. The owned reference runs under
-[Node 24.19.0 WASI](https://nodejs.org/download/release/v24.19.0/docs/api/wasi.html)
+[Node 24.22.3 WASI](https://nodejs.org/download/release/v24.22.3/docs/api/wasi.html)
 with no directory preopens or guest environment. It is not an untrusted-code
 sandbox or an LSF runtime/provider. The exact-source execution is recorded below. No LSF native host or original SDK programme is
 rebuilt or repeated by this lane.

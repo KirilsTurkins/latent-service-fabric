@@ -327,7 +327,7 @@ class TransactionGuestAuthoringTests(unittest.TestCase):
             "rust": "Err(latent_guest::http::HttpError::PermissionDenied)",
             "c": "frame->http_result.val.err.tag == LATENT_HTTP_CLIENT_HTTP_ERROR_PERMISSION_DENIED",
             "typescript": "forbidden.tag === 'err' && forbidden.val.tag === 'permission-denied'",
-            "go": "!forbidden.IsOk() && forbidden.Err().Tag() == http.HttpErrorPermissionDenied",
+            "go": "!forbidden.IsOk() && forbidden.Err().Tag() == http.HttpError_PermissionDenied",
             "java": "Bindings.LatentHttpClientHttpError.permissionDenied().tag()",
             "dotnet": "!forbidden.IsOk && forbidden.AsErr.Tag == HttpRaw.HttpError.Tags.PermissionDenied",
         }

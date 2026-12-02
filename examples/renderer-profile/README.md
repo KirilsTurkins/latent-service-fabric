@@ -14,7 +14,7 @@ The trusted ComponentizeJS build splicer receives an explicit preopen for its
 WIT source directory, cleared after componentization. This build-time mapping
 does not add filesystem imports or ambient features to the produced component.
 
-Use Node 24.19.0 and the repository Rust toolchain. From this directory:
+Use Node 24.22.3 and the repository Rust toolchain. From this directory:
 
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund

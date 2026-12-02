@@ -18,11 +18,11 @@ func Run(which uint32, name string, _ uint64) uint64 {
 		return 0
 	}
 	switch r.Err().Tag() {
-	case metrics.TelemetryErrorInvalidName:
+	case metrics.TelemetryError_InvalidName:
 		return 10
-	case metrics.TelemetryErrorBudgetExhausted:
+	case metrics.TelemetryError_BudgetExhausted:
 		return 11
-	case metrics.TelemetryErrorUnavailable:
+	case metrics.TelemetryError_Unavailable:
 		return 12
 	default:
 		panic("unknown metric error")

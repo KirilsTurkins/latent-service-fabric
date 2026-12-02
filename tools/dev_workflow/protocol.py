@@ -37,7 +37,7 @@ def negotiate(value: dict, *, architecture: str = "x86_64", host_abi: str = HOST
     require(value["protocol"] == PROTOCOL and value["helperVersion"] == "1", "incompatible-backend-protocol")
     require(value["hostAbi"] == host_abi, "incompatible-host-abi")
     require(value["os"] == "linux" and value["architecture"] == architecture, "unsupported-backend-target")
-    require(value["python"] == "3.13.5", "backend-requires-pinned-python-3-13-5")
+    require(value["python"] == "3.13.17", "backend-requires-pinned-python-3-13-17")
     require(isinstance(value["features"], list) and len(value["features"]) == len(set(value["features"]))
             and set(value["features"]) == FEATURES, "incompatible-backend-features")
     return value

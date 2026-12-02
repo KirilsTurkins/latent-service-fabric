@@ -131,7 +131,8 @@ fn record_module() -> wasm_encoder::Module {
         function.instruction(&Instruction::I32Store(MemArg {
             offset: 0,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         }));
     }
     function.instruction(&Instruction::I32Const(1024));

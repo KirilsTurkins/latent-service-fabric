@@ -76,6 +76,11 @@ def original_compiler_parent(test, parent, *, historical_security=True):
         steps.remove(matches[0])
     retained = next(step for step in steps if step.get('name') ==
                     'Retain diagnostics, generated source and component candidates')
+    capsule_paths = retained.pop('env')
+    test.assertEqual(set(capsule_paths), {'JAVA_CAPSULE_ARTIFACT_PATHS'})
+    marker = '${{ env.JAVA_CAPSULE_ARTIFACT_PATHS }}'
+    test.assertEqual(retained['with']['path'].splitlines().count(marker), 1)
+    retained['with']['path'] = retained['with']['path'].replace(marker, capsule_paths['JAVA_CAPSULE_ARTIFACT_PATHS'])
     previous = historical_published_http_evidence(test, retained)
     steps[steps.index(retained)] = previous
     retained = previous

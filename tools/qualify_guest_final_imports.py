@@ -74,7 +74,7 @@ def qualify(inputs: Path, output: Path, wasm: Path):
         'source': before, 'cases': [], 'commands': commands.records}
     try:
         version = commands.run('pinned-validator-version', wasm, '--version')
-        require(version.strip() == b'wasm-tools 1.254.0', 'final-import-pinned-wasm-tools')
+        require(version.strip() == b'wasm-tools 1.256.0', 'final-import-pinned-wasm-tools')
         report['wasmTools'] = file_identity(wasm, 64 * 1024**2)
         (output / 'unknown.wat').write_text(control.TEMPLATE, encoding='utf8')
         commands.run('assemble-declaration-only-template', wasm, 'parse', output / 'unknown.wat',

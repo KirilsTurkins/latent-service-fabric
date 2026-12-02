@@ -46,7 +46,7 @@ python tools/java_capsule.py build /work/capsules/my-server \
   --output /work/capsules/my-server/target/build \
   --repository https://example.invalid/source/my-server \
   --wasi-sdk /tools/wasi-sdk-29.0-x86_64-linux \
-  --gradle /tools/gradle-9.1.0/bin/gradle \
+  --gradle /tools/gradle-9.9.3/bin/gradle \
   --offline-cache /captured/gradle/modules-2
 ```
 
@@ -217,7 +217,7 @@ The gate provider accepts the exact captured `HttpURLConnection` 4096-byte
 chunk profile. A smaller provider read bound fails; changing the fixture profile
 does not change the normal library quantum or IO accounting.
 
-Run the maintained build/sign/execute suite with pinned JDK 25, Gradle 9.1.0,
+Run the maintained build/sign/execute suite with pinned JDK 25, Gradle 9.9.3,
 WASI SDK 29 and wasm-tools installed:
 
 ```bash

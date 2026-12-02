@@ -5,8 +5,8 @@ COPY --from=registry /usr/local/bin/zot-linux-amd64-minimal /usr/local/bin/zot
 RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates curl xz-utils libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 RUN curl --fail --silent --show-error --location --max-time 120 \
-      https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz -o /tmp/node.tar.xz \
-    && echo '14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647  /tmp/node.tar.xz' | sha256sum --check \
+      https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz -o /tmp/node.tar.xz \
+    && echo '4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb  /tmp/node.tar.xz' | sha256sum --check \
     && tar -xJf /tmp/node.tar.xz --strip-components=1 -C /usr/local \
     && rm /tmp/node.tar.xz \
     && useradd --create-home --uid 10001 frontend

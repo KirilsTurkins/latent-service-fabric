@@ -533,7 +533,7 @@ class EditorDiagnostics(unittest.TestCase):
             selected = descriptor()
             executable = Path(sys.executable).resolve()
             selected["build"].update(argv=["python", "-I", "fail.py"], hostTargets=["windows-x86_64", "linux-x86_64"],
-                tools=[{"name": "python", "path": executable.name, "version": "3.13.5",
+                tools=[{"name": "python", "path": executable.name, "version": "3.13.17",
                         "sha256": paths.digest_file(executable.parent, executable.name, 268435456)[0]}])
             record, _content = snapshot.observe(source, ["src"])
             paths.write_new(source / "snapshot.json", common.encode(record))

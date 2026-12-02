@@ -1,15 +1,15 @@
 {
   "schema": "latent.pinned-wasmtime.dynamic-memory-source.v1",
-  "upstreamVersion": "48.0.9",
-  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.9.crate",
-  "registrySha256": "71cab574d3d3805d7ee7a791d4172fabab13fdee199101d51abc9c1c0d634018",
+  "upstreamVersion": "48.0.10",
+  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.10.crate",
+  "registrySha256": "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1",
   "license": "Apache-2.0 WITH LLVM-exception",
-  "nativeCohort": "wasmtime-48.0.9-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42",
+  "nativeCohort": "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42",
   "originalFiles": [
     {
       "path": ".cargo_vcs_info.json",
       "bytes": 109,
-      "sha256": "6522e346f7843972941e0b7ef5d9506a11b5d3d79d913ade53bb39d70dab4cf7"
+      "sha256": "a676767626a645e5882195f53a44430cc0a89f6c550d0f8666575b5c57a09c3a"
     },
     {
       "path": "build.rs",
@@ -18,13 +18,13 @@
     },
     {
       "path": "Cargo.lock",
-      "bytes": 60487,
-      "sha256": "91adde59a9e613a8aef8577c8b8798ef99d0daa6af60a9ae9d85c8f15912debe"
+      "bytes": 60518,
+      "sha256": "178f711c913bd242cb106709a928036ba9bc66e75e8ab4de7bc1a72418869c6b"
     },
     {
       "path": "Cargo.toml",
-      "bytes": 11111,
-      "sha256": "84e0f6bd811b7716d68ff6260e7cb5c7e251d3d15bf83aa2297c7ca4bd72a168"
+      "bytes": 11128,
+      "sha256": "4df09f4392c3b91d0ca521be97d06bcaa56c6c95faf9a0552a078c8c258b4b99"
     },
     {
       "path": "Cargo.toml.orig",
@@ -1309,15 +1309,15 @@
   "cacheSecurityBackport": {
     "schema": "latent.wasmtime-cache-zstd-backport.v1",
     "name": "wasmtime-internal-cache",
-    "version": "48.0.9",
+    "version": "48.0.10",
     "provider": "crates/vendor/wasmtime-cache",
-    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.9.crate",
-    "registrySha256": "5e6294e00c31bc4ad09b5354825cf32b08fbcfc19aaa49691fefe705ea088c82",
+    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.10.crate",
+    "registrySha256": "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b",
     "originalFiles": [
       {
         "path": ".cargo_vcs_info.json",
         "bytes": 106,
-        "sha256": "41a51d6a57e865142930c39affbc399a4eb2ebd9919ab8a0a0089b0f3bfc4730"
+        "sha256": "c11e80e55d4286405c195bb7c0efedf3bc5be8c30309f81c32c036c1766c677b"
       },
       {
         "path": "build.rs",
@@ -1326,13 +1326,13 @@
       },
       {
         "path": "Cargo.lock",
-        "bytes": 28260,
-        "sha256": "fe88d3190a009ad59e0419b298ec9f88005b728b9885653dabf44c6f5b292369"
+        "bytes": 28266,
+        "sha256": "b05f7005779154b9f4218f6d885b58c4ff1bc3d8f27d927e53fb24ed9c241af3"
       },
       {
         "path": "Cargo.toml",
-        "bytes": 3035,
-        "sha256": "f93d6ef794c9ad1496f7dba3f4cd9056aa3f40f537b053b0ecc633d1068124dd"
+        "bytes": 3037,
+        "sha256": "638746fffdf18432a8753c650ffe9c789e729716ca0952c1d04c73eb321bbb9f"
       },
       {
         "path": "Cargo.toml.orig",
@@ -1387,12 +1387,12 @@
     ],
     "postimages": {
       "Cargo.lock": {
-        "bytes": 29294,
-        "sha256": "b571acaca2d5943a2ae069e398dcc3d67dc3a6471c820b260ff431fdc9bfb4d1"
+        "bytes": 29300,
+        "sha256": "26ed4dbad75b2d49a7bf5674c867ecdd2f2b8f8d3a307e1a4d241964b2c479be"
       },
       "Cargo.toml": {
-        "bytes": 3048,
-        "sha256": "7282c4bfbdbffc21aab34910c3cd4bd20ed1fa505a792fc4797f61f666ffb06c"
+        "bytes": 3050,
+        "sha256": "ca79de4a00db5e242e2993e9d324d21e3cd921485b169a2e20c4262bcf20fee4"
       }
     },
     "fixedRegistryPackages": {
