@@ -161,7 +161,10 @@ async fn prepare(
     require_installed_marker(store, state, original).await?;
     let payloads = if matches!(
         &request.request,
-        Action::InspectNamespace {} | Action::InspectPublicationEffects { .. }
+        Action::InspectNamespace {}
+            | Action::InspectResultMaintenance {}
+            | Action::ExpireResultBody { .. }
+            | Action::InspectPublicationEffects { .. }
     ) {
         bootstrap
             .local_payload_selection
@@ -176,6 +179,10 @@ async fn prepare(
         && !matches!(
             &request.request,
             Action::InspectNamespace {}
+                | Action::CompactNamespace { .. }
+                | Action::SweepResultBodies { .. }
+                | Action::InspectResultMaintenance {}
+                | Action::ExpireResultBody { .. }
                 | Action::InspectPublicationEffects { .. }
                 | Action::Snapshot { .. }
                 | Action::InspectRestore { .. }

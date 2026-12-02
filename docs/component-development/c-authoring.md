@@ -171,6 +171,14 @@ not exposed. FTP/file schemes, redirects, list/conditional
 options, authentication callbacks, proxy configuration and writable FILE streams
 refuse explicitly. Independent sharing of one FILE across threads is not qualified.
 
+A signed run used the original libfetch `fetchReqHTTP` entry point to send
+three POSTs with `Content-Type: text/plain; charset=utf-8`. The peer observed
+the exact value on the echoed POST, the POST that lost its response after
+commit, and the POST cancelled after commit. Each POST reached the peer once.
+The next activation sent a successful GET with no Content-Type header.
+Every activation retired its physical owners and active provider counters.
+[Signed POST and cancellation results](../testing/evidence/c-libfetch-post-media-2026-12-02.json)
+
 Both HTTP profiles lower a fatal `exit(int)` request to an activation trap.
 C process completion/status, `atexit` callbacks and exit-time stdio flushing
 remain unsupported. Original owners remain retained through the activation's
