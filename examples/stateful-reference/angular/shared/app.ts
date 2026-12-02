@@ -1,6 +1,6 @@
 import {isPlatformBrowser} from '@angular/common';
 import {Component, InjectionToken, PLATFORM_ID, TransferState, inject, makeStateKey, signal} from '@angular/core';
-import {DraftClient} from './transaction-client.js';
+import {DraftClient, DraftViewConflict} from './transaction-client.js';
 
 export interface DraftView {
   draftId: string;
@@ -95,11 +95,13 @@ export class App {
     if (!this.client || this.busy()) return;
     this.busy.set(true); this.message.set('');
     try { await action(this.client); }
-    catch {
+    catch (error) {
       this.status.set(this.client.status);
       if (this.client.status === 'permission-denied') {
         this.draft.set(undefined); this.effectIds.set([]); this.effectStates.set([]); this.effectCount.set(0);
         this.message.set('Current access was refused.');
+      } else if (error instanceof DraftViewConflict) {
+        this.message.set('The current node cannot read the requested draft version. Recover any original command before loading a fresh draft.');
       } else if (this.client.status === 'retention-expired') {
         this.message.set('The original command is outside its recovery window. Its outcome cannot be recovered here.');
       } else this.message.set(unavailable ?? (this.client.pending && !['committed', 'rejected'].includes(this.client.status)
@@ -145,7 +147,14 @@ export class App {
       this.effectStates.set(states);
     }, 'Effect status is unavailable.');
   }
-  async retryAborted() { await this.run(async client => this.update(await client.retryAborted())); }
+  async retryAborted() {
+    await this.run(async client => {
+      const result = await client.retryAborted();
+      this.update(result);
+      if (result.disposition === 'committed' && client.pending)
+        this.update(await client.query(client.pending.draftId));
+    });
+  }
   finishOriginal() {
     if (!this.client || this.busy() || !this.terminal()) return;
     this.client.finishOriginal(); this.originalRetained.set(false); this.status.set('idle');

@@ -15,6 +15,9 @@ export interface Reply {
   effectIds: string[];
 }
 export interface Routes {command: string; query: string; result: string}
+export class DraftViewConflict extends Error {
+  constructor() { super('query-view-conflict'); }
+}
 interface AbortFence {
   'command-id': string;
   'attempt-id': string;
@@ -184,6 +187,8 @@ export class DraftClient {
   status = 'idle';
   minimumView?: string;
   private last?: Envelope;
+  private sent?: {minimumView: string | undefined};
+  private retry?: {key: string; encodedFence: string};
   private authorityEpoch = 0;
 
   constructor(routes: Routes, {fetcher = globalThis.fetch?.bind(globalThis), csrfHeaders = () => ({}), origin = globalThis.location?.origin, initialView}: {
@@ -210,7 +215,7 @@ export class DraftClient {
     this.pending = Object.freeze({key, body, draftId, ifMatch}); this.status = 'prepared';
     return key;
   }
-  private async request(url: string, options: RequestOptions, kind?: 'recovery'): Promise<FetchReply> {
+  private async request(url: string, options: RequestOptions, kind?: 'query' | 'recovery'): Promise<FetchReply> {
     const authorityEpoch = this.authorityEpoch;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -228,6 +233,10 @@ export class DraftClient {
       if (kind === 'recovery' && (response.status === 404 || response.status === 410)) {
         controller.abort();
         throw new RecoveryUnavailable(response.status === 410);
+      }
+      if (kind === 'query' && response.status === 409) {
+        controller.abort();
+        throw new DraftViewConflict();
       }
       const text = await limitedBody(response);
       if (authorityEpoch !== this.authorityEpoch) throw new Error('permission-denied');
@@ -255,6 +264,10 @@ export class DraftClient {
     } else {
       if (!response['command-id']) throw new Error('missing-command-identity');
       if (this.last?.['command-id'] && response['command-id'] !== this.last['command-id']) throw new Error('foreign-command-response');
+      const observedAttempt = this.last?.['attempt-id'];
+      const returnedAttempt = response['attempt-id'];
+      if (observedAttempt && (!returnedAttempt || Number(returnedAttempt) < Number(observedAttempt)))
+        throw new Error('stale-command-attempt');
       if (this.last && ['committed', 'rejected'].includes(this.last.disposition) &&
           response.disposition !== this.last.disposition) throw new Error('terminal-command-regression');
       this.status = response.disposition;
@@ -262,8 +275,9 @@ export class DraftClient {
       if (kind === 'command' && previousMinimum === this.minimumView) {
         if (value && !('error' in value)) this.view = value;
         if (response.disposition === 'committed' && response['state-view']) this.minimumView = response['state-view'];
-      } else if (kind === 'recovery' && response.disposition === 'committed') {
-        this.minimumView ??= response['state-view'];
+      } else if (kind === 'recovery' && response.disposition === 'committed' && response['state-view'] &&
+          (this.minimumView === undefined || (this.sent && this.minimumView === this.sent.minimumView))) {
+        this.minimumView = response['state-view'];
       }
     }
     return {status, disposition: response.disposition, value, effectIds: response['effect-ids'] ?? []};
@@ -278,6 +292,7 @@ export class DraftClient {
     const original = this.pending;
     const {key, body, ifMatch} = original;
     const previousMinimum = this.minimumView;
+    this.sent = {minimumView: previousMinimum};
     this.status = 'pending';
     try {
       return this.applyCommand(await this.request(this.routes.command, {method: 'POST', body,
@@ -310,7 +325,7 @@ export class DraftClient {
     const query = btoa(String.fromCharCode(...input)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const previousMinimum = this.minimumView;
     const reply = await this.request(this.routes.query + '?input=' + query, {method: 'GET',
-      headers: previousMinimum ? {'if-state-view': previousMinimum} : {}});
+      headers: previousMinimum ? {'if-state-view': previousMinimum} : {}}, 'query');
     // A receipt-only failure is not a fresh draft. Keep any original command
     // for recovery and make the unavailable read visible to the application.
     if (reply.envelope.disposition !== 'query' || !reply.envelope.result ||
@@ -336,14 +351,19 @@ export class DraftClient {
       throw new Error('invalid-effect-status');
     return {effectId, disposition: effect['disposition'], dispatchAttempt: effect['dispatch-attempt']};
   }
-  private abortProof(): Record<string, unknown> {
+  private abortProof(): AbortFence {
     if (!this.pending || this.status !== 'aborted' || this.last?.disposition !== 'aborted' || !this.last['abort-fence']) throw new Error('affirmative-original-abort-proof-required');
     const proof = this.last['abort-fence'];
     if (!record(proof) || Object.keys(proof).sort().join(',') !== 'attempt-id,command-id,owner-fence,transaction-id' ||
-        proof['command-id'] !== this.last['command-id'] || proof['attempt-id'] !== this.last['attempt-id'] ||
+        !this.last['attempt-id'] || proof['command-id'] !== this.last['command-id'] || proof['attempt-id'] !== this.last['attempt-id'] ||
         typeof proof['transaction-id'] !== 'string' || !/^[0-9a-f]{64}$/.test(proof['transaction-id']) || unbase64(proof['owner-fence']).length !== 32)
       throw new Error('foreign-abort-proof');
-    return proof;
+    return {
+      'command-id': proof['command-id'],
+      'attempt-id': proof['attempt-id'],
+      'transaction-id': proof['transaction-id'],
+      'owner-fence': proof['owner-fence'],
+    };
   }
   canRetryAborted(): boolean {
     try { this.abortProof(); return true; } catch { return false; }
@@ -354,22 +374,26 @@ export class DraftClient {
   }
   async retryAborted(): Promise<Reply> {
     const proof = this.abortProof();
-    const encoded = btoa(String.fromCharCode(...encoder.encode(JSON.stringify(proof))));
-    const retryKey = globalThis.crypto.randomUUID();
+    const encodedFence = btoa(String.fromCharCode(...encoder.encode(JSON.stringify(proof))));
     const original = this.pending;
     if (!original) throw new Error('no-original-command');
     const previousMinimum = this.minimumView;
+    const prior = this.retry?.encodedFence === encodedFence ? this.retry : undefined;
+    const retry = prior ?? {key: globalThis.crypto.randomUUID(), encodedFence};
+    this.retry = retry;
+    if (!prior) this.sent = {minimumView: previousMinimum};
     this.status = 'pending';
     try {
       return this.applyCommand(await this.request(this.routes.command, {method: 'POST', body: original.body,
-        headers: {'content-type': VALUE_MEDIA, 'idempotency-key': original.key, 'command-retry-key': retryKey,
-          'command-abort-fence': encoded, ...(original.ifMatch ? {'if-match': original.ifMatch} : {})}}),
-        original, 'command', previousMinimum);
+        headers: {'content-type': VALUE_MEDIA, 'idempotency-key': original.key, 'command-retry-key': retry.key,
+          'command-abort-fence': retry.encodedFence, ...(original.ifMatch ? {'if-match': original.ifMatch} : {})}}),
+        original, prior ? 'recovery' : 'command', previousMinimum);
     } catch (error) { if (this.pending === original && this.status !== 'permission-denied' && !['committed', 'rejected'].includes(this.status)) this.status = 'uncertain'; throw error; }
   }
   finishOriginal(): void {
     if (!this.canFinishOriginal()) throw new Error('original-command-not-terminal');
-    this.pending = undefined; this.last = undefined; this.status = 'idle';
+    this.pending = undefined; this.last = undefined;
+    this.sent = undefined; this.retry = undefined; this.status = 'idle';
   }
 }
 // lsf-example-end: recovery-client

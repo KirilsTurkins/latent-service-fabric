@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {DraftClient} from './transaction-client.ts';
+import {DraftClient, DraftViewConflict} from './transaction-client.ts';
 
 // These are unit transport fixtures. Real browser qualification uses the node
 // conductor and records its actual responses; no unit receipt is runtime proof.
@@ -42,6 +42,22 @@ test('unavailable query is reported without discarding the original command', as
   await assert.rejects(app.query('demo'), /query-unavailable/);
   assert.equal(app.pending.key, key);
   assert.equal(app.status, 'prepared');
+});
+
+test('a stale draft view conflict preserves the original read floor and command', async () => {
+  const app = new DraftClient(routes, {
+    origin: 'https://node.example',
+    initialView: {draftId: 'demo', revision: '1', units: 3, namespaceView: view},
+    fetcher: async (_url, options) => {
+      assert.equal(options.headers.get('if-state-view'), view);
+      return new Response('Conflict', {status: 409});
+    },
+  });
+  const key = app.prepare('demo', '1', 4);
+  await assert.rejects(app.query('demo'), DraftViewConflict);
+  assert.equal(app.minimumView, view);
+  assert.equal(app.view.revision, '1');
+  assert.equal(app.pending.key, key);
 });
 
 test('failed query cannot install an application body from an error response', async () => {
@@ -239,6 +255,27 @@ test('fresh query after acknowledgement uses the committed view without replacin
   assert.equal(app.pending, undefined);
 });
 
+test('recovering a lost commit raises the next query floor above the pre-submit view', async () => {
+  const committedToken = namespaceToken.slice();
+  committedToken[43] = 2;
+  const committedView = Buffer.from(committedToken).toString('base64');
+  const app = new DraftClient(routes, {
+    origin: 'https://node.example',
+    initialView: {draftId: 'demo', revision: '1', units: 3, namespaceView: view},
+    fetcher: async (url, options) => {
+      if (url.includes('/edit')) throw new Error('lost original result');
+      if (url.includes('/result')) return response('committed', {token: committedToken, revision: '2'});
+      assert.equal(options.headers.get('if-state-view'), committedView);
+      return response('query', {token: committedToken, revision: '2'});
+    },
+  });
+  const key = app.prepare('demo', '1', 4);
+  await assert.rejects(app.submit(), /lost original result/);
+  assert.equal((await app.recover()).value.revision, '2');
+  assert.equal(app.pending.key, key);
+  assert.equal((await app.query('demo')).value.revision, '2');
+});
+
 test('hydration and fresh queries keep their view across recovery of an older original result', async () => {
   const newerToken = namespaceToken.slice();
   newerToken[43] = 2;
@@ -290,6 +327,40 @@ test('business rejection recovery does not refresh expected revision or retry a 
   assert.equal(calls, 2);
 });
 
+test('an aborted response without an attempt cannot authorize a retry', async () => {
+  const app = client(async () => {
+    const value = await response('aborted').json();
+    value['attempt-id'] = null;
+    value['abort-fence']['attempt-id'] = null;
+    return new Response(JSON.stringify(value), {status: 409});
+  });
+  app.prepare('demo', '0', 3);
+  assert.equal((await app.submit()).disposition, 'aborted');
+  assert.equal(app.canRetryAborted(), false);
+  await assert.rejects(app.retryAborted(), /foreign-abort-proof/);
+});
+
+test('a delayed recovery cannot replace the abort proof for a newer attempt', async () => {
+  let release, calls = 0;
+  const app = client(async () => {
+    if (++calls === 1) return response('aborted');
+    if (calls === 2) return new Promise(resolve => { release = resolve; });
+    const value = await response('aborted').json();
+    value['attempt-id'] = '2';
+    value['abort-fence']['attempt-id'] = '2';
+    return new Response(JSON.stringify(value), {status: 409});
+  });
+  const key = app.prepare('demo', '0', 3);
+  await app.submit();
+  const delayed = app.recover();
+  assert.equal((await app.retryAborted()).disposition, 'aborted');
+  release(response('aborted'));
+  await assert.rejects(delayed, /stale-command-attempt/);
+  assert.equal(app.last['abort-fence']['attempt-id'], '2');
+  assert.equal(app.pending.key, key);
+  assert.equal(app.canRetryAborted(), true);
+});
+
 test('a proven abort can be explicitly finished without retry', async () => {
   const app = client(async () => response('aborted'));
   app.prepare('demo', '0', 3);
@@ -332,6 +403,27 @@ test('explicit technical-abort retry retains the original command and fences fur
   assert.ok(requests[1].headers.get('command-abort-fence'));
   await assert.rejects(app.retryAborted(), /abort-proof-required/);
   assert.equal(requests.length, 2);
+});
+
+test('a second explicit retry of the same recovered abort preserves its original operation key', async () => {
+  const requests = [];
+  const app = client(async (url, options) => {
+    requests.push(options);
+    if (requests.length === 2) throw new Error('retry reply lost');
+    if (requests.length === 4) return response('committed');
+    return response('aborted');
+  });
+  const key = app.prepare('demo', '0', 3, false, '"absent"');
+  await app.submit();
+  await assert.rejects(app.retryAborted(), /retry reply lost/);
+  assert.equal((await app.recover()).disposition, 'aborted');
+  assert.equal(requests[2].method, 'GET');
+  assert.equal((await app.retryAborted()).disposition, 'committed');
+  for (const header of ['idempotency-key', 'command-retry-key', 'command-abort-fence', 'if-match']) {
+    assert.equal(requests[3].headers.get(header), requests[1].headers.get(header));
+  }
+  assert.equal(requests[3].headers.get('idempotency-key'), key);
+  assert.equal(requests[3].body, requests[1].body);
 });
 
 test('u64 business revisions retain every original bit in requests and decoded results', async () => {
