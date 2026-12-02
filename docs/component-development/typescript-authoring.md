@@ -39,6 +39,8 @@ without lifecycle scripts. Keep `LSF_TYPESCRIPT_TOOLS` set when reusing an
 installation. The opt-in host build configuration optimizes compiler and
 component-validation libraries. Host assertions, checked arithmetic and every
 component-validation check remain enabled.
+The installed npm compiler tree can be read-only. The build applies its
+verified ComponentizeJS adapter in memory for each compiler process.
 
 Run the following six Bash blocks in one terminal.
 
