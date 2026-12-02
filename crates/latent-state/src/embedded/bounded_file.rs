@@ -64,7 +64,7 @@ impl BoundedFile {
         if file_bytes > maximum {
             return Err(StoreError::Capacity);
         }
-        let inner = FileBackend::new(file).map_err(|_| StoreError::Unavailable)?;
+        let inner = FileBackend::new(file);
         let status = StoreFileStatus {
             close: Arc::new(AtomicU8::new(0)),
             io: Arc::new(Mutex::new(IoState {
@@ -101,7 +101,7 @@ impl BoundedFile {
 }
 
 impl StorageBackend for BoundedFile {
-    fn len(&self) -> io::Result<u64> {
+    fn len(&self) -> Result<u64, BackendError> {
         self.status.charge(IoKind::Other, 0, None)?;
         let result = self.inner.len();
         self.status.observed(
@@ -111,7 +111,7 @@ impl StorageBackend for BoundedFile {
         result
     }
 
-    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
+    fn read(&self, offset: u64, out: &mut [u8]) -> Result<(), BackendError> {
         self.check(
             u64::try_from(out.len())
                 .ok()
@@ -123,7 +123,7 @@ impl StorageBackend for BoundedFile {
         result
     }
 
-    fn set_len(&self, len: u64) -> io::Result<()> {
+    fn set_len(&self, len: u64) -> Result<(), BackendError> {
         self.check(Some(len))?;
         self.status.charge(IoKind::Other, 0, Some(len))?;
         let result = self.inner.set_len(len);
@@ -131,7 +131,7 @@ impl StorageBackend for BoundedFile {
         result
     }
 
-    fn sync_data(&self) -> io::Result<()> {
+    fn sync_data(&self) -> Result<(), BackendError> {
         self.status.charge(IoKind::Other, 0, None)?;
         #[cfg(test)]
         {
@@ -142,14 +142,14 @@ impl StorageBackend for BoundedFile {
         }
         #[cfg(test)]
         if self.status.fail_sync.swap(false, Ordering::AcqRel) {
-            return Err(io::Error::other("injected store sync failure"));
+            return Err(io::Error::other("injected store sync failure").into());
         }
         let result = self.inner.sync_data();
         self.status.observed(None, result.is_ok())?;
         result
     }
 
-    fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
+    fn write(&self, offset: u64, data: &[u8]) -> Result<(), BackendError> {
         let end = u64::try_from(data.len())
             .ok()
             .and_then(|len| offset.checked_add(len));
@@ -161,7 +161,7 @@ impl StorageBackend for BoundedFile {
         result
     }
 
-    fn close(&self) -> io::Result<()> {
+    fn close(&self) -> Result<(), BackendError> {
         let result = self.inner.close();
         self.status
             .close

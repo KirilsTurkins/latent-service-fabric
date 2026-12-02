@@ -21,9 +21,9 @@ func Update(request api.UpdateRequest) wit.Result[api.Aggregate, api.BusinessErr
     command := state.AcquireCommand().Ok(); defer command.Close()
     stored := command.Get(key).Ok()
     old, valid := count(stored)
-    if !valid { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessErrorMalformedState) }
+    if !valid { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_MalformedState) }
     next := old + uint64(request.Delta)
-    if next < old { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessErrorOverflow) }
+    if next < old { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_Overflow) }
     viewVersion := command.Info().Ok().View.Version
     keyVersion := wit.None[[]byte]()
     if stored.IsSome() { keyVersion = wit.Some(stored.Some().Version) }
@@ -31,7 +31,7 @@ func Update(request api.UpdateRequest) wit.Result[api.Aggregate, api.BusinessErr
     payload := state.Value{Bytes: bytes, MediaType: media, Metadata: nil}
     command.Put(key, payload).Ok()
     intents.New("approved-event", "event", payload).Stage(command).Ok()
-    if request.Reject { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessErrorRejected) }
+    if request.Reject { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_Rejected) }
     return wit.Ok[api.Aggregate, api.BusinessError](api.Aggregate{Count: next,
         ViewVersion: viewVersion, KeyVersion: keyVersion})
 }
@@ -39,7 +39,7 @@ func Query() wit.Result[api.Aggregate, api.BusinessError] {
     query := state.AcquireQuery().Ok(); defer query.Close()
     stored := query.Get(key).Ok()
     count, valid := count(stored)
-    if !valid { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessErrorMalformedState) }
+    if !valid { return wit.Err[api.Aggregate, api.BusinessError](api.BusinessError_MalformedState) }
     keyVersion := wit.None[[]byte]()
     if stored.IsSome() { keyVersion = wit.Some(stored.Some().Version) }
     return wit.Ok[api.Aggregate, api.BusinessError](api.Aggregate{Count: count,

@@ -33,8 +33,8 @@ budget does not change node defaults; cancellation and shorter caller deadlines
 remain enforced. The opt-in build profile optimizes compiler implementation
 libraries while retaining host debug assertions and checked arithmetic.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and Temurin JDK
-25.0.4.1+1 (the CI distribution identifier is `25.0.4+101.0.LTS`).
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and Temurin JDK
+25.0.5.1+2 (the CI distribution identifier is `25.0.5+100000002.0.LTS`).
 Set `JAVA_HOME` to that JDK and put its `bin` first on `PATH`.
 The maintained TeaVM 0.15.0 C backend compiles Java to a Wasm component;
 no JVM is deployed. Install the other pinned compiler tools from the LSF checkout:
@@ -42,9 +42,9 @@ no JVM is deployed. Install the other pinned compiler tools from the LSF checkou
 ```sh
 JAVA_TOOLS=$(mktemp -d "${TMPDIR:-/tmp}/lsf-java-tools.XXXXXXXX")
 curl --fail --location --max-time 180 \
-  https://services.gradle.org/distributions/gradle-9.1.0-bin.zip \
+  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip \
   --output "$JAVA_TOOLS/gradle.zip"
-printf '%s  %s\n' a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806 "$JAVA_TOOLS/gradle.zip" | sha256sum --check --strict
+printf '%s  %s\n' 4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b "$JAVA_TOOLS/gradle.zip" | sha256sum --check --strict
 unzip -q "$JAVA_TOOLS/gradle.zip" -d "$JAVA_TOOLS"
 curl --fail --location --max-time 180 \
   https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \
@@ -52,9 +52,9 @@ curl --fail --location --max-time 180 \
 printf '%s  %s\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 "$JAVA_TOOLS/wasi-sdk.tar.gz" | sha256sum --check --strict
 tar -xzf "$JAVA_TOOLS/wasi-sdk.tar.gz" -C "$JAVA_TOOLS"
 export WASI_SDK_PATH="$JAVA_TOOLS/wasi-sdk-29.0-x86_64-linux"
-export PATH="$JAVA_TOOLS/gradle-9.1.0/bin:$PATH"
+export PATH="$JAVA_TOOLS/gradle-9.9.3/bin:$PATH"
 cargo install --locked wit-bindgen-cli --version 0.62.0
-cargo install --locked wasm-tools --version 1.254.0
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring

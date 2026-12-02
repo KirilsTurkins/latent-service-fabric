@@ -6,7 +6,7 @@ immutable. The maintained authoring command captures an exact candidate,
 verifies an explicit review and builds from the captured module tree. Library
 names describe provenance and never determine eligibility.
 
-Use the pinned Node 24.19.0 and Python 3.13.5 prerequisites from the
+Use the pinned Node 24.22.3 and Python 3.13.17 prerequisites from the
 [toolchain guide](../development/toolchain.md). Create an application with the
 [TypeScript authoring guide](typescript-authoring.md), or select its authenticated
 frontend template from [application development](../start/application-development.md).

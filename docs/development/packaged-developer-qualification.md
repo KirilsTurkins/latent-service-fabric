@@ -160,7 +160,7 @@ Windows WSL2 host and the opt-in editor devcontainer path.
 
 The Linux job then generates the opt-in devcontainer through the authenticated
 frontend and starts it with the independently pinned Dev Container CLI 0.89.0
-and host Node.js 24.19.0. It retains the generated configuration and separately
+and host Node.js 24.22.3. It retains the generated configuration and separately
 records two explicit qualification additions: the disconnected SSH peer's
 network namespace and a read-only pinned Python mount for the conductor. The
 application continues to use its own embedded Python; guest compilers and the

@@ -14,7 +14,7 @@ from tools.build_snapshot import SnapshotError, canonical, digest, is_reparse
 from tools.angular_build.inputs import decode, read
 
 ROOT = Path(__file__).resolve().parents[2]
-NODE_VERSION = '24.19.0'
+NODE_VERSION = '24.22.3'
 BUILD_STAGES = frozenset(('tool', 'node-version', 'configure', 'angular-compile', 'bundle',
                          'componentize', 'adapter-build', 'component-new', 'component-compose',
                          'component-validate', 'assembler'))

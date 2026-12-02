@@ -151,7 +151,7 @@ def run(commands, tool: Path, output: Path) -> dict:
     raw = commands.run('guard-control-emitted-wrapper-engine', node, script, output / 'derived/core.wasm')
     require(len(raw) <= 8192, 'rust-guard-controls-output-bound')
     result = json.loads(raw)
-    require(result.get('node') == '24.19.0' and result.get('outcomes') ==
+    require(result.get('node') == '24.22.3' and result.get('outcomes') ==
             [{'mode': value, 'trapped': value not in (0, 4)} for value in range(12)],
             'rust-guard-controls-exact-engine-outcomes')
     dispatch, dispatch_script = output / 'private-dispatch.wasm', output / 'private-dispatch.cjs'
@@ -161,7 +161,7 @@ def run(commands, tool: Path, output: Path) -> dict:
     dispatch_raw = commands.run('private-dispatch-emitted-helper-engine', node, dispatch_script, dispatch)
     require(len(dispatch_raw) <= 8192, 'rust-dispatch-controls-output-bound')
     dispatch_result = json.loads(dispatch_raw)
-    require(dispatch_result.get('node') == '24.19.0' and dispatch_result.get('outcomes') == [
+    require(dispatch_result.get('node') == '24.22.3' and dispatch_result.get('outcomes') == [
         {'method': method, 'pointer': pointer, 'value': value, 'trapped': value is None}
         for method, pointer, value in [('strict', 0, 107), ('strict', 1, None),
             ('release', 0, 107), ('release', 1, 17), ('ordinary', 0, None), ('ordinary', 1, 17)]],

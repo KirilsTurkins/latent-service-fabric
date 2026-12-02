@@ -9,19 +9,19 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-dotnet",
+        "uses": "actions/setup-dotnet",
         "with": {
           "dotnet-version": "10.0.100"
         }
@@ -33,9 +33,9 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
         "with": {
-          "version": "1.254.0"
+          "version": "1.256.0"
         }
       },
       {
@@ -77,7 +77,7 @@
       {
         "if": "always() && steps.evidence.outcome == 'success'",
         "name": "Retain admitted success or failure observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "dotnet-monitor-cancel-${{ github.sha }}",
@@ -88,7 +88,7 @@
       {
         "if": "always() && steps.evidence.outcome != 'success'",
         "name": "Retain only the failed-admission marker",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "dotnet-monitor-cancel-${{ github.sha }}",

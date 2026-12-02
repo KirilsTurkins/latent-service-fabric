@@ -15,13 +15,13 @@
     },
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-go",
+        "uses": "actions/setup-go",
         "with": {
           "go-version": "1.27.4",
           "cache": false
@@ -35,7 +35,7 @@
       {
         "name": "Retain bounded native-control evidence",
         "if": "always()",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "name": "go-owner-close-${{ github.sha }}",
           "retention-days": 7,

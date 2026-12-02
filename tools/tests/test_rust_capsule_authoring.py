@@ -175,7 +175,7 @@ class RustProjectTests(unittest.TestCase):
             project.locked_dependencies("my-project")
 
         read_text = Path.read_text
-        checksum = "71cab574d3d3805d7ee7a791d4172fabab13fdee199101d51abc9c1c0d634018"
+        checksum = "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1"
         self.assertEqual(original.count(checksum), 1)
         changed = original.replace(checksum, "0" * 64)
         with patch.object(Path, "read_text", lambda selected, *args, **kwargs:
@@ -184,7 +184,7 @@ class RustProjectTests(unittest.TestCase):
             project.locked_dependencies("my-project")
         authoritative = project.ROOT / "Cargo.lock"
         raw = authoritative.read_text()
-        local = 'name = "wasmtime"\nversion = "48.0.9"\n'
+        local = 'name = "wasmtime"\nversion = "48.0.10"\n'
         self.assertEqual(raw.count(local), 1)
         replaced = raw.replace(local, 'name = "wasmtime"\nversion = "48.0.6"\n')
         with patch.object(Path, "read_text", lambda selected, *args, **kwargs:
@@ -255,7 +255,7 @@ class RustProjectTests(unittest.TestCase):
         expected = {*project.PROJECTION_RECIPE, "Cargo.toml", "Cargo.lock",
                     *(host_bytes.PROVIDER + "/" + name for name in verified["files"])}
         self.assertEqual(set(materials), expected)
-        self.assertEqual(len(materials), 45)
+        self.assertEqual(len(materials), 46)
         self.assertTrue(expected <= set(build.selected_recipe()))
         self.assertTrue(expected <= set(application.RECIPE))
         self.assertTrue(set(project.PROJECTION_RECIPE) <= set(git_capture.MATERIALS))

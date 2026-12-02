@@ -106,14 +106,14 @@ def build(output: Path, tools: Path, *, node: str = 'node') -> dict:
         package = tools/'node_modules/@bytecodealliance/jco/package.json'
         package_raw = read_file(package)
         metadata = json.loads(package_raw)
-        if metadata.get('version') != '1.34.0' or metadata.get('name') != '@bytecodealliance/jco':
+        if metadata.get('version') != '1.43.0' or metadata.get('name') != '@bytecodealliance/jco':
             raise ValueError('typescript-source-splicer-pinned-jco-required')
         jco = tools/'node_modules/@bytecodealliance/jco/dist/jco.js'
         namespace = compiler_inventory(tools)
         write_json(output/'compiler-inputs.json',namespace)
         tool_inputs = {name:file_identity(path) for name,path in (
             ('jco-package',package),('jco-entry',jco),('compiler-lock',tools/'package-lock.json'))}
-        if run('node-version',node,'--version').strip() != b'v24.19.0':
+        if run('node-version',node,'--version').strip() != b'v24.22.3':
             raise ValueError('typescript-source-splicer-pinned-node-required')
         if run('rust-version','rustc','--version').split()[:2] != [b'rustc',b'1.97.1']:
             raise ValueError('typescript-source-splicer-pinned-rust-required')

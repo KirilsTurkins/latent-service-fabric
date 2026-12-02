@@ -113,7 +113,8 @@ fn memory(offset: u64, align: u32) -> MemArg {
     MemArg {
         offset,
         align,
-        memory_index: 0,
+        target: wasm_encoder::MemArgTarget::Memory(0),
+        ordering: None,
     }
 }
 fn reject(body: &mut Function) {
@@ -197,7 +198,7 @@ impl Reencode for RewriteAdmission {
         if self.derived_names {
             derived_names::subsection(self, names, section)
         } else {
-            reencode::utils::parse_custom_name_subsection(self, names, section)
+            derived_names::ordered_subsection(self, names, section)
         }
     }
     fn parse_function_section(

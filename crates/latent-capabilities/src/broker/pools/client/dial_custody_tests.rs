@@ -38,7 +38,64 @@ fn completed(_: &mut SocketWithTail) -> bool {
     true // Pool-order control only; no protected kernel retirement claim.
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// Maintenance may briefly own the registry or a client's backoff lock at
+// any observation point. Retry only the non-blocking snapshot, not retirement
+// or its assertions; a permanently busy observation still fails the test.
+async fn pool_snapshot(pools: &ProviderPools) -> super::super::ProviderPoolSnapshot {
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match pools.snapshot() {
+                Ok(snapshot) => break snapshot,
+                Err(error)
+                    if error.code == latent_core::PlatformErrorCode::ResourceExhausted
+                        && error.message == "capability-busy" =>
+                {
+                    tokio::task::yield_now().await;
+                }
+                Err(error) => panic!("pool snapshot failed: {error:?}"),
+            }
+        }
+    })
+    .await
+    .expect("bounded pool snapshot")
+}
+
+#[tokio::test]
+async fn pool_snapshot_waits_for_registry_and_client_observation_locks() {
+    use std::{
+        future::Future,
+        task::{Context, Poll, Waker},
+    };
+    let setup = Setup::new(single());
+    let before = pool_snapshot(&setup.pools).await;
+    let mut registry = Box::pin(pool_snapshot(&setup.pools));
+    {
+        let _held = setup.pools.inner.state.lock().unwrap();
+        assert!(matches!(
+            registry
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Pending
+        ));
+    }
+    assert_eq!(registry.await, before);
+    let mut client = Box::pin(pool_snapshot(&setup.pools));
+    {
+        let _held = setup.client.core.backoff.lock().unwrap();
+        assert!(matches!(
+            client
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Pending
+        ));
+    }
+    assert_eq!(client.await, before);
+    super::super::tests::fixture::clean(&setup.pools).await;
+}
+
+// The native worker below provides the concurrent destructor. Keep async
+// maintenance on this test thread so immediate setup is not a lock race.
+#[tokio::test]
 async fn failed_dial_original_quota_survives_real_socket_retirement() {
     let setup = Setup::new(single());
     let client = setup
@@ -71,11 +128,11 @@ async fn failed_dial_original_quota_survives_real_socket_retirement() {
     drop(call);
     drop(session);
     assert!(!observer.is_quiescent());
-    let original_metadata = setup.pools.snapshot().unwrap().metadata_bytes;
+    let original_metadata = pool_snapshot(&setup.pools).await.metadata_bytes;
     let runner = Arc::clone(&client);
     let worker = std::thread::spawn(move || runner.progress_original_stream_quarantine());
     let observed = reached.recv_timeout(Duration::from_secs(5)).unwrap();
-    let metadata_during_drop = setup.pools.snapshot().unwrap().metadata_bytes;
+    let metadata_during_drop = pool_snapshot(&setup.pools).await.metadata_bytes;
     let mut byte = [0];
     assert_eq!(peer.read(&mut byte).unwrap(), 0);
     resume.send(()).unwrap();
@@ -86,24 +143,7 @@ async fn failed_dial_original_quota_survives_real_socket_retirement() {
         "original dial quota and lease must outlive the socket owner"
     );
     assert_eq!(metadata_during_drop, original_metadata);
-    // The pool maintenance owner may hold its snapshot lock after the
-    // original socket has retired. Retry only that transient observation.
-    let snapshot = tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            match setup.pools.snapshot() {
-                Ok(snapshot) => break snapshot,
-                Err(error)
-                    if error.code == latent_core::PlatformErrorCode::ResourceExhausted
-                        && error.message == "capability-busy" =>
-                {
-                    tokio::task::yield_now().await;
-                }
-                Err(error) => panic!("pool snapshot failed after dial retirement: {error:?}"),
-            }
-        }
-    })
-    .await
-    .expect("bounded pool snapshot after dial retirement");
+    let snapshot = pool_snapshot(&setup.pools).await;
     assert!(snapshot.metadata_bytes < original_metadata);
     assert_eq!(client.core.connections.load(Ordering::Acquire), 0);
     assert_eq!(client.core.epoch.quarantined.load(Ordering::Acquire), 0);
@@ -170,7 +210,9 @@ async fn failed_dial_socket_panic_keeps_original_remaining_quota_in_paid_slot() 
     super::super::tests::fixture::clean(&setup.pools).await;
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// The waker and destructor still run on the explicit native worker.
+// Async maintenance must not race the one-shot test retirement step.
+#[tokio::test]
 async fn failed_dial_last_lease_waker_panic_keeps_remaining_original_quota() {
     use std::{
         future::Future,

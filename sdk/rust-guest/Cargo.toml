@@ -18,4 +18,4 @@ standard-logging = ["dep:latent-standard-stdio"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 latent-component-bindings = { path = "../../crates/latent-component-bindings" }
 latent-standard-stdio = { path = "../rust-standard-stdio", optional = true }
-zeroize = { version = "=1.9.1", features = ["alloc"] }
+zeroize = { version = "=1.9.2", features = ["alloc"] }

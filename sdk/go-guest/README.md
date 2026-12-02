@@ -24,7 +24,7 @@ Linux-node transaction execution matrix are tracked by #389.
 
 This profile uses pinned upstream Go 1.27.4 with the reviewed `wasiOnIdle`
 scheduler source overlay and
-componentize-go 0.4.3 commit recorded in [toolchain.lock.json](toolchain.lock.json).
+componentize-go 0.5.4 commit recorded in [toolchain.lock.json](toolchain.lock.json).
 Do not substitute stock Go or TinyGo. No ambient WASI imports survive the
 closed runtime adapter. Runtime clocks and entropy are explicit LSF imports,
 requiring installed providers, policy bindings and per-deployment grants.
@@ -66,7 +66,7 @@ version-locked and hashed; application sources are captured before compilation
 and checked again afterward.
 
 The project includes the actual `go.mod` and `go.sum` used to assemble the
-generated component module. The SDK pins `go.bytecodealliance.org/pkg v0.2.3`;
+generated component module. The SDK pins `go.bytecodealliance.org/pkg v0.4.1`;
 application modules and local replacements use the separate
 [native lock, capture and review workflow](../../docs/component-development/go-dependencies.md).
 That workflow cannot replace the SDK runtime dependency or fall back to an

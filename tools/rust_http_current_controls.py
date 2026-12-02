@@ -224,8 +224,8 @@ def qualify(prepared, output, revision):
     from tools.rust_capsule_build import Commands
     from tools.rust_capsule_project import ROOT, checked_path, fresh, write_json
 
-    require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 5) and os.geteuid() != 0,
-        'rust-http-current-linux-unprivileged-python3135')
+    require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 17) and os.geteuid() != 0,
+        'rust-http-current-linux-unprivileged-python31317')
     require(re.fullmatch('[0-9a-f]{40}', revision) is not None, 'rust-http-current-revision')
     prepared, output = checked_path(prepared), checked_path(output)
     for path in (prepared, output):

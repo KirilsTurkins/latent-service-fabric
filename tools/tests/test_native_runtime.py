@@ -43,7 +43,7 @@ def fixture(version: str = "0.1.0-test.1") -> tuple[dict, bytes]:
     executable = hashlib.sha256(payloads["bin/latent-aot-compiler"]).hexdigest()
     metadata = {"schemaVersion": "latent.native-release.v1", "version": version, "sourceCommit": "a" * 40,
                 "target": verify.TARGET, "toolchain": {"rust": "1.97.1", "lockSha256": "b" * 64},
-                "engine": {"wasmtimeVersion": "48.0.9", "hostAbiProfile": "lsf-host-abi-phase3-v5",
+                "engine": {"wasmtimeVersion": "48.0.10", "hostAbiProfile": "lsf-host-abi-phase3-v5",
                            "compilerSha256": executable, "dynamicDependencies": ["libc.so.6"]},
                 "platform": dict(verify.PLATFORM),
                 "compatibility": {"installerFormat": 1, "nodeConfigFormat": 1, "migration": "none", "upgradeFrom": []},
@@ -114,7 +114,7 @@ class ManifestTests(unittest.TestCase):
             old["version"]: {"metadata": old, "publisher": "publisher"}}, "currentVersion": old["version"]}
         release = SimpleNamespace(metadata=new, publisher="publisher")
         profile = {"hostAbiProfile": verify.TRANSACTION_ABI, "hostAbiDigest": "sha256:" + "a" * 64,
-                   "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "4.4.0"}}
+                   "abiFileSha256": "b" * 64, "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
         new["engine"]["transactionState"] = copy.deepcopy(profile)
         lifecycle.compatible(state, release, True, configuration.LOCAL)
         old["engine"]["transactionState"] = profile
@@ -207,10 +207,10 @@ class ManifestTests(unittest.TestCase):
         from tools import host_codec_wasmtime as codec_wasmtime
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         current = [source for source in policy["sources"]
-                   if source["donor"] == {"name": "wasmtime", "version": "48.0.9", "file": "LICENSE"}]
+                   if source["donor"] == {"name": "wasmtime", "version": "48.0.10", "file": "LICENSE"}]
         self.assertEqual(len(current), 1)
         source = current[0]
-        self.assertEqual(source["sourceCommit"], "6d94ceb1b955f52bafbe0892836b2a91a0bb6649")
+        self.assertEqual(source["sourceCommit"], "0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d")
         self.assertEqual(source["sha256"], "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5")
         self.assertEqual(len(source["packages"]), 14)
         locks = [tomllib.loads((ROOT / name).read_text())["package"]
@@ -218,7 +218,7 @@ class ManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.9", "source": "registry+example",
+            donor = {"name": "wasmtime", "version": "48.0.10", "source": "registry+example",
                      "repository": source["repository"], "license": source["license"],
                      "manifest_path": str(directory / "Cargo.toml")}
             for lock in locks:
@@ -244,7 +244,7 @@ class ManifestTests(unittest.TestCase):
                                 self.assertEqual(evidence["nativeCohort"], codec_wasmtime.COHORT)
                                 self.assertEqual(evidence["donorSourceRecordSha256"], codec_wasmtime.RECORD_SHA256)
                                 self.assertEqual(evidence["donorUpstreamArchiveSha256"],
-                                    "71cab574d3d3805d7ee7a791d4172fabab13fdee199101d51abc9c1c0d634018")
+                                    "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1")
                             else:
                                 self.assertEqual(evidence["donorCrateSha256"], selected["wasmtime"]["checksum"])
                             for sources in ([entry for entry in policy["sources"] if entry is not source],
@@ -265,13 +265,13 @@ class ManifestTests(unittest.TestCase):
                 return shared_license(child, donors, checksums, policy)
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         source = next(row for row in policy["sources"]
-                      if row["donor"] == {"name": "wasmtime", "version": "48.0.9", "file": "LICENSE"})
+                      if row["donor"] == {"name": "wasmtime", "version": "48.0.10", "file": "LICENSE"})
         lock = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
         child_lock = next(row for row in lock if row["name"] == "wasmtime-internal-core")
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.9", "source": None,
+            donor = {"name": "wasmtime", "version": "48.0.10", "source": None,
                 "repository": source["repository"], "license": source["license"],
                 "manifest_path": str(ROOT / codec_wasmtime.PROVIDER / "Cargo.toml")}
             child = {**donor, "name": child_lock["name"], "version": child_lock["version"],
@@ -412,7 +412,7 @@ class FileTests(unittest.TestCase):
         abi = document(abi_bytes)
         profile = {"hostAbiProfile": abi["id"], "hostAbiDigest": abi["digest"],
                    "abiFileSha256": hashlib.sha256(abi_bytes).hexdigest(),
-                   "store": {**verify.TRANSACTION_STORE, "engineVersion": "4.4.0"}}
+                   "store": {**verify.TRANSACTION_STORE, "engineVersion": "5.0.0"}}
         self.assertEqual(checks.abi_profile(ROOT, {}, engine), engine["hostAbiProfile"])
         with self.assertRaisesRegex(InstallError, "does-not-admit-transaction-state"):
             checks.abi_profile(ROOT, {"state": {}}, engine)

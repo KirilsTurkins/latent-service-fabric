@@ -294,9 +294,9 @@ class SecurityFixtureTests(unittest.TestCase):
     def test_renderer_toolchain_removes_the_unpatched_archive_extractor(self) -> None:
         path = "examples/renderer-profile/package.json"
         manifest = decode_json(read_file(ROOT, path))
-        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.0")
+        self.assertEqual(manifest["overrides"]["@bytecodealliance/weval"], "0.5.1")
         packages = npm_packages(ROOT, {"path": path, "lock": "examples/renderer-profile/package-lock.json"})
-        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.0"})
+        self.assertEqual({package.version for package in packages if package.name == "@bytecodealliance/weval"}, {"0.5.1"})
         self.assertFalse(any(package.name == "decompress" or package.name.startswith("decompress-") for package in packages))
 
     def test_bundled_dependencies_require_reviewed_integrity_pinned_owner(self) -> None:
@@ -338,11 +338,11 @@ class SecurityFixtureTests(unittest.TestCase):
         packages = npm_packages(self.root, entry)
         lock = decode_json(read_file(self.root, entry["lock"]))
         self.assertEqual(len(packages), len(lock["packages"]) - 1)
-        self.assertEqual(len(packages), 144)
+        self.assertEqual(len(packages), 147)
         values = {(row.name, row.version) for row in packages}
-        self.assertIn(("npm", "11.19.1"), values)
-        self.assertIn(("ip-address", "10.7.4"), values)
-        self.assertIn(("brace-expansion", "5.0.12"), values)
+        self.assertIn(("npm", "12.2.3"), values)
+        self.assertIn(("ip-address", "10.7.7"), values)
+        self.assertIn(("brace-expansion", "5.1.2"), values)
         self.assertIn(("balanced-match", "4.0.4"), values)
         self.assertIn(("undici", "6.29.1"), values)
         self.assertIn(("http-cache-semantics", "4.3.0"), values)

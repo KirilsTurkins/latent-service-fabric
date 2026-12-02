@@ -210,6 +210,7 @@ class LlvmSsaConsumer(unittest.TestCase):
         # The unfilled production pin remains untouched. Bind this fixture's
         # actual current recipe bytes only for this source-control invocation.
         recipe = producer.recipe()
+        recipe['tools/data/java-llvm-ssa/requirements.lock'] = dict(inputs.LIT_LOCK)
         recipe_pin = mock.patch.object(inputs, 'RECIPE_SHA', patch.sha(carrier.encode(recipe)))
         recipe_pin.start()
         self.addCleanup(recipe_pin.stop)

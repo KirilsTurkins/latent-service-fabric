@@ -6,7 +6,7 @@ The maintained `rust_capsule.py` command captures a separate dependency closure,
 accepts an exact reviewed candidate and verifies it before compilation. Library
 names are provenance; they are not an eligibility catalogue.
 
-Use the pinned Rust 1.97.1 toolchain and Python 3.13.5 from the
+Use the pinned Rust 1.97.1 toolchain and Python 3.13.17 from the
 [toolchain guide](../development/toolchain.md). Create a capsule with the
 [Rust authoring guide](rust-authoring.md), or use the authenticated Rust template
 from [application development](../start/application-development.md). The examples

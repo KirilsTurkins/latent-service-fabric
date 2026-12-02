@@ -26,10 +26,85 @@ SECURITY_ACTION_PIN_INVERSES = (
 )
 
 
+def historical_toolchain(value):
+    """Restore reviewed tool version and release identities for archived workflow comparisons."""
+    pins = (
+        ('3.13.17', '3.13.5'),
+        ('24.22.3', '24.19.0'),
+        ('25.0.5.1+2', '25.0.4.1+1'),
+        ('25.0.5+100000002.0.LTS', '25.0.4+101.0.LTS'),
+        ('9.9.3', '9.1.0'),
+        ('4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b', 'a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806'),
+        ('1.256.0', '1.254.0'),
+        ('508962511', '483720667'),
+        ('0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d', 'd0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd'),
+        ('73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623', 'cc1f862d69363aac2d4a88f01c414a2dcf10858632d0c0a45e93ff60503979d6'),
+        ('5872407', '5862464'),
+        ('5872408', '5862465'),
+        ('20266752', '20231696'),
+        ('114be5245 2026-08-10', 'bb58fdf91 2026-07-20'),
+    )
+    for current, previous in pins:
+        if isinstance(value, bytes):
+            current, previous = current.encode('ascii'), previous.encode('ascii')
+        value = value.replace(current, previous)
+    return value
+
+
+UPSTREAM_ACTION_HISTORY = (
+    ('actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8', 'v4.2.2',
+     'KirilsTurkins/lsf-attest-build-provenance@d67c304058531c46441ba89c83b3bbe075fd9d00', 'v4.2.2 + upstream changes + LSF security fixes'),
+    ('bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613', 'v1.1.3',
+     'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', 'v1.1.3 + upstream changes + LSF security fixes'),
+    ('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'v7.0.1',
+     'KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13', 'v7.0.1 + upstream changes + LSF security fixes'),
+    ('actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0',
+     'KirilsTurkins/lsf-cache/restore@2571c499f8aa6b4db4b4b5632bea291d6be58dc8', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0',
+     'KirilsTurkins/lsf-cache/save@2571c499f8aa6b4db4b4b5632bea291d6be58dc8', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346', 'v5.0.1',
+     'KirilsTurkins/lsf-deploy-pages@f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', 'v5.0.1 + upstream changes + LSF security fixes'),
+    ('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', 'v8.0.2',
+     'KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389', 'v8.0.2 + upstream changes + LSF security fixes'),
+    ('Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0', 'v2.9.3',
+     'KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334', 'v2.9.3 + upstream changes + LSF security fixes'),
+    ('actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73', 'v6.1.0',
+     'KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'v6.0.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5', 'v7.1.0',
+     'KirilsTurkins/lsf-setup-go@92a5903f5ff2b45e67c517d23c18501025a55a12', 'v7.0.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880', 'v6.3.0',
+     'KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'v7.2.0',
+     'KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a', 'v7.1.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0', 'v7.1.0',
+     'KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee', 'v7.1.0 + upstream changes + LSF security fixes'),
+    ('mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29', 'v2.2.1',
+     'KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3', 'v2.2.1 + upstream changes + LSF security fixes'),
+    ('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'v7.0.2',
+     'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc', 'v7.0.2 + upstream changes + LSF security fixes'),
+    ('actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9', 'v5.0.0',
+     'KirilsTurkins/lsf-upload-pages-artifact@e6e68b294bf8395e09cb1979426d1b579ef1760d', 'v5.0.0 + upstream changes + LSF security fixes'),
+)
+
+
+def historical_action_repositories(value):
+    # Reconstruct the action references and version comments in archived workflows.
+    for current, tag, previous, old_comment in UPSTREAM_ACTION_HISTORY:
+        if isinstance(value, bytes):
+            current, tag, previous, old_comment = (v.encode("ascii") for v in (current, tag, previous, old_comment))
+        if current not in value:
+            continue
+        pattern = re.escape(current) + (rb'(["\x27]?,? +# )' if isinstance(value, bytes) else r'(["\x27]?,? +# )') + re.escape(tag)
+        value = re.sub(pattern, lambda m: previous + m[1] + old_comment, value)
+        value = value.replace(current, previous)
+    return value
+
+
 def historical_security_actions(value):
     """Invert only the eleven reviewed security pins before immutable old guards."""
     if type(value) not in (str, bytes):
         raise AssertionError('historical-workflow-exact-current-security-actions-required')
+    value = historical_action_repositories(value)
     for action, current_sha, previous_sha in SECURITY_ACTION_PIN_INVERSES:
         prefix = action + '@'
         current, previous = prefix + current_sha, prefix + previous_sha
@@ -42,7 +117,7 @@ def historical_security_actions(value):
         if value.count(prefix) != len(re.findall(re.escape(current) + terminal, value)):
             raise AssertionError('historical-workflow-exact-current-security-actions-required')
         value = value.replace(current, previous)
-    return value
+    return historical_toolchain(value)
 
 
 def replace_json(path, value):
@@ -232,7 +307,7 @@ class ScratchQualification(unittest.TestCase):
             rust = [(i, step) for i, step in enumerate(steps)
                     if step.get('uses', '').startswith('dtolnay/rust-toolchain@')]
             cache = [(i, step) for i, step in enumerate(steps)
-                     if step.get('uses', '').startswith('KirilsTurkins/lsf-rust-cache@')]
+                     if step.get('uses', '').startswith('Swatinem/rust-cache@')]
             self.assertEqual(len(rust), 1)
             self.assertEqual(len(cache), 1)
             self.assertLess(rust[0][0], cache[0][0])
@@ -294,7 +369,7 @@ class ScratchQualification(unittest.TestCase):
         self.assertNotIn('cargo test', commands)
         tools = [step['with'] for step in child['steps'] if 'setup@' in step.get('uses', '')
             or 'setup-zig@' in step.get('uses', '')]
-        self.assertIn({'version': '1.254.0'}, tools)
+        self.assertIn({'version': '1.256.0'}, tools)
         self.assertIn({'version': '0.16.0'}, tools)
         export = jobs['runtime']['steps'][-2]['run']
         self.assertIn('--export-bundle --language c', export)

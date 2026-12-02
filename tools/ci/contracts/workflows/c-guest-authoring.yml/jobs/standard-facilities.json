@@ -11,15 +11,15 @@
         "run": "echo \"LSF_C_LIBFETCH_STARTED_NS=$(date +%s%N)\" >> \"$GITHUB_ENV\""
       },
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
@@ -30,7 +30,7 @@
       },
       {
         "name": "Restore compiled Rust dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -44,21 +44,21 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
         "with": {
-          "version": "1.254.0"
+          "version": "1.256.0"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
-          "node-version": "24.19.0"
+          "node-version": "24.22.3"
         }
       },
       {
@@ -109,7 +109,7 @@
       {
         "if": "always()",
         "name": "Retain bounded C standard runtime proof including failures",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "c-standard-facilities-${{ github.run_id }}",

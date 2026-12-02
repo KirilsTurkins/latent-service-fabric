@@ -104,7 +104,9 @@ class DeclaredRecipeCapture(unittest.TestCase):
 
 
 class AdvertisedRecipeDistribution(unittest.TestCase):
-    def stage(self, profile):
+    def stage(self, profile, *, manifests=None, missing=None):
+        if manifests is None:
+            manifests = {name: build.HOST_MANIFESTS[name] for name in (V4, profile)}
         owned = tempfile.TemporaryDirectory()
         self.addCleanup(owned.cleanup)
         root = Path(owned.name)
@@ -116,12 +118,16 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",
                  "tools/dev_managed_tools.py", "examples/echo-contract/capsule.json",
-                 "examples/echo-contract/deployment.json", build.HOST_MANIFESTS[profile]}
-        for name in names:
+                 "examples/echo-contract/deployment.json", "tools/dev_workflow/transaction_binding.py",
+                 *manifests.values()}
+        for name in names - {missing}:
             path = source / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(name.encode())
+        # These historical captures have a frozen supported-profile registry,
+        # not today's registry with its later manifests silently missing.
         with patch.object(dev_tool_distribution, "ROOT", source), \
+                patch.object(build, "HOST_MANIFESTS", manifests), \
                 patch.object(dev_tool_distribution, "HOST_ABI", profile):
             dev_tool_distribution.recipe(payload, "go")
         return source, payload / "recipe"
@@ -138,6 +144,45 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
         for profile in (V4, V5):
             self.assertEqual((staged / build.HOST_MANIFESTS[profile]).read_bytes(),
                              (source / build.HOST_MANIFESTS[profile]).read_bytes())
+
+    def test_current_distribution_retains_every_supported_manifest_exactly(self):
+        manifests = dict(build.HOST_MANIFESTS)
+        for profile in (dev_tool_distribution.HOST_ABI, dev_tool_distribution.TRANSACTION_HOST_ABI):
+            with self.subTest(profile=profile):
+                source, staged = self.stage(profile, manifests=manifests)
+                for name in manifests.values():
+                    self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+
+    def test_current_distribution_refuses_any_missing_supported_manifest(self):
+        manifests = dict(build.HOST_MANIFESTS)
+        for missing in manifests.values():
+            with self.subTest(missing=missing), self.assertRaises(FileNotFoundError) as failure:
+                self.stage(dev_tool_distribution.HOST_ABI, manifests=manifests, missing=missing)
+            self.assertTrue(Path(failure.exception.filename).as_posix().endswith("/source/" + missing))
+
+    def test_missing_transaction_binding_is_refused(self):
+        name = "tools/dev_workflow/transaction_binding.py"
+        for advertised in build.HOST_MANIFESTS:
+            with self.subTest(advertised=advertised), self.assertRaises(FileNotFoundError) as caught:
+                self.stage(advertised, manifests=dict(build.HOST_MANIFESTS), missing=name)
+            self.assertTrue(Path(caught.exception.filename).as_posix().endswith("/source/" + name))
+
+    def test_advertised_profile_does_not_remove_other_supported_host_manifests(self):
+        # Installed compilers select a profile from the project's declared WIT,
+        # not the frontend's advertised default or an optional catalogue.
+        for advertised in build.HOST_MANIFESTS:
+            with self.subTest(advertised=advertised):
+                source, staged = self.stage(advertised, manifests=dict(build.HOST_MANIFESTS))
+                for name in build.HOST_MANIFESTS.values():
+                    self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+                name = "tools/dev_workflow/transaction_binding.py"
+                self.assertEqual((staged / name).read_bytes(), (source / name).read_bytes())
+
+    def test_distribution_refuses_each_missing_supported_manifest_without_fallback(self):
+        for name in build.HOST_MANIFESTS.values():
+            with self.subTest(missing=name), self.assertRaises(FileNotFoundError) as failure:
+                self.stage(V4, manifests=dict(build.HOST_MANIFESTS), missing=name)
+            self.assertTrue(Path(failure.exception.filename).as_posix().endswith("/source/" + name))
 
 
 if __name__ == "__main__":

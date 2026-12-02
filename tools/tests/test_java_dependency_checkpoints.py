@@ -56,7 +56,7 @@ class JavaDependencyCheckpointTests(unittest.TestCase):
             receipt = directory / 'native-tuple.json'
             write_json(receipt, {
                 'status': 'passed', 'features': [], 'tupleRole': 'ordinary-defaults',
-                'hostAbiProfile': 'lsf-host-abi-phase3-v5', 'wasmtimeVersion': '48.0.9',
+                'hostAbiProfile': 'lsf-host-abi-phase3-v5', 'wasmtimeVersion': '48.0.10',
                 'head': '1' * 40, 'tree': '2' * 40,
                 'binaries': {name: file_identity(directory / name) for name in programme.PRODUCTS},
             })

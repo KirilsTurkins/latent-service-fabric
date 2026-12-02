@@ -141,7 +141,7 @@ pub(super) fn open_artifacts(root: &TempRoot) -> Arc<DirectoryArtifactRepository
 pub(super) fn open_store(root: &TempRoot, artifacts: &Arc<DirectoryArtifactRepository>) -> Store {
     let profile = RuntimeCompatibilityProfile::new(
         "wasmtime",
-        "48.0.9",
+        "48.0.10",
         "x86_64-unknown-linux-gnu",
         &["x86_64.sse2"],
         256 * 1024 * 1024,
