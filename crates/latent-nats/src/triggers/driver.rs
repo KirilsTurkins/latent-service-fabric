@@ -5,7 +5,7 @@ use super::{
     Acknowledgement, NatsTriggers, TriggerStep, TriggerTerminal,
 };
 use crate::{network, provider::tick, EventError, Result};
-use latent_node::LocalActivationManager;
+use latent_node::{transaction_runtime::TransactionCompletionResult, LocalActivationManager};
 use std::{
     future::Future,
     sync::{atomic::Ordering, Arc},
@@ -63,6 +63,7 @@ impl NatsTriggers {
                 delivery_count: 0,
                 route_generation: 0,
                 terminal: TriggerTerminal::Rejected,
+                recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
                 error: Some(error),
             };
@@ -235,6 +236,7 @@ impl NatsTriggers {
                 delivery_count: identity.delivery,
                 route_generation,
                 terminal,
+                recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
                 error: Some(EventError::Cancelled),
             }));
@@ -250,6 +252,12 @@ impl NatsTriggers {
         }
         if terminal == TriggerTerminal::Exhausted {
             tick(&self.monitor.0.exhausted);
+        }
+        let recovered_terminal = completion.as_ref().is_some_and(|owned| {
+            matches!(owned.result, TransactionCompletionResult::Existing { .. })
+        });
+        if recovered_terminal {
+            tick(&self.monitor.0.recovered_terminal);
         }
         let mut hold_error = None;
         if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
@@ -289,6 +297,7 @@ impl NatsTriggers {
             delivery_count: identity.delivery,
             route_generation,
             terminal,
+            recovered_terminal,
             acknowledgement,
             error: error.or(hold_error),
         }))
@@ -311,6 +320,7 @@ impl NatsTriggers {
             delivery_count: identity.delivery,
             route_generation,
             terminal: TriggerTerminal::RecoveryRequired,
+            recovered_terminal: false,
             acknowledgement: Acknowledgement::NotSent,
             error: Some(error),
         }

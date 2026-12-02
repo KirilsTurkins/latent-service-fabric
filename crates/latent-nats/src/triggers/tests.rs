@@ -148,6 +148,7 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
         delivery_count: 3,
         route_generation: u64::MAX - 1,
         terminal: super::TriggerTerminal::RecoveryRequired,
+        recovered_terminal: false,
         acknowledgement: super::Acknowledgement::NotSent,
         error: Some(EventError::PermissionDenied),
     };
@@ -160,6 +161,7 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
             "deliveryCount": 3,
             "routeGeneration": (u64::MAX - 1).to_string(),
             "terminal": "recovery-required",
+            "recoveredTerminal": false,
             "acknowledgement": "not-sent",
             "error": "permission-denied",
         })

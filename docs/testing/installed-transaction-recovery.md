@@ -176,6 +176,13 @@ A stale inspection requires a fresh read. If an interrupted write leaves a
 checkpoint mismatch, startup and offline enrollment hold the source for
 reconciliation. Keep both the original database and external checkpoint.
 
+The local shutdown report counts deliveries submitted to activation admission
+in `executions`, including duplicates. `recoveredTerminalDeliveries` counts
+deliveries that recovered a current-authorized retained commit or rejection.
+The last delivery includes `recoveredTerminal` and an independent
+`acknowledgement` status. A recovered disposition can remain unsettled at the
+broker.
+
 ## Finite current ownership
 
 An offline snapshot of anchored inbox history includes the complete retained
