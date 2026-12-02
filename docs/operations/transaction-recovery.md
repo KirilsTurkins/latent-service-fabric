@@ -16,6 +16,15 @@ complete terminal/pending native and packaged qualification. The
 describes native action inputs, original source identities, destination custody
 and retained acceptance limits.
 
+## Observe state store pressure
+
+Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
+read the fixed `state-store-` entries in `data.inventory.topology.entries`. Phase 4 shows
+the storage workers and the ordinary and recovery queue, accepted-job and
+retained-byte limits with observed usage. Ordinary retained bytes include
+the resident engine allocation. Accepted jobs keep their charge until their
+physical owners retire, even after a client disconnects.
+
 ## Run a command once
 
 Install the signed aggregate's `query` and `update` operations with their
