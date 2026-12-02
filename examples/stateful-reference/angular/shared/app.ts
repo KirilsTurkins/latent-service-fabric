@@ -114,9 +114,9 @@ export class App {
     const current = this.draft();
     if (!current) return;
     await this.run(async client => {
-      // Preserve this screen's business revision. No current reread is allowed
-      // to silently refresh an already prepared edit or its original identity.
-      client.prepare(current.draftId, current.revision, this.chosenUnits(), this.rejectEdit());
+      // Preserve both observations from this screen through the original edit.
+      const expectedState = current.keyVersion === undefined ? '"absent"' : '"' + current.keyVersion + '"';
+      client.prepare(current.draftId, current.revision, this.chosenUnits(), this.rejectEdit(), expectedState);
       this.originalRetained.set(true); this.status.set('pending');
       const result = await client.submit(); this.update(result);
       if (result.disposition === 'committed') this.update(await client.query(current.draftId));

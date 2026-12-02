@@ -104,12 +104,12 @@ actual namespace and current deployment. Inspect it with
 `latent --phase4 state inspect` and the same namespace selector.
 
 Open the installed draft application with Alice's authorized credential.
-Change the units and choose **Save draft**. The command records the original
-screen revision. A committed update changes both state keys and stages two
-notification intents. A fresh query displays the new revision. Open the draft
-in two tabs before saving to exercise a stale edit. After the first tab commits,
-the second tab's original revision can conflict. Use a fresh query before
-choosing a new edit.
+Change the units and choose **Save draft**. The command keeps the screen's
+business revision and sends the originally observed key version as `If-Match`.
+A committed update changes both state keys and stages two notification intents.
+Open the draft in two tabs before saving to exercise a stale edit. After the
+first tab commits, the second tab's original version can conflict. Resolve
+the original command and load the current draft before choosing a new edit.
 
 Select **Reject this edit** before saving to exercise a durable business
 rejection. Check that the revision and units stay the same and the original
