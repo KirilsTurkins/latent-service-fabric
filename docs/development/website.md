@@ -36,8 +36,8 @@ are exact pins, not floating recommendations. There is no root npm workspace.
 
 The explicit `npm-12.2.3-lsf-bundle-v8` derivation replaces npm's bundled
 `ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
-with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 before executing the package manager.
-Preparation authenticates eight registry archives and four SHA-bound source repair
+with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 and adapts npm and its consumers to tar 8.0.5 before executing the package manager.
+Preparation authenticates nine registry archives and four SHA-bound source repair
 documents, executes no package code and writes deterministic TARs under ignored
 `target/`. The npm bundle includes the maintained HTTP cache repair; website and
 framework locks select the same repaired cache and bounded braces distribution.

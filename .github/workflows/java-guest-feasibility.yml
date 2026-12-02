@@ -496,6 +496,36 @@ jobs:
       - name: Retain diagnostics, generated source and component candidates
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        env:
+          JAVA_CAPSULE_ARTIFACT_PATHS: |-
+            ${{ runner.temp }}/java-capsule-authoring/*.json
+            ${{ runner.temp }}/java-capsule-authoring/logs/**
+            ${{ runner.temp }}/java-capsule-authoring/builds/**
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/**/*.json
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/build/**
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/provider/**
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-acquisition/*.log
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-acquisition/*.command.json
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-build/component.wasm
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/FAILED.json
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/controls/*.json
+            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/after-*.json
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/*.json
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/logs/**
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/*.json
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/component.wasm
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/compiler-logs/**
+            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/logs/**
+            ${{ runner.temp }}/java-capsule-authoring/node/**
+            ${{ runner.temp }}/java-capsule-authoring/node-my-server/**
+            ${{ runner.temp }}/java-capsule-authoring/node-my-server-helper/**
+            ${{ runner.temp }}/java-capsule-authoring/releases/**
+            ${{ runner.temp }}/java-capsule-authoring/release-my-server/**
+            ${{ runner.temp }}/java-capsule-authoring/release-my-server-helper/**
+            ${{ runner.temp }}/java-capsule-authoring/guide/guide.json
+            ${{ runner.temp }}/java-capsule-authoring/guide/guide.sh
+            ${{ runner.temp }}/java-capsule-authoring/guide/logs/**
+            ${{ runner.temp }}/java-capsule-authoring/guide/projects/results/**
         with:
           name: java-guest-feasibility-${{ github.sha }}
           path: |
@@ -729,34 +759,7 @@ jobs:
             ${{ runner.temp }}/java-http-composition/**/generated-client.*.log
             ${{ runner.temp }}/java-http-composition/projects/adapter/http/**
             ${{ runner.temp }}/java-composition-shapes/**
-            ${{ runner.temp }}/java-capsule-authoring/*.json
-            ${{ runner.temp }}/java-capsule-authoring/logs/**
-            ${{ runner.temp }}/java-capsule-authoring/builds/**
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/**/*.json
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/build/**
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/provider/**
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-acquisition/*.log
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-acquisition/*.command.json
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-library/compiler-build/component.wasm
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/FAILED.json
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/controls/*.json
-            ${{ runner.temp }}/java-capsule-authoring/standard-http-node/after-*.json
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/*.json
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/logs/**
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/*.json
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/component.wasm
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/compiler-logs/**
-            ${{ runner.temp }}/java-capsule-authoring/sdk-guests/java-*/logs/**
-            ${{ runner.temp }}/java-capsule-authoring/node/**
-            ${{ runner.temp }}/java-capsule-authoring/node-my-server/**
-            ${{ runner.temp }}/java-capsule-authoring/node-my-server-helper/**
-            ${{ runner.temp }}/java-capsule-authoring/releases/**
-            ${{ runner.temp }}/java-capsule-authoring/release-my-server/**
-            ${{ runner.temp }}/java-capsule-authoring/release-my-server-helper/**
-            ${{ runner.temp }}/java-capsule-authoring/guide/guide.json
-            ${{ runner.temp }}/java-capsule-authoring/guide/guide.sh
-            ${{ runner.temp }}/java-capsule-authoring/guide/logs/**
-            ${{ runner.temp }}/java-capsule-authoring/guide/projects/results/**
+            ${{ env.JAVA_CAPSULE_ARTIFACT_PATHS }}
           if-no-files-found: warn
           retention-days: 14
 
