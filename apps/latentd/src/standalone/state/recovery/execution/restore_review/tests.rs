@@ -68,7 +68,7 @@ fn first_review_and_replay_keep_original_identity_and_never_resume_the_namespace
             .iter()
             .any(|row| &row.key == key && row.value == view.get(key).unwrap()));
     }
-    let observed = fixture.observed(&view);
+    let observed = Fixture::observed(&view);
     assert_eq!(observed.namespace.status, NamespaceStatus::Quiescing);
     assert_eq!(
         observed.history.status,
@@ -106,7 +106,7 @@ fn initial_and_replayed_reviews_reject_wrong_view_snapshot_window_and_malformed_
         }
         let original = fixture.guard();
         let view = fixture.store.snapshot().unwrap();
-        let observed = fixture.observed(&view);
+        let observed = Fixture::observed(&view);
         let foreign = digest([9; 32]);
         let mut stale_view = fixture.expected_view.clone();
         stale_view[43] ^= 1;
@@ -141,7 +141,7 @@ fn initial_and_replayed_reviews_reject_wrong_view_snapshot_window_and_malformed_
                 &view,
                 &observed,
                 &RetainedInventory::default(),
-                input,
+                &input,
                 || {
                     checked.set(true);
                     Ok(())
@@ -200,13 +200,13 @@ fn replay_cannot_replace_the_original_review_or_bypass_the_final_authority_fence
     fixture.accept();
     let original = fixture.guard();
     let view = fixture.store.snapshot().unwrap();
-    let observed = fixture.observed(&view);
+    let observed = Fixture::observed(&view);
     assert!(matches!(
         prepare_selected(
             &view,
             &observed,
             &RetainedInventory::default(),
-            ReviewInput {
+            &ReviewInput {
                 review: [9; 32],
                 ..fixture.input()
             },
@@ -239,7 +239,7 @@ fn initial_and_replayed_review_batches_conflict_when_any_reviewed_row_changes() 
                 .prepare(&RetainedInventory::default(), || Ok(()))
                 .unwrap();
             let view = fixture.store.snapshot().unwrap();
-            let mut observed = fixture.observed(&view);
+            let mut observed = Fixture::observed(&view);
             drop(view);
             let (key, bytes) = match row {
                 "namespace" => {
@@ -287,7 +287,7 @@ fn stale_observations_cannot_approve_replacement_rows_with_the_same_view_token()
                 fixture.accept();
             }
             let view = fixture.store.snapshot().unwrap();
-            let observed = fixture.observed(&view);
+            let observed = Fixture::observed(&view);
             drop(view);
             let (key, bytes) = match row {
                 "namespace" => {
@@ -316,7 +316,7 @@ fn stale_observations_cannot_approve_replacement_rows_with_the_same_view_token()
                     &current,
                     &observed,
                     &RetainedInventory::default(),
-                    fixture.input(),
+                    &fixture.input(),
                     || Ok(()),
                 ),
                 Err(StoreError::Conflict)
@@ -330,7 +330,7 @@ fn absent_incomplete_or_unpaused_restore_never_becomes_an_accepted_review() {
     for case in ["absent", "staging", "active", "ready"] {
         let fixture = Fixture::new();
         let view = fixture.store.snapshot().unwrap();
-        let mut observed = fixture.observed(&view);
+        let mut observed = Fixture::observed(&view);
         drop(view);
         match case {
             "absent" => fixture.replace(guard_key(), None),
