@@ -27,6 +27,14 @@ def systemctl(*arguments: str, timeout: float = 100) -> tuple[int, bytes]:
                    timeout=timeout, maximum=32768)
 
 
+def require_retired_service() -> None:
+    status, output = systemctl("show", "lsf.service", "--property=MainPID", "--value")
+    require(status == 0 and output.strip() == b"0", "node-process-not-stopped")
+    status, output = systemctl("show", "lsf.service", "--property=ControlGroup", "--value")
+    require(status == 0, "service-cgroup-observation-failed")
+    cgroups.require_empty(output)
+
+
 def stop_service(*, stateful: bool = False) -> None:
     started = False
     if stateful:
@@ -35,11 +43,7 @@ def stop_service(*, stateful: bool = False) -> None:
         started = int(pid) != 0
     status, _output = systemctl("stop", "lsf.service")
     require(status == 0, "service-stop-failed")
-    status, output = systemctl("show", "lsf.service", "--property=MainPID", "--value")
-    require(status == 0 and output.strip() == b"0", "node-process-not-stopped")
-    status, output = systemctl("show", "lsf.service", "--property=ControlGroup", "--value")
-    require(status == 0, "service-cgroup-observation-failed")
-    cgroups.require_empty(output)
+    require_retired_service()
     if stateful:
         status, output = systemctl("show", "lsf.service", "--property=Result", "--property=ExecMainCode",
                                    "--property=ExecMainStatus", "--property=ExecMainStartTimestampMonotonic")
@@ -300,6 +304,7 @@ def prepare_state_roots(layout: Layout) -> dict:
         if layout.system:
             status, active = systemctl("show", "lsf.service", "--property=ActiveState", "--value")
             require(status == 0 and active.strip() == b"inactive", "state-provisioning-requires-stopped-service")
+            require_retired_service()
         owners = {0, os.geteuid(), identity[0]}
         store = layout.data / "state"
         created_store = files.mkdir(store, 0o700, identity, owners=owners)

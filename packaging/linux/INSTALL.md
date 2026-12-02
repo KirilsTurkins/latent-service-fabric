@@ -39,7 +39,8 @@ sudo python3 -I /opt/lsf/current/lsf-install.pyz prepare-state-roots --system
 
 This creates `/var/lib/lsf/state` and `/var/lib/lsf/state-checkpoint` in the
 recorded data root. Both must be private mode-0700 directories on ext4. Start
-the service explicitly after preflight succeeds. After first initialization,
+the service explicitly after preflight succeeds. The installer checks that the
+managed service cgroup is empty before creating either root. After first initialization,
 set `state.createIfMissing` to `false` and preserve both roots for reinstall or
 upgrade. If you manage a separate checkpoint path, prepare it with the same
 ownership and permissions and run preflight as the service account. Snapshot

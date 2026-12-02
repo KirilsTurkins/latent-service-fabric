@@ -792,6 +792,31 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(self.layout.node.read_bytes(), encode(node))
                 self.probe.assert_called_with(self.layout, (os.geteuid(), os.getegid()), "preflight")
 
+    def test_state_provisioning_refuses_an_inactive_service_with_lingering_owners(self):
+        with selected(self.root) as release:
+            self.install(release)
+            installed = lifecycle.read_state(self.layout)
+            installed["system"] = True
+            self.layout.state.write_bytes(encode(installed))
+            node = document(self.layout.node.read_bytes())
+            checkpoint = self.layout.data / "state-checkpoint"
+            node["state"] = {"createIfMissing": True, "checkpointRoot": str(checkpoint)}
+            self.layout.node.write_bytes(encode(node))
+            system = Layout(self.layout.prefix, self.layout.config, self.layout.data, self.layout.cache, True)
+            replies = [(0, b"inactive"), (0, b"0"), (0, b"")]
+            with (patch.object(lifecycle, "node_identity", return_value=(os.geteuid(), os.getegid())),
+                  patch.object(lifecycle, "transaction_engine", return_value={"testProfile": True}),
+                  patch.object(lifecycle, "systemctl", side_effect=replies) as query,
+                  patch.object(lifecycle.cgroups, "require_empty",
+                               side_effect=InstallError("compiler-children-not-reaped")) as cgroup):
+                with self.assertRaisesRegex(InstallError, "compiler-children-not-reaped"):
+                    lifecycle.prepare_state_roots(system)
+                self.assertEqual(query.call_args.args,
+                                 ("show", "lsf.service", "--property=ControlGroup", "--value"))
+                cgroup.assert_called_once_with(b"")
+            self.assertFalse(checkpoint.exists())
+            self.assertFalse((self.layout.data / "state").exists())
+
     def test_state_provisioning_requires_explicit_managed_checkpoint_and_refuses_symlink(self):
         with selected(self.root) as release:
             self.install(release)
