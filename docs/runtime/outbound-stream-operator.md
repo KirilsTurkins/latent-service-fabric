@@ -133,6 +133,12 @@ A zero caps that dimension at zero. The node intersects these limits with its
 other grants and the activation's remaining budget. Use the same values when
 reopening this operator state to inspect, revoke or recover the original grant.
 
+On Linux, the authenticated node stored those four example limits in both the
+binding and the allow rule for a signed test publication. Omitting them on
+reopen left both records intact. Revocation retained the endpoint, operations
+and limits. Repeating it kept the same deny generation.
+[Authenticated operator results](../testing/evidence/stream-operator-grant-ceilings-2026-12-02.json)
+
 The digests above are placeholders. A publication identifier must use the
 canonical `publication:sha256:` prefix followed by 64 lowercase hexadecimal
 digits; invalid identifiers are refused before creating a new owner or
