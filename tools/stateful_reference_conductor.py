@@ -218,29 +218,30 @@ def attest_originals(client, backend: Backend, browser: dict) -> list[dict]:
         observed = browser[key]
         require(isinstance(observed, dict) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", observed["clientKey"]),
                 "original-browser-client-key")
+        committed = key == "lostCommit"
         actual = client.call("transaction", "lookup", "--namespace", "order-drafts-alice",
                              "--incarnation", "1", "--authorization-publication", backend.publication,
                              "--operation", "edit", "--entity", "alice",
-                             "--client-key", observed["clientKey"])["data"]["command"]
+                             "--client-key", observed["clientKey"], codes=(0,) if committed else (3,))["data"]["command"]
         require(isinstance(actual, dict) and actual["commandId"] == observed["commandId"]
                 and actual["metadataDurable"] is True and actual["outcome"] == expected
-                and actual["applicationStateCommitted"] is (key == "lostCommit")
+                and actual["applicationStateCommitted"] is committed
                 and actual["source"]["publicationId"] == backend.publication
                 and actual["source"]["componentDigest"] == backend.component_digest
                 and actual["source"]["stateSchema"] == decode(backend.companion)["stateSchema"]
                 and actual["key"]["entity"] == "alice"
                 and actual["key"]["clientKey"] == observed["clientKey"], "actual-original-app-command")
         retained = actual["retainedResult"]
-        require(retained["kind"] == ("success" if key == "lostCommit" else "business-rejection")
+        require(retained["kind"] == ("success" if committed else "business-rejection")
                 and retained["value"]["payload"]["encoding"] == "base64", "actual-original-app-result")
         encoded = retained["value"]["payload"]["data"]
         body = base64.b64decode(encoded, validate=True)
         require(base64.b64encode(body).decode() == encoded and len(body) <= 192 * 1024
                 and digest(body) == observed["resultDigest"], "original-app-result-byte-identity")
         effects = observed["effectIds"]
-        require(isinstance(effects, list) and len(effects) == (2 if key == "lostCommit" else 0),
+        require(isinstance(effects, list) and len(effects) == (2 if committed else 0),
                 "original-app-effect-count")
-        if key == "lostCommit":
+        if committed:
             require(actual["commit"]["effectIds"] == effects, "original-app-atomic-effect-set")
         effect_records = []
         for effect_id in effects:

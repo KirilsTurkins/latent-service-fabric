@@ -182,7 +182,7 @@ class StatefulReferenceConductor(unittest.TestCase):
             backend = conductor.Backend.read("java", "alice", fixture(root), PUBLICATION)
             class Client:
                 arguments = []
-                def call(self, *arguments):
+                def call(self, *arguments, codes):
                     self.arguments.append(arguments)
                     return {"data": {"command": {"commandId": "command", "metadataDurable": True,
                         "outcome": "COMMAND_OUTCOME_COMMITTED", "applicationStateCommitted": True,
@@ -196,3 +196,43 @@ class StatefulReferenceConductor(unittest.TestCase):
             args = client.arguments[0]
             self.assertEqual(args[args.index("--entity") + 1], "alice")
             self.assertEqual(args[args.index("--client-key") + 1], "original")
+
+
+    def test_original_attestation_accepts_the_declared_error_exit_for_rejection(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = conductor.Backend.read("java", "alice", fixture(Path(temporary)), PUBLICATION)
+            effects = ["1" * 64, "2" * 64]
+            payloads = (b'[{"ok":{}}]', b'[{"err":"stale-edit"}]')
+            outcome = ("COMMAND_OUTCOME_COMMITTED", "COMMAND_OUTCOME_REJECTED")
+            observed = {"language": "java"}
+            for i, key in enumerate(("lostCommit", "lostRejection")):
+                observed[key] = {"clientKey": f"original-{i}", "commandId": f"command-{i}",
+                                 "effectIds": effects if i == 0 else [], "resultDigest": conductor.digest(payloads[i])}
+
+            class Client:
+                def __init__(self):
+                    self.lookup_codes = []
+
+                def call(self, *args, codes=(0,)):
+                    if args[1] == "effect":
+                        return {"data": {"effect": {"effectId": args[-1], "commandId": "command-0",
+                                                    "commandAttemptId": "1"}}}
+                    i = len(self.lookup_codes)
+                    self.lookup_codes.append(codes)
+                    body = base64.b64encode(payloads[i]).decode()
+                    source = {"publicationId": backend.publication, "componentDigest": backend.component_digest,
+                              "stateSchema": conductor.decode(backend.companion)["stateSchema"]}
+                    result = {"kind": "success" if i == 0 else "business-rejection",
+                              "value": {"payload": {"encoding": "base64", "data": body}}}
+                    return {"data": {"command": {"metadataDurable": True, "applicationStateCommitted": i == 0,
+                        "commandId": f"command-{i}", "attemptId": "1", "outcome": outcome[i], "source": source,
+                        "key": {"entity": "alice", "clientKey": f"original-{i}"}, "retainedResult": result,
+                        "commit": {"effectIds": effects} if i == 0 else None}}}
+
+            client = Client()
+            attested = conductor.attest_originals(client, backend, observed)
+            self.assertEqual(client.lookup_codes, [(0,), (3,)])
+            self.assertEqual(len(attested[0]["effects"]), 2)
+            self.assertEqual(attested[1]["effects"], [])
