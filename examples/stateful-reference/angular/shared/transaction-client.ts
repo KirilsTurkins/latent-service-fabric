@@ -15,6 +15,9 @@ export interface Reply {
   effectIds: string[];
 }
 export interface Routes {command: string; query: string; result: string}
+export class DraftViewConflict extends Error {
+  constructor() { super('query-view-conflict'); }
+}
 interface AbortFence {
   'command-id': string;
   'attempt-id': string;
@@ -204,7 +207,7 @@ export class DraftClient {
     this.pending = Object.freeze({key, body, draftId, ifMatch}); this.status = 'prepared';
     return key;
   }
-  private async request(url: string, options: RequestOptions): Promise<FetchReply> {
+  private async request(url: string, options: RequestOptions, kind?: 'query'): Promise<FetchReply> {
     const authorityEpoch = this.authorityEpoch;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -219,6 +222,10 @@ export class DraftClient {
         throw new Error('permission-denied');
       }
       if (authorityEpoch !== this.authorityEpoch) { controller.abort(); throw new Error('permission-denied'); }
+      if (kind === 'query' && response.status === 409) {
+        controller.abort();
+        throw new DraftViewConflict();
+      }
       const text = await limitedBody(response);
       if (authorityEpoch !== this.authorityEpoch) throw new Error('permission-denied');
       return {status: response.status, envelope: envelope(text ? lossless(text) : undefined), authorityEpoch};
@@ -292,7 +299,7 @@ export class DraftClient {
     const query = btoa(String.fromCharCode(...input)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const previousMinimum = this.minimumView;
     const reply = await this.request(this.routes.query + '?input=' + query, {method: 'GET',
-      headers: previousMinimum ? {'if-state-view': previousMinimum} : {}});
+      headers: previousMinimum ? {'if-state-view': previousMinimum} : {}}, 'query');
     // A receipt-only failure is not a fresh draft. Keep any original command
     // for recovery and make the unavailable read visible to the application.
     if (reply.envelope.disposition !== 'query' || !reply.envelope.result ||

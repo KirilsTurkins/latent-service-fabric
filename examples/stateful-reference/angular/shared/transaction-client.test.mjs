@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {DraftClient} from './transaction-client.ts';
+import {DraftClient, DraftViewConflict} from './transaction-client.ts';
 
 // These are unit transport fixtures. Real browser qualification uses the node
 // conductor and records its actual responses; no unit receipt is runtime proof.
@@ -42,6 +42,22 @@ test('unavailable query is reported without discarding the original command', as
   await assert.rejects(app.query('demo'), /query-unavailable/);
   assert.equal(app.pending.key, key);
   assert.equal(app.status, 'prepared');
+});
+
+test('a stale draft view conflict preserves the original read floor and command', async () => {
+  const app = new DraftClient(routes, {
+    origin: 'https://node.example',
+    initialView: {draftId: 'demo', revision: '1', units: 3, namespaceView: view},
+    fetcher: async (_url, options) => {
+      assert.equal(options.headers.get('if-state-view'), view);
+      return new Response('Conflict', {status: 409});
+    },
+  });
+  const key = app.prepare('demo', '1', 4);
+  await assert.rejects(app.query('demo'), DraftViewConflict);
+  assert.equal(app.minimumView, view);
+  assert.equal(app.view.revision, '1');
+  assert.equal(app.pending.key, key);
 });
 
 test('failed query cannot install an application body from an error response', async () => {
