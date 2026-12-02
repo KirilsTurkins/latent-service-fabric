@@ -69,7 +69,7 @@ class CurrentBufferedFetchTests(unittest.TestCase):
         self.assertIn("${{ inputs.qualify-current-buffered-fetch && '-current-buffered-fetch' || '' }}",
                       workflow['concurrency']['group'])
         downloads = [step['with']['name'] for step in job['steps']
-                     if step.get('uses', '').startswith('KirilsTurkins/lsf-download-artifact@')]
+                     if step.get('uses', '').startswith('actions/download-artifact@')]
         self.assertEqual(downloads, ['typescript-source-splicer-input-${{ github.sha }}',
             'typescript-fetch-engine-input-${{ github.sha }}', 'typescript-fetch-native-input-${{ github.sha }}'])
         self.assertTrue(all('run-id' not in step.get('with', {}) for step in job['steps']))

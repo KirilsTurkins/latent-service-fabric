@@ -19,8 +19,8 @@ from tools.rust_capsule_project import ROOT, fresh, read_file, read_json, write_
 
 COORDINATE = 'com.github.kevinsawicki:http-request:6.0'
 ORIGINAL_JAR = 'sha256:673dd02ade4196ab511e812a6857dacaeb5716dea83aa217dba654824b5d5476'
-# Exact original closure reviewed for this test, not an application allowlist.
-CANDIDATE = 'sha256:0159ae14f34c314b8d5ff06a5b2defac711eb6911e85066f7176cece4513e5c5'
+# The reviewed fixture binds the original Maven inputs and the Gradle 9.9.3 / JDK 25.0.5.1 resolver lock.
+CANDIDATE = 'sha256:235dc32758be8320d94723429bcc5c885663abd6d5dbaffa7f37cb63106a1c66'
 SOURCE = 'examples/java-http-request/Capsule.java'
 
 

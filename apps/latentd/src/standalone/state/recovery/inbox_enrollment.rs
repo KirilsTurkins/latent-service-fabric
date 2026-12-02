@@ -418,7 +418,7 @@ async fn select(
             scope,
             source,
             trigger_recovery_scope: CallerScope::derive(
-                &binding.invocation_principal(),
+                &binding.principal(),
                 &RecoverySelection::OriginalCaller,
             )?
             .scope,

@@ -58,7 +58,19 @@ class BuildProcessTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="latent-process-test-")
         self.root = Path(self.directory.name)
-        self.addCleanup(self.directory.cleanup)
+        self.addCleanup(self.cleanup_directory)
+
+    def cleanup_directory(self):
+        # Windows can briefly retain the child working directory after exit.
+        deadline = time.monotonic() + 1
+        while True:
+            try:
+                self.directory.cleanup()
+                return
+            except PermissionError as error:
+                if os.name != "nt" or getattr(error, "winerror", None) != 32 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
 
     def run_python(self, source, *, maximum=4096, timeout=3):
         return run_bounded([sys.executable, "-c", source], self.root, dict(os.environ),

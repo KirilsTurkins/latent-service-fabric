@@ -223,9 +223,26 @@ public final class ManagedNullFactoryOwnerControl {
             releaseFirst.countDown(); older.get(5, TimeUnit.SECONDS); later.get(5, TimeUnit.SECONDS);
             require(calls.toString().equals("BAC"));
             finishSecond.countDown(); second.get(5, TimeUnit.SECONDS);
-            pool.shutdown(); require(pool.awaitTermination(5, TimeUnit.SECONDS)); held(0, 0, 0);
+            AtomicInteger retirements = new AtomicInteger();
+            AtomicReference<Throwable> retained = new AtomicReference<>();
+            synchronized (pool) {
+                // Observe the last worker before executor settlement returns,
+                // not after its outer Runnable finally happens to run.
+                Activation.closeObservationKind = "Executor";
+                Activation.closeObservation = () -> {
+                    retirements.incrementAndGet();
+                    try { inert(firstTarget.get()); inert(secondTarget.get()); }
+                    catch (Throwable error) { retained.set(error); }
+                };
+                pool.shutdown();
+            }
+            require(pool.awaitTermination(5, TimeUnit.SECONDS)); held(0, 0, 0);
+            require(retirements.get() == 1);
+            if (retained.get() != null)
+                throw new AssertionError("worker-target-retained-at-executor-settlement", retained.get());
             inert(firstTarget.get()); inert(secondTarget.get());
         } finally {
+            Activation.closeObservation = null; Activation.closeObservationKind = null;
             releaseFirst.countDown(); releaseSecond.countDown(); finishSecond.countDown();
             pool.shutdownNow(); require(pool.awaitTermination(5, TimeUnit.SECONDS));
         }
@@ -422,7 +439,7 @@ public final class ManagedNullFactoryOwnerControl {
                 var owner = heldWorker.getClass().getDeclaredField("pool"); owner.setAccessible(true);
                 require(owner.get(heldWorker) == pool);
                 List<Runnable> removed = pool.shutdownNow();
-                require(removed.size() == 1 && !((Future<?>)removed.get(0)).isDone());
+                require(removed.size() == 1 && !((Activation.ManagedPool)pool).isRetired() && !((Future<?>)removed.get(0)).isDone());
                 held(0, 0, 1); require(!pool.isTerminated() && ((Future<?>)removed.get(0)).cancel(false));
                 // The uncertain worker and executor remain owned until teardown.
                 return;

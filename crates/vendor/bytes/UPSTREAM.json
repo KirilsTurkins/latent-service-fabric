@@ -1,18 +1,18 @@
 {
-  "crateSha256": "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04",
+  "crateSha256": "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c",
   "name": "bytes",
   "originalFiles": {
     "CHANGELOG.md": {
-      "bytes": 12646,
-      "sha256": "0c4407c0700f0d64663f5c07579ac734e70b5febcbd491fb53367232e22ab820"
+      "bytes": 13507,
+      "sha256": "73f25a9cb41a649f80cab7d063b8f902ff9d10a33a7b4037713174deab052b1b"
     },
     "Cargo.toml": {
-      "bytes": 2520,
-      "sha256": "dc260d0d04b58aea819f8d6762c2feb51e66f8edd77e4e64cc1eac6f447a8143"
+      "bytes": 2581,
+      "sha256": "a736aa968e78955bf41e5e384d0e5a773e600f6f3de395ae9102c859658bccd7"
     },
     "Cargo.toml.orig": {
       "bytes": 1407,
-      "sha256": "4fc0d14d77a47a1fac1fbb445890db63e67360535c940dd47ffd69badc30cdc6"
+      "sha256": "a70d1a185f8463773cdee3fe97379e2a833c53c83de7dd20c15afbce353dc1f8"
     },
     "LICENSE": {
       "bytes": 1055,
@@ -31,16 +31,16 @@
       "sha256": "583b79f56f20c85fb7820fcfa97985e03a4b41da31c8bbe6c03b721d3df5e800"
     },
     "src/buf/buf_impl.rs": {
-      "bytes": 86641,
-      "sha256": "f1095872bba7c9d5170207750f4ebe4fa61c4e35a282569491c2ee8ea2dc6714"
+      "bytes": 87073,
+      "sha256": "6e7ee4432342e26c6f76da9920029d6f4fe76006d05614f7e9a6a4af14b87c48"
     },
     "src/buf/buf_mut.rs": {
-      "bytes": 44275,
-      "sha256": "c76d0a846cf6e2c42af7acf0bbedc49a30ce3b9185392835c6a6f8b06a128b9e"
+      "bytes": 44435,
+      "sha256": "4efa6c6d83e8405548625cfcc6fda11e8c860978b45bd0f63f1415dad5b65c5c"
     },
     "src/buf/chain.rs": {
-      "bytes": 5505,
-      "sha256": "27ff0a6fce049c51a24d45003b9741b655c28330b48af23ad1514587760b0c93"
+      "bytes": 5813,
+      "sha256": "1c937bc547767acab8123cbab86ca6511b34d0edb90ddf66e3308e6b2ef036c7"
     },
     "src/buf/iter.rs": {
       "bytes": 2925,
@@ -71,16 +71,16 @@
       "sha256": "baac165527d1bdfc3bb259380bb4722e70c3f11e8a901e8bab6e4f951b060711"
     },
     "src/buf/writer.rs": {
-      "bytes": 2036,
-      "sha256": "b137608cb40944a5c3e061a73087c5a48e50048dae002d0334a23cf4d3547065"
+      "bytes": 2517,
+      "sha256": "e6db9603d8f1e625e55bb2b815aa6561c1ac916a02eddf2486366d21c688324c"
     },
     "src/bytes.rs": {
-      "bytes": 48531,
-      "sha256": "eee15c02105022837d6ed01c6863fee58802ce7bd7c300e158521c9ae61257fc"
+      "bytes": 48779,
+      "sha256": "3df7710f9f9ae787259795c4b78e0364313be74348fce6a9e09aceace948f0d7"
     },
     "src/bytes_mut.rs": {
-      "bytes": 62221,
-      "sha256": "48bf55ffb1e3062082cae343c223e063104e3eee0a18f291a72942026062adbd"
+      "bytes": 64159,
+      "sha256": "601bf4ef25552606c53ed188c17a885a0feb313a08298e82740ac4f9ab30235d"
     },
     "src/fmt/debug.rs": {
       "bytes": 1329,
@@ -107,16 +107,16 @@
       "sha256": "3ecd7e828cd4c2b7db93c807cb1548fad209e674df493edf7cda69a7b04d405d"
     },
     "tests/test_buf.rs": {
-      "bytes": 16117,
-      "sha256": "941b6ac1c547aa522a1576fefa3da98edc7636f1f322feebc5768701199caa83"
+      "bytes": 17157,
+      "sha256": "1f79325045e762e1572349f51ca2a81275b4162a15ff1bb28fd723b8fdf2d570"
     },
     "tests/test_buf_mut.rs": {
-      "bytes": 6865,
-      "sha256": "1f28f3d125e98b81a813a414a89a8c9b5d45369b10dda187a68614ff285c820e"
+      "bytes": 8348,
+      "sha256": "264275d89a6004cb7a2ec483ecb3bfdca4c41a52bac6a663774f60186230ff51"
     },
     "tests/test_bytes.rs": {
-      "bytes": 44823,
-      "sha256": "2b102b8c04cd45076940691d11ae3962c6e31f32ae8f283bcbcf0b8e93c46545"
+      "bytes": 46522,
+      "sha256": "44523ad41e260b08e3f7130ebb352cb539b9265aee72532c63c0e4236c22330a"
     },
     "tests/test_bytes_odd_alloc.rs": {
       "bytes": 3920,
@@ -127,8 +127,8 @@
       "sha256": "5a0e77cab12b32374b2822df8d9a6479afe68b55c1cba1511ebf4199be532caa"
     },
     "tests/test_chain.rs": {
-      "bytes": 4663,
-      "sha256": "1784287560d45e0225b2cd9d24498264031c36f42cebb7e92108e11641d1cce0"
+      "bytes": 8258,
+      "sha256": "73edc54122a560cad141264ec1504b44b6401f56fdb8eb434a1f29cc25dc3f10"
     },
     "tests/test_debug.rs": {
       "bytes": 1351,
@@ -153,8 +153,12 @@
     "tests/test_take.rs": {
       "bytes": 2330,
       "sha256": "fb34700a8ed75b3c6937a4dee0bffadb64f7c7f735bd9faa8730eb96a9e9b651"
+    },
+    "tests/test_writer.rs": {
+      "bytes": 2016,
+      "sha256": "c8996030bd645bb60a28226a15f1e90b8d69b55d023643506c9f37d61c2db8fc"
     }
   },
-  "source": "https://static.crates.io/crates/bytes/bytes-1.12.1.crate",
-  "version": "1.12.1"
+  "source": "https://static.crates.io/crates/bytes/bytes-1.12.2.crate",
+  "version": "1.12.2"
 }

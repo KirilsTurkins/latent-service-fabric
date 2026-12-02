@@ -16,13 +16,13 @@ from tools.tests.test_guest_final_import_control import TEMPLATE
 
 class JavaFinalImportVersion(unittest.TestCase):
     def test_only_the_two_exact_pinned_validator_reports_are_accepted(self):
-        for report in (b'wasm-tools 1.254.0\n',
-                       b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)\n'):
+        for report in (b'wasm-tools 1.256.0\n',
+                       b'wasm-tools 1.256.0 (114be5245 2026-08-10)\n'):
             with self.subTest(report=report):
                 self.assertTrue(owner.pinned_validator_report(report))
-        for report in (b'wasm-tools 1.254.1\n', b'wasm-tools 1.254.0-extra\n',
-                       b'wasm-tools 1.254.0 (000000000 2026-07-20)\n',
-                       b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20) extra\n'):
+        for report in (b'wasm-tools 1.254.1\n', b'wasm-tools 1.256.0-extra\n',
+                       b'wasm-tools 1.256.0 (000000000 2026-07-20)\n',
+                       b'wasm-tools 1.256.0 (114be5245 2026-08-10) extra\n'):
             with self.subTest(report=report):
                 self.assertFalse(owner.pinned_validator_report(report))
 
@@ -84,7 +84,7 @@ class FixtureCommands:
     def run(self, stage, *command):
         self.records.append({'stage': stage, 'exitCode': 0})
         if stage == 'pinned-validator-version':
-            return b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)\n'
+            return b'wasm-tools 1.256.0 (114be5245 2026-08-10)\n'
         if stage == 'assemble-declaration-only-template':
             (self.output / 'unknown.wasm').write_bytes(TEMPLATE)
             return b''

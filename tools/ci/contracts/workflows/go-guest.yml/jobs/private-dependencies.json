@@ -6,15 +6,15 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
@@ -28,7 +28,7 @@
       },
       {
         "name": "Download the same run's frozen node, tools and companion packages",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "artifact-ids": "${{ needs.upstream-probe.outputs.native-artifact }}",
           "digest-mismatch": "error",
@@ -38,7 +38,7 @@
       },
       {
         "name": "Download the same run's pinned Go compiler and generator",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "artifact-ids": "${{ needs.upstream-probe.outputs.tools-artifact }}",
           "digest-mismatch": "error",
@@ -48,7 +48,7 @@
       },
       {
         "name": "Restore current-source Go tools and compiler isolation",
-        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\nmv -- \"$RUNNER_TEMP/go-native-transfer/go-capsule-authoring\" \"$RUNNER_TEMP/go-capsule-authoring\"\npython3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom tools.qualify_go_entropy_retained import reproduction_tools\nfrom tools.qualify_go_private_dependencies import frozen\nroot = Path(os.environ['RUNNER_TEMP'])\nreproduction_tools(root / 'go-guest-tools')\n_, products, _ = frozen(root / 'go-capsule-authoring')\nfor product in products.values():\n    product.chmod(0o700)\nPY\nout=\"$RUNNER_TEMP/go-guest-tools\"\ntest \"$(\"$out/componentize-go\" --version)\" = 'componentize-go 0.4.3'\ntest \"$(\"$out/wasm-tools\" --version)\" = 'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)'\ntar -xzf \"$out/go.tar.gz\" -C \"$out\"\npython3 -B tools/go_guest/runtime.py --prepare-compiler \"$out/go\" --output \"$out/go-async\"\necho \"$out\" >> \"$GITHUB_PATH\"\necho \"$out/go-async/bin\" >> \"$GITHUB_PATH\"\n",
+        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\nmv -- \"$RUNNER_TEMP/go-native-transfer/go-capsule-authoring\" \"$RUNNER_TEMP/go-capsule-authoring\"\npython3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom tools.qualify_go_entropy_retained import reproduction_tools\nfrom tools.qualify_go_private_dependencies import frozen\nroot = Path(os.environ['RUNNER_TEMP'])\nreproduction_tools(root / 'go-guest-tools')\n_, products, _ = frozen(root / 'go-capsule-authoring')\nfor product in products.values():\n    product.chmod(0o700)\nPY\nout=\"$RUNNER_TEMP/go-guest-tools\"\ntest \"$(\"$out/componentize-go\" --version)\" = 'componentize-go 0.5.4'\ntest \"$(\"$out/wasm-tools\" --version)\" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'\ntar -xzf \"$out/go.tar.gz\" -C \"$out\"\npython3 -B tools/go_guest/runtime.py --prepare-compiler \"$out/go\" --output \"$out/go-async\"\necho \"$out\" >> \"$GITHUB_PATH\"\necho \"$out/go-async/bin\" >> \"$GITHUB_PATH\"\n",
         "shell": "bash"
       },
       {
@@ -62,7 +62,7 @@
       {
         "if": "always()",
         "name": "Retain the private captures, rebuild evidence and signed node observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "go-private-dependencies-${{ github.sha }}",

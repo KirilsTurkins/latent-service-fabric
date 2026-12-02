@@ -21,8 +21,8 @@ from tools.guest_dependency_inputs import RECIPE as FRONTEND_DEPENDENCY_RECIPE
 from tools.guest_authoring_frontend import RECIPE as AUTHORING_FRONTEND_RECIPE
 
 ROOT = Path(__file__).resolve().parents[1]
-WASM_VERSION = "1.254.0"
-WASM_SHA256 = "d0efb16c9c859137b7ab3e99151c299cd47caee106ed4594561002f7a04945bd"
+WASM_VERSION = "1.256.0"
+WASM_SHA256 = "0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d"
 RUST_VERSION = "1.97.1"
 
 
@@ -85,7 +85,7 @@ def python(payload: Path, prefix: Path) -> set[str]:
     shutil.copytree(prefix / "lib/python3.13", payload / "sdk/python/lib/python3.13",
         ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests", "idlelib",
                                       "tkinter", "_tkinter.so", "_tkinter.*.so", "turtledemo", "ensurepip"))
-    copy(prefix / "lib/python3.13/LICENSE.txt", payload / "licenses/CPython-3.13.5.txt")
+    copy(prefix / "lib/python3.13/LICENSE.txt", payload / "licenses/CPython-3.13.17.txt")
     launcher = payload / "sdk/bin/python"
     launcher.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     launcher.write_text('#!/bin/sh\nbase="${0%/*}/../python"\nLD_LIBRARY_PATH="$base/lib" '
@@ -185,7 +185,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
     require(inventory["sourceCommit"] == commit, "guest-template-tool-source-mismatch")
     creator = {"rust": rust_capsule_project, "c": c_capsule_project, "java": java_capsule_project,
                "dotnet": dotnet_project, "go": go_capsule_project, "typescript": typescript_project}[language]
-    tools = [("python", "sdk/bin/python", "3.13.5"), ("recipe", "recipe/tools/dev_guest_recipe.py", "1"),
+    tools = [("python", "sdk/bin/python", "3.13.17"), ("recipe", "recipe/tools/dev_guest_recipe.py", "1"),
              ("contracts", "sdk/bin/capsule-contracts", commit),
              ("test-signer", "sdk/bin/capsule-test-signer", commit),
              ("wasm-tools", "sdk/bin/wasm-tools", WASM_VERSION), ("wit-bindgen", "sdk/bin/wit-bindgen", BINDGEN_VERSION)]
@@ -214,17 +214,17 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                 "expect": {"category": "success" if code == 0 else "declared-error", "payload": f"tests/{ordinal}-expected.json"},
                 "requires": [], "timeoutMillis": 5000, "required": True, "fixtures": []})
             if host_abi == TRANSACTION_HOST_ABI:
-                # This profile requires the real node's admitted namespace and
-                # query boundary. Portable/stateless adapters fail closed until
-                # that node fixture is explicitly initialized and supported.
+                binding = decode(paths.read(app, "transaction-binding.json"))
                 entries[-1]["requires"].append("transactional-state")
+                entries[-1]["transactionQuery"] = {"namespace": binding["namespace"], "incarnation": "1",
+                                                    "route": binding["deployment"]}
                 del entries[-1]["expect"]["payload"]
             if language in {"java", "dotnet", "go", "typescript"}:
                 # A cold node charges compilation to the accepted activation.
                 # Match the maintained language deployment's finite ceiling;
                 # portable preparation has its own separate allowance.
                 entries[-1]["nodeTimeoutMillis"] = 120000
-            if language in {"java", "dotnet", "go"}:
+            if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
                 # These capabilities are declared by the maintained language
                 # runtime. A node still requires explicit operator policy.
                 clocks = ["latent:clock/monotonic@0.1.0"]
@@ -236,7 +236,7 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                 entries[-1]["execution"] = {"grants": clocks}
                 if language == "go":
                     entries[-1]["requires"].append("random")
-        if language in {"java", "dotnet", "go"}:
+        if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required
             # clock/entropy providers explicitly deny access. Their component

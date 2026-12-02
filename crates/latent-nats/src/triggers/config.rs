@@ -2,7 +2,7 @@ use crate::{
     config::{subject, text},
     EventError, NatsEndpoint, Result,
 };
-use latent_core::ResourceBudget;
+use latent_core::{InvocationPrincipal, Metadata, PrincipalKind, ResourceBudget, TenantId};
 use serde::{Deserialize, Serialize};
 mod decode;
 
@@ -56,13 +56,13 @@ pub struct TriggerBinding {
 impl TriggerBinding {
     /// Use the same node-selected identity for broker admission and inspection.
     #[must_use]
-    pub fn invocation_principal(&self) -> latent_core::InvocationPrincipal {
-        latent_core::InvocationPrincipal {
+    pub fn principal(&self) -> InvocationPrincipal {
+        InvocationPrincipal {
             subject: self.principal_subject.clone(),
-            kind: latent_core::PrincipalKind::Trigger,
-            tenant: Some(latent_core::TenantId(self.tenant.clone())),
+            kind: PrincipalKind::Trigger,
+            tenant: Some(TenantId(self.tenant.clone())),
             service: None,
-            claims: latent_core::Metadata::new(),
+            claims: Metadata::new(),
         }
     }
 

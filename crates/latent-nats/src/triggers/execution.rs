@@ -71,7 +71,7 @@ pub(super) fn root_request(
         activation_id: Some(id.clone()),
         parent_activation_id: None,
         root_activation_id: None,
-        principal: binding.invocation_principal(),
+        principal: binding.principal(),
         target: InvocationTarget {
             tenant: TenantId(binding.tenant.clone()),
             service: ServiceId(binding.service.clone()),

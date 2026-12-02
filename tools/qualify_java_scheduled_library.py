@@ -164,7 +164,7 @@ def qualify(output, revision):
         archive = private / 'gradle.zip'
         commands.run('gradle-download', 'curl', '--fail', '--location', '--proto', '=https',
             '--max-time', '175', '--output', archive,
-            'https://services.gradle.org/distributions/gradle-9.1.0-bin.zip')
+            'https://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
         gradle_identity = identities.identity(read_file(archive, 160 * 1024**2))
         need(gradle_identity['sha256'] == GRADLE_SHA, 'gradle-identity')
         commands.command_seconds = 25
@@ -172,7 +172,7 @@ def qualify(output, revision):
         commands.command_seconds = 85
         commands.run('wit-bindgen-install', sys.executable, '-B',
             ROOT / 'tools/install_guest_bindgen.py', private / 'bindgen')
-        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.1.0/bin'),
+        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.9.3/bin'),
             str(private / 'bindgen'), old_path))
         environment['PATH'] = os.environ['PATH']
         receipt['gradle'] = gradle_identity
@@ -183,7 +183,7 @@ def qualify(output, revision):
             output / 'normal-product.json', _deadline=commands.deadline)
         receipt['stage'] = 'normal-scheduled-component-and-reference'
         prepared = private / 'scheduled'
-        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.1.0/bin/gradle'),
+        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.9.3/bin/gradle'),
             fixture='scheduled-library', _deadline=commands.deadline)
         report = json.loads(read_file(prepared / 'FIBERS-COMPILE.json', 8 * 1024**2))
         need(report['status'] == 'component-built-unqualified' and report['qualification'] == 'pending'
@@ -194,7 +194,7 @@ def qualify(output, revision):
         receipt['javaComponentRecompiled'] = True
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         need(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['observedTools'] = pins
@@ -426,7 +426,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
         archive = private / 'gradle.zip'
         commands.run('gradle-download', 'curl', '--fail', '--location', '--proto', '=https',
             '--max-time', '175', '--output', archive,
-            'https://services.gradle.org/distributions/gradle-9.1.0-bin.zip')
+            'https://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
         receipt['gradle'] = identities.identity(read_file(archive, 160 * 1024**2))
         need(receipt['gradle']['sha256'] == GRADLE_SHA, 'gradle-identity')
         commands.command_seconds = 25
@@ -434,7 +434,7 @@ def qualify_shutdown(output, revision, *, future_queue=False):
         commands.command_seconds = 85
         commands.run('wit-bindgen-install', sys.executable, '-B', ROOT / 'tools/install_guest_bindgen.py',
             private / 'bindgen')
-        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.1.0/bin'), str(private / 'bindgen'), old_path))
+        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.9.3/bin'), str(private / 'bindgen'), old_path))
         environment['PATH'] = os.environ['PATH']
         receipt['stage'] = 'normal-installed-compiler-product'
         distribution.acquire(private / 'compiler-inputs', os.environ.get('GH_TOKEN', ''), _deadline=commands.deadline)
@@ -442,14 +442,14 @@ def qualify_shutdown(output, revision, *, future_queue=False):
             output / 'normal-product.json', _deadline=commands.deadline)
         receipt['stage'] = 'normal-shutdown-component-and-reference'
         prepared = private / fixture
-        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.1.0/bin/gradle'),
+        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.9.3/bin/gradle'),
             fixture=fixture, _deadline=end)
         report = json.loads(read_file(prepared / 'FIBERS-COMPILE.json', 8 * 1024**2))
         need(report['status'] == 'component-built-unqualified' and report['qualification'] == 'pending'
             and report['nodeExecution'] == 'not-run' and report['fixture'] == fixture, 'shutdown-component')
         receipt.update(componentDigest=report['componentDigest'], javaComponentRecompiled=True)
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
-        need(toolchain['rust']['toolchain'] == '1.97.1' and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+        need(toolchain['rust']['toolchain'] == '1.97.1' and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['observedTools'] = pins

@@ -204,7 +204,7 @@ def python_inventory(output: Path, lock: Path) -> None:
     python_license = next((p for p in (Path(sys.base_prefix) / "LICENSE.txt",
                           Path(sysconfig.get_path("stdlib")) / "LICENSE.txt") if p.is_file()), None)
     require(python_license is not None, "frontend-python-license-required")
-    shutil.copyfile(python_license, licenses / "CPython-3.13.5.txt")
+    shutil.copyfile(python_license, licenses / "CPython-3.13.17.txt")
     project_notices(ROOT, licenses)
     packages = []
     for line in lock.read_text().splitlines():
@@ -229,7 +229,7 @@ def python_inventory(output: Path, lock: Path) -> None:
         packages.append({"name": name, "version": version, "wheelSha256": checksum, "licenses": retained,
                          "licenseDeclared": distribution.metadata.get("License-Expression") or "NOASSERTION"})
     (output / "python-inventory.json").write_bytes(encode({"python": platform.python_version(), "packages": packages,
-        "pythonLicense": "licenses/CPython-3.13.5.txt", "scope": "CPython distribution and exact frontend/runtime and bootloader dependencies"}))
+        "pythonLicense": "licenses/CPython-3.13.17.txt", "scope": "CPython distribution and exact frontend/runtime and bootloader dependencies"}))
 
 
 def helper(output: Path, resource_snapshot=None) -> str:
@@ -283,7 +283,7 @@ def main() -> int:
         print(encode({"helperSha256": helper_digest}).decode(), end="")
         return 0
     require(sys.platform in {"win32", "linux"} and platform.machine().lower() in {"amd64", "x86_64"}
-            and sys.version_info[:3] == (3, 13, 5), "native-x64-python-3-13-5-required")
+            and sys.version_info[:3] == (3, 13, 17), "native-x64-python-3-13-17-required")
     target = "windows-x86_64" if sys.platform == "win32" else "linux-x86_64"
     lock = ROOT / ("tools/dev-frontend-windows.lock" if sys.platform == "win32" else "tools/dev-frontend-linux.lock")
     require(importlib.metadata.version("pyinstaller") == "6.22.3", "pinned-pyinstaller-required")

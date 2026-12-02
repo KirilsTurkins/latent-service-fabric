@@ -48,8 +48,8 @@ def replace(text, before, after):
 def pinned_wasm_tools_version(raw):
     # Cargo installations omit build metadata; the pinned official Linux
     # release records this exact source commit/date. No other suffix or version.
-    return raw.strip() in (b'wasm-tools 1.254.0',
-                           b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)')
+    return raw.strip() in (b'wasm-tools 1.256.0',
+                           b'wasm-tools 1.256.0 (114be5245 2026-08-10)')
 
 
 def append(text, body):

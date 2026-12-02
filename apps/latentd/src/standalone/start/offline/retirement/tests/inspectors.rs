@@ -263,8 +263,36 @@ async fn invalid_event_profile_retires_the_original_inspection_graph() {
 
 #[tokio::test]
 async fn warm_transaction_host_inspector_retires_after_graph_drop() {
+    transaction_host_inspection(false).await;
+}
+
+#[tokio::test]
+async fn configured_trigger_inspection_reports_original_caller_and_retires() {
+    transaction_host_inspection(true).await;
+}
+
+async fn transaction_host_inspection(incoming: bool) {
+    use latent_capabilities::namespace::{CallerScope, RecoverySelection};
+
     let directory = TempDir::new().unwrap();
-    let settings = Box::pin(fixture::warm(&directory)).await;
+    let mut settings = Box::pin(fixture::warm(&directory)).await;
+    if incoming {
+        settings = fixture::with_incoming(&directory);
+    }
+    let expected_callers: Vec<_> = settings
+        .transactional_triggers
+        .iter()
+        .flat_map(|source| &source.configuration.bindings)
+        .map(|binding| {
+            let principal = binding.principal();
+            let scope =
+                CallerScope::derive(&principal, &RecoverySelection::OriginalCaller).unwrap();
+            serde_json::json!({
+                "subject":principal.subject,"ownerKind":"trigger","tenant":binding.tenant,
+                "service":null,"recoveryKind":"original-caller","recoveryScope":scope.scope
+            })
+        })
+        .collect();
     let until = Instant::now() + settings.shutdown_grace();
     arm();
     let result = Box::pin(StandaloneNode::inspect_transaction_hosts(
@@ -300,6 +328,19 @@ async fn warm_transaction_host_inspector_retires_after_graph_drop() {
     let wire: serde_json::Value = serde_json::from_slice(encoded.get()).unwrap();
     assert_eq!(wire["deferredHttp"], serde_json::json!([]));
     assert!(wire.get("deferredEvent").is_none());
+    if incoming {
+        assert_eq!(
+            wire["configuredTriggerCallers"],
+            serde_json::json!(expected_callers)
+        );
+    } else {
+        assert!(wire.get("configuredTriggerCallers").is_none());
+    }
+    let encoded_text = std::str::from_utf8(encoded.get()).unwrap();
+    for private in ["inspection-input-credential", "not-opened", "not-exported"] {
+        assert!(!encoded_text.contains(private));
+    }
+    assert!(!directory.path().join("not-opened").exists());
     drop(encoded);
     assert!(probe.native.snapshot().unwrap().physically_retired());
 }

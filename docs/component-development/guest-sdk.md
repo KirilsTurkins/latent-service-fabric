@@ -9,6 +9,9 @@ prepared-artifact invalidation across engine changes.
 For your first application, follow [Creating a capsule](creating-a-capsule.md).
 It has one shared workflow and selectable examples for all six languages. This
 reference explains the SDKs' capability types, ownership and runtime limits.
+To use code from another project, start with [Add a library to your capsule](application-dependencies.md#add-a-library-to-your-capsule).
+It covers the native declaration, lock review, offline build, runtime grants,
+and checks on the deployed handler for all six languages.
 The [dependency compatibility report](library-compatibility.md) distinguishes
 final import checks, missing runtime support and observations that still need
 actual execution evidence.
@@ -59,7 +62,7 @@ support or a Node.js/WASI environment inside an LSF activation.
 ## Exact toolchain and host surface
 
 Use the pins in [tools/toolchain.toml](../../tools/toolchain.toml): Rust 1.97.1,
-the Rust `wit-bindgen` macro 0.63.0, the separately pinned CLI generator 0.62.0, `wasm-tools` 1.254.0, Python 3.13.5 and Zig 0.16.0 for C.
+the Rust `wit-bindgen` macro 0.63.0, the separately pinned CLI generator 0.62.0, `wasm-tools` 1.256.0, Python 3.13.17 and Zig 0.16.0 for C.
 Rust guests target `wasm32-unknown-unknown`. The C reactor uses Zig's libc and
 64 KiB stack without importing WASI. The node and compiler use the workspace-pinned
 Wasmtime engine. The maintained capability examples below generate

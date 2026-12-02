@@ -20,7 +20,7 @@ lock. Complete cell, topology, queue and quota observations return idle after
 every invocation, and normal shutdown retires runtime owners.
 
 The [qualifier](../../tools/qualify_typescript_dependencies.py) separates explicit
-acquisition from offline compilation and execution. Use the pinned Node 24.19.0,
+acquisition from offline compilation and execution. Use the pinned Node 24.22.3,
 wasm-tools 1.254.0, compiler lock, working Bubblewrap namespaces and an exact
 ordinary native tuple. Acquisition uses normal native npm resolution:
 

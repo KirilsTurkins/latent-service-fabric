@@ -21,10 +21,10 @@ SDK = Path(__file__).resolve().parents[1]
 ROOT = SDK.parents[1]
 MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 30
-NGHTTP2_URL = "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.gz"
-NGHTTP2_SHA256 = "aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5"
-NGHTTP2_ASSET = "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/494019933"
-NGHTTP2_ASSET_BYTES = 3_104_002
+NGHTTP2_URL = "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.gz"
+NGHTTP2_SHA256 = "0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc"
+NGHTTP2_ASSET = "https://api.github.com/repos/nghttp2/nghttp2/releases/assets/701787899"
+NGHTTP2_ASSET_BYTES = 3_092_496
 
 
 def run(command, *, cwd=None, environment=None, log=None, timeout=300):
@@ -93,7 +93,20 @@ def download(directory, name, item):
             with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
                 data = response.read(MAX_DOWNLOAD_BYTES + 1)
         except (urllib.error.URLError, TimeoutError) as error:
-            data = _asset_fallback(name, item, error, started)
+            if (isinstance(error, urllib.error.HTTPError) and error.code == 618
+                    and item["url"].startswith("https://github.com/")
+                    and "/releases/download/" in item["url"]):
+                # A proxy can cache a release redirect beyond the signed URL's expiry.
+                remaining = DOWNLOAD_TIMEOUT_SECONDS - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise
+                error.close()
+                refresh = urllib.request.Request(item["url"] + "?refresh=" + str(time.time_ns()),
+                                                 headers={"User-Agent": "latent-c-sdk-build"})
+                with urllib.request.urlopen(refresh, timeout=remaining) as response:
+                    data = response.read(MAX_DOWNLOAD_BYTES + 1)
+            else:
+                data = _asset_fallback(name, item, error, started)
         if len(data) > MAX_DOWNLOAD_BYTES or hashlib.sha256(data).hexdigest() != item["sha256"]:
             raise RuntimeError(f"dependency integrity failure: {name}")
         path.write_bytes(data)

@@ -11,6 +11,7 @@ use crate::{
     protocol, EventError, Result,
 };
 use latent_capabilities::broker::pools::{IngressRequest, InstalledProvider};
+use latent_capabilities::namespace::{CallerScope, RecoverySelection};
 use latent_commit::atomic::{Identity, InboxIdentity};
 use latent_core::PlatformError;
 use latent_node::{transaction_runtime::NativeTransactionAdmission, InboundActivationReservation};
@@ -42,6 +43,11 @@ pub struct TransactionalBinding {
 }
 impl TransactionalBinding {
     pub(super) fn validate(&self, binding: &TriggerBinding, config: &TriggerConfig) -> Result<()> {
+        // A printable trigger subject is sufficient for stateless delivery, but
+        // transactional execution and replay require this exact recovery caller.
+        // Validate with the authority owner rather than a second identity grammar.
+        CallerScope::derive(&binding.principal(), &RecoverySelection::OriginalCaller)
+            .map_err(|_| EventError::InvalidEvent)?;
         if !identifier(&self.processing_scope)
             || self.processing_scope.capacity() > 128
             || !text(&self.namespace, 128)

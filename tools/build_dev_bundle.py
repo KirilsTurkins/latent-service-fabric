@@ -64,8 +64,8 @@ def main() -> int:
         shutil.copyfile(source, path)
     python = json.loads((payload / "python-inventory.json").read_bytes())
     python_packages = [{"SPDXID": "SPDXRef-cpython", "name": "CPython", "versionInfo": python["python"],
-        "filesAnalyzed": False, "downloadLocation": "https://www.python.org/ftp/python/3.13.5/" +
-            ("python-3.13.5-amd64.exe" if suffix else "Python-3.13.5.tar.xz"),
+        "filesAnalyzed": False, "downloadLocation": "https://www.python.org/ftp/python/3.13.17/" +
+            ("python-3.13.17-amd64.exe" if suffix else "Python-3.13.17.tar.xz"),
         "licenseDeclared": "Python-2.0", "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION",
         "comment": "Redistributed Python and native dependency licenses: " + python["pythonLicense"]}]
     for index, package in enumerate(python["packages"]):

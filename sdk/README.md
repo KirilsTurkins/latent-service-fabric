@@ -63,7 +63,7 @@ contracts described below.
 
 | Surface | Build and minimum runtime | Qualification boundary |
 | --- | --- | --- |
-| Java models, native RPC transport and examples | Java 25; repository builds use exact Eclipse Temurin 25.0.4.1+1 | Existing Linux CI owns semantic/transport and separate-node evidence; native generators also exist for Windows x86-64, which is not by itself runtime qualification. |
+| Java models, native RPC transport and examples | Java 25; repository builds use exact Eclipse Temurin 25.0.5.1+2 | Existing Linux CI owns semantic/transport and separate-node evidence; native generators also exist for Windows x86-64, which is not by itself runtime qualification. |
 
 The [Java SDK](java-client/README.md) now emits non-preview Java 25 class files
 (69.0), not Java 21-compatible bytecode. Applications adopting the new JAR must

@@ -24,8 +24,8 @@ The [installed library qualification](../testing/c-installed-library.md) records
 source-candidate compilation and declaration-review checks separately from release
 authentication and frontend watch operation.
 
-Use Linux, Python 3.13.5, Zig 0.16.0, Rust 1.97.1 for the host tools,
-wasm-tools 1.254.0 and wit-bindgen-cli
+Use Linux, Python 3.13.17, Zig 0.16.0, Rust 1.97.1 for the host tools,
+wasm-tools 1.256.0 and wit-bindgen-cli
 0.62.0. Follow the [toolchain setup](../development/toolchain.md), install
 `tools/requirements.lock` in your Python environment, and run these commands
 from the LSF repository root. The build tools are compiled once:
@@ -120,9 +120,10 @@ ambient socket authority is installed.
 
 Include `<fetch.h>` and use `fetchGetURL(url, "A")`, then ordinary `fread`,
 `ferror` and `fclose` on the returned read-only `FILE *`. The URL parser and
-parsed-URL GET entrypoints accept optional `url_stat`: a validated Content-Length
-is reported as its size; absent length remains `-1`, and unknown timestamps are
-`0`. Standalone `fetchStat`/`fetchStatURL` use an independently authorized
+parsed-URL GET entrypoints accept an optional `url_stat`. Content-Length supplies
+the size when present. An absent length yields `-1`. Last-Modified supplies
+both times in seconds since the Unix epoch. The parser accepts an HTTP date
+with GMT or UTC. Missing, repeated or invalid dates yield `0`. Standalone `fetchStat`/`fetchStatURL` use an independently authorized
 HEAD and close the response body before returning metadata. They require a
 HEAD grant; a GET grant does not imply one. For a constructed URL, the backend
 omits a literal fragment from the request target without changing the caller's

@@ -3,10 +3,10 @@
   "profile": "go-component-async-v1",
   "status": "qualification-required",
   "componentizeGo": {
-    "version": "0.4.3",
+    "version": "0.5.4",
     "repository": "https://github.com/bytecodealliance/componentize-go",
-    "revision": "148dba505f8c6c64ad84db777cfde5e34e25098b",
-    "bindingsRevision": "4f9a02d74cec9257c14ba9b160fa787a3523fd0b"
+    "revision": "3498fa6b61333ed8dcceee139b3c6940d9fe6975",
+    "bindingsRevision": "4a6406d2523716cf0a8b37da1ac2ce68b14d21ee"
   },
   "go": {
     "version": "go1.27.4",
