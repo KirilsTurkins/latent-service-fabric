@@ -17,7 +17,7 @@
     },
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
@@ -26,7 +26,7 @@
         "uses": "dtolnay/rust-toolchain"
       },
       {
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "prefix-key": "lsf-ci-dependencies-v2",
           "shared-key": "host-correctness",
@@ -47,7 +47,7 @@
       {
         "name": "Retain bounded diagnostic outputs including failures",
         "if": "always()",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "name": "rust-original-delta-diagnostic-${{ github.sha }}",
           "retention-days": 7,

@@ -57,7 +57,7 @@ def lit_timeout_support() -> dict:
         import psutil
     except ImportError as error:
         raise ValueError('llvm-producer-lit-timeout-dependency-missing') from error
-    if (psutil.__version__ != '7.1.3' or not callable(psutil.Process)
+    if (psutil.__version__ != '7.2.2' or not callable(psutil.Process)
             or not callable(psutil.Process.children) or not callable(psutil.Process.kill)
             or not isinstance(psutil.NoSuchProcess, type)
             or not issubclass(psutil.NoSuchProcess, Exception)):

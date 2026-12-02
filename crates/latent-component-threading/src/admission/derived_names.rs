@@ -1,9 +1,9 @@
-//! Compatibility for name rows in an internally derived, authenticated core.
+//! Remap function-indexed names in public and frozen derived cores.
 //!
 //! Root wrapping moves original bodies to appended indices. The frozen Rust
 //! derivations retain the original name-row order, which is no longer monotonic
 //! after that remap. Do not sort those rows: their bytes are part of the complete
-//! source proof. This helper is not used by the public linked-core transform.
+//! source proof. The public transform emits strictly increasing indices.
 use wasm_encoder::{
     IndirectNameMap, NameMap, NameSection,
     reencode::{self, Reencode},
@@ -77,4 +77,64 @@ fn indirect(
         names.append(rewrite.function_index(row.index)?, &inner);
     }
     Ok(names)
+}
+
+// The raw creation function moves to the last index. Retain just its entry and
+// emit it after the unmoved entries. The parser checks original index ordering.
+fn ordered<T>(
+    rewrite: &mut super::RewriteAdmission,
+    rows: impl Iterator<Item = Result<(u32, T), Error>>,
+    mut append: impl FnMut(u32, T),
+) -> Result<(), Error> {
+    let mut moved = None;
+    for row in rows {
+        let (index, value) = row?;
+        if index >= rewrite.plan.function {
+            return Err(Error::UserError("rust-derived-name-function-bound"));
+        }
+        let mapped = rewrite.function_index(index)?;
+        if mapped == rewrite.plan.function {
+            moved = Some(value);
+        } else {
+            append(mapped, value);
+        }
+    }
+    if let Some(value) = moved {
+        append(rewrite.plan.function, value);
+    }
+    Ok(())
+}
+
+pub(super) fn ordered_subsection(
+    rewrite: &mut super::RewriteAdmission,
+    output: &mut NameSection,
+    section: Name<'_>,
+) -> Result<(), Error> {
+    let labels = matches!(section, Name::Label(_));
+    match section {
+        Name::Function(map) => {
+            let mut names = NameMap::new();
+            let rows = map.into_iter().map(|row| {
+                let row = row?;
+                Ok((row.index, row.name))
+            });
+            ordered(rewrite, rows, |index, name| names.append(index, name))?;
+            output.functions(&names);
+        }
+        Name::Local(map) | Name::Label(map) => {
+            let mut names = IndirectNameMap::new();
+            let rows = map.into_iter().map(|row| {
+                let row = row?;
+                Ok((row.index, reencode::utils::name_map(row.names, Ok)?))
+            });
+            ordered(rewrite, rows, |index, inner| names.append(index, &inner))?;
+            if labels {
+                output.labels(&names);
+            } else {
+                output.locals(&names);
+            }
+        }
+        other => reencode::utils::parse_custom_name_subsection(rewrite, output, other)?,
+    }
+    Ok(())
 }

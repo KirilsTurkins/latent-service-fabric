@@ -301,7 +301,8 @@ fn address(offset: u64) -> MemArg {
     MemArg {
         offset,
         align: 2,
-        memory_index: 0,
+        target: wasm_encoder::MemArgTarget::Memory(0),
+        ordering: None,
     }
 }
 fn reject(body: &mut Function) {
@@ -370,7 +371,8 @@ impl Root {
             .instruction(&Instruction::I32Load8U(MemArg {
                 offset: 83,
                 align: 0,
-                memory_index: 0,
+                target: wasm_encoder::MemArgTarget::Memory(0),
+                ordering: None,
             }))
             .instruction(&Instruction::I32Const(1))
             .instruction(&Instruction::I32Ne);
@@ -386,7 +388,8 @@ impl Root {
                 .instruction(&Instruction::I64Load(MemArg {
                     offset,
                     align: 3,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I64Eqz)
                 .instruction(&Instruction::If(BlockType::Empty));
@@ -394,7 +397,8 @@ impl Root {
                 .instruction(&Instruction::I64Load(MemArg {
                     offset: offset + 8,
                     align: 3,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I64Eqz)
                 .instruction(&Instruction::I32Eqz);
@@ -404,7 +408,8 @@ impl Root {
                 .instruction(&Instruction::I64Load(MemArg {
                     offset: offset + 8,
                     align: 3,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I64Eqz);
             reject(&mut body);
@@ -413,19 +418,22 @@ impl Root {
                 .instruction(&Instruction::I32Store8(MemArg {
                     offset: 80,
                     align: 0,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I32Const(RECORD))
                 .instruction(&Instruction::I64Load(MemArg {
                     offset,
                     align: 3,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I32Const(RECORD))
                 .instruction(&Instruction::I64Load(MemArg {
                     offset: offset + 8,
                     align: 3,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }))
                 .instruction(&Instruction::I32Const(RECORD + 80))
                 .instruction(&Instruction::Call(self.settle))
@@ -433,7 +441,8 @@ impl Root {
                 .instruction(&Instruction::I32Load8U(MemArg {
                     offset: 80,
                     align: 0,
-                    memory_index: 0,
+                    target: wasm_encoder::MemArgTarget::Memory(0),
+                    ordering: None,
                 }));
             reject(&mut body);
             // Zero only after the typed result positively returned Ok.
@@ -443,7 +452,8 @@ impl Root {
                     .instruction(&Instruction::I64Store(MemArg {
                         offset: at,
                         align: 3,
-                        memory_index: 0,
+                        target: wasm_encoder::MemArgTarget::Memory(0),
+                        ordering: None,
                     }));
             }
             body.instruction(&Instruction::End);
@@ -844,7 +854,8 @@ pub(crate) mod tests {
             .instruction(&Instruction::I32Store8(MemArg {
                 offset: 83,
                 align: 0,
-                memory_index: 0,
+                target: wasm_encoder::MemArgTarget::Memory(0),
+                ordering: None,
             }))
             .instruction(&Instruction::End);
         code.function(&finish);

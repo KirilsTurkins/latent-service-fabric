@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "profile": "npm-11.19.1-lsf-glob-minimatch-source-v1",
+  "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
   "name": "npm",
-  "version": "11.19.1",
-  "upstreamIntegrity": "sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==",
+  "version": "12.2.3",
+  "upstreamIntegrity": "sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==",
   "files": [
     {
       "path": "node_modules/minimatch/dist/commonjs/index.js",
       "beforeSha256": "d224f71f20d7c206fcc5b7e9f747324c7698345a0b2c28d717dd9cf698306783",
-      "afterSha256": "7e835c0a30f7b4f29f4ad8cf8c3e92b97ab23ed854a7a777f240d6bdf3d19231",
+      "afterSha256": "9c3ffad549be35ccccdf60009b4dedf5c42b212a63a926a3891bcd99e1673fa9",
       "edits": [
         {
           "before": "firstPhasePreProcess(globParts) {\n        let didSomething",
@@ -23,6 +23,11 @@
         {
           "before": "secondPhasePreProcess(globParts) {\n        for",
           "after": "secondPhasePreProcess(globParts) {\n        if (globParts.length > 1000) return globParts;\n        for",
+          "count": 1
+        },
+        {
+          "before": "    return (0, brace_expansion_1.expand)(pattern, { max: options.braceExpandMax });",
+          "after": "    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return (0, brace_expansion_1.expand)(p, { max: options.braceExpandMax });",
           "count": 1
         }
       ]
@@ -42,7 +47,7 @@
     {
       "path": "node_modules/glob/dist/commonjs/index.min.js",
       "beforeSha256": "3178e109aa75b45d6970a51a718f01e5b5b8f87150563ee6cb4c0e75ec215617",
-      "afterSha256": "321c9e5e0f3239d0a38fde555d74bfa8d83b89e3d1123532ccce0ab3d2b52b81",
+      "afterSha256": "eeeba3cd046bd6587abd45e63002251f1b39cb81e2d8f939a0df190bed7773d0",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -68,13 +73,38 @@
           "before": "if(this.signal?.aborted&&i(),this.paused)",
           "after": "if(this.signal?.aborted)return i();if(this.paused)",
           "count": 2
+        },
+        {
+          "before": "constructor(t,{nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "after": "constructor(t,{braceExpandMax:ignoreLimit=1e4,nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts={",
+          "after": "this.mmopts={braceExpandMax:ignoreLimit,",
+          "count": 1
+        },
+        {
+          "before": "var yi=(n,{windowsPathsNoEscape:t=!1,magicalBraces:e=!1}={})=>e?t?n.replace(/[?*()[\\]{}]/g,\"[$&]\"):n.replace(/[?*()[\\]\\\\{}]/g,\"\\\\$&\"):t?n.replace(/[?*()[\\]]/g,\"[$&]\"):n.replace(/[?*()[\\]\\\\]/g,\"\\\\$&\");",
+          "after": "var yi=function escape(s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    // However, at the start of the pattern, '!' negates the pattern and\n    // '#' makes it a comment, so the first character is handled below.\n    const e = magicalBraces ?\n        windowsPathsNoEscape ? s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&')\n        : windowsPathsNoEscape ? s.replace(/[?*()[\\]]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n    const c = e.charAt(0);\n    if (c === '#') {\n        return (windowsPathsNoEscape ? '[#]' : '\\\\#') + e.slice(1);\n    }\n    if (c === '!') {\n        // '[!]' can not be used, because '[!' starts a negated class, and\n        // '\\' is a path separator in windowsPathsNoEscape mode. '@(!)'\n        // matches only '!'. If extglobs are disabled with `noext`, it\n        // matches nothing, rather than everything.\n        return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);\n    }\n    return e;\n};",
+          "count": 1
+        },
+        {
+          "before": "var ui=(n,{windowsPathsNoEscape:t=!1,magicalBraces:e=!0}={})=>e?t?n.replace(/\\[([^\\/\\\\])\\]/g,\"$1\"):n.replace(/((?!\\\\).|^)\\[([^\\/\\\\])\\]/g,\"$1$2\").replace(/\\\\([^\\/])/g,\"$1\"):t?n.replace(/\\[([^\\/\\\\{}])\\]/g,\"$1\"):n.replace(/((?!\\\\).|^)\\[([^\\/\\\\{}])\\]/g,\"$1$2\").replace(/\\\\([^\\/{}])/g,\"$1\");",
+          "after": "var ui=function unescape(s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) {\n    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode\n    if (windowsPathsNoEscape && s.startsWith('@(!)')) {\n        return ('!' + unescape(s.slice(4), { windowsPathsNoEscape, magicalBraces }));\n    }\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};",
+          "count": 1
+        },
+        {
+          "before": "(n,{max:t.braceExpandMax})",
+          "after": "((function(pattern,options){\n    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return p;\n})(n,t),{max:t.braceExpandMax})",
+          "count": 1
         }
       ]
     },
     {
       "path": "node_modules/minimatch/dist/esm/index.js",
       "beforeSha256": "59821ec2ce0d3df968292036e5c831ad322b33e9c33a949ecbc9dfe125d165be",
-      "afterSha256": "37ba4ff4010cda499e890975983b78ebd5f2be2dd8506d938472de4af8e9ed25",
+      "afterSha256": "46d1a849074563258b3146faf37eba887e7de347987b5c32f484ac97e6672a65",
       "edits": [
         {
           "before": "firstPhasePreProcess(globParts) {\n        let didSomething",
@@ -89,6 +119,11 @@
         {
           "before": "secondPhasePreProcess(globParts) {\n        for",
           "after": "secondPhasePreProcess(globParts) {\n        if (globParts.length > 1000) return globParts;\n        for",
+          "count": 1
+        },
+        {
+          "before": "    return expand(pattern, { max: options.braceExpandMax });",
+          "after": "    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return expand(p, { max: options.braceExpandMax });",
           "count": 1
         }
       ]
@@ -108,7 +143,7 @@
     {
       "path": "node_modules/glob/dist/esm/index.min.js",
       "beforeSha256": "9eff492e16fdf9ea47a5f3c3d64784f9238b607f95a278101eb5a4e882f6ea85",
-      "afterSha256": "057e6aa511cd4ccc9cd32164d3d86acf4265d4d55e6a2a3570dcb4071fbf9865",
+      "afterSha256": "31b4bd3aba8297d8f635516c55b4c9ec14e9850dd982f622dbb1fb67ff2246ff",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -134,8 +169,224 @@
           "before": "if(this.signal?.aborted&&i(),this.paused)",
           "after": "if(this.signal?.aborted)return i();if(this.paused)",
           "count": 2
+        },
+        {
+          "before": "constructor(t,{nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "after": "constructor(t,{braceExpandMax:ignoreLimit=1e4,nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts={",
+          "after": "this.mmopts={braceExpandMax:ignoreLimit,",
+          "count": 1
+        },
+        {
+          "before": "var tt=(n,{windowsPathsNoEscape:t=!1,magicalBraces:e=!1}={})=>e?t?n.replace(/[?*()[\\]{}]/g,\"[$&]\"):n.replace(/[?*()[\\]\\\\{}]/g,\"\\\\$&\"):t?n.replace(/[?*()[\\]]/g,\"[$&]\"):n.replace(/[?*()[\\]\\\\]/g,\"\\\\$&\");",
+          "after": "var tt=function escape(s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    // However, at the start of the pattern, '!' negates the pattern and\n    // '#' makes it a comment, so the first character is handled below.\n    const e = magicalBraces ?\n        windowsPathsNoEscape ? s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&')\n        : windowsPathsNoEscape ? s.replace(/[?*()[\\]]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n    const c = e.charAt(0);\n    if (c === '#') {\n        return (windowsPathsNoEscape ? '[#]' : '\\\\#') + e.slice(1);\n    }\n    if (c === '!') {\n        // '[!]' can not be used, because '[!' starts a negated class, and\n        // '\\' is a path separator in windowsPathsNoEscape mode. '@(!)'\n        // matches only '!'. If extglobs are disabled with `noext`, it\n        // matches nothing, rather than everything.\n        return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);\n    }\n    return e;\n};",
+          "count": 1
+        },
+        {
+          "before": "var W=(n,{windowsPathsNoEscape:t=!1,magicalBraces:e=!0}={})=>e?t?n.replace(/\\[([^\\/\\\\])\\]/g,\"$1\"):n.replace(/((?!\\\\).|^)\\[([^\\/\\\\])\\]/g,\"$1$2\").replace(/\\\\([^\\/])/g,\"$1\"):t?n.replace(/\\[([^\\/\\\\{}])\\]/g,\"$1\"):n.replace(/((?!\\\\).|^)\\[([^\\/\\\\{}])\\]/g,\"$1$2\").replace(/\\\\([^\\/{}])/g,\"$1\");",
+          "after": "var W=function unescape(s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) {\n    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode\n    if (windowsPathsNoEscape && s.startsWith('@(!)')) {\n        return ('!' + unescape(s.slice(4), { windowsPathsNoEscape, magicalBraces }));\n    }\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};",
+          "count": 1
+        },
+        {
+          "before": "(n,{max:t.braceExpandMax})",
+          "after": "((function(pattern,options){\n    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return p;\n})(n,t),{max:t.braceExpandMax})",
+          "count": 1
         }
       ]
+    },
+    {
+      "path": "node_modules/glob/dist/commonjs/ignore.js",
+      "beforeSha256": "793e155177f3b9600432ea3d0978c32ce0c9981c702fff77d587333fc731cfbb",
+      "edits": [
+        {
+          "before": "constructor(ignored, { nobrace,",
+          "after": "constructor(ignored, { braceExpandMax = 10_000, nobrace,",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts = {",
+          "after": "this.mmopts = {\n            braceExpandMax,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "51aade364157d7c75c493fc5998d8fc7fe4937439e83f3305c0d438a5a662835"
+    },
+    {
+      "path": "node_modules/glob/dist/esm/ignore.js",
+      "beforeSha256": "e0c4fd1231423017907978530f4af1b04bbb3152f4206d869bd8ccc3c68264e2",
+      "edits": [
+        {
+          "before": "constructor(ignored, { nobrace,",
+          "after": "constructor(ignored, { braceExpandMax = 10_000, nobrace,",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts = {",
+          "after": "this.mmopts = {\n            braceExpandMax,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "5576873fa11d90300ad7788795ae1ee77b6a1d408cb435788d5bf7a58e47658b"
+    },
+    {
+      "path": "node_modules/minimatch/dist/commonjs/escape.js",
+      "beforeSha256": "54b57f8f50c8e834f35a30c1848ac3f79acf8dd85894505f046afaf3965e63a0",
+      "edits": [
+        {
+          "before": "\"use strict\";\nObject.defineProperty(exports, \"__esModule\", { value: true });\nexports.escape = void 0;\n/**\n * Escape all magic characters in a glob pattern.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape}\n * option is used, then characters are escaped by wrapping in `[]`, because\n * a magic character wrapped in a character class can only be satisfied by\n * that exact character.  In this mode, `\\` is _not_ escaped, because it is\n * not interpreted as a magic character, but instead as a path separator.\n *\n * If the {@link MinimatchOptions.magicalBraces} option is used,\n * then braces (`{` and `}`) will be escaped.\n */\nconst escape = (s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) => {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/[?*()[\\]]/g, '[$&]')\n        : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n};\nexports.escape = escape;\n//# sourceMappingURL=escape.js.map",
+          "after": "\"use strict\";\nObject.defineProperty(exports, \"__esModule\", { value: true });\nexports.escape = void 0;\n/**\n * Escape all magic characters in a glob pattern.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape}\n * option is used, then characters are escaped by wrapping in `[]`, because\n * a magic character wrapped in a character class can only be satisfied by\n * that exact character.  In this mode, `\\` is _not_ escaped, because it is\n * not interpreted as a magic character, but instead as a path separator.\n *\n * If the {@link MinimatchOptions.magicalBraces} option is used,\n * then braces (`{` and `}`) will be escaped.\n *\n * A leading `#` or `!` is escaped as well, so that the result is never a\n * comment or a negated pattern. In `windowsPathsNoEscape` mode, a leading\n * `!` is written as `@(!)`, because `[!` starts a negated class.\n */\nconst escape = (s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) => {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    // However, at the start of the pattern, '!' negates the pattern and\n    // '#' makes it a comment, so the first character is handled below.\n    const e = magicalBraces ?\n        windowsPathsNoEscape ? s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&')\n        : windowsPathsNoEscape ? s.replace(/[?*()[\\]]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n    const c = e.charAt(0);\n    if (c === '#') {\n        return (windowsPathsNoEscape ? '[#]' : '\\\\#') + e.slice(1);\n    }\n    if (c === '!') {\n        // '[!]' can not be used, because '[!' starts a negated class, and\n        // '\\' is a path separator in windowsPathsNoEscape mode. '@(!)'\n        // matches only '!'. If extglobs are disabled with `noext`, it\n        // matches nothing, rather than everything.\n        return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);\n    }\n    return e;\n};\nexports.escape = escape;\n//# sourceMappingURL=escape.js.map",
+          "count": 1
+        }
+      ],
+      "afterSha256": "951ec60f05bb2ce5b802a81a25608b08b8fc6e972351152477aff6af8425c6dd"
+    },
+    {
+      "path": "node_modules/minimatch/dist/commonjs/unescape.js",
+      "beforeSha256": "bec1bb4483a2c325599949dd6668b5b7daa2dcbe046c5a09899bc8c5b51c08c1",
+      "edits": [
+        {
+          "before": "\"use strict\";\nObject.defineProperty(exports, \"__esModule\", { value: true });\nexports.unescape = void 0;\n/**\n * Un-escape a string that has been escaped with {@link escape}.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then\n * square-bracket escapes are removed, but not backslash escapes.\n *\n * For example, it will turn the string `'[*]'` into `*`, but it will not\n * turn `'\\\\*'` into `'*'`, because `\\` is a path separator in\n * `windowsPathsNoEscape` mode.\n *\n * When `windowsPathsNoEscape` is not set, then both square-bracket escapes and\n * backslash escapes are removed.\n *\n * Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped\n * or unescaped.\n *\n * When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be\n * unescaped.\n */\nconst unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};\nexports.unescape = unescape;\n//# sourceMappingURL=unescape.js.map",
+          "after": "\"use strict\";\nObject.defineProperty(exports, \"__esModule\", { value: true });\nexports.unescape = void 0;\n/**\n * Un-escape a string that has been escaped with {@link escape}.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then\n * square-bracket escapes are removed, but not backslash escapes.\n *\n * For example, it will turn the string `'[*]'` into `*`, but it will not\n * turn `'\\\\*'` into `'*'`, because `\\` is a path separator in\n * `windowsPathsNoEscape` mode.\n *\n * When `windowsPathsNoEscape` is not set, then both square-bracket escapes and\n * backslash escapes are removed.\n *\n * Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped\n * or unescaped.\n *\n * When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be\n * unescaped.\n */\nconst unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {\n    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode\n    if (windowsPathsNoEscape && s.startsWith('@(!)')) {\n        return ('!' + (0, exports.unescape)(s.slice(4), { windowsPathsNoEscape, magicalBraces }));\n    }\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};\nexports.unescape = unescape;\n//# sourceMappingURL=unescape.js.map",
+          "count": 1
+        }
+      ],
+      "afterSha256": "62202d293ceb3484667a75ad0d0a72f4d418288809bed1abf8ecf226ab8146b4"
+    },
+    {
+      "path": "node_modules/minimatch/dist/esm/escape.js",
+      "beforeSha256": "8418e37c202bcd247e76b1c205d4eff9474f15fb76c1db1ef0688cb6a8ec3c94",
+      "edits": [
+        {
+          "before": "/**\n * Escape all magic characters in a glob pattern.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape}\n * option is used, then characters are escaped by wrapping in `[]`, because\n * a magic character wrapped in a character class can only be satisfied by\n * that exact character.  In this mode, `\\` is _not_ escaped, because it is\n * not interpreted as a magic character, but instead as a path separator.\n *\n * If the {@link MinimatchOptions.magicalBraces} option is used,\n * then braces (`{` and `}`) will be escaped.\n */\nexport const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) => {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/[?*()[\\]]/g, '[$&]')\n        : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n};\n//# sourceMappingURL=escape.js.map",
+          "after": "/**\n * Escape all magic characters in a glob pattern.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape}\n * option is used, then characters are escaped by wrapping in `[]`, because\n * a magic character wrapped in a character class can only be satisfied by\n * that exact character.  In this mode, `\\` is _not_ escaped, because it is\n * not interpreted as a magic character, but instead as a path separator.\n *\n * If the {@link MinimatchOptions.magicalBraces} option is used,\n * then braces (`{` and `}`) will be escaped.\n *\n * A leading `#` or `!` is escaped as well, so that the result is never a\n * comment or a negated pattern. In `windowsPathsNoEscape` mode, a leading\n * `!` is written as `@(!)`, because `[!` starts a negated class.\n */\nexport const escape = (s, { windowsPathsNoEscape = false, magicalBraces = false, } = {}) => {\n    // don't need to escape +@! because we escape the parens\n    // that make those magic, and escaping ! as [!] isn't valid,\n    // because [!]] is a valid glob class meaning not ']'.\n    // However, at the start of the pattern, '!' negates the pattern and\n    // '#' makes it a comment, so the first character is handled below.\n    const e = magicalBraces ?\n        windowsPathsNoEscape ? s.replace(/[?*()[\\]{}]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\{}]/g, '\\\\$&')\n        : windowsPathsNoEscape ? s.replace(/[?*()[\\]]/g, '[$&]')\n            : s.replace(/[?*()[\\]\\\\]/g, '\\\\$&');\n    const c = e.charAt(0);\n    if (c === '#') {\n        return (windowsPathsNoEscape ? '[#]' : '\\\\#') + e.slice(1);\n    }\n    if (c === '!') {\n        // '[!]' can not be used, because '[!' starts a negated class, and\n        // '\\' is a path separator in windowsPathsNoEscape mode. '@(!)'\n        // matches only '!'. If extglobs are disabled with `noext`, it\n        // matches nothing, rather than everything.\n        return (windowsPathsNoEscape ? '@(!)' : '\\\\!') + e.slice(1);\n    }\n    return e;\n};\n//# sourceMappingURL=escape.js.map",
+          "count": 1
+        }
+      ],
+      "afterSha256": "866b7036b62593530a94d0ba5e491ba35b9f41adbccf5cde6174638ad5377592"
+    },
+    {
+      "path": "node_modules/minimatch/dist/esm/unescape.js",
+      "beforeSha256": "2cd61ba96e616969f152445c61ec2ca129a0afd2028ea71309b862a4222304d6",
+      "edits": [
+        {
+          "before": "/**\n * Un-escape a string that has been escaped with {@link escape}.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then\n * square-bracket escapes are removed, but not backslash escapes.\n *\n * For example, it will turn the string `'[*]'` into `*`, but it will not\n * turn `'\\\\*'` into `'*'`, because `\\` is a path separator in\n * `windowsPathsNoEscape` mode.\n *\n * When `windowsPathsNoEscape` is not set, then both square-bracket escapes and\n * backslash escapes are removed.\n *\n * Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped\n * or unescaped.\n *\n * When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be\n * unescaped.\n */\nexport const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};\n//# sourceMappingURL=unescape.js.map",
+          "after": "/**\n * Un-escape a string that has been escaped with {@link escape}.\n *\n * If the {@link MinimatchOptions.windowsPathsNoEscape} option is used, then\n * square-bracket escapes are removed, but not backslash escapes.\n *\n * For example, it will turn the string `'[*]'` into `*`, but it will not\n * turn `'\\\\*'` into `'*'`, because `\\` is a path separator in\n * `windowsPathsNoEscape` mode.\n *\n * When `windowsPathsNoEscape` is not set, then both square-bracket escapes and\n * backslash escapes are removed.\n *\n * Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped\n * or unescaped.\n *\n * When `magicalBraces` is not set, escapes of braces (`{` and `}`) will not be\n * unescaped.\n */\nexport const unescape = (s, { windowsPathsNoEscape = false, magicalBraces = true, } = {}) => {\n    // escape() writes a leading '!' as '@(!)' in windowsPathsNoEscape mode\n    if (windowsPathsNoEscape && s.startsWith('@(!)')) {\n        return ('!' + unescape(s.slice(4), { windowsPathsNoEscape, magicalBraces }));\n    }\n    if (magicalBraces) {\n        return windowsPathsNoEscape ?\n            s.replace(/\\[([^/\\\\])\\]/g, '$1')\n            : s\n                .replace(/((?!\\\\).|^)\\[([^/\\\\])\\]/g, '$1$2')\n                .replace(/\\\\([^/])/g, '$1');\n    }\n    return windowsPathsNoEscape ?\n        s.replace(/\\[([^/\\\\{}])\\]/g, '$1')\n        : s\n            .replace(/((?!\\\\).|^)\\[([^/\\\\{}])\\]/g, '$1$2')\n            .replace(/\\\\([^/{}])/g, '$1');\n};\n//# sourceMappingURL=unescape.js.map",
+          "count": 1
+        }
+      ],
+      "afterSha256": "be743543d520b616a924c9f58c1ff34413cc3bbb39d1ea4f234ce53b16a5554b"
+    },
+    {
+      "path": "node_modules/pacote/lib/dir.js",
+      "beforeSha256": "8ac1c50bdb3a74d6c3e3730185b681fe3f474b3e907cc0614b905338c3b55339",
+      "edits": [
+        {
+          "before": "const source = tar.c(options, files)",
+          "after": "const source = require('node:stream').Readable.fromWeb(tar.c(options, files))",
+          "count": 1
+        }
+      ],
+      "afterSha256": "c455a04663d3f1f66447c8f28d4dbf51ddd57ea089d2eeeb81bb43192364b802"
+    },
+    {
+      "path": "node_modules/pacote/lib/fetcher.js",
+      "beforeSha256": "b7d5a642322323017f778d113729a87dd340d4155bab90c44089b8b0ffced486",
+      "edits": [
+        {
+          "before": "  #extract (dest, tarball) {\n    const extractor = tar.x(this.#tarxOptions({ cwd: dest }))\n    const p = new Promise((resolve, reject) => {\n      extractor.on('end', () => {\n        resolve({\n          resolved: this.resolved,\n          integrity: this.integrity && String(this.integrity),\n          from: this.from,\n        })\n      })\n\n      extractor.on('error', er => {\n        log.warn('tar', er.message)\n        log.silly('tar', er)\n        reject(er)\n      })\n\n      tarball.on('error', er => reject(er))\n    })\n\n    tarball.pipe(extractor)\n    return p\n  }",
+          "after": "  async #extract (dest, tarball) {\n    try {\n      await tar.x({ ...this.#tarxOptions({ cwd: dest }), input: tarball })\n    } catch (er) {\n      log.warn('tar', er.message)\n      log.silly('tar', er)\n      throw er\n    }\n    return {\n      resolved: this.resolved,\n      integrity: this.integrity && String(this.integrity),\n      from: this.from,\n    }\n  }",
+          "count": 1
+        }
+      ],
+      "afterSha256": "1092d9c4ed0b4f2d8579c5b1cb24b29c3306dec922e77f547a09fc7176a2b34c"
+    },
+    {
+      "path": "lib/utils/tar.js",
+      "beforeSha256": "4e2b3f4dd2d35e3eb31fe27c91ca89798e832aa813db946c8773fffab50ceae6",
+      "edits": [
+        {
+          "before": "const stream = tar.t({",
+          "after": "await tar.t({\n    input: tarball,",
+          "count": 1
+        },
+        {
+          "before": "  stream.end(tarball)\n\n  co",
+          "after": "\n  co",
+          "count": 1
+        }
+      ],
+      "afterSha256": "be17a5924b7d8098aeca01e61da78c299cc8047d736fd8e21d553f4569ba773b"
+    },
+    {
+      "path": "lib/commands/stage/download.js",
+      "beforeSha256": "2db24308b3221cb1a0260c654961727c648c4490d8910c0c10c1f4c24e0546c5",
+      "edits": [
+        {
+          "before": "    const stream = tar.t({\n      onentry (entry) {\n        if (entry.path === 'package/package.json') {\n          const chunks = []\n          entry.on('data', c => chunks.push(c))\n          entry.on('end', () => {\n            manifestJson = JSON.parse(Buffer.concat(chunks).toString())\n          })\n        } else {\n          entry.resume()\n        }\n      },\n    })\n    // node-tar uses Minipass which processes synchronously on .end()\n    stream.end(tarballData)\n",
+          "after": "    await tar.t({\n      input: tarballData,\n      async onEntry (entry) {\n        if (entry.path === 'package/package.json') {\n          manifestJson = JSON.parse(await entry.text())\n        }\n      },\n    })\n",
+          "count": 1
+        }
+      ],
+      "afterSha256": "1b5a4b525216e3a731c9d9b44ccaabe736fd65abddf1895f724199793bee0a9f"
+    },
+    {
+      "path": "node_modules/node-gyp/lib/install.js",
+      "beforeSha256": "f0a0017fec48692a8eb8922b6eaff8d12f4a4eb1af4e42f23efa3e8797dff2c3",
+      "edits": [
+        {
+          "before": "              tar.extract({",
+          "after": "              async input => tar.extract({\n                input,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "5088912079dc07ac47ee0b12caa716aa5909f2d10fcb1c317bf134ca6b0bea5e"
+    },
+    {
+      "path": "node_modules/libnpmdiff/lib/tarball.js",
+      "beforeSha256": "fb5db8efd2c8c708ab556ceeaa808083032b6ef6a4f86e843c9aef3e55e0a2a7",
+      "edits": [
+        {
+          "before": "tar.c(tarCreateOptions(manifest), files).concat()",
+          "after": "require('node:stream/consumers').buffer(tar.c(tarCreateOptions(manifest), files))",
+          "count": 1
+        }
+      ],
+      "afterSha256": "e9ff2c65b668b1896d05c1b6c789f26e1c0cdc99dac00c1e6676d4ee09dbe28f"
+    },
+    {
+      "path": "node_modules/libnpmdiff/lib/untar.js",
+      "beforeSha256": "945beeab5e36f3f0097570fb52767e51b1dd0fb5b214c32ac3028f71ea37a9f2",
+      "edits": [
+        {
+          "before": "const untar = (",
+          "after": "const untar = async (",
+          "count": 1
+        },
+        {
+          "before": "  tar.list({\n    filter: (path, entry) => {",
+          "after": "  await tar.list({\n    input: item,\n    onEntry: async entry => {\n      const path = entry.path",
+          "count": 1
+        },
+        {
+          "before": "content = entry.concat()",
+          "after": "content = Buffer.from(await entry.bytes())",
+          "count": 1
+        },
+        {
+          "before": "    .on('error', /* istanbul ignore next */ e => {\n      throw e\n    })\n    .end(item)\n}\n\nc",
+          "after": "\n}\n\nc",
+          "count": 1
+        },
+        {
+          "before": "    untar({",
+          "after": "    await untar({",
+          "count": 1
+        }
+      ],
+      "afterSha256": "d390cd2406d5ff239acf8ef9c346050d7410ee5bb61acb5eb3cb833d74d7b035"
     }
   ]
 }

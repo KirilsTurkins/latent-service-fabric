@@ -39,7 +39,7 @@ class PreparedArtifactFences(unittest.TestCase):
             'wholeOriginalTypesCompared': True, 'exactCallingConventions': True}
         self.value = {'schemaVersion': inputs.SCHEMA, 'profile': inputs.profile.PROFILE,
             'target': inputs.TARGET, 'rust': inputs.RUST, 'rustCommit': inputs.RUST_COMMIT,
-            'wasmTools': '1.254.0', 'sourceDigest': inputs.digest(source), 'sourceRows': 1,
+            'wasmTools': '1.256.0', 'sourceDigest': inputs.digest(source), 'sourceRows': 1,
             'tools': {name: inputs._identity(path, name) for name, path in (
                 ('rustc', self.rustc), ('cargo', self.cargo), ('wasm-tools', self.wasm),
                 ('component-composer', self.composer))},
@@ -180,12 +180,12 @@ class InstallerPlatformBoundary(unittest.TestCase):
         for cargo in (b'cargo 1.97.1', b'cargo 1.97.1 (123456789 2026-10-10)'):
             for wasm in inputs.WASM_REPORTS:
                 inputs._versions(Mock(run=Mock(side_effect=[rust, cargo, wasm])), tools)
-        cases = [(rust.replace(inputs.RUST_COMMIT.encode(), b'0' * 40), b'cargo 1.97.1', b'wasm-tools 1.254.0'),
-            (rust + b'release: 1.97.1\n', b'cargo 1.97.1', b'wasm-tools 1.254.0'),
-            (rust, b'cargo 1.97.1 arbitrary', b'wasm-tools 1.254.0'),
-            (rust, b'cargo 1.97.1', b'wasm-tools 1.254.0 arbitrary'),
-            (rust, b'cargo 1.97.1', b'wasm-tools 1.254.0 (bad000000 2026-07-20)'),
-            (rust, b'cargo 1.97.1', b'wasm-tools 1.255.0 (bb58fdf91 2026-07-20)')]
+        cases = [(rust.replace(inputs.RUST_COMMIT.encode(), b'0' * 40), b'cargo 1.97.1', b'wasm-tools 1.256.0'),
+            (rust + b'release: 1.97.1\n', b'cargo 1.97.1', b'wasm-tools 1.256.0'),
+            (rust, b'cargo 1.97.1 arbitrary', b'wasm-tools 1.256.0'),
+            (rust, b'cargo 1.97.1', b'wasm-tools 1.256.0 arbitrary'),
+            (rust, b'cargo 1.97.1', b'wasm-tools 1.256.0 (bad000000 2026-07-20)'),
+            (rust, b'cargo 1.97.1', b'wasm-tools 1.255.0 (114be5245 2026-08-10)')]
         for versions in cases:
             with self.subTest(versions=versions), self.assertRaises(ValueError):
                 inputs._versions(Mock(run=Mock(side_effect=versions)), tools)

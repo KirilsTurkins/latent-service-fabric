@@ -28,10 +28,18 @@ provider. A missing, corrupt or foreign payload blocks startup.
 | [src/local.rs](../latent-local-blobs/src/local.rs) | Bounded synchronous immutable storage under one privately owned root. |
 | [src/local/durable.rs](../latent-local-blobs/src/local/durable.rs) | Opt-in local retention pins and state-backed release checks. |
 | [local filesystem owner](../latent-local-blobs/src/local/fs.rs) | Descriptor-relative no-follow operations and inode/type checks; the private S3 filesystem helper retains a checked identical copy. |
+| [src/local/fs/operations.rs](src/local/fs/operations.rs) | S3-only verified sidecar replacement; immutable local publication stays with its original owner. |
 | [src/provider.rs](../latent-local-blobs/src/provider.rs) | Broker integration and owned chunks on bounded blocking/I/O resources. |
 | [src/s3.rs](src/s3.rs) | HTTPS, explicit peers, SigV4, versioned bucket and finite multipart staging. |
 | [src/s3/inventory.rs](src/s3/inventory.rs) | Durable upload receipts that precede network mutations and survive uncertain replies. |
 | [src/s3/provider/recovery.rs](src/s3/provider/recovery.rs) | Explicit bounded operator reconciliation without automatic uncertain completion replay. |
+
+The shared descriptor and file-validation checks remain byte-identical in both
+packages. Their private `fs/operations.rs` children differ intentionally: local
+publication never overwrites an object, while S3 recovery replaces a verified
+private regular sidecar. S3 still validates both names/files, rechecks the source
+inode, and requires the caller's directory sync and uncertainty handling. The
+existing facade identity/parity assertion remains unchanged.
 
 ## Execution and ownership
 

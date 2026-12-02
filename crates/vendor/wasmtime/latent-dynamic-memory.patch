@@ -3,10 +3,9 @@
 @@ -551,5 +551,5 @@
  name = "env_logger"
 -version = "0.11.5"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "e13fa619b91fb2381732789fc5de83b45675e882f66623b7d8cb4f643017018d"
 +version = "0.11.8"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e13fa619b91fb2381732789fc5de83b45675e882f66623b7d8cb4f643017018d"
 +checksum = "13c863f0904021b108aa8b2f55046443e6b1ebde8fd4a15c399893aae4fa069f"
  dependencies = [
 @@ -558,3 +558,3 @@
@@ -17,55 +16,49 @@
 @@ -639,5 +639,5 @@
  name = "futures-channel"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "2dff15bf788c671c1934e366d07e30c1814a8ef514e1af724a602e8a2fbe1b10"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2dff15bf788c671c1934e366d07e30c1814a8ef514e1af724a602e8a2fbe1b10"
 +checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
  dependencies = [
 @@ -649,5 +649,5 @@
  name = "futures-core"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "05f29059c0c2090612e8d742178b0580d2dc940c837851ad723096f87af6663e"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "05f29059c0c2090612e8d742178b0580d2dc940c837851ad723096f87af6663e"
 +checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
  
 @@ -655,5 +655,5 @@
  name = "futures-io"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "9e5c1b78ca4aae1ac06c48a526a655760685149f0d465d21f37abfe57ce075c6"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9e5c1b78ca4aae1ac06c48a526a655760685149f0d465d21f37abfe57ce075c6"
 +checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
  
 @@ -661,5 +661,5 @@
  name = "futures-sink"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "e575fab7d1e0dcb8d0c7bcf9a63ee213816ab51902e6d244a95819acacf1d4f7"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e575fab7d1e0dcb8d0c7bcf9a63ee213816ab51902e6d244a95819acacf1d4f7"
 +checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
  
 @@ -667,5 +667,5 @@
  name = "futures-task"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "f90f7dce0722e95104fcb095585910c0977252f286e354b5e3bd38902cd99988"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f90f7dce0722e95104fcb095585910c0977252f286e354b5e3bd38902cd99988"
 +checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
  
 @@ -673,5 +673,5 @@
  name = "futures-util"
 -version = "0.3.31"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "9fa08315bb612088cc391249efdc3bc77536f16c91f6cf495e6fbe85b20a4a81"
 +version = "0.3.34"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9fa08315bb612088cc391249efdc3bc77536f16c91f6cf495e6fbe85b20a4a81"
 +checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
  dependencies = [
 @@ -684,3 +684,2 @@
@@ -81,11 +74,8 @@
 -
 -[[package]]
  name = "id-arena"
-@@ -859,2 +852,37 @@
-  "cc",
-+]
-+
-+[[package]]
+@@ -862,2 +855,37 @@
+ [[package]]
 +name = "jiff"
 +version = "0.2.46"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -118,7 +108,10 @@
 + "proc-macro2",
 + "quote",
 + "syn",
- ]
++]
++
++[[package]]
+ name = "jobserver"
 @@ -1022,8 +1050,2 @@
  [[package]]
 -name = "pin-utils"
@@ -128,10 +121,8 @@
 -
 -[[package]]
  name = "pkg-config"
-@@ -1032,2 +1054,17 @@
- checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
-+
-+[[package]]
+@@ -1034,2 +1056,17 @@
+ [[package]]
 +name = "portable-atomic"
 +version = "1.15.0"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -145,61 +136,58 @@
 +dependencies = [
 + "portable-atomic",
 +]
- 
++
++[[package]]
+ name = "postcard"
 @@ -1295,5 +1332,5 @@
  name = "rustix"
 -version = "1.1.4"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
 +version = "1.1.6"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
 +checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
  dependencies = [
 @@ -1516,5 +1553,5 @@
  name = "tokio"
 -version = "1.51.1"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "f66bf9585cda4b724d3e78ab34b73fb2bbaba9011b9bfdf69dc836382ea13b8c"
 +version = "1.51.6"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f66bf9585cda4b724d3e78ab34b73fb2bbaba9011b9bfdf69dc836382ea13b8c"
 +checksum = "a13e32eacd0222f9658be2ccbd83b718bfd9bfb0d54b5921913c184cb86124a5"
  dependencies = [
 @@ -1867,4 +1904,2 @@
- version = "48.0.9"
+ version = "48.0.10"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "5e6294e00c31bc4ad09b5354825cf32b08fbcfc19aaa49691fefe705ea088c82"
+-checksum = "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b"
  dependencies = [
 @@ -2340,5 +2375,5 @@
  name = "zstd"
 -version = "0.13.0"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "bffb3309596d527cfcba7dfc6ed6052f1d39dfbd7c867aa2e865e4a449c10110"
 +version = "0.14.3"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bffb3309596d527cfcba7dfc6ed6052f1d39dfbd7c867aa2e865e4a449c10110"
 +checksum = "db3ae9bf90af6e40197bef767eeefc46ad6397420fe873830bd85e5fbbfb3c70"
  dependencies = [
 @@ -2349,5 +2384,5 @@
  name = "zstd-safe"
 -version = "7.0.0"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "43747c7422e2924c11144d5229878b98180ef8b06cca4ab5af37afc8a8d8ea3e"
 +version = "8.2.0"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "43747c7422e2924c11144d5229878b98180ef8b06cca4ab5af37afc8a8d8ea3e"
 +checksum = "ded520f16b29e1a9b771c722221b2b0a0398c2316d9bb3c42b458a5414d7434b"
  dependencies = [
 @@ -2358,5 +2393,5 @@
  name = "zstd-sys"
 -version = "2.0.9+zstd.1.5.5"
--source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "9e16efa8a874a0481a574084d34cc26fdb3b99627480f785888deb6386506656"
 +version = "2.1.2+zstd.1.5.7"
-+source = "registry+https://github.com/rust-lang/crates.io-index"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9e16efa8a874a0481a574084d34cc26fdb3b99627480f785888deb6386506656"
 +checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
  dependencies = [
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -375,2 +375,3 @@
- version = "=48.0.9"
+ version = "=48.0.10"
 +path = "../wasmtime-cache"
  optional = true
 --- a/src/runtime.rs
@@ -15720,7 +15708,7 @@
 +pub use dynamic_memory::DynamicValueMemory;
 +
 +/// Native source cohort for the maintained original-owner dynamic value extension.
-+pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.9-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42";
++pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42";
 --- a/src/runtime/component/resource_table.rs
 +++ b/src/runtime/component/resource_table.rs
 @@ -2,2 +2,3 @@

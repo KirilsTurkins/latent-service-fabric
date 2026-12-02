@@ -20,6 +20,10 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     labels: ["area:security", "area:tooling"]
+    # Same-release Angular peer dependencies must move in one update.
+    groups:
+      angular-framework:
+        patterns: ['@angular/*']
     # Angular's compiler-cli uses the TypeScript JavaScript compiler API.
     # TypeScript 7's native compiler cannot replace that API. SDK compiler
     # upgrades remain explicit reviewed migrations of tools/toolchain.toml.

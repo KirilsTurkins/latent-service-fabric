@@ -21,11 +21,11 @@ SOURCES = {
     "wasi-sdk": {"url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/"
         "wasi-sdk-29.0-x86_64-linux.tar.gz", "version": "29.0", "maximum": 119441678,
         "sha256": "sha256:87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171"},
-    "jdk": {"url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.4.1%2B1/"
-        "OpenJDK25U-jdk_x64_linux_hotspot_25.0.4.1_1.tar.gz", "version": "25.0.4.1+1", "maximum": 141329719,
-        "sha256": "sha256:dbb698396d478e7fa2b1e50f4103324b2a99b90569ee27c33f2261f9215cf41e"},
-    "gradle": {"url": "https://services.gradle.org/distributions/gradle-9.1.0-bin.zip", "version": "9.1.0",
-        "maximum": 134528013, "sha256": "sha256:a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806"},
+    "jdk": {"url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/"
+        "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz", "version": "25.0.5.1+2", "maximum": 141362230,
+        "sha256": "sha256:760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"},
+    "gradle": {"url": "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip", "version": "9.9.3",
+        "maximum": 134970743, "sha256": "sha256:4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"},
     "dotnet": {"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-linux-x64.tar.gz",
         "version": "10.0.100", "maximum": 239125653,
         "sha256": "sha256:a9631cc6bfad0ef167383ac654b54254bad95a6fb4b6f4309fa78f558055e637"},

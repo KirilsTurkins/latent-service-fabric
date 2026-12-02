@@ -2,7 +2,7 @@ import path from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
 import {basePath, requireValue, websiteRoot} from '../lib/repository.mjs';
 
-requireValue(process.versions.node === '24.19.0', 'Use the reviewed website Node 24.19.0 toolchain');
+requireValue(process.versions.node === '24.22.3', 'Use the reviewed website Node 24.22.3 toolchain');
 const command = process.argv[2];
 requireValue(['start', 'build', 'build-root', 'test-build', 'test-theme', 'test-examples', 'test-versions', 'test-discovery', 'browser-install'].includes(command) && process.argv.length === 3, 'Use a documented website command without arbitrary output paths');
 const rootBuild = command === 'build-root';

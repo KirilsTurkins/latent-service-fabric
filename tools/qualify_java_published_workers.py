@@ -28,7 +28,7 @@ from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
 BRANCH = 'feat/java-published-workers-20261026'
 WORKFLOW = '.github/workflows/java-published-workers.yml'
 CASE = observed.WORKER_CASE
-GRADLE_SHA = 'a17ddd85a26b6a7f5ddb71ff8b05fc5104c0202c6e64782429790c933686c806'
+GRADLE_SHA = '4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b'
 # Each successful compiler command produces a log and a command record.  The
 # current scheduled-library programme observed 298 commands (596 files).
 # The existing per-file and aggregate byte limits still apply independently.
@@ -169,7 +169,7 @@ def qualify(output, revision):
         archive = private / 'gradle.zip'
         commands.run('gradle-download', 'curl', '--fail', '--location', '--proto', '=https',
             '--max-time', '175', '--output', archive,
-            'https://services.gradle.org/distributions/gradle-9.1.0-bin.zip')
+            'https://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
         gradle_identity = identities.identity(read_file(archive, 160 * 1024**2))
         need(gradle_identity['sha256'] == GRADLE_SHA, 'gradle-identity')
         commands.command_seconds = 25
@@ -177,7 +177,7 @@ def qualify(output, revision):
         commands.command_seconds = 85
         commands.run('wit-bindgen-install', sys.executable, '-B',
             ROOT / 'tools/install_guest_bindgen.py', private / 'bindgen')
-        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.1.0/bin'),
+        os.environ['PATH'] = os.pathsep.join((str(private / 'gradle-9.9.3/bin'),
             str(private / 'bindgen'), old_path))
         environment['PATH'] = os.environ['PATH']
         receipt['gradle'] = gradle_identity
@@ -188,7 +188,7 @@ def qualify(output, revision):
             output / 'normal-product.json', _deadline=commands.deadline)
         receipt['stage'] = 'normal-worker-component-and-reference'
         prepared = private / 'worker'
-        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.1.0/bin/gradle'),
+        qualify_java_fibers.prepare(prepared, sdk, gradle=str(private / 'gradle-9.9.3/bin/gradle'),
             fixture='worker-libraries', _deadline=commands.deadline)
         report = json.loads(read_file(prepared / 'FIBERS-COMPILE.json', 8 * 1024**2))
         need(report['status'] == 'component-built-unqualified' and report['qualification'] == 'pending'
@@ -199,7 +199,7 @@ def qualify(output, revision):
         receipt['javaComponentRecompiled'] = True
         toolchain = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml', 128 * 1024).decode())
         need(toolchain['rust']['toolchain'] == '1.97.1'
-            and toolchain['contracts']['wasm-tools'] == '1.254.0', 'normal-tool-pins')
+            and toolchain['contracts']['wasm-tools'] == '1.256.0', 'normal-tool-pins')
         tools, pins = resolve_tools(toolchain, ROOT, environment, _deadline=commands.deadline)
         environment.update(RUSTC=str(tools['rustc']), RUSTUP_TOOLCHAIN=toolchain['rust']['toolchain'])
         receipt['observedTools'] = pins

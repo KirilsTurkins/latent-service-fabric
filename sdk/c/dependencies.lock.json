@@ -1,11 +1,11 @@
 {
   "nghttp2": {
-    "version": "1.70.0",
-    "commit": "85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2",
+    "version": "1.71.0",
+    "commit": "80dcb8140af050fac91a7e6af4fc6dd013404bd1",
     "role": "runtime",
-    "purl": "pkg:github/nghttp2/nghttp2@v1.70.0",
-    "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.70.0/nghttp2-1.70.0.tar.gz",
-    "sha256": "aa317e2cf9dca6afa0aed68f8fad6ff303ec6982e25a78c75c0b65e2b9b3ded5",
+    "purl": "pkg:github/nghttp2/nghttp2@v1.71.0",
+    "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.gz",
+    "sha256": "0cdd35ecec77919b4b7b245f87fe8d2216e3d62da854eb0838c594ff058042fc",
     "bundled": [
       {
         "name": "sfparse",
@@ -22,12 +22,12 @@
     ]
   },
   "nanopb": {
-    "version": "0.4.9.2",
-    "commit": "160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f",
+    "version": "0.4.9.3",
+    "commit": "93550bb52a6216a7396d0a168a42b3a88223d811",
     "role": "runtime-and-generator",
-    "purl": "pkg:github/nanopb/nanopb@160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f",
-    "url": "https://codeload.github.com/nanopb/nanopb/tar.gz/160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f",
-    "sha256": "3916241f10ae420ad1504246cfb98ab26c41a877e0c3a2f5dde6a99f610942e1"
+    "purl": "pkg:github/nanopb/nanopb@93550bb52a6216a7396d0a168a42b3a88223d811",
+    "url": "https://codeload.github.com/nanopb/nanopb/tar.gz/93550bb52a6216a7396d0a168a42b3a88223d811",
+    "sha256": "2d771b0090c09b88ae09d61e1ebd9a947d8415142ffe97379348c08dce7724b6"
   },
   "protoc": {
     "version": "36.2",

@@ -20,7 +20,7 @@ def main() -> None:
     python_license = Path("/usr/local/lib/python3.13/LICENSE.txt")
     if not python_license.is_file():
         raise RuntimeError("pinned-python-license-missing")
-    shutil.copyfile(python_license, licenses / "Python-3.13.5.txt")
+    shutil.copyfile(python_license, licenses / "Python-3.13.17.txt")
     for path in sorted(Path("/usr/share/common-licenses").iterdir()):
         resolved = path.resolve(strict=True)
         if not resolved.is_relative_to("/usr/share/common-licenses") or not resolved.is_file():

@@ -402,7 +402,7 @@ def build(output:Path,tools:Path,*,wasm_tools='wasm-tools',bindgen='wit-bindgen'
                 'own-controls-committed-clean-source-required')
         record.update(sourceCommit=commit,sourceTree=tree,workflowOrigin=workflow_origin(commit))
         node=shutil.which('node',path=environment['PATH']);require(node is not None,'own-controls-node-required')
-        require(run('node-version',node,'--version').strip()==b'v24.19.0','own-controls-pinned-node')
+        require(run('node-version',node,'--version').strip()==b'v24.22.3','own-controls-pinned-node')
         compiler=splicer_build.compiler_inventory(tools);record['publicCompiler']=compiler
         parser=tools/'node_modules/acorn/dist/acorn.mjs';record['pinnedParser']=file_identity(parser,2*1024**2)
         if not partial_own:
@@ -569,8 +569,8 @@ def build_prepared_native(output:Path,*,wasm_tools='wasm-tools')->dict:
             'own-controls-committed-clean-source-required')
         record.update(sourceCommit=commit,sourceTree=tree,workflowOrigin=workflow_origin(commit))
         node=shutil.which('node',path=environment['PATH']);require(node is not None,'own-controls-node-required')
-        require(run('node-version',node,'--version').strip()==b'v24.19.0','own-controls-pinned-node')
-        require(run('wasm-tools-version',wasm_tools,'--version').split()[:2]==[b'wasm-tools',b'1.254.0'],
+        require(run('node-version',node,'--version').strip()==b'v24.22.3','own-controls-pinned-node')
+        require(run('wasm-tools-version',wasm_tools,'--version').split()[:2]==[b'wasm-tools',b'1.256.0'],
             'own-controls-pinned-wasm-tools')
         stage='exact-completed-prerequisites'
         retained,support,support_record,proof=prepared_fixture(output/'prepared-inputs',deadline.end,run,

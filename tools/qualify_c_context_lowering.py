@@ -87,7 +87,7 @@ def run(output, zig, transformer, node):
     try:
         require(command([zig,'version']).strip()==b'0.16.0', 'c-context-pinned-zig')
         require(command([zig,'cc','--version']).startswith(b'clang version 21.1.0'), 'c-context-pinned-clang')
-        require(command([node,'--version']).strip()==b'v24.19.0', 'c-context-pinned-node')
+        require(command([node,'--version']).strip()==b'v24.22.3', 'c-context-pinned-node')
         options = ['cc','-target','wasm32-wasi','-std=c11','-O2','-g0','-Wall','-Wextra','-Werror']
         selected = ['-matomics','-mbulk-memory','-pthread']
         link = ['-nostdlib','-Wl,--no-entry','-Wl,--export-memory',

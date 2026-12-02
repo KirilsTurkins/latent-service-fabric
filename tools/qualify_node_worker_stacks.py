@@ -20,7 +20,7 @@ from tools.test_run import digest, redact
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = "sdk/node-worker-stacks/reference-Cargo.lock"
-LOCK_SHA256 = "4e9992b676665ad800bc77e50093b31a2768b754fdf0d50bc8358916ed90613e"
+LOCK_SHA256 = "d47d9af143e5b1e3a7c34de048fca39541a8b4c3e78f0243a82a649824678814"
 PROFILE = "apps/latentd/src/worker_stacks.rs"
 TESTS = "apps/latentd/src/worker_stacks/tests.rs"
 STACK, GUARD, AMBIENT = 2 * 1024 * 1024, 64 * 1024, 8 * 1024 * 1024
@@ -41,7 +41,7 @@ INPUTS = (PROFILE, TESTS, LOCK, "Cargo.lock", "Cargo.toml", "rust-toolchain.toml
           "crates/latent-wasmtime/src/config/renderer.rs", "tools/qualify_node_worker_stacks.py")
 MANIFEST = (b'[package]\nname="node-worker-stack-reference"\nversion="0.0.0"\nedition="2021"\n'
             b'[workspace]\nresolver="2"\n[dependencies]\n'
-            b'tokio={version="=1.53.3",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
+            b'tokio={version="=1.54.1",default-features=false,features=["macros","rt","sync","time","rt-multi-thread","net","signal","io-util"]}\n')
 
 
 def read(root: Path, name: str, maximum: int = 4 * 1024 * 1024) -> bytes:
@@ -59,11 +59,19 @@ def locked(root: Path) -> bytes:
     workspace = tomllib.loads(read(root, "Cargo.lock").decode())["package"]
     if len(rows) != 17:
         raise ValueError("stack-reference-lock-size")
+    # Workspace lockfiles qualify names when multiple versions coexist.
+    versions = {row["name"]: row["version"] for row in rows}
+    def resolved(row):
+        return {**row, "dependencies": [
+            dep if " " in dep else f"{dep} {versions.get(dep, '')}"
+            for dep in row.get("dependencies", [])
+        ]}
+    workspace_rows = [resolved(row) for row in workspace]
     for row in rows:
         if "source" not in row:
             if row != {"name": "node-worker-stack-reference", "version": "0.0.0", "dependencies": ["tokio"]}:
                 raise ValueError("stack-reference-local-package")
-        elif row not in workspace:
+        elif resolved(row) not in workspace_rows:
             from tools import result_owner_bytes as host_bytes
             from tools.security_common import SecurityError
 
