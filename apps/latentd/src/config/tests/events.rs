@@ -112,7 +112,7 @@ fn phase4_deferred_event_installation_needs_no_immediate_binding() {
 
     value["providers"]["events"]["deferred"] = json!([{"topic":"dev.allowed","qualification":{
         "formatVersion":1,"serverVersion":"2.14.6","streamCreated":"2026-01-01T00:00:00Z",
-        "maximumMessages":64,"maximumBytes":1048576,"maximumAgeMillis":0,"maximumMessageBytes":65536}}]);
+        "maximumMessages":64,"maximumBytes":1_048_576,"maximumAgeMillis":0,"maximumMessageBytes":65_536}}]);
     let installed = super::super::providers::derive(&load(&value))
         .unwrap()
         .unwrap();
