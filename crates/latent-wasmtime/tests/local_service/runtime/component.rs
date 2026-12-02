@@ -29,6 +29,7 @@ const UNIT: i32 = 192;
 const ASYNC_RESULT: i32 = 224;
 const OBSERVATION: i32 = 256;
 pub const PARKED_OWNER_RELOCATION: u32 = 33;
+pub const OUTSTANDING_RUNTIME_OWNERS: u32 = 34;
 pub const COMPLETED_CYCLES: u32 = 40;
 
 pub fn bytes() -> Vec<u8> {
@@ -579,6 +580,14 @@ fn guest() -> Module {
             emit(b, [Instruction::I32Const(42), Instruction::Return])
         });
     }
+    case(&mut body, OUTSTANDING_RUNTIME_OWNERS.cast_signed(), |b| {
+        // Leave the original Task, a Wait and a Native owner to root drain.
+        register(b, 4, true, SECOND);
+        success(b, SECOND);
+        register(b, 7, true, SECOND);
+        success(b, SECOND);
+        emit(b, [Instruction::I32Const(42), Instruction::Return]);
+    });
     case(&mut body, 3, |b| {
         b.instruction(&Instruction::Unreachable);
     });
