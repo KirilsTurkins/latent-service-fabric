@@ -33,6 +33,7 @@ Current action fields are:
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
+| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` |
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
@@ -62,6 +63,17 @@ The same response includes the namespace incarnation's retained local payload
 owners by state, result, effect and snapshot. The decimal bytes field sums the
 size for each independent owner. When owners share a payload, every owner still
 needs that content through its own retention window.
+
+Use `inspect-payload-owners` with the exact digest, size and media type of a
+local retained payload. The action uses the configured local durable provider
+and the selected publication's `namespace-inspect` permission. It returns the
+selected namespace incarnation's owner identities, generations, formats and
+provider identities. Keep the same payload identity and pass the returned
+`nextCursor` as `cursor` until it is null, including after a short or empty page.
+A change to the namespace view, operator selection or physical owner
+generation makes the continuation fail with `state-conflict`. Start again from
+the first page after inspecting the new view. An empty inventory does not
+grant authority to release the provider's original blob reference.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged

@@ -34,6 +34,13 @@ pub(super) enum Action {
         file: File,
     },
     InspectNamespace {},
+    InspectPayloadOwners {
+        digest: String,
+        size_bytes: u64,
+        media_type: String,
+        #[serde(default)]
+        cursor: Option<PayloadOwnerCursor>,
+    },
     InspectInboxSource {
         binding: String,
     },
@@ -126,6 +133,15 @@ pub(super) struct File {
     pub name: String,
 }
 
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PayloadOwnerCursor {
+    pub view: Vec<u8>,
+    pub review_digest: String,
+    pub generation: String,
+    pub after_owner: Vec<u8>,
+}
+
 fn validated_restore_identity(
     identity: Option<String>,
 ) -> Result<Option<StoreIdentity>, latent_state::embedded::StoreError> {
@@ -208,6 +224,7 @@ impl Action {
         match self {
             Self::Snapshot { .. } => &["namespace-snapshot"],
             Self::InspectNamespace {}
+            | Self::InspectPayloadOwners { .. }
             | Self::InspectInboxSource { .. }
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
@@ -277,6 +294,33 @@ impl Action {
                 Ok(())
             }
             Self::InspectNamespace {} => Ok(()),
+            Self::InspectPayloadOwners {
+                digest,
+                size_bytes,
+                media_type,
+                cursor,
+            } => {
+                super::assets::digest_bytes(digest)?;
+                if *size_bytes > 1024 * 1024 * 1024
+                    || media_type.is_empty()
+                    || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
+                    || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
+                {
+                    return Err(super::denied());
+                }
+                if let Some(cursor) = cursor {
+                    view(&cursor.view)?;
+                    super::assets::digest_bytes(&cursor.review_digest)?;
+                    if cursor.generation.len() > 20
+                        || !matches!(cursor.generation.parse::<u64>(), Ok(1..))
+                        || cursor.after_owner.is_empty()
+                        || cursor.after_owner.len() > 128
+                    {
+                        return Err(super::denied());
+                    }
+                }
+                Ok(())
+            }
             Self::Review {
                 expected_view,
                 snapshot_digest,

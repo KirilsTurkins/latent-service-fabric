@@ -564,6 +564,35 @@ impl LocalBlobStore {
             store_binding: store_binding.clone(),
         })
     }
+    /// Resolve a descriptive physical identity from the installed durable mode.
+    /// The reference is scoped and validated without opening or releasing the
+    /// base object. The caller must independently authorize inspection.
+    pub fn retention_identity(
+        &self,
+        view: &ReadView,
+        scope: &TenantId,
+        reference: &BlobReference,
+    ) -> Result<LocalPayloadIdentity> {
+        required::validate_binding(self, view)?;
+        let mode = self.inner.durable.as_ref().ok_or(LocalBlobError::Invalid)?;
+        super::ReferenceRecord::requested(
+            self.namespace(),
+            scope,
+            reference,
+            self.limits().maximum_object_bytes,
+        )?;
+        Ok(LocalPayloadIdentity {
+            tenant: scope.0.clone(),
+            provider: "local-retention-inventory".into(),
+            provider_epoch: 1,
+            provider_configuration: mode.retained_configuration()?,
+            blob_namespace: self.namespace().into(),
+            digest: decode_digest(&reference.digest.0)?,
+            size: reference.size_bytes,
+            media_type: reference.media_type.clone(),
+        })
+    }
+
     /// Release the physical base reference only after every independent durable
     /// owner and provisional publication retires. Existing ordinary readers may
     /// finish; their original native pins still block later physical reclaim.

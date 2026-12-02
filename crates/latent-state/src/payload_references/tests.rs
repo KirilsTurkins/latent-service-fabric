@@ -135,6 +135,61 @@ fn physical_inventory_fences_changed_generation_and_detects_missing_index() {
 }
 
 #[test]
+fn recovery_pages_fence_the_physical_identity_and_same_count_owner_replacement() {
+    let root = tempfile::tempdir().unwrap();
+    let database = store(root.path(), true);
+    let mut references = (0..=u8::try_from(MAX_REFERENCE_UPDATES).unwrap())
+        .map(|id| reference(PayloadOwnerKind::Result, id))
+        .collect::<Vec<_>>();
+    let payload = references[0].payload.clone();
+    for group in references.chunks(MAX_REFERENCE_UPDATES) {
+        let updates = group
+            .iter()
+            .cloned()
+            .map(|item| (None, Some(item)))
+            .collect::<Vec<_>>();
+        let mut batch = AtomicBatch::default();
+        PreparedPayloadReferences::prepare(&database.snapshot().unwrap(), &updates)
+            .unwrap()
+            .append_to(&mut batch)
+            .unwrap();
+        database.apply(batch).unwrap();
+    }
+    let view = database.snapshot().unwrap();
+    let (page, generation) = review_physical_owner_page(&view, &payload, None).unwrap();
+    assert_eq!(page.references.len(), MAX_REFERENCE_UPDATES);
+    let after = page.resume.unwrap();
+    let continuation = Some((generation.unwrap(), after.as_slice()));
+    let (remaining, _) = review_physical_owner_page(&view, &payload, continuation).unwrap();
+    assert_eq!(remaining.references.len(), 1);
+    assert!(remaining.resume.is_none());
+    let mut other = payload.clone();
+    other.tenant = "tenant-b".into();
+    assert!(matches!(
+        review_physical_owner_page(&view, &other, continuation),
+        Err(StoreError::Conflict)
+    ));
+    let before = references.pop().unwrap();
+    let replacement = reference(PayloadOwnerKind::Effect, 255);
+    let mut batch = AtomicBatch::default();
+    PreparedPayloadReferences::prepare(&view, &[(Some(before), None), (None, Some(replacement))])
+        .unwrap()
+        .append_to(&mut batch)
+        .unwrap();
+    drop(view);
+    database.apply(batch).unwrap();
+    let view = database.snapshot().unwrap();
+    assert_eq!(
+        physical_owner_count(&view, &payload).unwrap(),
+        Some((MAX_REFERENCE_UPDATES + 1) as u64)
+    );
+    assert!(matches!(
+        review_physical_owner_page(&view, &payload, continuation),
+        Err(StoreError::Conflict)
+    ));
+}
+
+#[test]
 fn physical_inventory_rechecks_view_after_final_checkpoint() {
     let root = tempfile::tempdir().unwrap();
     let file = std::fs::OpenOptions::new()
