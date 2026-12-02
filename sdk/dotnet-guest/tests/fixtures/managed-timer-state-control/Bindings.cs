@@ -25,6 +25,7 @@ public static partial class ManagedWorkRuntime
 
     private static partial bool TimerScheduled(object item) => ((TimerControl.State)item).Scheduled;
     private static partial int TimerCallbacks(object item) => ((TimerControl.State)item).Callbacks;
+    private static partial object? InlineContinuationContext(Task task) => task;
     private static partial object? ContextValue(ExecutionContext? context) => null;
     private static partial ExecutionContext ContextWithOwner(ExecutionContext? context, object owner) =>
         context ?? ExecutionContext.Capture() ?? throw new InvalidOperationException("timer-control-context");
