@@ -110,6 +110,7 @@ the exact signed publication selected for the consumer:
   "principal": {"kind": "administrator", "subject": "workflow-operator"},
   "destination": {"host": "127.0.0.1", "port": 32123, "transport": "tcp"},
   "operations": ["connect", "read", "ready", "inspect", "close", "chunk-bytes"],
+  "ceiling": {"operations": 32, "inputBytes": 4096, "outputBytes": 16384, "wallTimeMillis": 1500},
   "bindingId": "stream-installed",
   "policyId": "stream-allow"
 }
@@ -124,6 +125,13 @@ The field accepts a nonempty set of distinct operation names. Their order has
 no effect. Omitting it retains the existing eight-operation TCP policy. Reopen
 a restricted operator with the same selection when inspecting, revoking,
 recovering or adopting a generation. Its durable owner binds that selection.
+
+The optional `ceiling` limits the binding and the publication policy together.
+Supply all four nonnegative integers. The maximums and existing defaults are
+128 operations, 1,048,576 input bytes, 1,048,576 output bytes and 10,000 ms.
+A zero caps that dimension at zero. The node intersects these limits with its
+other grants and the activation's remaining budget. Use the same values when
+reopening this operator state to inspect, revoke or recover the original grant.
 
 The digests above are placeholders. A publication identifier must use the
 canonical `publication:sha256:` prefix followed by 64 lowercase hexadecimal
@@ -147,8 +155,8 @@ python3.13 -m tools.outbound_stream_operator grant \
 The returned capability/policy pair belongs in the normal deployment's explicit
 grants. The helper applies one exact provider binding followed by an audited
 policy limited to the selected principal, consumer, publication and TCP
-destination. It uses all eight stream operations with finite original profile
-ceilings. It grants no HTTP authority, arbitrary destination or host TLS profile.
+destination. In this example both records carry the six receive-side operations
+and their selected ceilings. The grant applies only to the named TCP destination.
 The node still checks the binding, publication and provider currentness during
 actual admission and operations.
 
