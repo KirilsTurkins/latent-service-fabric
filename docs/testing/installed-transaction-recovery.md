@@ -102,6 +102,13 @@ after all required work is reconciled. Resending the identical review after a
 lost response recovers its original approval while that exact view remains
 current. Start a separate explicit resume after reviewing the receipt.
 
+To review a staged restore, use the restored namespace's inspected `view` as
+`expectedView`, the original snapshot digest and the restore's acknowledged
+window digest. Review requires the same paused namespace and current authority
+after all required work is reconciled. Resending the identical review after a
+lost response recovers its original approval while that exact view remains
+current. Start a separate explicit resume after reviewing the receipt.
+
 Migration resume returns action `resume-migration`,
 encoded current `receipt`, current `view`, and `resourcePhysicallyRetired`.
 Generic resume refuses a retained current migration and cannot replace its
