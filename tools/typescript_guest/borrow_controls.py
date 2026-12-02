@@ -142,7 +142,7 @@ def diagnostic_phase(label, arguments, *, run, deadline, output, phases):
 
 def build(output: Path, tools: Path, prepared_products: Path, *, wasm_tools='wasm-tools') -> dict:
     require(sys.platform == 'linux' and platform.machine() in {'x86_64', 'AMD64'}, 'borrow-controls-linux-x86-64')
-    require(sys.version_info[:3] == (3, 13, 5), 'borrow-controls-pinned-python')
+    require(sys.version_info[:3] == (3, 13, 17), 'borrow-controls-pinned-python')
     tools = tools.resolve(strict=True)
     from tools import typescript_borrow_retry_inputs as retry
     prepared_products = prepared_products.resolve(strict=True)
@@ -195,7 +195,7 @@ def build(output: Path, tools: Path, prepared_products: Path, *, wasm_tools='was
         record['publicCompiler'] = splicer_build.compiler_inventory(tools)
         node = shutil.which('node', path=environment['PATH'])
         require(node is not None, 'borrow-controls-node-required')
-        require(run('node-version', node, '--version').strip() == b'v24.19.0', 'borrow-controls-pinned-node')
+        require(run('node-version', node, '--version').strip() == b'v24.22.3', 'borrow-controls-pinned-node')
         parser = tools / 'node_modules/acorn/dist/acorn.mjs'
         parser_identity = file_identity(parser, 2 * 1024**2)
         record['node'] = file_identity(Path(node), 128 * 1024**2)

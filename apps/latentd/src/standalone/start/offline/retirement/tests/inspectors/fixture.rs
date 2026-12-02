@@ -58,6 +58,44 @@ fn settings(directory: &TempDir, signed: &SignedFixture) -> NodeSettings {
     settings
 }
 
+pub(super) fn with_incoming(directory: &TempDir) -> NodeSettings {
+    let incoming = directory.path().join("incoming.json");
+    write_protected(
+        &incoming,
+        &json!({
+            "formatVersion":1,
+            "endpoint":{"peer":"127.0.0.1:4222","serverName":"localhost","allowNonPublicPeer":true},
+            "publicRoots":true,"extraRoots":[],"bindings":[{
+                "id":"orders-input","tenant":"tests","principalSubject":"orders-ingress",
+                "service":"tests/packaging","contract":"test:state/api@1.0.0","function":"save",
+                "route":null,"stream":"ORDERS","consumer":"PROCESS","filterSubject":"orders.new",
+                "budget":{"cpuFuel":1000,"memoryBytes":65536,"wallTimeMillis":1000,
+                    "childCalls":0,"outboundRequests":0,"blobReadBytes":0,"blobWriteBytes":0,"logBytes":0},
+                "transaction":{"processingScope":"orders","namespace":"orders","incarnation":1,
+                    "qualification":{"formatVersion":1,"serverVersion":"2.14.6",
+                        "streamCreated":"2026-10-06T00:00:00Z","maximumMessages":10000,
+                        "maximumBytes":67_108_864,"maximumAgeMillis":0,"maximumMessageBytes":16384},
+                    "duplicateWindowMillis":30000,"stateReadBytes":0,"stateWriteBytes":0,"effectCount":0}
+            }],"maximumPayloadBytes":1024,"operationTimeoutMillis":1000,"pollIntervalMillis":10,
+            "maximumDeliveries":3,"ackWaitMillis":3000,"redeliveryDelayMillis":100
+        }),
+    );
+    let mut config = NodeConfig::load(&directory.path().join("node.json")).unwrap();
+    config.transactional_triggers = Some(crate::config::TriggerInstallation {
+        id: "incoming".into(),
+        epoch: 1,
+        configuration_file: incoming,
+        credential_directory: directory.path().to_path_buf(),
+        credentials: vec![crate::config::TriggerCredentialFile {
+            tenant: "tests".into(),
+            reference: "inspection-input-credential".into(),
+            file: "not-opened".into(),
+            username: Some("not-exported".into()),
+        }],
+    });
+    config.derive().unwrap()
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "The new public-inspector input persists its authentic signed package, policy and compiled binding before retiring the setup owners"

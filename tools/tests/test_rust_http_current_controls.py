@@ -270,7 +270,7 @@ class HistoricalInventory(unittest.TestCase):
                 'tools.phase3_resource_identity': identity, 'tools.rust_capsule_build': compiler,
                 'tools.rust_capsule_project': project}
             with patch.dict(sys.modules, modules), patch.object(owner.sys, 'platform', 'linux'), \
-                    patch.object(owner.sys, 'version_info', (3, 13, 5)), \
+                    patch.object(owner.sys, 'version_info', (3, 13, 17)), \
                     patch.object(owner.os, 'geteuid', return_value=1000, create=True), \
                     patch.object(owner.shutil, 'which', return_value=sys.executable), \
                     patch.object(owner, 'WORKFLOW_SHA256', self.workflow_sha), \

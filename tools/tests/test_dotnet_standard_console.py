@@ -391,7 +391,7 @@ class StandardConsole(unittest.TestCase):
         self.assertEqual(observed, old_commands)
         self.assertFalse(any(line in step.get('run', '').splitlines()
             for step in normal for line in old_commands))
-        download = next(step for step in late if step.get('uses', '').startswith('KirilsTurkins/lsf-download-artifact@'))
+        download = next(step for step in late if step.get('uses', '').startswith('actions/download-artifact@'))
         self.assertEqual(download['with'], {'name': 'dotnet-published-prepared-${{ github.sha }}',
             'path': '${{ runner.temp }}/dotnet-capsule-authoring'})
         auth_index, auth = next((i, step) for i, step in enumerate(late)

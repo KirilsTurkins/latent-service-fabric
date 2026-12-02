@@ -170,7 +170,7 @@ class BuildWiringTests(unittest.TestCase):
         match = re.fullmatch(r"(25)\.(\d+)\.(\d+)\.(\d+)\+(\d+)", sdk["java"])
         self.assertIsNotNone(match)
         major, minor, security, patch, build_number = map(int, match.groups())
-        expected = f"{major}.{minor}.{security}+{100 * patch + build_number}.0.LTS"
+        expected = f"{major}.{minor}.{security}+{100_000_000 * patch + build_number}.0.LTS"
         self.assertEqual(sdk["java_setup"], expected)
         java_workflows = []
         for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):

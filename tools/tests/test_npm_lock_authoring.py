@@ -38,7 +38,7 @@ class NpmLockAuthoring(unittest.TestCase):
         self.assertNotIn('NODE_OPTIONS', environment)
         self.assertEqual(environment['NPM_CONFIG_IGNORE_SCRIPTS'], 'true')
         if command[1:] == ['--version']:
-            raw = b'v24.19.0\n'
+            raw = b'v24.22.3\n'
         elif command[-1] == '--version':
             raw = b'11.17.0\n'
         else:

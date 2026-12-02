@@ -27,6 +27,7 @@ fn combined() -> serde_json::Value {
 fn combined_effects_preserve_independent_installation_pins() {
     let config: StateConfig = serde_json::from_value(combined()).unwrap();
     let settings = derive(&config, &data()).unwrap();
+    assert_eq!(settings.operations.len(), 1);
     let operation = &settings.operations[0];
     let http = operation.deferred_http.as_ref().unwrap();
     let event = operation.deferred_event.as_ref().unwrap();
@@ -63,11 +64,19 @@ fn valid_companion_effect_cannot_mask_an_invalid_family() {
     for family in ["deferredHttp", "deferredEvent"] {
         for (field, invalid) in [
             ("requirementsDigest", serde_json::json!("not-a-digest")),
+            ("requirementsDigest", serde_json::json!("sha256:invalid")),
             (
                 "providerIncarnation",
                 serde_json::json!("not-an-incarnation"),
             ),
+            ("providerIncarnation", serde_json::json!("invalid")),
+            ("providerId", serde_json::json!("")),
+            ("credentialReference", serde_json::json!("")),
+            ("stagingBinding", serde_json::json!("")),
+            ("dispatchBinding", serde_json::json!("")),
             ("stagingPolicies", serde_json::json!([])),
+            ("dispatchPolicies", serde_json::json!([])),
+            ("stagingPolicies", serde_json::json!(["stage", "stage"])),
             (
                 "dispatchPolicies",
                 serde_json::json!(["duplicate", "duplicate"]),

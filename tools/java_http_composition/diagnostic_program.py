@@ -44,7 +44,7 @@ def digest(value):
 
 
 def clock():
-    require(sys.platform == "linux" and os.geteuid() != 0 and sys.version_info[:3] == (3, 13, 5),
+    require(sys.platform == "linux" and os.geteuid() != 0 and sys.version_info[:3] == (3, 13, 17),
             "java-diagnostic-pinned-unprivileged-linux")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
     require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot), "java-diagnostic-original-boot")

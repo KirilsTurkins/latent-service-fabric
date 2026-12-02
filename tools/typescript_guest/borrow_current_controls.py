@@ -89,7 +89,7 @@ def source_products(engine, splicer):
 
 def qualify(tools, engine, splicer, output):
     require(sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64')
-            and sys.version_info[:3] == (3, 13, 5), 'borrow-current-linux-pinned-python')
+            and sys.version_info[:3] == (3, 13, 17), 'borrow-current-linux-pinned-python')
     tools, engine, splicer = (path.resolve(strict=True) for path in (tools, engine, splicer))
     output = output.resolve()
     require(output != ROOT and ROOT not in output.parents and output not in ROOT.parents

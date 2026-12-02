@@ -121,6 +121,28 @@ class PendingDeadlineGuardTests(unittest.TestCase):
         self.assert_refused(PENDING.replace(b'observation && timeout == Some(0)',
                                             b'timeout == Some(0)') + callers())
 
+    def test_observation_exception_remains_native_readiness_only(self):
+        observation = (b'let observation = direction == 2 && !socket.protected_owner() '
+                       b'&& (!socket.host_tls() || timeout == Some(0));')
+        self.assertEqual(PENDING.count(observation), 1)
+        for old, new in (
+                (b'direction == 2', b'true'),
+                (b'!socket.protected_owner()', b'true'),
+                (b'(!socket.host_tls() || timeout == Some(0))', b'true')):
+            with self.subTest(marker=old):
+                changed = observation.replace(old, new)
+                self.assert_refused(PENDING.replace(observation, changed) + callers())
+
+    def test_tls_observation_cannot_expand_to_positive_or_unbounded_waits(self):
+        marker = b'timeout == Some(0)'
+        self.assertIn(marker, PENDING)
+        offset = -1
+        while (offset := PENDING.find(marker, offset + 1)) >= 0:
+            for changed in (b'timeout.is_some()', b'timeout == Some(1)', b'timeout.is_none()'):
+                with self.subTest(offset=offset, changed=changed):
+                    mutated = PENDING[:offset] + changed + PENDING[offset + len(marker):]
+                    self.assert_refused(mutated + callers())
+
     def test_duplicate_missing_or_out_of_scope_methods_are_refused(self):
         self.assert_refused(callers())
         self.assert_refused(PENDING + PENDING + callers())

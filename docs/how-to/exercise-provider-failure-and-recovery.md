@@ -27,7 +27,7 @@ No paid hosted provider, existing user container or operator credential is used.
 ## Prerequisites and complete source
 
 Run from a clean checkout of the source you are changing. Use the
-[pinned contributor tools](../development/toolchain.md), Python 3.13.5, OpenSSL,
+[pinned contributor tools](../development/toolchain.md), Python 3.13.17, OpenSSL,
 GNU `timeout` and a working Docker CLI/daemon. These real-provider targets
 require Linux x86_64. Record the actual source identity with the results; the
 historical receipts linked below do not certify a newer checkout.

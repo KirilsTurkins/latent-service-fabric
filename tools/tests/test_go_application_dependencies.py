@@ -311,7 +311,7 @@ class PublishedRuntimeEvidence(unittest.TestCase):
                     for name in RUNTIME_SOURCES[module]]})
         first, second = list(LIBRARIES.items())
         self.native['edges'].append({'owner': first[0] + '@' + first[1][0],
-            'dependency': second[0] + '@' + second[1][0], 'selected': self.artifacts[1]['id']})
+            'dependency': second[0] + '@v4.0.0', 'selected': self.artifacts[1]['id']})
 
     def test_published_runtime_keeps_direct_api_selections_and_the_real_library_edge(self):
         result = self.verify(self.declaration, self.native, self.artifacts)

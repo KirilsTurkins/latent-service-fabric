@@ -21,9 +21,9 @@ records the signed application path and its tested inputs.
 
 | Input | Pinned value |
 | --- | --- |
-| Angular core/common/compiler/compiler-cli/platform-browser/platform-server/router | 22.2.6; full AOT, zoneless, server rendering and client hydration |
-| TypeScript / Babel / esbuild / RxJS | 6.0.3 / 8.0.9 / 0.28.2 / 7.8.2 |
-| Build Node / ComponentizeJS / jco | 24.19.0 / 0.23.0 / 1.42.0 |
+| Angular core/common/compiler/compiler-cli/platform-browser/platform-server/router | 22.3.0; full AOT, zoneless, server rendering and client hydration |
+| TypeScript / Babel / esbuild / RxJS | 6.0.3 / 8.1.4 / 0.28.2 / 7.8.2 |
+| Build Node / ComponentizeJS / jco | 24.22.3 / 0.24.0 / 1.43.0 |
 | JavaScript guest engine | ComponentizeJS's packaged `starlingmonkey_embedding.wasm`, identified by its observed SHA-256 and npm integrity-locked inputs |
 | Native execution | [Workspace-pinned Wasmtime](../development/toolchain.md#selected-versions), Cranelift speed, on-demand allocation, fuel and epoch interruption, Component Model and async types enabled |
 | Public application contract | `latent:web/application@0.1.0`, buffered V1, async `handle`; unchanged |
@@ -85,7 +85,7 @@ Preparation must also verify exact public exports and component/profile/package
 bindings before execution; it must never discover compatibility by running an
 untrusted renderer inside the node.
 
-ComponentizeJS 0.22.0 rejects direct async WIT export generation. The private
+The original ComponentizeJS 0.22.0 qualification rejected direct async WIT export generation. The private
 synchronous proof export drains JavaScript promises, and the selected production
 direction uses the fixed async web adapter. Its required real-component gate
 checks Wasmtime calls, finite cell ownership, cancellation and progress on the

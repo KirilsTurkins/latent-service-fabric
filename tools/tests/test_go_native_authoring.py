@@ -27,7 +27,7 @@ class GoNativeAuthoring(unittest.TestCase):
         self.after = None
         self.fail_download = False
         self.tidy_unused_runtime = False
-        self.selected_runtime_version = 'v0.2.3'
+        self.selected_runtime_version = 'v0.4.1'
         self.runtime_sum = self.original['vendor/lsf/sdk/go-guest/runtime-deps/go.sum']
 
     def parse(self, path):
@@ -167,7 +167,7 @@ class GoNativeAuthoring(unittest.TestCase):
         (self.app / 'latent.dependencies.lock.json').write_bytes(b'previous accepted')
         declaration = self.parse(self.app / 'go.mod')
         result = self.lock(tags=['selected', 'selected'])
-        declaration['Require'].append({'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.2.3'})
+        declaration['Require'].append({'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.4.1'})
         self.assertEqual(self.parse(self.app / 'go.mod'), declaration)
         self.assertEqual((self.app / 'latent.dependencies.lock.json').read_bytes(), b'previous accepted')
         self.assertTrue(result['captureRequired']); self.assertTrue(result['reviewRequired'])
@@ -185,7 +185,7 @@ class GoNativeAuthoring(unittest.TestCase):
         result = self.lock()
         requirements = self.parse(self.app / 'go.mod')['Require']
         self.assertEqual([row for row in requirements if row['Path'] == 'go.bytecodealliance.org/pkg'],
-                         [{'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.2.3'}])
+                         [{'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.4.1'}])
         self.assertEqual((self.app / 'src/main.go').read_bytes(), source)
         self.assertTrue((self.app / 'go.sum').read_bytes().endswith(self.runtime_sum))
         self.assertEqual(result['sdkRuntimeBuildDependencies'], locking.runtime_build_dependencies(self.original))
@@ -193,8 +193,8 @@ class GoNativeAuthoring(unittest.TestCase):
         self.assertEqual(accepted.read_bytes(), b'old reviewed capture')
         operations = [row[0][1:] for row in self.commands]
         self.assertLess(operations.index(['mod', 'tidy']),
-                        operations.index(['mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.2.3']))
-        self.assertLess(operations.index(['mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.2.3']),
+                        operations.index(['mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.4.1']))
+        self.assertLess(operations.index(['mod', 'edit', '-require=go.bytecodealliance.org/pkg@v0.4.1']),
                         operations.index(['mod', 'download', 'all']))
 
     def test_sdk_build_requirement_cannot_hide_an_override_replacement_or_exclusion(self):
@@ -202,7 +202,7 @@ class GoNativeAuthoring(unittest.TestCase):
         for field, row in (
                 ('Require', {'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.2.4'}),
                 ('Replace', {'Old': {'Path': 'go.bytecodealliance.org/pkg'}, 'New': {'Path': '../outside'}}),
-                ('Exclude', {'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.2.3'})):
+                ('Exclude', {'Path': 'go.bytecodealliance.org/pkg', 'Version': 'v0.4.1'})):
             (self.app / 'go.mod').write_bytes(original)
             value = self.parse(self.app / 'go.mod'); value[field].append(row)
             self.render(self.app / 'go.mod', value)
@@ -217,9 +217,9 @@ class GoNativeAuthoring(unittest.TestCase):
         (self.app / 'latent.dependencies.json').write_bytes(b'old capture manifest')
         (self.app / 'latent.dependencies.lock.json').write_bytes(b'old accepted capture')
         original = authoring.source_files(self.app)
-        bad_sums = [b'', self.runtime_sum.replace(b'So9z', b'To9z'),
-                    self.runtime_sum.replace(b'OjA+', b'PjA+')]
-        for version, raw in [('v0.2.4', self.runtime_sum), *[('v0.2.3', raw) for raw in bad_sums]]:
+        bad_sums = [b'', self.runtime_sum.replace(b'adtv', b'bdtv'),
+                    self.runtime_sum.replace(b'3Y4r', b'4Y4r')]
+        for version, raw in [('v0.2.4', self.runtime_sum), *[('v0.4.1', raw) for raw in bad_sums]]:
             self.selected_runtime_version, self.runtime_sum = version, raw
             with self.subTest(version=version, sums=raw), self.assertRaisesRegex(DependencyError, 'selection-or-checksum-drift'):
                 self.lock()

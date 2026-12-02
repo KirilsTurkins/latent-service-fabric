@@ -177,7 +177,8 @@ fn load(body: &mut Function, address: i32, width: u8) {
         } else {
             0
         },
-        memory_index: 0,
+        target: wasm_encoder::MemArgTarget::Memory(0),
+        ordering: None,
     };
     body.instruction(&match width {
         8 => Instruction::I64Load(memory),

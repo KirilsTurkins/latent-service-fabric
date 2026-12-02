@@ -55,7 +55,10 @@ def run(config, output):
         context.mkdir(mode=0o700)
         shutil.copyfile(helper, context / 'helper.pyz')
         support = Path(__file__).resolve().parent
-        shutil.copyfile(support / 'qualification.Dockerfile', context / 'Dockerfile')
+        for source, target in (('qualification.Dockerfile', 'Dockerfile'),
+                               ('qualification-ubuntu.lock', 'ubuntu-packages.lock'),
+                               ('install-ubuntu-packages.sh', 'install-ubuntu-packages.sh')):
+            shutil.copyfile(support / source, context / target)
         conductor = context / 'conductor'
         conductor.mkdir()
         for path in support.glob('dev_packaged_*.py'):

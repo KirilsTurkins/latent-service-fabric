@@ -36,7 +36,7 @@ The examples allow up to 120 seconds for a cold invocation, including component
 compilation. Warm calls still start with fresh guest state. This is an explicit
 example budget, not a change to the node's default execution limits.
 
-Use Linux x86-64, Python 3.13.5, Rust 1.97.1 and the exact Go async toolchain
+Use Linux x86-64, Python 3.13.17, Rust 1.97.1 and the exact Go async toolchain
 below. The maintained source overlay applies the reviewed `wasiOnIdle` scheduler
 hook to the pinned upstream Go compiler. TinyGo and a build without this overlay
 are outside the maintained compiler profile. These prerequisites install compiler tools only;
@@ -52,8 +52,8 @@ tar -xzf "$GO_TOOLS/go.tar.gz" -C "$GO_TOOLS"
 python3 tools/go_guest/runtime.py --prepare-compiler "$GO_TOOLS/go" --output "$GO_TOOLS/go-async"
 export PATH="$GO_TOOLS/go-async/bin:$PATH"
 cargo install --git https://github.com/bytecodealliance/componentize-go \
-  --rev 148dba505f8c6c64ad84db777cfde5e34e25098b --locked componentize-go
-cargo install --locked wasm-tools --version 1.254.0
+  --rev 3498fa6b61333ed8dcceee139b3c6940d9fe6975 --locked componentize-go
+cargo install --locked wasm-tools --version 1.256.0
 cargo --config .cargo/managed-guest.toml build --locked -p latent -p latentd --bins \
   -p latent-packaging --example package --example capsule_contracts \
   -p latent-policy --example capsule_authoring

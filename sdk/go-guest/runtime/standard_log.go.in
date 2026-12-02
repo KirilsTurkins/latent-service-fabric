@@ -22,13 +22,13 @@ func write(fd int, data []byte) (int, error) {
 	if len(data) > maximumWrite { return 0, syscall.EINVAL }
 	if !utf8.Valid(data) { return 0, syscall.EILSEQ }
 	if len(data) == 0 { return 0, nil }
-	level := raw.LevelInfo
-	if fd == 2 { level = raw.LevelError }
+	level := raw.Level_Info
+	if fd == 2 { level = raw.Level_Error }
 	result := raw.Write(level, string(data), nil)
 	if result.IsErr() {
 		switch result.Err().Tag() {
-		case raw.LogErrorBudgetExhausted: return 0, syscall.EAGAIN
-		case raw.LogErrorInvalidField: return 0, syscall.EINVAL
+		case raw.LogError_BudgetExhausted: return 0, syscall.EAGAIN
+		case raw.LogError_InvalidField: return 0, syscall.EINVAL
 		default: return 0, syscall.EIO
 		}
 	}

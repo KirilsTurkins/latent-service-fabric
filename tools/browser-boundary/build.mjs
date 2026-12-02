@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const [toolsArgument, outputArgument] = process.argv.slice(2);
-assert.equal(process.version, 'v24.19.0');
+assert.equal(process.version, 'v24.22.3');
 const toolchain = path.resolve(toolsArgument);
 const output = path.resolve(outputArgument);
 const source = path.join(root, 'examples/browser-boundary');

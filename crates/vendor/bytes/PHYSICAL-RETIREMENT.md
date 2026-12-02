@@ -1,7 +1,7 @@
 # Local owner-retirement extension
 
-The original crate is bytes 1.12.1, registry archive SHA-256
-`fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04`.
+The original crate is bytes 1.12.2, registry archive SHA-256
+`776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c`.
 `UPSTREAM.json` records the original file identities and retained MIT license.
 The original constructor, vtable, atomics and other source remain unchanged.
 The source additions are `from_owner_with_retirement`, its separate private

@@ -13,6 +13,7 @@ import time
 
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import wait_capsule_audit_idle as audit_idle
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded_result
 from tools.build_process_signals import owned_cancellation
@@ -242,6 +243,7 @@ def run(artifact: Path, native: Path | dict[str, Path], output: Path, *, deadlin
                 require(not usage['unavailable'] and all(key in usage['counters'] and int(usage['counters'][key]) == 0
                     for key in ACTIVE_COUNTERS), 'standard-java-provider-physical-owners')
             result['finalOs'] = probe.sample()
+            audit_idle.wait_for_recorded_idle(client, target['name'], 'standard-java-audit-drain')
             delete_all(client, [target['name']])
             stop(client, node)
             result['shutdown'] = stopped_record(node)
