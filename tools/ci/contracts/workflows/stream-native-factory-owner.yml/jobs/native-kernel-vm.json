@@ -14,15 +14,15 @@
         "run": "python3 -c 'import os,time; open(os.environ[\"GITHUB_ENV\"],\"a\").write(\"LSF_Q35_STARTED_MONOTONIC=\"+repr(time.monotonic())+\"\\n\")'"
       },
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
-          "python-version": "3.13.5"
+          "python-version": "3.13.17"
         }
       },
       {
@@ -31,7 +31,7 @@
       },
       {
         "if": "github.ref_name != 'feat/sdk-738-q35-node-boot-20261029' && github.ref_name != 'feat/sdk-738-q35-pci-identity-20261104' && github.ref_name != 'feat/sdk-738-q35-node-pci-prefix-20261104' && github.ref_name != 'feat/sdk-738-q35-pci-setup-20261104' && github.ref_name != 'feat/sdk-738-q35-pci-fixup-20261104' && github.ref_name != 'feat/sdk-738-q35-pci-intx-20261105' && github.ref_name != 'feat/sdk-738-q35-bar3-20261108'",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-bin": false,
           "cache-targets": false,
@@ -67,7 +67,7 @@
       {
         "if": "always()",
         "name": "Retain the actual inputs observations and original failures",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "stream-native-kernel-vm-${{ github.sha }}",

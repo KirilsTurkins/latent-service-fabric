@@ -16,16 +16,16 @@ latent-effects = { path = "../latent-effects" }
 latent-network = { path = "../latent-network" }
 latent-capabilities = { path = "../latent-capabilities" }
 latent-policy = { path = "../latent-policy" }
-bytes = "=1.12.1"
-flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
+bytes = "=1.12.2"
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend"] }
 getrandom = "=0.4.3"
-hickory-proto = "=0.26.3"
+hickory-proto = "=0.26.4"
 http = "=1.5.0"
 http-body.workspace = true
 http-body-util = "=0.1.5"
-hyper = { version = "=1.12.0", features = ["client", "http1"] }
+hyper = { version = "=1.13.0", features = ["client", "http1"] }
 hyper-util.workspace = true
-ipnet = { version = "=2.12.2", features = ["serde"] }
+ipnet = { version = "=2.12.3", features = ["serde"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -34,8 +34,8 @@ tokio = { workspace = true, features = ["net", "io-util"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 # RUSTSEC-2026-0592: keep the patched same-line URL parser.
 url = "=2.5.9"
-webpki-roots = "=1.0.11"
-zeroize = { version = "=1.9.1", features = ["alloc"] }
+webpki-roots = "=1.0.12"
+zeroize = { version = "=1.9.2", features = ["alloc"] }
 
 [dev-dependencies]
 latent-commit = { path = "../latent-commit" }

@@ -18,32 +18,32 @@ See [build-foundation.md](build-foundation.md) for generation ownership, focused
 | Rust MSRV |                               1.95.0 | Oldest compiler checked for all native workspace targets |
 | Rust binding-check target |                      `wasm32-wasip2` | Compile generated Rust guest bindings against Preview 2 |
 | Rust component-core target |             `wasm32-unknown-unknown` | Build self-contained cores before explicit componentization |
-| Tokio |                               1.53.3 | Fixed node runtimes, async adapters, and explicit test runtimes |
-| Prost |                               0.14.4 | Generated Protobuf message implementation |
-| Tonic / `tonic-prost` |                      0.14.6 / 0.14.6 | Generated RPC clients, servers, and Prost codec |
+| Tokio |                               1.54.1 | Fixed node runtimes, async adapters, and explicit test runtimes |
+| Prost |                               0.14.6 | Generated Protobuf message implementation |
+| Tonic / `tonic-prost` |                      0.14.9 / 0.14.9 | Generated RPC clients, servers, and Prost codec |
 | `tonic-prost-build` |                               0.14.9 | Build-time Rust generation from every authoritative `.proto` |
-| Hyper |                               1.12.0 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
-| `protoc-bin-vendored` |                                3.2.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
+| Hyper |                               1.13.0 | Native HTTP/OCI clients and optional Rust SDK HTTP/2 transport |
+| `protoc-bin-vendored` |                                3.3.0 | Pinned cross-platform `protoc`; no ambient compiler lookup |
 | `tokio-rustls` |                               0.26.6 | Direct TLS adapter dependency |
 | Tracing / tracing-subscriber |                      0.1.44 / 0.3.23 | Structured instrumentation baseline and compile probe |
-| Wasmtime |                               48.0.8 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
-| redb |                                4.4.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
-| `wasmparser` |                               0.262.0 | Direct component binary validation; the threading source profile uses 0.262.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
-| `wasm-encoder` |                               0.261.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
-| `wit-parser` |                               0.262.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
+| Wasmtime |                               48.0.10 | Maintained source package with selected value/native-allocation hooks; exact cohort participates in runtime identity |
+| redb |                                5.0.0 | Protected host-state engine; the retained record-layout identifier is a separate format contract |
+| `wasmparser` |                               0.263.0 | Direct component binary validation; the threading source profile uses 0.263.0 alongside its matching encoder, and WIT tooling retains separately locked parser dependencies |
+| `wasm-encoder` |                               0.263.0 | Component fixtures; `waitable_set_wait(memory)` retains the zero immediate used by the pinned runtime |
+| `wit-parser` |                               0.263.0 | Direct WIT parsing and component decoding; guest tooling retains its separately locked parser dependencies |
 | `wit-bindgen` Rust macro |                    0.63.0 | Rust guest bindings generated from WIT |
 | `wit-bindgen-cli` |                            0.62.0 | Separately pinned C/C#/Java and canonical ABI source fixtures |
 | Serde / `serde_json` |                    1.0.229 / 1.0.154 | Rust contract serialization |
-| TOML |                                1.1.8 | Configuration parsing and serialization |
-| BLAKE3 / SHA-256 |                       1.8.7 / 0.11.0 | Cache/prepared identity and artifact digest verification |
-| Clap / `tempfile` |                       4.6.7 / 3.27.0 | CLI surfaces and test-only temporary storage |
+| TOML |                                1.2.3 | Configuration parsing and serialization |
+| BLAKE3 / SHA-256 |                       1.8.8 / 0.11.3 | Cache/prepared identity and artifact digest verification |
+| Clap / `tempfile` |                       4.6.10 / 3.27.0 | CLI surfaces and test-only temporary storage |
 | `libc` |                               0.2.191 | Unix audit/sandbox support and synchronized standalone/reference locks |
-| `wasm-tools` |                              1.254.0 | WIT parsing, validation, componentization, and interface extraction |
-| Buf |                               1.72.0 | Protobuf linting and independent descriptor-set generation |
-| Python / `jsonschema` |                      3.13.5 / 4.26.0 | Repository and Draft 2020-12 schema validation |
-| Go / Node / TypeScript / .NET |   1.27.4 / 24.19.0 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
-| Eclipse Temurin JDK |                           25.0.4.1+1 | Java SDK build and runtime qualification; Java 25 minimum runtime |
-| Gradle (optional Java build) |                                9.1.0 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
+| `wasm-tools` |                              1.256.0 | WIT parsing, validation, componentization, and interface extraction |
+| Buf |                               1.75.0 | Protobuf linting and independent descriptor-set generation |
+| Python / `jsonschema` |                      3.13.17 / 4.26.0 | Repository and Draft 2020-12 schema validation |
+| Go / Node / TypeScript / .NET |   1.27.4 / 24.22.3 / 7.0.2 / 8.0.428 | Cross-language interfaces and bounded native clients |
+| Eclipse Temurin JDK |                           25.0.5.1+2 | Java SDK build and runtime qualification; Java 25 minimum runtime |
+| Gradle (optional Java build) |                                9.9.3 | Java 25-compatible Gradle path; distribution SHA-256 pinned in `tools/toolchain.toml` |
 | Zig / Clang / C target | 0.16.0 / 21.1.0 / `x86_64-linux-gnu` | Pinned C11 header smoke test |
 
 The Rust macro and installed CLI have separate pins in `tools/toolchain.toml`:
@@ -55,7 +55,7 @@ asynchronous functions; synchronous Core ABI adapters use `sync` overrides.
 Retained generated-source comments and ABI fixture identities describe their
 actual CLI generation and are not relabeled by a Rust crate update.
 
-Workspace dependencies are exact requirements and workspace crates consume them with `workspace = true`. Cargo ignores SemVer build metadata in requirements, so TOML is pinned as `=1.1.8`; the resolved package may display `1.1.8+spec-1.1.0` in `Cargo.lock`.
+Workspace dependencies are exact requirements and workspace crates consume them with `workspace = true`. Cargo ignores SemVer build metadata in requirements, so TOML is pinned as `=1.2.3`; the resolved package may display `1.2.3+spec-1.1.0` in `Cargo.lock`.
 
 Wasmtime is selected from `crates/vendor/wasmtime`, with original archive/file
 identities and a separate LSF patch manifest. The workspace also patches bytes
@@ -99,14 +99,13 @@ only the Temurin `-LTS` suffix is normalized. Every probe retains its 30-second
 limit. Gradle disables automatic discovery/downloads and uses `JAVA_HOME` with
 the same exact identity check and explicitly selected execution launcher.
 
-`tools/toolchain.toml` distinguishes runtime `25.0.4.1+1` from the exact
-`actions/setup-java` selector `25.0.4+101.0.LTS`. Adoptium's SemVer metadata
-encodes the fourth version component as `100 * patch + build`; here it is 101.
+`tools/toolchain.toml` distinguishes runtime `25.0.5.1+2` from the exact
+`actions/setup-java` selector `25.0.5+100000002.0.LTS`. Adoptium publishes this distribution identifier in the release metadata.
 Do not substitute a floating major, omit the build metadata, or pass the
 four-component runtime string as a SemVer selector. See the
-[Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.4.1%2B1)
+[Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2)
 and [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html).
-Gradle 9.1.0 is the pinned CI version; Java 25 requires Gradle 9.1.0 or newer.
+Gradle 9.9.3 is the pinned CI version; Java 25 requires Gradle 9.1.0 or newer.
 CI verifies the distribution against the committed SHA-256 before extraction.
 
 From the repository root, with the selected JDK and Python available:
@@ -181,7 +180,7 @@ rustup toolchain install 1.95.0 --profile minimal
 cargo +1.95.0 check --workspace --all-targets --all-features --locked
 ```
 
-Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.254.0 --locked` and Buf 1.72.0. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
+Install the remaining contract tools at their selected versions, for example `cargo install wasm-tools --version 1.256.0 --locked` and Buf 1.75.0. The shared component encoder is pinned to 1.256.0. Beginning with 1.257.0 its private fixup layout changes, so newer releases cannot reproduce the authenticated thread-routing graph. The Rust toolchain file installs `rustfmt`, Clippy, `wasm32-wasip2`, and `wasm32-unknown-unknown`.
 
 ## Linux and evidence boundary
 

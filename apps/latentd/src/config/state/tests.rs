@@ -206,9 +206,6 @@ fn deferred_event_requires_explicit_signed_authority_and_unambiguous_pins() {
     duplicate["operations"][0]["deferredEvent"]["dispatchPolicies"] =
         serde_json::json!(["dispatch", "dispatch"]);
     assert!(derive(&serde_json::from_value(duplicate).unwrap(), &data()).is_err());
-    let mut both = wire.clone();
-    both["operations"][0]["deferredHttp"] = wire["operations"][0]["deferredEvent"].clone();
-    assert!(derive(&serde_json::from_value(both).unwrap(), &data()).is_err());
     let mut omitted = wire.clone();
     omitted["operations"][0]["deferredEvent"]
         .as_object_mut()
@@ -218,3 +215,5 @@ fn deferred_event_requires_explicit_signed_authority_and_unambiguous_pins() {
     wire["operations"][0]["deferredEvent"] = serde_json::Value::Null;
     assert!(serde_json::from_value::<StateConfig>(wire).is_err());
 }
+
+mod combined_effects;

@@ -87,7 +87,7 @@ pub mod local {
         pub(super) use latent_local_blobs::local::LocalBlobError;
         pub(super) type Result<T> = std::result::Result<T, LocalBlobError>;
     }
-    #[path = "fs.rs"]
+    // Keep ordinary module resolution: the owner-specific child is in fs/operations.rs.
     pub(crate) mod fs;
 }
 

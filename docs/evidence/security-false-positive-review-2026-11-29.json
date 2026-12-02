@@ -1,0 +1,362 @@
+{
+  "additionalPreviousReview": "security-source-identity-review-2026-11-14.json",
+  "artifact": 15323132723,
+  "artifactSha256": "12cf4afbc49133368fd5df5b6b837602300a6a91320af0cb4b03e5f97037440b",
+  "created": "2026-11-29",
+  "exceptionControls": {
+    "changedContentLocationRuleAndPathRefused": true,
+    "expiredAtExclusiveDate": true,
+    "futureCreationRefused": true,
+    "mutationCases": 110,
+    "validAtCreation": true
+  },
+  "exceptionsAppliedDuringScan": false,
+  "expiresExclusive": "2026-12-13",
+  "integrationInput": "b7d39b481a5d0dba675020da372131d78ee9b4a8",
+  "observationSha256": "2a6f5c7f53deb2d96371cb486fcc413a9d86e173f49036d53271ed49b14faa05",
+  "previousExceptionsSha256": "5c79a18f2971c06125b2ea795139f58c634d873b64053ab60fc2b9724457f83a",
+  "previousReview": "security-false-positive-review-2026-11-14.json",
+  "reproducedPriorFindings": 22,
+  "retiredUnmatchedExceptions": [
+    {
+      "finding": "generic-api-key",
+      "fingerprint": "c283fe4693e5e9a90c8af1e3fda8ff61b782e4d5bbb0198d280ccb8c896958cc",
+      "package": "",
+      "path": "tools/c_guest/threading.py",
+      "scanner": "gitleaks"
+    }
+  ],
+  "reviewedAt": "2026-11-29T18:11:35.580158+00:00",
+  "reviewedFingerprints": [
+    {
+      "column": 113,
+      "finding": "generic-api-key",
+      "fingerprint": "c7f5809c456e100555aaae6234284aaeeeb48f6da405083695d7eeb0d087d013",
+      "line": 122,
+      "package": "",
+      "path": "benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 11180,
+      "finding": "generic-api-key",
+      "fingerprint": "17224c27c85221d9382e7be939f807dbacc50b9b92dd76b0e22bedc68a250f61",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 705,
+      "finding": "generic-api-key",
+      "fingerprint": "25b09e21d9f08ca070a3bf779b298fdd0c2b0c86cc38316227d4fd20557b08dc",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 6234,
+      "finding": "generic-api-key",
+      "fingerprint": "264b2075f3fd0fcaa92c6b3a6ed839c432fcf69bc7f7930baa36383ac74e3824",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 17842,
+      "finding": "generic-api-key",
+      "fingerprint": "265029986a0136a4f43727d0ff6c0a085fad546b602035574886837948b09dc3",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 4970,
+      "finding": "generic-api-key",
+      "fingerprint": "32bbf567e447e208b53176b8f79bb3332bfe4a47cafa98aaf1533c3f4366544c",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 12366,
+      "finding": "generic-api-key",
+      "fingerprint": "3fef0df9ba2e4d740f8295f5596101c8f6e8edf7e98526f93b50224f83278dac",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 20826,
+      "finding": "generic-api-key",
+      "fingerprint": "56de140252d6b65eb1682eb328eda432d83ecd2101d8af5b45a8ecfa8ce9a08d",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 23923,
+      "finding": "generic-api-key",
+      "fingerprint": "59f295c9201bfd54d39c8143ba8f2b6bd7e3c3bed813daff45db1758ac293eac",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 27103,
+      "finding": "generic-api-key",
+      "fingerprint": "72638e6ff97a0e4937b64ad933b4d0b2291c34e152e1c0e4fa1582cacfd3ef7a",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 6793,
+      "finding": "generic-api-key",
+      "fingerprint": "72b695f2f30b9e744f9e476ef162b74206fd1985d71b3e9ad4b22911934bb57a",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 3772,
+      "finding": "generic-api-key",
+      "fingerprint": "7d4e0304ff4d56a41c7c4a647dbb3fdaaa8ed8993019ad5e936d33e8634bb643",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 9195,
+      "finding": "generic-api-key",
+      "fingerprint": "cefa36141ed09713fe7a8e5728535c8a89900963ecc138309cd4a0bd9d66a701",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 15444,
+      "finding": "generic-api-key",
+      "fingerprint": "da1367658a56f37aca28c0e2ff9eb5dc3d41fc78acacf8d0648af9821626178a",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 8044,
+      "finding": "generic-api-key",
+      "fingerprint": "db44033cbfb0220afee7b3cbfcb2afff81cbc740b5d962220d145b1e84098336",
+      "line": 1,
+      "package": "",
+      "path": "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 18,
+      "finding": "generic-api-key",
+      "fingerprint": "4999f52ef0c372bd8c641c37c8b2b07cac1e3099c3a2a987a6f7d1e74cca2c54",
+      "line": 71,
+      "package": "",
+      "path": "crates/latent-wasmtime/tests/local_secrets/environment.rs",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 13,
+      "finding": "generic-api-key",
+      "fingerprint": "3f3625c889b4f1f37296ea7bdbb08ac9daddd096b4b65762d63a29901d7262f8",
+      "line": 19,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 19,
+      "finding": "generic-api-key",
+      "fingerprint": "7fa563c4b29a4470a319b2ceb2bdc14516a1244c9f4544cf0f935ae8a6dcce8b",
+      "line": 21,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 19,
+      "finding": "generic-api-key",
+      "fingerprint": "0670b003c6f2c89c64320a0376978dab73817b5e4f9855abb211ee59f507ff76",
+      "line": 122,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 13,
+      "finding": "generic-api-key",
+      "fingerprint": "0bbaed15a02968939489f3986dbc7d22d43e83a2c85bd0a30356868fd4accab4",
+      "line": 119,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 18,
+      "finding": "generic-api-key",
+      "fingerprint": "09fe13d6f3a012f51dc743d3cbdc4997835fc8c3aead62800c3bea7a29c90723",
+      "line": 91,
+      "package": "",
+      "path": "sdk/c-guest/runtime-fixtures/libucl/upstream/src/mum.h",
+      "scanner": "gitleaks"
+    },
+    {
+      "column": 38,
+      "finding": "generic-api-key",
+      "fingerprint": "ce2bf2a6c8faf386f12e9cc3e00b377f0abf6165d40263bef12ed82043ce2ac8",
+      "line": 182,
+      "package": "",
+      "path": "tools/qualify_c_http_media.py",
+      "scanner": "gitleaks"
+    }
+  ],
+  "reviewedSourceFiles": {
+    "benchmarks/optimization/kubernetes-comparison/2026-09-11-container-linux-8b0441f/README.md": {
+      "bytes": 21956,
+      "sha256": "7709ab177a0d5e1fe8e64967236a94a5947abf5f51a8aa92795844313e9ac963"
+    },
+    "benchmarks/optimization/prepared-cache/2026-09-09-container-linux-7e03a2f/behavior/aggregate.json": {
+      "bytes": 1179332,
+      "sha256": "9a23855482dc2b23fcf0fe912a3a2cc89c4e6aa13e76ebdbfff9f2e74b71177b"
+    },
+    "crates/latent-wasmtime/tests/local_secrets/environment.rs": {
+      "bytes": 3670,
+      "sha256": "38999c393fe166fc8ad2539c5634db0802290e9f6d91175d9526cc1c283c6ed1"
+    },
+    "docs/testing/evidence/stream-credential-handoff-2026-11-08.json": {
+      "bytes": 5043,
+      "sha256": "dd8ca87b7d331667e643d0c23e46a75cfab855875d8dd4765a3548996c581397"
+    },
+    "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json": {
+      "bytes": 5160,
+      "sha256": "dde0925799b5acafbca48e99cea613e99400b274457f6c27813b8ffbfec244b2"
+    },
+    "sdk/c-guest/runtime-fixtures/libucl/upstream/src/mum.h": {
+      "bytes": 13645,
+      "sha256": "406a4e6242f8cdc6068f428944cf838fdb84572d43ac0f3f2e0c7fb867bc1593"
+    },
+    "tools/qualify_c_http_media.py": {
+      "bytes": 12821,
+      "sha256": "fa8aaf2d541731bfaba68d9b90e7ec4f0d36b903c126db0788c4e58431dd956a"
+    }
+  },
+  "reviewer": "Automated assistant under user-authorized CI repair; no human-owner approval claimed",
+  "scan": {
+    "binary_files_not_scanned": 323,
+    "history": "GitHub secret scanning; this job checks the selected tracked snapshot",
+    "scope": "all-tracked-files",
+    "text_files": 14074
+  },
+  "scanner": {
+    "assets": {
+      "linux-x64": {
+        "binary_sha256": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509",
+        "name": "gitleaks_8.30.1_linux_x64.tar.gz",
+        "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      },
+      "windows-x64": {
+        "binary_sha256": "17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c",
+        "name": "gitleaks_8.30.1_windows_x64.zip",
+        "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+      }
+    },
+    "commit": "83d9cd684c87d95d656c1458ef04895a7f1cbd8e",
+    "repository": "gitleaks/gitleaks",
+    "tag": "v8.30.1",
+    "version": "8.30.1"
+  },
+  "scannerCanaries": {
+    "canaries": [
+      "clean-lock",
+      "RUSTSEC-2020-0071",
+      "unavailable-database",
+      "clean-documentation",
+      "synthetic-secret-despite-inline-ignore",
+      "svg-secret",
+      "source-pass-and-fail",
+      "workflow-pass-and-fail"
+    ],
+    "database": {
+      "commit": "ab9242e9d6f90f5921c88571c444e89fe3c190fe",
+      "commit_timestamp": 1795970496,
+      "max_age_seconds": 1209600,
+      "url": "https://github.com/RustSec/advisory-db.git",
+      "verified_at": "2026-11-29T18:11:25.515168+00:00"
+    },
+    "schema": 1,
+    "status": "pass"
+  },
+  "schema": 1,
+  "scope": "Only 22 complete normalized-file/location fingerprints; no paths, rules, packages or advisories are blanket-ignored",
+  "sourceRevision": "ccdd5a82b7fd7a6ec48cfb09320b3e0487d9550d",
+  "supplementalTypedReviews": [
+    {
+      "classification": "Python environment update passes a runtime variable; the matched source expression contains no credential value",
+      "column": 38,
+      "finding": "generic-api-key",
+      "fingerprint": "ce2bf2a6c8faf386f12e9cc3e00b377f0abf6165d40263bef12ed82043ce2ac8",
+      "line": 182,
+      "package": "",
+      "path": "tools/qualify_c_http_media.py",
+      "scanner": "gitleaks"
+    },
+    {
+      "classification": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map, not a credential",
+      "column": 13,
+      "finding": "generic-api-key",
+      "fingerprint": "0bbaed15a02968939489f3986dbc7d22d43e83a2c85bd0a30356868fd4accab4",
+      "line": 119,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "classification": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map, not a credential",
+      "column": 19,
+      "finding": "generic-api-key",
+      "fingerprint": "0670b003c6f2c89c64320a0376978dab73817b5e4f9855abb211ee59f507ff76",
+      "line": 122,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-ready-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "classification": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map, not a credential",
+      "column": 13,
+      "finding": "generic-api-key",
+      "fingerprint": "3f3625c889b4f1f37296ea7bdbb08ac9daddd096b4b65762d63a29901d7262f8",
+      "line": 19,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
+      "scanner": "gitleaks"
+    },
+    {
+      "classification": "Public Git blob identity in the explicit pythonSourceGitBlobs evidence map, not a credential",
+      "column": 19,
+      "finding": "generic-api-key",
+      "fingerprint": "7fa563c4b29a4470a319b2ceb2bdc14516a1244c9f4544cf0f935ae8a6dcce8b",
+      "line": 21,
+      "package": "",
+      "path": "docs/testing/evidence/stream-credential-handoff-2026-11-08.json",
+      "scanner": "gitleaks"
+    }
+  ],
+  "workflowRun": 46293744773
+}

@@ -93,6 +93,13 @@ class AcquisitionRetryTests(unittest.TestCase):
         self.assertEqual([row['exitCode'] for row in self.compiler.records], [1, 1, 0])
         self.assertIn('--refresh-dependencies', self.process.call_args.args[0])
 
+    def test_gradle_9_9_nested_rate_limit(self):
+        log = RATE_LIMIT.replace('      > Could not resolve',
+            '      > Repository MavenRepo is disabled due to earlier error below:\n         > Could not resolve'
+        ).replace('. Received status code', '.\n                  > Received status code')
+        self.assertEqual(acquisition.compiler_metadata_retry_delay(log, LOCK), 15)
+        self.assertEqual(acquisition.compiler_metadata_retry_delay(log.replace('429', '503'), LOCK), 0)
+
     def test_rate_limit_recognition_requires_the_exact_locked_metadata_request(self):
         variants = (RATE_LIMIT.replace(POM, POM.replace('repo.maven.apache.org', 'other.example')),
             RATE_LIMIT.replace(POM, POM.replace('.pom', '.jar')),

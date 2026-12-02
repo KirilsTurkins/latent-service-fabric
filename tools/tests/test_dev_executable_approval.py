@@ -38,7 +38,7 @@ def maintained(language='rust'):
     value['build'].update(argv=project.guest_recipe_arguments(language), workingDirectory='app', outputRoot='output',
         hostTargets=['linux-x86_64'], adapter={'language': language, 'ownerIssue': owner, 'version': '1'},
         inventory={'path': 'guest-tools.json', 'sha256': A}, tools=[
-            {'name': 'python', 'path': 'sdk/bin/python', 'version': '3.13.5', 'sha256': common.digest(b'python')},
+            {'name': 'python', 'path': 'sdk/bin/python', 'version': '3.13.17', 'sha256': common.digest(b'python')},
             {'name': 'recipe', 'path': 'recipe/tools/dev_guest_recipe.py', 'version': '1', 'sha256': common.digest(b'adapter')}])
     return project.validate(value)
 

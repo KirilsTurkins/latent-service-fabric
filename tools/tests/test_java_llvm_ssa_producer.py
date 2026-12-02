@@ -188,10 +188,10 @@ class LlvmSsaProducer(unittest.TestCase):
                 return []
             def kill(self):
                 raise AssertionError('preflight must never kill')
-        module = mock.Mock(__version__='7.1.3', Process=Process, NoSuchProcess=ProcessLookupError)
+        module = mock.Mock(__version__='7.2.2', Process=Process, NoSuchProcess=ProcessLookupError)
         with mock.patch.dict(producer.sys.modules, {'psutil': module}):
             self.assertEqual(producer.lit_timeout_support(), {
-                'name': 'psutil', 'version': '7.1.3', 'litTimeoutSeconds': 60,
+                'name': 'psutil', 'version': '7.2.2', 'litTimeoutSeconds': 60,
                 'support': 'pinned-lit-linux-psutil'})
             module.__version__ = '7.1.2'
             with self.assertRaisesRegex(ValueError, 'dependency-identity'):

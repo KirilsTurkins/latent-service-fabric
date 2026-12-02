@@ -17,6 +17,7 @@ crates.io. This is a Development source boundary, separate from alpha.5.
 | [src/lib.rs](src/lib.rs) | Shared immutable reference/range models and target gates. |
 | [src/local.rs](src/local.rs) | Protected local store, retained root and bounded native owners. |
 | [src/local/fs.rs](src/local/fs.rs) | Descriptor-relative no-follow operations, ownership and inode checks. |
+| [src/local/fs/operations.rs](src/local/fs/operations.rs) | Local-only no-overwrite publication and its original failure boundary. |
 | [src/local/write.rs](src/local/write.rs) | Finite sequential staging, verification and durable publication. |
 | [src/local/read.rs](src/local/read.rs) | Exact ranged reads and live file pins. |
 | [src/local/reclaim.rs](src/local/reclaim.rs) | Explicit release/reclamation under retained physical ownership. |
@@ -25,6 +26,12 @@ crates.io. This is a Development source boundary, separate from alpha.5.
 | [src/local/durable/required.rs](src/local/durable/required.rs) | Charged, generation-fenced required-blob recovery pages. |
 | [src/provider.rs](src/provider.rs) | Capability-governed adapter on the existing bounded provider pools. |
 | [src/provider/durable.rs](src/provider/durable.rs) | `CapturedLocalPayload` tying a verified pin to its original session and provider. |
+
+The descriptor and file-validation implementation in `local/fs.rs` remains
+byte-identical to the private S3 helper, enforced by the facade test. Each
+package's `local/fs/operations.rs` contains only its own mutation semantics:
+local publication uses `NOREPLACE`; S3 sidecar replacement is not part of this
+local owner. The split adds no storage owner or dependency.
 
 ## Execution and ownership
 

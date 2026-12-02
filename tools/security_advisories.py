@@ -185,14 +185,7 @@ def dependencies(repo: Path) -> tuple[list[Finding], dict]:
         raise SecurityError("dependency-inventory-unavailable") from None
     except (ValueError, KeyError, TypeError, RecursionError):
         raise SecurityError("dependency-inventory-invalid") from None
-    action_prefix = ".github/security/actions/"
-    findings, observations = query_osv([item for item in packages if not item.path.startswith(action_prefix)])
-    # Keep the existing per-graph count and deadline limits while extending
-    # coverage to complete action build graphs, including development tools.
-    for path in sorted({item.path for item in packages if item.path.startswith(action_prefix)}):
-        current, receipts = query_osv([item for item in packages if item.path == path])
-        findings.extend(current)
-        observations.extend(receipts)
+    findings, observations = query_osv(packages)
     try:
         configuration = decode_json(read_file(POLICY, "inventory.json"))
         repairs = verify_sources(repo, packages, configuration)

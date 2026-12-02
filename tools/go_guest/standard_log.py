@@ -61,7 +61,7 @@ def install(sdk: Path, module: Path, runtime_profile: str) -> tuple[bool, list[d
     # Generated owners, result lifting and guest allocations remain with the
     # actual pinned generator, rather than a handwritten canonical-ABI struct.
     for declaration in ('func Write(', 'type Field ', 'type LogError ',
-                        'LevelInfo', 'LevelError', 'LogErrorBudgetExhausted', 'LogErrorInvalidField'):
+                        'Level_Info', 'Level_Error', 'LogError_BudgetExhausted', 'LogError_InvalidField'):
         if declaration not in source:
             raise ValueError('generated-Go-standard-log-type-drift')
     entry = module / 'wit_exports.go'

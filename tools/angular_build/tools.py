@@ -14,7 +14,7 @@ from tools.build_snapshot import SnapshotError, canonical, digest, is_reparse
 from tools.angular_build.inputs import decode, read
 
 ROOT = Path(__file__).resolve().parents[2]
-NODE_VERSION = '24.19.0'
+NODE_VERSION = '24.22.3'
 BUILD_STAGES = frozenset(('tool', 'node-version', 'configure', 'angular-compile', 'bundle',
                          'componentize', 'adapter-build', 'component-new', 'component-compose',
                          'component-validate', 'assembler'))
@@ -143,6 +143,10 @@ class BuildTools:
         # auth tokens, npm settings, arbitrary Node options or application env.
         private_home = temporary / 'home'
         private_home.mkdir()
+        if os.name == 'nt':
+            # Windows resolves Wizer's default Wasmtime directories under USERPROFILE.
+            (private_home / 'AppData' / 'Roaming').mkdir(parents=True)
+            (private_home / 'AppData' / 'Local').mkdir()
         self.node_environment = {key: value for key, value in self.environment.items()
                                  if key in ('PATH', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'ComSpec',
                                             'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'LC_ALL', 'TZ')}
