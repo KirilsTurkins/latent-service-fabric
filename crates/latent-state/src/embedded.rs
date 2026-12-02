@@ -47,19 +47,6 @@ pub enum StoreError {
     SnapshotExpired,
 }
 
-fn staging_write_error(error: StorageError) -> StoreError {
-    match error {
-        StorageError::Io(error)
-            if error
-                .get_ref()
-                .is_some_and(|source| source.is::<bounded_file::FileCapacityExceeded>()) =>
-        {
-            StoreError::Capacity
-        }
-        _ => StoreError::Unavailable,
-    }
-}
-
 /// A final host acceptance failure is a proven pre-commit failure, separate
 /// from an engine failure or an uncertain durable completion.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,6 +194,26 @@ impl EmbeddedStore {
     pub(crate) fn limits(&self) -> StoreLimits {
         self.limits
     }
+    pub(crate) fn requires_reopen(&self) -> bool {
+        self.quarantined.load(Ordering::Acquire)
+    }
+
+    fn staging_write_error(&self, error: StorageError) -> StoreError {
+        match error {
+            StorageError::Io(error)
+                if error
+                    .get_ref()
+                    .is_some_and(|source| source.is::<bounded_file::FileCapacityExceeded>()) =>
+            {
+                // A failed backend write/resize poisons redb's open handle even
+                // though this request never reached its acceptance fence.
+                self.quarantined.store(true, Ordering::Release);
+                StoreError::Capacity
+            }
+            _ => StoreError::Unavailable,
+        }
+    }
+
     /// Must run on the node's bounded physical I/O owner. Never truncate or reset
     /// an existing file on any error. redb owns the descriptor and exclusive lock.
     pub fn open_file(file: File, limits: StoreLimits) -> Result<Self, StoreError> {
@@ -539,9 +546,11 @@ impl EmbeddedStore {
                 if let Some(value) = mutation.value {
                     table
                         .insert(key.as_slice(), value.as_slice())
-                        .map_err(staging_write_error)?;
+                        .map_err(|error| self.staging_write_error(error))?;
                 } else {
-                    table.remove(key.as_slice()).map_err(staging_write_error)?;
+                    table
+                        .remove(key.as_slice())
+                        .map_err(|error| self.staging_write_error(error))?;
                 }
             }
             Self::charge_table(self.limits, &table, || Ok(()))?;
