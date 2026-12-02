@@ -105,7 +105,7 @@ def source_repair(files: dict, repair: dict, pin: dict) -> dict:
         raw, mode = files[key]
         require(digest(raw) == row["beforeSha256"], "npm-repair-preimage-drift")
         edits = row["edits"]
-        require(isinstance(edits, list) and 0 < len(edits) <= 8, "npm-repair-edit-bound")
+        require(isinstance(edits, list) and 0 < len(edits) <= 10, "npm-repair-edit-bound")
         text = raw.decode("utf-8")
         for edit in edits:
             require(set(edit) == {"before", "after", "count"}
@@ -122,6 +122,15 @@ def source_repair(files: dict, repair: dict, pin: dict) -> dict:
 
 
 BUNDLE_REPAIR_FILES = {
+    "node_modules/pacote/lib/dir.js",
+    "node_modules/pacote/lib/fetcher.js",
+    "lib/utils/tar.js",
+    "lib/commands/stage/download.js",
+    "node_modules/node-gyp/lib/install.js",
+    "node_modules/libnpmdiff/lib/tarball.js",
+    "node_modules/libnpmdiff/lib/untar.js",
+    "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
+    "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
     "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
     "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
     "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
@@ -155,7 +164,7 @@ def bundle_source_repair(files: dict, repair: dict, base: dict) -> dict:
         raw, mode = files[key]
         require(digest(raw) == row["beforeSha256"], "npm-bundle-repair-preimage")
         edits = row["edits"]
-        require(isinstance(edits, list) and 0 < len(edits) <= 8, "npm-bundle-repair-edit-bound")
+        require(isinstance(edits, list) and 0 < len(edits) <= 10, "npm-bundle-repair-edit-bound")
         value = raw.decode("utf-8")
         for edit in edits:
             require(set(edit) == {"before", "after", "count"}
@@ -200,12 +209,12 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
             and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v8"
-            and isinstance(source["patches"], list) and len(source["patches"]) == 5
+            and isinstance(source["patches"], list) and len(source["patches"]) == 6
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
     pins = source["patches"] + source["libraries"]
-    require(len({pin["name"] for pin in pins}) == 7
-            and {pin["name"] for pin in pins} == {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "braces", "postcss-selector-parser", "deepmerge"},
+    require(len({pin["name"] for pin in pins}) == 8
+            and {pin["name"] for pin in pins} == {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "braces", "postcss-selector-parser", "deepmerge", "tar"},
             "npm-repair-upstream-coverage")
     material = {}
     for pin in pins:
@@ -287,7 +296,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                     and lock["packages"]["node_modules/npm"]["integrity"] == bundle_integrity,
                     "npm-repair-bundle-distribution-drift")
             for name, version, advisory_ids in (("glob", "13.0.6", {"GHSA-3g3m-2fjr-6pw4", "GHSA-qxr8-q827-836c"}),
-                                                ("minimatch", "10.2.5", {"GHSA-g3hv-75wg-m249"})):
+                                                ("minimatch", "10.2.5", {"GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"})):
                 rows = [(key, value) for key, value in lock["packages"].items()
                         if key.rsplit("node_modules/", 1)[-1] == name]
                 require(len(rows) == 1 and rows[0][0] == f"node_modules/npm/node_modules/{name}"

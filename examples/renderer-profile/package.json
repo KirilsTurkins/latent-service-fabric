@@ -26,7 +26,8 @@
   },
   "overrides": {
     "@bytecodealliance/weval": "0.5.1",
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.9",
+    "tar": "8.0.5"
   },
   "scripts": {
     "build": "node node_modules/@angular/compiler-cli/bundles/src/bin/ngc.js -p tsconfig.json && node build.mjs && node componentize.mjs"

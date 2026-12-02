@@ -45,6 +45,11 @@
     "katex": "0.19.1",
     "launch-editor": "2.14.2",
     "follow-redirects": "1.16.3",
-    "qs": "6.17.1"
+    "qs": "6.17.1",
+    "http-proxy-middleware@^2": "2.0.12",
+    "websocket-driver": "0.8.3",
+    "ws@^7": "7.5.14",
+    "ws@^8": "8.23.0",
+    "terser": "5.51.3"
   }
 }

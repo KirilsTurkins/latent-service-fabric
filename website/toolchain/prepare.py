@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare a locked npm bundle without running downloaded package code.
 
-npm overrides do not replace bundled dependencies. Replace the complete five
+npm overrides do not replace bundled dependencies. Replace the complete six
 reviewed packages before npm executes, then authenticate the deterministic TAR
 against package-lock.json. This is a derived distribution, not an upstream npm
 release. All intermediate archives stay under ignored target/.
@@ -198,7 +198,7 @@ def repair_source(files: dict[str, tuple[bytes, int]], repair: dict) -> dict[str
         if hashlib.sha256(raw).hexdigest() != row["beforeSha256"]:
             raise ValueError("source repair preimage drift")
         edits = row["edits"]
-        if not isinstance(edits, list) or not 0 < len(edits) <= 8:
+        if not isinstance(edits, list) or not 0 < len(edits) <= 10:
             raise ValueError("source repair edit bound")
         text = raw.decode("utf-8")
         for edit in edits:
@@ -229,6 +229,15 @@ def packed(files: dict[str, tuple[bytes, int]]) -> bytes:
 
 
 BUNDLE_REPAIR_FILES = {
+    "node_modules/pacote/lib/dir.js",
+    "node_modules/pacote/lib/fetcher.js",
+    "lib/utils/tar.js",
+    "lib/commands/stage/download.js",
+    "node_modules/node-gyp/lib/install.js",
+    "node_modules/libnpmdiff/lib/tarball.js",
+    "node_modules/libnpmdiff/lib/untar.js",
+    "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
+    "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
     "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
     "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
     "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
@@ -268,7 +277,7 @@ def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict)
         if hashlib.sha256(raw).hexdigest() != row["beforeSha256"]:
             raise ValueError("bundle repair preimage drift")
         edits = row["edits"]
-        if not isinstance(edits, list) or not 0 < len(edits) <= 8:
+        if not isinstance(edits, list) or not 0 < len(edits) <= 10:
             raise ValueError("bundle repair edit bound")
         value = raw.decode("utf-8")
         for edit in edits:
@@ -296,7 +305,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
     names: set[str] = set()
     for pin, raw in patches:
         name = pin["name"]
-        if name not in {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser"} or name in names:
+        if name not in {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser", "tar"} or name in names:
             raise ValueError("unexpected bundle replacement")
         names.add(name)
         prefix = "package/node_modules/" + name + "/"
@@ -343,7 +352,7 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
         files = {key: value for key, value in files.items() if not key.startswith(prefix)}
         for key, value in replacement.items():
             files[prefix + key.removeprefix("package/")] = value
-    if names != {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser"}:
+    if names != {"ip-address", "undici", "brace-expansion", "http-cache-semantics", "postcss-selector-parser", "tar"}:
         raise ValueError("incomplete bundle replacement")
     if bundle_repair is not None:
         if base_pin is None or integrity(base) != base_pin["integrity"]:

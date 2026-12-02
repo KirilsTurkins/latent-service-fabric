@@ -173,14 +173,14 @@ class JavaSpiManualWorkflow(unittest.TestCase):
         self.assertTrue(java_steps)
         for step in java_steps:
             self.assertEqual(step['uses'], 'actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6')
-            step['uses'] = 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880'
+            step['uses'] = 'KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2'
         action_migrations = {
-            'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1': 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-            'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97': 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0',
-            'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333': 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
-            'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9': 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
-            'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6': 'Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0',
-            'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613': 'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613',
+            'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1': 'KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13',
+            'actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97': 'KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee',
+            'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333': 'KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389',
+            'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9': 'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc',
+            'Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6': 'KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334',
+            'bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613': 'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce',
         }
         migrated = set()
         for job in old['jobs'].values():
@@ -190,8 +190,8 @@ class JavaSpiManualWorkflow(unittest.TestCase):
                     step['uses'] = action_migrations[reference]
                     migrated.add(reference)
         self.assertEqual(migrated, set(action_migrations))
-        from tools.tests.test_sdk_scratch_qualification import historical_toolchain
-        selected = yaml.safe_load(historical_toolchain((ROOT/name).read_text()))
+        from tools.tests.test_sdk_scratch_qualification import historical_toolchain, historical_action_repositories
+        selected = yaml.safe_load(historical_toolchain(historical_action_repositories((ROOT/name).read_text())))
         from tools.tests.qualification_selection import restore_java_pre_tooling_view
         restore_java_pre_tooling_view(self, selected)
         private = selected[True]['workflow_dispatch']['inputs'].pop('public_fiber_private_scalar_llvm')
@@ -230,7 +230,7 @@ class JavaSpiManualWorkflow(unittest.TestCase):
         flag = selected[True]['workflow_dispatch']['inputs'].pop('java_http_spi')
         self.assertEqual(flag['type'], 'boolean');self.assertIs(flag['default'], False)
         job = selected['jobs'].pop('http-public-spi')
-        focused = yaml.safe_load(historical_toolchain((ROOT/'.github/workflows/java-http-fiber-lifecycle.yml').read_text()))
+        focused = yaml.safe_load(historical_toolchain(historical_action_repositories((ROOT/'.github/workflows/java-http-fiber-lifecycle.yml').read_text())))
         self.assertEqual(job, focused['jobs']['http-public-spi'])
         fetch=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Fetch exact original workflow baseline before SPI preservation controls')
         controls=next(i for i,step in enumerate(job['steps']) if step.get('name')=='Check optional SPI authority, original exception and native receipt controls')

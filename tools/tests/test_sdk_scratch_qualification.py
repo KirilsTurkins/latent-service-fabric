@@ -12,17 +12,17 @@ from tools.rust_capsule_project import digest, inventory, write_json
 
 
 SECURITY_ACTION_PIN_INVERSES = (
-    ('actions/attest-build-provenance', 'd67c304058531c46441ba89c83b3bbe075fd9d00', '16b356100dfe77222eebe783b5e26a565b76055a'),
-    ('actions/deploy-pages', 'f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', '9290f9265d55d382005aa5f300fc4e9d5bb65cb2'),
-    ('Swatinem/rust-cache', '653972653a76770ab9b45cca67e4db8221bed334', '476b290465f7c84db317df6e6a6e2d3c12ea3477'),
-    ('actions/download-artifact', 'fc27fb5305d2042f110912a9d6a2924a98084389', 'f073ba9e3801be93f933866d4c9a748e42157e5f'),
-    ('bytecodealliance/actions/wasm-tools/setup', '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', '9244ec9f4725400c84054e3e6ec97514cadddf53'),
-    ('actions/setup-dotnet', '2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'f5bcdac7f26977ef44527f837688dd86faf648ec'),
-    ('actions/setup-python', 'e0788870ab0f74690a1d3f187ba206c395748aee', '50257733267ef69f611231aad6b77a62adca7140'),
-    ('actions/upload-artifact', 'c37718fd4e24a4c372572ce4f21b3969a72ba8dc', '01d82cc6ae713563e8d04f36a17af500cf82a6a9'),
-    ('actions/setup-node', '791d25988f7dc57f537b82342f7af452cd59cd6a', 'c1136b2d97fe79ef645e9508b2048a222f50a170'),
-    ('actions/setup-java', '8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'f041d6677134ada73c077d0c012bd78164b251a7'),
-    ('actions/upload-pages-artifact', 'e6e68b294bf8395e09cb1979426d1b579ef1760d', 'f6fd45bb134f6855d391ed2198e9b3d57d305a05'),
+    ('KirilsTurkins/lsf-attest-build-provenance', 'd67c304058531c46441ba89c83b3bbe075fd9d00', '16b356100dfe77222eebe783b5e26a565b76055a'),
+    ('KirilsTurkins/lsf-deploy-pages', 'f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', '9290f9265d55d382005aa5f300fc4e9d5bb65cb2'),
+    ('KirilsTurkins/lsf-rust-cache', '653972653a76770ab9b45cca67e4db8221bed334', '476b290465f7c84db317df6e6a6e2d3c12ea3477'),
+    ('KirilsTurkins/lsf-download-artifact', 'fc27fb5305d2042f110912a9d6a2924a98084389', 'f073ba9e3801be93f933866d4c9a748e42157e5f'),
+    ('KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup', '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', '9244ec9f4725400c84054e3e6ec97514cadddf53'),
+    ('KirilsTurkins/lsf-setup-dotnet', '2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'f5bcdac7f26977ef44527f837688dd86faf648ec'),
+    ('KirilsTurkins/lsf-setup-python', 'e0788870ab0f74690a1d3f187ba206c395748aee', '50257733267ef69f611231aad6b77a62adca7140'),
+    ('KirilsTurkins/lsf-upload-artifact', 'c37718fd4e24a4c372572ce4f21b3969a72ba8dc', '01d82cc6ae713563e8d04f36a17af500cf82a6a9'),
+    ('KirilsTurkins/lsf-setup-node', '791d25988f7dc57f537b82342f7af452cd59cd6a', 'c1136b2d97fe79ef645e9508b2048a222f50a170'),
+    ('KirilsTurkins/lsf-setup-java', '8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'f041d6677134ada73c077d0c012bd78164b251a7'),
+    ('KirilsTurkins/lsf-upload-pages-artifact', 'e6e68b294bf8395e09cb1979426d1b579ef1760d', 'f6fd45bb134f6855d391ed2198e9b3d57d305a05'),
 )
 
 
@@ -51,10 +51,60 @@ def historical_toolchain(value):
     return value
 
 
+UPSTREAM_ACTION_HISTORY = (
+    ('actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8', 'v4.2.2',
+     'KirilsTurkins/lsf-attest-build-provenance@d67c304058531c46441ba89c83b3bbe075fd9d00', 'v4.2.2 + upstream changes + LSF security fixes'),
+    ('bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613', 'v1.1.3',
+     'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', 'v1.1.3 + upstream changes + LSF security fixes'),
+    ('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'v7.0.1',
+     'KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13', 'v7.0.1 + upstream changes + LSF security fixes'),
+    ('actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0',
+     'KirilsTurkins/lsf-cache/restore@2571c499f8aa6b4db4b4b5632bea291d6be58dc8', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', 'v6.1.0',
+     'KirilsTurkins/lsf-cache/save@2571c499f8aa6b4db4b4b5632bea291d6be58dc8', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346', 'v5.0.1',
+     'KirilsTurkins/lsf-deploy-pages@f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', 'v5.0.1 + upstream changes + LSF security fixes'),
+    ('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', 'v8.0.2',
+     'KirilsTurkins/lsf-download-artifact@fc27fb5305d2042f110912a9d6a2924a98084389', 'v8.0.2 + upstream changes + LSF security fixes'),
+    ('Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0', 'v2.9.3',
+     'KirilsTurkins/lsf-rust-cache@653972653a76770ab9b45cca67e4db8221bed334', 'v2.9.3 + upstream changes + LSF security fixes'),
+    ('actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73', 'v6.1.0',
+     'KirilsTurkins/lsf-setup-dotnet@2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'v6.0.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5', 'v7.1.0',
+     'KirilsTurkins/lsf-setup-go@92a5903f5ff2b45e67c517d23c18501025a55a12', 'v7.0.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880', 'v6.3.0',
+     'KirilsTurkins/lsf-setup-java@8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'v6.1.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', 'v7.2.0',
+     'KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a', 'v7.1.0 + upstream changes + LSF security fixes'),
+    ('actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0', 'v7.1.0',
+     'KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee', 'v7.1.0 + upstream changes + LSF security fixes'),
+    ('mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29', 'v2.2.1',
+     'KirilsTurkins/lsf-setup-zig@adb5ed78414674f693e8fe00982f83df9badcdb3', 'v2.2.1 + upstream changes + LSF security fixes'),
+    ('actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'v7.0.2',
+     'KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc', 'v7.0.2 + upstream changes + LSF security fixes'),
+    ('actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9', 'v5.0.0',
+     'KirilsTurkins/lsf-upload-pages-artifact@e6e68b294bf8395e09cb1979426d1b579ef1760d', 'v5.0.0 + upstream changes + LSF security fixes'),
+)
+
+
+def historical_action_repositories(value):
+    # Reconstruct the action references and version comments in archived workflows.
+    for current, tag, previous, old_comment in UPSTREAM_ACTION_HISTORY:
+        if isinstance(value, bytes):
+            current, tag, previous, old_comment = (v.encode("ascii") for v in (current, tag, previous, old_comment))
+        if current not in value:
+            continue
+        pattern = re.escape(current) + (rb'(["\x27]?,? +# )' if isinstance(value, bytes) else r'(["\x27]?,? +# )') + re.escape(tag)
+        value = re.sub(pattern, lambda m: previous + m[1] + old_comment, value)
+        value = value.replace(current, previous)
+    return value
+
+
 def historical_security_actions(value):
     """Invert only the eleven reviewed security pins before immutable old guards."""
     if type(value) not in (str, bytes):
         raise AssertionError('historical-workflow-exact-current-security-actions-required')
+    value = historical_action_repositories(value)
     for action, current_sha, previous_sha in SECURITY_ACTION_PIN_INVERSES:
         prefix = action + '@'
         current, previous = prefix + current_sha, prefix + previous_sha

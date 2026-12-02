@@ -36,6 +36,12 @@
       "from": "7.1.6",
       "version": "7.2.1",
       "integrity": "sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ=="
+    },
+    {
+      "name": "tar",
+      "from": "7.5.22",
+      "version": "8.0.5",
+      "integrity": "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w=="
     }
   ],
   "libraries": [
@@ -66,6 +72,6 @@
   ],
   "bundleRepair": {
     "path": "repairs/npm-glob-minimatch.json",
-    "sha256": "53d06a99915b0c5cb4a7b20fa5879ae2ced0f5eb7cc645ee0bd64f8c571b0192"
+    "sha256": "0fb8bbc479394f3b49ab6cb4296cbc14b1f3fba8a7897a655f6a63af539a59c9"
   }
 }

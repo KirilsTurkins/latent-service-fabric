@@ -42,6 +42,7 @@ class PreparationTests(unittest.TestCase):
     def setUp(self):
         self.base = [('package/package.json', {'name': 'npm', 'version': '12.2.3'}),
                      ('package/bin/npm-cli.js', b'never executed'),
+                     ('package/node_modules/tar/package.json', {'name': 'tar', 'version': '7.5.22'}),
                      ('package/node_modules/ip-address/package.json', {'name': 'ip-address', 'version': '10.5.0'}),
                      ('package/node_modules/ip-address/obsolete.js', b'old removed bytes'),
                      ('package/node_modules/undici/package.json', {'name': 'undici', 'version': '6.28.0'}),
@@ -66,7 +67,7 @@ class PreparationTests(unittest.TestCase):
         for name, old, new in [('ip-address', '10.5.0', '10.7.4'), ('undici', '6.28.0', '6.29.1'),
                                ('http-cache-semantics', '4.2.0', '4.3.0'),
                                ('postcss-selector-parser', '7.1.4', '7.1.6'),
-                               ('brace-expansion', '5.0.9', '5.0.12')]:
+                               ('tar', '7.5.22', '8.0.5'), ('brace-expansion', '5.0.9', '5.0.12')]:
             manifest = {'name': name, 'version': new}
             if name == 'brace-expansion':
                 manifest['dependencies'] = {'balanced-match': '^4.0.2'}

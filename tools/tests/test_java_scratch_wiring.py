@@ -20,7 +20,7 @@ def historical_cache_selection(steps):
     """Invert only the reviewed current restore/save revisions for the old guard."""
     result = copy.deepcopy(steps)
     for action in ('restore', 'save'):
-        prefix = 'actions/cache/' + action + '@'
+        prefix = 'KirilsTurkins/lsf-cache/' + action + '@'
         matches = [step for step in result if step.get('uses', '').startswith(prefix)]
         if len(matches) != 1 or matches[0]['uses'] != prefix + '2571c499f8aa6b4db4b4b5632bea291d6be58dc8':
             raise AssertionError('historical-cache-selection-exact-current-required')
@@ -63,7 +63,7 @@ def original_compiler_parent(test, parent, *, historical_security=True):
     test.assertEqual(signature(wasm[0]), 'cb32fca7dcd5a442c8253a3f5afc18d71fc1d3131c78d91bfbecebee9259e2a7')
     wasm_pin = ('9244ec9f4725400c84054e3e6ec97514cadddf53' if historical_security
                 else '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce')
-    steps[steps.index(wasm[0])] = {'uses': 'bytecodealliance/actions/wasm-tools/setup@' + wasm_pin,
+    steps[steps.index(wasm[0])] = {'uses': 'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@' + wasm_pin,
                                   'with': {'version': '1.254.0'}}
     # The independently qualified final-import pair was added after the old
     # baseline. Preserve an exact guard on both complete steps before removal.
@@ -122,7 +122,7 @@ from tools.tests.test_sdk_scratch_qualification import historical_security_actio
 def historical_checkout(value):
     """Authenticate the current action before the exact historical pin inverse."""
     value = historical_security_actions(value)
-    prefix = 'actions/checkout@'
+    prefix = 'KirilsTurkins/lsf-checkout@'
     current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
     previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
     if type(value) is bytes:
@@ -225,12 +225,12 @@ class JavaScratchWiring(unittest.TestCase):
             for suffix in ('ec176dce9471270c8a9be1289040c0a8fd6aa708',
                            '2ff27e45011b8bcf31ef566ae84c1c923c8aea69', '0' * 40):
                 altered = copy.deepcopy(selected)
-                row = next(step for step in altered if step.get('uses', '').startswith('actions/cache/' + action + '@'))
-                row['uses'] = 'actions/cache/' + action + '@' + suffix
+                row = next(step for step in altered if step.get('uses', '').startswith('KirilsTurkins/lsf-cache/' + action + '@'))
+                row['uses'] = 'KirilsTurkins/lsf-cache/' + action + '@' + suffix
                 with self.assertRaisesRegex(AssertionError, 'historical-cache-selection-exact-current-required'):
                     historical_cache_selection(altered)
         altered = copy.deepcopy(selected)
-        restore = next(step for step in altered if step.get('uses', '').startswith('actions/cache/restore@'))
+        restore = next(step for step in altered if step.get('uses', '').startswith('KirilsTurkins/lsf-cache/restore@'))
         duplicate = altered + [copy.deepcopy(restore)]
         with self.assertRaisesRegex(AssertionError, 'historical-cache-selection-exact-current-required'):
             historical_cache_selection(duplicate)
@@ -345,7 +345,7 @@ class JavaScratchWiring(unittest.TestCase):
         selected = next(s['run'] for s in child if s.get('name') == 'Install only the pinned ordinary Java component compiler')
         self.assertEqual(selected.replace('          ', ''),
             original.replace('set -euo pipefail\n', 'set -euo pipefail\npython3 -m pip install --requirement tools/requirements.lock\n', 1).replace('          ', ''))
-        for action in ('actions/setup-java@', 'bytecodealliance/actions/wasm-tools/setup@'):
+        for action in ('KirilsTurkins/lsf-setup-java@', 'KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup@'):
             self.assertEqual(next(s for s in child if action in s.get('uses', '')),
                              next(s for s in parent if action in s.get('uses', '')))
 

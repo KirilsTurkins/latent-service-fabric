@@ -116,11 +116,11 @@ reads fresh authenticated registry archives as bounded data; it imports neither
 the source builder nor downloaded package code. It checks both complete library
 archives and the complete npm bundle against all three reviewed locks.
 For the two npm-bundle glob and minimatch source backports, the verifier checks
-all eight default and raw CommonJS and ESM files and the complete bundle against
+the default and raw CommonJS and ESM entry points and the complete bundle against
 the exact toolchain lock. It records only the specifically reviewed advisory
 revisions as source-remediated; other versions and findings remain visible.
 
-The v8 bundle uses selector-parser 7.2.1 with its single util-deprecate
+The v8 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
 dependency. It also carries ip-address 10.7.7
 and undici 6.29.1. Current frontend locks pin tinypool 2.2.0, source-map-js 1.3.0,
 KaTeX 0.19.1, serialize-javascript 7.1.4, launch-editor 2.14.2 and

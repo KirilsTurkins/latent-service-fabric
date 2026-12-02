@@ -153,6 +153,7 @@ class NpmSourceRepairTests(unittest.TestCase):
         patches = []
         for name, old, version, dependencies in [
                 ("ip-address", "10.5.0", "10.7.2", {}), ("undici", "6.28.0", "6.28.1", {}),
+                ("tar", "7.5.22", "8.0.5", {}),
                 ("brace-expansion", "5.0.9", "5.0.12", {"balanced-match": "^4.0.2"}),
                 ("postcss-selector-parser", "7.1.6", "7.2.1", {"util-deprecate": "^1.0.2"})]:
             files = {"package/package.json": (json.dumps({"name": name, "version": version,
@@ -220,7 +221,8 @@ class NpmSourceRepairTests(unittest.TestCase):
                    "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle),
                        "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"},
                                                {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"}],
-                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"}]}}}
+                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
+                                                    {"id": "GHSA-c859-jr93-m5j4", "modified": "reviewed-escape"}]}}}
         (root / "npm-source-repairs.json").write_text(json.dumps(control), encoding="utf-8")
         entries, packages = [], []
         for directory in ("website", "examples/framework-compatibility", "website/toolchain"):

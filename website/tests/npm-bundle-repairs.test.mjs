@@ -18,6 +18,21 @@ const load = async (name, format, entry) => {
 };
 
 for (const format of ['commonjs', 'esm']) {
+  test(`escaped leading characters remain literal in minimatch and glob (${format})`, async () => {
+    const minimatch = await load('minimatch', format, 'index.js');
+    const glob = await load('glob', format, 'index.min.js');
+    for (const api of [minimatch, glob]) {
+      for (const literal of ['!note', '#note']) {
+        for (const windowsPathsNoEscape of [true, false]) {
+          const options = {windowsPathsNoEscape};
+          const pattern = api.escape(literal, options);
+          assert.equal(minimatch.minimatch(literal, pattern, options), true);
+          assert.equal(minimatch.minimatch('other', pattern, options), false);
+          assert.equal(api.unescape(pattern, options), literal);
+        }
+      }
+    }
+  });
   test(`bounded minimatch expansion in standalone and glob bundle (${format})`, async () => {
     const minimatch = await load('minimatch', format, 'index.js');
     const glob = await load('glob', format, 'index.min.js');

@@ -3,12 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "24.22.3" },
+  "engines": {
+    "node": "24.22.3"
+  },
   "dependencies": {
     "@bytecodealliance/componentize-js": "0.24.0",
     "@bytecodealliance/jco": "1.43.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
-  "overrides": { "@bytecodealliance/weval": "0.5.1", "minimatch": "11.0.10" }
+  "overrides": {
+    "@bytecodealliance/weval": "0.5.1",
+    "minimatch": "11.0.10",
+    "tar": "8.0.5"
+  }
 }
