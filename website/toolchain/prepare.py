@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-12.2.3-lsf-bundle-v7"
+PROFILE = "npm-12.2.3-lsf-bundle-v8"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -230,6 +230,7 @@ def packed(files: dict[str, tuple[bytes, int]]) -> bytes:
 
 BUNDLE_REPAIR_FILES = {
     "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
+    "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
     "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
     "node_modules/glob/dist/commonjs/index.min.js", "node_modules/glob/dist/esm/index.min.js",
 }

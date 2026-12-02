@@ -209,7 +209,7 @@ if combined and mode != "missing-combined":
             'bash tools/run_stack_custody_witness.sh "$RUNNER_TEMP/native-stack-custody"'])
         self.assertFalse(any(step.get("continue-on-error", False) for step in job["steps"]))
         retained = [step for step in job["steps"]
-                    if step.get("uses", "").startswith("KirilsTurkins/lsf-upload-artifact@")]
+                    if step.get("uses", "").startswith("actions/upload-artifact@")]
         self.assertEqual(len(retained), 1)
         self.assertEqual(retained[0]["if"], "always()")
         self.assertEqual(retained[0]["with"]["path"],

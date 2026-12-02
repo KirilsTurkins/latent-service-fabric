@@ -42,7 +42,7 @@
     {
       "path": "node_modules/glob/dist/commonjs/index.min.js",
       "beforeSha256": "3178e109aa75b45d6970a51a718f01e5b5b8f87150563ee6cb4c0e75ec215617",
-      "afterSha256": "321c9e5e0f3239d0a38fde555d74bfa8d83b89e3d1123532ccce0ab3d2b52b81",
+      "afterSha256": "c10395e7a1a550dd36d37c315cb93383df80be74cf96a03ee5e95916fbfa663b",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -68,6 +68,16 @@
           "before": "if(this.signal?.aborted&&i(),this.paused)",
           "after": "if(this.signal?.aborted)return i();if(this.paused)",
           "count": 2
+        },
+        {
+          "before": "constructor(t,{nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "after": "constructor(t,{braceExpandMax:ignoreLimit=1e4,nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts={",
+          "after": "this.mmopts={braceExpandMax:ignoreLimit,",
+          "count": 1
         }
       ]
     },
@@ -108,7 +118,7 @@
     {
       "path": "node_modules/glob/dist/esm/index.min.js",
       "beforeSha256": "9eff492e16fdf9ea47a5f3c3d64784f9238b607f95a278101eb5a4e882f6ea85",
-      "afterSha256": "057e6aa511cd4ccc9cd32164d3d86acf4265d4d55e6a2a3570dcb4071fbf9865",
+      "afterSha256": "1d3aedf45063f523f9a1ef48f79b41c403d15816da45a6ae59e4f63735a6b7d2",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -134,8 +144,52 @@
           "before": "if(this.signal?.aborted&&i(),this.paused)",
           "after": "if(this.signal?.aborted)return i();if(this.paused)",
           "count": 2
+        },
+        {
+          "before": "constructor(t,{nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "after": "constructor(t,{braceExpandMax:ignoreLimit=1e4,nobrace:e,nocase:s,noext:i,noglobstar:r,platform:",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts={",
+          "after": "this.mmopts={braceExpandMax:ignoreLimit,",
+          "count": 1
         }
       ]
+    },
+    {
+      "path": "node_modules/glob/dist/commonjs/ignore.js",
+      "beforeSha256": "793e155177f3b9600432ea3d0978c32ce0c9981c702fff77d587333fc731cfbb",
+      "edits": [
+        {
+          "before": "constructor(ignored, { nobrace,",
+          "after": "constructor(ignored, { braceExpandMax = 10_000, nobrace,",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts = {",
+          "after": "this.mmopts = {\n            braceExpandMax,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "51aade364157d7c75c493fc5998d8fc7fe4937439e83f3305c0d438a5a662835"
+    },
+    {
+      "path": "node_modules/glob/dist/esm/ignore.js",
+      "beforeSha256": "e0c4fd1231423017907978530f4af1b04bbb3152f4206d869bd8ccc3c68264e2",
+      "edits": [
+        {
+          "before": "constructor(ignored, { nobrace,",
+          "after": "constructor(ignored, { braceExpandMax = 10_000, nobrace,",
+          "count": 1
+        },
+        {
+          "before": "this.mmopts = {",
+          "after": "this.mmopts = {\n            braceExpandMax,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "5576873fa11d90300ad7788795ae1ee77b6a1d408cb435788d5bf7a58e47658b"
     }
   ]
 }

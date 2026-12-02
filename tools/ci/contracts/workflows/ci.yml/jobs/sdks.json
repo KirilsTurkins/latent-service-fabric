@@ -6,13 +6,13 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "python-version": "3.13.17"
         }
@@ -25,7 +25,7 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-go",
+        "uses": "actions/setup-go",
         "with": {
           "cache-dependency-path": "sdk/go/go.sum",
           "go-version": "1.27.4"
@@ -40,7 +40,7 @@
         "shell": "bash"
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
           "cache": "npm",
           "cache-dependency-path": "sdk/typescript-client/package-lock.json",
@@ -48,20 +48,20 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-java",
+        "uses": "actions/setup-java",
         "with": {
           "distribution": "temurin",
           "java-version": "25.0.5+100000002.0.LTS"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-dotnet",
+        "uses": "actions/setup-dotnet",
         "with": {
           "dotnet-version": "8.0.428"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
@@ -80,7 +80,7 @@
       {
         "id": "java-transport-deps",
         "name": "Restore locked Java SDK transport dependencies",
-        "uses": "KirilsTurkins/lsf-cache/restore",
+        "uses": "actions/cache/restore",
         "with": {
           "key": "java-client-transport-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('sdk/java-client/dependencies.lock.json') }}",
           "path": "sdk/java-client/build/deps"
@@ -95,7 +95,7 @@
       {
         "if": "github.ref == 'refs/heads/development' && github.event_name != 'pull_request' && steps.java-transport-deps.outputs.cache-hit != 'true'",
         "name": "Save verified Java SDK transport dependencies from development",
-        "uses": "KirilsTurkins/lsf-cache/save",
+        "uses": "actions/cache/save",
         "with": {
           "key": "${{ steps.java-transport-deps.outputs.cache-primary-key }}",
           "path": "sdk/java-client/build/deps"
@@ -116,7 +116,7 @@
       {
         "if": "always()",
         "name": "Retain Java SDK qualification diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "java-sdk-qualification-${{ github.sha }}",

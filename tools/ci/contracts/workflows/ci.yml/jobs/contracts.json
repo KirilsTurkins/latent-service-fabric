@@ -6,13 +6,13 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "cache": "pip",
           "cache-dependency-path": "tools/requirements.lock",
@@ -57,7 +57,7 @@
       },
       {
         "name": "Restore compiled Rust dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -88,7 +88,7 @@
         "shell": "bash"
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
@@ -99,7 +99,7 @@
       },
       {
         "name": "Set up the Node SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
           "cache": "npm",
           "cache-dependency-path": "sdk/typescript-client/package-lock.json",
@@ -108,7 +108,7 @@
       },
       {
         "name": "Set up the Go SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-go",
+        "uses": "actions/setup-go",
         "with": {
           "cache-dependency-path": "sdk/go/go.sum",
           "go-version": "1.27.4"
@@ -116,7 +116,7 @@
       },
       {
         "name": "Set up the Java SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-java",
+        "uses": "actions/setup-java",
         "with": {
           "distribution": "temurin",
           "java-version": "25.0.5+100000002.0.LTS"
@@ -124,7 +124,7 @@
       },
       {
         "name": "Set up the .NET SDK provider participant",
-        "uses": "KirilsTurkins/lsf-setup-dotnet",
+        "uses": "actions/setup-dotnet",
         "with": {
           "dotnet-version": "8.0.428"
         }
@@ -140,7 +140,7 @@
       {
         "if": "always() && matrix.lane == 'python'",
         "name": "Retain Python discovery and execution observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "python-discovery-${{ github.sha }}",
@@ -151,7 +151,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Pass bounded observed build inputs to registry verification",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-2-observed-echo-${{ github.sha }}",
@@ -162,7 +162,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Pass the bounded public web component to registry verification",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-3-web-contract-${{ github.sha }}",
@@ -173,7 +173,7 @@
       {
         "if": "always() && (matrix.lane == 'standalone' || matrix.lane == 'sdk-provider')",
         "name": "Retain bounded conformance and provider diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-bounded-conformance-${{ github.sha }}-${{ matrix.lane }}",
@@ -184,7 +184,7 @@
       {
         "if": "always() && matrix.lane == 'measurements'",
         "name": "Retain Phase 1 measurement collector smoke diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-measurement-smoke-${{ github.sha }}",
@@ -200,7 +200,7 @@
       {
         "if": "always() && matrix.lane == 'optimization'",
         "name": "Retain optimization benchmark smoke evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-1-optimization-smoke-${{ github.sha }}",
@@ -216,7 +216,7 @@
       {
         "if": "matrix.lane == 'runtime'",
         "name": "Upload echo capsule build evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "phase-0-echo-capsule-${{ github.sha }}",

@@ -6,13 +6,13 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "python-version": "3.13.17"
         }
@@ -28,7 +28,7 @@
       },
       {
         "name": "Download the same run's frozen node, tools and companion packages",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "artifact-ids": "${{ needs.upstream-probe.outputs.native-artifact }}",
           "digest-mismatch": "error",
@@ -38,7 +38,7 @@
       },
       {
         "name": "Download the same run's pinned Go compiler and generator",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "artifact-ids": "${{ needs.upstream-probe.outputs.tools-artifact }}",
           "digest-mismatch": "error",
@@ -62,7 +62,7 @@
       {
         "if": "always()",
         "name": "Retain the private captures, rebuild evidence and signed node observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "go-private-dependencies-${{ github.sha }}",

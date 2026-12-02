@@ -34,7 +34,7 @@ Angular qualification profiles. [The private package](../../website/package.json
 root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-The explicit `npm-12.2.3-lsf-bundle-v7` derivation replaces npm's bundled
+The explicit `npm-12.2.3-lsf-bundle-v8` derivation replaces npm's bundled
 `ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
 with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 before executing the package manager.
 Preparation authenticates eight registry archives and four SHA-bound source repair

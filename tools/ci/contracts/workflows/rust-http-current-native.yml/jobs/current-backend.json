@@ -13,13 +13,13 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "python-version": "3.13.17"
         }
@@ -32,7 +32,7 @@
       },
       {
         "name": "Restore compiled Rust dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -51,7 +51,7 @@
       },
       {
         "name": "Restore this run's current-source evidence",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "name": "rust-http-current-native-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}",
           "path": "${{ runner.temp }}/rust-http-handoff-transfer"
@@ -59,7 +59,7 @@
       },
       {
         "name": "Restore this run's five bounded native products",
-        "uses": "KirilsTurkins/lsf-download-artifact",
+        "uses": "actions/download-artifact",
         "with": {
           "name": "rust-http-current-native-products-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}",
           "path": "${{ runner.temp }}/rust-http-handoff-transfer/rust-http-current-native/native-binaries"
@@ -84,7 +84,7 @@
       {
         "if": "always()",
         "name": "Retain bounded backend result and build evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "rust-http-current-backend-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}",

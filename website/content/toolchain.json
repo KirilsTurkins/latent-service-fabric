@@ -11,7 +11,7 @@
   "npmSource": {
     "repository": "npm/cli",
     "commit": "7aa36da5c867b71fc7ea905f0392fc872f769cc6",
-    "reason": "The explicit npm-12.2.3-lsf-bundle-v7 derivation authenticates npm 12.2.3 and replaces its complete ip-address, undici, brace-expansion, http-cache-semantics and postcss-selector-parser bundles with pinned 10.7.7, 6.29.1, 5.1.2, 4.3.0 and 7.2.1 archives before execution. SHA-bound source repairs prevent security-zeroed HTTP cache reuse and bound braces parsing and all AST walkers and apply the reviewed glob cancellation and minimatch expansion fixes to the complete default and raw npm bundle entry points while preserving upstream package names, versions, graphs and licenses. The toolchain and application locks authenticate the deterministic derived archives. This is a maintained source derivation, not an upstream npm release.",
+    "reason": "The explicit npm-12.2.3-lsf-bundle-v8 derivation authenticates npm 12.2.3 and replaces its complete ip-address, undici, brace-expansion, http-cache-semantics and postcss-selector-parser bundles with pinned 10.7.7, 6.29.1, 5.1.2, 4.3.0 and 7.2.1 archives before execution. SHA-bound source repairs prevent security-zeroed HTTP cache reuse and bound braces parsing and all AST walkers and apply the reviewed glob cancellation and minimatch expansion fixes to the complete default and raw npm bundle entry points while preserving upstream package names, versions, graphs and licenses. The toolchain and application locks authenticate the deterministic derived archives. This is a maintained source derivation, not an upstream npm release.",
     "distribution": "toolchain/source.json"
   },
   "docusaurus": {

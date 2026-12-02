@@ -13,13 +13,13 @@
     },
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "python-version": "3.13.17"
         }
@@ -31,7 +31,7 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "prefix-key": "lsf-ci-dependencies-v2",
           "shared-key": "host-correctness",
@@ -45,7 +45,7 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
         "with": {
           "version": "1.256.0"
         }
@@ -90,7 +90,7 @@
       {
         "name": "Retain bounded compiler observations without build cache or signer credentials",
         "if": "always()",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "name": "rust-wasi-http-backend-${{ github.sha }}",
           "path": "${{ runner.temp }}/rust-http-resource-controls.txt\n${{ runner.temp }}/rust-http-exchange-controls.txt\n${{ runner.temp }}/rust-http-finish-source.txt\n${{ runner.temp }}/rust-http-finish-method.rs\n${{ runner.temp }}/rust-http-runtime/INSTALL-COMPLETE.json\n${{ runner.temp }}/rust-http-runtime/INSTALL-FAILED.json\n${{ runner.temp }}/rust-http-runtime/source-inputs.json\n${{ runner.temp }}/rust-http-runtime/reference.wit.json\n${{ runner.temp }}/rust-http-runtime/adapter.wit.json\n${{ runner.temp }}/rust-http-runtime/raw-runtime.wasm\n${{ runner.temp }}/rust-http-runtime/rust-wasi-http-runtime.wasm\n${{ runner.temp }}/rust-http-runtime/component-composer/wac\n${{ runner.temp }}/rust-http-runtime/logs/*.stdout.txt\n${{ runner.temp }}/rust-http-runtime/logs/*.stderr.txt\n${{ runner.temp }}/rust-http-pump-controls.txt\n${{ runner.temp }}/rust-http-retirement-controls.txt\n${{ runner.temp }}/rust-http-pump-native-guest.txt\n${{ runner.temp }}/rust-http-pump-guest.txt\n${{ runner.temp }}/rust-http-pump-probe.wasm",

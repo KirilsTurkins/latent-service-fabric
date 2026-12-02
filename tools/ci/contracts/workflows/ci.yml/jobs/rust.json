@@ -6,7 +6,7 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
@@ -29,7 +29,7 @@
       },
       {
         "name": "Restore compiled Rust dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -43,7 +43,7 @@
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "cache": "pip",
           "cache-dependency-path": "tools/requirements.lock",
@@ -176,7 +176,7 @@
       {
         "if": "always() && matrix.lane == 'qualification' && steps.metadata-working-set.outcome != '' && steps.metadata-working-set.outcome != 'skipped'",
         "name": "Retain metadata working-set inputs and publication/apply/reopen costs",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "metadata-working-set-observations-${{ matrix.lane }}",
@@ -201,7 +201,7 @@
       {
         "if": "always() && matrix.lane == 'qualification'",
         "name": "Retain the bounded Phase 3 security receipt",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase3-security-pr-${{ github.sha }}-${{ matrix.lane }}",
@@ -212,7 +212,7 @@
       {
         "if": "(matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'",
         "name": "Set up the qualified Angular build runtime",
-        "uses": "KirilsTurkins/lsf-setup-node",
+        "uses": "actions/setup-node",
         "with": {
           "cache": "npm",
           "cache-dependency-path": "examples/renderer-profile/package-lock.json",
@@ -243,7 +243,7 @@
       {
         "if": "always() && steps.s3_fixture.outcome != '' && steps.s3_fixture.outcome != 'skipped'",
         "name": "Retain source-built S3 fixture and failure evidence",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "source-built-s3-fixture-${{ github.sha }}-${{ matrix.lane }}",
@@ -267,7 +267,7 @@
       {
         "if": "always() && (matrix.lane == 'provider' || ((matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular') && needs.profile.outputs.renderer == 'true')) && steps.integration_lanes.outcome != '' && steps.integration_lanes.outcome != 'skipped'",
         "name": "Retain bounded CI lane timing and completion receipts",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "ci-integration-lanes-${{ github.sha }}-${{ matrix.lane }}",
@@ -278,7 +278,7 @@
       {
         "if": "always() && (matrix.lane == 'renderer-public') && needs.profile.outputs.renderer == 'true' && steps.integration_lanes.outcome != '' && steps.integration_lanes.outcome != 'skipped'",
         "name": "Retain bounded browser boundary observations",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "browser-boundary-observations-${{ matrix.lane }}",
@@ -330,7 +330,7 @@
       {
         "if": "(matrix.lane == 'angular-t1') && needs.profile.outputs.renderer == 'true'",
         "name": "Restore isolated Angular compiler dependencies",
-        "uses": "KirilsTurkins/lsf-rust-cache",
+        "uses": "Swatinem/rust-cache",
         "with": {
           "cache-all-crates": false,
           "cache-bin": false,
@@ -373,7 +373,7 @@
       {
         "if": "always() && (matrix.lane == 'publications' || matrix.lane == 'angular-t1')",
         "name": "Retain compact Phase 2 gate receipts",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase-2-gate-${{ github.sha }}-${{ matrix.lane }}",
@@ -384,7 +384,7 @@
       {
         "if": "matrix.lane == 'angular-t1' && github.event_name == 'workflow_dispatch' && inputs.run_phase3_resources",
         "name": "Set up the bounded resource guest compiler",
-        "uses": "KirilsTurkins/lsf-setup-zig",
+        "uses": "mlugg/setup-zig",
         "with": {
           "version": "0.16.0"
         }
@@ -414,7 +414,7 @@
       {
         "if": "matrix.lane == 'angular-t1' && always() && github.event_name == 'workflow_dispatch' && inputs.run_phase3_resources",
         "name": "Retain immutable Phase 3 resource attempts",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "phase3-resource-${{ github.sha }}-${{ matrix.lane }}",
@@ -425,7 +425,7 @@
       {
         "if": "always() && steps.cargo-cache-identity.outcome == 'success'",
         "name": "Retain the opt-in dependency-cache identity",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
           "name": "cargo-dependency-cache-identity-${{ github.sha }}-${{ matrix.lane }}",
@@ -436,7 +436,7 @@
       {
         "if": "always() && matrix.lane == 'tests'",
         "name": "Retain exact workspace test discovery and custom-harness execution",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "ci-runtime-discovery-${{ github.sha }}-${{ matrix.lane }}",
@@ -447,7 +447,7 @@
       {
         "if": "always() && (matrix.lane == 'renderer-public' || matrix.lane == 'renderer-angular' || matrix.lane == 'publications' || matrix.lane == 'angular-t1') && steps.renderer_preflight.outcome != '' && steps.renderer_preflight.outcome != 'skipped'",
         "name": "Retain attempted renderer ownership diagnostics",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "owned-renderer-${{ github.sha }}-${{ matrix.lane }}",

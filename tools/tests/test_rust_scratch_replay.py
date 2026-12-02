@@ -19,7 +19,7 @@ def historical_zig_setup(value):
     """Invert only the source-reviewed XML rebuild for this frozen Rust guard."""
     if type(value) not in (str, bytes):
         raise AssertionError('historical-rust-exact-current-zig-required')
-    prefix = 'KirilsTurkins/lsf-setup-zig@'
+    prefix = 'mlugg/setup-zig@'
     current = prefix + 'adb5ed78414674f693e8fe00982f83df9badcdb3'
     previous = prefix + 'e064b42fa88ad0859d8b54838b44f672ffd5ea7a'
     terminal = r'(?=$|[\s\x22\x27])'
@@ -35,7 +35,7 @@ def historical_checkout(value):
     """Authenticate the current action before the exact historical pin inverse."""
     value = historical_security_actions(value)
     value = historical_zig_setup(value)
-    prefix = 'KirilsTurkins/lsf-checkout@'
+    prefix = 'actions/checkout@'
     current = prefix + '4d310727149d3abacc52b5dcb0a1c4d18b345d13'
     previous = prefix + 'c3024dfac542bb46ebccc7829ddf1f95e0be8da9'
     if type(value) is bytes:
@@ -47,7 +47,7 @@ def historical_checkout(value):
 
 class RustScratchReplay(unittest.TestCase):
     def test_zig_history_accepts_only_the_reviewed_complete_revision(self):
-        prefix = 'KirilsTurkins/lsf-setup-zig@'
+        prefix = 'mlugg/setup-zig@'
         current = prefix + 'adb5ed78414674f693e8fe00982f83df9badcdb3'
         previous = prefix + 'e064b42fa88ad0859d8b54838b44f672ffd5ea7a'
         for encode in (str, str.encode):

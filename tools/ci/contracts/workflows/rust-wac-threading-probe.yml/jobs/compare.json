@@ -7,19 +7,19 @@
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
-        "uses": "KirilsTurkins/lsf-checkout",
+        "uses": "actions/checkout",
         "with": {
           "persist-credentials": false
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-setup-python",
+        "uses": "actions/setup-python",
         "with": {
           "python-version": "3.13.17"
         }
       },
       {
-        "uses": "KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup",
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
         "with": {
           "version": "1.256.0"
         }
@@ -43,7 +43,7 @@
       {
         "if": "always()",
         "name": "Retain bounded parser outcomes and public components",
-        "uses": "KirilsTurkins/lsf-upload-artifact",
+        "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "rust-wac-threading-probe-${{ github.sha }}",

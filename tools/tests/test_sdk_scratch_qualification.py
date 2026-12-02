@@ -12,17 +12,17 @@ from tools.rust_capsule_project import digest, inventory, write_json
 
 
 SECURITY_ACTION_PIN_INVERSES = (
-    ('KirilsTurkins/lsf-attest-build-provenance', 'd67c304058531c46441ba89c83b3bbe075fd9d00', '16b356100dfe77222eebe783b5e26a565b76055a'),
-    ('KirilsTurkins/lsf-deploy-pages', 'f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', '9290f9265d55d382005aa5f300fc4e9d5bb65cb2'),
-    ('KirilsTurkins/lsf-rust-cache', '653972653a76770ab9b45cca67e4db8221bed334', '476b290465f7c84db317df6e6a6e2d3c12ea3477'),
-    ('KirilsTurkins/lsf-download-artifact', 'fc27fb5305d2042f110912a9d6a2924a98084389', 'f073ba9e3801be93f933866d4c9a748e42157e5f'),
-    ('KirilsTurkins/lsf-bytecodealliance-actions/wasm-tools/setup', '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', '9244ec9f4725400c84054e3e6ec97514cadddf53'),
-    ('KirilsTurkins/lsf-setup-dotnet', '2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'f5bcdac7f26977ef44527f837688dd86faf648ec'),
-    ('KirilsTurkins/lsf-setup-python', 'e0788870ab0f74690a1d3f187ba206c395748aee', '50257733267ef69f611231aad6b77a62adca7140'),
-    ('KirilsTurkins/lsf-upload-artifact', 'c37718fd4e24a4c372572ce4f21b3969a72ba8dc', '01d82cc6ae713563e8d04f36a17af500cf82a6a9'),
-    ('KirilsTurkins/lsf-setup-node', '791d25988f7dc57f537b82342f7af452cd59cd6a', 'c1136b2d97fe79ef645e9508b2048a222f50a170'),
-    ('KirilsTurkins/lsf-setup-java', '8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'f041d6677134ada73c077d0c012bd78164b251a7'),
-    ('KirilsTurkins/lsf-upload-pages-artifact', 'e6e68b294bf8395e09cb1979426d1b579ef1760d', 'f6fd45bb134f6855d391ed2198e9b3d57d305a05'),
+    ('actions/attest-build-provenance', 'd67c304058531c46441ba89c83b3bbe075fd9d00', '16b356100dfe77222eebe783b5e26a565b76055a'),
+    ('actions/deploy-pages', 'f596449d219e8fe3fe62b26b0a4dfc4fbb89334b', '9290f9265d55d382005aa5f300fc4e9d5bb65cb2'),
+    ('Swatinem/rust-cache', '653972653a76770ab9b45cca67e4db8221bed334', '476b290465f7c84db317df6e6a6e2d3c12ea3477'),
+    ('actions/download-artifact', 'fc27fb5305d2042f110912a9d6a2924a98084389', 'f073ba9e3801be93f933866d4c9a748e42157e5f'),
+    ('bytecodealliance/actions/wasm-tools/setup', '1ce6e3461b7d83b4b5a5a6557870b4fdfd4386ce', '9244ec9f4725400c84054e3e6ec97514cadddf53'),
+    ('actions/setup-dotnet', '2382c9e63a3b678b643c7e715d023e7fa42fbbef', 'f5bcdac7f26977ef44527f837688dd86faf648ec'),
+    ('actions/setup-python', 'e0788870ab0f74690a1d3f187ba206c395748aee', '50257733267ef69f611231aad6b77a62adca7140'),
+    ('actions/upload-artifact', 'c37718fd4e24a4c372572ce4f21b3969a72ba8dc', '01d82cc6ae713563e8d04f36a17af500cf82a6a9'),
+    ('actions/setup-node', '791d25988f7dc57f537b82342f7af452cd59cd6a', 'c1136b2d97fe79ef645e9508b2048a222f50a170'),
+    ('actions/setup-java', '8aaa4ea8191b36cb3f394e91d099da0d31dc02c2', 'f041d6677134ada73c077d0c012bd78164b251a7'),
+    ('actions/upload-pages-artifact', 'e6e68b294bf8395e09cb1979426d1b579ef1760d', 'f6fd45bb134f6855d391ed2198e9b3d57d305a05'),
 )
 
 
@@ -257,7 +257,7 @@ class ScratchQualification(unittest.TestCase):
             rust = [(i, step) for i, step in enumerate(steps)
                     if step.get('uses', '').startswith('dtolnay/rust-toolchain@')]
             cache = [(i, step) for i, step in enumerate(steps)
-                     if step.get('uses', '').startswith('KirilsTurkins/lsf-rust-cache@')]
+                     if step.get('uses', '').startswith('Swatinem/rust-cache@')]
             self.assertEqual(len(rust), 1)
             self.assertEqual(len(cache), 1)
             self.assertLess(rust[0][0], cache[0][0])

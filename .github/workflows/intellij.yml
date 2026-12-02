@@ -26,10 +26,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: setup_python
         continue-on-error: ${{ runner.os == 'Windows' }}
         with:
@@ -61,7 +61,7 @@ jobs:
           $python = Join-Path $cache 'Python\3.13.17\x64\python.exe'
           if (!(Test-Path -LiteralPath (Join-Path $cache 'Python\3.13.17\x64.complete'))) { throw 'Python tool cache is incomplete' }
           if ((& $python --version) -ne 'Python 3.13.17') { throw 'Python version mismatch' }
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: runner.os == 'Windows' && steps.setup_python.outcome == 'failure'
         with:
           python-version: 3.13.17
@@ -82,7 +82,7 @@ jobs:
         run: python tools/intellij.py run help
       - name: Select the website Node runtime for native Windows execution
         if: runner.os == 'Windows'
-        uses: KirilsTurkins/lsf-setup-node@791d25988f7dc57f537b82342f7af452cd59cd6a # v7.1.0 + upstream changes + LSF security fixes
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: website/package.json
           package-manager-cache: false
@@ -100,7 +100,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain review proposal, not machine settings
         if: always()
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intellij-review-${{ matrix.os }}-${{ github.sha }}
           path: ${{ runner.temp }}/intellij-review/

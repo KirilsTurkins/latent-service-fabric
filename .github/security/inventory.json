@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
+        "builder_sha256": "efce6576f8d5cdf98d38891fa8c2d2fcca21bf4447c726a826e798624b694897",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -89,8 +89,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "ea505bc59b0c153b8b838e7017fe42513566d0d464f42176bb20afc0c6be3fdc",
-        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
+        "lock_sha256": "57671c69c430dacb5c3a6409044682d9af37e11acd13c48159a03a1a3b864a62",
+        "source_sha256": "f252948976dd7f708754b895cfbfbf720ed23c2f77740d17a4eba0eae3dec593"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
+        "builder_sha256": "efce6576f8d5cdf98d38891fa8c2d2fcca21bf4447c726a826e798624b694897",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -117,8 +117,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "1d802697bae44b79c839e32ed83a5552ac2c3650c32c3ca3b2b37de46808859c",
-        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
+        "lock_sha256": "d32b117b0d9873718c7eb24e3bb0478bdd40ec0aab0d1315ae62a3dda129850c",
+        "source_sha256": "f252948976dd7f708754b895cfbfbf720ed23c2f77740d17a4eba0eae3dec593"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "5590e9075db86e2222de1990e7dd99e27b3057af841f5bba55b01b1f5e120cf5",
-        "integrity": "sha512-6uzJleBdfKX2HzwPULygyf62ioCFonIUFJWEk1YQEZ/SLuGnNRkKI7QJ5zHoiuZEN+T0DLlhG8UETvj9Nz3elQ==",
-        "lock_sha256": "2c42621cbd892acc46b89799b14762019e3448bf4a433b6bc934aeca5642e7fa",
-        "source_sha256": "783a9e043e702cb5cc51baefd375f43fd9ff4140d27463675f3acb7a12563c9d"
+        "builder_sha256": "efce6576f8d5cdf98d38891fa8c2d2fcca21bf4447c726a826e798624b694897",
+        "integrity": "sha512-lNOO+wl/SxLCoiYWsBP1Npim2WLSPQAXVfxuSpW2LGUUUsRQn+0EM6geE+R6spARih7NEZzZ3CbYg8ElbUtOog==",
+        "lock_sha256": "1068403cb749b04a4658d8a43c207479fdd6a91d41dfa0043b5e99705ce43ea0",
+        "source_sha256": "f252948976dd7f708754b895cfbfbf720ed23c2f77740d17a4eba0eae3dec593"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
@@ -386,102 +386,6 @@
       "lock": "crates/vendor/wasmtime-cache/Cargo.lock",
       "manifest_sha256": "ca79de4a00db5e242e2993e9d324d21e3cd921485b169a2e20c4262bcf20fee4",
       "path": "crates/vendor/wasmtime-cache/Cargo.toml"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-dotnet/package-lock.json",
-      "path": ".github/security/actions/setup-dotnet/package.json",
-      "source_repair": "deepmerge-action-source-v1",
-      "minimatch_source_repair": "setup-dotnet-minimatch-action-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/download-artifact/package-lock.json",
-      "path": ".github/security/actions/download-artifact/package.json",
-      "source_repair": "download-artifact-deepmerge-source-v1",
-      "minimatch_source_repair": "download-artifact-glob-minimatch-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/cache/package-lock.json",
-      "path": ".github/security/actions/cache/package.json",
-      "source_repair": "deepmerge-action-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-node/package-lock.json",
-      "path": ".github/security/actions/setup-node/package.json",
-      "source_repair": "deepmerge-action-source-v1",
-      "minimatch_source_repair": "setup-node-minimatch-action-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-python/package-lock.json",
-      "path": ".github/security/actions/setup-python/package.json",
-      "source_repair": "deepmerge-action-source-v1",
-      "minimatch_source_repair": "minimatch-action-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/attest/package-lock.json",
-      "path": ".github/security/actions/attest/package.json",
-      "source_repair": "attest-six-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/rust-cache/package-lock.json",
-      "path": ".github/security/actions/rust-cache/package.json",
-      "source_repair": "rust-cache-dual-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-java/package-lock.json",
-      "path": ".github/security/actions/setup-java/package.json",
-      "source_repair": "deepmerge-action-source-v1",
-      "minimatch_source_repair": "setup-java-minimatch-action-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-zig/package-lock.json",
-      "path": ".github/security/actions/setup-zig/package.json"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/checkout/package-lock.json",
-      "path": ".github/security/actions/checkout/package.json",
-      "source_repair": "checkout-deepmerge-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/upload-artifact/package-lock.json",
-      "path": ".github/security/actions/upload-artifact/package.json",
-      "source_repair": "upload-artifact-deepmerge-source-v1",
-      "minimatch_source_repair": "upload-artifact-glob-minimatch-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/deploy-pages/package-lock.json",
-      "path": ".github/security/actions/deploy-pages/package.json",
-      "source_repair": "deploy-pages-deepmerge-source-v1",
-      "minimatch_source_repair": "deploy-pages-glob-minimatch-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/buf-setup-action/package-lock.json",
-      "path": ".github/security/actions/buf-setup-action/package.json"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/bytecodealliance-actions/package-lock.json",
-      "path": ".github/security/actions/bytecodealliance-actions/package.json",
-      "source_repair": "bytecodealliance-deepmerge-source-v1"
-    },
-    {
-      "kind": "npm",
-      "lock": ".github/security/actions/setup-go/package-lock.json",
-      "path": ".github/security/actions/setup-go/package.json",
-      "source_repair": "setup-go-deepmerge-source-v1",
-      "minimatch_source_repair": "setup-go-minimatch-source-v1"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet/Latent.Sdk.Phase4RealCommand",

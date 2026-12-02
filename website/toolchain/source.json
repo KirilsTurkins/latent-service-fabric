@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "npm-12.2.3-lsf-bundle-v7",
+  "profile": "npm-12.2.3-lsf-bundle-v8",
   "base": {
     "name": "npm",
     "version": "12.2.3",
@@ -66,6 +66,6 @@
   ],
   "bundleRepair": {
     "path": "repairs/npm-glob-minimatch.json",
-    "sha256": "c34987f2616d41d2ce85e32465dd8392e067dbc9d19eba2ec442dfa23c7f59f2"
+    "sha256": "53d06a99915b0c5cb4a7b20fa5879ae2ced0f5eb7cc645ee0bd64f8c571b0192"
   }
 }
