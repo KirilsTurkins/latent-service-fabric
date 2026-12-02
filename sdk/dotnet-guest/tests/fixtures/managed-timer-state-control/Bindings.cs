@@ -5,6 +5,8 @@ namespace Lsf.CompilerOwned;
 // replacement or qualification of the original CoreLib producer/native ledger.
 public static partial class ManagedWorkRuntime
 {
+    internal static partial int ChangeFaultProducers(Task task, int delta) => delta == 0 ? 0 : throw new InvalidOperationException("unexpected-timer-control-fault-producer");
+
     static partial void TimerAllocationControl()
     {
         if (global::TimerControl.TimerAllocationCallback is { } callback)
