@@ -3,7 +3,7 @@ use latent_capabilities::namespace::RecoverySelection;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires the maintained compiled Rust transaction guest"]
-async fn actual_guest_zero_and_oversized_retained_results_replay_a_proven_quota_abort() {
+async fn actual_guest_zero_and_oversized_retained_result_leave_no_state_or_effect_commit() {
     for maximum in [0, 64] {
         let f = Fixture::with_result_limit(
             false,
