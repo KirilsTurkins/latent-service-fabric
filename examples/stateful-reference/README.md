@@ -70,7 +70,10 @@ language build captures the edited application source and binding inputs.
 `order-draft-source.json` identifies the selected source/WIT/schema; the
 transaction companion declares only strict `edit` and fresh read-only `query`.
 The app budgets 1 MiB for the host's bounded value reads, 64 KiB of write and
-intent accounting, and two intents.
+intent accounting, and two intents. The node also reserves up to 1 MiB plus
+record metadata from the namespace's result quota before admitting an edit.
+The example can use an 8 MiB result quota per draft to accommodate several
+original command results. The tenant quota must cover both drafts.
 The selected language keeps its existing compiler, runtime and watchdog limits.
 
 The shared browser client uses the existing `transaction-http-v1` routes,
