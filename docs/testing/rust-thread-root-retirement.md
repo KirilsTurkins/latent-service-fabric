@@ -191,3 +191,35 @@ observation, reviewed immutable catalogue update, matching native products and
 the original signed five-call campaign. Historical receipts and the current
 failed result must not be rewritten to stand in for that work. Integration
 conflicts and other CI failures remain separate obligations.
+
+## Signed result for 64-bit worker generations
+
+The original application created two independent `futures_executor::ThreadPool`
+instances. A worker in the first pool blocked in `std::sync::mpsc::Receiver::recv`
+until a worker in the second pool sent 41. The signed guest returned 42 on cold
+and warm calls and after a declared application error. All five calls retired
+their physical owners and returned the provider counters to idle. The node
+shut down cleanly. The selected native host was compiled from `62560991db5a`.
+[Signed results and component identities](evidence/rust-worker-pool-retirement-signed-2026-12-02.json)
+
+The pinned compiler job authenticated 1,236 original objects and 5,414 symbolic
+references and ran all 95 discovered compiler controls. It retained the unsigned
+compiler materials for this signed programme.
+[Compiler run 46938543688](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46938543688)
+
+To run the same programme on Linux, download the compiler materials, then build
+the native host from the checkout being tested. The last argument is a new
+directory for the signed observations.
+
+```bash
+gh run download 46938543688 --repo KirilsTurkins/latent-service-fabric \
+  --name rust-owned-thread-inputs-62560991db5afbb6f5fcad4ed0c30c9861fbc604 \
+  --dir /tmp/rust-worker-compiler
+python3 tools/qualify_rust_thread_runtime.py --build-worker-host /tmp/rust-worker-target \
+  --compiler-materials /tmp/rust-worker-compiler/application-diagnostic \
+  --output /tmp/rust-worker-signed
+```
+
+This programme covers the authenticated compiler graph and blocking channel
+receive. General-purpose builder selection and the wider HTTP/thread
+composition have their own qualification requirements.

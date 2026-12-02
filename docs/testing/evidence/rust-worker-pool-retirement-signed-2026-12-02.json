@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "latent.rust.worker-pool.signed-evidence.v1",
+  "scope": "Original two default futures-executor ThreadPools, blocking channel receive, declared error and fresh calls on the selected native host.",
+  "nativeHost": {
+    "sourceHead": "62560991db5afbb6f5fcad4ed0c30c9861fbc604",
+    "features": [
+      "latent-component-threading/rust-thread-worker-u64-catalogue"
+    ],
+    "compilerOptimization": 3,
+    "binaries": {
+      "latent": {
+        "sha256": "sha256:721fcadb1056cd6d2f53c3babd63b80bf1ca25af8bcb2d3d03200a93805906b1",
+        "bytes": 73977088
+      },
+      "latentd": {
+        "sha256": "sha256:8233daf2bece57d8bdc2d3100ece235a2225f3f4807f734fa3dda1680d7368c5",
+        "bytes": 206349856
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:5daa80ec618fb0595292f161ced5f987170d8786a191a7f23968ed6247fc9110",
+        "bytes": 11577160
+      },
+      "package": {
+        "sha256": "sha256:f313e3351a7ad32940f2d1c07b0e24b4444e1fa0755721a37b5bbf4b5f1257c6",
+        "bytes": 16837424
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:0d24fa6ba32ed72a785f8cbcf54f030702e2aeecc8da33831a8f085e4548bb94",
+        "bytes": 24012968
+      }
+    }
+  },
+  "compiler": {
+    "run": 46938543688,
+    "artifact": 15638431927,
+    "sourceHead": "62560991db5afbb6f5fcad4ed0c30c9861fbc604",
+    "sourceMechanismControlsPassed": 95,
+    "libraries": 15,
+    "functions": 466,
+    "data": 770,
+    "references": 5414,
+    "nativeReceipt": {
+      "schemaVersion": "latent.rust.authenticated-original-source.v1",
+      "originalDigest": "sha256:8090204cae7b8965e8da087e074598f10042bf200718182a6de9e82055885dd1",
+      "derivedDigest": "sha256:919045c473956400408805dff9987dba69693ce86ae913cce68f2e01872b6730",
+      "catalogueOriginHead": "5cf3259d8dd6d8c8043335c55c45510d86a89125",
+      "catalogueOriginRecipe": "sha256:64213deca7284e62b095427ba1a69975215c3a6d5b403c37eac4df235fda7413",
+      "catalogueBodyDigest": "sha256:1284860cddf5a0929699cbc920a36eec8d14b0610ced8906449891fba31ede38",
+      "originalObjectGraphAuthenticated": true,
+      "actualComponentGraphAuthenticated": true,
+      "canonicalCreationEnabled": false,
+      "standardRuntimeQualified": false,
+      "schedulingCheckpointsInstalled": false
+    },
+    "compilerStatus": "observed-authenticated-component-source-runtime-unqualified"
+  },
+  "signedComponent": {
+    "sha256": "sha256:919045c473956400408805dff9987dba69693ce86ae913cce68f2e01872b6730",
+    "bytes": 518538
+  },
+  "cases": [
+    {
+      "activation": "pools-cold",
+      "argument": "pools",
+      "result": {
+        "ok": "ordinary-default-pools:42"
+      },
+      "physicalRetirementObserved": true,
+      "providerUsageSettled": true
+    },
+    {
+      "activation": "pools-hot",
+      "argument": "pools",
+      "result": {
+        "ok": "ordinary-default-pools:42"
+      },
+      "physicalRetirementObserved": true,
+      "providerUsageSettled": true
+    },
+    {
+      "activation": "declared-error",
+      "argument": "  ",
+      "result": {
+        "err": "Please enter a name."
+      },
+      "physicalRetirementObserved": true,
+      "providerUsageSettled": true
+    },
+    {
+      "activation": "after-error",
+      "argument": "  Ada  ",
+      "result": {
+        "ok": "Hello, Ada!"
+      },
+      "physicalRetirementObserved": true,
+      "providerUsageSettled": true
+    },
+    {
+      "activation": "pools-after-error",
+      "argument": "pools",
+      "result": {
+        "ok": "ordinary-default-pools:42"
+      },
+      "physicalRetirementObserved": true,
+      "providerUsageSettled": true
+    }
+  ],
+  "nodeReaped": true,
+  "cleanNodeShutdown": true,
+  "peerShutdown": {
+    "closed": true,
+    "reaped": true,
+    "exitCode": 0
+  },
+  "fullHttpThreadCompositionQualified": false,
+  "normalBuilderQualified": false
+}

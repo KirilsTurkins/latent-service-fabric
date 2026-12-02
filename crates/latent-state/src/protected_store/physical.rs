@@ -421,16 +421,20 @@ impl PhysicalStore {
     pub fn classify<T>(&self, result: Result<T, StoreError>) -> Result<T, ProtectedStoreError> {
         result.map_err(|error| {
             let error = ProtectedStoreError::Store(error);
-            if matches!(
-                error,
+            match error {
                 ProtectedStoreError::Store(
                     StoreError::Corrupt
-                        | StoreError::UnsupportedFormat
-                        | StoreError::Unavailable
-                        | StoreError::CommitUncertain
-                )
-            ) {
-                self.failure.record(error);
+                    | StoreError::UnsupportedFormat
+                    | StoreError::Unavailable
+                    | StoreError::CommitUncertain,
+                ) => self.failure.record(error),
+                ProtectedStoreError::Store(StoreError::Capacity)
+                    if self.engine().requires_reopen() =>
+                {
+                    self.failure
+                        .record(ProtectedStoreError::Store(StoreError::Unavailable));
+                }
+                _ => {}
             }
             error
         })
