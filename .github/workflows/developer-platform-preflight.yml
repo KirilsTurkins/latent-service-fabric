@@ -140,7 +140,7 @@ jobs:
           Write-Output 'Actual hosted WSL2 preflight passed; packaged workflow qualification remains separate.'
       - name: Retain the bounded host observation including failures
         if: always()
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: developer-platform-preflight-${{ github.sha }}
           path: ${{ runner.temp }}/developer-platform-preflight/observation.json

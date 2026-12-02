@@ -90,8 +90,8 @@ def complete_installed_package(artifact, native, output, deadline):
 
 
 def qualify(native_directory, adapter_directory, zig_archive, python_prefix, output, *, retained_backend):
-    require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 5),
-        'installed-rust-owning-linux-python3135')
+    require(sys.platform == 'linux' and sys.version_info[:3] == (3, 13, 17),
+        'installed-rust-owning-linux-python31317')
     output = Path(output).absolute()
     selected = [Path(path).resolve(strict=True)
         for path in (native_directory, adapter_directory, zig_archive, python_prefix)]

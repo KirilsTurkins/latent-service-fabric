@@ -249,7 +249,8 @@ impl Rewrite {
         let address = MemArg {
             offset: CONTEXT_STACK_POINTER_OFFSET,
             align: 2,
-            memory_index: 0,
+            target: wasm_encoder::MemArgTarget::Memory(0),
+            ordering: None,
         };
         let mut get = Function::new([(1, ValType::I32)]);
         get.instruction(&Instruction::Call(self.plan.context_get))

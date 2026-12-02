@@ -21,8 +21,8 @@ def install(directory: Path):
         (directory / name).write_bytes(read_file(ROOT / "sdk/typescript-guest/tools" / name))
     command = Commands(directory, directory, build_environment(directory))
     node = shutil.which("node")
-    if not node or command.run("node-version", node, "--version").strip() != b"v24.19.0":
-        raise ValueError("Node 24.19.0 is required")
+    if not node or command.run("node-version", node, "--version").strip() != b"v24.22.3":
+        raise ValueError("Node 24.22.3 is required")
     npm = shutil.which("npm")
     if not npm:
         raise ValueError("npm is required to install the reviewed compiler lock")

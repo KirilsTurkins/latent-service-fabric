@@ -76,7 +76,7 @@ def native_evidence(native_directory):
 def prepare(native_directory: Path, adapter_directory: Path, zig_archive: Path,
             python_prefix: Path, output: Path) -> dict:
     require(sys.platform == 'linux' and platform.machine() == 'x86_64'
-        and sys.version_info[:3] == (3, 13, 5), 'rust-http-installed-linux-python3135')
+        and sys.version_info[:3] == (3, 13, 17), 'rust-http-installed-linux-python31317')
     output = Path(output).absolute()
     require(ROOT != output and ROOT not in output.parents and output not in ROOT.parents,
         'rust-http-installed-output-outside-checkout')

@@ -38,7 +38,7 @@ SP-relative storage without a global SP write; any future suspension checkpoints
 must precede code generation or otherwise prove complete live-frame coverage.
 
 `tools/qualify_c_context_lowering.py` compiles only a fixed C mechanism fixture
-and executes its actual transformed core through pinned Node 24.19.0. Its test
+and executes its actual transformed core through pinned Node 24.22.3. Its test
 callback explicitly selects two separate records and reenters ordinary compiled
 C while the first C frame remains live. Independent TLS initial values, both
 stack frames, restored root TLS, successive calls and six invalid-context cases

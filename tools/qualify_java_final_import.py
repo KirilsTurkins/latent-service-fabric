@@ -22,7 +22,7 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, read_file, read_json, write_json
 
 FEATURES = 'cm-threading,cm-async-stackful,cm-more-async-builtins'
-WASM_REPORTS = (b'wasm-tools 1.254.0', b'wasm-tools 1.254.0 (bb58fdf91 2026-07-20)')
+WASM_REPORTS = (b'wasm-tools 1.256.0', b'wasm-tools 1.256.0 (114be5245 2026-08-10)')
 SOURCE = 'sdk/java-guest/fibers/conformance/timers/Capsule.java'
 INPUTS = {'component': ('build/component.wasm', control.MAXIMUM),
           'source': ('src/Capsule.java', 1024 * 1024),

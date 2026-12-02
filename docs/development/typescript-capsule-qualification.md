@@ -103,8 +103,8 @@ fresh exact-head CI and final delivery audits after integration.
 
 ## Supported experiment
 
-The compiler uses Node 24.19.0, TypeScript 7.0.2, ComponentizeJS 0.22.0,
-jco 1.34.0, esbuild 0.28.2 and weval 0.5.0 with the checked-in dependency lock.
+The compiler uses Node 24.22.3, TypeScript 7.0.2, ComponentizeJS 0.24.0,
+jco 1.43.0, esbuild 0.28.2 and weval 0.5.1 with the checked-in dependency lock.
 Node is a build tool, not an application-owned runtime process. The component
 contains SpiderMonkey; each activation owns its heap, module state and pending
 microtasks. No timer, worker, process, DOM, ambient clock, entropy, filesystem

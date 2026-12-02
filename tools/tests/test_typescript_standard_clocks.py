@@ -23,8 +23,8 @@ class ApplicationClockTests(unittest.TestCase):
             spec.loader.exec_module(module)
             Compiler = module.Compiler
         def command(stage, *_arguments):
-            if stage == 'node-version': return b'v24.19.0'
-            if stage == 'wasm-tools-version': return b'wasm-tools 1.254.0'
+            if stage == 'node-version': return b'v24.19.0' if old else b'v24.22.3'
+            if stage == 'wasm-tools-version': return b'wasm-tools 1.254.0' if old else b'wasm-tools 1.256.0'
             self.assertEqual(stage, 'prepare-compiler-adapter')
             return b''
         with tempfile.TemporaryDirectory() as temporary:
