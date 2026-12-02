@@ -41,6 +41,9 @@ def configure(settings, capsule):
     projected = dict(capsule, imports=[row for row in capsule['imports']
         if row['contract'] in original.IMPORTS])
     original.configure(settings, projected)
+    # This programme runs 39 invocations before its mandatory deployment deletion.
+    # Retain their audit observations and the final control operation in one journal.
+    settings['audit']['records'] = 4096
     for name, (contract, _, _, _) in profiles('c').items():
         settings['providers'][name] = {'identity': {'id': name, 'tenant': 'examples', 'service': SCALAR_SERVICE, 'epoch': 1}}
         settings['providers']['bindings'].append({'name': name, 'tenant': 'examples',
