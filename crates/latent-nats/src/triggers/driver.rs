@@ -155,7 +155,11 @@ impl NatsTriggers {
             let _ = connection.park();
             return Ok(None);
         };
-        if qualified.is_some() {
+        let route_generation = reservation.revision().route_generation.0;
+        let captured = async {
+            let Some(qualified) = qualified else {
+                return Ok(None);
+            };
             // A history observation before pull cannot identify a stream that
             // was replaced while the broker delivered these physical bytes.
             interruptible(
@@ -165,18 +169,27 @@ impl NatsTriggers {
             .await?;
             network::check_current(credential, &auth.stamp)?;
             reservation.publication_eligibility()?;
-        }
-        let route_generation = reservation.revision().route_generation.0;
-        let delivery = if let Some(qualified) = qualified {
-            Some(super::InboxDelivery::capture(
+            super::InboxDelivery::capture(
                 &self.installed,
                 binding,
                 qualified,
                 identity.sequence,
                 message.payload(),
-            )?)
-        } else {
-            None
+            )
+            .map(Some)
+        }
+        .await;
+        let delivery = match captured {
+            Ok(delivery) => delivery,
+            Err(EventError::Cancelled) => return Err(EventError::Cancelled),
+            Err(error) => {
+                return Ok(Some(self.held_after_pull(
+                    index,
+                    &identity,
+                    route_generation,
+                    error,
+                )));
+            }
         };
         let (mut terminal, mut ack, shutdown, completion) =
             if identity.delivery > self.config.maximum_deliveries {
@@ -203,19 +216,12 @@ impl NatsTriggers {
                     Ok(transaction) => transaction,
                     Err(EventError::Cancelled) => return Err(EventError::Cancelled),
                     Err(error) => {
-                        // This physical delivery was already authenticated. Keep its
-                        // observed broker identity even though no guest was admitted.
-                        self.backoff_rejection(index);
-                        return Ok(Some(TriggerStep {
-                            configuration_epoch: self.monitor.0.epoch,
-                            trigger_index: index,
-                            stream_sequence: identity.sequence,
-                            delivery_count: identity.delivery,
+                        return Ok(Some(self.held_after_pull(
+                            index,
+                            &identity,
                             route_generation,
-                            terminal: TriggerTerminal::RecoveryRequired,
-                            acknowledgement: Acknowledgement::NotSent,
-                            error: Some(error),
-                        }));
+                            error,
+                        )));
                     }
                 };
                 tick(&self.monitor.0.executions);
@@ -245,18 +251,19 @@ impl NatsTriggers {
         if terminal == TriggerTerminal::Exhausted {
             tick(&self.monitor.0.exhausted);
         }
+        let mut hold_error = None;
         if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
             // Check the original stream again before settling a durable outcome.
             // A visibly recreated stream leaves the original disposition held.
-            if interruptible(
+            if let Err(error) = interruptible(
                 stop,
                 super::inbox::qualify(connection.resource(), &request, binding, &inbox),
             )
             .await
-            .is_err()
             {
                 terminal = TriggerTerminal::RecoveryRequired;
                 ack = Ack::Hold;
+                hold_error = Some(error);
             }
         }
         let (acknowledgement, error) = super::acknowledgement::finish(
@@ -283,9 +290,32 @@ impl NatsTriggers {
             route_generation,
             terminal,
             acknowledgement,
-            error,
+            error: error.or(hold_error),
         }))
     }
+
+    fn held_after_pull(
+        &mut self,
+        index: usize,
+        identity: &super::wire::DeliveryIdentity,
+        route_generation: u64,
+        error: EventError,
+    ) -> TriggerStep {
+        // The authenticated connection yielded a physical broker delivery. Its
+        // observed position is useful even when processing authority fails.
+        self.backoff_rejection(index);
+        TriggerStep {
+            configuration_epoch: self.monitor.0.epoch,
+            trigger_index: index,
+            stream_sequence: identity.sequence,
+            delivery_count: identity.delivery,
+            route_generation,
+            terminal: TriggerTerminal::RecoveryRequired,
+            acknowledgement: Acknowledgement::NotSent,
+            error: Some(error),
+        }
+    }
+
     /// One caller-owned task and timer, independent of the trigger count.
     pub async fn run(
         &mut self,
