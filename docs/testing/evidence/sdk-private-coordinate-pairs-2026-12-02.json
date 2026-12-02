@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "latent.sdk.signed-private-coordinate-pairs.v1",
+  "observedOn": "2026-11-24",
+  "reviewedOn": "2026-12-02",
+  "issue": 694,
+  "rust": {
+    "guestFixtureSource": "1089fce664193a20015badc4965940fccb08adc2",
+    "installedCompilerAndNativeSource": "9f75d2d8a5e0c19243da1f97f19b089cfd8043e5",
+    "nodeDriverSource": "9f0b04a8bf51372b17355d722a14631d3fd0d283",
+    "nativeProducts": {
+      "sha256": "sha256:74cd8e0373c99dca02b302b0f6dfd8605cc44a0e01a13855e96f08ece227dfb6",
+      "bytes": 141141
+    },
+    "sdkLock": "sha256:e3575b78c98e77794f2461f990795c635d560d91bab63c477ed9125bbb66906c",
+    "compilerInventory": "sha256:9881a1a803f8ca6c77ba18826cb61ad29a7c7c0078dfafbdc6eb408523d46052",
+    "installerArchive": "sha256:1cba9a5c5d8d963dee1351d23eb90519baea77739b2bc1ff706413e57c5a8c27",
+    "publicClients": [
+      "waki@0.5.1",
+      "golem-wasi-http@0.2.0"
+    ],
+    "signedCases": [
+      "examples-waki",
+      "foreign-golem",
+      "examples-guest-reader-post",
+      "examples-guest-reader-denied",
+      "examples-default-get-denied",
+      "foreign-guest-reader-post",
+      "foreign-guest-reader-denied",
+      "foreign-default-get-denied",
+      "examples-golem",
+      "foreign-waki"
+    ],
+    "publisherAuthenticated": false,
+    "originalDenial": "Both early driver runs observed the Golem send failure on the denied guest reader. The retained two-tenant driver distinguishes that library error from a backend status denial and requires zero peer contacts for each denied call. Both final runs exercised the same compiled components as their original observations.",
+    "variants": [
+      {
+        "packages": [
+          {
+            "name": "outside-wasi-http-alpha-70b444976d947f39",
+            "version": "1.28853.17560",
+            "sourceInventory": "sha256:5ca0e67efcf5a21249e963d0972f7069e7edeab571cde554cfd61f64e725d23d",
+            "resource": {
+              "sha256": "sha256:c74d6735a1ee8cb8933010a9864cd1eecf0f759cb9a626c6176f70da347d2c41",
+              "bytes": 57
+            }
+          },
+          {
+            "name": "outside-wasi-http-delta-70b444976d947f39",
+            "version": "2.28853.17560",
+            "sourceInventory": "sha256:9680325b939a715ba8f5b60f3f104e56e8285907e0b21fc6aa9f44763228d501",
+            "resource": {
+              "sha256": "sha256:c74d6735a1ee8cb8933010a9864cd1eecf0f759cb9a626c6176f70da347d2c41",
+              "bytes": 57
+            }
+          }
+        ],
+        "acceptedCargoCapture": "sha256:90115612bc5db932797271f4deb4de8fc3cd81ce37ff7e2b691ade1fd8cab7fb",
+        "guestInputs": {
+          "sha256": "sha256:9dfa7a1ca27ba0322569e7c21c68d52a6a1105f283ba5ecb0e867f48847e0f1c",
+          "bytes": 346589
+        },
+        "buildReceipt": {
+          "sha256": "sha256:2e6e4702cba39d80b180f3dc8127a533807378d2d5f75220ec601d7ad8f1a57d",
+          "bytes": 226734
+        },
+        "component": {
+          "sha256": "sha256:1f04bb8071470d1a28cf91ed9a209da7dacd7ed5286cf7f32761a734f68b7324",
+          "bytes": 971865
+        },
+        "packageDigest": "sha256:f1d22766d8818c98384a7bc883e929e933eea46f37b244a7f08d8cb46d4d58d0",
+        "signedReceipt": {
+          "sha256": "sha256:ec626c6c84cb1450ab834fbbd4e3ca7005067a632ed260811ce64fb460045a24",
+          "bytes": 519707
+        },
+        "executedCases": 10,
+        "preEntryRefusals": 2,
+        "peerContacts": 6,
+        "cleanShutdown": true,
+        "earlierDenialObservation": {
+          "sha256": "sha256:39dd171b3786c4b78c773b25c85bce61a14289056993a1b11d09467d0f543d0b",
+          "bytes": 2553
+        }
+      },
+      {
+        "packages": [
+          {
+            "name": "outside-wasi-http-alpha-22d75f157bb158b6",
+            "version": "1.8920.24342",
+            "sourceInventory": "sha256:dc3e0e0ab027d157ed4f345be6c7409fce25ac992f94a719b5447aa81a78c713",
+            "resource": {
+              "sha256": "sha256:c74d6735a1ee8cb8933010a9864cd1eecf0f759cb9a626c6176f70da347d2c41",
+              "bytes": 57
+            }
+          },
+          {
+            "name": "outside-wasi-http-delta-22d75f157bb158b6",
+            "version": "2.8920.24342",
+            "sourceInventory": "sha256:d7b30853ae2da21ca82ef209041541669af1115f36023033db09128105c9d692",
+            "resource": {
+              "sha256": "sha256:c74d6735a1ee8cb8933010a9864cd1eecf0f759cb9a626c6176f70da347d2c41",
+              "bytes": 57
+            }
+          }
+        ],
+        "acceptedCargoCapture": "sha256:8667e16fd7497025f88315c4ba1f1b3ec301ea127875811caaf6a1d6ddaf99e9",
+        "guestInputs": {
+          "sha256": "sha256:32e3905e459bd9738e041d30b75a2d8b470b05e3bd6dc7924f2048ec9a0f8449",
+          "bytes": 346585
+        },
+        "buildReceipt": {
+          "sha256": "sha256:c978ad77f38460ec1c53606680ae1a6ddb205d0b8a69b38c1bc9c909c591e3cb",
+          "bytes": 226734
+        },
+        "component": {
+          "sha256": "sha256:15758e8bc42b8627e7c54a88f338b5ba568439bf9c8a6e2be14f8cd9dd1320e5",
+          "bytes": 972050
+        },
+        "packageDigest": "sha256:a5bd9588084908a3a32df25e97d2a7707f7e637101dd1b6f2d22fc991f8c7684",
+        "signedReceipt": {
+          "sha256": "sha256:c671eab284ad700eda0a3ac3ca4829092c7e6e3e3acf55685f76e1f964fc4933",
+          "bytes": 519697
+        },
+        "executedCases": 10,
+        "preEntryRefusals": 2,
+        "peerContacts": 6,
+        "cleanShutdown": true,
+        "earlierDenialObservation": {
+          "sha256": "sha256:2784fef3bf425351d0992aebb06abea9ea14931b313c137c2f15878e63634030",
+          "bytes": 2552
+        }
+      }
+    ]
+  },
+  "dotnet": {
+    "fixtureSource": "815d94ac535a86dea46203e33c42bfd50dd760b4",
+    "qualificationSourcesDigest": "sha256:119cce835cbf3a2e173ef98e1c9787c2094d6a552e2dc50a7e90cee2f1141fb2",
+    "nativeProductsDigest": "sha256:b7a56b153f9b91d4866da0446b8af4eb021ec4ff8fb6a40eff5c75398688d217",
+    "compilerSourceInventory": "sha256:e6530b0ac5f1fa473f664190d8a894c8db3359fbc6809ac97e4c3491aaebbc30",
+    "publicConstructors": [
+      "FlurlClient()",
+      "RestService.CreateHttpClient(endpoint, settings)",
+      "RestService.ForGenerated<IDomainApi>(client, settings)",
+      "HttpClient()"
+    ],
+    "signedCases": [
+      "flurl-json",
+      "refit-json",
+      "outside-alpha",
+      "outside-delta",
+      "flurl-404",
+      "refit-404",
+      "flurl-500",
+      "refit-500",
+      "flurl-pending-cancel",
+      "refit-pending-cancel",
+      "reserved-header",
+      "foreign-target",
+      "flurl-post",
+      "uncertain-post",
+      "flurl-pre-cancelled",
+      "refit-pre-cancelled",
+      "early-body-dispose",
+      "guest-extension",
+      "guest-extension-denied",
+      "fresh-default"
+    ],
+    "compilerEntry": "tools/qualify_dotnet_published_http.py",
+    "buildScope": "Both variants ran the maintained catalogue-free staged NativeAOT recipe and the signed node. The separate installed toolkit run for the initial coordinates is recorded in sdk-private-library-invocations-2026-11-23.json.",
+    "publisherAuthenticated": false,
+    "variants": [
+      {
+        "packages": [
+          {
+            "identity": "Outside.Http.bad80257feff00271cb2.Alpha",
+            "version": "1.0.0",
+            "source": "sha256:24a0eacc2721bfe7d167a85f7e2eca42401a719e9cf59692af9ed80311127347",
+            "assembly": "sha256:f3b7364a52b1ae3cdd9ff9a3076dd653eb45838fa595e0f2044facf59a1b90b2",
+            "archive": "sha256:173f9742036736d296b8ae3cd4b24495c406d905f097c07cc51cda181d0b4d04",
+            "embeddedResource": {
+              "name": "outside.price-card",
+              "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+              "bytes": 58
+            }
+          },
+          {
+            "identity": "Outside.Http.bad80257feff00271cb2.Delta",
+            "version": "1.0.0",
+            "source": "sha256:b4ad88f7aab8a3d8817b7492806a2da50d6997a8059c44408ac21a5a407c7e28",
+            "assembly": "sha256:7330d3e82e93658d34ab80ff65bc9103de2182600a9e5b1e271d9d011c27195f",
+            "archive": "sha256:7899fd09f4a384e80dd703882cfd3ecda80a6a2bb43f1366d2ef14b97d08232d",
+            "embeddedResource": {
+              "name": "outside.price-card",
+              "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+              "bytes": 58
+            }
+          }
+        ],
+        "acceptedNuGetLock": "sha256:f555992ec8247c9b93c221d1054005b3647c85a161029d5dd231fc8a1c797bdf",
+        "guestInputs": {
+          "sha256": "sha256:5a496887304bb738ec476652b03dc389deca1a680935a55fd6725107a9bf4d5c",
+          "bytes": 5054
+        },
+        "buildReceipt": {
+          "sha256": "sha256:06e36c683043619c290665085424ae1577416875b7a08fa3f658e0ed3de8165c",
+          "bytes": 5906
+        },
+        "component": {
+          "sha256": "sha256:6e50e566d95708590f65b3dd6b8e5f671f38e5de8ebfb99d40e3ee75125ecb74",
+          "bytes": 10813979
+        },
+        "signedReceipt": {
+          "sha256": "sha256:1e30d4fc76053484a8b4d8d5b0f8e2b47c37525a72914a388ac5ec59790ad7ae",
+          "bytes": 48918
+        },
+        "executedCases": 20,
+        "preIoRefusals": 2,
+        "peerContacts": 15,
+        "cleanShutdown": true
+      },
+      {
+        "packages": [
+          {
+            "identity": "Outside.Http.2b94506d0d43229f8d04.Alpha",
+            "version": "1.0.0",
+            "source": "sha256:24a0eacc2721bfe7d167a85f7e2eca42401a719e9cf59692af9ed80311127347",
+            "assembly": "sha256:b1e3177eb489f14dcd9355d8ab60a1c7a69c9d465806c9eb7d47a4316c7656a0",
+            "archive": "sha256:7c29c368fa0edaea12ed9df6492f64d019b72a3c61d88b65b24d655177fb107b",
+            "embeddedResource": {
+              "name": "outside.price-card",
+              "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+              "bytes": 58
+            }
+          },
+          {
+            "identity": "Outside.Http.2b94506d0d43229f8d04.Delta",
+            "version": "1.0.0",
+            "source": "sha256:b4ad88f7aab8a3d8817b7492806a2da50d6997a8059c44408ac21a5a407c7e28",
+            "assembly": "sha256:1728d859225fb09e8567c788c0e0ec35ce0221ba7afac35cffb7aa750ba45350",
+            "archive": "sha256:92c8c5c78bbeb697dd5d62a16b2fbff7dc044fa3b5d2937b8262a7383eb919c4",
+            "embeddedResource": {
+              "name": "outside.price-card",
+              "sha256": "sha256:5f285194401591a1e0a89af16ec2b875f3d68fa6c76b6817f88e34357c6d1d75",
+              "bytes": 58
+            }
+          }
+        ],
+        "acceptedNuGetLock": "sha256:356eeba2fd05d22637cd75cf201f65fcc3ff2e2ed0c68217e62ca126ea2362f7",
+        "guestInputs": {
+          "sha256": "sha256:de58f7390fd8c3d9948ad28dd731e7553742b265c6b4a3921dea2a1309ffc351",
+          "bytes": 5056
+        },
+        "buildReceipt": {
+          "sha256": "sha256:aca0fe20f666c0d5be0df342803ee5f2ae86833688dd8308fdd481c069248355",
+          "bytes": 5906
+        },
+        "component": {
+          "sha256": "sha256:e5a4105600381ac538ef931b88e3318fae936f717748bc6a738321629d59df6c",
+          "bytes": 10814099
+        },
+        "signedReceipt": {
+          "sha256": "sha256:84b987a066ad4d9274ec59727c8cc65a538c173303f21128ad9e41c1fd59e2d3",
+          "bytes": 48917
+        },
+        "executedCases": 20,
+        "preIoRefusals": 2,
+        "peerContacts": 15,
+        "cleanShutdown": true
+      }
+    ]
+  }
+}

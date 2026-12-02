@@ -21,6 +21,14 @@ proof. The observed package coordinates and earlier signed runs are recorded
 with the specific SDK and component identities.
 [Six-language link diagnostics](../testing/evidence/sdk-catalogue-free-link-diagnostics-2026-11-24.json)
 
+Two Rust captures and two .NET captures each exercised a different pair of
+private package names. Both Rust variants used the same installed compiler and
+unchanged Waki and Golem clients. Both .NET variants used the same NativeAOT
+recipe, Flurl and Refit. Each Rust variant passed ten signed calls and two
+pre-entry refusals. Each .NET variant passed twenty signed calls and two
+pre-I/O refusals. The peers closed all connections after each run.
+[Package names, component digests and signed results](../testing/evidence/sdk-private-coordinate-pairs-2026-12-02.json)
+
 Recipes select from four frozen manifest identities using the authoritative
 declared WIT surface. `latent:http/phase-timing@0.4.0` selects V7.
 `latent:state/key-value@0.2.0` or `latent:intents/staging@0.1.0` selects Phase 4;
