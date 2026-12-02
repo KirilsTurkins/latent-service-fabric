@@ -49,7 +49,11 @@ pub enum StoreError {
 
 fn staging_write_error(error: StorageError) -> StoreError {
     match error {
-        StorageError::Io(error) if error.kind() == std::io::ErrorKind::StorageFull => {
+        StorageError::Io(error)
+            if error
+                .get_ref()
+                .is_some_and(|source| source.is::<bounded_file::FileCapacityExceeded>()) =>
+        {
             StoreError::Capacity
         }
         _ => StoreError::Unavailable,
