@@ -175,6 +175,16 @@ pub(super) fn derive(
     let Some(providers) = &config.providers else {
         return Ok(None);
     };
+    let deferred_only = matches!(config.budget_profile.profile(), BudgetProfile::Phase4)
+        && config.state.is_some()
+        && (providers
+            .http
+            .as_ref()
+            .is_some_and(|http| !http.deferred.is_empty())
+            || providers
+                .events
+                .as_ref()
+                .is_some_and(|events| !events.deferred.is_empty()));
     if !config.credentials_from_protected_file
         || !cfg!(all(target_os = "linux", target_arch = "x86_64"))
         || config.capability_policies.is_none()
@@ -185,7 +195,7 @@ pub(super) fn derive(
         )
         || providers.format_version != 1
         || providers.no_installations()
-        || providers.bindings.is_empty()
+        || (providers.bindings.is_empty() && !deferred_only)
         || providers.bindings.capacity() > 16
     {
         return Err(invalid("providers"));
