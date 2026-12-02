@@ -12,6 +12,8 @@ use std::{
 
 #[path = "state_throughput/contention.rs"]
 mod contention;
+#[path = "state_throughput/disk_pressure.rs"]
+mod disk_pressure;
 
 const WARMUP: usize = 5;
 const SAMPLES: usize = 30;
@@ -62,6 +64,7 @@ struct Report {
     independent_key_writers: contention::PairedWriters,
     reclamation: Reclamation,
     reopen_and_verify: Observation,
+    disk_pressure: disk_pressure::DiskPressure,
 }
 
 fn main() -> io::Result<()> {
@@ -139,8 +142,9 @@ fn main() -> io::Result<()> {
         }
         Ok(())
     })?;
+    let disk_pressure = disk_pressure::measure(&root.path().join("disk-pressure.redb"))?;
     let report = Report {
-        profile: "latent.state-throughput.embedded-file.v3",
+        profile: "latent.state-throughput.embedded-file.v4",
         os: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         warmup_per_case: WARMUP,
@@ -159,6 +163,7 @@ fn main() -> io::Result<()> {
         independent_key_writers,
         reclamation,
         reopen_and_verify,
+        disk_pressure,
     };
     println!("{}", serde_json::to_string(&report)?);
     Ok(())
