@@ -194,7 +194,9 @@ pub(super) fn management_binding(
         "inspect-effect",
         "cancel-command",
         "effect-plan",
+        "effect-redrive",
         "effect-reconcile",
+        "effect-terminate",
     ]
     .into_iter()
     .map(String::from)
