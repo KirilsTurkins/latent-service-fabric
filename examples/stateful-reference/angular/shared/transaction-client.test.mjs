@@ -420,3 +420,23 @@ test('short or wrong-kind state observations cannot become write preconditions',
     app.prepare('demo','0',3);await assert.rejects(app.submit(),/invalid-state-observation/);assert.equal(app.status,'uncertain');
   }
 });
+
+test('missing or expired recovery removes stale retry proof and preserves the original edit', async () => {
+  for (const [status, error, state] of [[404, /original-command-unavailable/, 'uncertain'],
+    [410, /original-command-retention-expired/, 'retention-expired']]) {
+    const calls = [];
+    const app = client(async (_url, options) => {
+      calls.push(options.method);
+      return options.method === 'POST' ? response('aborted') : new Response(null, {status});
+    });
+    const key = app.prepare('demo', '0', 3);
+    await app.submit();
+    assert.equal(app.canRetryAborted(), true);
+    await assert.rejects(app.recover(), error);
+    assert.equal(app.pending.key, key);
+    assert.equal(app.status, state);
+    assert.equal(app.canRetryAborted(), false);
+    await assert.rejects(app.retryAborted(), /affirmative-original-abort-proof-required/);
+    assert.deepEqual(calls, ['POST', 'GET']);
+  }
+});

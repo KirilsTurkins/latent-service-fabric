@@ -100,6 +100,8 @@ export class App {
       if (this.client.status === 'permission-denied') {
         this.draft.set(undefined); this.effectIds.set([]); this.effectStates.set([]); this.effectCount.set(0);
         this.message.set('Current access was refused.');
+      } else if (this.client.status === 'retention-expired') {
+        this.message.set('The original command is outside its recovery window. Its outcome cannot be recovered here.');
       } else this.message.set(unavailable ?? (this.client.pending && !['committed', 'rejected'].includes(this.client.status)
         ? 'The response is unavailable. Recover the original command before another edit.'
         : 'The current draft could not be read.'));

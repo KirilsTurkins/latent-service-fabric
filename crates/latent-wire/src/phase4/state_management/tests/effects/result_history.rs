@@ -5,6 +5,7 @@ use super::*;
 mod fixture;
 mod historical;
 mod rejection;
+use crate::phase4::CommandRetentionStatus;
 use fixture::{backend, commit_request, inspection, request, rows, HistoryFixture};
 use latent_core::TenantId;
 use latent_rpc::transaction::v1 as t;
@@ -345,6 +346,20 @@ async fn actual_original_schema_result_retains_distinct_body_identity_and_clock_
         .err()
         .unwrap();
     assert_eq!(error.code, PlatformErrorCode::DeadlineExceeded);
+    assert_eq!(
+        CommandRetentionStatus::from_lookup_error(&error),
+        Some(CommandRetentionStatus::Expired)
+    );
+    let mut unknown = request(&fixture.effect);
+    unknown.command.as_mut().unwrap().client_key = "missing-command".into();
+    let error = fixture
+        .backend
+        .execute_state(effects_fixture::reader("alice"), unknown.into())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code, PlatformErrorCode::NotFound);
+    assert_eq!(CommandRetentionStatus::from_lookup_error(&error), None);
     fixture.effect.time.store(100, Ordering::SeqCst);
     assert!(fixture
         .backend

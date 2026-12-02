@@ -24,6 +24,34 @@ use latent_state::{
     store_io::StoreIoKind,
 };
 
+const IDENTITY_EXPIRED: &str = "command-identity-retention-expired";
+const RETIRED_IDENTITY: &str = "command-identity-no-longer-retained";
+
+/// Metadata observable on a purpose-authorized command lookup.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandRetentionStatus {
+    Expired,
+    NotRetained,
+}
+
+impl CommandRetentionStatus {
+    #[must_use]
+    pub fn from_lookup_error(error: &PlatformError) -> Option<Self> {
+        if error.code != latent_core::PlatformErrorCode::DeadlineExceeded {
+            return None;
+        }
+        match error.message.as_str() {
+            IDENTITY_EXPIRED => Some(Self::Expired),
+            RETIRED_IDENTITY => Some(Self::NotRetained),
+            _ => None,
+        }
+    }
+}
+
+fn identity_error(reason: &'static str) -> PlatformError {
+    super::error(latent_core::PlatformErrorCode::DeadlineExceeded, reason)
+}
+
 enum ReadError {
     Store(StoreError),
     Refused(PlatformError),
@@ -296,6 +324,11 @@ fn lookup(
         _ => (record, result),
     };
     let payload = matches!(request, contract::Request::LookupCommand(_));
+    // Only the command whose actual record matched the original result policy
+    // and current namespace access can distinguish expiry from absence.
+    if payload && time.unix_millis >= record.identity_expires() {
+        return Err(identity_error(IDENTITY_EXPIRED).into());
+    }
     let window = ResultWindow::capture(&record, result.as_ref().filter(|_| payload));
     let owner = Arc::new(ResponseOwner {
         namespace: Arc::new(namespace),
@@ -365,7 +398,12 @@ fn historical(
         return Err(unsupported().into());
     }
     if time.unix_millis >= record.identity_expires() {
-        return Err(expired().into());
+        return Err(if matches!(request, contract::Request::LookupCommand(_)) {
+            identity_error(IDENTITY_EXPIRED)
+        } else {
+            expired()
+        }
+        .into());
     }
     let result =
         if record.outcome() != Outcome::Pending && time.unix_millis < record.result_expires() {
@@ -389,7 +427,9 @@ fn native_error(error: AtomicError) -> ReadError {
         AtomicError::UnsupportedFormat => return ReadError::Store(StoreError::UnsupportedFormat),
         AtomicError::Unavailable => return ReadError::Store(StoreError::Unavailable),
         AtomicError::NotFound => missing(),
-        AtomicError::Expired => expired(),
+        // A retired floor has no original result policy. It prevents ID reuse
+        // without granting an application permission to confirm old history.
+        AtomicError::Expired => identity_error(RETIRED_IDENTITY),
         AtomicError::PermissionDenied => denied(),
         AtomicError::Invalid => invalid(),
         AtomicError::Limit => capacity(),

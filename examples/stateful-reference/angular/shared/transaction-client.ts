@@ -37,6 +37,14 @@ type RequestOptions = Omit<RequestInit, 'headers'> & {headers?: Record<string, s
 type FetchReply = {status: number; envelope: Envelope; authorityEpoch: number};
 type ResponseKind = 'command' | 'query' | 'recovery';
 
+class RecoveryUnavailable extends Error {
+  readonly expired: boolean;
+  constructor(expired: boolean) {
+    super(expired ? 'original-command-retention-expired' : 'original-command-unavailable');
+    this.expired = expired;
+  }
+}
+
 const VALUE_MEDIA = 'application/vnd.latent.wit-values.v1+json';
 const PROFILE = 'transaction-http-v1';
 const MAX_RESPONSE = 192 * 1024;
@@ -202,7 +210,7 @@ export class DraftClient {
     this.pending = Object.freeze({key, body, draftId, ifMatch}); this.status = 'prepared';
     return key;
   }
-  private async request(url: string, options: RequestOptions): Promise<FetchReply> {
+  private async request(url: string, options: RequestOptions, kind?: 'recovery'): Promise<FetchReply> {
     const authorityEpoch = this.authorityEpoch;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -217,6 +225,10 @@ export class DraftClient {
         throw new Error('permission-denied');
       }
       if (authorityEpoch !== this.authorityEpoch) { controller.abort(); throw new Error('permission-denied'); }
+      if (kind === 'recovery' && (response.status === 404 || response.status === 410)) {
+        controller.abort();
+        throw new RecoveryUnavailable(response.status === 410);
+      }
       const text = await limitedBody(response);
       if (authorityEpoch !== this.authorityEpoch) throw new Error('permission-denied');
       return {status: response.status, envelope: envelope(text ? lossless(text) : undefined), authorityEpoch};
@@ -279,8 +291,18 @@ export class DraftClient {
   async recover(): Promise<Reply> {
     if (!this.pending) throw new Error('no-original-command');
     const original = this.pending;
-    const reply = await this.request(this.routes.result, {method: 'GET', headers: {'idempotency-key': original.key}});
-    return this.applyCommand(reply, original, 'recovery', undefined);
+    try {
+      const reply = await this.request(this.routes.result, {method: 'GET', headers: {'idempotency-key': original.key}}, 'recovery');
+      return this.applyCommand(reply, original, 'recovery', undefined);
+    } catch (error) {
+      if (error instanceof RecoveryUnavailable && this.pending === original &&
+          !['committed', 'rejected'].includes(this.status)) {
+        this.last = undefined;
+        this.retry = undefined;
+        this.status = error.expired ? 'retention-expired' : 'uncertain';
+      }
+      throw error;
+    }
   }
   async query(draftId: string): Promise<Reply> {
     boundedId(draftId);

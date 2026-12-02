@@ -4,6 +4,7 @@ mod authorization;
 mod captured_binding;
 mod clock;
 mod command_result;
+pub use command_result::CommandRetentionStatus;
 mod floor_release;
 mod state_receipt;
 pub use clock::{DisabledStateMaintenanceClock, StateMaintenanceClock};

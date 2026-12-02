@@ -227,9 +227,25 @@ pub(in crate::standalone::http) fn recover(
     let response = services.management.execute_state(context, request);
     Ok(Box::pin(async move {
         let _installation = installation;
-        let response = response.await.map_err(super::super::dispatch::status)?;
-        super::deliver(invocation, response, Some(route_fence))
+        let response = response.await;
+        route_fence
+            .with_current(|| ())
+            .map_err(super::super::dispatch::status)?;
+        super::deliver(
+            invocation,
+            response.map_err(result_read_status)?,
+            Some(route_fence),
+        )
     }))
+}
+
+fn result_read_status(error: PlatformError) -> u16 {
+    use latent_wire::phase4::CommandRetentionStatus;
+    match CommandRetentionStatus::from_lookup_error(&error) {
+        Some(CommandRetentionStatus::Expired) => 410,
+        Some(CommandRetentionStatus::NotRetained) => 404,
+        None => super::super::dispatch::status(error),
+    }
 }
 
 fn recovery_request(
