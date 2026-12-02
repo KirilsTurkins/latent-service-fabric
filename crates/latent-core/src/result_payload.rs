@@ -21,7 +21,7 @@ struct Accounted {
     // Arc header's physical-memory-only guard. Bytes clones share this owner.
     _accounting: ActivationBudget,
 }
-// The pinned bytes1.12.1 OwnedRetiring<T,R> adds one AtomicUsize and
+// The pinned bytes1.12.2 OwnedRetiring<T,R> adds one AtomicUsize and
 // Option<HostMemoryReservation> to Accounted, without a second allocation.
 // Bound that field, either field ordering's alignment padding, and the same
 // conservative allocator bookkeeping escrow used by original native owners.

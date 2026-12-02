@@ -12,4 +12,4 @@
   (core instance $host (export "wait" (func $lower)))
   (core instance $i (instantiate $m (with "host" (instance $host))))
   (func (export "run") (result string)
-    (canon lift (core func $i "run") (memory $i "memory"))))
+    (canon lift (core func $i "run") (memory (core memory $i "memory")))))

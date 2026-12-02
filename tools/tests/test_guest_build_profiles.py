@@ -175,8 +175,8 @@ class GeneratorArchive(unittest.TestCase):
                 self.assertEqual(fetch.call_count, 1)
 
     def test_gateway_response_is_closed_before_opening_asset(self):
-        body = io.BytesIO(b'gateway failure')
-        failure = urllib.error.HTTPError(install.URL, 504, 'gateway timeout', {}, body)
+        body = io.BytesIO(b'jwt:expired')
+        failure = urllib.error.HTTPError(install.URL, 618, 'jwt:expired', {}, body)
 
         def open_response(request, *, timeout):
             self.assertGreater(timeout, 0)

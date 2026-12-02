@@ -14,13 +14,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 16
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Capture the original bounded object owner start
         run: |
@@ -41,7 +41,7 @@ jobs:
           --admit --output "$RUNNER_TEMP/stream-provider-objects"
       - name: Retain only admitted object evidence
         if: ${{ always() && steps.admission.outputs.admitted == 'true' }}
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: protected-stream-objects-${{ github.sha }}
           retention-days: 7
@@ -61,7 +61,7 @@ jobs:
             ${{ runner.temp }}/stream-provider-objects/objects/**/*.o
       - name: Retain only the bounded admission-failure receipt
         if: ${{ always() && steps.admission.outputs.fallback == 'true' }}
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: protected-stream-objects-FAILED-${{ github.sha }}
           retention-days: 7
@@ -73,13 +73,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: KirilsTurkins/lsf-checkout@4d310727149d3abacc52b5dcb0a1c4d18b345d13 # v7.0.1 + upstream changes + LSF security fixes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 16
           persist-credentials: false
-      - uses: KirilsTurkins/lsf-setup-python@e0788870ab0f74690a1d3f187ba206c395748aee # v7.1.0 + upstream changes + LSF security fixes
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.13.5
+          python-version: 3.13.17
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Capture the original bounded object owner start
         run: |
@@ -337,7 +337,7 @@ jobs:
           --admit --output "$RUNNER_TEMP/stream-provider-classdir-objects"
       - name: Retain only admitted object evidence
         if: ${{ always() && (steps.admission.outputs.admitted == 'true' || steps.kernfs_admission.outputs.admitted == 'true' || steps.directory_admission.outputs.admitted == 'true' || steps.layout_admission.outputs.admitted == 'true' || steps.post_init_admission.outputs.admitted == 'true' || steps.constructor_mmio_admission.outputs.admitted == 'true' || steps.vp_admission.outputs.admitted == 'true' || steps.msi_admission.outputs.admitted == 'true' || steps.q35_admission.outputs.admitted == 'true' || steps.msi_descriptor_admission.outputs.admitted == 'true' || steps.node_bootstrap_admission.outputs.admitted == 'true' || steps.node_geometry_admission.outputs.admitted == 'true' || steps.node_capacity_admission.outputs.admitted == 'true' || steps.node_capacity_facts_admission.outputs.admitted == 'true') }}
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: protected-stream-classdir-objects-${{ github.sha }}
           retention-days: 7
@@ -358,7 +358,7 @@ jobs:
             ${{ runner.temp }}/stream-provider-classdir-objects/objects/**/*.o
       - name: Retain only the bounded admission-failure receipt
         if: ${{ always() && (steps.admission.outputs.fallback == 'true' || steps.kernfs_admission.outputs.fallback == 'true' || steps.directory_admission.outputs.fallback == 'true' || steps.layout_admission.outputs.fallback == 'true' || steps.post_init_admission.outputs.fallback == 'true' || steps.constructor_mmio_admission.outputs.fallback == 'true' || steps.vp_admission.outputs.fallback == 'true' || steps.msi_admission.outputs.fallback == 'true' || steps.q35_admission.outputs.fallback == 'true' || steps.msi_descriptor_admission.outputs.fallback == 'true' || steps.node_bootstrap_admission.outputs.fallback == 'true' || steps.node_geometry_admission.outputs.fallback == 'true' || steps.node_capacity_admission.outputs.fallback == 'true' || steps.node_capacity_facts_admission.outputs.fallback == 'true') }}
-        uses: KirilsTurkins/lsf-upload-artifact@c37718fd4e24a4c372572ce4f21b3969a72ba8dc # v7.0.2 + upstream changes + LSF security fixes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: protected-stream-classdir-objects-FAILED-${{ github.sha }}
           retention-days: 7

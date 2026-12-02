@@ -54,7 +54,7 @@ of behavior and do not replace real-node tests. An [optional devcontainer](../co
 provides a terminal client for a selected SSH node.
 
 The supported Linux host needs kernel 6.8 or newer and the selected helper's
-Python 3.13.5 interpreter. Mac, Lima, Apple Silicon and ARM64 are not supported by
+Python 3.13.17 interpreter. Mac, Lima, Apple Silicon and ARM64 are not supported by
 this toolkit. For a persistent server, follow [native installation](../installation.md).
 
 ## Trust your project before building

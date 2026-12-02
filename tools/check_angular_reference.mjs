@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const [configurationPath] = process.argv.slice(2);
 assert.equal(process.argv.length, 3);
-assert.equal(process.version, 'v24.19.0');
+assert.equal(process.version, 'v24.22.3');
 const bytes = await readFile(configurationPath);
 assert.ok(bytes.length <= 32768);
 const configuration = JSON.parse(bytes);

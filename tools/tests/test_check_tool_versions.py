@@ -37,10 +37,10 @@ class VersionParsingTests(unittest.TestCase):
     def test_parses_temurin_runtime_version(self) -> None:
         output = """
             java.vendor = Eclipse Adoptium
-            java.runtime.version = 25.0.4.1+1-LTS
+            java.runtime.version = 25.0.5.1+2-LTS
         """
-        self.assertEqual(versions.java_runtime_version(output), "25.0.4.1+1-LTS")
-        self.assertEqual(versions.normalize_temurin_runtime("25.0.4.1+1-LTS"), "25.0.4.1+1")
+        self.assertEqual(versions.java_runtime_version(output), "25.0.5.1+2-LTS")
+        self.assertEqual(versions.normalize_temurin_runtime("25.0.5.1+2-LTS"), "25.0.5.1+2")
 
     def test_exact_version_mismatch_fails(self) -> None:
         with self.assertRaises(versions.VersionError):
@@ -48,10 +48,10 @@ class VersionParsingTests(unittest.TestCase):
 
 
 class JavaQualificationTests(unittest.TestCase):
-    expected = "25.0.4.1+1"
+    expected = "25.0.5.1+2"
 
     @staticmethod
-    def output(runtime="25.0.4.1+1-LTS", vendor="Eclipse Adoptium", compiler="25.0.4.1"):
+    def output(runtime="25.0.5.1+2-LTS", vendor="Eclipse Adoptium", compiler="25.0.5.1"):
         return f"    java.vendor = {vendor}\n    java.runtime.version = {runtime}\njavac {compiler}\n"
 
     def test_qualifies_exact_temurin_with_and_without_lts_suffix(self):
@@ -68,12 +68,12 @@ class JavaQualificationTests(unittest.TestCase):
     def test_rejects_wrong_compiler_version_build_vendor_and_malformed_output(self):
         outputs = (
             self.output(runtime="21.0.11+10-LTS", compiler="21.0.11"),
-            self.output(runtime="25.0.4.2+1-LTS", compiler="25.0.4.2"),
-            self.output(runtime="25.0.4.1+2-LTS"),
+            self.output(runtime="25.0.5.2+2-LTS", compiler="25.0.5.2"),
+            self.output(runtime="25.0.5.1+3-LTS"),
             self.output(vendor="Oracle Corporation"),
-            self.output(runtime="25.0.4.1+1-LTS-extra"),
+            self.output(runtime="25.0.5.1+2-LTS-extra"),
             self.output().replace("java.runtime.version", "unknown.property"),
-            self.output().replace("javac 25.0.4.1", "unknown compiler"),
+            self.output().replace("javac 25.0.5.1", "unknown compiler"),
         )
         for output in outputs:
             with self.subTest(output=output), mock.patch.object(versions, "run", return_value=output):
@@ -83,7 +83,7 @@ class JavaQualificationTests(unittest.TestCase):
     def test_rejects_mismatched_java_even_when_compiler_is_exact(self):
         for output in (
             self.output(runtime="21.0.11+10-LTS"),
-            self.output(runtime="25.0.4.1+2-LTS"),
+            self.output(runtime="25.0.5.1+3-LTS"),
             self.output(vendor="Debian"),
         ):
             with self.subTest(output=output), mock.patch.object(
@@ -156,7 +156,7 @@ class VersionProbeTests(unittest.TestCase):
         expired = subprocess.TimeoutExpired(cmd=["javac"], timeout=30)
         with mock.patch.object(versions.subprocess, "run", side_effect=expired):
             with self.assertRaisesRegex(versions.VersionError, "javac version probe timed out after 30 seconds"):
-                versions.validate_java("25.0.4.1+1")
+                versions.validate_java("25.0.5.1+2")
 
     def test_main_returns_one_for_probe_timeout(self) -> None:
         stderr = StringIO()

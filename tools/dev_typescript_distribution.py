@@ -12,9 +12,9 @@ from tools.dev_managed_distribution import extract, pack
 from tools.dev_workflow.common import require
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = {"node": {"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.gz",
-    "version": "24.19.0", "maximum": 57409532,
-    "sha256": "sha256:f625d97cd707df4ff96254916fbc5ff014f09c09effe5a1e0ca8f6d41a8789d4"}}
+SOURCES = {"node": {"url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.gz",
+    "version": "24.22.3", "maximum": 58330843,
+    "sha256": "sha256:061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2"}}
 
 
 def prepare(payload: Path, output: Path, download, *, runtime_inputs:Path|None=None) -> None:

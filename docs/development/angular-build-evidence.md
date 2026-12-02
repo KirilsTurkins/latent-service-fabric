@@ -12,7 +12,7 @@ not start a node, publish a package, sign evidence or authorize execution.
 ## Build an application
 
 Provision Python 3.13.5, the repository's exact Rust and wasm-tools versions, the
-`wasm32-unknown-unknown` target, and Node 24.19.0. The approved tooling root must
+`wasm32-unknown-unknown` target, and Node 24.22.3. The approved tooling root must
 have the exact [qualification package and lock](../../examples/renderer-profile/package.json).
 Install those tools explicitly; application dependency installation and npm
 lifecycle hooks are not part of the recipe:

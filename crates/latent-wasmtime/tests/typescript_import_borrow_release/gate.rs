@@ -267,7 +267,8 @@ fn mem(offset: u64) -> MemArg {
     MemArg {
         offset,
         align: 2,
-        memory_index: 0,
+        target: wasm_encoder::MemArgTarget::Memory(0),
+        ordering: None,
     }
 }
 fn load_byte(offset: u64) -> [Instruction<'static>; 2] {

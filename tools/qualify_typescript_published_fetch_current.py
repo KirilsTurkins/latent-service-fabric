@@ -81,7 +81,7 @@ def require_execution(value):
 
 def qualify(tools, engine, splicer, prepared, output):
     require(sys.platform == 'linux' and platform.machine() in ('x86_64', 'AMD64')
-            and sys.version_info[:3] == (3, 13, 5), 'published-fetch-current-linux-pinned-python')
+            and sys.version_info[:3] == (3, 13, 17), 'published-fetch-current-linux-pinned-python')
     tools, engine, splicer, prepared = (Path(p).resolve(strict=True)
                                         for p in (tools, engine, splicer, prepared))
     output = Path(output).resolve()

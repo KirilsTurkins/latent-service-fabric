@@ -127,7 +127,7 @@ Unselected legacy SDK captures need no new declaration file. Only an actual
 Buffer selection requires the captured declaration to match the maintained
 recipe bytes; a selected missing/stale declaration refuses.
 
-Eight focused controllers cover actual Node **24.19.0** reference parity and
+Eight focused controllers cover actual Node **24.22.3** reference parity and
 source integration: copy and
 view lifetime/overlap, codecs and invalid UTF-8, truncated write/fill/concat,
 integer/endian/BigInt behavior, range/pre-encoding capacity refusal, the real

@@ -104,7 +104,7 @@ class NpmDependencies(unittest.TestCase):
             calls = []
             def command(argv, cwd, environment, seconds, maximum):
                 calls.append(list(argv))
-                if argv[1:] == ['--version']: raw = b'v24.19.0\n'
+                if argv[1:] == ['--version']: raw = b'v24.22.3\n'
                 elif argv[-1] == '--version': raw = b'11.17.0\n'
                 elif argv[1:] == ['-p', 'process.arch']: raw = b'x64\n'
                 else:

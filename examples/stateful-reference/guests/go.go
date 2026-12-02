@@ -45,7 +45,7 @@ func Edit(request api.EditRequest) wit.Result[api.Draft, api.BusinessError] {
     }
     primary := command.Get(a).Ok()
     previous, _, valid := decode(primary, command.Get(b).Ok())
-    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorMalformedState) }
+    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_MalformedState) }
     if previous != request.ExpectedRevision { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorStaleEdit) }
     if previous == ^uint64(0) { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorRevisionOverflow) }
     revision := previous + 1
@@ -58,7 +58,7 @@ func Edit(request api.EditRequest) wit.Result[api.Draft, api.BusinessError] {
     payload := state.Value{Bytes: event, MediaType: "application/octet-stream", Metadata: nil}
     intents.New("draft-change", "event", payload).Stage(command).Ok()
     intents.New("draft-http", "http", payload).Stage(command).Ok()
-    if request.Reject { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorRejected) }
+    if request.Reject { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_Rejected) }
     return wit.Ok[api.Draft, api.BusinessError](api.Draft{DraftId: request.DraftId, Revision: revision, Units: request.Units,
         NamespaceView: command.Info().Ok().View.Version, KeyVersion: version(primary)})
 }
@@ -71,7 +71,7 @@ func Query(id string) wit.Result[api.Draft, api.BusinessError] {
     }
     primary := query.Get(a).Ok()
     revision, units, valid := decode(primary, query.Get(b).Ok())
-    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessErrorMalformedState) }
+    if !valid { return wit.Err[api.Draft, api.BusinessError](api.BusinessError_MalformedState) }
     return wit.Ok[api.Draft, api.BusinessError](api.Draft{DraftId: id, Revision: revision, Units: units,
         NamespaceView: query.Info().Ok().Version, KeyVersion: version(primary)})
 }

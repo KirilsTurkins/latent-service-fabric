@@ -108,7 +108,7 @@ def inputs(args, runner, directory: Path) -> tuple[dict[str, str], dict]:
         else:
             identities[name] = file_identity(path, runner.deadline)
     node_version = runner.command([str(paths["browser_node"]), "--version"], maximum=4096)
-    require(node_version.stdout.strip() == b"v24.19.0", "browser-node-version")
+    require(node_version.stdout.strip() == b"v24.22.3", "browser-node-version")
     chrome = runner.command([str(paths["browser_chrome"]), "--version"], maximum=4096)
     version = chrome.stdout.decode("ascii", errors="strict").strip()
     require(0 < len(version) <= 128 and all(32 <= ord(character) < 127 for character in version),

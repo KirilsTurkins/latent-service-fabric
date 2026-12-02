@@ -89,7 +89,7 @@ or silent retry that can mask a failed test.
 ## Bounded cache alternatives
 
 There are two dependency-cache variants, using the same pinned
-`KirilsTurkins/lsf-rust-cache@38534d49940bc6c6aef1e8dfd45349a99d37f14e` action:
+`Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0` action:
 
 | Variant | Selection | Difference |
 | --- | --- | --- |

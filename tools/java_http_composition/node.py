@@ -141,21 +141,7 @@ def wait_trigger_audit_idle(client, deployment):
     deadline. An idle snapshot is not admission authority: a refused or unknown
     trigger mutation still fails qualification and is never retried.
     """
-    deadline = min(client.deadline, time.monotonic() + audit_idle.MAX_SECONDS)
-    for observation in range(audit_idle.MAX_OBSERVATIONS):
-        remaining = deadline - time.monotonic()
-        require(remaining > 0, "java-http-trigger-audit-drain-deadline")
-        value = client.call("capability", "list", "--deployment", deployment,
-                            "--include-node-usage", timeout=min(1, remaining))
-        counters = audit_idle.counters(json.dumps(value).encode("utf-8"))
-        require(time.monotonic() < deadline, "java-http-trigger-audit-drain-deadline")
-        if not any(counters.values()):
-            return
-        if observation + 1 < audit_idle.MAX_OBSERVATIONS:
-            remaining = deadline - time.monotonic()
-            require(remaining > 0, "java-http-trigger-audit-drain-deadline")
-            time.sleep(min(0.05, remaining))
-    raise RuntimeError("java-http-trigger-audit-drain-observation-limit")
+    audit_idle.wait_for_recorded_idle(client, deployment, "java-http-trigger-audit-drain")
 
 
 def route(client, host, publication, *, path="/api", function="handle"):

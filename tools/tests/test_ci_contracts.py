@@ -45,7 +45,7 @@ def fixture(root: Path) -> None:
     jobs["docs"]["steps"].insert(0, {"id": "checkout", "uses": "actions/checkout@" + CHECKOUT_PIN,
                                        "with": {"persist-credentials": False, "fetch-depth": 0}})
     jobs["rust"]["steps"].insert(0, {"id": "python", "uses": "actions/setup-python@" + PYTHON_PIN,
-                                       "with": {"python-version": "3.13.5"}})
+                                       "with": {"python-version": "3.13.17"}})
     jobs["result"] = {"name": "CI result", "if": "always()", "needs": sorted(registry.ALL_JOBS),
                       "runs-on": "ubuntu-24.04", "steps": [{"id": "result",
                       "run": "python3 tools/ci_result.py", "env": {"CI_JOB_RESULTS": "${{ toJSON(needs) }}"}}]}
