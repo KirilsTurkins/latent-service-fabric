@@ -52,8 +52,10 @@ Original-result lookup derives the default caller scope from the authenticated
 principal. A user requires current `read-result` permission; namespace and
 dispatcher administration require their existing operator permissions. Lookup
 preserves the original fingerprint, publication/schema, attempt, result and
-receipt. Explicit historical attempts read their real linked rows. A pending
-command is recovery-required and supplies no inferred abort proof. Policy
+receipt. Explicit historical attempts read their real linked rows. Lookup
+reports in-progress for a pending attempt with its exact registered node owner.
+A pending attempt without that owner reports recovery-required. Neither status
+supplies abort proof. Policy
 revocation, original deadlines and retention cutoffs remain enforced through
 the final response frame. Receipt-only lookup follows identity retention after
 payload expiry.

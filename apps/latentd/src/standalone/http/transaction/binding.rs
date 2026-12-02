@@ -188,14 +188,14 @@ pub(in crate::standalone::http) fn business_metadata(
 }
 
 pub(in crate::standalone::http) fn recover(
-    services: &Services,
+    shared: &super::super::Shared,
     route: &TransactionRoute,
     facts: &TransactionRequest,
     invocation: Invocation,
     revision: latent_routing::ResolvedRevision,
     route_fence: Arc<AcceptedTransactionRoute>,
-    clock: &dyn latent_core::ActivationClock,
 ) -> Result<latent_core::BoxFuture<'static, Result<http::Delivery, u16>>, u16> {
+    let services = shared.services.transactions.as_ref().ok_or(503u16)?;
     route_fence
         .with_current(|| ())
         .map_err(super::super::dispatch::status)?;
@@ -203,7 +203,7 @@ pub(in crate::standalone::http) fn recover(
         selected(services, route, &revision).map_err(super::super::dispatch::status)?;
     let principal = invocation.context().principal().clone();
     let deadline = invocation.deadline();
-    let sample = clock.sample();
+    let sample = shared.services.clock.sample();
     let (unix, expiry) =
         result_read_deadline(deadline.unix_millis(), deadline.monotonic(), sample)?;
     let context = latent_wire::invocation::AuthenticatedInvocationContext::new(principal)
@@ -224,7 +224,11 @@ pub(in crate::standalone::http) fn recover(
         id: revision.publication.ok_or(403u16)?.as_str().into(),
     };
     let request = recovery_request(command, authorization, facts.effect_id());
-    let response = services.management.execute_state(context, request);
+    let response = services.management.execute_with_command_manager(
+        context,
+        request,
+        Some(shared.services.manager.clone()),
+    );
     Ok(Box::pin(async move {
         let _installation = installation;
         let response = response.await;

@@ -159,7 +159,10 @@ exchange may end before a response is delivered. An authorized result lookup
 returns 410 when the retained command identity expired. A missing command or
 compacted identity returns 404. Both statuses omit result data and retry proof.
 When only the result body expired, a still-retained identity can return its
-original receipt. Durable command status continues
+original receipt. A pending command with its exact active owner returns 202
+with `in-progress`. If lookup can only confirm the durable pending record, it
+returns 503 with `recovery-required`. Neither response permits retry.
+Durable command status continues
 to reflect its recorded disposition independently of delivery failure. If a
 command response has no durable disposition, it reports recovery required and
 never projects the invocation result as a successful command response.

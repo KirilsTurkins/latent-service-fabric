@@ -334,7 +334,10 @@ impl StateManagementBackend {
         self.execute_with_command_manager(context, request, None)
     }
 
-    fn execute_with_command_manager(
+    /// Include the existing node manager to corroborate a pending command's
+    /// live owner without starting or retaining any activation.
+    #[must_use]
+    pub fn execute_with_command_manager(
         &self,
         context: AuthenticatedInvocationContext,
         request: contract::Request,

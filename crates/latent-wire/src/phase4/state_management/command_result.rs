@@ -344,7 +344,16 @@ fn lookup(
         contract::Request::CancelCommand(value) => {
             cancellation::response(value, &record, &owner, pending)?
         }
-        _ => projection::response(request, &record, result.as_ref())?,
+        _ => {
+            let original_running = matches!(request, contract::Request::LookupCommand(_))
+                && record.outcome() == Outcome::Pending
+                && owner.read.command_manager.as_ref().is_some_and(|manager| {
+                    manager
+                        .journal()
+                        .owns_original_command(&record, &owner.read.inner.services.store)
+                });
+            projection::response(request, &record, result.as_ref(), original_running)?
+        }
     };
     Ok((response, owner))
 }
