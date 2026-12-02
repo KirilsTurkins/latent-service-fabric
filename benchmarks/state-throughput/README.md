@@ -31,8 +31,11 @@ at submission. The pinned-view case times another 30 commits while
 the original snapshot remains readable. It checks that compaction refuses the
 live view, then records bounded compaction I/O, file growth and scratch limits
 after that view retires. Reopen checks the latest committed value after
-compaction. Record the source, redb build, operating system, filesystem and
-machine with any retained result. The full campaign adds signed guests,
+compaction. A separate 4 MiB file exercises the physical growth cap with
+256 KiB fills and an atomic ledger. The report records whether the refusal came
+before commit acceptance, the actual file size and time to reopen and verify
+every preceding commit. Record the source, redb build, operating system,
+filesystem and machine with any retained result. The full campaign adds signed guests,
 dispatcher faults, cache variants and execution-owner observations.
 
 [Userfault-pager research](../../research/userfault-pager/evaluation-plan.md)
