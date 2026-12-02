@@ -53,6 +53,15 @@ companion. The node's strict edit operation installs `deferredHttp` and
 `deferredEvent` with their own current staging and dispatch policies. Fresh
 query operations need neither provider setting.
 
+The Go capsule also imports the standalone monotonic clock, wall clock and
+random providers for its runtime. Install scoped bindings for `now-nanos`,
+`now-unix-millis` and `u64-value`. The C# capsule needs the monotonic clock's
+`now-nanos` binding. Scope these grants to the exact draft publication and its
+approved callers, including the read-only renderer caller. Include the same
+grants in that entity's browser conductor plan. See the
+[standalone provider configuration](../../docs/reference/standalone-providers.md)
+for the provider identity and binding fields.
+
 For a disposable node with separate Alice and Bob publications, sign both
 completed builds together with
 `capsule_authoring demo-sign-transaction <private-output> <alice-build> <bob-build>`.
