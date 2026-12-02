@@ -138,3 +138,30 @@ fn broker_consumer_must_match_finite_operator_profile() {
         );
     }
 }
+
+#[test]
+fn held_delivery_report_preserves_full_width_original_broker_identity() {
+    let report = super::TriggerStep {
+        configuration_epoch: u64::MAX - 2,
+        trigger_index: 1,
+        stream_sequence: u64::MAX,
+        delivery_count: 3,
+        route_generation: u64::MAX - 1,
+        terminal: super::TriggerTerminal::RecoveryRequired,
+        acknowledgement: super::Acknowledgement::NotSent,
+        error: Some(EventError::PermissionDenied),
+    };
+    assert_eq!(
+        serde_json::to_value(report).unwrap(),
+        serde_json::json!({
+            "configurationEpoch": (u64::MAX - 2).to_string(),
+            "triggerIndex": 1,
+            "streamSequence": u64::MAX.to_string(),
+            "deliveryCount": 3,
+            "routeGeneration": (u64::MAX - 1).to_string(),
+            "terminal": "recovery-required",
+            "acknowledgement": "not-sent",
+            "error": "permission-denied",
+        })
+    );
+}

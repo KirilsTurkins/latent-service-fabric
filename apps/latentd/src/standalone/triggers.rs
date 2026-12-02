@@ -1,7 +1,7 @@
 //! One node-owned loop drives the original bounded NATS consumer.
 use super::{error, PlatformError, PlatformErrorCode};
 use latent_nats::{
-    triggers::{NatsTriggers, TriggerMonitor},
+    triggers::{NatsTriggers, TriggerMonitor, TriggerStep},
     EventError,
 };
 use latent_node::LocalActivationManager;
@@ -23,6 +23,8 @@ pub struct TriggerStatus {
     pub acknowledged: u64,
     pub uncertain_acknowledgements: u64,
     pub delivery_errors: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_step: Option<TriggerStep>,
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,6 +115,7 @@ impl TriggerOwner {
             acknowledged: snapshot.acknowledged,
             uncertain_acknowledgements: snapshot.uncertain_acknowledgements,
             delivery_errors: snapshot.delivery_errors,
+            last_step: self.monitor.last_step(),
         }
     }
     pub fn is_finished(&self) -> bool {

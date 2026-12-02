@@ -137,7 +137,8 @@ stream sequence, delivery count, pinned route generation and acknowledgement sta
 When a scoped admission refuses an authenticated transactional delivery, the
 report keeps its stream sequence and delivery count and shows `NotSent` for the
 acknowledgement. Operators can identify the held input before deciding how to
-recover it.
+recover it. The standalone node includes this last observation in its local
+shutdown status, with sequence and generation encoded as decimal strings.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker

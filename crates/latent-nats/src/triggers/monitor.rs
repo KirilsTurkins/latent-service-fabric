@@ -5,7 +5,8 @@ use std::sync::{
     Arc, Mutex,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum TriggerTerminal {
     Succeeded,
     DeclaredFailure,
@@ -16,7 +17,8 @@ pub enum TriggerTerminal {
     Exhausted,
     RecoveryRequired,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Acknowledgement {
     Accepted,
     RetryScheduled,
@@ -24,18 +26,31 @@ pub enum Acknowledgement {
     NotSent,
     Uncertain,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TriggerStep {
+    #[serde(serialize_with = "uint_text")]
     pub configuration_epoch: u64,
     pub trigger_index: usize,
+    #[serde(serialize_with = "uint_text")]
     pub stream_sequence: u64,
     pub delivery_count: u32,
+    #[serde(serialize_with = "uint_text")]
     pub route_generation: u64,
     pub terminal: TriggerTerminal,
     pub acknowledgement: Acknowledgement,
     /// Closed error category; never contains broker text, credentials or payload.
     pub error: Option<EventError>,
 }
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde passes a borrowed field"
+)]
+fn uint_text<S: serde::Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(value)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TriggerSnapshot {
     pub configuration_epoch: u64,
