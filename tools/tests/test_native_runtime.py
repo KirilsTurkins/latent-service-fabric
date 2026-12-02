@@ -78,7 +78,9 @@ class StatefulServiceStopTests(unittest.TestCase):
     def test_orderly_stateful_stop_and_never_started_service_are_accepted(self):
         for pid, start, code in ((b"247", b"82901", b"1"), (b"0", b"0", b"0"),
                                  (b"0", b"82901", b"1")):
-            with self.subTest(pid=pid, start=start), patch.object(lifecycle, "systemctl") as call:
+            with (self.subTest(pid=pid, start=start),
+                  patch.object(lifecycle, "systemctl") as call,
+                  patch.object(lifecycle.cgroups, "require_empty") as retired):
                 call.side_effect = [
                     (0, pid), (0, b""), (0, b"0"), (0, b""),
                     (0, b"Result=success\nExecMainCode=" + code
@@ -86,6 +88,7 @@ class StatefulServiceStopTests(unittest.TestCase):
                 ]
                 lifecycle.stop_service(stateful=True)
                 self.assertEqual(call.call_count, 5)
+                retired.assert_called_once_with(b"")
 
     def test_forced_stop_and_lost_service_status_cannot_confirm_clean_drain(self):
         outcomes = (
@@ -95,10 +98,13 @@ class StatefulServiceStopTests(unittest.TestCase):
             b"Result=success\nExecMainCode=0\nExecMainStatus=0\nExecMainStartTimestampMonotonic=0",
         )
         for outcome in outcomes:
-            with self.subTest(outcome=outcome), patch.object(lifecycle, "systemctl") as call:
+            with (self.subTest(outcome=outcome),
+                  patch.object(lifecycle, "systemctl") as call,
+                  patch.object(lifecycle.cgroups, "require_empty") as retired):
                 call.side_effect = [(0, b"247"), (0, b""), (0, b"0"), (0, b""), (0, outcome)]
                 with self.assertRaisesRegex(InstallError, "stateful-service-shutdown-unconfirmed"):
                     lifecycle.stop_service(stateful=True)
+                retired.assert_called_once_with(b"")
 
 
 class ManifestTests(unittest.TestCase):
