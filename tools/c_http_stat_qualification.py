@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify ordinary libfetch HEAD, Range and redirect refusal with one signed C component."""
+"""Qualify ordinary libfetch HEAD, conditional GET, Range and redirect refusal with one signed C component."""
 from __future__ import annotations
 
 import argparse
