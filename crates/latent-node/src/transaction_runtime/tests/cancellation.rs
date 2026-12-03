@@ -44,14 +44,17 @@ async fn original_native_command_cancellation_requests_only_its_original_owner()
         panic!("command absent")
     };
     let before = claim.record().encode().unwrap();
+    let store = fixture.protected_store();
     let (journal, owner) =
         journal_owner(&envelope, &budget, LocalActivationJournalConfig::default());
+    assert!(!journal.owns_original_command(claim.record(), store.as_ref()));
     owner
         .bind_original_command_cancellation(
             original,
             fixture.original_cancellation_owner(&envelope),
         )
         .unwrap();
+    assert!(journal.owns_original_command(claim.record(), store.as_ref()));
     assert!(!budget.descendant_is_cancelled());
     for reason in ["first original request", "second original request"] {
         assert_eq!(
@@ -75,6 +78,7 @@ async fn original_native_command_cancellation_requests_only_its_original_owner()
     assert_eq!(fixture.rows(Family::Outbox).await, 0);
     retire(admission, claim, host).await;
     drop(owner);
+    assert!(!journal.owns_original_command(&record, store.as_ref()));
     fixture.shutdown().await;
 }
 

@@ -307,7 +307,8 @@ fn configuration(
         && value.configuration.get("profile").map(String::as_str)
             == Some(latent_ingress::http::transaction::PROFILE);
     if if transaction {
-        !(13..=15).contains(&value.configuration.len())
+        !latent_ingress::http::transaction::CONFIGURATION_FIELDS
+            .contains(&value.configuration.len())
     } else {
         value.configuration.len() != 6
     } {

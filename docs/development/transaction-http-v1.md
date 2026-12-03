@@ -74,6 +74,13 @@ parameters, body, write precondition or minimum-view token. The runtime performs
 an explicit finite authorized lookup; it does not run the original mutating guest
 or mint application/management authority from knowledge of a command ID.
 
+A result route can explicitly install both `resultOwner` and `resultDelegate`
+as user subjects in its own tenant. Only that authenticated delegate can use
+the route. The current policy must grant `read-delegated-result` for the
+original user's exact recovery scope, namespace, entity and result policy.
+The route can return the original result or receipt without a retry fence.
+Effect inspection uses its own original-caller route and authority.
+
 The same result route accepts one optional `Effect-Id` header containing the
 lowercase 64-character identity returned for that original command. This selects
 an authorized effect inspection rather than a command receipt. The existing
@@ -155,7 +162,14 @@ missing resource, 409 for a state conflict or existing identity, 502 for an
 incompatible contract, corrupt artifact or trapped guest execution, 504 for a deadline and 503 for unavailable or unrecognized failures.
 Platform-failure responses omit the query view and private error details. These
 status mappings do not replace current-authority checks; a revoked or disconnected
-exchange may end before a response is delivered. Durable command status continues
+exchange may end before a response is delivered. An authorized result lookup
+returns 410 when the retained command identity expired. A missing command or
+compacted identity returns 404. Both statuses omit result data and retry proof.
+When only the result body expired, a still-retained identity can return its
+original receipt. A pending command with its exact active owner returns 202
+with `in-progress`. If lookup can only confirm the durable pending record, it
+returns 503 with `recovery-required`. Neither response permits retry.
+Durable command status continues
 to reflect its recorded disposition independently of delivery failure. If a
 command response has no durable disposition, it reports recovery required and
 never projects the invocation result as a successful command response.

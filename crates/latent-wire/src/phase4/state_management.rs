@@ -4,6 +4,7 @@ mod authorization;
 mod captured_binding;
 mod clock;
 mod command_result;
+pub use command_result::CommandRetentionStatus;
 mod floor_release;
 mod state_receipt;
 pub use clock::{DisabledStateMaintenanceClock, StateMaintenanceClock};
@@ -333,11 +334,60 @@ impl StateManagementBackend {
         self.execute_with_command_manager(context, request, None)
     }
 
-    fn execute_with_command_manager(
+    /// Include the existing node manager to corroborate a pending command's
+    /// live owner without starting or retaining any activation.
+    #[must_use]
+    pub fn execute_with_command_manager(
         &self,
         context: AuthenticatedInvocationContext,
         request: contract::Request,
         command_manager: Option<latent_node::LocalActivationManager>,
+    ) -> BoxFuture<'static, Result<OwnedPhase4Response, PlatformError>> {
+        self.execute_selected(
+            context,
+            request,
+            command_result::ReadSelection {
+                command_manager,
+                delegated_owner: None,
+            },
+        )
+    }
+
+    /// Trusted application route lookup for a specific original user. The
+    /// authenticated caller must hold the separate delegated read permission.
+    /// The selector grants no command, cancellation, effect or retry authority.
+    #[must_use]
+    pub fn lookup_delegated_command(
+        &self,
+        context: AuthenticatedInvocationContext,
+        request: latent_rpc::transaction::v1::LookupCommandRequest,
+        original_user: String,
+        command_manager: Option<latent_node::LocalActivationManager>,
+    ) -> BoxFuture<'static, Result<OwnedPhase4Response, PlatformError>> {
+        if context.principal().kind != latent_core::PrincipalKind::User
+            || request
+                .command
+                .as_ref()
+                .is_none_or(|command| command.shared_recovery_scope.is_some())
+            || latent_core::transaction_contract::identity(&original_user).is_err()
+        {
+            return Box::pin(std::future::ready(Err(denied())));
+        }
+        self.execute_selected(
+            context,
+            request.into(),
+            command_result::ReadSelection {
+                command_manager,
+                delegated_owner: Some(original_user),
+            },
+        )
+    }
+
+    fn execute_selected(
+        &self,
+        context: AuthenticatedInvocationContext,
+        request: contract::Request,
+        selection: command_result::ReadSelection,
     ) -> BoxFuture<'static, Result<OwnedPhase4Response, PlatformError>> {
         let admission = self.admit(context, request);
         let inner = Arc::clone(&self.0);
@@ -370,7 +420,7 @@ impl StateManagementBackend {
                     binding,
                     deadline,
                     permit,
-                    command_manager,
+                    selection,
                 )
                 .await;
             }

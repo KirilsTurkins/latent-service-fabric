@@ -137,13 +137,12 @@ pub(super) fn begin(
     if let (Some(route), Some(facts)) = (transaction.as_ref(), facts.as_ref()) {
         if route.mode() == http::transaction::RouteMode::Result {
             return Ok(Begun::Result(super::transaction::recover(
-                shared.services.transactions.as_ref().ok_or(503u16)?,
+                shared,
                 route,
                 facts,
                 invocation,
                 revision,
                 transaction_fence.ok_or(503u16)?,
-                shared.services.clock.as_ref(),
             )?));
         }
     }
