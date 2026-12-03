@@ -4,7 +4,9 @@ use latent_secrets::{LocalSecretStore, SecretLimits, SecretSource};
 
 #[test]
 fn bounded_initial_environment_capture_uses_only_allowlisted_names() {
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    // A nested libtest must not share stdout with the parallel parent harness:
+    // its partial result lines can splice into another test's CI receipt.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "environment::initial_environment_child",
@@ -16,9 +18,19 @@ fn bounded_initial_environment_capture_uses_only_allowlisted_names() {
             "synthetic-environment-secret-215",
         )
         .env("LSF_SECRET_TEST_DENIED_215", "must-not-be-selected")
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "initial environment child failed ({}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        output.status
+    );
+    assert!(
+        stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+        "initial environment child did not run its exact case:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
 }
 #[test]
 fn initial_environment_child() {
@@ -68,7 +80,7 @@ fn initial_environment_child() {
                 .unwrap();
             let mut denied = specs("2");
             denied[0].source = SecretSource::Environment {
-                key: "LSF_SECRET_TEST_DENIED_215".into(),
+                key: "LSF_UNLISTED".into(),
             };
             assert!(matches!(
                 store.reload(1, denied),
