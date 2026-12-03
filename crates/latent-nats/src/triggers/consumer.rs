@@ -190,6 +190,7 @@ pub(super) async fn acknowledge(
     ack: Ack,
     delay_millis: u64,
     inbox: &str,
+    send_started: &mut bool,
 ) -> Result<()> {
     request.begin_operation()?;
     let scope = Scope::from(request);
@@ -203,14 +204,12 @@ pub(super) async fn acknowledge(
     // A broker reply is used only after identity() verifies the configured
     // stream/consumer and the closed acknowledgement subject grammar.
     let reply = response.reply.as_deref().ok_or(EventError::Unavailable)?;
-    wire::send(connection, scope, reply, inbox, value.as_bytes())
-        .await
-        .map_err(|_| EventError::Uncertain)?;
-    let result = wire::receive(connection, scope, &[inbox], 0)
-        .await
-        .map_err(|_| EventError::Uncertain)?;
+    // A partial publication can settle the delivery even if its reply is lost.
+    *send_started = true;
+    wire::send(connection, scope, reply, inbox, value.as_bytes()).await?;
+    let result = wire::receive(connection, scope, &[inbox], 0).await?;
     if !result.bytes.is_empty() || result.reply.is_some() || result.headers != 0 {
-        return Err(EventError::Uncertain);
+        return Err(EventError::Unavailable);
     }
     Ok(())
 }

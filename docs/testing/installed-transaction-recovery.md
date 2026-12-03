@@ -256,7 +256,9 @@ in `executions`, including duplicates. `recoveredTerminalDeliveries` counts
 deliveries that recovered a current-authorized retained commit or rejection.
 The last delivery includes `recoveredTerminal` and an independent
 `acknowledgement` status. A recovered disposition can remain unsettled at the
-broker.
+broker. The node reports `not-sent` if cancellation or refusal stops settlement
+before the acknowledgement publication begins. An interrupted publication or
+an unconfirmed broker reply reports `uncertain`.
 
 ## Finite current ownership
 
