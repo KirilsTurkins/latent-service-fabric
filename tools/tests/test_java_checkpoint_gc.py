@@ -1,6 +1,5 @@
 """Controller boundary controls; actual JDK/compiler/component execution is separate."""
 import copy
-import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,13 +14,10 @@ from tools.phase2_operator_process import WorkflowError
 class JavaCheckpointGcTests(unittest.TestCase):
     def test_same_checkout_gc_cannot_mix_retained_or_diagnostic_products(self):
         from tools.qualify_java_checkpoint_gc import qualify
-        with patch('sys.platform', 'linux'):
-            if sys.version_info < (3, 13):
-                self.skipTest('the signed programme requires Python 3.13')
-            with self.assertRaisesRegex(WorkflowError, 'select-one-native-origin'):
-                qualify(Path('retained'), Path('wasi'), Path('output'), build_native=True)
-            with self.assertRaisesRegex(WorkflowError, 'default-build-requires-ordinary-products'):
-                qualify(None, Path('wasi'), Path('output'), build_native=True, diagnostic_node=Path('other'))
+        with self.assertRaisesRegex(WorkflowError, 'select-one-native-origin'):
+            qualify(Path('retained'), Path('wasi'), Path('output'), build_native=True)
+        with self.assertRaisesRegex(WorkflowError, 'default-build-requires-ordinary-products'):
+            qualify(None, Path('wasi'), Path('output'), build_native=True, diagnostic_node=Path('other'))
 
     def test_diagnostic_node_requires_a_distinct_exact_campaign_client(self):
         from tools.qualify_java_checkpoint_gc import diagnostic_pair

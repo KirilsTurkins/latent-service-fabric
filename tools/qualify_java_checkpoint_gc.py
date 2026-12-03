@@ -237,10 +237,10 @@ def qualify(native_directory,wasi_sdk,output,*,read_only_cache=None,diagnostic_n
     from functools import partial
     from tools.qualify_java_dependency_checkpoints import build_current_native
 
-    require(sys.platform=='linux' and sys.version_info>=(3,13),'java-checkpoint-linux-python313')
     require(build_native == (native_directory is None), 'java-checkpoint-select-one-native-origin')
     require(not build_native or (native_reader is products and diagnostic_node is None and diagnostic_client is None),
             'java-checkpoint-default-build-requires-ordinary-products')
+    require(sys.platform=='linux' and sys.version_info>=(3,13),'java-checkpoint-linux-python313')
     wasi_sdk = Path(wasi_sdk).resolve(strict=True)
     inputs = [wasi_sdk]
     if native_directory is not None:
