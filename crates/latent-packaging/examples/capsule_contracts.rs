@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use latent_artifacts::package::{encode_wit_lock, PackageLimits};
-use latent_packaging::{derive_capsule_contracts, SemanticLimits};
+use latent_artifacts::package::{PackageLimits, encode_wit_lock};
+use latent_packaging::{SemanticLimits, derive_capsule_contracts};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -21,15 +21,41 @@ struct Source {
     content: String,
 }
 
+#[derive(Debug)]
+struct UnsupportedRustComponent(&'static str);
+
+impl std::fmt::Display for UnsupportedRustComponent {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.0)
+    }
+}
+
+impl std::error::Error for UnsupportedRustComponent {}
+
 fn main() {
     if let Err(error) = run() {
         eprintln!("capsule contract generation failed: {error}");
-        std::process::exit(1);
+        std::process::exit(if error.is::<UnsupportedRustComponent>() {
+            3
+        } else {
+            1
+        });
     }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(mode) = args.first().and_then(|value| value.to_str()) {
+        match (mode, args.as_slice()) {
+            ("--rust-thread-derive-v1", [_, original, output]) => {
+                return rust_derive(Path::new(original), Path::new(output));
+            }
+            ("--rust-thread-bind-v1", [_, original, component, output]) => {
+                return rust_bind(Path::new(original), Path::new(component), Path::new(output));
+            }
+            _ => {}
+        }
+    }
     if args
         .first()
         .is_some_and(|value| value == "--c-thread-derive-v1")
@@ -109,18 +135,30 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn c_read(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+fn bounded_read(
+    path: &Path,
+    limit: usize,
+    message: &'static str,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
-        .take((latent_component_threading::MAX_BYTES + 1) as u64)
+        .take((limit + 1) as u64)
         .read_to_end(&mut bytes)?;
-    if bytes.len() > latent_component_threading::MAX_BYTES {
-        return Err("C component exceeds the existing transform byte bound".into());
+    if bytes.len() > limit {
+        return Err(message.into());
     }
     Ok(bytes)
 }
 
-fn c_write(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+fn c_read(path: &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    bounded_read(
+        path,
+        latent_component_threading::MAX_BYTES,
+        "C component exceeds the existing transform byte bound",
+    )
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -147,8 +185,8 @@ fn c_derive(input: &Path, public: &str, output: &Path) -> Result<(), Box<dyn std
         "canonicalComponentAuthenticated": false, "standardRuntimeQualified": false,
     }))?;
     std::fs::create_dir(output)?;
-    c_write(&output.join("derived.wasm"), &derived)?;
-    c_write(&output.join("derivation.json"), &receipt)
+    write_new(&output.join("derived.wasm"), &derived)?;
+    write_new(&output.join("derivation.json"), &receipt)
 }
 
 fn c_bind(
@@ -162,5 +200,39 @@ fn c_bind(
     let bound = latent_component_threading::c_preimage::attach_c_original_core(
         &original, &component, public,
     )?;
-    c_write(output, &bound)
+    write_new(output, &bound)
+}
+
+fn rust_derive(input: &Path, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use latent_component_threading::rust_component::{MAX_ORIGINAL_BYTES, derive_rust_public_core};
+    let original = bounded_read(
+        input,
+        MAX_ORIGINAL_BYTES,
+        "Rust original exceeds the transform byte bound",
+    )?;
+    let (derived, _) = derive_rust_public_core(&original).map_err(UnsupportedRustComponent)?;
+    write_new(output, &derived)
+}
+
+fn rust_bind(
+    input: &Path,
+    component: &Path,
+    output: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use latent_component_threading::rust_component::{
+        MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, attach_rust_original_core,
+    };
+    let original = bounded_read(
+        input,
+        MAX_ORIGINAL_BYTES,
+        "Rust original exceeds the transform byte bound",
+    )?;
+    let normal = bounded_read(
+        component,
+        MAX_COMPONENT_BYTES,
+        "Rust component exceeds the transform byte bound",
+    )?;
+    let wrapped =
+        attach_rust_original_core(&original, &normal).map_err(UnsupportedRustComponent)?;
+    write_new(output, &wrapped)
 }
