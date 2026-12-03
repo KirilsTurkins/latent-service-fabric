@@ -75,6 +75,15 @@ async fn a_policy_change_while_readable_is_pending_is_checked_before_syscall() {
 
 #[tokio::test]
 async fn provider_retirement_wakes_pending_read_without_early_refund() {
+    assert_pending_read_retirement(false).await;
+}
+
+#[tokio::test]
+async fn maintenance_between_registration_retirement_and_socket_abort_preserves_revoked() {
+    assert_pending_read_retirement(true).await;
+}
+
+async fn assert_pending_read_retirement(maintenance_between: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut config = config();
     config.destinations[0].endpoint.port = listener.local_addr().unwrap().port();
@@ -99,6 +108,11 @@ async fn provider_retirement_wakes_pending_read_without_early_refund() {
     assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut pending).poll(cx)))
         .await
         .is_pending());
+    if maintenance_between {
+        // Both steps are real: the provider retires registration before walking sockets.
+        fixture.provider.inner.installed.retire();
+        fixture.provider.maintenance_step(Instant::now());
+    }
     fixture.provider.retire();
     assert!(fixture.provider.usage().unwrap().retired);
     assert_eq!(fixture.pools.snapshot().unwrap().connections, 1);
