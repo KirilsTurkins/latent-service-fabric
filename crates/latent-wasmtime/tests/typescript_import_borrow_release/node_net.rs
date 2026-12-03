@@ -576,10 +576,9 @@ async fn shared_write_budget(
         let mut byte = [0; 1];
         sibling.read_exact(&mut byte).await.unwrap();
         assert_eq!(byte, *b"a");
-        for mut connection in [primary, sibling] {
-            assert_eq!(connection.read(&mut byte).await.unwrap(), 0, "expected FIN");
-            connection.shutdown().await.unwrap();
-        }
+        // A user-requested destroy may deliver FIN or reset after the write callback.
+        eof(&mut primary).await;
+        eof(&mut sibling).await;
     };
     let host = async {
         let receipt = invocation.await;

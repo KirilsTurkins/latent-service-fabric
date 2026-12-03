@@ -59,16 +59,16 @@ function sharedWriteBudget(port: number): Promise<string> {
     primary.once('connect', () => {
       sibling.connect(port, '127.0.0.1');
       const payload = new Uint8Array(65535).fill(90);
-      if (primary.write(payload)) throw new Error('node-net:missing-write-backpressure');
+      if (primary.write(payload, error => { if (error) reject(error); else primary.destroy(); }))
+        throw new Error('node-net:missing-write-backpressure');
       payload.fill(33);
       let refused = false;
       try { sibling.write('üü'); }
       catch (error) { refused = (error as Error & {code?: string}).code === 'ERR_LSF_RESOURCE_EXHAUSTED'; }
       if (!refused || primary.writableLength !== 65535 || sibling.writableLength !== 0)
         throw new Error('node-net:shared-write-limit');
-      const accepted = sibling.write('61zzzz', 'hex');
+      const accepted = sibling.write('61zzzz', 'hex', error => { if (error) reject(error); else sibling.destroy(); });
       if (!accepted || Number(sibling.writableLength) !== 1) throw new Error('node-net:decoded-write-size');
-      primary.end(); sibling.end();
     });
     primary.connect(port, '127.0.0.1');
   });
