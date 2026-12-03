@@ -35,7 +35,7 @@ use tokio::{io::Interest, net::TcpSocket, sync::Notify};
 
 pub(crate) const TCP_SOCKET_BUFFER_ALLOWANCE: u32 = 96 * 1024;
 
-fn checked_socket_buffers(socket: &socket2::SockRef<'_>) -> Result<(usize, usize), StreamError> {
+fn checked_socket_buffers(socket: &socket2::SockRef<'_>) -> Result<(), StreamError> {
     let send = socket
         .send_buffer_size()
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
@@ -48,7 +48,7 @@ fn checked_socket_buffers(socket: &socket2::SockRef<'_>) -> Result<(usize, usize
     {
         return Err(error(StreamErrorCode::Exhausted));
     }
-    Ok((send, receive))
+    Ok(())
 }
 
 // One accepted readiness/DNS/connect future stays owned by the original IoCall.
@@ -2385,7 +2385,8 @@ pub(crate) fn network_error(error: NetworkError) -> StreamError {
     })
 }
 
-#[cfg(all(test, unix))]
+// The controls read the original registered descriptor after real TLS I/O.
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 impl Connection {
     pub(crate) fn host_socket_buffer_sizes(&self) -> (usize, usize) {
         let mut state = self.state.lock().unwrap();
@@ -2402,11 +2403,7 @@ impl Connection {
             socket.recv_buffer_size().unwrap(),
         )
     }
-}
 
-// This observer exposes no socket or authority in normal/provider binaries.
-#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
-impl Connection {
     pub(crate) fn kernel_reference_identity(&self) -> [u64; 3] {
         use std::os::fd::AsRawFd;
         let mut state = self.state.lock().unwrap();
