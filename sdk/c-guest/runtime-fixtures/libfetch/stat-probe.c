@@ -121,19 +121,29 @@ bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *re
     char *url = strchr(copy, '\n');
     if (!url) { free(copy); probe_string_dup(error, "invalid-input"); return false; }
     *url++ = 0;
-    if (!strcmp(copy, "request-timeout") || !strcmp(copy, "root-timeout")) {
-        int original_timeout = fetchTimeout;
-        fetchTimeout = !strcmp(copy, "request-timeout") ? 1 : 4;
+    if (!strcmp(copy, "request-timeout") || !strcmp(copy, "body-timeout") || !strcmp(copy, "root-timeout")) {
+        const int original_timeout = fetchTimeout;
+        const bool reading_body = !strcmp(copy, "body-timeout");
+        fetchTimeout = !strcmp(copy, "root-timeout") ? 4 : 1;
         FILE *file = fetchGetURL(url, "A");
-        const int error_number = errno, category = fetchLastErrCode;
-        fetchTimeout = original_timeout;
-        if (file) fclose(file);
-        free(copy);
-        if (!file && category == FETCH_TIMEOUT && error_number == ETIMEDOUT) {
-            probe_string_dup(error, "libfetch-request-timeout");
+        const char *outcome = "unexpected-libfetch-timeout-result";
+        if (!file) {
+            if (fetchLastErrCode == FETCH_UNKNOWN && errno == EIO &&
+                    !strcmp(fetchLastErrString, "HTTP completion uncertain; no retry"))
+                outcome = "libfetch-response-uncertain";
         } else {
-            probe_string_dup(error, "unexpected-libfetch-timeout-result");
+            if (reading_body) {
+                unsigned char prefix[16];
+                size_t count = fread(prefix, 1, sizeof(prefix), file);
+                if (count == 5 && !memcmp(prefix, "first", 5) && ferror(file) && !feof(file)
+                        && errno == ETIMEDOUT && fetchLastErrCode == FETCH_TIMEOUT)
+                    outcome = "libfetch-body-timeout:first";
+            }
+            fclose(file);
         }
+        fetchTimeout = original_timeout;
+        free(copy);
+        probe_string_dup(error, outcome);
         return false;
     }
     if (!strncmp(copy, "conditional-", 12)) {
