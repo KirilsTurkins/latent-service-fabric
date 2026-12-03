@@ -345,7 +345,12 @@ python3 tools/typescript_capsule.py dependencies "$app"
 Build the local node, packaging tools and SDK frontend. The engine and compiler
 splicer each require the matching receipt. These two source-built products
 were retained by the [runtime input workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46930697862).
-A local copy of the same reviewed products works with the same build command.
+To build both products locally after the retained downloads expire, follow the
+`source-splicer` and `promise-library` jobs in the [TypeScript guest workflow](../../.github/workflows/typescript-guest.yml).
+Use the output directories from `build_typescript_source_splicer.py` and the
+import-enabled `build_typescript_native_engine.py` invocation as
+`$work/splicer` and `$work/engine`. The two download commands below retrieve
+the same input formats.
 
 ```bash
 cargo build --locked -p latentd --features development-outbound-streams --bin latentd
@@ -375,3 +380,9 @@ client connects, half-closes and reads peer EOF. The same client receives
 revocation, the driver checks the original destination again, deletes the
 deployment and verifies clean shutdown. The run writes its measured outcomes
 and component digest to `$work/result/result.json`.
+
+The [standalone run](../testing/evidence/stream-operator-standard-client-2026-12-03.json)
+records the selected npm source, signed publication and native executable
+digests. The granted peer received one connection. The alternate peer and
+the revoked destination received zero. The node reported zero outstanding
+stream owners and zero quarantined connections before deployment cleanup.
