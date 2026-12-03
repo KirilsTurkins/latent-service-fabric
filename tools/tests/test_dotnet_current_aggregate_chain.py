@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from tools import qualify_dotnet_finite_waits as qualification
 from tools.dotnet_guest import aggregate_task_wait
-from tools.dotnet_guest.managed_work import INLINE_PRIMARY_REWRITE_RECEIPT
+from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import ROOT
 from tools.tests import test_dotnet_finite_wait_programme as fixtures
@@ -26,15 +26,15 @@ class CurrentAggregateFilesystemChain(unittest.TestCase):
             extras = {'profile', 'frameworkInput', 'tool', 'derived', 'sourceCaptureDigest',
                 'targetsDigest', 'nativeAotReferenceBinding', 'selection'}
             controlled.update({key: before[key] for key in extras})
-            controlled.update(outputDigest=before['outputDigest'], generatedHelperCount=113,
+            controlled.update(outputDigest=before['outputDigest'], generatedHelperCount=116,
                 finiteWaitObservation=qualification.task_wait.FINITE_OBSERVATION,
-                unchangedOriginalMethods=44706, managedAcceptedWork=copy.deepcopy(INLINE_PRIMARY_REWRITE_RECEIPT),
+                unchangedOriginalMethods=44703, managedAcceptedWork=copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
                 aggregateTaskWait=copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED))
             docs['task-wait-port.json'] = controlled
-            docs['closed-filesystem-port.json']['unchangedBaseMethods'] = 44857
+            docs['closed-filesystem-port.json']['unchangedBaseMethods'] = 44860
             docs['runtime-profile.json']['profile'] = 'runtime-managed'
             selection = docs['compiler-patches.json']['patches'][0]['selection']
-            selection.update(generatedHelperCount=113, finiteWaitObservation=qualification.task_wait.FINITE_OBSERVATION,
+            selection.update(generatedHelperCount=116, finiteWaitObservation=qualification.task_wait.FINITE_OBSERVATION,
                              aggregateTaskWait=controlled['aggregateTaskWait'])
             def publish(values):
                 for name, value in values.items():

@@ -19,13 +19,21 @@ class PendingEventWitnessReceiptTests(unittest.TestCase):
                 'response': {'outcomeKnown': True}, 'decoded': [{'ok': fixture.expected(mode)}]},
              'retirement': {'phase': 'dotnet-ordinary-tasks-' + mode + '-retired'}}
             for mode in cases]}}
+        fault = receipt['dotnetTaskRuntime']['cases'][cases.index('attached-fault-at-root')]
+        fault['invocation'] = {'processReaped': True, 'exitCode': 4, 'decoded': None,
+            'response': {'outcomeKnown': True, 'category': 'platform-failure',
+                         'error': {'code': 'guest-trap'}, 'data': {'terminalState': 'guest_trap'}}}
         require_reset_notification_receipt(captured, receipt)
-        for mutation in ('legacy', 'not-pending', 'other-thread', 'duplicate-setter', 'exception',
+        for mutation in ('successful-unobserved-fault', 'legacy', 'not-pending', 'other-thread', 'duplicate-setter', 'exception',
                          'unreaped', 'unknown', 'exit', 'retirement', 'source'):
             inputs, wrong = copy.deepcopy(captured), copy.deepcopy(receipt)
             event = wrong['dotnetTaskRuntime']['cases'][cases.index(fixture.EVENT_WAIT_MODE)]
             observed = event['invocation']
-            if mutation == 'legacy': observed['decoded'] = [{'ok': 'ordinary-tasks:manual-reset-sibling|fresh=1'}]
+            if mutation == 'successful-unobserved-fault':
+                fault = wrong['dotnetTaskRuntime']['cases'][cases.index('attached-fault-at-root')]
+                fault['invocation'] = {'processReaped': True, 'exitCode': 0,
+                    'response': {'outcomeKnown': True}, 'decoded': [{'ok': fixture.expected('attached-fault-at-root')}]}
+            elif mutation == 'legacy': observed['decoded'] = [{'ok': 'ordinary-tasks:manual-reset-sibling|fresh=1'}]
             elif mutation == 'not-pending': observed['decoded'] = [{'ok': expected.replace('pending=1', 'pending=0')}]
             elif mutation == 'other-thread': observed['decoded'] = [{'ok': expected.replace('same-thread=1', 'same-thread=0')}]
             elif mutation == 'duplicate-setter': observed['decoded'] = [{'ok': expected.replace('setter=1', 'setter=2')}]

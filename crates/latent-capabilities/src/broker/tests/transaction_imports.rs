@@ -1,3 +1,5 @@
+mod network_plans;
+
 use super::*;
 use latent_core::{transaction_contract::Value, BudgetProfile};
 use latent_executor::transaction::{

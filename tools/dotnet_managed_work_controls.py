@@ -130,6 +130,8 @@ CASES = (
     'required-result-allocation-failure-preserves-parent',
     'required-result-active-alias-observation', 'required-result-uncertain-alias-fences-entry',
     'required-result-ordinary-alias-preserves-parent',
+    'attached-fault-observed-after-cancellation', 'attached-fault-unobserved-after-cancellation',
+    'scheduler-fault-after-observed-inline-task',
     'independent-inner-observed-fault', 'inner-scheduled-after-alias',
     'independent-inner-releases-capacity', 'shared-inner-scheduled-before-alias',
     'shared-inner-scheduled-after-alias', 'independent-inner-reentrant-admission',

@@ -447,6 +447,107 @@ internal static class StateControl
 
     // The registry calls below model the order of the injected pinned-CoreLib
     // hooks; the Tasks and Unwrap continuation are the real host CLR objects.
+    // Read the reference CLR's real holder without observing Task.Exception.
+    private static object? CoreField(object value, Type type, string name) =>
+        type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(value);
+
+    private static object ExceptionHolder(Task task)
+    {
+        var properties = CoreField(task, typeof(Task), "m_contingentProperties")!;
+        return CoreField(properties, properties.GetType(), "m_exceptionsHolder")!;
+    }
+
+    private static bool IsHandled(object holder) => (bool)CoreField(holder, holder.GetType(), "m_isHandled")!;
+
+    private static void AttachedFaultControl(bool observe)
+    {
+        using var cancel = new CancellationTokenSource();
+        var gate = new TaskCompletionSource<TaskCompletionSource<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var original = new InvalidOperationException("attached-child-fault-after-parent-cancellation");
+        var parent = new Task(() => {
+            gate.SetResult(new TaskCompletionSource<int>(TaskCreationOptions.AttachedToParent));
+            cancel.Cancel();
+            cancel.Token.ThrowIfCancellationRequested();
+        }, cancel.Token);
+        ManagedWorkRuntime.Schedule(parent);
+        parent.Start(TaskScheduler.Default);
+        Need(gate.Task.Wait(TimeSpan.FromSeconds(5)));
+        var child = gate.Task.Result;
+        Need(SpinWait.SpinUntil(() => parent.Status == TaskStatus.WaitingForChildrenToComplete, TimeSpan.FromSeconds(5)));
+        var holder = ExceptionHolder(parent);
+        Need(IsHandled(holder) && CoreField(holder, holder.GetType(), "m_faultExceptions") is null);
+        child.SetException(original);
+        Need(parent.IsFaulted && ReferenceEquals(ExceptionHolder(parent), holder) && !IsHandled(holder));
+        ManagedWorkRuntime.Observed(parent, false);
+        ManagedWorkRuntime.Completed(parent);
+        Need(Count(6) == 1 && Count(0) == 1);
+        if (observe)
+        {
+            Need(ReferenceEquals(parent.Exception!.Flatten().InnerExceptions.Single(), original));
+            ManagedWorkRuntime.Observed(parent);
+            Finish();
+        }
+        else
+        {
+            AggregateException? failure = null;
+            try { ManagedWorkRuntime.JoinAcceptedWork(); } catch (AggregateException error) { failure = error; }
+            Need(ReferenceEquals(failure?.Flatten().InnerExceptions.Single(), original));
+            ManagedWorkRuntime.FinishedPhysicalDrain();
+        }
+        Need(maximumResults == 1 && Owners.Count == 0);
+    }
+
+    private sealed class ThrowAfterExecution(Action<Task> after, Exception error) : TaskScheduler
+    {
+        protected override IEnumerable<Task>? GetScheduledTasks() => Array.Empty<Task>();
+        protected override bool TryExecuteTaskInline(Task task, bool previouslyQueued)
+        {
+            Need(TryExecuteTask(task));
+            after(task);
+            throw error;
+        }
+        protected override void QueueTask(Task task) => TryExecuteTaskInline(task, false);
+    }
+
+    private static void LateSchedulerFaultControl()
+    {
+        var initial = new InvalidOperationException("first-task-fault");
+        var later = new InvalidOperationException("scheduler-failed-after-execution");
+        var gate = new TaskCompletionSource<int>();
+        var scheduler = new ThrowAfterExecution(task => {
+            ManagedWorkRuntime.Completed(task);
+            Need(Count(0) == 2 && Count(6) == 0);
+            Need(ReferenceEquals(task.Exception!.Flatten().InnerExceptions.Single(), initial));
+            ManagedWorkRuntime.Observed(task);
+            // An independent completed Task can release its own slot while
+            // this scheduler still has custody of the original Task.
+            var sibling = Pending(); ManagedWorkRuntime.Schedule(sibling.Task); Complete(sibling);
+            Need(Count(0) == 2 && Count(6) == 0 && IsHandled(ExceptionHolder(task)));
+        }, later);
+        var actual = gate.Task.ContinueWith(_ => { throw initial; }, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, scheduler);
+        ManagedWorkRuntime.Schedule(actual);
+        Need(ManagedWorkRuntime.ChangeFaultProducers(actual, 1) == 1);
+        // On the pinned CLR the second Finish attempts to dispatch the Task's
+        // already-consumed continuation sentinel. Preserve that original failure
+        // and also keep the scheduler exception that CoreLib appended first.
+        InvalidCastException? originalFinishError = null;
+        try { gate.SetResult(1); } catch (InvalidCastException error) { originalFinishError = error; }
+        Need(originalFinishError?.StackTrace?.Contains("System.Threading.Tasks.Task.RunContinuations(", StringComparison.Ordinal) == true
+            && actual.IsFaulted && !IsHandled(ExceptionHolder(actual)));
+        ManagedWorkRuntime.Observed(actual, false);
+        ManagedWorkRuntime.FaultProducerReturned(actual, false);
+        Need(Count(0) == 1 && Count(6) == 1);
+        AggregateException? failure = null;
+        try { ManagedWorkRuntime.JoinAcceptedWork(); } catch (AggregateException error) { failure = error; }
+        var errors = failure!.Flatten().InnerExceptions;
+        Need(errors.Count == 2 && errors.Contains(initial)
+            && errors.Any(e => e is TaskSchedulerException && ReferenceEquals(e.InnerException, later)));
+        ManagedWorkRuntime.FinishedPhysicalDrain();
+        Need(maximumResults == 1 && Owners.Count == 0);
+    }
+
     private static void IndependentInnerFaultControl()
     {
         var failure = new ArgumentException("control-independent-inner-fault");
@@ -2659,6 +2760,9 @@ internal static class StateControl
             case "required-result-active-alias-observation": RequiredResultActiveAliasControl(); break;
             case "required-result-uncertain-alias-fences-entry": RequiredResultUncertainAliasControl(); break;
             case "required-result-ordinary-alias-preserves-parent": RequiredResultOrdinaryAliasControl(); break;
+            case "attached-fault-observed-after-cancellation": AttachedFaultControl(true); break;
+            case "attached-fault-unobserved-after-cancellation": AttachedFaultControl(false); break;
+            case "scheduler-fault-after-observed-inline-task": LateSchedulerFaultControl(); break;
             case "independent-inner-observed-fault": IndependentInnerFaultControl(); break;
             case "inner-scheduled-after-alias": InnerScheduledAfterAliasControl(); break;
             case "independent-inner-releases-capacity": IndependentInnerCapacityControl(); break;
