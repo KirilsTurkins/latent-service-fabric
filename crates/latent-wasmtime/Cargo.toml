@@ -29,6 +29,7 @@ java-guest-diagnostic = []
 rust-thread-trap-diagnostic = ["latent-component-threading/rust-thread-diagnostic-legacy"]
 # Experimental host only; ordinary builds cannot select this proof route.
 development-rust-http-combined = ["latent-component-threading/rust-http-combined-preview-diagnostic"]
+development-rust-worker-http = ["latent-component-threading/rust-thread-worker-u64-catalogue"]
 java-checkpoint-gc-trap-diagnostic = []
 
 [lints.rust]

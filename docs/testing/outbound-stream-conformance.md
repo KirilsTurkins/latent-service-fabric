@@ -51,6 +51,18 @@ inputs, runtime limits and the outstanding kernel and TLS qualification.
 [Retained Go receipt](evidence/go-published-smtp-lost-reply-2026-11-10.json)
 and [original job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42785338745/job/129725019256).
 
+The Go 1.27.4 component also ran unchanged `go-smtp` v0.26.0 after the peer
+accepted a message and lost its reply. The ordinary client reported an unknown
+outcome. The application could then explicitly submit the same message again.
+With a one-request allowance the peer saw one connection and one delivery.
+With two requests it saw two connections and two deliveries, and acknowledged
+the second. The activation ledger charged one and two requests respectively.
+Revoking the grant before another invocation produced a permission denial before
+Store creation, with zero connections and zero charges. A fresh ordinary client
+completed NOOP and QUIT. Each case observed a further 250 ms for unexpected
+connections and ended with zero user-space owners.
+[Signed component, dependency graph and per-case observations](evidence/go-published-smtp-explicit-resubmission-2026-12-02.json)
+
 The TypeScript reference-provider programme ran `is-port-reachable` 4.0.0 on
 the maintained `net.Socket` path. A separate signed call paused the reader,
 received one payload byte and EOF after resuming, and released its original

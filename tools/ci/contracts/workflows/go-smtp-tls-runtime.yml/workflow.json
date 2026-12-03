@@ -1,1 +1,60 @@
-{"kind":"workflow","policy":{"concurrency":{"cancel-in-progress":true,"group":"go-smtp-tls-runtime-${{ github.ref }}"},"name":"Execute ordinary Go SMTP and guest STARTTLS","on":{"push":{"branches":["feat/go-smtp-starttls-20261020","feat/go-smtp-v7-20261110","feat/go-published-smtp-v7-20261110","fix/go-smtp-reference-pin-20261110","test/go-smtp-lost-reply-20261110"]},"workflow_dispatch":{"inputs":{"profile":{"default":"v5","description":"Go runtime profile","options":["v5","v7"],"required":true,"type":"choice"},"program":{"default":"standard","description":"SMTP workload","options":["standard","published","published-lost-reply"],"required":true,"type":"choice"}}}},"permissions":{"contents":"read"}},"requiredJobs":["runtime"],"reviewReason":"Preserve original SMTP campaigns and add a separately selected published-client lost-reply case.","schemaVersion":"latent.ci.contracts.v1","workflow":".github/workflows/go-smtp-tls-runtime.yml"}
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": true,
+      "group": "go-smtp-tls-runtime-${{ github.ref }}"
+    },
+    "name": "Execute ordinary Go SMTP and guest STARTTLS",
+    "on": {
+      "push": {
+        "branches": [
+          "feat/go-smtp-starttls-20261020",
+          "feat/go-smtp-v7-20261110",
+          "feat/go-published-smtp-v7-20261110",
+          "fix/go-smtp-reference-pin-20261110",
+          "test/go-smtp-lost-reply-20261110"
+        ]
+      },
+      "workflow_dispatch": {
+        "inputs": {
+          "profile": {
+            "default": "v5",
+            "description": "Go runtime profile",
+            "options": [
+              "v5",
+              "v7"
+            ],
+            "required": true,
+            "type": "choice"
+          },
+          "program": {
+            "default": "standard",
+            "description": "SMTP workload",
+            "options": [
+              "standard",
+              "published",
+              "published-lost-reply"
+            ],
+            "required": true,
+            "type": "choice"
+          },
+          "qualify-installed-smtp": {
+            "default": false,
+            "description": "With v7 and published, exercise the packaged client on the standalone node",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "runtime"
+  ],
+  "reviewReason": "Qualify the published v7 Go client with the existing signed reference and an explicitly selected standalone node using the same packaged component.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
+}

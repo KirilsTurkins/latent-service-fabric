@@ -1,0 +1,217 @@
+{
+  "schemaVersion": "latent.c.libfetch.conditional.signed-summary.v1",
+  "issue": 690,
+  "observedOn": "2026-12-03",
+  "status": "passed",
+  "entry": "tools/c_http_stat_qualification.py",
+  "sourceHead": "62b166b964893e72198adb0b380006615e08252a",
+  "sourceTree": "4650766691e8f33e65d1d9e459d31a47f447d604",
+  "component": {
+    "sha256": "sha256:32322b486e06c5c7346c1c8ba75296349cb1ea927f4d29786ea4b8fb18897c7c",
+    "bytes": 132628
+  },
+  "nativeTuple": {
+    "sha256": "sha256:14835f480108b1651e41859a347303c3fc443cf010f46a557e0abeb2d4f87156",
+    "bytes": 1496
+  },
+  "limits": {
+    "parentSeconds": 1320,
+    "commandSeconds": 900,
+    "cleanupReserveSeconds": 5,
+    "jobs": 2,
+    "components": 1,
+    "cells": 21,
+    "clientCalls": 384,
+    "invocationProcesses": 21
+  },
+  "invocationProcesses": 21,
+  "cliCalls": 93,
+  "wireDates": [
+    [
+      "GET",
+      "Fri, 01 Jan 2100 00:00:00 GMT"
+    ],
+    [
+      "HEAD",
+      "Fri, 01 Jan 2100 00:00:00 GMT"
+    ],
+    [
+      "GET",
+      "Sun, 06 Nov 1994 08:49:37 GMT"
+    ]
+  ],
+  "cases": [
+    {
+      "case": "missing-grant",
+      "exitCode": 4,
+      "peerRequests": 0,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "normal",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "denied",
+      "exitCode": 3,
+      "peerRequests": 0,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "not-found",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "redirect",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "oversized",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "fresh",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-ignored",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-denied",
+      "exitCode": 3,
+      "peerRequests": 0,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-unsolicited",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-before",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-chunked",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-short-body",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "range-long-body",
+      "exitCode": 3,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "modified",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "conditional-get",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "conditional-head",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "conditional-changed",
+      "exitCode": 0,
+      "peerRequests": 1,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "conditional-denied",
+      "exitCode": 3,
+      "peerRequests": 0,
+      "committedMutations": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    }
+  ],
+  "missingProvider": {
+    "status": "passed",
+    "httpProviderInstalled": false,
+    "unavailableCountersCountedAsZero": false,
+    "cliCalls": 15,
+    "controlAttempts": 15,
+    "invocationAttempts": 1
+  },
+  "full690Qualified": false,
+  "fullCCostModelQualified": false,
+  "publisherAuthenticated": false,
+  "releasePublished": false
+}

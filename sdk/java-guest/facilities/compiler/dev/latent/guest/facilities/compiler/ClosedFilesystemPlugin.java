@@ -17,6 +17,10 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
     @Override public void install(TeaVMHost host) { host.add(this); }
 
     @Override public void transformClass(ClassHolder cls, ClassHolderTransformerContext context) {
+        if (cls.getName().equals("java.lang.System")) {
+            selectDirectoryProperties(cls);
+            return;
+        }
         if (!cls.getName().equals(OWNER)) return;
         if (!cls.getParent().equals("java.lang.Object") || cls.getMethods().size() != 34
                 || !List.copyOf(cls.getInterfaces()).equals(List.of("org.teavm.runtime.fs.VirtualFileSystem"))
@@ -46,6 +50,63 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
         exit.setValueToReturn(result);
         block.add(exit);
         cls.getMethod(WINDOWS).setProgram(program);
+    }
+
+    // Reading a system property must not consult the host for a home or temporary
+    // directory. The pinned classlib already supplies literals for isolated targets.
+    private static void selectDirectoryProperties(ClassHolder cls) {
+        var temp = directoryGetter(cls, "getTempDir", "tempDirectory", "/tmp");
+        var home = directoryGetter(cls, "getHomeDir", "homeDirectory", "/");
+        SystemPropertyTable.transform(cls);
+        temp.setProgram(literal("/tmp"));
+        home.setProgram(literal("/"));
+    }
+
+    private static MethodHolder directoryGetter(ClassHolder cls, String name, String nativeName, String fallback) {
+        var string = ValueType.object("java.lang.String");
+        var getter = cls.getMethod(new MethodDescriptor(name, string));
+        if (getter == null || !getter.getModifiers().contains(ElementModifier.STATIC)
+                || getter.getProgram() == null) throw changed();
+        var address = ValueType.object("org.teavm.interop.Address");
+        var fs = ValueType.object("org.teavm.runtime.fs.VirtualFileSystem");
+        var detector = new MethodReference("org.teavm.classlib.PlatformDetector", "isC", ValueType.BOOLEAN);
+        var originalCalls = new java.util.ArrayList<>(List.of(
+            new MethodReference("org.teavm.interop.Address", "sizeOf", ValueType.INTEGER),
+            new MethodReference("org.teavm.backend.c.runtime.Memory", "malloc", ValueType.INTEGER, address),
+            new MethodReference(OWNER, nativeName, address, ValueType.INTEGER),
+            new MethodReference("org.teavm.runtime.fs.VirtualFileSystemProvider", "getInstance", fs),
+            new MethodReference("java.lang.System", "toJavaString", address, ValueType.INTEGER, string),
+            new MethodReference("org.teavm.runtime.fs.VirtualFileSystem", "canonicalize", string, string)));
+        boolean testsPlatform = false;
+        int targetLiterals = 0;
+        for (var block : getter.getProgram().getBasicBlocks()) for (var instruction : block) {
+            if (instruction instanceof InvokeInstruction call) {
+                if (call.getMethod().equals(detector) && !testsPlatform) testsPlatform = true;
+                else if (!originalCalls.remove(call.getMethod())) throw changed();
+            } else if (instruction instanceof StringConstantInstruction value) {
+                if (!fallback.equals(value.getConstant())) throw changed();
+                targetLiterals++;
+            }
+        }
+        // TeaVM's C target folds isC before loading this plugin. The classpath
+        // model retains both arms. Both forms contain the same six C operations.
+        if (!originalCalls.isEmpty() || targetLiterals != (testsPlatform ? 1 : 0)) throw changed();
+        return getter;
+    }
+
+    private static Program literal(String value) {
+        var program = new Program();
+        program.createVariable();
+        var result = program.createVariable();
+        var block = program.createBasicBlock();
+        var constant = new StringConstantInstruction();
+        constant.setConstant(value);
+        constant.setReceiver(result);
+        block.add(constant);
+        var exit = new ExitInstruction();
+        exit.setValueToReturn(result);
+        block.add(exit);
+        return program;
     }
 
     private static void checked(ClassHolder cls, MethodDescriptor descriptor, MethodReference expected) {

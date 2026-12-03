@@ -8,6 +8,8 @@ use crate::{RootReceipt, rust_objects};
 use sha2::{Digest, Sha256};
 use wasmparser::{BinaryReader, Validator, WasmFeatures};
 
+pub mod worker_http;
+
 pub const RUST_PREIMAGE_SECTION: &str = "latent-rust-original-core-v1";
 pub const MAX_ORIGINAL_BYTES: usize = 1024 * 1024;
 pub const MAX_COMPONENT_BYTES: usize = 2 * 1024 * 1024;
@@ -19,7 +21,10 @@ pub const RUST_VERIFICATION_WORK_BYTES: usize = 48 * 1024 * 1024;
 const MAGIC: &[u8; 8] = b"LSFRPR01";
 const PUBLIC: &str = "examples:greeting/api@1.0.0#greet";
 const POST: &str = "cabi_post_examples:greeting/api@1.0.0#greet";
+#[cfg(not(rust_worker_u64_catalogue))]
 const SHELL: &[u8] = include_bytes!("rust_catalogue/normal-component-shell.bin");
+#[cfg(rust_worker_u64_catalogue)]
+const SHELL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-component-shell.bin");
 const ORIGINAL_WIT: &[u8] = include_bytes!("rust_catalogue/original-wit-metadata.bin");
 const ADAPTED_WIT: &[u8] = include_bytes!("rust_catalogue/adapted-wit-metadata.bin");
 const ORIGINAL_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/original-producers.bin");
@@ -33,9 +38,12 @@ const ENCODED_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/encoded-producer
 ))]
 const COMBINED_PREVIEW_SHELL: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-preview-shell.bin");
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_WIT: [&[u8]; 5] = [
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-0.bin"),
@@ -44,15 +52,21 @@ const COMBINED_WIT: [&[u8]; 5] = [
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-3.bin"),
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-4.bin"),
 ];
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_ORIGINAL_PRODUCERS: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-original-producers.bin");
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_ENCODED_PRODUCERS: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-encoded-producers.bin");
@@ -286,9 +300,12 @@ fn compare_encoded_main(source: &[u8], encoded: &[u8]) -> Result<(), &'static st
     Ok(())
 }
 
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 fn require_combined_wit(input: &[u8]) -> Result<(), &'static str> {
     if input.len() > MAX_ORIGINAL_BYTES {
@@ -317,9 +334,30 @@ fn require_combined_wit(input: &[u8]) -> Result<(), &'static str> {
     Ok(())
 }
 
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+/// Derive the application core for the current owned-worker HTTP profile.
+/// The five complete compiler WIT payloads and the original worker graph
+/// must both match. This source proof grants no component or host authority.
+pub fn derive_worker_http_core(
+    original: &[u8],
+) -> Result<(Vec<u8>, rust_objects::RustSourceDerivationReceipt), &'static str> {
+    #[cfg(rust_worker_u64_catalogue)]
+    {
+        require_combined_wit(original)?;
+        rust_objects::derive_combined_preview_core(original, PUBLIC, POST)
+    }
+    #[cfg(not(rust_worker_u64_catalogue))]
+    {
+        let _ = original;
+        Err("rust-combined-current-worker-catalogue-required")
+    }
+}
+
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 fn compare_combined_encoded_main(source: &[u8], encoded: &[u8]) -> Result<(), &'static str> {
     require_combined_wit(source)?;
@@ -580,7 +618,7 @@ pub fn verify_rust_component_routing(
         return Err("rust-component-original-byte-bound");
     }
     let main = main_from_envelope(component)?;
-    let (expected, proof) = rust_objects::derive_source_core(original, PUBLIC, POST)?;
+    let (expected, proof) = derive_rust_public_core(original)?;
     if expected.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-component-derived-byte-bound");
     }
@@ -649,6 +687,13 @@ fn preimage(input: &[u8]) -> Result<(&[u8], &[u8]), &'static str> {
     Err("rust-component-original-preimage-required")
 }
 
+/// Derive the admitted public ABI from the original application produced by Cargo.
+pub fn derive_rust_public_core(
+    original: &[u8],
+) -> Result<(Vec<u8>, rust_objects::RustSourceDerivationReceipt), &'static str> {
+    rust_objects::derive_source_core(original, PUBLIC, POST)
+}
+
 /// Package only an already source-authenticated ordinary normal component.
 /// The original core is untrusted proof material, not an enablement marker.
 pub fn attach_rust_original_core(
@@ -707,12 +752,22 @@ mod tests {
         );
     }
 
-    #[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+    #[cfg(all(
+        not(feature = "rust-thread-diagnostic-legacy"),
+        not(rust_worker_u64_catalogue)
+    ))]
     const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/catalogue-original-core.wasm");
+    #[cfg(rust_worker_u64_catalogue)]
+    const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/original-core.wasm");
     #[cfg(feature = "rust-thread-diagnostic-legacy")]
     const ORIGINAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/legacy-original-core.wasm"));
-    #[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+    #[cfg(all(
+        not(feature = "rust-thread-diagnostic-legacy"),
+        not(rust_worker_u64_catalogue)
+    ))]
     const COMPONENT: &[u8] = include_bytes!("rust_catalogue/catalogue-normal-component.wasm");
+    #[cfg(rust_worker_u64_catalogue)]
+    const COMPONENT: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-component.wasm");
     #[cfg(feature = "rust-thread-diagnostic-legacy")]
     const COMPONENT: &[u8] =
         include_bytes!(concat!(env!("OUT_DIR"), "/legacy-normal-component.wasm"));
@@ -844,6 +899,8 @@ mod tests {
             proof.catalogue_origin_head,
             if cfg!(feature = "rust-thread-diagnostic-legacy") {
                 "f401e388a7542b8f9cd9bbd987dbcc65814262d6"
+            } else if cfg!(rust_worker_u64_catalogue) {
+                "5cf3259d8dd6d8c8043335c55c45510d86a89125"
             } else {
                 "72707ee61ce4784f7c866f2835f474554df8d922"
             }

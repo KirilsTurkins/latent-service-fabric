@@ -74,6 +74,7 @@ public final class ScheduledNullFactoryActivationControl {
             if (mode.equals("factory-throw")) throw failure;
             return null;
         });
+        pool.setRemoveOnCancelPolicy(true);
         ScheduledFuture<?> future = null;
         try { future = pool.schedule(() -> { throw new AssertionError("no-worker-task-ran"); }, 0, TimeUnit.NANOSECONDS); }
         catch (IllegalStateException error) { require(mode.equals("factory-throw") && error == failure, "wrong-factory-failure"); }
@@ -205,7 +206,7 @@ public final class ScheduledNullFactoryActivationControl {
         require((boolean)invoke("pending"), "later-work-not-scanned-after-mutation");
         Activation.unmanageRetired(mutator);
         require(future.cancel(false), "mutation-control-work-not-cancelled");
-        held(0, 0, 1);
+        held(1, 0, 1);
         require((boolean)invoke("retireIdlePools") && later.isRetired(), "mutation-control-pool-not-retired");
         held(0, 0, 0); finishRoot(root);
     }

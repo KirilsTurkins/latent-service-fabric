@@ -26,7 +26,8 @@ CASES = BASELINE_CASES + ('cancel-pending',)
 RESET_NOTIFICATION_MODE = 'reset-notification-refusal'
 EVENT_WAIT_MODE = 'manual-reset-sibling'
 TIMER_CHANGE_CASES = ('timer-change-before-dispose', 'timer-change-after-dispose')
-QUALIFICATION_CASES = CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES + (RESET_NOTIFICATION_MODE,)
+FAULT_CASES = ('attached-fault-observed', 'attached-fault-at-root', 'fresh-after-attached-fault')
+QUALIFICATION_CASES = CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES + (RESET_NOTIFICATION_MODE,) + FAULT_CASES
 CANCEL_CASE = '        case "cancel-pending": {\n            using var cancellation = new CancellationTokenSource();\n            var token = cancellation.Token;\n            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);\n            var running = Task.Run(async () => {\n                Stage = "cancel-pending-delay";\n                var delay = Task.Delay(10000, token);\n                Incomplete(delay);\n                entered.SetResult(true);\n                await delay.ConfigureAwait(false);\n                throw new Exception("pending cancellation ignored");\n            }, token);\n            Stage = "cancel-pending-enter";\n            entered.Task.GetAwaiter().GetResult();\n            Incomplete(running);\n            Stage = "cancel-pending-cancel";\n            cancellation.Cancel();\n            try { running.GetAwaiter().GetResult(); throw new Exception("running task did not cancel"); }\n            catch (OperationCanceledException error) {\n                if (error.CancellationToken != token || !running.IsCanceled)\n                    throw new Exception("pending cancellation identity or state changed");\n            }\n            break;\n        }\n'
 RESET_NOTIFICATION_CASE = r'''        case "reset-notification-refusal": {
             Stage = "reset-notification-setup";
@@ -99,6 +100,38 @@ EVENT_WAIT_CASE = r'''        case "manual-reset-sibling": {
             return "ordinary-tasks:manual-reset-sibling|pending=1|same-thread=1|setter=1|fresh=1";
         }
 '''
+FAULT_SOURCE = r'''        case "attached-fault-observed":
+        case "attached-fault-at-root": {
+            using var cancel = new CancellationTokenSource();
+            var attached = new TaskCompletionSource<TaskCompletionSource<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var original = new InvalidOperationException("attached-child-fault-after-parent-cancellation");
+            Stage = "parent-submit";
+            var parent = Task.Factory.StartNew(() => {
+                attached.SetResult(new TaskCompletionSource<int>(TaskCreationOptions.AttachedToParent));
+                cancel.Cancel();
+                cancel.Token.ThrowIfCancellationRequested();
+            }, cancel.Token, TaskCreationOptions.None, TaskScheduler.Default);
+            Stage = "parent-cancellation";
+            var child = attached.Task.GetAwaiter().GetResult();
+            for (int i = 0; i < 32 && !parent.IsCompleted && parent.Status != TaskStatus.WaitingForChildrenToComplete; i++)
+                Task.Delay(1).Wait();
+            if (parent.Status != TaskStatus.WaitingForChildrenToComplete || child.Task.IsCompleted)
+                throw new InvalidOperationException("parent did not retain the pending attached child");
+            Stage = "late-attached-fault";
+            child.SetException(original);
+            if (!parent.IsFaulted) throw new InvalidOperationException("child fault did not reach parent");
+            if (mode == "attached-fault-observed") {
+                var faults = parent.Exception!.Flatten().InnerExceptions;
+                if (faults.Count != 1 || !ReferenceEquals(faults[0], original))
+                    throw new InvalidOperationException("parent lost original child exception");
+            }
+            break;
+        }
+        case "fresh-after-attached-fault":
+            goto case "run";
+'''
+
+
 TIMER_CHANGE_SOURCE = r'''        case "timer-change-before-dispose":
         case "timer-change-after-dispose": {
             bool changeFirst = mode == "timer-change-before-dispose";
@@ -371,7 +404,7 @@ def selected_fixture(monitor_cancel: bool = False, *, reset_notification: bool =
         require(source.count(marker) == 1 and 'case "reset-notification-refusal"' not in source
                 and 'case "manual-reset-sibling"' not in source,
                 'dotnet-task-reset-notification-source')
-        return source.replace(marker, EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE + marker), QUALIFICATION_CASES
+        return source.replace(marker, EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE + FAULT_SOURCE + marker), QUALIFICATION_CASES
     return source, CASES
 
 

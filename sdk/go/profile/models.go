@@ -76,6 +76,7 @@ const (
 	DiagnosticReasonNativeThreadStartLimit      DiagnosticReason = 24
 	DiagnosticReasonNativeMemoryExhausted       DiagnosticReason = 25
 	DiagnosticReasonGuestStackExhausted         DiagnosticReason = 26
+	DiagnosticReasonRuntimeOwnersOutstanding    DiagnosticReason = 27
 )
 
 type DiagnosticProfile int32

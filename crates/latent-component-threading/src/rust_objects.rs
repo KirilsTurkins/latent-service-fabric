@@ -1,17 +1,19 @@
 //! Closed, host-owned original-object expectations for the selected Rust port.
 //!
-//! A guest cannot provide or select this catalogue. The current immutable corpus
-//! is the independently verified root-retirement observation retained by run
-//! 41219448914. Its original app and guarded core compiled; the ordinary guest
-//! was not run because the stale catalogue refused the changed object graph.
-//! This source proof alone does not enable any runtime or component profile.
+//! Each build selects one immutable host-owned corpus. Original bodies, object
+//! references and the component envelope are bound to that corpus.
+
 use wasmparser::{BinaryReader, Encoding, Operator, Parser, Payload, Validator};
 
 // The diagnostic feature is selected at build time, never from guest input.
-// Both catalogues are fixed host-owned sources with exact original identities.
-#[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+// Each catalogue has its own original bodies and symbolic references.
+#[cfg(all(not(feature = "rust-thread-diagnostic-legacy"), not(rust_worker_u64_catalogue)))]
 #[rustfmt::skip]
 #[path = "rust_catalogue.rs"]
+mod catalogue;
+#[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[path = "rust_catalogue/worker-u64-v1/catalogue.rs"]
 mod catalogue;
 #[cfg(feature = "rust-thread-diagnostic-legacy")]
 #[rustfmt::skip]
@@ -19,9 +21,18 @@ mod catalogue {
     include!(concat!(env!("OUT_DIR"), "/rust_catalogue.rs"));
 }
 
-const NODE_COUNT: usize = 1221;
-#[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+const NODE_COUNT: usize = if cfg!(rust_worker_u64_catalogue) {
+    1236
+} else {
+    1221
+};
+#[cfg(all(
+    not(feature = "rust-thread-diagnostic-legacy"),
+    not(rust_worker_u64_catalogue)
+))]
 const REFERENCE_COUNT: usize = 5246;
+#[cfg(rust_worker_u64_catalogue)]
+const REFERENCE_COUNT: usize = 5414;
 #[cfg(feature = "rust-thread-diagnostic-legacy")]
 const REFERENCE_COUNT: usize = 5245;
 const MAX_BYTES: usize = 1024 * 1024;
@@ -45,9 +56,12 @@ const NORMAL_LIMITS: SourceLimits = SourceLimits {
     functions: MAX_FUNCTIONS,
     imports: MAX_IMPORTS,
 };
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_PREVIEW_LIMITS: SourceLimits = SourceLimits {
     functions: 2048,
@@ -926,7 +940,11 @@ fn callback_plan(
         results: &[],
     };
     let notified = Signature {
-        params: &[0x7f, 0x7f],
+        params: if cfg!(rust_worker_u64_catalogue) {
+            &[0x7f, 0x7e]
+        } else {
+            &[0x7f, 0x7f]
+        },
         results: &[],
     };
     let functions = [
@@ -1067,10 +1085,12 @@ fn dispatch_helper(
     type_index: u32,
     fallback: bool,
 ) -> Result<Vec<u8>, &'static str> {
-    if !signature.params.iter().all(|ty| *ty == 0x7f)
-        || !(1..=2).contains(&signature.params.len())
-        || !(signature.results.is_empty() || signature.results == [0x7f])
-    {
+    let standard = matches!(signature.params, [0x7f] | [0x7f, 0x7f])
+        && (signature.results.is_empty() || signature.results == [0x7f]);
+    let worker = cfg!(rust_worker_u64_catalogue)
+        && signature.params == [0x7f, 0x7e]
+        && signature.results.is_empty();
+    if !standard && !worker {
         return Err("rust-callback-helper-signature");
     }
     let mut body = vec![0];
@@ -1796,9 +1816,12 @@ pub fn derive_source_core(
 // Source proof for the separately authenticated uncomposed HTTP preview only.
 // The caller must verify its complete fixed WIT and component envelope. This
 // helper does not authorize a guest, create a runtime, or change normal limits.
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 pub(super) fn derive_combined_preview_core(
     input: &[u8],
@@ -1854,7 +1877,7 @@ fn derive_source_core_with_limits(
         .ok_or("rust-source-panic-function-remap")?;
     let threaded_module = Original::parse_with_limits(&threaded, limits)?;
     let panic_body_digest = Sha256::digest(threaded_module.body(panic_function)?).into();
-    let (rooted, root) = super::transform_owned_guarded_canonical_root_with_system_panic_trap(
+    let (rooted, root) = super::root::guarded_root_with_panic::<{ cfg!(rust_worker_u64_catalogue) }>(
         &threaded,
         thread.stack.derived_digest,
         &thread,
@@ -1873,8 +1896,11 @@ fn derive_source_core_with_limits(
     {
         return Err("rust-source-derived-reservation-drift");
     }
-    let (derived, _) =
-        super::admission::transform_derived_thread_admission(&rooted, root.derived_digest)?;
+    let (derived, _) = if cfg!(rust_worker_u64_catalogue) {
+        super::transform_owned_thread_admission(&rooted, root.derived_digest)?
+    } else {
+        super::admission::transform_derived_thread_admission(&rooted, root.derived_digest)?
+    };
     let derived = if adapt_wit {
         super::rust_component::adapt_original_public_wit(&derived)?
     } else {
@@ -1902,8 +1928,13 @@ fn derive_source_core_with_limits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+    #[cfg(all(
+        not(feature = "rust-thread-diagnostic-legacy"),
+        not(rust_worker_u64_catalogue)
+    ))]
     const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/catalogue-original-core.wasm");
+    #[cfg(rust_worker_u64_catalogue)]
+    const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/original-core.wasm");
     #[cfg(feature = "rust-thread-diagnostic-legacy")]
     const ORIGINAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/legacy-original-core.wasm"));
     const PUBLIC: &str = "examples:greeting/api@1.0.0#greet";
@@ -1956,7 +1987,11 @@ mod tests {
         assert!(!proof.bindings.contains(&UNBOUND));
         assert_eq!(
             (proof.stack_low, proof.stack_high, proof.memory_bytes),
-            (27968, 1142080, 1179648)
+            if cfg!(rust_worker_u64_catalogue) {
+                (28336, 1142448, 1179648)
+            } else {
+                (27968, 1142080, 1179648)
+            }
         );
         let module = Original::parse(ORIGINAL).unwrap();
         let selected = source_role(&proof, "runtime13executor_root12progress_all").unwrap();
@@ -1966,25 +2001,25 @@ mod tests {
             .find(|(node, index)| node.kind == 0 && *index == selected)
             .unwrap()
             .0;
-        // The original retirement path must notify the existing completion
-        // queue. This binds the reviewed extra edge without relaxing any
-        // full-body, referent, mutation or incoming-dispatch check below.
+        // The worker-generation compiler inlines changed() in progress_all.
+        // Its original relocation therefore names the physical wait queue directly.
+        let completion_notification = if cfg!(rust_worker_u64_catalogue) {
+            "9WaitQueue10notify_all"
+        } else {
+            "executor_root7changed"
+        };
         let notifications = node
             .references
             .iter()
             .filter(|reference| {
                 reference.kind == 0
                     && matches!(&reference.target, Target::Definition(index)
-                        if catalogue::NODES[*index as usize].name.ends_with("executor_root7changed"))
+                        if catalogue::NODES[*index as usize].name.ends_with(completion_notification))
             })
             .count();
         assert_eq!(
             notifications,
-            if cfg!(feature = "rust-thread-diagnostic-legacy") {
-                0
-            } else {
-                1
-            }
+            usize::from(!cfg!(feature = "rust-thread-diagnostic-legacy"))
         );
         let body = module.body(selected).unwrap();
         let start = body_start(ORIGINAL, selected, module.imports.len());
@@ -2060,8 +2095,7 @@ mod tests {
         let (targets, sites) = callback_plan(&module, &proof).unwrap();
         assert_eq!(sites.iter().filter(|site| site.fallback).count(), 1);
         let sealed = seal_original_callbacks(ORIGINAL).unwrap();
-        // Exact independently retained Python production derivation from run
-        // 41219448914, artifact 13049262956. This compares emissions, not execution.
+        // Each digest comes from the source-side derivation for that compiler graph.
         assert_eq!(
             Sha256::digest(&sealed)
                 .iter()
@@ -2069,6 +2103,8 @@ mod tests {
                 .collect::<String>(),
             if cfg!(feature = "rust-thread-diagnostic-legacy") {
                 "4b38efc1a41848dee2ec1d8bd1eb4861c5698181bc2ec1daae8058e2fdeb2486"
+            } else if cfg!(rust_worker_u64_catalogue) {
+                "9111b4b133ed87e20bef01af887b0d4309d260ae44afd7534ead7f3e3e71434b"
             } else {
                 "3266c7213c8dfbecfde51dcbd66934c92eac5bd9cfb373fa28f09a1739d97463"
             }
@@ -2118,13 +2154,20 @@ mod tests {
                 .collect::<String>(),
             if cfg!(feature = "rust-thread-diagnostic-legacy") {
                 "deae45d5e79418aaf552948f38afc5d8e98f2ccf494aa8ebe55842a4d3ecc423"
+            } else if cfg!(rust_worker_u64_catalogue) {
+                "99b3776727fd63d413849efe904f613875aef064a0bec56d16ac15b7e1b6991c"
             } else {
                 "e976d80b529cdc91e5a6f2255d4aeb8db6412a690b039578c75a7dbd76363c22"
             }
         );
-        assert_eq!(receipt.original_panic_function, 525);
-        assert_eq!(receipt.root.canonical_system_panic_trap, Some(526));
-        assert_eq!(receipt.root.canonical_system_stack_high, Some(1142080));
+        let (panic, stack_high) = if cfg!(rust_worker_u64_catalogue) {
+            (528, 1142448)
+        } else {
+            (525, 1142080)
+        };
+        assert_eq!(receipt.original_panic_function, panic);
+        assert_eq!(receipt.root.canonical_system_panic_trap, Some(panic + 1));
+        assert_eq!(receipt.root.canonical_system_stack_high, Some(stack_high));
         assert_eq!(
             receipt.root.root_stack_high - receipt.root.root_stack_low,
             1024 * 1024

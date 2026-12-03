@@ -203,6 +203,19 @@ def _versions(commands, tools):
     require(wasm in WASM_REPORTS, 'wasm-tools-version')
 
 
+def adapter_path_flags(root: Path, cargo_home: Path, target: Path) -> str:
+    """Give compiled panic locations stable names across checkouts and registries."""
+    flags = []
+    for path, name in ((cargo_home / 'registry/src', '/lsf/cargo/registry/src'),
+                       (root, '/lsf/source'), (target, '/lsf/target')):
+        absolute = (root / path).absolute()
+        require('\x1f' not in str(absolute), 'adapter-path-flag-separator')
+        for source in dict.fromkeys((absolute, absolute.resolve())):
+            require('\x1f' not in str(source), 'adapter-path-flag-separator')
+            flags.append('--remap-path-prefix=' + str(source) + '=' + name)
+    return '\x1f'.join(flags)
+
+
 def install(directory: Path):
     # Refuse before creating output, running tools, or fetching a composer.
     require(sys.platform == 'linux' and platform.machine() in {'x86_64', 'AMD64'},
@@ -230,6 +243,8 @@ def install(directory: Path):
         wac = composer.install(directory, ROOT / 'sdk/dotnet-guest', commands)
         tools_before['component-composer'] = _identity(wac, 'component-composer', composer.SIZE)
         target = directory / 'target'
+        cargo_home = Path(environment.get('CARGO_HOME') or Path.home() / '.cargo')
+        environment['CARGO_ENCODED_RUSTFLAGS'] = adapter_path_flags(ROOT, cargo_home, target)
         stage = 'runtime-compile'
         commands.run('standard-http-runtime-compile', tools['cargo'], 'build', '--quiet',
             '--locked', '--offline', '--manifest-path', ROOT / 'tools/toolchain-smoke/Cargo.toml',

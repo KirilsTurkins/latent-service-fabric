@@ -1,6 +1,17 @@
 # Ordinary managed tasks without HTTP authority
 
-The current signed Linux rerun on development `fc82effe057c99e278646010a3b7f1e0a1cfef80`
+The signed December 2 build completed 59 node invocations, including 27 managed
+Task cases. An ordinary NuGet library observed an attached child's original
+exception through its parent and returned successfully. With the same child
+left unobserved, root drain produced a public guest trap. The next invocation
+returned successfully. Every managed Task case ended with zero active or
+quarantined cells, queued activations and reserved quota. The CoreLib port
+uses the installed fault holder and retains each Task while any of its three
+framework scheduling paths can still append a fault. The
+[case results and CoreLib identities](../testing/evidence/dotnet-attached-task-faults-2026-12-02.json)
+include both successful calls, the trap and their measured costs.
+
+The November 23 signed Linux rerun on development `fc82effe057c99e278646010a3b7f1e0a1cfef80`
 completed 54 node invocations. Its 22 managed-task cases cover the default
 scheduler and ThreadPool, timers and cancellation, a pending manual-reset
 event with a runnable sibling, and captured and suppressed execution contexts.

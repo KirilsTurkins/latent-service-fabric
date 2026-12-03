@@ -16,6 +16,7 @@ public final class ScheduledNoopInflightControl {
     }
     public static void main(String[] args) throws Exception {
         String mode=args[0];ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(1);
+        executor.setRemoveOnCancelPolicy(true);
         CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1),secondReturned=new CountDownLatch(1);
         AtomicReference<String> held=new AtomicReference<>();AtomicReference<Throwable> firstError=new AtomicReference<>();
         AtomicReference<Boolean> firstResult=new AtomicReference<>(),secondResult=new AtomicReference<>();Thread first=null,second=null;

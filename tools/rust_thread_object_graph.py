@@ -277,10 +277,9 @@ def sections(raw):
     reader = Reader(raw[8:])
     parts = []
     while reader.p < len(reader.raw):
+        require(len(parts) < 512, 'rust-object-bounds-or-encoding')
         tag = reader.byte()
         parts.append((tag, reader.blob(reader.number())))
-    if not len(parts) <= 512:
-        raise ValueError('rust-object-bounds-or-encoding')
     return parts
 
 def signature(reader):

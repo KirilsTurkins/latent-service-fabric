@@ -30,10 +30,10 @@ class MediaPeer(Peer):
 
 
 class PostProgrammePeer(Peer):
-    """Observe the fixed media type on the three POSTs and its absence on the GET."""
+    """Observe the fixed media type on the three POSTs and its absence on both GETs."""
 
     METHODS = {'method-bytes': b'POST', 'commit-close': b'POST',
-               'commit-pending': b'POST', 'domain-json': b'GET'}
+               'commit-pending': b'POST', 'domain-json': b'GET', 'truncated-body': b'GET'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -52,4 +52,4 @@ class PostProgrammePeer(Peer):
         require(self._media_results.keys() == self.METHODS.keys()
                 and all(self._media_results.values()), 'c-post-media-missing-or-different')
         return {'postContentType': EXPECTED.decode('ascii'), 'exactPostMatches': 3,
-                'freshGetContentTypeAbsent': True}
+                'freshGetContentTypeAbsent': True, 'truncatedGetContentTypeAbsent': True}

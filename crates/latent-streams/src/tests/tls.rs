@@ -539,7 +539,22 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
             .unwrap()
             .await
             .unwrap();
-        assert!(control.budget.host_memory_bytes() >= 256 * 1024);
+        let socket_buffers = || {
+            let mut active = (0..crate::connection_registry::CAPACITY)
+                .filter_map(|index| fixture.provider.inner.connections.snapshot(index).unwrap());
+            let buffers = active
+                .next()
+                .expect("one active TLS connection")
+                .host_socket_buffer_sizes();
+            assert!(active.next().is_none());
+            buffers
+        };
+        let (send, receive) = socket_buffers();
+        let allowance = u64::from(crate::connection::TCP_SOCKET_BUFFER_ALLOWANCE);
+        assert!(send > 0 && receive > 0 && (send + receive) as u64 <= allowance);
+        assert!(
+            control.budget.host_memory_bytes() >= control_session_bytes + allowance + 256 * 1024
+        );
         assert_eq!(
             stream.write(b"PING".to_vec(), None).unwrap().await.unwrap(),
             4
@@ -549,6 +564,10 @@ async fn current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_o
             body.extend_from_slice(&chunk.copy_bytes().unwrap());
         }
         assert_eq!(body, b"PONG");
+        assert_eq!(socket_buffers(), (send, receive));
+        println!(
+            "TLS_SOCKET_BUFFERS tls12={tls12} send={send} receive={receive} allowance={allowance}"
+        );
         stream.close().await.unwrap();
         tokio::time::timeout(Duration::from_secs(2), peer)
             .await

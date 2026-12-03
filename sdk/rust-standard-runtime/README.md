@@ -16,6 +16,15 @@ identify the authenticated component/compiler sources and remaining composed
 runtime proof. A WAC parser result, source-graph receipt or retained old native
 tuple cannot qualify the combined current host.
 
+Create a project with `python tools/rust_capsule.py new my-service --runtime-profile rust-standard-owned-thread-v1`
+and build it with the matching prepared sysroot using `--standard-runtime`.
+The ordinary Cargo compiler checks the application, selected dependencies and binding inputs.
+After a successful link, the current builder reports the outstanding private executor and canonical ABI
+qualification in `compatibility-report.json`. The output directory retains the original Core module,
+the selected runtime receipt and the counts of linked private function imports in
+`rust-thread-linked-core.json`. The counts describe Core declarations. Execution and package
+admission require independent qualification. Earlier compiler errors appear in the normal build log.
+
 The original clock PAL implements the `std::time` platform
 calls beneath ordinary `Instant::now` and `SystemTime::now`. It replaces
 the pinned Rust 1.97.1 unsupported time selector with an LSF clock PAL for

@@ -55,7 +55,7 @@ def prepare_root_project(output: Path, canonical: str, original: dict, work: Pat
 
 
 def compose(commands, tools: dict, component: Path, public_surface: dict, prepared,
-            work: Path, *, isolation, environment_guard):
+            work: Path, *, isolation, environment_guard, worker_http=False):
     if isolation is None or environment_guard is None:
         raise ValueError('rust-http-requires-captured-compiler-namespace')
     prepared.check()
@@ -167,11 +167,19 @@ def compose(commands, tools: dict, component: Path, public_surface: dict, prepar
     dependencies.mkdir()
     isolation.protect_inputs(script, projected, selected_root)
     selected = directory/'selected.wasm'
-    commands.run('rust-http-exact-composition', prepared.composer, 'compose', script,
+    composer = prepared.composer
+    features = 'cm-async,cm-async-stackful,cm-more-async-builtins'
+    if worker_http:
+        from tools import rust_wasi_http_worker_composer as worker_composer
+        composer = worker_composer.observed(prepared.path)
+        if commands.run('rust-http-worker-composer-version', composer, '--version').strip() != b'wac-cli 0.11.0':
+            raise ValueError('rust-worker-http-composer-version')
+        features += ',cm-threading'
+    commands.run('rust-http-exact-composition', composer, 'compose', script,
         '--deps-dir', dependencies, '--dep', 'lsf:runtime='+str(prepared.adapter),
         '--dep', 'lsf:application='+str(projected), '--dep', 'lsf:root='+str(selected_root), '-o', selected)
     commands.run('rust-http-final-validation', tools['wasm-tools'], 'validate', selected,
-        '--features', 'cm-async,cm-async-stackful,cm-more-async-builtins')
+        '--features', features)
     final = graph(commands, tools['wasm-tools'], selected, 'rust-http-final-graph')
     final_imports = set(profile.names(final, 'imports'))
     unchanged_exports(original, final)
@@ -199,6 +207,9 @@ def compose(commands, tools: dict, component: Path, public_surface: dict, prepar
         'compilerRootRustBindingsAsync': False, 'forwardingRootApplicationImportsExact': True,
         'exports': sorted(profile.names(final, 'exports')), 'runtimeReceipt': digest(prepared.material()),
         'librarySourceRewritten': False, 'signedExecutionQualification': False}
+    if worker_http:
+        worker_composer.observed(prepared.path)
+        record['workerComposer'] = {**worker_composer.IDENTITY, 'version': worker_composer.VERSION}
     (output/'rust-http-composition.wac').write_bytes(source)
     (output/'rust-http-root-source.json').write_bytes(inventory(root_files))
     (output/'rust-http-runtime.json').write_bytes(prepared.material())

@@ -30,6 +30,7 @@ int lsf_stream_last_error(int, struct lsf_stream_error *);
 int __lsf_c_net_socket(int, int, int);
 int __lsf_c_net_connect(int, const struct sockaddr *, socklen_t);
 int __lsf_c_net_bind(int, const struct sockaddr *, socklen_t);
+int __lsf_c_net_getpeername(int, struct sockaddr *, socklen_t *);
 ssize_t __lsf_c_net_send(int, const void *, size_t, int);
 ssize_t __lsf_c_net_recv(int, void *, size_t, int);
 ssize_t __lsf_c_net_read(int, void *, size_t);
@@ -78,6 +79,7 @@ int __lsf_c_net_setsockopt(int, int, int, const void *, socklen_t);
 #define socket __lsf_c_net_socket
 #define connect __lsf_c_net_connect
 #define bind __lsf_c_net_bind
+#define getpeername __lsf_c_net_getpeername
 #define send __lsf_c_net_send
 #define recv __lsf_c_net_recv
 #define read __lsf_c_net_read

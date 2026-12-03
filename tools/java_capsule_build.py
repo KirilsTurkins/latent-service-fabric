@@ -291,6 +291,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     (output / "http-client-profile.json").write_bytes(java_http_client.profile(
                         compiler.sdk, recipe_inputs, source_inputs, component, **selected_http))
                     additional_assets.append(("http-client-profile.json", "asset", "application/vnd.latent.java.http.profile.v1+json"))
+                if 'standardSocket' in generated:
+                    write_json(output / 'java-socket-profile.json', generated['standardSocket'])
+                    additional_assets.append(('java-socket-profile.json', 'asset',
+                                              'application/vnd.latent.java.socket.profile.v1+json'))
                 if server_plan is not None:
                     actual_web = server_source.inspect(commands, compiler.paths["wasm-tools"], component_path,
                                                        temporary / "compiled/wit", world=project["world"])
@@ -334,6 +338,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     if data != compiler_profile:
                         raise ValueError('Java compiler profile changed during the build')
                     materials.append({'name': 'java-compiler-profile', 'digest': digest(data), 'size': len(data)})
+                if 'standardSocket' in generated:
+                    data = read_file(output / 'java-socket-profile.json')
+                    materials.append({'name': 'java-standard-socket', 'digest': digest(data), 'size': len(data)})
                 if 'java-generated-inputs.json' in files:
                     data = files['java-generated-inputs.json']
                     materials.append({"name": "java-generator-inputs",

@@ -80,7 +80,7 @@ fn initial_environment_child() {
                 .unwrap();
             let mut denied = specs("2");
             denied[0].source = SecretSource::Environment {
-                key: "LSF_SECRET_TEST_DENIED_215".into(),
+                key: "LSF_UNLISTED".into(),
             };
             assert!(matches!(
                 store.reload(1, denied),

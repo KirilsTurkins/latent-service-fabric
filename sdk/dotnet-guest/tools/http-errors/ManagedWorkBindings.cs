@@ -5,10 +5,11 @@ using System.Threading.Tasks;
 namespace Lsf.CompilerOwned;
 
 // Production tool inputs. ManagedWorkContext/Hooks replace exactly these
-// eleven bodies with authenticated CoreLib accessors before issuing a receipt.
+// bodies with authenticated CoreLib accessors before issuing a receipt.
 // State-machine controls supply separate ports while compiling the same core.
 public static partial class ManagedWorkRuntime
 {
+    internal static partial int ChangeFaultProducers(Task task, int delta) => throw new PlatformNotSupportedException("unbound-managed-task-fault-producers");
     private static partial bool TimerScheduled(object item) => throw new PlatformNotSupportedException("unbound original TimerQueueTimer state");
     private static partial int TimerCallbacks(object item) => throw new PlatformNotSupportedException("unbound original TimerQueueTimer callbacks");
     private static partial object? ContextValue(ExecutionContext? context) => throw new PlatformNotSupportedException("unbound-managed-work-context-read");

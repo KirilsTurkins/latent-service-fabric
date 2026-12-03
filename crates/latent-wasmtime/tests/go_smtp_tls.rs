@@ -144,13 +144,6 @@ async fn receive_message<S: AsyncRead + AsyncWrite + Unpin>(wire: &mut BufReader
     assert!(wire.buffer().is_empty());
 }
 
-async fn smtp_accept_then_lose_reply(listener: &TcpListener) {
-    let mut wire = smtp_plain_greeting(listener).await;
-    receive_message(&mut wire).await;
-    // The complete message has been accepted by this peer. Drop the socket
-    // without a 250 reply; the guest cannot know whether submission succeeded.
-}
-
 async fn exchange(listener: &TcpListener, acceptor: &TlsAcceptor, mode: u32) -> u32 {
     let (socket, _) = listener.accept().await.unwrap();
     let mut wire = BufReader::new(socket);
@@ -307,91 +300,138 @@ async fn signed_published_go_smtp_lost_reply_does_not_replay_and_fresh_succeeds(
     let listener = Arc::new(TcpListener::bind("127.0.0.1:0").await.unwrap());
     let port = listener.local_addr().unwrap().port();
     let mut fixture = setup::configured_lost_reply(root.path(), port).await;
-    let first_listener = Arc::clone(&listener);
-    let peer = tokio::spawn(async move {
-        tokio::time::timeout(
-            Duration::from_secs(60),
-            smtp_accept_then_lose_reply(&first_listener),
-        )
-        .await
-        .unwrap();
-    });
-    let receipt = tokio::time::timeout(
-        Duration::from_secs(60),
-        fixture
-            .manager
-            .start(setup::request(
-                &fixture,
-                "published-lost-reply",
-                0,
-                port,
-                "",
-            ))
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    peer.await.unwrap();
-    setup::returned(receipt, "published-smtp-delivery-unknown", 1);
-    setup::idle(&fixture, "published-lost-reply").await;
-    setup::observed(
-        "published-lost-reply",
-        0,
-        "published-smtp-delivery-unknown",
-        1,
-    );
-    assert!(
-        tokio::time::timeout(Duration::from_millis(250), listener.accept())
-            .await
-            .is_err(),
-        "unexpected connection after accepted message and lost reply"
-    );
+    let mut contacts = 0u32;
+    let mut mutations = 0u32;
+    let mut replies = 0u32;
+    // The peer consumes exactly the fixed message before counting a mutation.
+    // The two mode-2 calls execute identical application code with different
+    // budgets. Only the second has capacity for a separately charged connect.
+    for (label, mode, budget, outcome, expected_contacts) in [
+        (
+            "published-lost-reply",
+            0,
+            8,
+            "published-smtp-delivery-unknown",
+            1,
+        ),
+        (
+            "published-fresh-after-lost-reply",
+            1,
+            8,
+            "published-smtp-fresh",
+            1,
+        ),
+        (
+            "published-explicit-retry-at-limit",
+            2,
+            1,
+            "explicit-retry-after-unknown:published-smtp-dial-error",
+            1,
+        ),
+        (
+            "published-explicit-retry-acknowledged",
+            2,
+            2,
+            "explicit-retry-after-unknown:published-smtp-delivery-acknowledged",
+            2,
+        ),
+    ] {
+        let (before_contacts, before_mutations, before_replies) = (contacts, mutations, replies);
+        let peers = async {
+            for attempt in 0..expected_contacts {
+                let mut wire = smtp_plain_greeting(&listener).await;
+                contacts += 1;
+                if mode == 1 {
+                    finish(&mut wire, false).await;
+                } else {
+                    receive_message(&mut wire).await;
+                    mutations += 1;
+                    if attempt > 0 {
+                        wire.get_mut()
+                            .write_all(b"250 message accepted\r\n")
+                            .await
+                            .unwrap();
+                        replies += 1;
+                    }
+                    // Dropping the first socket after DATA deliberately loses
+                    // its reply even though the peer already accepted it.
+                }
+            }
+        };
+        let mut request = setup::request(&fixture, label, mode, port, "");
+        request.budget.outbound_requests = budget;
+        let call = fixture.manager.start(request).unwrap();
+        let (receipt, ()) =
+            tokio::time::timeout(Duration::from_secs(60), async { tokio::join!(call, peers) })
+                .await
+                .expect("SMTP invocation and its expected peer attempts must complete");
+        let charged = setup::returned(receipt, outcome, expected_contacts);
+        setup::idle(&fixture, label).await;
+        println!(
+            "GO_SMTP_CASE {}",
+            json!({"case":label,"mode":mode,"result":outcome,
+            "contacts":contacts - before_contacts,"outboundRequestBudget":budget,
+            "outboundRequestsCharged":charged,"peerMutations":mutations - before_mutations,
+            "sentMutationReplies":replies - before_replies})
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_millis(250), listener.accept())
+                .await
+                .is_err(),
+            "unexpected SMTP connection after {label}"
+        );
+    }
 
-    let fresh_listener = Arc::clone(&listener);
-    let peer = tokio::spawn(async move {
-        tokio::time::timeout(Duration::from_secs(60), async {
-            let mut wire = smtp_plain_greeting(&fresh_listener).await;
-            finish(&mut wire, false).await;
-        })
-        .await
-        .unwrap();
-    });
-    let receipt = tokio::time::timeout(
-        Duration::from_secs(60),
-        fixture
-            .manager
-            .start(setup::request(
-                &fixture,
-                "published-fresh-after-lost-reply",
-                1,
-                port,
-                "",
-            ))
-            .unwrap(),
-    )
-    .await
-    .unwrap();
-    peer.await.unwrap();
-    setup::returned(receipt, "published-smtp-fresh", 1);
-    setup::idle(&fixture, "published-fresh-after-lost-reply").await;
-    setup::observed(
-        "published-fresh-after-lost-reply",
-        1,
-        "published-smtp-fresh",
-        1,
+    let stores = fixture.backend.resource_snapshot().stores_created;
+    assert_eq!(stores, 4);
+    fixture::streams::replace_tenant_record(
+        &fixture.policies,
+        "tenant-a",
+        latent_policy::capability::RecordKind::Policy,
+        fixture::streams::POLICY,
+        "revoke-before-explicit-smtp-retry",
+        None,
     );
+    let label = "published-explicit-retry-revoked";
+    let request = setup::request(&fixture, label, 2, port, "");
+    let budget = request.budget.outbound_requests;
+    let (denied, charged) = match fixture.manager.start(request) {
+        Ok(call) => {
+            let receipt = tokio::time::timeout(Duration::from_secs(5), call)
+                .await
+                .unwrap();
+            let ActivationOutcome::Failed {
+                error, consumption, ..
+            } = receipt.outcome
+            else {
+                panic!("revoked SMTP grant permitted the invocation");
+            };
+            (error, consumption.outbound_requests)
+        }
+        Err(error) => (error, 0),
+    };
+    assert_eq!(
+        denied.code,
+        latent_core::PlatformErrorCode::PermissionDenied
+    );
+    assert_eq!(fixture.backend.resource_snapshot().stores_created, stores);
     assert!(
         tokio::time::timeout(Duration::from_millis(250), listener.accept())
             .await
-            .is_err(),
-        "unexpected connection after the fresh invocation"
+            .is_err()
     );
-    assert_eq!(fixture.backend.resource_snapshot().stores_created, 2);
+    setup::idle(&fixture, label).await;
+    println!(
+        "GO_SMTP_CASE {}",
+        json!({"case":label,"mode":2,"result":"permission-denied-before-store",
+        "contacts":0,"outboundRequestBudget":budget,"outboundRequestsCharged":charged,
+        "peerMutations":0,"sentMutationReplies":0})
+    );
     fixture.streams.take().unwrap().shutdown().await;
     println!(
         "GO_SMTP_COMPLETE {}",
-        json!({"cases":2,"contacts":2,"peerMutations":1,
-        "postCompletionReplayWindowMillis":250,"cleanLogicalProviderStop":true,
+        json!({"cases":5,"contacts":contacts,"peerMutations":mutations,"sentMutationReplies":replies,
+        "signedGuestInvocations":stores,"postCompletionReplayWindowMillis":250,"cleanLogicalProviderStop":true,
         "normalProviderInstalled":false,"kernelRetirementQualified":false,"hostTlsQualified":false})
     );
 }

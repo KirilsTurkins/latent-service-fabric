@@ -924,19 +924,41 @@ async fn signed_runtime_limits_closing_and_generation_fences_use_normal_node_adm
 async fn root_result_idle_worker_and_trap_never_skip_runtime_retirement() {
     let root = tempfile::tempdir().unwrap();
     let f = configured(root.path(), 1).await;
-    for mode in [1, 2, 3] {
-        let error = failure(
-            f.manager
-                .start(f.request(&format!("unsettled-{mode}"), mode))
-                .unwrap()
-                .await,
-        );
+    for (mode, count) in [
+        (1, Some(1)),
+        (2, Some(1)),
+        (component::OUTSTANDING_RUNTIME_OWNERS, Some(3)),
+        (3, None),
+    ] {
+        let request = f.request(&format!("unsettled-{mode}"), mode);
+        let id = request.activation_id.clone().unwrap();
+        let tenant = request.target.tenant.clone();
+        let error = failure(f.manager.start(request).unwrap().await);
         assert_eq!(error.code, PlatformErrorCode::GuestTrap);
-        if mode != 3 {
+        let observed = ActivationDiagnostic::from_error(&error);
+        let tree = f
+            .manager
+            .journal()
+            .inspect_tree(&tenant, &id, 1, None)
+            .unwrap();
+        assert_eq!(tree.nodes.len(), 1);
+        assert_eq!(tree.nodes[0].diagnostic, observed);
+        assert_eq!(tree.nodes[0].diagnostic_is_terminal, count.is_some());
+        if let Some(count) = count {
             assert!(
                 error.message.contains("runtime-lifecycle-unproven"),
                 "{error:?}"
             );
+            let diagnostic = observed.expect("original cleanup diagnostic");
+            assert_eq!(diagnostic.stage, DiagnosticStage::Cleanup);
+            assert_eq!(
+                diagnostic.reason,
+                DiagnosticReason::RuntimeOwnersOutstanding
+            );
+            assert_eq!(diagnostic.configured_bound, Some(0));
+            assert_eq!(diagnostic.calculated_requirement, Some(count));
+        } else {
+            assert!(observed.is_none(), "guest trap wins over cleanup");
         }
         f.idle().await;
         assert_eq!(

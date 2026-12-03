@@ -810,7 +810,7 @@ class RustExecutableOutputMaterials(unittest.TestCase):
                 patch.object(rust_application_dependencies, 'configure', side_effect=configure), \
                 patch.object(captured_compiler_isolation, 'Isolation', side_effect=isolate), \
                 patch.object(build, 'componentize', side_effect=componentize), patch.object(build, 'package_inputs', side_effect=package), \
-                patch.object(build.guest_compatibility_build, 'capture_host_recipe', side_effect=lambda _o, _r, inputs, _s: inputs), \
+                patch.object(build.guest_compatibility_build, 'capture_host_recipe', side_effect=lambda _o, _r, inputs, _s, *, authenticated_native_threads: inputs), \
                 patch.object(build.guest_compatibility_build, 'inspect'), patch.object(build.guest_compatibility_build, 'failure_report'), \
                 patch.object(build.guest_runtime_receipts, 'emit', return_value={'name': 'runtime', 'digest': project.digest(b'runtime'), 'size': 7}), \
                 patch.object(build.guest_compatibility_context_build, 'finish'):
