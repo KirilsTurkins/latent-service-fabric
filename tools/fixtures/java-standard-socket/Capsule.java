@@ -5,16 +5,30 @@ import dev.latent.guest.Result;
 import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 
 public final class Capsule implements Bindings.Exports {
     public Result<String, String> greet(String name) {
         try {
-            Socket socket = new Socket("127.0.0.1", Integer.parseInt(name));
+            boolean delayed = name.startsWith("timeout/");
+            int port = Integer.parseInt(delayed ? name.substring(8) : name);
+            Socket socket = new Socket("127.0.0.1", port);
             try (socket) {
                 socket.setSoTimeout(1000);
                 if (!socket.isConnected() || socket.isClosed() || socket.getSoTimeout() != 1000)
                     return Result.err("unexpected socket state");
                 var output = socket.getOutputStream();
+                if (delayed) {
+                    socket.setSoTimeout(100);
+                    output.write(44);
+                    try {
+                        socket.getInputStream().read();
+                        return Result.err("read completed before its requested timeout");
+                    } catch (SocketTimeoutException expected) {
+                        if (expected.bytesTransferred != 0) return Result.err("unexpected timeout prefix");
+                        return Result.ok("read timed out with zero bytes");
+                    }
+                }
                 output.write(new byte[]{1, 42, 2}, 1, 1);
                 socket.shutdownOutput();
                 var input = socket.getInputStream();

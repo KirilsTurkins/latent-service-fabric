@@ -55,7 +55,7 @@ public final class TcpStream {
     private static IOException error(String operation, LatentNetworkStreamsStreamError error, int prefix) {
         long accepted = prefix + error.acceptedPrefixBytes();
         String message = operation + ": " + error.code() + ", confirmed bytes " + accepted
-            + ", possible effects " + error.mayHaveApplied();
+            + ", possible effects " + (accepted > 0 || error.mayHaveApplied());
         if (error.code() == dev.latent.generated.Bindings.LatentNetworkStreamsErrorCode.Timeout) {
             var timeout = new SocketTimeoutException(message);
             timeout.bytesTransferred = (int)Math.min(accepted, Integer.MAX_VALUE);
