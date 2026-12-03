@@ -11,7 +11,9 @@ use crate::{
     standalone::{effects::ProtectedEffectClock, state::StateBootstrap},
 };
 use latent_capabilities::namespace::{CallerScope, RecoverySelection};
-use latent_commit::atomic::{inspect_inbox_delivery, InboxDeliveryInspection, Outcome};
+use latent_commit::atomic::{
+    inspect_inbox_delivery_status, InboxDeliveryInspection, InboxDeliveryStatus, Outcome,
+};
 use latent_control_store::DeploymentStore;
 use latent_core::{
     native_capacity::NativeReservation, DeploymentId, InvocationPrincipal, PlatformError,
@@ -314,15 +316,17 @@ fn delivery_history(
     if sequence == 0 {
         return Ok(("not-yet-delivered", None));
     }
-    let Some(InboxDeliveryInspection { outcome, abort }) = inspect_inbox_delivery(
+    let observed = inspect_inbox_delivery_status(
         view,
         &approved.scope,
         &approved.source.target().function.0,
         &approved.trigger_recovery_scope,
         sequence,
-    )?
-    else {
-        return Ok(("unconfirmed", None));
+    )?;
+    let InboxDeliveryInspection { outcome, abort } = match observed {
+        Some(InboxDeliveryStatus::Retained(delivery)) => delivery,
+        Some(InboxDeliveryStatus::Expired) => return Ok(("retention-expired", None)),
+        None => return Ok(("unconfirmed", None)),
     };
     let disposition = match outcome {
         Outcome::Committed => "retained-commit",

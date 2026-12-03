@@ -133,6 +133,63 @@ fn scoped_replay_preserves_success_and_rejection_after_reopen_and_body_expiry() 
 }
 
 #[test]
+fn scoped_inbox_inspection_distinguishes_expired_identity_from_unknown_history() {
+    let (dir, store, effects) = accounted::setup(8);
+    let scope = scope();
+    install(&store, &scope);
+    let original = terminal(&store, &effects, &scope, true);
+    let maintenance = ResultMaintenanceOwner::default();
+    let observe = |now, elapsed| MaintenanceClock {
+        time: time(now),
+        boot: [17; 32],
+        monotonic_millis: elapsed,
+    };
+    maintenance
+        .anchor(&store, None, observe(2100, 0), |_| Ok(()))
+        .unwrap();
+    let retention = RetentionRequest {
+        key: original.key().clone(),
+        expected_command_digest: RetentionRequest::command_digest(&original).unwrap(),
+        actor: "operator".into(),
+        operation_id: "expire-inbox".into(),
+        policy: "fixture-retention-v1".into(),
+        retain_until_millis: 2300,
+        inbox_expires_at_millis: Some(2100),
+    };
+    let authorize = |_, _: &RetentionRequest, _: Option<&CommandRecord>| Ok(());
+    maintenance
+        .terminalize(&store, &retention, observe(2200, 100), authorize)
+        .unwrap();
+    assert!(
+        maintenance
+            .purge(&store, &retention, observe(2300, 200), authorize)
+            .unwrap()
+            .complete
+    );
+    drop(store);
+    let store = open(&dir.path().join("state.redb"));
+    let view = store.snapshot().unwrap();
+    let key = original.key();
+    let inspect = |sequence| {
+        inspect_inbox_delivery_status(&view, &scope, &key.operation, &key.recovery_scope, sequence)
+    };
+    assert_eq!(inspect(1), Ok(Some(InboxDeliveryStatus::Expired)));
+    assert_eq!(inspect(2), Ok(None));
+    assert_eq!(
+        inspect_inbox_delivery_status(&view, &scope, &key.operation, "other-trigger", 1),
+        Ok(None)
+    );
+    assert_eq!(
+        inspect_inbox_delivery(&view, &scope, &key.operation, &key.recovery_scope, 1),
+        Ok(None)
+    );
+    assert!(matches!(
+        PreparedAdmission::prepare(&view, request(&scope), time(2301), permission),
+        Err(AtomicError::Expired)
+    ));
+}
+
+#[test]
 fn scoped_replay_refuses_missing_damaged_and_recreated_source_without_changing_history() {
     for variant in 0..3 {
         let (_dir, store, effects) = accounted::setup(8);

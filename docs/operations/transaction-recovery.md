@@ -168,7 +168,9 @@ range, within the observed range or beyond the observed end. A position within
 the range alone cannot confirm that an individual message is still available.
 The node holds a delivery outside that range before guest admission or
 acknowledgement. Resolve an unconfirmed disposition under its original
-identity.
+identity. A retained expiry marker reports `retention-expired`. It confirms
+the identity was retired under an approved policy and supplies no settlement or
+replay authority.
 
 When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
 and sequence. It reads the enrolled source's retained disposition from the node

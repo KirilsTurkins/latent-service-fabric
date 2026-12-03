@@ -31,9 +31,9 @@ pub use retention::{
     RetentionRequest, RetiredCommand,
 };
 pub use validation::{
-    durable_row_format, inspect_inbox_delivery, validate_linked_row, validate_row, validate_view,
-    validate_view_observed, validate_view_observed_with_checkpoint, InboxAbortSelector,
-    InboxDeliveryInspection,
+    durable_row_format, inspect_inbox_delivery, inspect_inbox_delivery_status, validate_linked_row,
+    validate_row, validate_view, validate_view_observed, validate_view_observed_with_checkpoint,
+    InboxAbortSelector, InboxDeliveryInspection, InboxDeliveryStatus,
 };
 pub use writer::{
     inspect, verify_inbox_scope, AdmissionDecision, AdmittedCommand, CompleteEnvelope,
