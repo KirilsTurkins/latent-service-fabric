@@ -1,5 +1,8 @@
 use super::fixture::*;
-use latent_blobs::local::{LocalBlobError, LocalBlobLimits, LocalBlobStore};
+use latent_blobs::{
+    local::{LocalBlobError, LocalBlobLimits, LocalBlobStore},
+    BlobReference,
+};
 use latent_core::PlatformErrorCode;
 use latent_state::{
     embedded::AtomicBatch,
@@ -9,17 +12,16 @@ use latent_state::{
 };
 use std::os::unix::fs::DirBuilderExt;
 
-#[tokio::test]
-async fn protected_reclamation_removes_only_the_selected_original_payload() {
-    let mut fixture = Box::pin(Fixture::with_namespace(1, false)).await;
+async fn retired_payload(
+    fixture: &Fixture,
+    scope: TenantId,
+) -> (Arc<LocalBlobStore>, BlobReference) {
     let path = fixture.root.path().join("protected-payloads");
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&path)
         .unwrap();
-    let tenant = TenantId("examples".into());
-    let scope = tenant.clone();
-    let (blobs, blob) = fixture
+    fixture
         .store
         .with_store(StoreIoKind::RecoveryWrite, 1024 * 1024, move |engine| {
             let blobs =
@@ -69,7 +71,14 @@ async fn protected_reclamation_removes_only_the_selected_original_payload() {
         .unwrap()
         .await
         .unwrap()
-        .unwrap();
+        .unwrap()
+}
+
+#[tokio::test]
+async fn protected_reclamation_removes_only_the_selected_original_payload() {
+    let mut fixture = Box::pin(Fixture::with_namespace(1, false)).await;
+    let tenant = TenantId("examples".into());
+    let (blobs, blob) = retired_payload(&fixture, tenant.clone()).await;
     fixture.idle().await;
     Arc::get_mut(&mut fixture.codecs).unwrap().payloads = Some((
         blobs.clone(),

@@ -10,7 +10,7 @@ use latent_core::{
 };
 use latent_state::{
     embedded::{ReadView, StoreError},
-    payload_references::{review_physical_owner_page, PayloadOwnerKind},
+    payload_references::{review_physical_owner_page, PayloadOwnerKind, PayloadReference},
     store_io::StoreIoKind,
 };
 
@@ -89,7 +89,7 @@ fn inspect_view(codecs: &Codecs, view: &ReadView) -> Result<serde_json::Value, S
     };
     let mut scoped = page
         .references
-        .into_iter()
+        .iter()
         .filter(|reference| {
             reference.owner.tenant == tenant.0
                 && reference.owner.namespace == operation.namespace()
@@ -103,24 +103,7 @@ fn inspect_view(codecs: &Codecs, view: &ReadView) -> Result<serde_json::Value, S
             })
             .map_err(blob_error)?;
     }
-    let owners = scoped
-        .map(|reference| {
-            let kind = match reference.owner.kind {
-                PayloadOwnerKind::State => "state",
-                PayloadOwnerKind::Result => "result",
-                PayloadOwnerKind::Effect => "effect",
-                PayloadOwnerKind::Snapshot => "snapshot",
-            };
-            serde_json::json!({
-                "kind": kind,
-                "identity": digest(reference.owner.identity),
-                "generation": reference.owner.generation.to_string(),
-                "format": reference.owner.format,
-                "provider": reference.payload.provider,
-                "providerEpoch": reference.payload.provider_epoch.to_string(),
-            })
-        })
-        .collect::<Vec<_>>();
+    let owners = scoped.map(describe_owner).collect::<Vec<_>>();
     let next = match page.resume {
         Some(after_owner) => Some(PayloadOwnerCursor {
             view: token.clone(),
@@ -146,6 +129,23 @@ fn inspect_view(codecs: &Codecs, view: &ReadView) -> Result<serde_json::Value, S
         result["reclaimToken"] = serde_json::json!(reclaim_token);
     }
     Ok(result)
+}
+
+fn describe_owner(reference: &PayloadReference) -> serde_json::Value {
+    let kind = match reference.owner.kind {
+        PayloadOwnerKind::State => "state",
+        PayloadOwnerKind::Result => "result",
+        PayloadOwnerKind::Effect => "effect",
+        PayloadOwnerKind::Snapshot => "snapshot",
+    };
+    serde_json::json!({
+        "kind": kind,
+        "identity": digest(reference.owner.identity),
+        "generation": reference.owner.generation.to_string(),
+        "format": reference.owner.format,
+        "provider": reference.payload.provider,
+        "providerEpoch": reference.payload.provider_epoch.to_string(),
+    })
 }
 
 pub(super) async fn reclaim(
