@@ -9,6 +9,25 @@ public final class OutsideLines {
 
     public static String check(String mode) throws Exception {
         byte[] bytes = {0, (byte) 128, (byte) 255};
+        if (mode.equals("table")) {
+            var original = System.getProperties();
+            if (original != System.getProperties() || original.get("java.io.tmpdir") == null)
+                throw new AssertionError("initial property table identity");
+            original.put("outside.reader.key", "first");
+            if (!"first".equals(System.getProperty("outside.reader.key")))
+                throw new AssertionError("live property mutation");
+            var replacement = new java.util.Properties();
+            replacement.put("outside.reader.key", "second");
+            System.setProperties(replacement);
+            if (replacement != System.getProperties() || !"second".equals(System.getProperty("outside.reader.key"))
+                    || System.getProperty("java.io.tmpdir") != null)
+                throw new AssertionError("property replacement");
+            System.setProperties(null);
+            if (System.getProperties() == replacement || System.getProperties().get("java.io.tmpdir") == null
+                    || System.getProperty("outside.reader.key") != null)
+                throw new AssertionError("property reset");
+            return "live=true;replacement=true;reset=true";
+        }
         if (mode.equals("properties")) {
             return "temp=" + System.getProperty("java.io.tmpdir") + ";home=" + System.getProperty("user.home")
                 + ";missing=" + System.getProperty("outside.angus.reader.unconfigured", "default");

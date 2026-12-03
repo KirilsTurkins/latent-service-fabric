@@ -57,6 +57,7 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
     private static void selectDirectoryProperties(ClassHolder cls) {
         var temp = directoryGetter(cls, "getTempDir", "tempDirectory", "/tmp");
         var home = directoryGetter(cls, "getHomeDir", "homeDirectory", "/");
+        SystemPropertyTable.transform(cls);
         temp.setProgram(literal("/tmp"));
         home.setProgram(literal("/"));
     }
