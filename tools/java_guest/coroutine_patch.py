@@ -2147,11 +2147,11 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
                     // Reconstruct their public declarations in the pinned donor. The
                     // original char[] constructor, arraycopy body, all other metadata
                     // and every reachable call still pass their independent checks.
-                    var bytes = org.teavm.model.ValueType.arrayOf(org.teavm.model.ValueType.BYTE);
+                    var byteArray = org.teavm.model.ValueType.arrayOf(org.teavm.model.ValueType.BYTE);
                     var integer = org.teavm.model.ValueType.INTEGER;
                     var empty = org.teavm.model.ValueType.VOID;
-                    var whole = new org.teavm.model.MethodDescriptor("<init>", bytes, integer, empty);
-                    var slice = new org.teavm.model.MethodDescriptor("<init>", bytes, integer, integer, integer, empty);
+                    var whole = new org.teavm.model.MethodDescriptor("<init>", byteArray, integer, empty);
+                    var slice = new org.teavm.model.MethodDescriptor("<init>", byteArray, integer, integer, integer, empty);
                     if (actualClass.getMethod(whole) != null || actualClass.getMethod(slice) != null) {
                         if (cls.getMethod(whole) != null || cls.getMethod(slice) != null) return false;
                         for (var descriptor : java.util.List.of(whole, slice)) {
