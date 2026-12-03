@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-fn document() -> Value {
+pub(super) fn document() -> Value {
     let mut value: Value = serde_json::from_str(&super::document()).unwrap();
     value["budgetProfile"] = json!({"mode":"phase3", "maximumOutboundRequests":8,
         "maximumBlobReadBytes":65536, "maximumBlobWriteBytes":65536});

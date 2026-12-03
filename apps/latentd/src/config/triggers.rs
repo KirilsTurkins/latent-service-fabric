@@ -113,9 +113,11 @@ pub(super) fn derive(config: &NodeConfig) -> Result<Option<TriggerSettings>, Pla
                 .username
                 .as_ref()
                 .is_some_and(|name| !token(name, 128))
-            || value.credentials[..index]
-                .iter()
-                .any(|old| old.tenant == credential.tenant || old.reference == credential.reference)
+            || value.credentials[..index].iter().any(|old| {
+                old.tenant == credential.tenant
+                    || old.reference == credential.reference
+                    || old.username == credential.username
+            })
             || !configuration
                 .bindings
                 .iter()
@@ -157,12 +159,14 @@ fn validate_provider_separation(
         let publisher = &events.configuration.endpoint;
         let consumer = &configuration.endpoint;
         publisher.peer == consumer.peer
-            && publisher.server_name == consumer.server_name
-            && events.credential_username.as_ref().is_some_and(|username| {
-                installation
-                    .credentials
-                    .iter()
-                    .any(|credential| credential.username.as_ref() == Some(username))
+            && installation.credentials.iter().any(|credential| {
+                match (
+                    events.credential_username.as_ref(),
+                    credential.username.as_ref(),
+                ) {
+                    (Some(publisher), Some(consumer)) => publisher == consumer,
+                    _ => true,
+                }
             })
     }) {
         return Err(invalid("transactionalTriggers.distinctPublisherUser"));
