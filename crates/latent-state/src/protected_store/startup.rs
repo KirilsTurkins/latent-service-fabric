@@ -13,7 +13,7 @@ use super::startup_memory::{memory_error, startup_memory_size, InitializationMem
 use super::{
     ProtectedStoreConfig, ProtectedStoreError, ProtectedStoreOwner, ProtectedStoreStartupMemory,
 };
-use crate::embedded::{ReadView, RowKey, StoreError, StoreLimits};
+use crate::embedded::{ReadView, RowKey, StoreError, StoreFileStatus, StoreLimits};
 use crate::store_io::{
     StoreIoDrain, StoreIoError, StoreIoOwner, StoreIoReady, StoreIoShutdown, StoreIoSnapshot,
     StoreIoStartup,
@@ -30,6 +30,7 @@ enum Starting {
 pub struct ProtectedStoreStartup {
     state: Starting,
     failure: Arc<FailureLatch>,
+    file_status: Arc<OnceLock<StoreFileStatus>>,
     limits: StoreLimits,
     native_capacity: Arc<NativeBinding>,
     original: Option<Arc<NativeReservation>>,
@@ -187,6 +188,8 @@ impl ProtectedStoreOwner {
         };
         let failure = Arc::new(FailureLatch::default());
         let initializer_failure = Arc::clone(&failure);
+        let file_status = Arc::new(OnceLock::new());
+        let initializer_file_status = Arc::clone(&file_status);
         let limits = config.engine;
         let io = config.io.clone();
         let started = StoreIoOwner::initialize_with_clock(
@@ -207,10 +210,14 @@ impl ProtectedStoreOwner {
                 // Owned configuration/validator buffers and failed native
                 // locals retire on this same worker before the init permit.
                 drop(config);
-                let result = result.map_err(|error| {
-                    initializer_failure.record(error);
-                    StoreIoError::InitializationFailed
-                });
+                let result = result
+                    .inspect(|store| {
+                        let _ = initializer_file_status.set(store.status.clone());
+                    })
+                    .map_err(|error| {
+                        initializer_failure.record(error);
+                        StoreIoError::InitializationFailed
+                    });
                 drop(initialization_memory);
                 result
             },
@@ -236,6 +243,7 @@ impl ProtectedStoreOwner {
         Ok(ProtectedStoreStartup {
             state,
             failure,
+            file_status,
             limits,
             native_capacity,
             original,
@@ -288,12 +296,18 @@ pub(super) fn start_initializer(
 ) -> Result<ProtectedStoreStartup, ProtectedStoreError> {
     let failure = Arc::new(FailureLatch::default());
     let initializer_failure = Arc::clone(&failure);
+    let file_status = Arc::new(OnceLock::new());
+    let initializer_file_status = Arc::clone(&file_status);
     let started = StoreIoOwner::initialize_with_clock(
         move || {
-            initialize(Arc::clone(&initializer_failure)).map_err(|error| {
-                initializer_failure.record(error);
-                StoreIoError::InitializationFailed
-            })
+            initialize(Arc::clone(&initializer_failure))
+                .inspect(|store| {
+                    let _ = initializer_file_status.set(store.status.clone());
+                })
+                .map_err(|error| {
+                    initializer_failure.record(error);
+                    StoreIoError::InitializationFailed
+                })
         },
         reservation.bytes,
         reservation.io,
@@ -317,6 +331,7 @@ pub(super) fn start_initializer(
     Ok(ProtectedStoreStartup {
         state,
         failure,
+        file_status,
         limits: reservation.limits,
         native_capacity: Arc::new(NativeBinding::default()),
         original: None,
@@ -392,6 +407,11 @@ impl Future for ProtectedStoreStartup {
                 let mut publish = || ProtectedStoreOwner {
                     ready: ready.take().expect("single readiness publication"),
                     failure: Arc::clone(&this.failure),
+                    file_status: this
+                        .file_status
+                        .get()
+                        .expect("initialized file status")
+                        .clone(),
                     limits: this.limits,
                     native_capacity: Arc::clone(&this.native_capacity),
                 };

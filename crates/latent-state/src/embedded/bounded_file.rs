@@ -31,7 +31,7 @@ pub struct StoreFileStatus {
 }
 
 impl StoreFileStatus {
-    pub(super) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
+    pub(crate) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
         let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
         if self.close_observed() {
             return Err(StoreError::Unavailable);

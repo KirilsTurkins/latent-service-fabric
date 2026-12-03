@@ -410,11 +410,12 @@ fn phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate() {
         recovery_retained_bytes: 2048,
         ..StoreIoSnapshot::default()
     };
-    let rows = optional::state_storage_rows(&limits, Some(observed))
+    let rows = optional::state_storage_rows(&limits, Some(observed), 100_000, Some(40_960))
         .map(|row| (row.name, row.configured, row.active));
     assert_eq!(
         rows,
         [
+            ("state-store-backing-file", 100_000, Some(40_960)),
             ("state-store-workers", 3, Some(3)),
             ("state-store-ordinary-queue", 4, Some(3)),
             ("state-store-recovery-queue", 2, Some(2)),
@@ -424,7 +425,7 @@ fn phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate() {
             ("state-store-recovery-retained-bytes", 4096, Some(2048)),
         ]
     );
-    assert!(optional::state_storage_rows(&limits, None)
+    assert!(optional::state_storage_rows(&limits, None, 100_000, None)
         .iter()
         .all(|row| row.active.is_none()));
     assert_eq!(

@@ -28,7 +28,7 @@ pub(in crate::standalone) struct TopologySource {
     policies: Option<latent_policy::capability::PolicyControlHandle>,
     catalog: Option<Arc<latent_artifacts::DirectoryArtifactRepository>>,
     audit: Option<latent_audit::AuditHandle>,
-    state_storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits)>,
+    state_storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
 }
 
 impl TopologySource {
@@ -113,7 +113,7 @@ impl TopologySource {
     }
     pub(in crate::standalone) fn with_state_storage(
         mut self,
-        storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits)>,
+        storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
     ) -> Self {
         self.state_storage = storage;
         self
@@ -123,11 +123,19 @@ impl TopologySource {
         &self,
         writer: &mut NodeTopologyWriter<'_>,
     ) -> Result<bool, PlatformError> {
-        let Some((owner, limits)) = &self.state_storage else {
+        let Some((owner, limits, maximum_file_bytes)) = &self.state_storage else {
             return Ok(true);
         };
-        let observed = owner.upgrade().and_then(|store| store.snapshot().ok());
-        write_rows(writer, optional::state_storage_rows(limits, observed))
+        let store = owner.upgrade();
+        let observed = store.as_ref().and_then(|store| store.snapshot().ok());
+        let file_bytes = store
+            .as_ref()
+            .and_then(|store| store.file_capacity().ok())
+            .map(|capacity| capacity.observed_bytes);
+        write_rows(
+            writer,
+            optional::state_storage_rows(limits, observed, *maximum_file_bytes, file_bytes),
+        )
     }
 
     fn policy_rows(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {

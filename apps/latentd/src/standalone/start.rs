@@ -793,11 +793,17 @@ impl StandaloneNode {
             http.install_assets(catalogs.artifacts.clone())?;
         }
         let transport = self.transport.as_ref().expect("owned started transport");
-        let state_storage = self
-            .state
-            .as_ref()
-            .zip(settings.state.as_ref())
-            .map(|(runtime, settings)| (runtime.storage_observer(), settings.store.io.clone()));
+        let state_storage =
+            self.state
+                .as_ref()
+                .zip(settings.state.as_ref())
+                .map(|(runtime, settings)| {
+                    (
+                        runtime.storage_observer(),
+                        settings.store.io.clone(),
+                        settings.store.maximum_file_bytes,
+                    )
+                });
         let topology = Arc::new(
             observations::TopologySource::new(
                 settings,

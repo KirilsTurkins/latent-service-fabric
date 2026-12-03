@@ -67,6 +67,8 @@ pub(super) fn http_rows(s: crate::standalone::http::HttpSnapshot) -> [Row; capac
 pub(super) fn state_storage_rows(
     limits: &latent_state::store_io::StoreIoLimits,
     observed: Option<latent_state::store_io::StoreIoSnapshot>,
+    maximum_file_bytes: u64,
+    file_bytes: Option<u64>,
 ) -> [Row; capacity::STATE_STORAGE_ROWS] {
     let recovery_queued = count(limits.recovery.map_or(0, |limit| limit.queued_jobs));
     let recovery_accepted = count(limits.recovery.map_or(0, |limit| limit.accepted_jobs));
@@ -74,6 +76,13 @@ pub(super) fn state_storage_rows(
     let ordinary_bytes = limits.retained_bytes - recovery_bytes;
     let owner = ResourceOwnership::NodeFixed;
     [
+        row(
+            "state-store-backing-file",
+            "byte",
+            owner,
+            maximum_file_bytes,
+            file_bytes,
+        ),
         row(
             "state-store-workers",
             "worker",
