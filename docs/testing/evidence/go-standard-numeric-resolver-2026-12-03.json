@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "latent.go.numeric-resolver-observation.v1",
+  "source": "11ac78ff1fe878bfea7fcce899028ea45b09cb8b",
+  "environment": "Linux x86_64, signed development stream provider",
+  "profile": "go-component-activation-v7",
+  "goCompiler": "go version go1.27.4 linux/amd64",
+  "stockGo": {
+    "compiler": "go version go1.27.4 linux/amd64",
+    "exit": 0,
+    "observation": "outcome=\"\" resolverCalls=0",
+    "cases": [
+      "original-spelling",
+      "scoped-ipv6",
+      "ipv4-as-sixteen-bytes",
+      "mapped-netip",
+      "family-mismatch",
+      "invalid-network",
+      "empty-host",
+      "scoped-TCPAddr"
+    ]
+  },
+  "ordinaryResolverReferenceFunction": {
+    "bytes": 1699,
+    "sha256": "sha256:7538e52d6af8bcc46ff9cf27413a425c6d201057021e1eee02797562375098ab"
+  },
+  "signedCase": {
+    "case": "standalone-dns",
+    "contacts": 0,
+    "mode": 1,
+    "result": "unsupported-standalone-dns"
+  },
+  "rejectedBeforeContact": [
+    "LookupHost domain",
+    "LookupIPAddr domain",
+    "LookupIP domain",
+    "LookupNetIP domain",
+    "ResolveTCPAddr domain",
+    "ResolveTCPAddr named service"
+  ],
+  "sourceDigest": "sha256:30315e2c4154bd424834404e3157230e3d13c3cce37b6822c5caae5946614e6e",
+  "compiledFixture": {
+    "bytes": 7525,
+    "sha256": "sha256:3cc835b348f3b18f5cd076e1da5dcf8d0ea63ca85384aa9dea9b370393b8b301"
+  },
+  "component": {
+    "bytes": 3485125,
+    "sha256": "sha256:252147f2ff8152958a675acc133c47b89f53c366ee9c1b3f28692908bcaf53b5"
+  },
+  "nativeExecutableDigest": "sha256:d700f64c48e227464f707777a0c65e26bf1dd9b67587e09caf6d1d07610cfecd",
+  "selectedRuntimeLimits": {
+    "executors": 2,
+    "nativeOwners": 2,
+    "profile": "go-component-activation-v7",
+    "queuedWork": 16,
+    "results": 2,
+    "tasks": 16,
+    "timers": 2,
+    "waits": 4
+  },
+  "signedReceipt": {
+    "bytes": 7711,
+    "sha256": "sha256:db4661137cc2a72b1972bb113de97ff8552f5207c5742e83ab7d3edc9fe26838"
+  },
+  "nativeTranscript": {
+    "bytes": 4643,
+    "sha256": "sha256:e40edbf4caac819b40f9110f65a5763b2604f8b65b2ba6a737f37e18faed4ca2"
+  },
+  "observations": [
+    {
+      "case": "unsupported-network",
+      "contacts": 0,
+      "mode": 0,
+      "result": "unsupported-network"
+    },
+    {
+      "case": "standalone-dns",
+      "contacts": 0,
+      "mode": 1,
+      "result": "unsupported-standalone-dns"
+    },
+    {
+      "case": "pre-cancelled",
+      "contacts": 0,
+      "mode": 2,
+      "result": "cancelled-before-connect"
+    },
+    {
+      "case": "expired",
+      "contacts": 0,
+      "mode": 3,
+      "result": "expired-before-connect"
+    },
+    {
+      "case": "resolver-replaced",
+      "contacts": 0,
+      "mode": 5,
+      "result": "unsupported-custom-default-resolver"
+    },
+    {
+      "case": "resolver-prefer-go",
+      "contacts": 0,
+      "mode": 6,
+      "result": "unsupported-custom-default-resolver"
+    },
+    {
+      "case": "resolver-strict",
+      "contacts": 0,
+      "mode": 7,
+      "result": "unsupported-custom-default-resolver"
+    },
+    {
+      "case": "resolver-dial",
+      "contacts": 0,
+      "mode": 8,
+      "result": "unsupported-custom-default-resolver"
+    },
+    {
+      "case": "ordinary-tcp",
+      "contacts": 1,
+      "mode": 4,
+      "result": "ordinary-tcp-exchange"
+    },
+    {
+      "case": "half-close-eof",
+      "contacts": 1,
+      "mode": 9,
+      "result": "ordinary-half-close-eof"
+    },
+    {
+      "case": "fragmented-read",
+      "contacts": 1,
+      "mode": 4,
+      "result": "ordinary-tcp-exchange"
+    },
+    {
+      "case": "cancel-pending-read",
+      "contacts": 1,
+      "mode": 4,
+      "result": "cancelled"
+    },
+    {
+      "case": "fresh-after-cancel",
+      "contacts": 1,
+      "mode": 4,
+      "result": "ordinary-tcp-exchange"
+    }
+  ],
+  "readEdges": [
+    {
+      "activeActivations": 1,
+      "case": "fragmented-read",
+      "connections": 1,
+      "constructedReads": 2,
+      "currentGenerationRetired": false,
+      "deliveredReadBytes": 1,
+      "ioCalls": 1,
+      "liveStores": 1,
+      "pendingOperations": 1,
+      "pendingReads": 1,
+      "providerStopped": false,
+      "quarantinedConnections": 0,
+      "retiredGenerations": 0,
+      "retiredReadDeliveredBytes": 1,
+      "streamOwners": 1
+    },
+    {
+      "activeActivations": 1,
+      "case": "cancel-pending-read",
+      "connections": 1,
+      "constructedReads": 2,
+      "currentGenerationRetired": false,
+      "deliveredReadBytes": 1,
+      "ioCalls": 1,
+      "liveStores": 1,
+      "pendingOperations": 1,
+      "pendingReads": 1,
+      "providerStopped": false,
+      "quarantinedConnections": 0,
+      "retiredGenerations": 0,
+      "retiredReadDeliveredBytes": 1,
+      "streamOwners": 1
+    }
+  ],
+  "cancelEdge": {
+    "case": "cancel-pending-read",
+    "readDropStartsAfterAccepted": 1,
+    "readDropStartsBefore": 1,
+    "sameConnection": true,
+    "sameGenerationCurrent": true
+  },
+  "allThirteenInvocationsRetiredStoresInstancesStreamAndIo": true,
+  "completion": {
+    "cases": 13,
+    "cleanLogicalProviderStop": true,
+    "contacts": 5,
+    "kernelRetirementQualified": false,
+    "normalProviderInstalled": false
+  }
+}
