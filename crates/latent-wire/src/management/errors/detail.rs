@@ -1,4 +1,7 @@
-use latent_core::ErrorDetail;
+use latent_core::{
+    diagnostic::{ActivationDiagnostic, DiagnosticStage},
+    ErrorDetail,
+};
 mod release;
 
 use super::super::{proto, ManagementLimits};
@@ -20,6 +23,7 @@ const AUDIT_REASONS: &[&str] = &[
 
 pub(super) enum PublicDetail {
     PublicationAmbiguous,
+    Preparation(ActivationDiagnostic),
     Release(release::ReleaseDetail),
     Audit(&'static str),
     Catalog(&'static str),
@@ -32,7 +36,11 @@ pub(super) enum PublicDetail {
 }
 
 impl PublicDetail {
-    pub(super) fn parse(source: &ErrorDetail, limits: &ManagementLimits) -> Option<Self> {
+    pub(super) fn parse(
+        source: &ErrorDetail,
+        limits: &ManagementLimits,
+        include_preparation: bool,
+    ) -> Option<Self> {
         let string_bound = limits.max_string_bytes.max(DIAGNOSTIC_STRING_FLOOR);
         if source.kind.capacity() > string_bound
             || source.fields.len() > limits.auth.max_platform_error_fields.min(MAX_SOURCE_FIELDS)
@@ -58,6 +66,14 @@ impl PublicDetail {
                     == Some("publication-selector-ambiguous") =>
             {
                 Some(Self::PublicationAmbiguous)
+            }
+            ActivationDiagnostic::DETAIL_KIND if include_preparation => {
+                let diagnostic = ActivationDiagnostic::from_detail(source)?;
+                matches!(
+                    diagnostic.stage,
+                    DiagnosticStage::Preparation | DiagnosticStage::Binding
+                )
+                .then_some(Self::Preparation(diagnostic))
             }
             "release-operation" => release::ReleaseDetail::parse(source).map(Self::Release),
             "audit-journal" => {
@@ -108,6 +124,8 @@ impl PublicDetail {
     pub(super) fn retained_cost(&self) -> usize {
         match self {
             Self::PublicationAmbiguous => 4 * 128 + 64,
+            // The closed diagnostic has at most nine fields and fixed-width atoms.
+            Self::Preparation(_) => 18 * 128 + 384,
             Self::Release(value) => value.retained_cost(),
             Self::Audit(reason) => 4 * 128 + "audit-journal".len() + "reason".len() + reason.len(),
             Self::Catalog(reason) => {
@@ -138,6 +156,13 @@ impl PublicDetail {
                 )]
                 .into(),
             },
+            Self::Preparation(value) => {
+                let detail = value.detail();
+                proto::ErrorDetail {
+                    kind: detail.kind,
+                    fields: detail.fields.into_iter().collect(),
+                }
+            }
             Self::Release(value) => value.into_proto(),
             Self::Audit(reason) => proto::ErrorDetail {
                 kind: "audit-journal".into(),

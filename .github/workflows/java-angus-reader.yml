@@ -6,6 +6,8 @@ on:
     paths:
       - 'sdk/java-guest/facilities/**'
       - 'tools/java_guest/filesystem.py'
+      - 'sdk/java-guest/resources/**'
+      - 'tools/java_guest/resources.py'
       - 'tools/fixtures/java-angus-reader/**'
       - 'tools/qualify_java_angus_reader.py'
       - '.github/workflows/java-angus-reader.yml'

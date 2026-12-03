@@ -51,9 +51,14 @@ pub(super) fn history(
         receipt.dispatch_attempt = row.attempt.as_ref().map_or(0, AttemptIdentity::attempt);
         receipt.owner_epoch = row.attempt.as_ref().map(AttemptIdentity::owner_epoch);
         receipt.claim_generation = row.attempt.as_ref().map(AttemptIdentity::claim_generation);
-        receipt.disposition = disposition(row.receipt.disposition) as i32;
-        receipt.failure_code =
-            failure_code(disposition(row.receipt.disposition)).map(str::to_owned);
+        let disposition = disposition(row.receipt.disposition);
+        receipt.disposition = disposition as i32;
+        receipt.failure_code = failure_code(
+            disposition,
+            &current.provider_profile,
+            Some(&row.receipt.reason),
+        )
+        .map(str::to_owned);
         receipt.provider_receipt = row.receipt.provider_receipt;
         receipt.occurred_at_unix_millis = row.receipt.observed_at_millis;
         // A historic attempt is not the current effect mutation version or an
@@ -140,7 +145,12 @@ pub(super) fn response(
             dispatch_attempt: record.attempts(),
             disposition: disposition as i32,
             provider_receipt,
-            failure_code: failure_code(disposition).map(str::to_owned),
+            failure_code: failure_code(
+                disposition,
+                &authority.profile().adapter,
+                record.latest().map(|receipt| receipt.reason.as_str()),
+            )
+            .map(str::to_owned),
             occurred_at_unix_millis: inspection.occurred_at_millis,
             retention: Some(t::LinkedRetention {
                 record_format: record_format.into(),
@@ -212,8 +222,19 @@ const fn disposition(value: Disposition) -> t::EffectDisposition {
     }
 }
 
-const fn failure_code(value: t::EffectDisposition) -> Option<&'static str> {
+fn failure_code(
+    value: t::EffectDisposition,
+    adapter: &str,
+    attempt_reason: Option<&str>,
+) -> Option<&'static str> {
     match value {
+        t::EffectDisposition::KnownFailure if adapter == "qualified-http-effect-v1" => {
+            Some(match attempt_reason {
+                Some("http-operation-not-sent") => "http-operation-not-sent",
+                Some("http-operation-rejected") => "http-operation-rejected",
+                _ => "provider-failure",
+            })
+        }
         t::EffectDisposition::KnownFailure => Some("provider-failure"),
         t::EffectDisposition::UncertainAfterDispatch => Some("delivery-uncertain"),
         t::EffectDisposition::PolicyBlocked => Some("policy-blocked"),
@@ -222,4 +243,40 @@ const fn failure_code(value: t::EffectDisposition) -> Option<&'static str> {
         t::EffectDisposition::DeadLettered => Some("dead-lettered"),
         _ => None,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn effect_failure_codes_are_limited_to_the_selected_provider_and_disposition() {
+    use t::EffectDisposition::{KnownFailure, UncertainAfterDispatch};
+
+    let adapter = "qualified-http-effect-v1";
+    assert_eq!(
+        failure_code(KnownFailure, adapter, Some("http-operation-not-sent")),
+        Some("http-operation-not-sent")
+    );
+    assert_eq!(
+        failure_code(KnownFailure, adapter, Some("http-operation-rejected")),
+        Some("http-operation-rejected")
+    );
+    assert_eq!(
+        failure_code(KnownFailure, adapter, Some("arbitrary-provider-text")),
+        Some("provider-failure")
+    );
+    assert_eq!(
+        failure_code(
+            KnownFailure,
+            "nats-jetstream-effect-v1",
+            Some("http-operation-rejected")
+        ),
+        Some("provider-failure")
+    );
+    assert_eq!(
+        failure_code(
+            UncertainAfterDispatch,
+            adapter,
+            Some("http-operation-not-sent")
+        ),
+        Some("delivery-uncertain")
+    );
 }

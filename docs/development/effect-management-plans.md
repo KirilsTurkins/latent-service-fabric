@@ -52,6 +52,13 @@ deduplication horizon. Delay is finite and cannot cross that horizon, the origin
 intent expiry, or the attempt ceiling. The runtime must recheck the original
 effect rules at the final acceptance fence; a newer publication cannot renew them.
 
+A signed deferred-effect installation with an explicitly revoked dispatch
+policy or provider binding can restart with the effect rule disabled. The
+protected history remains available to callers with current result-read
+authority. The disabled rule refuses new effect staging and provider execution.
+The original effect IDs and physical attempt history remain available for
+authorized review. An unknown policy or binding identity still fails preflight.
+
 The retained policy configuration digest describes the exact consumer
 publication, configured policy IDs/revisions/documents and provider binding.
 Inspection and an approved action share this precondition despite different
