@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "latent.sdk.ubuntu-package-fallback-observation.v1",
+  "source": "b83d6e07ef8aa32add73eec90adc808732f0ba05",
+  "environment": "Linux x86_64 in a read-only Bubblewrap mount namespace, using the installed /usr/lib/apt/apt-helper and dpkg-deb",
+  "originalGitHubJob": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47054875177/job/144075631477",
+  "originalFailure": {
+    "liveArchiveStatus": 404,
+    "liveSecurityStatus": 404,
+    "snapshotStatus": 503
+  },
+  "directOfficialEndpoints": [
+    {
+      "owner": "archive",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.17_amd64.deb",
+      "status": 404,
+      "errorType": "HTTPError"
+    },
+    {
+      "owner": "security",
+      "url": "https://security.ubuntu.com/ubuntu/pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.17_amd64.deb",
+      "status": 404,
+      "errorType": "HTTPError"
+    },
+    {
+      "owner": "snapshot",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261129T120000Z/pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.17_amd64.deb",
+      "finalHost": "snapshot.ubuntu.com",
+      "status": 200,
+      "bytes": 2334634,
+      "sha256": "d452689b9660845345a4c3e05e4ad82c082d5474e04031b7aa47f1a6d5610a6e",
+      "lockedDigestMatched": true
+    },
+    {
+      "owner": "launchpad",
+      "url": "https://launchpad.net/ubuntu/+archive/primary/+files/python3.12-minimal_3.12.3-1ubuntu0.17_amd64.deb",
+      "finalHost": "launchpadlibrarian.net",
+      "status": 200,
+      "bytes": 2334634,
+      "sha256": "d452689b9660845345a4c3e05e4ad82c082d5474e04031b7aa47f1a6d5610a6e",
+      "lockedDigestMatched": true
+    }
+  ],
+  "sources": {
+    "before": {
+      "git": "026bc60c6cdef699b253f0d9e42dc1d3a8cce0c7",
+      "sha256": "a26fc504223d824d5f0bc1070f9818719f5dcc6c89cf396607652c59c3f29679"
+    },
+    "current": {
+      "git": "b83d6e07ef8aa32add73eec90adc808732f0ba05",
+      "sha256": "cafb77a937471df6bc76576e5f705e2e74631650287616c28aa5f2138f102d51"
+    }
+  },
+  "snapshot": "20261129T120000Z",
+  "path": "pool/main/p/python3.12/python3.12-minimal_3.12.3-1ubuntu0.17_amd64.deb",
+  "lockSha256": "d452689b9660845345a4c3e05e4ad82c082d5474e04031b7aa47f1a6d5610a6e",
+  "cases": [
+    {
+      "case": "original-snapshot-unavailable",
+      "scriptSource": "026bc60c6cdef699b253f0d9e42dc1d3a8cce0c7",
+      "exit": 1,
+      "attempts": [
+        "archive",
+        "security",
+        "snapshot"
+      ],
+      "pinnedPackageReachedOfflineInstallBoundary": false,
+      "packageMetadata": []
+    },
+    {
+      "case": "matching-primary-archive",
+      "scriptSource": "b83d6e07ef8aa32add73eec90adc808732f0ba05",
+      "exit": 0,
+      "attempts": [
+        "archive",
+        "security",
+        "snapshot",
+        "launchpad"
+      ],
+      "pinnedPackageReachedOfflineInstallBoundary": true,
+      "packageMetadata": [
+        "Package: python3.12-minimal",
+        "Version: 3.12.3-1ubuntu0.17",
+        "Architecture: amd64"
+      ],
+      "digest": "d452689b9660845345a4c3e05e4ad82c082d5474e04031b7aa47f1a6d5610a6e",
+      "bytes": 2334634
+    },
+    {
+      "case": "changed-pin",
+      "scriptSource": "b83d6e07ef8aa32add73eec90adc808732f0ba05",
+      "exit": 1,
+      "attempts": [
+        "archive",
+        "security",
+        "snapshot",
+        "launchpad"
+      ],
+      "pinnedPackageReachedOfflineInstallBoundary": false,
+      "packageMetadata": []
+    },
+    {
+      "case": "original-snapshot-available",
+      "scriptSource": "b83d6e07ef8aa32add73eec90adc808732f0ba05",
+      "exit": 0,
+      "attempts": [
+        "archive",
+        "security",
+        "snapshot"
+      ],
+      "pinnedPackageReachedOfflineInstallBoundary": true,
+      "packageMetadata": [
+        "Package: python3.12-minimal",
+        "Version: 3.12.3-1ubuntu0.17",
+        "Architecture: amd64"
+      ],
+      "digest": "d452689b9660845345a4c3e05e4ad82c082d5474e04031b7aa47f1a6d5610a6e",
+      "bytes": 2334634
+    }
+  ],
+  "offlineInstallBoundary": "The local control inspected package metadata at the offline APT install boundary. The repository WSL candidate job builds the complete image and runs its normal offline smoke."
+}
