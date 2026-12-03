@@ -116,6 +116,44 @@ permission to submit does not imply permission to receive a retained result.
 This bounded lookup neither starts another guest nor retries uncertain storage
 I/O. Keep the original command, abort fence, retry request and fingerprint.
 
+## Recover an original inbox delivery
+
+Install the transactional [JetStream trigger profile](../runtime/nats-triggers.md)
+with an input stream and protected input credentials separate from the outgoing
+effect publisher. [Enroll the original logical source](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+before accepting deliveries. Keep its stream incarnation, logical processing
+scope and enrolled namespace identity across compatible deployments.
+
+After an uncertain broker acknowledgement, stop the node and use the protected
+configuration for the same binding and publication. Put the following request
+in a private JSON file, substituting the original publication and binding IDs.
+
+```json
+{
+  "publication": "original-signed-publication",
+  "request": {"action": "inspect-inbox-broker", "binding": "original-input"}
+}
+```
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OperatorCredentialFile" --tenant "$Tenant" \
+  --request-file "$InboxInspection"
+```
+
+Compare `deliveredStreamSequence` with `acknowledgementFloorStreamSequence`
+and `latestDeliveryHistory`. A retained commit or business rejection confirms
+the node's original disposition. The broker progress confirms settlement
+separately. If the broker redelivers that sequence, the authorized input route
+can recover the same disposition and settle it without another business edit.
+
+For a protected restart during review, set `transactionalTriggers.startPaused`
+to true. An unconfirmed or pending outcome requires resolution under the
+original identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+only when inspection returns the original durable technical-abort selector.
+After restoring older history, complete its separate inbox reconciliation
+before resuming delivery.
+
 ## Inspect the commit and effect separately
 
 When an actual commit receipt or effect ID was returned, read it explicitly:
