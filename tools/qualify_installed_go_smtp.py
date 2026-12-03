@@ -131,17 +131,21 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
     finally:
         process.close()
     # Observe the same open listeners after the guest and original CLI have both returned.
-    until = time.monotonic() + 0.25
-    while time.monotonic() < until:
-        step_peers(selector, peers, min(0.01, max(0, until - time.monotonic())))
-    require(all(peer.listener is not None and not peer.expired and not peer.rejected and not peer.clients
-                for peer in peers), 'installed-smtp-peer-ownership')
+    started = time.monotonic()
+    while time.monotonic() - started < 0.25 or (
+            any(peer.clients for peer in peers) and time.monotonic() - started < 1):
+        step_peers(selector, peers, 0.01)
+    ownership = [{'listening': peer.listener is not None, 'expired': peer.expired,
+                  'rejected': peer.rejected, 'openClients': len(peer.clients)} for peer in peers]
     response = result['response']
     require(result['processReaped'] and response['outcomeKnown'], 'installed-smtp-known-result')
-    return {'case': label, 'value': result['decoded'], 'exitCode': result['exitCode'],
-            'errorCode': (response.get('error') or {}).get('code'),
-            'consumption': response['data'].get('consumption', {}),
-            'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+    row = {'case': label, 'value': result['decoded'], 'exitCode': result['exitCode'],
+           'errorCode': (response.get('error') or {}).get('code'), 'peerOwnership': ownership,
+           'consumption': response['data'].get('consumption', {}),
+           'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+    if tls is not None and row['peerContacts'][0] == 1 and peers[0].sessions:
+        row['peerSession'] = dict(peers[0].sessions[-1])
+    return row
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
@@ -206,6 +210,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
             row = invoke(client, target, selector, peers, port, label, mode, tls=tls)
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
+            require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
+                        for peer in row['peerOwnership']), 'installed-smtp-peer-ownership-' + label)
             require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
                     and row['value'] == expected_value and row['peerContacts'] == contacts
                     and row['consumption'].get('outboundRequests') == sum(contacts),
@@ -234,12 +240,11 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
                     ('untrusted-root', 3, 'published-starttls-trust-refused', None),
                     ('fresh-starttls13', 5, 'published-smtp-tls13', 'TLSv1.3')):
                 observe(label, allowed.port, [value], None, [1, 0], mode, tls)
-                session = allowed.sessions[-1]
+                session = report['cases'][-1]['peerSession']
                 require(session['upgraded'] and session['version'] == version
                         and session['handshakeRefused'] == (version is None)
                         and session['noop'] == session['quit'] == (version is not None),
                         'installed-smtp-guest-verification-' + label)
-                report['cases'][-1]['peerSession'] = dict(session)
             report['guestTls'] = {'serverName': allowed.server_name, 'endpointTransport': endpoint['transport'],
                                   'trust': 'explicit temporary public root', 'sessions': allowed.sessions}
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
