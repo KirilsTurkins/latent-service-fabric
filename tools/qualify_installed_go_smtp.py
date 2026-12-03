@@ -1,0 +1,235 @@
+"""Execute the ordinary published Go SMTP client on a configured standalone node."""
+from __future__ import annotations
+
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+from pathlib import Path
+import selectors
+import subprocess
+import sys
+import tempfile
+import time
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import guest_runtime_grants
+from tools import outbound_stream_operator as stream
+from tools.build_process_signals import owned_cancellation
+from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
+from tools.outbound_stream_fixture import SmtpPeer
+from tools.phase2_operator_process import read_json, require, stopped_record, write_json
+from tools.phase2_operator_scenario import NODE_ID, connect, stop
+from tools.qualify_go_published_smtp import LIBRARIES, SMTP_VERSION
+from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, finish_call, start_call
+from tools.rust_capsule_project import ROOT, fresh
+from tools.static_api.node import policy
+
+# These are the original limits of the signed v7 published SMTP runtime.
+RUNTIME_LIMITS = {'tasks': 16, 'executors': 2, 'queuedWork': 16, 'waits': 4,
+                  'timers': 2, 'results': 2, 'nativeOwners': 2}
+STREAM_OPERATIONS = ['connect', 'read', 'write', 'close', 'chunk-bytes']
+
+
+def file_digest(path):
+    with path.open('rb') as source:
+        return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def operator(command, *args):
+    process = subprocess.run([sys.executable, '-B', '-m', 'tools.outbound_stream_operator', command,
+                              *map(str, args)], cwd=ROOT, capture_output=True, timeout=100)
+    response = json.loads(process.stdout if process.returncode == 0 else process.stderr)
+    require(process.returncode == 0 and response.get('status') == 'completed',
+            'installed-smtp-operator-' + command + '-' + str(response.get('code', 'failed')))
+    return response['result']
+
+
+def node_configuration(directory, signed, node_binary, port, service):
+    directory.mkdir(mode=0o700)
+    _, settings = configure(directory, signed, port, language='go')
+    settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
+    providers = settings['providers']
+    # The same tenant also installs a real buffered HTTP provider for this endpoint.
+    # A GET policy for this origin must leave an ordinary SMTP dial unauthorized.
+    providers['http']['configuration']['destinations'][0]['origin']['host'] = '127.0.0.1'
+    providers['bindings'] = [{'name': 'http-standard', 'tenant': 'examples', 'consumerService': service,
+        'providerService': 'http-host', 'contract': 'latent:http/client@0.2.0', 'providerBinding': 'http-installed'}]
+    guest_runtime_grants.configure(settings, ['greeting'], 'go')
+    providers['activationRuntime'] = {
+        'identity': {'id': 'activation', 'tenant': 'examples', 'service': 'activation-host', 'epoch': 1},
+        'limits': RUNTIME_LIMITS}
+    providers['bindings'].append({'name': 'activation-standard', 'tenant': 'examples',
+        'consumerService': service, 'providerService': 'activation-host', 'contract': ACTIVATION,
+        'providerBinding': 'activation-installed'})
+    base = directory / 'base.json'
+    write_json(base, settings)
+    endpoint = {'host': '127.0.0.1', 'port': port, 'transport': 'tcp'}
+    record = directory / 'installation.json'
+    write_json(record, {
+        'installation': {'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
+            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE, 'destinations': [{
+                'endpoint': endpoint, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}],
+                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+        'bindings': [{'name': 'smtp-stream', 'tenant': 'examples', 'consumerService': service,
+                      'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
+    prepared = directory / 'prepared.json'
+    stream.prepare_configuration(base, record, prepared, node_binary, development_profile=True)
+    return prepared, endpoint
+
+
+def http_only_policy(client, node, endpoint, service, publication):
+    capability = 'latent:http/client@0.2.0'
+    provider = next(row for row in node.startup_record['providers'] if row['capability'] == capability)
+    policy(client, 'provider-binding', 'http-installed', {'formatVersion': 1, 'tenant': 'examples',
+        'capability': capability, 'providerProfile': provider['profile'],
+        'configurationDigest': provider['configurationDigest'], 'configurationEpoch': int(provider['configurationEpoch']),
+        'restriction': {'operations': ['send']}})
+    name = 'smtp-http-get-only'
+    policy(client, 'policy', name, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        'id': 'get-status', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+        'services': [service], 'publications': [publication], 'capability': capability, 'operations': ['send'],
+        'resources': {'kind': 'http', 'origins': [{'scheme': 'http', 'host': endpoint['host'], 'port': endpoint['port']}],
+                      'methods': ['GET'], 'paths': ['/status'], 'pathPrefixes': []},
+        'ceiling': {'operations': 1, 'inputBytes': 4096, 'outputBytes': 16384, 'wallTimeMillis': 5000}}]})
+    return name
+
+
+def step_peers(selector, peers, timeout):
+    for key, events in selector.select(timeout):
+        key.data.event(key, events)
+    for peer in peers:
+        peer.check()
+
+
+def invoke(client, target, selector, peers, destination, label, mode):
+    address = json.dumps({'address': '127.0.0.1:' + str(destination)})
+    process = start_call(client, target, 'go-standard-network', 'run', [mode, address], 'smtp-' + label)
+    before = [peer.attempts for peer in peers]
+    try:
+        until = min(client.deadline, time.monotonic() + 120)
+        while not process.owner.exited():
+            process.drain()
+            require(time.monotonic() < until, 'installed-smtp-invocation-deadline')
+            step_peers(selector, peers, 0.01)
+        result = finish_call(client, process)
+    finally:
+        process.close()
+    # Observe the same open listeners after the guest and original CLI have both returned.
+    until = time.monotonic() + 0.25
+    while time.monotonic() < until:
+        step_peers(selector, peers, min(0.01, max(0, until - time.monotonic())))
+    require(all(peer.listener is not None and not peer.expired and not peer.rejected and not peer.clients
+                for peer in peers), 'installed-smtp-peer-ownership')
+    response = result['response']
+    require(result['processReaped'] and response['outcomeKnown'], 'installed-smtp-known-result')
+    return {'case': label, 'value': result['decoded'], 'exitCode': result['exitCode'],
+            'errorCode': (response.get('error') or {}).get('code'),
+            'consumption': response['data'].get('consumption', {}),
+            'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+
+
+def run(fixture, cli, node_binary, signer, output):
+    output = fresh(output)
+    artifact = fixture / 'authoring'
+    compile_record = read_json(fixture / 'GO-SMTP-PUBLISHED-COMPILE.json')
+    graph = compile_record['dependencyClosure']
+    component = file_digest(artifact / 'component.wasm')
+    manifest = read_json(artifact / 'deployment.json')
+    service = manifest['spec']['service']
+    require(service == 'examples/my-greeting' and manifest['spec']['resources']['outboundRequests'] == 1
+            and compile_record['authoringPackageAssembled'] and compile_record['componentDigest'] == component
+            and compile_record['profile'] == 'go-component-activation-v7'
+            and compile_record['sourceDigest'] == file_digest(ROOT / 'sdk/go-guest/runtime/published-smtp-conformance/main.go')
+            and {row['module']: row['version'] for row in graph['moduleSources']}.get('github.com/emersion/go-smtp') == SMTP_VERSION
+            and set(LIBRARIES) <= {row['module'] for row in graph['moduleSources']}
+            and graph['workerTimer'] == 'separate RxGo/backoff stage before network',
+            'installed-smtp-captured-package')
+    report = {'componentDigest': component, 'componentBytes': (artifact / 'component.wasm').stat().st_size,
+              'compile': compile_record, 'runtimeLimits': RUNTIME_LIMITS, 'streamOperations': STREAM_OPERATIONS,
+              'nativeBinaries': {name: file_digest(path) for name, path in
+                                 (('latent', cli), ('latentd', node_binary), ('capsule_authoring', signer))}, 'cases': []}
+    with tempfile.TemporaryDirectory(prefix='installed-go-smtp-') as tmp, owned_cancellation() as cancellation, ExitStack() as owners:
+        work = Path(tmp)
+        signed = work / 'signed'
+        subprocess.run([signer, 'demo-sign', signed, artifact], check=True, capture_output=True, timeout=90)
+        selector = owners.enter_context(selectors.DefaultSelector())
+        peers = []
+        for _ in range(2):
+            peer = SmtpPeer(selector)
+            peers.append(peer)
+            owners.callback(peer.close)
+        allowed, alternate = peers
+        node_dir = work / 'node'
+        config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service)
+        client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
+                                 invocation_timeout_millis=120000, control_timeout_millis=125000)
+        node = connect(client, node_binary, node_dir, config, 'examples', 0)
+        owners.callback(node.close)
+        package = signed / manifest['metadata']['name']
+        published = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
+                                '--operation-id', 'installed-smtp-publish', '--expected-generation', '0')
+        publication = published['data']['operation']['publication']['id']
+        require(published['data']['release']['digest'] == component, 'installed-smtp-published-component')
+        grants = runtime_grants(client, node, publication, service)
+        # A deployed capsule with its runtime grants still has no stream authority.
+        target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
+        desc = next(row for row in node.startup_record['providers'] if row['capability'] == stream.CAPABILITY)
+        specification = work / 'smtp-grant.json'
+        write_json(specification, {'node': NODE_ID, 'tenant': 'examples', 'consumer': service,
+            'provider': {key: desc[key] for key in ('id', 'tenant', 'service', 'capability', 'profile',
+                                                    'configurationDigest', 'configurationEpoch')},
+            'publication': publication, 'principal': {'kind': 'administrator', 'subject': 'workflow-operator'},
+            'destination': endpoint, 'operations': STREAM_OPERATIONS, 'bindingId': 'stream-installed',
+            'policyId': 'smtp-allow', 'ceiling': {'operations': 64, 'inputBytes': 65536,
+                                                'outputBytes': 262144, 'wallTimeMillis': 5000}})
+        state = work / 'stream-state'
+        state.mkdir(mode=0o700)
+        arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
+
+        def observe(label, port, expected_value, error, contacts, mode=0):
+            row = invoke(client, target, selector, peers, port, label, mode)
+            report['cases'].append(row)
+            write_json(output / (label + '.json'), row)
+            require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
+                    and row['value'] == expected_value and row['peerContacts'] == contacts
+                    and row['consumption'].get('outboundRequests') == sum(contacts),
+                    'installed-smtp-result-' + label)
+
+        observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
+        stream_grant = operator('grant', *arguments)
+        typed = http_only_policy(client, node, endpoint, service, publication)
+        target = deploy(client, artifact / 'deployment.json', publication,
+                        grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}],
+                        generation=str(target['generation']))
+        observe('http-get-only', allowed.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+        grants.append(stream_grant)
+        target = deploy(client, artifact / 'deployment.json', publication, grants=grants, generation=str(target['generation']))
+        observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
+        observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
+        require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
+                and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
+        operator('revoke', *arguments)
+        observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
+        audit_cleanup_ready(client)
+        delete_all(client, [target['name']])
+        stop(client, node)
+        require(stopped_record(node)['record']['clean'], 'installed-smtp-clean-stop')
+        report.update(status='passed', publication=publication, streamOwners=0, quarantinedConnections=0,
+                      acceptedConnections=allowed.attempts, alternateConnections=alternate.attempts,
+                      deploymentDeleted=True, cleanShutdown=True)
+    write_json(output / 'result.json', report)
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('fixture', 'cli', 'node', 'signer', 'output'):
+        parser.add_argument('--' + name, required=True, type=Path)
+    args = parser.parse_args()
+    print(run(args.fixture, args.cli, args.node, args.signer, args.output)['status'])
