@@ -88,17 +88,18 @@ impl ManagementServiceAdapter {
             expires,
             &self.limits,
         )
-        .await?;
-        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
-            return Err(Status::internal("web preparation identity mismatch"));
-        }
+        .await;
         eligibility
             .with_current(&tenant, &mut |_| Ok(()))
             .map_err(|failure| platform_status(failure, &self.limits))?;
-        drop(ready);
         if Instant::now() >= expires {
             return Err(Status::deadline_exceeded("web preparation wait expired"));
         }
+        let ready = ready?;
+        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
+            return Err(Status::internal("web preparation identity mismatch"));
+        }
+        drop(ready);
         Ok(response)
     }
 }

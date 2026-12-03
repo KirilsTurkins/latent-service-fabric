@@ -174,6 +174,7 @@ async fn prepare(
                 | Action::SweepResultBodies { .. }
                 | Action::InspectResultMaintenance {}
                 | Action::ExpireResultBody { .. }
+                | Action::InspectPublicationEffects { .. }
                 | Action::Snapshot { .. }
                 | Action::InspectRestore { .. }
                 | Action::Restore { .. }

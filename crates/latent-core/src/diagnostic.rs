@@ -45,7 +45,8 @@ vocabulary!(DiagnosticReason {
     RuntimeTaskLimit = 17, RuntimeQueueLimit = 18, RuntimeTimerLimit = 19,
     RuntimeExecutorLimit = 20, RuntimeWaitLimit = 21, RuntimeResultLimit = 22,
     RuntimeNativeOwnerLimit = 23, NativeThreadStartLimit = 24,
-    NativeMemoryExhausted = 25, GuestStackExhausted = 26, RuntimeOwnersOutstanding = 27
+    NativeMemoryExhausted = 25, GuestStackExhausted = 26, RuntimeOwnersOutstanding = 27,
+    ComponentValidationFailed = 28
 });
 vocabulary!(DiagnosticProfile {
     WasmtimeServiceValuesV1 = 1, WasmtimeBufferedWebValuesV1 = 2

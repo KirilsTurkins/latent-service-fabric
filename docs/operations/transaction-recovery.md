@@ -161,6 +161,35 @@ the effect ID, disposition and dispatch attempt under current `inspect-effect`
 permission. An unavailable result or a query that failed to return a view is
 insufficient grounds for another edit. [Transaction HTTP](../development/transaction-http-v1.md#original-request-facts)
 
+## Inspect unresolved effects before retiring a publication
+
+With the node stopped, use the protected **transaction-recovery** command and
+the original signed publication's current namespace-inspect grant. Set the outer
+request's `publication` to that installed publication. The first request uses
+this action.
+
+```json
+{"action":"inspect-publication-effects"}
+```
+
+Save the complete request to `Request` with your publication and use the
+credential file provisioned for this offline operator.
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OfflineCredential" --tenant "$Tenant" \
+  --request-file "$Request"
+```
+
+
+Each result lists at most 16 unresolved effects with their original command,
+attempt, commit, binding, disposition and decoder profile. When `nextCursor`
+is present, send it as `cursor` in the next request for the same publication.
+A changed view, checkpoint generation or reviewed selection returns a
+conflict. Start again at the current view before drawing a retirement decision.
+Use each original effect's current status and separately authorized recovery
+plan for any disposition change.
+
 ## Choose operator actions deliberately
 
 To stop new dispatch while investigating an outage, use the authorized
@@ -196,15 +225,33 @@ latent --phase4 dispatcher resume --scope node --operation-id "$ResumeOperationI
 Restored histories require their own reconciliation and resume workflow.
 [Dispatcher control contract](../development/dispatcher-management-contract.md)
 
-`state plan-effect` prepares a checked redrive, reconcile or terminate plan with
-the inspected record version, policy digest, original operation ID and reason.
-`state apply-effect` submits its exact encoded plan once. After response loss,
-`state effect-operation` reads that plan's original receipt. Follow the
-[effect mutation contract](../development/effect-management-plans.md); preparing
-a plan proves no mutation or provider acknowledgement. A browser or ordinary
-application caller uses the authenticated
-[transaction HTTP boundary](../development/transaction-http-v1.md), not private
-management RPC or operator permissions.
+Use the operator's current authority and the effect's original command selector
+to plan a terminal disposition. Set `RecordVersion` to the exact
+`effect.recordVersion.data` from `transaction effect` and `PolicyDigest` to
+`namespace.namespacePolicyDigest` from `state inspect`.
+
+```bash
+latent --phase4 state plan-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --operation "$OriginalOperation" \
+  --entity "$Entity" --client-key "$OriginalKey" --effect-id "$EffectId" \
+  --operation-id "$ActionId" --action terminate --expected-version "$RecordVersion" \
+  --expected-policy-digest "$PolicyDigest" --reason "$Reason"
+```
+
+Set `Plan` to the returned `plan.encodedPlan.data` and submit it once. If the
+response is lost, read the receipt with the same plan.
+
+```bash
+latent --phase4 state apply-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --plan "$Plan"
+latent --phase4 state effect-operation --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --plan "$Plan"
+```
+
+The [effect mutation contract](../development/effect-management-plans.md)
+describes the separate operator grants, redrive and reconciliation, and which
+receipts establish provider acknowledgement. Application callers use the
+[authenticated transaction HTTP boundary](../development/transaction-http-v1.md).
 
 For restore or retirement, preserve the coupled catalog/store/receipt history
 and physically drain current owners before transferring custody. Older-history

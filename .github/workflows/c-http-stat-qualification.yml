@@ -123,7 +123,7 @@
           }
         }
       ],
-      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && ((github.ref == 'refs/heads/development' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/sdk/690-libfetch-conditional-http-20261203'))"
+      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && ((github.ref == 'refs/heads/development' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/sdk/690-')))"
     }
   }
 }

@@ -36,8 +36,15 @@ public final class ImmutableResourceModelControl {
         ImmutableResourcePlugin.transform(cls, null);
         require(cls.getName().equals(original.getName()) && cls.getParent().equals(parent)
             && List.copyOf(cls.getInterfaces()).equals(interfaces), "maintained-class-identity");
-        require(List.copyOf(cls.getFields()).equals(fields) && List.copyOf(cls.getMethods()).equals(methods),
+        require(List.copyOf(cls.getFields()).equals(fields) && cls.getMethods().containsAll(methods) && cls.getMethods().size() == methods.size() + 2,
             "all-field-and-method-owners-preserved");
+        for (String name : List.of("getResources", "getSystemResources")) {
+            var enumerator = cls.getMethod(new MethodDescriptor(name, ValueType.object("java.lang.String"),
+                ValueType.object("java.util.Enumeration")));
+            require(enumerator != null && enumerator.getLevel() == org.teavm.model.AccessLevel.PUBLIC
+                && enumerator.hasModifier(org.teavm.model.ElementModifier.STATIC) == name.equals("getSystemResources")
+                && enumerator.getProgram().basicBlockCount() == 1, "public-immutable-enumeration-methods");
+        }
         for (int index = 0; index < methods.size(); index++) {
             var method = methods.get(index);
             require(method.getDescriptor().equals(descriptor) || method.getProgram() == programs.get(index),
@@ -56,6 +63,15 @@ public final class ImmutableResourceModelControl {
             }
         }
         require(calls == 1, "single-no-ambient-resource-dispatch");
+        var originalUrl = source.get("java.net.URL");
+        var selectedUrl = ModelUtils.copyClass(originalUrl);
+        var originalMethods = List.copyOf(selectedUrl.getMethods());
+        var originalPrograms = originalMethods.stream().map(method -> method.getProgram()).toList();
+        ImmutableResourcePlugin.transform(selectedUrl, null);
+        require(selectedUrl.getMethods().size() == originalMethods.size() + 1, "one-local-url-constructor");
+        for (int i = 0; i < originalMethods.size(); i++) {
+            require(originalMethods.get(i).getProgram() == originalPrograms.get(i), "public-url-constructors-preserved");
+        }
         var classType = source.get("java.lang.Class");
         var classMethods = List.copyOf(classType.getMethods());
         var classPrograms = classMethods.stream().map(method -> method.getProgram()).toList();
@@ -100,6 +116,26 @@ public final class ImmutableResourceModelControl {
         } catch (NullPointerException expected) {
             require(true, "standard-null-semantics");
         }
+        var loader = ClassLoader.getSystemClassLoader();
+        var urls = dev.latent.guest.resources.ImmutableResourceUrls.lookup(loader, "outside/owner/badge.txt");
+        require(urls.hasMoreElements(), "captured-entry-present");
+        var url = urls.nextElement();
+        require(!urls.hasMoreElements() && url.getProtocol().equals("lsf-resource"), "isolated-entry-url");
+        try {
+            urls.nextElement();
+            throw new AssertionError("exhausted-enumeration-returned");
+        } catch (java.util.NoSuchElementException expected) {}
+        var connection = url.openConnection();
+        connection.setUseCaches(false);
+        try (var first = connection.getInputStream(); var second = url.openStream()) {
+            require(first.read() == 0 && first.read() == 255 && second.read() == 0, "fresh-url-streams");
+        }
+        require(!dev.latent.guest.resources.ImmutableResourceUrls.lookup(loader, "absent").hasMoreElements(),
+            "absent-enumeration-empty");
+        try {
+            dev.latent.guest.resources.ImmutableResourceUrls.lookup(new ClassLoader(loader) {}, "outside/owner/badge.txt");
+            throw new AssertionError("unqualified-loader-served");
+        } catch (UnsupportedOperationException expected) {}
         System.out.println("IMMUTABLE_RESOURCE_MODEL_CONTROL PASS real-pinned-IR;standard-owners-preserved;relative-array-bodies-preserved;"
             + "changed-preimage-denied;unlisted-class-untouched;exact-fresh-streams;null-and-missing;methods=" + methods.size());
     }

@@ -31,7 +31,8 @@ DIAGNOSTIC_LABELS = {
         17: 'runtime-task-limit', 18: 'runtime-queue-limit', 19: 'runtime-timer-limit',
         20: 'runtime-executor-limit', 21: 'runtime-wait-limit', 22: 'runtime-result-limit',
         23: 'runtime-native-owner-limit', 24: 'native-thread-start-limit',
-        25: 'native-memory-exhausted', 26: 'guest-stack-exhausted', 27: 'runtime-owners-outstanding'},
+        25: 'native-memory-exhausted', 26: 'guest-stack-exhausted', 27: 'runtime-owners-outstanding',
+        28: 'component-validation-failed'},
     'profile': {1: 'wasmtime-service-values-v1', 2: 'wasmtime-buffered-web-values-v1'},
 }
 DIAGNOSTIC_MEASUREMENTS = ('configured_bound', 'calculated_requirement', 'fixed_bytes',

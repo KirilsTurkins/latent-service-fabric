@@ -92,7 +92,8 @@
       "matrix": {
         "project": [
           "original",
-          "outside"
+          "outside",
+          "alloc"
         ]
       }
     },
@@ -100,7 +101,7 @@
   },
   "jobId": "normal-sdk-package",
   "kind": "job",
-  "reviewReason": "Keep the immutable forensic replay selectable and qualify both original and outside projects with fresh current compiler and host products.",
+  "reviewReason": "Build and sign the original, renamed and captured no_std plus alloc applications with the same maintained Rust SDK.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }
