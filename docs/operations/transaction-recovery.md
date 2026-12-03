@@ -147,6 +147,12 @@ the node's original disposition. The broker progress confirms settlement
 separately. If the broker redelivers that sequence, the authorized input route
 can recover the same disposition and settle it without another business edit.
 
+To inspect an earlier delivery after the broker has advanced, include its
+original `streamSequence` as a positive decimal string in the same request.
+The response includes the current `brokerProgress` and the selected sequence
+and disposition under `selectedDelivery`. An unconfirmed disposition requires
+review under the original identity.
+
 For a protected restart during review, set `transactionalTriggers.startPaused`
 to true. An unconfirmed or pending outcome requires resolution under the
 original identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)

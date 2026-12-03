@@ -193,29 +193,37 @@ async fn inspect_source(
     binding: String,
     scope_digest: String,
 ) -> Result<serde_json::Value, PlatformError> {
-    let broker = if matches!(action, Action::InspectInboxBroker { .. }) {
+    let (broker, selected_sequence) = if let Action::InspectInboxBroker {
+        stream_sequence, ..
+    } = action
+    {
         approved.check().map_err(store_error)?;
         let provider = owners.providers.ok_or_else(super::denied)?;
         let installation = settings
             .transactional_triggers
             .as_ref()
             .ok_or_else(super::denied)?;
-        Some(
-            provider
-                .inspect_incoming(
-                    installation,
-                    &approved.scope.tenant,
-                    &binding,
-                    bootstrap.deadline,
-                )
-                .await?,
+        (
+            Some(
+                provider
+                    .inspect_incoming(
+                        installation,
+                        &approved.scope.tenant,
+                        &binding,
+                        bootstrap.deadline,
+                    )
+                    .await?,
+            ),
+            *stream_sequence,
         )
     } else {
-        None
+        (None, None)
     };
-    let delivered = broker
-        .as_ref()
-        .map(latent_nats::triggers::BrokerInputProgress::delivered_stream_sequence);
+    let sequence = selected_sequence.or_else(|| {
+        broker
+            .as_ref()
+            .map(latent_nats::triggers::BrokerInputProgress::delivered_stream_sequence)
+    });
     let observed = Arc::clone(&approved);
     let keeper = Arc::clone(original);
     let job = store
@@ -226,8 +234,8 @@ async fn inspect_source(
             move |engine| {
                 let view = engine.snapshot()?;
                 let (token, existing) = observed.observe(&view)?;
-                let history = delivered
-                    .map(|sequence| latest_delivery(&view, &observed, existing, sequence))
+                let history = sequence
+                    .map(|sequence| delivery_history(&view, &observed, existing, sequence))
                     .transpose()?;
                 Ok((token, existing, history))
             },
@@ -251,16 +259,27 @@ async fn inspect_source(
         report["action"] = "inspect-inbox-broker".into();
         report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
         if let Some((disposition, abort)) = history {
-            report["latestDeliveryHistory"] = disposition.into();
-            if let Some(abort) = abort {
-                report["latestDeliveryAbort"] = abort;
+            if let Some(sequence) = selected_sequence {
+                let mut selected = serde_json::json!({
+                    "streamSequence": sequence.to_string(),
+                    "history": disposition,
+                });
+                if let Some(abort) = abort {
+                    selected["abort"] = abort;
+                }
+                report["selectedDelivery"] = selected;
+            } else {
+                report["latestDeliveryHistory"] = disposition.into();
+                if let Some(abort) = abort {
+                    report["latestDeliveryAbort"] = abort;
+                }
             }
         }
     }
     Ok(report)
 }
 
-fn latest_delivery(
+fn delivery_history(
     view: &ReadView,
     approved: &ApprovedSource,
     enrolled: bool,

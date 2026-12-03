@@ -38,7 +38,7 @@ Current action fields are:
 | `inspect-result-maintenance` | none |
 | `expire-result-body` | `commandId`, exact `expectedView` and `expectedGeneration` from `inspect-result-maintenance` |
 | `inspect-inbox-source` | `binding` |
-| `inspect-inbox-broker` | `binding` |
+| `inspect-inbox-broker` | `binding`, optional `streamSequence` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -194,6 +194,10 @@ command and current attempt agree. An unconfirmed sequence requires review of
 the recovery window. Pending, abort and unconfirmed observations give no
 permission to acknowledge or retry. This inspection performs no pull or
 acknowledgement. Resume remains a separate authorized operation.
+Supply a positive decimal string as `streamSequence` to look up that original
+delivery instead of the latest broker position. The result uses
+`selectedDelivery.history` and includes `selectedDelivery.abort` only when
+the selected sequence has a retained technical-abort selector.
 At startup, the protected input owner qualifies each configured stream and
 consumer before the node accepts traffic. Unavailable or changed broker
 bindings cause startup to fail within the configured deadline.
