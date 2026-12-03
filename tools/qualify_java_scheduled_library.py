@@ -34,7 +34,13 @@ DEVELOPMENT_WORKFLOW = '.github/workflows/java-scheduled-development.yml'
 CASE = observed.WORKER_CASE
 GRADLE_SHA = workers.GRADLE_SHA
 java_sources = workers.java_sources
-retain = workers.retain
+# The normal scheduled build executes 616 compiler commands and retains a
+# separate log and command record for each. The shared byte limits still apply.
+MAX_COMPILER_FILES = 2 * 768
+
+
+def retain(prepared, output):
+    return workers.retain(prepared, output, max_compiler_files=MAX_COMPILER_FILES)
 
 
 def need(value, reason):

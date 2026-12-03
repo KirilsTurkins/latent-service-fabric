@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import chain, islice
 import os
 from pathlib import Path
 import re
@@ -59,7 +60,7 @@ def java_sources():
     return {name: identities.identity(value) for name, value in values.items()}
 
 
-def retain(prepared, output):
+def retain(prepared, output, *, max_compiler_files=MAX_COMPILER_LOG_FILES):
     """Closed public products only; no private Maven/SDK/key directory upload."""
     result = {}
     for name in PUBLIC_FILES:
@@ -95,8 +96,9 @@ def retain(prepared, output):
                 result[name] = identity
     compiler = prepared / 'compiler'
     # The normal compiler's own top-level public command metadata and logs.
-    selected = sorted([*compiler.glob('*.command.json'), *compiler.glob('*.log')])
-    need(len(selected) <= MAX_COMPILER_LOG_FILES, 'compiler-log-count')
+    candidates = chain(compiler.glob('*.command.json'), compiler.glob('*.log'))
+    selected = sorted(islice(candidates, max_compiler_files + 1))
+    need(len(selected) <= max_compiler_files, 'compiler-log-count')
     total = 0
     for source in selected:
         raw = read_file(source, 16 * 1024**2)
