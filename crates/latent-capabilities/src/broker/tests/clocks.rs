@@ -551,11 +551,15 @@ fn pending_clock_slot_collision_denies_without_clearing_the_foreign_live_row() {
 }
 
 #[test]
-fn task_park_and_wake_wait_before_effect_with_their_original_budget() {
+fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
     use crate::broker::clock::LocalCall;
     use latent_executor::BoundImport;
     use std::time::Instant;
-    for transition in [HostTaskTransition::Park, HostTaskTransition::Wake] {
+    for transition in [
+        HostTaskTransition::Park,
+        HostTaskTransition::Wake,
+        HostTaskTransition::Settle,
+    ] {
         let operation = LocalCall::Task(transition);
         for hold_at in [1, 2] {
             let (base, fence, _provider) =

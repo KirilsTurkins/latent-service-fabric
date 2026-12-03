@@ -62,11 +62,12 @@ impl HostClock {
     }
 }
 
-/// The two synchronous WIT transitions on an already-owned runtime task.
+/// Synchronous WIT transitions on a token already owned by this runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostTaskTransition {
     Park,
     Wake,
+    Settle,
 }
 
 impl HostTaskTransition {
@@ -75,6 +76,7 @@ impl HostTaskTransition {
         match self {
             Self::Park => "park",
             Self::Wake => "wake",
+            Self::Settle => "settle",
         }
     }
 }

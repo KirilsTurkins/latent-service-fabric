@@ -222,6 +222,23 @@ impl Table {
         self.owners.push(owner);
         Ok(token)
     }
+    fn settle_owner(&mut self, token: RuntimeToken) -> Result<(), PlatformError> {
+        let index = self
+            .owners
+            .iter()
+            .position(|owner| owner.token() == token)
+            .ok_or_else(|| failure(PlatformErrorCode::InvalidArgument, "runtime-token"))?;
+        let before = self
+            .timer_observer
+            .as_ref()
+            .map(|_| self.runtime.snapshot().owners[0]);
+        drop(self.owners.swap_remove(index));
+        if let Some(observer) = &self.timer_observer {
+            observer.root_settled(token, before, self.runtime.snapshot().owners);
+        }
+        Ok(())
+    }
+
     /// Existing original ledger, retained without allocating a replacement.
     /// Only the backend's completed physical Store retirement may use this to
     /// prove cleanup after a guest failed to settle its logical owners.
@@ -571,7 +588,11 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
         },
         kind
     );
-    for transition in [HostTaskTransition::Park, HostTaskTransition::Wake] {
+    for transition in [
+        HostTaskTransition::Park,
+        HostTaskTransition::Wake,
+        HostTaskTransition::Settle,
+    ] {
         linker.instance(CAPABILITY)?.func_wrap_async(
             transition.operation(),
             move |mut store, (owner,): (wit::Token,)| {
@@ -618,6 +639,7 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                                         observer.wake(owner);
                                     }
                                 }
+                                HostTaskTransition::Settle => table.settle_owner(owner)?,
                             }
                             Ok(())
                         },
@@ -628,23 +650,6 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
             },
         )?;
     }
-    sync!("settle", (owner,), (wit::Token,), |table| {
-        let token = token(owner);
-        let index = table
-            .owners
-            .iter()
-            .position(|owner| owner.token() == token)
-            .ok_or_else(|| failure(PlatformErrorCode::InvalidArgument, "runtime-token"))?;
-        let before = table
-            .timer_observer
-            .as_ref()
-            .map(|_| table.runtime.snapshot().owners[0]);
-        drop(table.owners.swap_remove(index));
-        if let Some(observer) = &table.timer_observer {
-            observer.root_settled(token, before, table.runtime.snapshot().owners);
-        }
-        Ok(())
-    });
     sync!("close", (), (), |table| {
         table.runtime.close();
         if let Some(observer) = &table.timer_observer {
