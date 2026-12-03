@@ -100,14 +100,15 @@ fn scoped_replay_preserves_success_and_rejection_after_reopen_and_body_expiry() 
                 ),
                 Ok(None)
             );
-            assert!(inspect_inbox_delivery(
-                &view,
-                &scope,
-                "foreign-operation",
-                &input.key.recovery_scope,
-                1
-            )
-            .is_err());
+            for (operation, recovery_scope) in [
+                ("foreign-operation", input.key.recovery_scope.as_str()),
+                (input.key.operation.as_str(), "foreign-trigger"),
+            ] {
+                assert_eq!(
+                    inspect_inbox_delivery(&view, &scope, operation, recovery_scope, 1),
+                    Ok(None)
+                );
+            }
             if now < original.result_expires() {
                 assert_eq!(result.unwrap().value().unwrap().bytes, b"original");
             } else {
