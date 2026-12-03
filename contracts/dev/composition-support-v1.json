@@ -26,8 +26,8 @@
     },
     "provider-configuration": {
       "path": "apps/latentd/src/config/providers.rs",
-      "digest": "sha256:f3b2976909f17dc99d71934a756cfcdbf62f5c8806370b299c5935db2c2e1e1c",
-      "commit": "11d044070187fa3e0a78171ec33d15a45983568a"
+      "digest": "sha256:0a2c9422274202fd06cbace9c0256e2159f6428bf992f62df8b36d27f0d9993c",
+      "commit": "fd07829a1c087a2b61e99a4ecc81ca0a60cc72be"
     },
     "node-composition": {
       "path": "apps/latentd/src/config/runtime.rs",
