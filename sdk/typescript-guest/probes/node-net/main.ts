@@ -1,6 +1,6 @@
 // Ordinary finite Socket calls only. No private import, resource id, shutdown
 // callback or job pump. The owning host supplies the real read-entry barrier.
-import net, {Socket} from 'node:net';
+import net, {isIP, isIPv4, isIPv6, Socket} from 'node:net';
 import isPortReachable from 'is-port-reachable';
 
 function heldPausedPayload(port: number): Promise<string> {
@@ -105,10 +105,25 @@ function nestedTimeoutListeners(socket: Socket): void {
   socket.removeAllListeners('timeout');
 }
 
+function classifyAddressLiterals(): string {
+  const cases: [string, number][] = [
+    ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
+    ['::', 6], ['1::', 6], ['::1', 6], ['::ffff:192.0.2.128', 6],
+    ['fe80::1%net-0.2', 6], ['::1%bad/zone', 0], ['1:2:3:4:5:6:7:8::', 0], ['outside.invalid', 0],
+  ];
+  for (const [value, family] of cases) {
+    if (net.isIP(value) !== family || isIP(value) !== family ||
+        isIPv4(value) !== (family === 4) || isIPv6(value) !== (family === 6))
+      throw new Error('address family mismatch');
+  }
+  return 'node-net:address-literals:12';
+}
+
 export const api = {
   run(mode: number, port: number): Promise<string> {
     if (mode === 7) return heldPausedPayload(port);
     if (mode === 8) return sharedWriteBudget(port);
+    if (mode === 9) return Promise.resolve(classifyAddressLiterals());
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)

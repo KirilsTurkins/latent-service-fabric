@@ -322,8 +322,8 @@ def verify_node_net_project(source):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':33,'skipped':0,'failures':0,'errors':0}
-            and all(type(value) is int for value in controls.values()), 'node-net-all-thirty-three-no-skips')
+    require(type(controls) is dict and controls=={'testsRun':35,'skipped':0,'failures':0,'errors':0}
+            and all(type(value) is int for value in controls.values()), 'node-net-all-thirty-five-no-skips')
 
 
 def node_net_records(raw):
@@ -549,6 +549,12 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                 and pressure[0].get('peerBytes') == [65535,1] and pressure[0].get('outboundRequests') == 2,
                 'node-net-signed-shared-write-required')
         record['sharedWriteBudget'] = pressure[0]
+        addresses = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_ADDRESS_LITERALS '))
+                     for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_ADDRESS_LITERALS ')]
+        require(len(addresses) == 1 and addresses[0].get('guestResult') == 'node-net:address-literals:12'
+                and addresses[0].get('outboundRequests') == addresses[0].get('peerConnections') == 0,
+                'node-net-signed-local-address-queries')
+        record['addressLiterals'] = addresses[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')
