@@ -42,8 +42,17 @@ This finite surface accepts `tcp`, numeric nonzero ports, canonical IP literals
 or ASCII DNS names. DNS is performed only inside an authorized host connect.
 Standalone resolver operations, concrete `*net.TCPConn` construction, UDP,
 listeners, native socket options, custom resolvers/controls/local binds,
-explicit keepalive and address-family/fallback policies are unsupported. Numeric
-`LookupPort` remains a pure local conversion. Read and write deadlines map to
+explicit keepalive and address-family/fallback policies are unsupported. For a numeric destination, a successful connection exposes a concrete
+`*net.TCPAddr` through `RemoteAddr`. Dial errors after a literal has been parsed
+retain that same address on `*net.OpError`, including cancellation, an expired
+deadline and a refused grant. A malformed address or a hostname cancelled
+before resolution has a nil error address. A deadline expiring before dispatch
+matches `context.DeadlineExceeded` and reports `net.Error.Timeout()`.
+The [signed Go 1.27.4 run](../testing/evidence/go-standard-dial-errors-2026-12-03.json)
+exercised these cases. A second live listener received zero connections when
+its port was denied. Thirteen invocations covered the dial errors, real
+peer exchange, partial reads, cancellation and a fresh activation.
+Numeric `LookupPort` remains a pure local conversion. Read and write deadlines map to
 the bounded host timeout; expired deadlines fail before dispatch. Empty reads
 return locally after the closed and overlap checks, so an expired read deadline
 alone does not make them fail. Remaining
