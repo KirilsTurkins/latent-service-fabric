@@ -67,7 +67,7 @@
       },
       {
         "name": "Build the standalone node, signer and authoring tools",
-        "run": "cargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\n"
+        "run": "cargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring \"$RUNNER_TEMP/stream-native/\"\n"
       },
       {
         "name": "Resolve, capture and build the ordinary published client",
@@ -75,7 +75,7 @@
       },
       {
         "name": "Exercise the grant, denial, revocation and cleanup on two controlled peers",
-        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli target/debug/latent --node target/debug/latentd --signer target/debug/examples/capsule_authoring --output \"$RUNNER_TEMP/result\""
+        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\""
       },
       {
         "if": "always()",

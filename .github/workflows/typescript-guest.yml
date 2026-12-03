@@ -753,6 +753,8 @@ jobs:
           cargo build --locked -p latent --bin latent
           cargo build --locked -p latent-policy --example capsule_authoring
           cargo build --locked -p latent-packaging --example capsule_contracts --example package
+          install -d -m 700 "$RUNNER_TEMP/stream-native"
+          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring "$RUNNER_TEMP/stream-native/"
       - name: Resolve, capture and build the ordinary published client
         run: |
           work="$RUNNER_TEMP"
@@ -766,7 +768,7 @@ jobs:
           python3 tools/typescript_capsule.py dependencies "$app"
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
       - name: Exercise the grant, denial, revocation and cleanup on two controlled peers
-        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli target/debug/latent --node target/debug/latentd --signer target/debug/examples/capsule_authoring --output "$RUNNER_TEMP/result"
+        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result"
       - name: Retain the public guest results and compiler inputs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
