@@ -73,6 +73,9 @@ impl
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
                 let result = (|| {
+                    if store.data().transaction.is_attached() {
+                        return Err(HttpError::PermissionDenied.into());
+                    }
                     let request = convert_request(request).map_err(Phase::from)?;
                     let capabilities = &mut store.data_mut().capabilities;
                     let session = capabilities

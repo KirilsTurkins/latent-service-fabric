@@ -203,7 +203,7 @@ async fn signed_tenant_b_succeeds_after_tenant_a_cancel_and_policy_retirement() 
         idle(&fixture).await;
         // Tenant B must also succeed after tenant A's own policy is removed.
         replace_tenant_record(
-            &fixture,
+            &fixture.policies,
             "tenant-a",
             RecordKind::Policy,
             streams::POLICY,
@@ -248,7 +248,7 @@ async fn signed_tenant_cannot_substitute_another_tenants_current_stream_grant() 
     // Removing B's exact policy makes B's precompiled plan stale; A's current
     // policy and publication must not be substituted for it.
     replace_tenant_record(
-        &fixture,
+        &fixture.policies,
         "tenant-b",
         RecordKind::Policy,
         streams::POLICY,

@@ -1,5 +1,57 @@
 // Finite ordinary TCP Socket API. The compiler supplies this factory's backend;
 // applications select normal imports, never a transport/caller id/resource.
+import {socketWriteSize, copySocketWrite} from './node_buffer.mjs';
+
+// Address classification is guest-local. The numeric part has at most 45
+// characters, including an IPv4 tail. A zone identifier can be longer.
+function ipv4Text(text) {
+  if (text.length < 7 || text.length > 15) return false;
+  const octets = text.split('.');
+  return octets.length === 4 && octets.every(octet =>
+    /^(?:0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) <= 255);
+}
+
+function isIPv4(value) {
+  return ipv4Text(`${value}`);
+}
+
+function isIPv6(value) {
+  const text = `${value}`;
+  const zone = text.indexOf('%');
+  const end = zone < 0 ? text.length : zone;
+  if (end < 2 || end > 45 || zone === text.length - 1) return false;
+  if (zone >= 0) {
+    for (let i = zone + 1; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (!(code >= 48 && code <= 57 || code >= 65 && code <= 90 ||
+            code >= 97 && code <= 122 || code === 45 || code === 46 || code === 58)) return false;
+    }
+  }
+
+  let address = zone < 0 ? text : text.slice(0, end);
+  if (address.includes('.')) {
+    const colon = address.lastIndexOf(':');
+    if (colon < 0 || !ipv4Text(address.slice(colon + 1))) return false;
+    address = address.slice(0, colon + 1) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) return false;
+  let groups = 0;
+  for (const half of halves) {
+    if (!half) continue;
+    const words = half.split(':');
+    if (!words.every(word => /^[0-9a-fA-F]{1,4}$/.test(word))) return false;
+    groups += words.length;
+  }
+  return halves.length === 2 ? groups < 8 : groups === 8;
+}
+
+function isIP(value) {
+  // Node coerces independently on each attempted address family.
+  if (isIPv4(value)) return 4;
+  return isIPv6(value) ? 6 : 0;
+}
+
 export function createNodeNetModule(transport, Buffer, snapshotActive, target = globalThis) {
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
@@ -56,14 +108,16 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         /[^a-zA-Z0-9.:-]/.test(host)) throw error('ERR_INVALID_ARG_VALUE', 'connect');
     return [{host: host.toLowerCase(), port, transport: 'tcp', timeoutMillis: undefined}, listener];
   }
-  function copyBytes(data, encoding) {
+  function writeSize(data, encoding) {
     if (typeof data === 'string') {
       if (data.length > windowBytes) throw error('ERR_OUT_OF_RANGE', 'write');
-      return Buffer.from(data, encoding);
+      return socketWriteSize(data, encoding);
     }
-    if (!(data instanceof target.Uint8Array) || data.byteLength > maxQueuedBytes || encoding !== undefined)
+    if (!(data instanceof target.Uint8Array) || encoding !== undefined)
       throw error('ERR_INVALID_ARG_TYPE', 'write');
-    return Buffer.from(data);
+    const length = socketWriteSize(data);
+    if (length > maxQueuedBytes) throw error('ERR_INVALID_ARG_TYPE', 'write');
+    return length;
   }
   class Socket {
     #token; #listeners = new Map(); #writes = []; #dataAdmission;
@@ -87,13 +141,24 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       this.#halfOpen = options.allowHalfOpen ?? false;
       this.#highWaterMark = options.highWaterMark ?? windowBytes;
     }
+    #writableListeners(group) {
+      if (group.emitting) {
+        group.rows = group.rows.slice();
+        group.emitting = false;
+      }
+      return group.rows;
+    }
     #emit(name, ...args) {
-      const rows = this.#listeners.get(name);
-      if (!rows?.length) { if (name === 'error') throw args[0]; return false; }
+      const group = this.#listeners.get(name);
+      if (!group?.rows.length) { if (name === 'error') throw args[0]; return false; }
       const held = this.#token && !this.#notificationDone;
       if (held) transport.enterTail(this.#token);
+      // Nested read-only emits share the original registrations. Only a
+      // mutation during delivery needs a new array for subsequent listeners.
+      const rows = group.rows, wasEmitting = group.emitting;
+      group.emitting = true;
       try {
-        for (const row of rows.slice()) {
+        for (const row of rows) {
           // false = persistent, true = pending once, null = consumed once.
           // Nested emit can consume a row still held by this snapshot. Remove
           // this registration, not the last registration of the same function;
@@ -101,13 +166,14 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
           if (row.once === null) continue;
           if (row.once) {
             row.once = null;
-            const index = rows.indexOf(row);
-            if (index >= 0) rows.splice(index, 1);
+            const index = group.rows.indexOf(row);
+            if (index >= 0) this.#writableListeners(group).splice(index, 1);
           }
           Reflect.apply(row.listener, this, args);
         }
         return true;
       } finally {
+        if (group.rows === rows) group.emitting = wasEmitting;
         // A synchronous emit error caught by the application is not poison.
         if (held) transport.leaveTail(this.#token);
       }
@@ -209,11 +275,15 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #add(name, listener, once) {
       if (!['connect', 'ready', 'data', 'drain', 'end', 'finish', 'error', 'close', 'timeout'].includes(name) ||
           typeof listener !== 'function') throw error('ERR_INVALID_ARG_VALUE', 'listener');
-      const rows = this.#listeners.get(name) || [];
+      let group = this.#listeners.get(name);
+      if (!group) {
+        group = {rows: [], emitting: false};
+        this.#listeners.set(name, group);
+      }
       const row = name === 'data'
         ? {listener, once, admissionFailed: false, admissionFault: undefined}
         : {listener, once};
-      rows.push(row); this.#listeners.set(name, rows);
+      this.#writableListeners(group).push(row);
       if (name === 'data') {
         const previous = this.#dataAdmission;
         this.#dataAdmission = row;
@@ -223,6 +293,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
             // Only the built-in resume admission can be rolled back here.
             // Preserve reentrant replacements and avoid allocating in refusal.
             // A now-empty private array may remain as this socket's state.
+            const rows = group.rows;
             for (let index = 0; index < rows.length; ++index) {
               if (rows[index] !== row) continue;
               for (let next = index + 1; next < rows.length; ++next) rows[next - 1] = rows[next];
@@ -240,15 +311,18 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     }
     off(name, listener) { return this.removeListener(name, listener); }
     removeListener(name, listener) {
-      const rows = this.#listeners.get(name);
-      if (rows) { const index = rows.findLastIndex(row => row.listener === listener); if (index >= 0) rows.splice(index, 1); }
+      const group = this.#listeners.get(name);
+      if (group) {
+        const index = group.rows.findLastIndex(row => row.listener === listener);
+        if (index >= 0) this.#writableListeners(group).splice(index, 1);
+      }
       return this;
     }
     removeAllListeners(name) {
       if (name === undefined) this.#listeners.clear(); else this.#listeners.delete(name);
       return this;
     }
-    listenerCount(name) { return this.#listeners.get(name)?.length || 0; }
+    listenerCount(name) { return this.#listeners.get(name)?.rows.length || 0; }
     emit(name, ...args) { return this.#emit(name, ...args); }
     #prepareConnect(listener) {
       this.#touch();
@@ -409,13 +483,25 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         queue(() => { if (callback) callback(cause); this.destroy(cause); }); return false;
       }
       if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
-      const bytes = copyBytes(data, encoding);
-      if (bytes.length > maxQueuedBytes - queuedBytes) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
-      const record = {bytes, callback, offset: 0, maximum: 0, needsReady: false};
+      const length = writeSize(data, encoding);
+      if (queuedRecords >= maxQueuedRecords || length > maxQueuedBytes - queuedBytes)
+        throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
+      // Both sockets share this reservation, including reentry during copying.
+      ++queuedRecords; queuedBytes += length;
+      let record;
+      try {
+        const bytes = copySocketWrite(data, encoding, length);
+        if (socketWriteSize(bytes) !== length) throw error('ERR_LSF_WRITE_RECORD', 'write');
+        if (this.#destroyed || this.#ending)
+          throw error(this.#ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_SOCKET_CLOSED', 'write');
+        record = {bytes, callback, offset: 0, maximum: 0, needsReady: false};
+      } catch (cause) {
+        --queuedRecords; queuedBytes -= length;
+        throw cause;
+      }
+      this.#queued += length;
       if (this.#endWriteGate) this.#endWriteGate.started = true;
-      // Reserve before a possibly uncertain list mutation. A thrown insertion
-      // retains the original record/bytes and fences subsequent socket work.
-      ++queuedRecords; queuedBytes += bytes.length; this.#queued += bytes.length;
+      // A possibly inserted record stays charged through the original close.
       try { this.#writes.push(record); }
       catch (cause) { if (this.#token) transport.poison(this.#token, cause); throw cause; }
       const accepted = this.#queued < this.#highWaterMark;
@@ -746,6 +832,6 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
   }
   const originalSocketWrite = Socket.prototype.write;
   function createConnection(...args) { return new Socket().connect(...args); }
-  return Object.freeze({Socket, createConnection, connect: createConnection,
+  return Object.freeze({Socket, createConnection, connect: createConnection, isIP, isIPv4, isIPv6,
     createServer() { throw unsupported('createServer'); }});
 }

@@ -437,10 +437,10 @@ mod executor_control {
         pub(crate) fn new() -> Self {
             panic!("captured Control admission is outside this Source-port control")
         }
-        pub(crate) fn worker_tls_drained(&self, _: u32) -> Result<(), ()> {
+        pub(crate) fn worker_tls_drained(&self, _: u64) -> Result<(), ()> {
             panic!("no captured worker in this control")
         }
-        pub(crate) fn worker_frames_exited(&self, _: u32) -> Result<(), ()> {
+        pub(crate) fn worker_frames_exited(&self, _: u64) -> Result<(), ()> {
             panic!("no captured worker in this control")
         }
     }

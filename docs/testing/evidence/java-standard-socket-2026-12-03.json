@@ -1,0 +1,226 @@
+{
+  "programme": "Ordinary java.net.Socket through the installed development TCP provider",
+  "authoringRevision": "1a99a1b9dd0eb03c6e693321d1048e4011d32160",
+  "integratedHostRevision": "735887aef8bf8d8b8d4420d39f97365d1cdbece4",
+  "runtimeAdmissionRevision": "0a8407695e7f6e14e07d1a88ddc59bff7e5999dd",
+  "operatorRevision": "b9d9ebdfd8b9a5ebde408295407679ef26bf1f40",
+  "componentSha256": "sha256:cbf699934701147a2c9a2fec1dd6ce1b2f41d2dd7858700e8caf3ba9cc170d9e",
+  "componentBytes": 2285856,
+  "nativeProducts": {
+    "latent": "sha256:e7ce057da78b7355dc89f4bd79a08ec4f0c2586432e123acbc7fa1c36760d4f5",
+    "latentd": "sha256:30414b46b9923f06ceff4aebc0d6494330cd6e295eaaea8ec3f72c975c49e124",
+    "capsule_authoring": "sha256:2acbd5ab039118f6200f3920c73800378853e4813bd892b367c6b9bfa6c246de"
+  },
+  "socketProfile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 1,
+    "implicitGrant": false,
+    "sourceDigest": "sha256:c7afb3135d79e5806eecbb6f90f1c9fbc6917e560beaf0c92cc5cabbeaee432d",
+    "substitutionDigest": "sha256:7075ef219ed9658c9f2fbf1f7f8ca7aa48346f4b1cdc7ae506be633a01bae04a"
+  },
+  "freshNodes": 12,
+  "signedInvocations": 72,
+  "permittedConnections": 36,
+  "alternateConnections": 0,
+  "physicalIdleCountersCheckedAfterEachInvocation": [
+    "broker_sessions",
+    "broker_handles",
+    "broker_calls",
+    "broker_results",
+    "broker_buffer_bytes",
+    "pool_active_connections",
+    "pool_connecting_connections",
+    "pool_pending_requests",
+    "pool_running_requests",
+    "pool_workers",
+    "pool_cleanup_jobs",
+    "io_calls",
+    "io_occupied_running_slots",
+    "io_queued_calls",
+    "io_staged_bytes",
+    "io_result_bytes",
+    "io_buffers",
+    "io_streams"
+  ],
+  "streamQuarantinedConnectionsAfterEveryInvocation": 0,
+  "cleanNodeShutdowns": 12,
+  "cases": [
+    {
+      "case": "missing",
+      "signedInvocations": 12,
+      "applicationResult": null,
+      "exitCode": 4,
+      "permittedPeerEvents": [],
+      "unknownAuditOutcomesAfterCase": 0,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 0,
+          "maximum": 0
+        },
+        "peakMemoryBytes": {
+          "minimum": 0,
+          "maximum": 0
+        },
+        "outboundRequests": {
+          "minimum": 0,
+          "maximum": 0
+        }
+      }
+    },
+    {
+      "case": "allowed",
+      "signedInvocations": 12,
+      "applicationResult": [
+        {
+          "ok": "socket reply 43"
+        }
+      ],
+      "exitCode": 0,
+      "permittedPeerEvents": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "unknownAuditOutcomesAfterCase": 0,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 5509453,
+          "maximum": 5509453
+        },
+        "peakMemoryBytes": {
+          "minimum": 15604254,
+          "maximum": 15604254
+        },
+        "outboundRequests": {
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    {
+      "case": "alternate",
+      "signedInvocations": 12,
+      "applicationResult": [
+        {
+          "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+        }
+      ],
+      "exitCode": 3,
+      "permittedPeerEvents": [],
+      "unknownAuditOutcomesAfterCase": 0,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 5116659,
+          "maximum": 5116659
+        },
+        "peakMemoryBytes": {
+          "minimum": 15604356,
+          "maximum": 15604356
+        },
+        "outboundRequests": {
+          "minimum": 0,
+          "maximum": 0
+        }
+      }
+    },
+    {
+      "case": "timeout",
+      "signedInvocations": 12,
+      "applicationResult": [
+        {
+          "ok": "read timed out with zero bytes"
+        }
+      ],
+      "exitCode": 0,
+      "permittedPeerEvents": [
+        "connected",
+        "held-response",
+        "timeout-peer-eof"
+      ],
+      "unknownAuditOutcomesAfterCase": 1,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 5346386,
+          "maximum": 5346386
+        },
+        "peakMemoryBytes": {
+          "minimum": 15604284,
+          "maximum": 15604284
+        },
+        "outboundRequests": {
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    {
+      "case": "fresh",
+      "signedInvocations": 12,
+      "applicationResult": [
+        {
+          "ok": "socket reply 43"
+        }
+      ],
+      "exitCode": 0,
+      "permittedPeerEvents": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "unknownAuditOutcomesAfterCase": 1,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 5509453,
+          "maximum": 5509453
+        },
+        "peakMemoryBytes": {
+          "minimum": 15604254,
+          "maximum": 15604254
+        },
+        "outboundRequests": {
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    {
+      "case": "revoked",
+      "signedInvocations": 12,
+      "applicationResult": null,
+      "exitCode": 4,
+      "permittedPeerEvents": [],
+      "unknownAuditOutcomesAfterCase": 1,
+      "consumption": {
+        "cpuFuel": {
+          "minimum": 0,
+          "maximum": 0
+        },
+        "peakMemoryBytes": {
+          "minimum": 0,
+          "maximum": 0
+        },
+        "outboundRequests": {
+          "minimum": 0,
+          "maximum": 0
+        }
+      }
+    }
+  ],
+  "originalProgrammeSha256": [
+    "sha256:b6044cd9c7d500032b4c86bb9f8de21b55e3dbf328e5f5b3df831a78767ce587",
+    "sha256:74967103dbf7368d9b6439edeea8c8b4aae0c1b281795bda2dfe248d8fa1ec1b",
+    "sha256:e1fe191d2595fb4492866ff95b7cfb5fa1d51f63e2f7889cd17aeccd17649212",
+    "sha256:f3350a95074a7cc8cfb88b14bf0cbb89be69625070ed60ef8e77be9138aa5a4a",
+    "sha256:45b8693521e925c9f183484c47ee4c0cad0e25df97e02d276a19b917fed07e84",
+    "sha256:7f1963754213dde9a63daec7087841876aaccf073ad3b49024f1c8877b7cc691",
+    "sha256:a5bb969194547f130b03d17308ea2bf72a0d79aa13203c1b5dbd9d52f6412f72",
+    "sha256:9bd281ada9da1ce75b5273b917accccfc292653e81f07b5c3158066b8475a12c",
+    "sha256:ebb6c7e193229e318126dd899897fb020c995786639edade8007a3332505b146",
+    "sha256:1d36d86f304c42da2647b218f59db2eb3a9ceb80b88548cf73e592394b9a1f75",
+    "sha256:d70868a543aff5986718eb468a13c4064ffa118721f11f4f710688b7ce19fb8e",
+    "sha256:4241139e8ca7d2ef4f9982976797553dc3c79c3e00d95e7dad2f2d9168ad1d33"
+  ]
+}

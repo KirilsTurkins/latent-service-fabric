@@ -346,6 +346,7 @@ fn call_raw_identifier() { r#unsafe(); }
         for before, after in (
             ('proof.check_before_instantiation(descriptor)?;', ''),
             ('Authentication::RustCombinedHttpVerified(_)', 'Authentication::RustSyncVerified(_)'),
+            ('Authentication::RustWorkerHttpVerified(_)', 'Authentication::Disabled'),
             ('maximum_native.saturating_sub(1)', '8191'),
             ('Some(maximum_native)', 'Some(8192)'),
             ('            runtime,', '            unrelated_runtime,'),

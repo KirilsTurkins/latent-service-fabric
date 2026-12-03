@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -44,7 +45,7 @@ func workerTimerStage() bool {
 // The published client uses its ordinary factories, without an injected Conn,
 // transport, executor or application-level retry around SMTP.
 func Run(which uint32, input string) string {
-	if which > 6 {
+	if which > 7 {
 		return "unsupported-fixture-mode"
 	}
 	var config struct {
@@ -57,6 +58,18 @@ func Run(which uint32, input string) string {
 	}
 	if !workerTimerStage() {
 		return "published-worker-timer-error"
+	}
+	// The installed-provider denial controls must observe Go's original permission
+	// classification, even though the library returns its error to the application.
+	if which == 7 {
+		client, err := smtp.Dial(config.Address)
+		if client != nil {
+			defer client.Close()
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return "published-smtp-stream-denied"
+		}
+		return "unexpected-permission-result"
 	}
 	var client *smtp.Client
 	var err error

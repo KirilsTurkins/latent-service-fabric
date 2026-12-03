@@ -1,0 +1,239 @@
+{
+  "schemaVersion": "latent.typescript.socket-listener-copies.v1",
+  "source": "53232418da53192d18af6665258aae0cea3d3c70",
+  "environment": "local signed Linux x86_64 Wasmtime, loopback TCP",
+  "sourceCompilerProducts": {
+    "run": 46930697862,
+    "head": "93044163d5a0edbc79d44dbe2fe24e8ae43c4151",
+    "products": {
+      "engine": {
+        "artifact": 15634902369,
+        "digest": "sha256:9b4a0eef17c7e05127a738a099558dd5cebfa972a11d10cccfc42d608033a167",
+        "bytes": 3678072
+      },
+      "splicer": {
+        "artifact": 15632898427,
+        "digest": "sha256:d28c8becc7fae90a57de49574861b5f946374d2a165bffb27152bb85f93c910b",
+        "bytes": 1610253
+      }
+    }
+  },
+  "frontend": {
+    "acorn": "8.17.0",
+    "esbuild": "0.28.2",
+    "node": "v24.22.3",
+    "typescript": "7.0.2"
+  },
+  "pinnedCompilerCases": 20,
+  "hostControls": {
+    "errors": 0,
+    "expectedFailures": 0,
+    "failures": 0,
+    "skipped": 0,
+    "testsRun": 54,
+    "unexpectedSuccesses": 0
+  },
+  "component": {
+    "sha256": "sha256:c52a6025323a54d5bb6367bd7a5294fd6bb5b9cbe4dd7a479afbc5c2af014a77",
+    "bytes": 12557955
+  },
+  "netSelection": {
+    "sha256": "sha256:d6cae5207e8302fef073d07f35a57437c90d9f0d0c0d98d597dc95c3d2a0fa37",
+    "bytes": 1298
+  },
+  "package": {
+    "name": "is-port-reachable",
+    "version": "4.0.0",
+    "capturedInputs": "sha256:655fb01e9d5d0861be5294b7de63f3822c069f5600da9b143df79f3bd7171ec8"
+  },
+  "observedListenerArrayCopies": {
+    "hostScope": "Node reference callback trace and instrumented SDK listener arrays",
+    "stable": {
+      "registrations": 8,
+      "nestedEmissions": 16,
+      "callbacks": 128,
+      "original": 16,
+      "changed": 0
+    },
+    "mutating": {
+      "overlappingMutatedVersions": 2,
+      "copies": 2
+    },
+    "afterThrow": {
+      "copies": 0
+    }
+  },
+  "signedEchoWitness": {
+    "persistentCallbacks": 128,
+    "mutationOrder": "fffaalall",
+    "socketAuthority": "existing loopback TCP grant"
+  },
+  "signedCases": [
+    {
+      "case": "node-net-echo",
+      "mode": 0,
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 612970446,
+      "peakMemoryBytes": 12045882,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-sibling",
+      "mode": 1,
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "cpuFuel": 795803161,
+      "peakMemoryBytes": 12189197,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-denied",
+      "mode": 2,
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "cpuFuel": 84568943,
+      "peakMemoryBytes": 9804325,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-destroy",
+      "mode": 3,
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "cpuFuel": 711854337,
+      "peakMemoryBytes": 12189197,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-unclosed",
+      "mode": 4,
+      "status": "failed-with-unclosed-stream-owners",
+      "outboundRequests": 2,
+      "cpuFuel": 599642812,
+      "peakMemoryBytes": 12189203,
+      "publicErrorCode": "guest-trap",
+      "publicTrap": {
+        "code": "guest-trap",
+        "kind": "unreachable-code",
+        "message": "guest trapped: unreachable-code",
+        "phase": null
+      }
+    },
+    {
+      "case": "node-net-fresh",
+      "mode": 0,
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 612970446,
+      "peakMemoryBytes": 12045888,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-published-granted",
+      "mode": 5,
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 468567541,
+      "peakMemoryBytes": 9962748,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    },
+    {
+      "case": "node-net-published-denied",
+      "mode": 6,
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "cpuFuel": 120218850,
+      "peakMemoryBytes": 9821557,
+      "publicErrorCode": "none",
+      "publicTrap": null
+    }
+  ],
+  "pausedPayload": {
+    "beforeResume": {
+      "activeActivations": 1,
+      "io": {
+        "buffers": 2,
+        "calls": 2,
+        "metadataBytes": 10240,
+        "queued": 0,
+        "resultBytes": 0,
+        "running": 2,
+        "stagedBytes": 32768,
+        "streams": 2
+      },
+      "kernelRetirementQualified": false,
+      "liveInstances": 1,
+      "liveStores": 1,
+      "poolConnections": 2,
+      "poolRunningRequests": 2,
+      "queuedActivations": 0,
+      "stage": "paused-payload-before-resume",
+      "stream": {
+        "acceptedWriteBytes": 0,
+        "connections": 2,
+        "deliveredReadBytes": 1,
+        "inputBudgetBytes": 0,
+        "owners": 2,
+        "pendingOperations": 1,
+        "retainedChunks": 1,
+        "retired": false
+      }
+    },
+    "case": "node-net-paused-payload",
+    "cpuFuel": 961804659,
+    "guestResult": "node-net:paused-payload:pass",
+    "outboundRequests": 2,
+    "peakMemoryBytes": 12189239
+  },
+  "allNinePostRootObservations": {
+    "activeActivations": 0,
+    "io": {
+      "buffers": 0,
+      "calls": 0,
+      "metadataBytes": 0,
+      "queued": 0,
+      "resultBytes": 0,
+      "running": 0,
+      "stagedBytes": 0,
+      "streams": 0
+    },
+    "kernelRetirementQualified": false,
+    "liveInstances": 0,
+    "liveStores": 0,
+    "poolConnections": 0,
+    "poolRunningRequests": 0,
+    "queuedActivations": 0,
+    "stage": "node-net-post-root-idle",
+    "stream": {
+      "acceptedWriteBytes": 0,
+      "connections": 0,
+      "deliveredReadBytes": 0,
+      "inputBudgetBytes": 0,
+      "owners": 0,
+      "pendingOperations": 0,
+      "retainedChunks": 0,
+      "retired": false
+    }
+  },
+  "allNinePostRootCountersZero": true,
+  "buildArtifact": {
+    "sha256": "sha256:7bee81412b5fa12d1179b004c96fcb07b148b249f6259eb4236ed5403654adef",
+    "bytes": 3038
+  },
+  "signedExecutionLog": {
+    "sha256": "sha256:29cccf2c1310901b9db189166dd8b8f3b2df217ea036bc865484801476043139",
+    "bytes": 55602
+  },
+  "sourceControlLog": {
+    "sha256": "sha256:4117ac064286d6bcc4974f5a0afa0cdbf4f12910e4077bf5521b8973ea295cd1",
+    "bytes": 29669
+  },
+  "kernelRetirementQualified": false
+}

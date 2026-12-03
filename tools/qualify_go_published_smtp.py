@@ -79,7 +79,8 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
             'generators': 'never-executed', 'acquisition': 'native-MVS-zip-h1-reviewed-lock'}
 
 
-def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *, lost_reply: bool = False) -> dict:
+def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
+            lost_reply: bool = False, packager: Path | None = None) -> dict:
     if type(seconds) is not int or not 30 <= seconds <= 1200 or type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-deadline-invalid')
     deadline = time.monotonic() + seconds
@@ -99,6 +100,9 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *, lost_rep
         stage(project / 'wit', fixture)
         document = json.loads((project / 'capsule-project.json').read_bytes())
         document['world'] = 'examples:go-standard-network/service@1.0.0'
+        if packager is not None:
+            # One ordinary SMTP session is the complete network allowance of this capsule.
+            document['limits']['outboundRequests'] = 1
         (project / 'capsule-project.json').write_bytes(json.dumps(document, indent=2).encode() + b'\n')
 
         go_path = shutil.which('go')
@@ -123,7 +127,7 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *, lost_rep
 
         # The maintained authoring path rechecks the captured graph, builds
         # offline inside its original namespace, and emits its normal receipts.
-        authoring = build(project, output / 'authoring', contracts_tool, None,
+        authoring = build(project, output / 'authoring', contracts_tool, packager,
                           'https://github.com/KirilsTurkins/latent-service-fabric',
                           _deadline=deadline)
         observation = read_file(authoring / 'build-observation.json', 16 * 1024 * 1024)
@@ -154,6 +158,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--contracts-tool', required=True, type=Path)
     parser.add_argument('--deadline-seconds', type=int, default=1100)
+    parser.add_argument('--packager', type=Path, help='assemble the standalone package with one outbound request')
     parser.add_argument('--lost-reply', action='store_true', help='build the separate controlled lost-reply fixture')
     args = parser.parse_args()
-    print(json.dumps(qualify(args.output, args.contracts_tool, args.deadline_seconds, lost_reply=args.lost_reply)))
+    print(json.dumps(qualify(args.output, args.contracts_tool, args.deadline_seconds,
+                             lost_reply=args.lost_reply, packager=args.packager)))

@@ -51,5 +51,11 @@ export function createConnection(options: TcpConnectOptions, listener?: () => vo
 export function createConnection(port: number | string, host?: string, listener?: () => void): Socket;
 export function createConnection(port: number | string, listener?: () => void): Socket;
 export const connect: typeof createConnection;
-declare const net: {Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;};
+export function isIP(input: string): 0 | 4 | 6;
+export function isIPv4(input: string): boolean;
+export function isIPv6(input: string): boolean;
+declare const net: {
+  Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;
+  isIP: typeof isIP; isIPv4: typeof isIPv4; isIPv6: typeof isIPv6;
+};
 export default net;

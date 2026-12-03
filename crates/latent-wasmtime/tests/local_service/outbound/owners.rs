@@ -38,6 +38,39 @@ pub fn grants() -> Vec<CapabilityGrantSpec> {
     )]
 }
 
+pub fn replace_tenant_record(
+    policies: &PolicyStore,
+    tenant: &str,
+    kind: RecordKind,
+    id: &str,
+    operation: &str,
+    document: Option<&[u8]>,
+) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let revision = policies
+        .get(tenant, kind, id, 65536, deadline)
+        .unwrap()
+        .value()
+        .as_ref()
+        .unwrap()
+        .revision;
+    policies
+        .mutate(
+            MutationRequest {
+                tenant,
+                actor: "operator",
+                kind,
+                id,
+                operation_id: operation,
+                expected_revision: revision,
+                document,
+            },
+            deadline,
+            |_| Ok(()),
+        )
+        .unwrap();
+}
+
 pub struct Owners {
     pub lifecycle: Arc<StreamLifecycle>,
     pub pools: Arc<ProviderPools>,

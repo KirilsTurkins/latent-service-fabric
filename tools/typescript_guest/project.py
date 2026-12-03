@@ -8,20 +8,32 @@ from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TU
     fresh, inventory, read_file, snapshot)
 
 
+STREAM_REACHABILITY = "stream-reachability"
+TYPESCRIPT_TEMPLATES = (*AUTHORING_TEMPLATES, STREAM_REACHABILITY)
+
+
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile: str | None = None,
            event_profile: str | None = None) -> Path:
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit TypeScript transaction event profile required")
-    from tools.typescript_guest.runtime_profile import NATIVE_PROFILES, selected_profile
+    from tools.typescript_guest.runtime_profile import IMPORT_PROFILE, NATIVE_PROFILES, selected_profile
+    if template == STREAM_REACHABILITY:
+        if runtime_profile not in (None, IMPORT_PROFILE):
+            raise ValueError("the stream-reachability example requires the standard network import profile")
+        runtime_profile = IMPORT_PROFILE
     profile = selected_profile({'runtimeProfile': runtime_profile} if runtime_profile is not None else {})
-    if template not in AUTHORING_TEMPLATES:
+    if template not in TYPESCRIPT_TEMPLATES:
         raise ValueError("unknown TypeScript capsule template")
     name = name or "my-" + template
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
-    source = (ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
-              if template in TUTORIALS else ROOT / "examples/rust-capsules" / template)
+    if template == STREAM_REACHABILITY:
+        source = ROOT / "sdk/typescript-guest/templates" / template
+    elif template in TUTORIALS:
+        source = ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
+    else:
+        source = ROOT / "examples/rust-capsules" / template
     vendor = {}
     for folder in ("sdk/typescript-guest/runtime", "sdk/typescript-guest/capabilities", "wit/platform"):
         vendor.update({folder + "/" + path: data for path, data in snapshot(ROOT / folder).items()})
@@ -34,13 +46,15 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     files = {"vendor/lsf/" + path: data for path, data in vendor.items()}
     files.update({"src/main.ts": read_file(ROOT / "sdk/typescript-guest/templates" / (template + ".ts")),
                   "wit/world.wit": read_file(source / "world.wit"), ".gitignore": b"/target/\n"})
+    if template == STREAM_REACHABILITY:
+        files["wit/deps/network/package.wit"] = read_file(ROOT / "wit/platform/network/package.wit")
     if template == "http-status":
         files["wit/deps/http/package.wit"] = read_file(ROOT / "wit/platform/http-v2/package.wit")
     limits = json.loads(read_file(ROOT / "examples/echo-contract/capsule.json"))["execution"]["limits"]
     # Includes cold compilation of the embedded engine, not just a warm call.
     # A caller can request a tighter deadline; no default node limit is raised.
     limits.update(cpuFuel=1_000_000_000, memoryBytes=134_217_728, wallTimeLimitMillis=120000, logBytes=0)
-    if template == "http-status":
+    if template in ("http-status", STREAM_REACHABILITY):
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
@@ -70,6 +84,9 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("xb") as output:
             output.write(data)
+    if template == STREAM_REACHABILITY:
+        from tools.typescript_dependency_authoring import edit
+        edit(directory, "add", identity="is-port-reachable", version="4.0.0")
     return directory
 
 

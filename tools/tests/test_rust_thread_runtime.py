@@ -8,6 +8,19 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RustThreadRuntimeTests(unittest.TestCase):
+    def test_worker_generation_framing_accepts_only_its_original_and_encoder_output(self):
+        from tools import rust_thread_runtime_package as package
+        base = ROOT / 'crates/latent-component-threading/src/rust_catalogue'
+        worker = base / 'worker-u64-v1'
+        original = (worker / 'original-core.wasm').read_bytes()
+        encoded = (worker / 'normal-component.wasm').read_bytes()
+        self.assertEqual(digest(package.wrap_original(original, encoded, package.WORKER_U64)),
+                         package.WORKER_U64.wrapped['sha256'])
+        for core, component in ((original, (base / 'catalogue-normal-component.wasm').read_bytes()),
+                                ((base / 'catalogue-original-core.wasm').read_bytes(), encoded)):
+            with self.assertRaisesRegex(WorkflowError, 'original-component-pair'):
+                package.wrap_original(core, component, package.WORKER_U64)
+
     def test_native_reader_uses_current_catalogue_and_retains_failed_runtime_origin(self):
         from tools import rust_thread_runtime_native_products as native
 

@@ -37,7 +37,12 @@ bool exports_examples_greeting_api_greet(probe_string_t *name, probe_string_t *v
         return failed(name, error, descriptor);
     }
     if (name->len && name->ptr[0] == 'c') {
+        struct sockaddr_in connected = {0};
+        socklen_t length = sizeof(connected);
         if (connect(descriptor, (struct sockaddr *)&peer, sizeof(peer)) != 0 ||
+            getpeername(descriptor, (struct sockaddr *)&connected, &length) != 0 ||
+            length != sizeof(connected) || connected.sin_family != AF_INET ||
+            connected.sin_port != peer.sin_port || connected.sin_addr.s_addr != peer.sin_addr.s_addr ||
             write(descriptor, "xyz", 3) < 0) return failed(name, error, descriptor);
     } else if (write(descriptor, "xyz", 3) != -1) {
         return failed(name, error, descriptor);

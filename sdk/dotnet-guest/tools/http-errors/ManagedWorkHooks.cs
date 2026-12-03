@@ -183,6 +183,82 @@ internal sealed class ManagedWorkHooks
     private static FieldReference Self(FieldDefinition field) => field.DeclaringType.HasGenericParameters
         ? new FieldReference(field.Name, field.FieldType, Self(field.DeclaringType)) : field;
 
+    private void FaultHooks(TypeDefinition task, MethodDefinition schedule)
+    {
+        // Each of these original producers can execute user code synchronously
+        // and subsequently append its own scheduler exception to the same Task.
+        var inline = Type("System.Threading.Tasks.TaskContinuation").Methods.Single(m => m.Name == "InlineIfPossibleOrElseQueue");
+        var sync = task.Methods.Single(m => m.Name == "InternalRunSynchronously");
+        Need(inline.IsStatic && inline.Parameters[0].ParameterType.FullName == task.FullName && !sync.IsStatic);
+        var depth = new FieldDefinition("LsfFaultProducers", FieldAttributes.Assembly, module.TypeSystem.Int32);
+        Need(!task.Fields.Any(f => f.Name == depth.Name));
+        task.Fields.Add(depth);
+        var change = Hook("ChangeFaultProducers");
+        change.Body = new MethodBody(change);
+        var il = change.Body.GetILProcessor();
+        var add = Type("System.Threading.Interlocked").Methods.Single(m =>
+            m.FullName == "System.Int32 System.Threading.Interlocked::Add(System.Int32&,System.Int32)");
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldflda, depth); il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Call, add); il.Emit(OpCodes.Ret);
+        foreach (var producer in new[] { schedule, sync, inline }) ScopeFaultProducer(producer, change);
+
+        // A losing CompareExchange candidate and a cancellation-only holder
+        // both call MarkAsHandled. Only the installed holder with actual faults
+        // owns the observation. Inspect its state after CoreLib's own transition.
+        var holder = Type("System.Threading.Tasks.TaskExceptionHolder");
+        var owner = holder.Fields.Single(f => f.Name == "m_task" && f.FieldType.FullName == task.FullName);
+        var properties = task.Fields.Single(f => f.Name == "m_contingentProperties");
+        var installed = properties.FieldType.Resolve().Fields.Single(f => f.Name == "m_exceptionsHolder");
+        var current = New(holder, "LsfPublishFaultObservation", module.TypeSystem.Void, MethodAttributes.Private);
+        il = current.Body.GetILProcessor();
+        var readHolder = Instruction.Create(OpCodes.Volatile);
+        var done = Instruction.Create(OpCodes.Ret);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, owner); il.Emit(OpCodes.Ldfld, properties);
+        il.Emit(OpCodes.Dup); il.Emit(OpCodes.Brtrue, readHolder); il.Emit(OpCodes.Pop); il.Emit(OpCodes.Ret);
+        il.Append(readHolder); il.Emit(OpCodes.Ldfld, installed); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Bne_Un, done);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, holder.Methods.Single(m => m.Name == "get_ContainsFaultList"));
+        il.Emit(OpCodes.Brfalse, done); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, owner);
+        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Volatile); il.Emit(OpCodes.Ldfld, holder.Fields.Single(f => f.Name == "m_isHandled"));
+        il.Emit(OpCodes.Call, Hook("Observed")); il.Append(done);
+        foreach (string name in new[] { "MarkAsHandled", "MarkAsUnhandled" })
+        {
+            var method = holder.Methods.Single(m => m.Name == name);
+            var exit = method.Body.Instructions.Single(i => i.OpCode == OpCodes.Ret);
+            Before(method, exit, Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Call, current));
+            changed.Add(method);
+        }
+    }
+
+    private void ScopeFaultProducer(MethodDefinition method, MethodDefinition change)
+    {
+        Need(method.ReturnType.MetadataType == MetadataType.Void && method.Body.Instructions.Any(i =>
+            i.Operand is MethodReference called && called.FullName == "System.Void System.Threading.Tasks.Task::AddException(System.Object)"));
+        var body = method.Body;
+        var il = body.GetILProcessor();
+        var original = body.Instructions[0];
+        var returned = new VariableDefinition(module.TypeSystem.Boolean);
+        body.InitLocals = true; body.Variables.Add(returned);
+        il.InsertBefore(original, Instruction.Create(OpCodes.Ldarg_0));
+        il.InsertBefore(original, Instruction.Create(OpCodes.Ldc_I4_1));
+        il.InsertBefore(original, Instruction.Create(OpCodes.Call, change));
+        il.InsertBefore(original, Instruction.Create(OpCodes.Pop));
+        var cleanup = Instruction.Create(OpCodes.Ldarg_0);
+        var done = Instruction.Create(OpCodes.Ret);
+        foreach (var exit in body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToArray())
+        {
+            exit.OpCode = OpCodes.Ldc_I4_1;
+            var saved = Instruction.Create(OpCodes.Stloc, returned);
+            il.InsertAfter(exit, saved); il.InsertAfter(saved, Instruction.Create(OpCodes.Leave, done));
+        }
+        foreach (var handler in body.ExceptionHandlers) handler.HandlerEnd ??= cleanup;
+        il.Append(cleanup); il.Emit(OpCodes.Ldloc, returned); il.Emit(OpCodes.Call, Hook("FaultProducerReturned"));
+        il.Emit(OpCodes.Endfinally); il.Append(done);
+        body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Finally) {
+            TryStart = original, TryEnd = cleanup, HandlerStart = cleanup, HandlerEnd = done,
+        });
+        changed.Add(method);
+    }
+
     private void TaskHooks()
     {
         var task = Type("System.Threading.Tasks.Task");
@@ -229,10 +305,7 @@ internal sealed class ManagedWorkHooks
         Prefix(unwrap.Methods.Single(method => method.Name == "ProcessInnerTask"), "Inner",
             Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldarg_1));
 
-        var holder = Type("System.Threading.Tasks.TaskExceptionHolder");
-        var handled = holder.Methods.Single(method => method.Name == "MarkAsHandled");
-        Prefix(handled, "Observed", Instruction.Create(OpCodes.Ldarg_0),
-            Instruction.Create(OpCodes.Ldfld, holder.Fields.Single(field => field.Name == "m_task")));
+        FaultHooks(task, schedule);
 
         // Both the no-context branch and the original captured-context shim call
         // this exact virtual method. Establish ownership inside that real context.

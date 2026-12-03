@@ -76,6 +76,11 @@ struct Live {
     control: Option<SystemOwned<Control>>,
     executor: Owner,
 }
+struct Releasing {
+    pointer: NonNull<()>,
+    control: Option<SystemOwned<Control>>,
+    executor: Option<Owner>,
+}
 enum Entry {
     Reserved {
         serial: u64,
@@ -89,13 +94,18 @@ enum Entry {
         serial: u64,
         value: Live,
     },
+    Releasing {
+        serial: u64,
+        value: Releasing,
+    },
 }
 impl Entry {
     fn serial(&self) -> u64 {
         match self {
             Self::Reserved { serial, .. }
             | Self::Prepared { serial, .. }
-            | Self::Live { serial, .. } => *serial,
+            | Self::Live { serial, .. }
+            | Self::Releasing { serial, .. } => *serial,
         }
     }
     fn pointer(&self) -> Option<NonNull<()>> {
@@ -103,6 +113,7 @@ impl Entry {
             Self::Reserved { pointer, .. } => *pointer,
             Self::Prepared { .. } => None,
             Self::Live { value, .. } => Some(value.pointer),
+            Self::Releasing { value, .. } => Some(value.pointer),
         }
     }
 }
@@ -148,11 +159,14 @@ impl Registry {
             serial,
         })
     }
-    fn entry(&self, handle: Handle) -> &Entry {
+    fn lookup(&self, handle: Handle) -> Option<&Entry> {
         self.entries
             .get(usize::from(handle.slot))
             .and_then(Option::as_ref)
             .filter(|entry| entry.serial() == handle.serial)
+    }
+    fn entry(&self, handle: Handle) -> &Entry {
+        self.lookup(handle)
             .expect("stale selected executor root identity")
     }
     fn rollback(&mut self, handle: Handle) {
@@ -190,6 +204,36 @@ impl Registry {
                 serial: entry.serial(),
             })
         })
+    }
+    fn invalidate(&mut self) {
+        self.epoch = self
+            .epoch
+            .checked_add(1)
+            .expect("selected executor transition generation exhausted");
+    }
+    fn begin_release(&mut self, handle: Handle, pointer: NonNull<()>) {
+        assert!(
+            matches!(self.entry(handle), Entry::Live { value, .. } if value.pointer == pointer)
+        );
+        self.invalidate();
+        let slot = &mut self.entries[usize::from(handle.slot)];
+        let Some(Entry::Live { serial, value }) = slot.take() else {
+            unreachable!()
+        };
+        *slot = Some(Entry::Releasing {
+            serial,
+            value: Releasing {
+                pointer,
+                control: value.control,
+                executor: Some(value.executor),
+            },
+        });
+    }
+    fn releasing(&mut self, handle: Handle) -> &mut Releasing {
+        match self.entries[usize::from(handle.slot)].as_mut() {
+            Some(Entry::Releasing { serial, value }) if *serial == handle.serial => value,
+            _ => panic!("expected original executor release"),
+        }
     }
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.iter().all(Option::is_none)
@@ -404,12 +448,7 @@ pub(crate) fn owns(handle: Handle, pointer: NonNull<()>) -> bool {
 /// carries the real parked root notification; there is no side executor.
 pub(crate) fn changed() {
     if !existing().is_null() {
-        state(|registry| {
-            registry.epoch = registry
-                .epoch
-                .checked_add(1)
-                .expect("selected executor transition generation exhausted")
-        });
+        state(Registry::invalidate);
         completed_queue().notify_all();
     }
 }
@@ -428,9 +467,9 @@ pub(crate) unsafe fn progress_all() -> Option<Stamp> {
     let (handles, epoch) = state(|registry| (registry.snapshot(), registry.epoch));
     let mut complete = true;
     for handle in handles.into_iter().flatten() {
-        let call = state(|registry| match registry.entry(handle) {
-            Entry::Reserved { .. } | Entry::Prepared { .. } => None,
-            Entry::Live { value, .. } => Some((value.pointer, value.port)),
+        let call = state(|registry| match registry.lookup(handle) {
+            Some(Entry::Live { value, .. }) => Some((value.pointer, value.port)),
+            _ => None,
         });
         let Some((pointer, callbacks)) = call else {
             complete = false;
@@ -440,25 +479,19 @@ pub(crate) unsafe fn progress_all() -> Option<Stamp> {
             Progress::Pending => complete = false,
             Progress::Quiescent => {}
             Progress::Releasable => {
-                let live = state(|registry| {
-                    assert!(
-                        matches!(registry.entry(handle), Entry::Live { value, .. } if value.pointer == pointer)
-                    );
-                    match registry.entries[usize::from(handle.slot)].take().unwrap() {
-                        Entry::Live { value, .. } => value,
-                        Entry::Reserved { .. } | Entry::Prepared { .. } => unreachable!(),
-                    }
-                });
-                // The actual pool Arc/control block is released FIRST, while
-                // its logical Executor and Runtime Native backing remain.
-                // A panic/trap does not become successful retirement.
+                // Fence this generation before user Drop can reenter. The
+                // registration retains the original owners across each fallible
+                // destruction step. An interrupted release cannot be retried.
+                state(|registry| registry.begin_release(handle, pointer));
                 unsafe {
-                    live.port.release(live.pointer);
+                    callbacks.release(pointer);
                 }
-                // Native covers the actual Control destructor/allocation free,
-                // after the real Pool Arc/control block was physically freed.
-                drop(live.control);
-                drop(live.executor);
+                let control = state(|registry| registry.releasing(handle).control.take());
+                drop(control);
+                let executor =
+                    state(|registry| registry.releasing(handle).executor.take().unwrap());
+                drop(executor);
+                state(|registry| registry.entries[usize::from(handle.slot)] = None);
                 // Removing a live entry invalidates this pass's snapshot.
                 // The root may already have prepared its completion wait for
                 // the second drain check, and this may be the final executor:

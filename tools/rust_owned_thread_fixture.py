@@ -41,12 +41,12 @@ BODY = b'''    if name == "pools" {
 '''
 
 
-def prepare(destination: Path, cargo: Path):
-    app = create(destination, 'greeting', name='ordinary-thread-inputs', runtime_profile=standard.THREAD)
+def prepare(destination: Path, cargo: Path, *, name="ordinary-thread-inputs", body=BODY):
+    app = create(destination, 'greeting', name=name, runtime_profile=standard.THREAD)
     before = snapshot(app)
     marker = b'    let name = name.trim();'
     require(before['src/lib.rs'].count(marker) == 1, 'rust-thread-input-template-shape')
-    (app / 'src/lib.rs').write_bytes(before['src/lib.rs'].replace(marker, BODY + marker, 1))
+    (app / 'src/lib.rs').write_bytes(before['src/lib.rs'].replace(marker, body + marker, 1))
     author.author(app, 'add', identity=profile.EXECUTOR, version=profile.EXECUTOR_VERSION,
                   target='cfg(target_arch = "wasm32")', features=['thread-pool'], cargo=cargo)
     require(all(read_file(app / name) == value for name, value in before.items()

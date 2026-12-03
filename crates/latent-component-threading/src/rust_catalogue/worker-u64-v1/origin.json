@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "latent.rust.trusted-original-catalogue-origin.v1",
+  "origin": {
+    "head": "5cf3259d8dd6d8c8043335c55c45510d86a89125",
+    "tree": "b32c0dc9cd0b3ba0f0f8b426378655bd71863ec6",
+    "sourceRecipeDigest": "sha256:64213deca7284e62b095427ba1a69975215c3a6d5b403c37eac4df235fda7413",
+    "sourceFiles": 248,
+    "sourceBytes": 5573001,
+    "sourceProfile": "lsf-rust-std-owned-thread-built-source-v1",
+    "compilerRust": "1.97.1",
+    "compilerCommit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "compilerDistribution": "sha256:b8bbac71d7992a25a49b78726c4337dbcf0a6194700d42a444019b0ae19cda3f",
+    "originalCore": "sha256:8090204cae7b8965e8da087e074598f10042bf200718182a6de9e82055885dd1",
+    "originalLinkerLayout": {
+      "stackLow": 28336,
+      "stackHigh": 1142448,
+      "activeDataHigh": 27240,
+      "initialMemoryBytes": 1179648
+    },
+    "workflowRun": 46933403856,
+    "workflowJob": 143648348215,
+    "artifact": 15636142909,
+    "artifactArchiveSha256": "b595d5a374d7bce8857e5e36f271f7ff57e7574e23cb3b8db6f87ef3a185b745",
+    "priorOutcome": "The hosted compiler reached native-original-catalogue and met the earlier catalogue refusal. The same run produced the guarded core."
+  },
+  "originalBodyImageDigest": "sha256:1284860cddf5a0929699cbc920a36eec8d14b0610ced8906449891fba31ede38",
+  "libraries": [
+    {
+      "label": "libcore-93c73edb509ba1e1.rlib",
+      "digest": "sha256:f66985a0d26ea3c21cbe2def1ed8ef627bc6a7acbe11e94f100d208e60502bcf",
+      "bytes": 42306796
+    },
+    {
+      "label": "librustc_std_workspace_core-2155af6deccea071.rlib",
+      "digest": "sha256:5d25365ec3544c1b5d8d74565749666af8c60ec2138b9fa5a0b0b8b6759c369f",
+      "bytes": 8644
+    },
+    {
+      "label": "libcompiler_builtins-0a427c9baea88edc.rlib",
+      "digest": "sha256:66f265cbe47d83ffc4757de22f2a6feb869d4982e6192ec2a3ec10b42d6afbef",
+      "bytes": 3569196
+    },
+    {
+      "label": "liblibc-13c8a116298a3717.rlib",
+      "digest": "sha256:a54a05a8dc3953b5028bff16a88e68b066ac3ec35e84820b0624ab93ad50d278",
+      "bytes": 30998
+    },
+    {
+      "label": "libcfg_if-c89258830776edbb.rlib",
+      "digest": "sha256:c50ebd872c39642c040cbf55e67d1fb3d7b650e0f13dc7bb276fc2dad9508656",
+      "bytes": 8324
+    },
+    {
+      "label": "libdlmalloc-78e40b265d7c7471.rlib",
+      "digest": "sha256:ab53c4c070578c1b76ef655e8e58000eb623a6b9f644b07e5d4577997a3b2e87",
+      "bytes": 445696
+    },
+    {
+      "label": "libunwind-b1660e821c42324b.rlib",
+      "digest": "sha256:104442fa55ea5263e3aaa9362f771882fa3e7901724947884aa31ec5749b5bfd",
+      "bytes": 17806
+    },
+    {
+      "label": "librustc_demangle-36611d0700866548.rlib",
+      "digest": "sha256:3a214c8cd524daf2d69d52272d7e13e9e006bded9593bece7978930322addd35",
+      "bytes": 316046
+    },
+    {
+      "label": "libpanic_abort-f135c3a08b9cddd2.rlib",
+      "digest": "sha256:0debe40192c81d8fe8b45b5655234a5923c063a2bf136a0fd151c8eae92e4a11",
+      "bytes": 7762
+    },
+    {
+      "label": "librustc_std_workspace_alloc-509bc7cd45824e5d.rlib",
+      "digest": "sha256:cb6395689f21944a9001a7f1e8262810ff1c3fc257e84d571ca3302b7449c51d",
+      "bytes": 4880
+    },
+    {
+      "label": "libhashbrown-0a531973ae5c1204.rlib",
+      "digest": "sha256:4787ca04cf7787dcd92d63900a58d8cadb0193997ce8605a4283ecf77a62b107",
+      "bytes": 1697010
+    },
+    {
+      "label": "liballoc-b59d09930bc4c66c.rlib",
+      "digest": "sha256:923042d711fa2eb649df270906f8fefd8f2280d988b37b2346517dfe818f05fb",
+      "bytes": 7254690
+    },
+    {
+      "label": "libstd_detect-426e1e971f3c6043.rlib",
+      "digest": "sha256:41e94ade56648a27cb30383dae3c0f687dfa03ad8aab88dc140dcc018c284092",
+      "bytes": 222372
+    },
+    {
+      "label": "libstd.rlib",
+      "digest": "sha256:caf1dcd92cbb89dfb75ab9596dd97053bd5a06c62001c8df31928bf7c44ad632",
+      "bytes": 9245982
+    },
+    {
+      "label": "captured-futures-executor.rlib",
+      "digest": "sha256:3715defb61d2b08e0b3a081fcec69e09e5ed3d8bb4e0a3d5c1246c832589f578",
+      "bytes": 301150
+    }
+  ],
+  "matchedFunctions": 466,
+  "matchedData": 770,
+  "references": 5414,
+  "roots": 11,
+  "assets": {
+    "catalogue.rs": {
+      "sha256": "sha256:3e8a303f61a3fb05ece79a76c0d2323221c78f7a0efdab8adddfdd2f44a85a73",
+      "bytes": 792896
+    },
+    "original-body-image.bin": {
+      "sha256": "sha256:1284860cddf5a0929699cbc920a36eec8d14b0610ced8906449891fba31ede38",
+      "bytes": 179559
+    },
+    "original-core.wasm": {
+      "sha256": "sha256:8090204cae7b8965e8da087e074598f10042bf200718182a6de9e82055885dd1",
+      "bytes": 265022
+    },
+    "normal-component.wasm": {
+      "sha256": "sha256:cee6cc03688720316b1409ea0cbc7b0c868a2346eb7355f1ff29886a1100334a",
+      "bytes": 253471
+    },
+    "normal-component-shell.bin": {
+      "sha256": "sha256:533bb095ff4ac820c2a02e9057c35cdc50ca3fe1a1300ec105ee77178cd490be",
+      "bytes": 4422
+    }
+  },
+  "guardedCore": "sha256:812431d94a2b103e44a6b25f9f591b68bd8360c06f9c3c9c5e56b895c3521faa",
+  "callbackIsolatedCore": "sha256:9111b4b133ed87e20bef01af887b0d4309d260ae44afd7534ead7f3e3e71434b",
+  "encoderVersion": "wasm-tools 1.256.0 (114be5245 2026-08-10)",
+  "actualGuestExecuted": false,
+  "runtimeQualified": false
+}

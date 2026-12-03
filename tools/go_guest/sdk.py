@@ -105,10 +105,12 @@ def install(sdk: Path, module: Path, *, http_context: bool = False, network_cont
         if len(matches) != 1:
             raise ValueError("ambiguous-Go-SDK-capability-identity:" + identity)
         source, text = matches[0]
+        stable_constants = {}
         if name == 'network':
             if not network_context:
                 raise ValueError('go-network-requires-selected-context')
-            from tools.go_guest.network_context import generated_source
+            from tools.go_guest.network_context import enum_names, generated_source
+            stable_constants = enum_names(text)
             text = generated_source(text)
         if name == 'streaming' and http_context:
             from tools.go_guest.http_context import generated_source
@@ -121,7 +123,9 @@ def install(sdk: Path, module: Path, *, http_context: bool = False, network_cont
         types = re.findall(r"(?m)^type ([A-Z][A-Za-z0-9_]*) ", text)
         constants = re.findall(r"(?m)^\s+([A-Z][A-Za-z0-9_]*)\s+uint8\s*=\s*\d+\s*$", text)
         aliases = [f"type {item} = raw.{item}" for item in types if item not in excluded]
-        aliases += [f"const {item} = raw.{item}" for item in constants]
+        bindings = {item: item for item in constants}
+        bindings.update(stable_constants)
+        aliases += [f"const {name} = raw.{raw_name}" for name, raw_name in bindings.items()]
         directory = output / name
         directory.mkdir()
         raw = package[1]

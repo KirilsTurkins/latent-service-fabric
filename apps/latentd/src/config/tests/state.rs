@@ -30,6 +30,7 @@ fn incoming() -> (TempDir, NodeConfig, serde_json::Value) {
     config.transactional_triggers = Some(super::super::TriggerInstallation {
         id: "incoming".into(),
         epoch: 1,
+        start_paused: true,
         configuration_file: path,
         credential_directory: directory.path().to_path_buf(),
         credentials: vec![super::super::TriggerCredentialFile {
@@ -50,8 +51,10 @@ fn incoming_configuration_requires_private_leaf_before_runtime_custody_check() {
     let (directory, config, _) = incoming();
     let path = directory.path().join("incoming.json");
     assert!(super::super::triggers::derive(&config).unwrap().is_some());
+    // Deriving settings does not open the store or admit the input owner.
     let settings = config.derive().unwrap();
-    assert!(settings.transactional_triggers.is_some());
+    let selected = settings.transactional_triggers.as_ref().unwrap();
+    assert!(selected.installation.start_paused);
     let incoming = &settings.admission.tenants[&latent_core::TenantId("a".into())];
     assert_eq!(
         incoming.allowed_subjects,

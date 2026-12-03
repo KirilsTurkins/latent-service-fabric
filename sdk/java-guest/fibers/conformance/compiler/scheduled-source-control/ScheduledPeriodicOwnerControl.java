@@ -77,7 +77,8 @@ public final class ScheduledPeriodicOwnerControl {
             catch (IllegalStateException expected) { require(expected.getMessage().equals("source-owner-admission-denied")); }
             require(calls.get() == 1 && !future.isDone()); held(1, 1);
             ((Runnable)future).run(); require(calls.get() == 2 && !future.isDone()); held(2, 1);
-            require(future.cancel(false)); held(0, 0);
+            require(future.cancel(false)); held(2, 0);
+            pool.purge(); held(0, 0);
         } finally { Activation.denyNext = null; stop(pool); }
         Activation.idle();
     }
@@ -211,8 +212,10 @@ public final class ScheduledPeriodicOwnerControl {
         Thread caller = new Thread((Runnable)future);
         try {
             caller.start(); await(entered); held(1, 1);
-            if (cancel) require(future.cancel(false));
-            else entries(pool.shutdownNow(), future, 1);
+            if (cancel) {
+                require(future.cancel(false)); held(1, 1);
+                pool.purge();
+            } else entries(pool.shutdownNow(), future, 1);
             held(0, 1); release.countDown(); caller.join(5000); require(!caller.isAlive());
             require(calls.get() == 1 && future.isCancelled()); held(0, 0);
         } finally { release.countDown(); caller.join(5000); stop(pool); }

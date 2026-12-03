@@ -71,6 +71,10 @@ fn validate_prechecked(component: &[u8], limits: SemanticLimits) -> Result<()> {
                 Err("rust-combined-fixed-material-required")
             }
         });
+        #[cfg(feature = "development-rust-worker-http")]
+        let verified = verified.or_else(|_| {
+            latent_component_threading::rust_component::worker_http::verify(component).map(|_| ())
+        });
         verified.map_err(|_| invalid("unverified-native-thread-component"))?;
         features |= WasmFeatures::CM_THREADING | WasmFeatures::CM_ASYNC_STACKFUL;
     }

@@ -1,0 +1,161 @@
+{
+  "issue": 744,
+  "platform": "Linux x86_64",
+  "scope": "Selected C blocking IPv4 stream and stdio profile under an explicitly configured development outbound stream provider.",
+  "sourceCommit": "a50b10390e9d2acc8d016ddb97091a04a253bc38",
+  "signedStandalone": {
+    "sourceCommit": "a50b10390e9d2acc8d016ddb97091a04a253bc38",
+    "component": "sha256:365e01268c007fe1e4e42223facc2601bed5f07a33657f9c87bae8ae3402b297",
+    "componentBytes": 100084,
+    "native": {
+      "latent": "sha256:679fbfe14bcdf6baeae70cb47ff7d9b072187c7e332953334c21e689beec4a0e",
+      "latentd": "sha256:ee12915ddee5253044ea8c7dc0cae4d0af08ac3caa186fef84305d599d0c407e",
+      "capsule_authoring": "sha256:e42da23513a0c810c2071e9701d9b2675a52b38ef6cf77964ee7aa682fd2db6b"
+    },
+    "status": "passed",
+    "publication": "publication:sha256:12a2cc69acac546e022956455f8902c072c9b23f951beec9a7b37fafcfc477e8",
+    "cases": [
+      {
+        "case": "cold-peer",
+        "result": [
+          {
+            "ok": "ok"
+          }
+        ],
+        "exitCode": 0,
+        "outboundRequests": 1,
+        "errorCode": null,
+        "peerBytes": 3
+      },
+      {
+        "case": "fresh-unconnected",
+        "result": [
+          {
+            "ok": "ok"
+          }
+        ],
+        "exitCode": 0,
+        "outboundRequests": 0,
+        "errorCode": null,
+        "peerBytes": 0
+      },
+      {
+        "case": "warm-peer",
+        "result": [
+          {
+            "ok": "ok"
+          }
+        ],
+        "exitCode": 0,
+        "outboundRequests": 1,
+        "errorCode": null,
+        "peerBytes": 3
+      }
+    ],
+    "revoked": "permission-denied",
+    "streamOwners": 0,
+    "quarantinedConnections": 0,
+    "deploymentDeleted": true,
+    "cleanShutdown": true
+  },
+  "compiler": {
+    "zig": "0.16.0",
+    "witBindgen": "0.62.0",
+    "wasmTools": "1.256.0",
+    "node": "24.22.3",
+    "tools": {
+      "zig": {
+        "name": "zig",
+        "digest": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
+        "size": 172641672
+      },
+      "wit-bindgen": {
+        "name": "wit-bindgen",
+        "digest": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72",
+        "size": 19856344
+      },
+      "node": {
+        "name": "node",
+        "digest": "sha256:a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01",
+        "size": 126891984
+      }
+    },
+    "sourceControlCases": [
+      "descriptor_controls",
+      "send_nosignal_controls",
+      "descriptor_flags_controls",
+      "readiness_controls",
+      "full_shutdown_refusal_controls",
+      "half_close_controls",
+      "vector_controls",
+      "libc-entropy",
+      "application_abort",
+      "original_libc_abort",
+      "stdio_stream_controls",
+      "stdio_missing_log_authority",
+      "numeric_resolver_controls",
+      "numeric_resolver_allocation_refusal"
+    ],
+    "fixtureDigests": {
+      "c-stream-stdio-component.c": "bc53e52b1a87a9e66391f2ab481646d236589633093a8424b5fc7d7efaa5a853",
+      "c-stream-stdio-unsupported.c": "77080382aed95e28890d3da9cf1cd78c4e5a54a25a6cf594010a9b59fa7e8a2c"
+    },
+    "imports": [
+      "latent:runtime/activation@0.1.0",
+      "latent:runtime-native/threads@0.1.0",
+      "latent:network/streams@0.1.0",
+      "latent:clock/monotonic@0.1.0",
+      "latent:clock/wall@0.1.0",
+      "latent:random/random@0.1.0",
+      "latent:log/log@0.1.0"
+    ],
+    "unsupportedStdin": "preview1-fd-read-refused-before-component",
+    "runtimeSources": [
+      {
+        "path": "vendor/lsf/sdk/c-guest/src/standard-clock-entropy.c",
+        "digest": "sha256:297119b00fccdfceeba4373b5a25b224a415746806efaf994ebf21624d73ccd3"
+      },
+      {
+        "path": "vendor/lsf/sdk/c-guest/src/standard-streams.c",
+        "digest": "sha256:b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d"
+      },
+      {
+        "path": "vendor/lsf/sdk/c-guest/src/standard-resolver.c",
+        "digest": "sha256:1bb41612e2a9c33a8dd374d7573995bb1d9ef82ac9f65eab4a0bca99f42e3f0b"
+      },
+      {
+        "path": "vendor/lsf/sdk/c-guest/src/standard-stdio.c",
+        "digest": "sha256:1478a72d0714e2ea010a04c32edc423f7f90464436e42d27e050d7011e653ad6"
+      }
+    ]
+  },
+  "linuxLibcReference": {
+    "copiedWidths": [
+      0,
+      1,
+      3,
+      7,
+      16,
+      20
+    ],
+    "returnedAddressLength": 16,
+    "tailSentinelUnchanged": true,
+    "nullAddressZeroLength": "success",
+    "nullAddressPositiveLength": "EFAULT",
+    "nullLength": "EFAULT",
+    "unconnected": "ENOTCONN",
+    "absent": "EBADF",
+    "sendHalfClosed": "same-peer"
+  },
+  "peerChecks": {
+    "grant": [
+      "connect",
+      "write",
+      "close"
+    ],
+    "endpoint": "tcp://127.0.0.1:8080",
+    "connectionsAccepted": 2,
+    "applicationBytesOnEachConnection": 3,
+    "afterRevocation": 0
+  }
+}
