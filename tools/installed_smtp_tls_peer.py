@@ -1,6 +1,5 @@
 """A finite SMTP and STARTTLS peer for the installed Go client qualification."""
 import asyncio
-import contextlib
 import ssl
 
 from tools.outbound_stream_fixture import MAX_ATTEMPTS, MAX_CONNECTIONS
@@ -56,37 +55,41 @@ class StartTlsPeer:
 
         try:
             async with asyncio.timeout(10):
-                await send(b'220 mail.stream.test\\r\\n')
-                await expect(b'EHLO localhost\\r\\n')
-                await send(b'250-mail.stream.test\\r\\n250 STARTTLS\\r\\n')
+                await send(b'220 mail.stream.test\r\n')
+                await expect(b'EHLO localhost\r\n')
+                await send(b'250-mail.stream.test\r\n250 STARTTLS\r\n')
                 command = await reader.readline()
-                if command == b'STARTTLS\\r\\n':
+                if command == b'STARTTLS\r\n':
                     state['upgraded'] = True
-                    await send(b'220 Begin TLS\\r\\n')
+                    await send(b'220 Begin TLS\r\n')
                     try:
                         await writer.start_tls(self.context, ssl_handshake_timeout=3)
                     except (ssl.SSLError, ConnectionResetError):
                         state['handshakeRefused'] = True
                         return
                     state['version'] = writer.get_extra_info('ssl_object').version()
-                    await expect(b'EHLO localhost\\r\\n')
-                    await send(b'250 mail.stream.test\\r\\n')
+                    await expect(b'EHLO localhost\r\n')
+                    await send(b'250 mail.stream.test\r\n')
                     command = await reader.readline()
-                if command != b'NOOP\\r\\n':
+                if command != b'NOOP\r\n':
                     raise ValueError('installed-smtp-expected-noop')
                 state['noop'] = True
-                await send(b'250 OK\\r\\n')
-                await expect(b'QUIT\\r\\n')
+                await send(b'250 OK\r\n')
+                await expect(b'QUIT\r\n')
                 state['quit'] = True
-                await send(b'221 Bye\\r\\n')
+                await send(b'221 Bye\r\n')
         except TimeoutError:
             self.expired += 1
         except (OSError, ValueError):
             self.rejected += 1
         finally:
-            writer.close()
-            with contextlib.suppress(OSError, TimeoutError):
-                await asyncio.wait_for(writer.wait_closed(), timeout=0.5)
+            transport = writer.transport
+            if transport is not None:
+                writer.close()
+                try:
+                    await asyncio.wait_for(writer.wait_closed(), timeout=0.5)
+                except (OSError, TimeoutError):
+                    transport.abort()
 
     def check(self):
         self.loop.run_until_complete(asyncio.sleep(0))
