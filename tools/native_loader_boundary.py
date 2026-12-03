@@ -131,9 +131,9 @@ NATIVE_STACK_WORKER = f"{CRATE}/src/native_stacks/workers.rs"
 NATIVE_STACK_COMBINED = f"{CRATE}/src/native_stacks/combined.rs"
 NATIVE_STACK_CHILD_SHA256 = "d1814527adf59a2ca9c94f7b5dd9fbcd32b3c02d265863856a62ca3ada73a9a4"
 # Logical root refusal counts the outstanding non-stack owners before returning.
-NATIVE_STACK_SHA256 = "e3374c524edcefcd0981a6e8e19f865bacb3c87b482cd8ba8a52fd14767b5ae5"
+NATIVE_STACK_SHA256 = "91b8318a02c85f677d1fa7a43aae5378e0c4e59d229e89f10c8c3b932c3cc5c5"
 NATIVE_STACK_WORKER_SHA256 = "dba9018a5401e807dac8b9853e9a327c566054d700b519eff2788b2289a19bb9"
-NATIVE_STACK_COMBINED_SHA256 = "f94b7bdea5c8e7d8ea2884aa7995579d549fed119b6bc0800c6877f26145b889"
+NATIVE_STACK_COMBINED_SHA256 = "51ffcf163668709b590dd9001c95664f7a6d785f92f2418d9e20e96d5b611b69"
 # Exact test-only System allocator observer, not a production unsafe allowance.
 # Its immutable inner cfg requires test + Linux x86_64 + the explicit feature;
 # construction capture is thread-local and every worker is released on unwind.

@@ -627,3 +627,23 @@ binds source `9f4d763b5b4eda8f6e9c62f70bf03175487c4dca` and its raw twelve rows.
 It qualifies this finite public fixture, not the full Java concurrency profile,
 GC/accounting matrix, published worker/timer library requirement or separately
 gated standard socket/DNS/stream integration. Issue #741 remains open.
+
+## Standard Socket on a protected TCP endpoint
+
+An ordinary Java dependency can construct `new Socket(host, port)` on the
+activation-fiber I/O profile when the project declares the approved outbound
+stream capability and the operator grants the TCP endpoint. The socket exposes
+binary InputStream and OutputStream operations, bounded partial transfers,
+read timeouts, EOF, half-close and close. A read deadline raises
+`SocketTimeoutException` with its transferred-byte count. A refusal reports the
+confirmed prefix and whether earlier operations may have reached the peer.
+The profile permits one concurrent operation per socket and a 16 KiB transfer
+window. DNS resolution, TLS and simultaneous use of a socket have separate
+qualification requirements.
+
+Twelve fresh nodes ran the same signed component through an allowed exchange,
+a denied second destination, a read timeout after a confirmed write, another
+successful exchange and publication-grant denials before guest execution.
+All 36 connections reached the permitted port. After the timeout, each node
+retained one uncertain audit outcome through its final two invocations.
+[Component, native binaries and all six measured outcomes](../testing/evidence/java-standard-socket-2026-12-03.json)

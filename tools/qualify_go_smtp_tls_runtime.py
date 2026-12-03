@@ -313,7 +313,9 @@ def contracts_artifact(raw: bytes, root: Path) -> Path:
 
 
 def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile: str = MANAGED_PROFILE,
-            program: str = 'standard') -> dict:
+            program: str = 'standard', standalone_packager: Path | None = None) -> dict:
+    if standalone_packager is not None and not (program == 'published' and profile == STACK_PROFILE):
+        raise ValueError('Go-installed-smtp-requires-published-v7')
     if profile not in (MANAGED_PROFILE, STACK_PROFILE):
         raise ValueError('Go-smtp-tls-runtime-profile-not-selected')
     if program not in ('standard', 'published', 'published-lost-reply') or program != 'standard' and profile != STACK_PROFILE:
@@ -399,6 +401,8 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
                      '--output', str(prepared), '--contracts-tool', str(contracts),
                      '--deadline-seconds', str(remaining)]
             if program == 'published-lost-reply': args.append('--lost-reply')
+            if standalone_packager is not None:
+                args.extend(['--packager', str(standalone_packager.resolve(strict=True))])
             command(args, 'published-compile', remaining, 1024 * 1024)
             compiled = json.loads(read_file(prepared / 'GO-SMTP-PUBLISHED-COMPILE.json', 4 * 1024 * 1024))
             fixture = root / 'sdk/go-guest/runtime/published-smtp-conformance'
@@ -486,6 +490,7 @@ if __name__ == '__main__':
     selection.add_argument('--profile', choices=(MANAGED_PROFILE, STACK_PROFILE))
     selection.add_argument('--workflow-selection', action='store_true')
     parser.add_argument('--program', choices=('standard', 'published', 'published-lost-reply'))
+    parser.add_argument('--standalone-packager', type=Path, help='assemble the published v7 client for standalone execution')
     arguments = parser.parse_args()
     if arguments.workflow_selection:
         if arguments.program is not None:
@@ -497,4 +502,4 @@ if __name__ == '__main__':
         profile = arguments.profile or MANAGED_PROFILE
         program = arguments.program or 'standard'
     print(json.dumps(qualify(ROOT, arguments.output.resolve(), arguments.source_commit, arguments.reference_go,
-                             profile, program)))
+                             profile, program, arguments.standalone_packager)))

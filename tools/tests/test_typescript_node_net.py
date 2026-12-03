@@ -60,6 +60,36 @@ function fixture(overrides={}) {
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_address_classification_agrees_with_node_without_opening_a_socket(self):
+        self.javascript("""
+const reference = await import('node:net');
+const {net, calls} = fixture();
+const values = [undefined, null, 0, true, {}, ['::1'], new String('127.0.0.1'), Symbol(),
+  '', 'localhost', '1.2.3', '255.255.255.255', '256.0.0.1', '00.1.2.3',
+  '::', '::1', '1::', '1:::2', '1:2:3:4:5:6:7:8', '1:2:3:4:5:6:7:8::',
+  '::ffff:192.0.2.128', 'fe80::1%eth0', '::%en-0.1:2', '::1%x/y', '::1%',
+  '::1%line\\n', '::%a_1', '[::1]', '127.0.0.1:80', '127.0.0.1/8', '1.2.3.4::1.2.3.4'];
+for (let parts=0; parts<=9; parts++) {
+  for (let first=0; first<=parts; first++) {
+    for (const tail of ['', '::', ':192.0.2.3', ':025.0.0.1']) {
+      const words = Array(parts).fill('a0');
+      values.push(words.slice(0, first).join(':') + '::' + words.slice(first).join(':') + tail);
+    }
+  }
+}
+function outcome(fn, v) { try {return [fn(v)];} catch (error) {return [error.name, error.code];} }
+for (const name of ['isIP', 'isIPv4', 'isIPv6']) {
+  for (const v of values) assert.deepEqual(outcome(net[name], v), outcome(reference[name], v));
+  const trace = fn => {
+    let count = 0;
+    const value = {[Symbol.toPrimitive](hint) {assert.equal(hint, 'string'); return ++count === 1 ? 'unknown' : '::1';}};
+    return [fn(value), count];
+  };
+  assert.deepEqual(trace(net[name]), trace(reference[name]));
+}
+assert.deepEqual(calls, []);
+""")
+
     def captured_source(self):
         return f"""
 import {{coreIntegerLowering}} from {json.dumps((ROOT/'tools/typescript_guest/signed64.mjs').as_uri())};

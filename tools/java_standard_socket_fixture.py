@@ -1,0 +1,84 @@
+"""Ordinary external Java project and a loopback peer for the selected Socket API."""
+from contextlib import AbstractContextManager
+from pathlib import Path
+import select
+import shutil
+import socket
+import threading
+
+from tools.java_capsule_project import create
+from tools.phase2_operator_process import read_json, require
+from tools.rust_capsule_project import ROOT, canonical, digest
+
+PROFILE = 'java-net-socket-tcp-v1'
+APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
+
+
+def project(directory: Path) -> Path:
+    app = create(directory, 'greeting')
+    source = APPLICATION.read_bytes()
+    (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
+    world = app / 'wit/world.wit'
+    original = world.read_text(encoding='utf-8')
+    require(original.count('world service {') == original.count('greet: func(') == 1,
+            'java-socket-ordinary-template')
+    imports = ('world service {\n    import latent:runtime/activation@0.1.0;'
+               '\n    import latent:network/streams@0.1.0;')
+    world.write_bytes(original.replace('world service {', imports).replace('greet: func(', 'greet: async func(').encode())
+    for name in ('activation-runtime', 'network'):
+        target = app / 'wit/deps' / name / 'package.wit'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(app / 'vendor/lsf/wit/platform' / name / 'package.wit', target)
+    lock = app / 'sdk-lock.json'
+    selection = read_json(lock)
+    selection['template'] = {'name': 'java-standard-socket', 'sourceDigest': digest(source),
+                             'witDigest': digest(world.read_bytes())}
+    lock.write_bytes(canonical(selection) + b'\n')
+    capsule = app / 'capsule-project.json'
+    settings = read_json(capsule)
+    settings['limits']['outboundRequests'] = 1
+    capsule.write_bytes(canonical(settings) + b'\n')
+    return app
+
+
+class Peer(AbstractContextManager):
+    def __init__(self):
+        self.events = []
+        self.failure = None
+        self.stopping = threading.Event()
+        self.listener = socket.socket()
+        self.listener.bind(('127.0.0.1', 0))
+        self.listener.listen(4)
+        self.port = self.listener.getsockname()[1]
+        self.thread = threading.Thread(target=self.serve)
+        self.thread.start()
+
+    def serve(self):
+        try:
+            while not self.stopping.is_set():
+                if not select.select([self.listener], [], [], 0.05)[0]:
+                    continue
+                with self.listener.accept()[0] as connection:
+                    require(len(self.events) < 24, 'java-socket-peer-event-bound')
+                    self.events.append('connected')
+                    connection.settimeout(4)
+                    command = connection.recv(2)
+                    if command == bytes([44]):
+                        self.events.append('held-response')
+                        require(connection.recv(1) == b'', 'java-socket-timeout-close')
+                        self.events.append('timeout-peer-eof')
+                    else:
+                        require(command == bytes([42]) and connection.recv(1) == b'', 'java-socket-request-and-fin')
+                        self.events.append('request-42-fin')
+                        connection.sendall(bytes([43]))
+                        connection.shutdown(socket.SHUT_WR)
+                        self.events.append('response-43-fin')
+        except (OSError, ValueError, RuntimeError) as error:
+            self.failure = type(error).__name__
+
+    def __exit__(self, failure_type, *_):
+        self.stopping.set()
+        self.thread.join(6)
+        self.listener.close()
+        if failure_type is None:
+            require(not self.thread.is_alive() and self.failure is None, 'java-socket-peer-retirement')

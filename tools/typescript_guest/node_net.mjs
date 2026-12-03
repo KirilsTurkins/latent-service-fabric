@@ -2,6 +2,56 @@
 // applications select normal imports, never a transport/caller id/resource.
 import {socketWriteSize, copySocketWrite} from './node_buffer.mjs';
 
+// Address classification is guest-local. The numeric part has at most 45
+// characters, including an IPv4 tail. A zone identifier can be longer.
+function ipv4Text(text) {
+  if (text.length < 7 || text.length > 15) return false;
+  const octets = text.split('.');
+  return octets.length === 4 && octets.every(octet =>
+    /^(?:0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) <= 255);
+}
+
+function isIPv4(value) {
+  return ipv4Text(`${value}`);
+}
+
+function isIPv6(value) {
+  const text = `${value}`;
+  const zone = text.indexOf('%');
+  const end = zone < 0 ? text.length : zone;
+  if (end < 2 || end > 45 || zone === text.length - 1) return false;
+  if (zone >= 0) {
+    for (let i = zone + 1; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (!(code >= 48 && code <= 57 || code >= 65 && code <= 90 ||
+            code >= 97 && code <= 122 || code === 45 || code === 46 || code === 58)) return false;
+    }
+  }
+
+  let address = zone < 0 ? text : text.slice(0, end);
+  if (address.includes('.')) {
+    const colon = address.lastIndexOf(':');
+    if (colon < 0 || !ipv4Text(address.slice(colon + 1))) return false;
+    address = address.slice(0, colon + 1) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) return false;
+  let groups = 0;
+  for (const half of halves) {
+    if (!half) continue;
+    const words = half.split(':');
+    if (!words.every(word => /^[0-9a-fA-F]{1,4}$/.test(word))) return false;
+    groups += words.length;
+  }
+  return halves.length === 2 ? groups < 8 : groups === 8;
+}
+
+function isIP(value) {
+  // Node coerces independently on each attempted address family.
+  if (isIPv4(value)) return 4;
+  return isIPv6(value) ? 6 : 0;
+}
+
 export function createNodeNetModule(transport, Buffer, snapshotActive, target = globalThis) {
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
@@ -782,6 +832,6 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
   }
   const originalSocketWrite = Socket.prototype.write;
   function createConnection(...args) { return new Socket().connect(...args); }
-  return Object.freeze({Socket, createConnection, connect: createConnection,
+  return Object.freeze({Socket, createConnection, connect: createConnection, isIP, isIPv4, isIPv6,
     createServer() { throw unsupported('createServer'); }});
 }

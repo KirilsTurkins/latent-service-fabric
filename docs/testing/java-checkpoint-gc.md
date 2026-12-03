@@ -1,5 +1,25 @@
 # Java collection across parked continuations
 
+## Current standalone results
+
+On December 3, 2026, the ordinary Cargo build produced the node, CLI, signer,
+contracts tool and packager from commit `4d04bc26f939`. The two Java
+programs used TeaVM, Apache Commons Lang and a 4 MiB managed heap. Both ran
+through signing, admission, invocation and deletion on two tenants.
+
+The parked parent and child each observed a weak reference clear and kept
+their arrays, object references, exceptions and ThreadLocal values across
+collection. The separate Commons program completed its atomic initialization
+loop and monitor handoff while the other logical thread was runnable. Both
+programs then returned their fresh initial values in new activations. The
+ten successful calls released their cells. The four missing-grant calls
+consumed zero guest fuel and memory. Both nodes shut down cleanly.
+
+The reference JDK independently checked both programs. The original and
+corrected TeaVM frontend controls also exercised class initializers, unmanaged
+methods, reachable loops, monitors and isolated compiler classloaders.
+[Component digests, controls and observed calls](evidence/java-current-checkpoints-2026-12-03.json)
+
 Prepared source for a finite part of #741. No new component or collection has
 been qualified yet. The original [six-case dependency/monitor programme](java-dependency-checkpoints.md)
 and its failed histories and successful evidence remain unchanged.

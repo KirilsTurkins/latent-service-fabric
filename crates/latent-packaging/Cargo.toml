@@ -11,6 +11,7 @@ description = "Deterministic bounded packaging and inspection of supplied compon
 # Exact retained graph recognition for an explicitly built diagnostic only.
 # This grants no authority and does not select a runtime or bypass its proof.
 development-rust-http-combined = ["latent-component-threading/rust-http-combined-preview-diagnostic"]
+development-rust-worker-http = ["latent-component-threading/rust-thread-worker-u64-catalogue"]
 
 [lints]
 workspace = true

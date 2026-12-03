@@ -13,8 +13,9 @@ The normal provider remains refused while physical accounting is unqualified.
 
 An undeclared stream import retains the ordinary compiler/SDK path. A declared
 stream under any other runtime profile, unknown stream version/interface or
-unexpected generated package fails closed. The compiler authenticates all
-three complete Go 1.27.2 source files before staging private overlays. GOROOT,
+unexpected generated package fails closed. The compiler authenticates the
+complete Go 1.27.4 source files for the network dialer, resolver, TCP socket
+and TLS certificate cache before staging private overlays. GOROOT,
 application/dependency source and the generic SDK resource owner are unchanged.
 Every original generated canonical entry point is preserved; context variants
 authenticate the seven generated function bodies and decode result buffers only
@@ -40,7 +41,17 @@ The host's existing shared address/SSRF policy remains authoritative.
 
 This finite surface accepts `tcp`, numeric nonzero ports, canonical IP literals
 or ASCII DNS names. DNS is performed only inside an authorized host connect.
-Standalone resolver operations, concrete `*net.TCPConn` construction, UDP,
+Standalone `LookupHost`, `LookupIPAddr`, `LookupIP` and `LookupNetIP` can
+parse literals without contacting a resolver. The original Go implementation
+preserves the input spelling for `LookupHost`, the IPv6 zone for `LookupIPAddr`,
+the sixteen-byte IPv4 form for `LookupIP` and address-family errors.
+`ResolveTCPAddr` accepts a numeric host and port, including scoped IPv6.
+Standalone name and service queries return `errors.ErrUnsupported`. The stock
+Go reference and the signed component exercised these paths with a resolver
+callback that would fail on contact.
+[Signed numeric resolver results](../testing/evidence/go-standard-numeric-resolver-2026-12-03.json)
+
+Concrete `*net.TCPConn` construction, UDP,
 listeners, native socket options, custom resolvers/controls/local binds,
 explicit keepalive and address-family/fallback policies are unsupported. For a numeric destination, a successful connection exposes a concrete
 `*net.TCPAddr` through `RemoteAddr`. Dial errors after a literal has been parsed
