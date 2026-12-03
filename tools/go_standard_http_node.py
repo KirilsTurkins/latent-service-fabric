@@ -113,7 +113,7 @@ def configuration(directory, releases, startup, credential, *, adversarial=False
     return path
 
 
-def grants(client, node, publication, origin):
+def runtime_grants(client, node, publication, service):
     result = []
     for name, (capability, profile, operation, kind) in RUNTIME_PROVIDERS.items():
         descriptor = next(row for row in node.startup_record['providers'] if row['id'] == name)
@@ -128,7 +128,7 @@ def grants(client, node, publication, origin):
         input_bytes = 8 if name == 'random' else 0
         policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
             'id': 'runtime', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
-            'services': [SERVICE], 'publications': [publication], 'capability': capability, 'operations': [operation],
+            'services': [service], 'publications': [publication], 'capability': capability, 'operations': [operation],
             'resources': {'kind': kind}, 'ceiling': {'operations': 4096, 'inputBytes': input_bytes,
                 'outputBytes': 32768, 'wallTimeMillis': 5000}}]})
         result.append({'capability': capability, 'policy': name + '-allow'})
@@ -144,10 +144,15 @@ def grants(client, node, publication, origin):
             'restriction': {'operations': operations}})
         policy(client, 'policy', identity+'-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
             'id': 'runtime', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
-            'services': [SERVICE], 'publications': [publication], 'capability': capability,
+            'services': [service], 'publications': [publication], 'capability': capability,
             'operations': operations, 'resources': {'kind': kind}, 'ceiling': ceiling}]})
         result.append({'capability': capability, 'policy': identity+'-allow'})
-    runtime = list(result)
+    return result
+
+
+def grants(client, node, publication, origin):
+    runtime = runtime_grants(client, node, publication, SERVICE)
+    result = list(runtime)
     descriptor = next(row for row in node.startup_record['providers'] if row['capability'] == CAPABILITY)
     require(descriptor['profile'] == 'bounded-streaming-http-identity-v1', 'standard-go-http-provider-profile')
     policy(client, 'provider-binding', 'http-installed', {'formatVersion': 1, 'tenant': 'examples',
