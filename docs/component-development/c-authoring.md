@@ -184,6 +184,22 @@ denied path made zero peer requests. All twenty invocations retired every
 measured physical and provider owner.
 [Signed conditional results](../testing/evidence/c-libfetch-conditional-signed-2026-12-03.json)
 
+Projects selecting `c-libfetch-relative-redirect-v1` may follow one root-relative
+HTTP Location on a bodyless GET or HEAD. The original host, port and scheme
+remain the destination. The next request receives its own path authorization
+and spends a second request from the invocation budget. The first response
+body closes before the next request opens. A failed close preserves its error.
+The libfetch caller retains its original URL.
+
+The supported statuses are 301, 302, 307 and 308. The ordinary `A` flag
+suppresses 302 and 307. A second redirect, POST redirect, missing Location,
+absolute URL or network-path reference returns `FETCH_MOVED` and `ENOTSUP`.
+A duplicate Location, backslash or control character returns `FETCH_PROTO`
+and `EINVAL`. The two existing libfetch profiles continue to report redirects
+as unsupported. The signed programme exercised sixteen calls with twenty-one
+primary requests, one POST mutation and zero alternate-origin contacts.
+[Signed redirect and accounting results](../testing/evidence/c-libfetch-relative-redirect-2026-12-04.json)
+
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
 `FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
