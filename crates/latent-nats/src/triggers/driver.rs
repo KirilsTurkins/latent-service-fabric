@@ -182,7 +182,6 @@ impl NatsTriggers {
         .await;
         let delivery = match captured {
             Ok(delivery) => delivery,
-            Err(EventError::Cancelled) => return Err(EventError::Cancelled),
             Err(error) => {
                 return Ok(Some(self.held_after_pull(
                     index,
@@ -215,7 +214,6 @@ impl NatsTriggers {
                 })();
                 let transaction = match transaction {
                     Ok(transaction) => transaction,
-                    Err(EventError::Cancelled) => return Err(EventError::Cancelled),
                     Err(error) => {
                         return Ok(Some(self.held_after_pull(
                             index,
@@ -269,7 +267,8 @@ impl NatsTriggers {
             )
             .await
             {
-                terminal = TriggerTerminal::RecoveryRequired;
+                // Broker authority can fail after a durable result is known.
+                // Report that result independently of the withheld acknowledgement.
                 ack = Ack::Hold;
                 hold_error = Some(error);
             }
@@ -312,7 +311,9 @@ impl NatsTriggers {
     ) -> TriggerStep {
         // The authenticated connection yielded a physical broker delivery. Its
         // observed position is useful even when processing authority fails.
-        self.backoff_rejection(index);
+        if error != EventError::Cancelled {
+            self.backoff_rejection(index);
+        }
         TriggerStep {
             configuration_epoch: self.monitor.0.epoch,
             trigger_index: index,

@@ -258,7 +258,11 @@ The last delivery includes `recoveredTerminal` and an independent
 `acknowledgement` status. A recovered disposition can remain unsettled at the
 broker. The node reports `not-sent` if cancellation or refusal stops settlement
 before the acknowledgement publication begins. An interrupted publication or
-an unconfirmed broker reply reports `uncertain`.
+an unconfirmed broker reply reports `uncertain`. If shutdown interrupts source
+qualification after a pull, the report preserves the original broker sequence
+and delivery count. If source qualification fails after a durable commit or
+rejection, the report keeps the durable disposition and shows the broker error
+alongside the withheld acknowledgement.
 
 ## Finite current ownership
 
