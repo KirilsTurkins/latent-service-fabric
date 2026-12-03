@@ -30,6 +30,27 @@ BODY_EXTENT_SHA256 = 'af11c94ff925b6f932e254d0d832eb570efecfa8c9b5f4f27dab898215
 FILE_TIME_SHA256 = 'ca0fbc99f0d45dc36a66e29dbfc6f58e0778b3c2d1fc6c6f937c3954604c6618'
 
 
+def before_conditional_requests(raw):
+ import hashlib
+ if hashlib.sha256(raw).hexdigest() != 'cbeca0d93c7eb205a2b20a88c350343d0b489a81392f1a8459d18feff696dfe7':
+  return raw
+ # Restore the previous authenticated backend only when replaying a frozen receipt.
+ lines = raw.splitlines(keepends=True)
+ for start, end, previous in (
+  (494, 498, b''),
+  (430, 434, b''),
+  (425, 426, b'    latent_http_streaming_header_t headers[3] = {\n'),
+  (394, 402, b"        if (*flag != 'A') { unsupported(); return NULL; }\n"),
+  (373, 385, b''),
+  (181, 182, b"        url->ims_time || !url->doc || url->doc[0] != '/' ||\n"),
+ ):
+  lines[start:end] = previous.splitlines(keepends=True)
+ prior = b''.join(lines)
+ if hashlib.sha256(prior).hexdigest() != BODY_EXTENT_SHA256:
+  raise AssertionError('libfetch-conditional-original-source')
+ return prior
+
+
 def before_file_times(raw):
  header_name_check = (
   b"        if (header->name.len != sizeof(name) - 1) continue;\n"
@@ -74,6 +95,7 @@ def before_chunked_range(raw):
 
 def before_body_media(raw):
  import hashlib
+ raw = before_conditional_requests(raw)
  if hashlib.sha256(raw).hexdigest() == BODY_EXTENT_SHA256:
   lines = raw.splitlines(keepends=True)
   for start, end, original in (
@@ -138,6 +160,7 @@ def before_head_metadata(path, raw):
 
 def before_host_boundary(raw):
  import hashlib
+ raw = before_conditional_requests(raw)
  if hashlib.sha256(raw).hexdigest() not in (FILE_TIME_SHA256, BODY_EXTENT_SHA256):
   raise AssertionError('libfetch-host-boundary-exact-source')
  raw = before_head_metadata('http.c', raw)
@@ -370,8 +393,8 @@ class CThreadMinimal(unittest.TestCase):
    # timed-symbol response file. Authenticate the same additions in both
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'e559adf6d67f2242d95a4ee334d53a7f1753eb1230cbc02dbcd0ab249d8f22c3',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '6676c4e3da44d4283a6d94e89cf4f9cacc755e80a96132fa14ef0048a3dfb566',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '1bb41612e2a9c33a8dd374d7573995bb1d9ef82ac9f65eab4a0bca99f42e3f0b',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }

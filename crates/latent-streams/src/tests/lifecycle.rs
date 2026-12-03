@@ -508,10 +508,10 @@ async fn last_output_copy_keeps_original_connection_charge_during_retirement() {
     let thread = std::thread::spawn(move || drop(copy));
     reached.recv_timeout(Duration::from_secs(2)).unwrap();
     let activation_during_tail = control.budget.host_memory_bytes();
-    let metadata_during_tail = pools.snapshot().unwrap().metadata_bytes;
+    let metadata_during_tail = socket_pool_snapshot(&fixture).await.metadata_bytes;
     resume.send(()).unwrap();
     thread.join().unwrap();
-    let metadata_after = pools.snapshot().unwrap().metadata_bytes;
+    let metadata_after = socket_pool_snapshot(&fixture).await.metadata_bytes;
     eprintln!("chunk tail: activation={activation_during_tail} provider_metadata_during={metadata_during_tail} provider_metadata_after={metadata_after}");
     fixture.clean().await;
     drop(fixture);
@@ -2013,7 +2013,7 @@ async fn close_waits_for_actual_socket_destructor() {
     let usage_during = fixture.provider.usage().unwrap();
     // The node control task also reads this pool. Keep the destructor barrier
     // held and inspect the first available snapshot, regardless of its count.
-    let pool_during = socket_pool_connections(&fixture).await;
+    let pool_during = socket_pool_snapshot(&fixture).await.connections;
     let memory_during = control.budget.host_memory_bytes();
     let mut byte = [0];
     let peer_during = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte)).await;
@@ -2058,11 +2058,13 @@ async fn close_waits_for_actual_socket_destructor() {
     );
 }
 
-async fn socket_pool_connections(fixture: &Fixture) -> usize {
+async fn socket_pool_snapshot(
+    fixture: &Fixture,
+) -> latent_capabilities::broker::pools::ProviderPoolSnapshot {
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
             match fixture.pools.snapshot() {
-                Ok(snapshot) => break snapshot.connections,
+                Ok(snapshot) => break snapshot,
                 Err(error)
                     if latent_capabilities::broker::is_authority_bookkeeping_busy(&error) =>
                 {
@@ -2116,7 +2118,7 @@ async fn close_keeps_socket_charged_until_maintenance_releases_transport() {
     let early = tokio::time::timeout(Duration::from_millis(50), close.as_mut()).await;
     let completed_early = early.is_ok();
     let usage = fixture.provider.usage().unwrap();
-    let pool = socket_pool_connections(&fixture).await;
+    let pool = socket_pool_snapshot(&fixture).await.connections;
     let bytes = control.budget.host_memory_bytes();
     let mut byte = [0];
     let still_open = tokio::time::timeout(Duration::from_millis(50), peer.read(&mut byte))
