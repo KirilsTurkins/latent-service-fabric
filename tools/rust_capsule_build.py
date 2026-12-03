@@ -438,20 +438,25 @@ def package_inputs(output: Path, project: dict, surface: dict, files: dict[str, 
     write_json(output / "deployment.json", deployment)
 
 
+def retain_raw_core(module: Path, output: Path, source_digest: str, *, maximum=64 * 1024 * 1024) -> bytes:
+    raw = read_file(module, maximum)
+    if not raw.startswith(b"\x00asm\x01\x00\x00\x00"):
+        raise ValueError("original raw core unavailable")
+    (output / "raw-core.wasm").write_bytes(raw)
+    write_json(output / "raw-core-observation.json", {"formatVersion": 1,
+        "stage": "component", "sourceDigest": source_digest,
+        "coreDigest": digest(raw), "coreBytes": len(raw),
+        "state": "retained-original-compiler-output", "authority": "none"})
+    return raw
+
+
 def componentize(commands, wasm_tools: Path, module: Path, output: Path, source_digest: str) -> None:
     """Retain bounded actual compiler bytes without replacing assembly failures."""
     try:
         commands.run("component", wasm_tools, "component", "new", module, "-o", output / "component.wasm")
     except BaseException:
         try:
-            raw = read_file(module, 64 * 1024 * 1024)
-            if not raw.startswith(b"\x00asm\x01\x00\x00\x00"):
-                raise ValueError("original raw core unavailable")
-            (output / "raw-core.wasm").write_bytes(raw)
-            write_json(output / "raw-core-observation.json", {"formatVersion": 1,
-                "stage": "component", "sourceDigest": source_digest,
-                "coreDigest": digest(raw), "coreBytes": len(raw),
-                "state": "retained-original-compiler-output", "authority": "none"})
+            retain_raw_core(module, output, source_digest)
         except Exception:
             # Retention is supplementary diagnostics, never a replacement for
             # the original component assembly/cancellation outcome.
@@ -527,9 +532,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             paths, materials = resolve_tools(pins["toolchain"], work, environment, installed=rust_bin, **probe_deadline)
             prepared_runtime = standard.Prepared(standard_runtime, paths['rustc'], runtime_profile) if standard_runtime is not None else None
             thread_component = None
-            if standard.has_threads(runtime_profile):
-                from tools import rust_owned_thread_component
-                thread_component = rust_owned_thread_component.select(prepared_runtime, paths['rustc'])
             prepared_http = http_inputs.Prepared(http_runtime, paths['rustc'], paths['wasm-tools']) if http_runtime is not None else None
             bindgen_path = shutil.which("wit-bindgen", path=environment.get("PATH"))
             if bindgen_path is None:
@@ -638,6 +640,11 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 prepared_runtime.check()
             module = temporary / "target/wasm32-unknown-unknown/release" / (project["name"].replace("-", "_") + ".wasm")
             stage = "component"
+            if standard.has_threads(runtime_profile):
+                from tools import rust_owned_thread_component
+                thread_component = rust_owned_thread_component.select_linked(
+                    prepared_runtime, paths['rustc'], module, output, digest(source_inputs),
+                    digest(verified.lock_bytes) if verified is not None else None)
             if thread_component is not None:
                 thread_component.componentize(commands, paths['wasm-tools'], module, output, digest(source_inputs))
             else:
@@ -756,5 +763,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         write_json(output / "BUILD-FAILED.json", {"formatVersion": 1, "stage": stage,
                    "reason": str(error) if isinstance(error, (ValueError, BuildProcessError)) else type(error).__name__,
                    "commands": commands.records if commands else []})
-        guest_compatibility_build.failure_report(output, "rust", stage)
+        guest_compatibility_build.failure_report(output, "rust", stage,
+            cause=error if standard.has_threads(runtime_profile) else None)
         raise

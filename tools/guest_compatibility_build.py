@@ -391,6 +391,13 @@ def _failure_report(output: Path, language: str, stage: str, files: dict[str, by
         require(component is not None and inspection["componentDigest"] == digest(component)
                 and inspection["hostAbiDigest"] == digest(encode(host)), "compatibility-stale-inspection")
         findings = [*inspection["findings"], *findings]
+    profile, inputs = host["id"], []
+    if language == 'rust' and stage == 'component' and cause is not None:
+        from tools.rust_owned_thread_component import UnqualifiedLinkedProfile
+        if isinstance(cause, UnqualifiedLinkedProfile):
+            profile, inputs = cause.profile, cause.inputs
+            findings.insert(0, compatibility.finding('unqualified-profile', 'link', 'compiler',
+                operation='private-executor-and-canonical-abi', owner_issue=743))
     value = compatibility.report(language, digest(read_file(source_path)),
-        digest(component) if component is not None else None, host["id"], [], findings)
+        digest(component) if component is not None else None, profile, inputs, findings)
     retain_report(output, value, kind="failure")
