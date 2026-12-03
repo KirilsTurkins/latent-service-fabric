@@ -291,16 +291,20 @@ child; delegation remains bounded by the existing depth, descendant and parent
 budget rules. Startup does not publish or deploy either component.
 
 An `events` entry contains `identity`, `configuration`, `credentialDirectory`,
-`credentialReference` and `credentialFile`. Configuration uses the maintained
+`credentialReference` and `credentialFile`. Set `credentialUsername` for a
+broker user and put its password in the credential file. Omit the username
+to use the file as a broker token. Configuration uses the maintained
 `latent_nats::NatsConfig`: one explicit IPv4 peer and TLS server name, approved
 roots, one to sixteen exact tenant/topic/subject/stream mappings, a stable
 idempotency namespace and finite payload/timeout limits. Every mapping must
 belong to the configured tenant. Nonpublic peers require explicit approval;
 wildcards, discovered servers and ambient credentials are unavailable.
 
-The protected local-secret store binds token authentication to the exact tenant,
-provider ID, TLS server name and port. Neither the token nor its value digest
-enters the provider descriptor. Bind `latent:events/publisher@0.2.0` and the
+The protected local-secret store binds the credential to the exact tenant,
+provider ID, TLS server name and port. The credential bytes and their digest
+stay private. For a shared broker, configure a publish-only user here and set
+the transactional trigger's `username` to a separate pull and acknowledge user.
+Bind `latent:events/publisher@0.2.0` and the
 actual `nats-jetstream-publish-v1` descriptor, then grant only approved logical
 topics. Installation grants no publish authority. A missing or invalid reply
 after a possible publish is `uncertain` and is never automatically replayed.

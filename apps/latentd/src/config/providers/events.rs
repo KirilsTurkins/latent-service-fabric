@@ -15,6 +15,8 @@ pub struct EventInstallation {
     pub credential_directory: PathBuf,
     pub credential_reference: String,
     pub credential_file: String,
+    #[serde(default, deserialize_with = "super::present")]
+    pub credential_username: Option<String>,
     #[serde(default)]
     pub deferred: Vec<DeferredEventInstallation>,
 }
@@ -44,6 +46,10 @@ impl EventInstallation {
                 .any(|p| matches!(p, Component::ParentDir))
             || !token(&self.credential_reference, 128)
             || !token(&self.credential_file, 128)
+            || self
+                .credential_username
+                .as_ref()
+                .is_some_and(|username| !token(username, 128))
             || self.credential_file.contains(['/', '\\', ':'])
             || matches!(self.credential_file.as_str(), "." | "..")
             || self
