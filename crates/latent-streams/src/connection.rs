@@ -1382,7 +1382,9 @@ impl ConnectionOwner {
             self.abort(StreamErrorCode::Timeout);
             return;
         }
-        if let Err(failure) = self.call.io().recheck_authority() {
+        // This tick can only retire the connection. Entering a final-start
+        // fence here contends with real stream calls and guest TLS entropy.
+        if let Err(failure) = self.call.io().observe_idle_stream() {
             if !latent_capabilities::broker::is_authority_bookkeeping_busy(&failure) {
                 self.abort(StreamError::from(failure).code);
             }
