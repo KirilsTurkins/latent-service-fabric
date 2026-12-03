@@ -106,6 +106,8 @@ class RangePeer(Peer):
             if record.vector.identity == 'oversized-body':
                 require(b'range' not in record.parser.headers, 'c-oversized-unexpected-range')
                 self.oversized_requests += 1
+            elif record.vector.identity == 'pending-headers':
+                require(b'range' not in record.parser.headers, 'c-deadline-unexpected-range')
             elif record.vector.identity == 'domain-json' and record.parser.headers.get(b'range') in CHUNKED_RANGES:
                 self.chunked_range_requests[CHUNKED_RANGES[record.parser.headers[b'range']]] += 1
             elif record.vector.identity == 'domain-json' and b'range' not in record.parser.headers:
