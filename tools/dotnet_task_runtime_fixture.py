@@ -102,19 +102,19 @@ EVENT_WAIT_CASE = r'''        case "manual-reset-sibling": {
         }
 '''
 WAIT_ANY_SOURCE = r'''        case "wait-any-sibling": {
-            var first = new TaskCompletionSource<int>();
-            var second = new TaskCompletionSource<int>();
+            var retainedChoice = new TaskCompletionSource<int>();
+            var winningChoice = new TaskCompletionSource<int>();
             var original = new InvalidOperationException("wait-any-winning-task");
-            Incomplete(first.Task); Incomplete(second.Task);
-            var publisher = Task.Run(async () => { await Task.Delay(10); second.SetException(original); });
-            var choices = new Task[] { first.Task, second.Task };
+            Incomplete(retainedChoice.Task); Incomplete(winningChoice.Task);
+            var publisher = Task.Run(async () => { await Task.Delay(10); winningChoice.SetException(original); });
+            var choices = new Task[] { retainedChoice.Task, winningChoice.Task };
             Stage = "wait-any-original-sibling";
-            if (Task.WaitAny(choices, 1000) != 1 || first.Task.IsCompleted)
+            if (Task.WaitAny(choices, 1000) != 1 || retainedChoice.Task.IsCompleted)
                 throw new Exception("wrong pending WaitAny winner");
-            try { second.Task.GetAwaiter().GetResult(); throw new Exception("missing original fault"); }
+            try { winningChoice.Task.GetAwaiter().GetResult(); throw new Exception("missing original fault"); }
             catch (InvalidOperationException failure) when (ReferenceEquals(failure, original)) { }
             publisher.GetAwaiter().GetResult();
-            first.SetResult(11);
+            retainedChoice.SetResult(11);
             if (Task.WaitAny(choices) != 0) throw new Exception("wrong completed WaitAny index");
             break;
         }
