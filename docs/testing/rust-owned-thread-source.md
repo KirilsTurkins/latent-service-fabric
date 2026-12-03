@@ -497,6 +497,21 @@ Before any supported runtime claim, the remaining minimum delivery is:
 Issues #743 and #689 remain open. These sources do not establish all standard
 threading, Tokio/Rayon, hook, socket, multicore or general crates.io support.
 
+Rust panic locations include the path to compiled registry sources. The SDK
+remaps those paths, the source checkout and the build directory when compiling
+the trusted HTTP adapter. Two checkouts with separate Cargo caches produced
+the same 293,637-byte adapter. The native verifier checks the complete routing
+graph for that build and retains the previously signed graph. Seven changed or
+unrelated inputs were refused.
+
+A newly captured outside project ran on three fresh nodes with this adapter.
+On each node the second pool completed both requests before the first pool
+received its original response. The peer saw four requests and the foreign
+endpoint saw zero. During an earlier cold run the five-second admission
+deadline expired before guest entry. Each subsequent fresh node returned
+permission denied for the missing grant and then ran the authorized package.
+[Compiler, signed peer and deadline observations](evidence/rust-worker-http-reproducible-adapter-2026-12-03.json)
+
 ## 31 October: matched repaired compiler and ordinary native origin
 
 Compiler [41189829966](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/41189829966)
