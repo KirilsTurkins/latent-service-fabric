@@ -6,6 +6,16 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+Nested synchronous events on one socket share the current listener array.
+Adding or removing a registration during delivery copies that version once,
+so the current event keeps its callback order while the next event sees
+the change. An eight-listener Node control delivered 128 callbacks across
+16 nested events with zero listener-array copies, down from 16. Two overlapping
+mutations took two copies. A signed loopback echo exercised both paths on
+the connected socket, and all nine signed Socket cases reclaimed their
+original host resources.
+[Signed outcomes, Node controls and per-case resource use](../testing/evidence/typescript-nested-socket-listeners-2026-12-02.json)
+
 The signed Linux rerun at `704231a7db2007daab2228219d140aee5be91fbe`
 compiled unmodified `is-port-reachable@4.0.0` with the inlined export frame
 and the 16,384-byte paused read window. Under the existing budget, the
