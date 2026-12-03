@@ -130,7 +130,8 @@ NATIVE_STACK_CHILD = f"{CRATE}/src/native_stacks/children.rs"
 NATIVE_STACK_WORKER = f"{CRATE}/src/native_stacks/workers.rs"
 NATIVE_STACK_COMBINED = f"{CRATE}/src/native_stacks/combined.rs"
 NATIVE_STACK_CHILD_SHA256 = "d1814527adf59a2ca9c94f7b5dd9fbcd32b3c02d265863856a62ca3ada73a9a4"
-NATIVE_STACK_SHA256 = "9764c84ce0bd7c2ec3f68ff31c7054df6be3482d0857c1b8fc812f547c014e6c"
+# Logical root refusal counts the outstanding non-stack owners before returning.
+NATIVE_STACK_SHA256 = "91b8318a02c85f677d1fa7a43aae5378e0c4e59d229e89f10c8c3b932c3cc5c5"
 NATIVE_STACK_WORKER_SHA256 = "dba9018a5401e807dac8b9853e9a327c566054d700b519eff2788b2289a19bb9"
 NATIVE_STACK_COMBINED_SHA256 = "51ffcf163668709b590dd9001c95664f7a6d785f92f2418d9e20e96d5b611b69"
 # Exact test-only System allocator observer, not a production unsafe allowance.

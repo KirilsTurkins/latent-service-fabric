@@ -199,6 +199,21 @@ __attribute__((export_name("c11_expired"))) int c11_expired(void) {
     CHECK(sync_mutex_read(&c11_mutex).owner==(uint32_t)(uintptr_t)&root);
     CHECK(mtx_unlock(&c11_mutex)==thrd_success);return 0;
 }
+__attribute__((export_name("local_zero_invalid_sleeps"))) int local_zero_invalid_sleeps(void) {
+    reset();
+    struct timespec zero={0}, bad={0,1000000000L}, remaining={91,92};
+    errno=37;
+    CHECK(nanosleep(&zero,&remaining)==0 && errno==37 && remaining.tv_sec==0 && remaining.tv_nsec==0);
+    remaining=(struct timespec){91,92};
+    CHECK(nanosleep(&bad,&remaining)==-1 && errno==EINVAL && remaining.tv_sec==91 && remaining.tv_nsec==92);
+    errno=37;
+    CHECK(thrd_sleep(&bad,&remaining)==-2 && errno==37 && remaining.tv_sec==91 && remaining.tv_nsec==92);
+    CHECK(thrd_sleep(&zero,&remaining)==0 && errno==37 && remaining.tv_sec==0 && remaining.tv_nsec==0);
+    CHECK(!clock_calls && !admissions && !settlements && !timers && !next_calls && !stops);
+    CHECK(!parks && !wakes && !suspends && !resumes && !wake_attempts);
+    return 0;
+}
+
 __attribute__((export_name("duration_boundaries"))) int duration_boundaries(void) {
     reset();uint64_t nanos=17;
     struct timespec deadline={20446744074LL,209551615};

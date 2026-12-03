@@ -188,10 +188,22 @@ impl StackContext {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .retained_count() as u32;
-        if owners[..6].iter().any(|n| *n != 0)
-            || owners[6] != self.active.load(Ordering::Acquire) + retained
-        {
-            return Err(failure("native-stack-logical-owners-unretired"));
+        let physical_stacks = self.active.load(Ordering::Acquire) + retained;
+        if owners[..6].iter().any(|n| *n != 0) || owners[6] != physical_stacks {
+            let failure = failure("native-stack-logical-owners-unretired");
+            // Live physical stacks retire separately after the logical root.
+            // A mismatched physical count cannot establish an exact excess.
+            let Some(extra_native) = owners[6].checked_sub(physical_stacks) else {
+                return Err(failure);
+            };
+            let outstanding =
+                owners[..6].iter().copied().map(u64::from).sum::<u64>() + u64::from(extra_native);
+            return Err(
+                latent_core::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(
+                    outstanding,
+                )
+                .attach(failure),
+            );
         }
         self.finalization_requested.store(true, Ordering::Release);
         self.try_retire();

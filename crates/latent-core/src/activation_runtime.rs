@@ -33,7 +33,7 @@ pub const OPERATIONS: [&str; 11] = [
     "timer-stop",
 ];
 static GENERATION: AtomicU64 = AtomicU64::new(1);
-const MAX_OWNER_SLOTS: u16 = 8192;
+pub(crate) const MAX_OWNER_SLOTS: u16 = 8192;
 
 /// Finite operator-selected ceilings. There is deliberately no product default:
 /// language qualification determines the selected limits and native costs.
@@ -765,11 +765,15 @@ impl ActivationRuntime {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.owners.iter().any(|n| *n != 0) {
-            let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
             let owners = state.owners.map(u32::from);
             drop(state);
             owner_refusal::record(owners);
-            return Err(failure);
+            let outstanding = owners.into_iter().map(u64::from).sum();
+            let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
+            return Err(
+                crate::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(outstanding)
+                    .attach(failure),
+            );
         }
         state.phase = RuntimePhase::Retired;
         drop(state.slab.take());
