@@ -238,7 +238,7 @@ def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
             adopt_generation(operator, arguments, specification, descriptor)
             observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
             require(operator('grant', *arguments) == stream_grant, 'installed-rotation-same-publication-grant')
-            published = control(node, client, signal.SIGUSR1, 'publish')
+            published = control(node, client, signal.SIGUSR1, 'publish-bindings')
             require(published['provider'] == descriptor, 'installed-rotation-published-original-descriptor')
             observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
             after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
