@@ -14,7 +14,7 @@ from tools.build_observation import build_environment
 from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import runtime_inputs
 from tools.dotnet_guest.task_wait import PROFILE, validate_current_receipt
-from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, expected, prepare, selected_fixture
+from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, FAULT_CASES, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, expected, prepare, selected_fixture
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_dotnet_standard_console import inherited
@@ -23,7 +23,7 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, TEMPLATES, digest, fresh, inventory, read_json, snapshot, write_json
 
 HELPERS = ('tools/dotnet_task_runtime_fixture.py', 'tools/dotnet_task_runtime_context.py',
-    'tools/dotnet_task_runtime_probe.py',
+    'tools/dotnet_task_runtime_probe.py', 'tools/dotnet_standard_http_node.py',
     'tools/qualify_dotnet_task_runtime.py', 'tools/run_rust_capsule_workflow.py',
     'tools/dotnet_guest/task_wait.py', 'tools/dotnet_guest/async_exports.py',
     'tools/dotnet_guest/compiler.py', 'tools/dotnet_guest/entropy_grants.py')
@@ -68,13 +68,17 @@ def require_reset_notification_receipt(captured, observed):
             and all(type(row) is dict for row in cases)
             and [row.get('mode') for row in cases] == list(QUALIFICATION_CASES),
             'dotnet-tasks-exact-case-inventory')
-    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE):
+    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES):
         witness = cases[QUALIFICATION_CASES.index(mode)]
         invocation = witness.get('invocation')
         retirement = witness.get('retirement')
-        require(type(invocation) is dict and invocation.get('processReaped') is True
-                and invocation.get('exitCode') == 0
-                and invocation.get('decoded') == [{'ok': expected(mode)}]
+        require(isinstance(invocation, dict), 'dotnet-tasks-runtime-witness-receipt')
+        if mode == 'attached-fault-at-root':
+            from tools.dotnet_standard_http_node import guest_trap
+            result_matches = guest_trap(invocation)
+        else:
+            result_matches = invocation.get('exitCode') == 0 and invocation.get('decoded') == [{'ok': expected(mode)}]
+        require(result_matches and invocation.get('processReaped') is True
                 and invocation.get('response', {}).get('outcomeKnown') is True
                 and type(retirement) is dict
                 and retirement.get('phase') == 'dotnet-ordinary-tasks-' + mode + '-retired',
