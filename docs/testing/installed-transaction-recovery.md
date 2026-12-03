@@ -39,6 +39,7 @@ Current action fields are:
 | `expire-result-body` | `commandId`, exact `expectedView` and `expectedGeneration` from `inspect-result-maintenance` |
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding`, optional `streamSequence` |
+| `inspect-inbox-delivery` | `binding`, `streamSequence` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -198,6 +199,9 @@ Supply a positive decimal string as `streamSequence` to look up that original
 delivery instead of the latest broker position. The result uses
 `selectedDelivery.history` and includes `selectedDelivery.abort` only when
 the selected sequence has a retained technical-abort selector.
+Use `inspect-inbox-delivery` with the same protected scope and sequence during
+a broker outage. This operation reports `selectedDelivery` from retained node
+history, even when broker progress is unavailable.
 At startup, the protected input owner qualifies each configured stream and
 consumer before the node accepts traffic. Unavailable or changed broker
 bindings cause startup to fail within the configured deadline.

@@ -94,22 +94,6 @@ pub(super) async fn run(
     let approved = Arc::new(approved);
     let scope_digest = approved.scope.input_binding().map_err(store_error)?;
     match &request.request {
-        Action::InspectInboxSource { .. } | Action::InspectInboxBroker { .. } => {
-            Box::pin(inspect_source(
-                settings,
-                &request.request,
-                owners,
-                store,
-                bootstrap,
-                original,
-                checkpoint,
-                &floor,
-                approved,
-                binding,
-                scope_digest,
-            ))
-            .await
-        }
         Action::EnrollInboxSource {
             expected_scope,
             expected_view,
@@ -172,7 +156,22 @@ pub(super) async fn run(
                 "enrolled": true,
             }))
         }
-        _ => Err(super::denied()),
+        action => {
+            Box::pin(inspect_source(
+                settings,
+                action,
+                owners,
+                store,
+                bootstrap,
+                original,
+                checkpoint,
+                &floor,
+                approved,
+                binding,
+                scope_digest,
+            ))
+            .await
+        }
     }
 }
 
@@ -193,31 +192,35 @@ async fn inspect_source(
     binding: String,
     scope_digest: String,
 ) -> Result<serde_json::Value, PlatformError> {
-    let (broker, selected_sequence) = if let Action::InspectInboxBroker {
-        stream_sequence, ..
-    } = action
-    {
+    let (action_name, selected_sequence) = match action {
+        Action::InspectInboxBroker {
+            stream_sequence, ..
+        } => ("inspect-inbox-broker", *stream_sequence),
+        Action::InspectInboxDelivery {
+            stream_sequence, ..
+        } => ("inspect-inbox-delivery", Some(*stream_sequence)),
+        Action::InspectInboxSource { .. } => ("inspect-inbox-source", None),
+        _ => return Err(super::denied()),
+    };
+    let broker = if matches!(action, Action::InspectInboxBroker { .. }) {
         approved.check().map_err(store_error)?;
         let provider = owners.providers.ok_or_else(super::denied)?;
         let installation = settings
             .transactional_triggers
             .as_ref()
             .ok_or_else(super::denied)?;
-        (
-            Some(
-                provider
-                    .inspect_incoming(
-                        installation,
-                        &approved.scope.tenant,
-                        &binding,
-                        bootstrap.deadline,
-                    )
-                    .await?,
-            ),
-            *stream_sequence,
+        Some(
+            provider
+                .inspect_incoming(
+                    installation,
+                    &approved.scope.tenant,
+                    &binding,
+                    bootstrap.deadline,
+                )
+                .await?,
         )
     } else {
-        (None, None)
+        None
     };
     let sequence = selected_sequence.or_else(|| {
         broker
@@ -248,7 +251,7 @@ async fn inspect_source(
         .map_err(protected_error)?;
     approved.check().map_err(store_error)?;
     let mut report = serde_json::json!({
-        "action": "inspect-inbox-source",
+        "action": action_name,
         "binding": binding,
         "inputBinding": scope_digest,
         "checkpointGeneration": floor.generation(),
@@ -256,27 +259,35 @@ async fn inspect_source(
         "enrolled": existing,
     });
     if let Some(broker) = broker {
-        report["action"] = "inspect-inbox-broker".into();
         report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
-        if let Some((disposition, abort)) = history {
-            if let Some(sequence) = selected_sequence {
-                let mut selected = serde_json::json!({
-                    "streamSequence": sequence.to_string(),
-                    "history": disposition,
-                });
-                if let Some(abort) = abort {
-                    selected["abort"] = abort;
-                }
-                report["selectedDelivery"] = selected;
-            } else {
-                report["latestDeliveryHistory"] = disposition.into();
-                if let Some(abort) = abort {
-                    report["latestDeliveryAbort"] = abort;
-                }
-            }
-        }
+    }
+    if let Some((disposition, abort)) = history {
+        report_delivery(&mut report, selected_sequence, disposition, abort);
     }
     Ok(report)
+}
+
+fn report_delivery(
+    report: &mut serde_json::Value,
+    selected_sequence: Option<u64>,
+    disposition: &'static str,
+    abort: Option<serde_json::Value>,
+) {
+    if let Some(sequence) = selected_sequence {
+        let mut selected = serde_json::json!({
+            "streamSequence": sequence.to_string(),
+            "history": disposition,
+        });
+        if let Some(abort) = abort {
+            selected["abort"] = abort;
+        }
+        report["selectedDelivery"] = selected;
+    } else {
+        report["latestDeliveryHistory"] = disposition.into();
+        if let Some(abort) = abort {
+            report["latestDeliveryAbort"] = abort;
+        }
+    }
 }
 
 fn delivery_history(

@@ -54,8 +54,13 @@ pub(super) enum Action {
     },
     InspectInboxBroker {
         binding: String,
-        #[serde(default, deserialize_with = "inbox_stream_sequence")]
+        #[serde(default, deserialize_with = "optional_inbox_stream_sequence")]
         stream_sequence: Option<u64>,
+    },
+    InspectInboxDelivery {
+        binding: String,
+        #[serde(deserialize_with = "inbox_stream_sequence")]
+        stream_sequence: u64,
     },
     EnrollInboxSource {
         binding: String,
@@ -170,13 +175,19 @@ where
         .transpose()
 }
 
-fn inbox_stream_sequence<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+fn optional_inbox_stream_sequence<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    inbox_stream_sequence(deserializer).map(Some)
+}
+
+fn inbox_stream_sequence<'de, D>(deserializer: D) -> Result<u64, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let value = String::deserialize(deserializer)?;
     positive_decimal(&value)
-        .map(Some)
         .ok_or_else(|| serde::de::Error::custom("invalid inbox stream sequence"))
 }
 
@@ -226,6 +237,7 @@ impl Action {
         match self {
             Self::InspectInboxSource { binding }
             | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. }
             | Self::EnrollInboxSource { binding, .. } => Some(binding),
             _ => None,
         }
@@ -255,6 +267,7 @@ impl Action {
             Self::Snapshot { .. } => &["namespace-snapshot"],
             Self::InspectNamespace {}
             | Self::InspectInboxSource { .. }
+            | Self::InspectInboxDelivery { .. }
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
@@ -349,9 +362,9 @@ impl Action {
                 super::assets::digest_bytes(window_acknowledgement)?;
                 Ok(())
             }
-            Self::InspectInboxSource { binding } | Self::InspectInboxBroker { binding, .. } => {
-                identity(binding)
-            }
+            Self::InspectInboxSource { binding }
+            | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. } => identity(binding),
             Self::EnrollInboxSource {
                 binding,
                 expected_scope,
@@ -570,6 +583,20 @@ mod tests {
             request["streamSequence"] = invalid;
             assert!(decode(request.clone()).is_err());
         }
+        request["action"] = "inspect-inbox-delivery".into();
+        request["streamSequence"] = u64::MAX.to_string().into();
+        let inspection = decode(request.clone()).unwrap();
+        assert_eq!(inspection.request.inbox_binding(), Some("original-input"));
+        assert_eq!(inspection.request.purposes(), &["namespace-inspect"]);
+        assert!(matches!(
+            inspection.request,
+            Action::InspectInboxDelivery {
+                stream_sequence: u64::MAX,
+                ..
+            }
+        ));
+        request.as_object_mut().unwrap().remove("streamSequence");
+        assert!(decode(request).is_err());
     }
 
     #[test]

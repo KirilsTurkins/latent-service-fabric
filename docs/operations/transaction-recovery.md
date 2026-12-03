@@ -153,6 +153,10 @@ The response includes the current `brokerProgress` and the selected sequence
 and disposition under `selectedDelivery`. An unconfirmed disposition requires
 review under the original identity.
 
+When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
+and sequence. It reads the enrolled source's retained disposition from the node
+store. Read broker settlement separately when the broker is available.
+
 For a protected restart during review, set `transactionalTriggers.startPaused`
 to true. An unconfirmed or pending outcome requires resolution under the
 original identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
