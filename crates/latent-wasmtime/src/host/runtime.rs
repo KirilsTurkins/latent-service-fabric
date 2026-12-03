@@ -64,10 +64,20 @@ pub(crate) struct Table {
     allocation: HostMemoryReservation,
 }
 impl Table {
+    #[cfg(test)]
     fn new(
         budget: latent_core::ActivationBudget,
         limits: RuntimeLimits,
         timer_observer: Option<TimerObserver>,
+    ) -> Result<Self, PlatformError> {
+        Self::with_clock(budget, limits, timer_observer, None)
+    }
+
+    fn with_clock(
+        budget: latent_core::ActivationBudget,
+        limits: RuntimeLimits,
+        timer_observer: Option<TimerObserver>,
+        clock: Option<Arc<dyn latent_core::ActivationClock>>,
     ) -> Result<Self, PlatformError> {
         // The owners Vec is lazy; timer storage keeps its existing prepayment.
         // Validated runtime limits cap total owners at 8192.
@@ -105,7 +115,7 @@ impl Table {
                 "runtime-table-capacity",
             ));
         }
-        let runtime = ActivationRuntime::new(budget, limits)?;
+        let runtime = ActivationRuntime::with_clock(budget, limits, clock)?;
         let mut table = Self {
             owners,
             owner_limit: owner_count,
@@ -255,7 +265,12 @@ fn table(state: &mut HostState) -> Result<&mut Table, PlatformError> {
     })?;
     if state.runtime.is_none() {
         let observer = TimerObserver::for_activation(&state.context.activation_id.0);
-        let created = Table::new(state.accounting.budget().clone(), limits, observer)?;
+        let created = Table::with_clock(
+            state.accounting.budget().clone(),
+            limits,
+            observer,
+            Some(Arc::clone(&state.clock)),
+        )?;
         #[cfg(feature = "development-go-timer-overlap")]
         let created = {
             let mut created = created;

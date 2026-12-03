@@ -1,0 +1,84 @@
+{
+  "sourceRevision": "40e7a95fe94d32d32f89e5bc30f0d86307ec3569",
+  "target": "Linux x86_64",
+  "campaign": "sleep-deadline-v7",
+  "case": "runtime::go::zero_clock::signed_root_deadline_precedes_or_coincides_with_requested_sleep",
+  "profile": "go-component-activation-v7",
+  "signedInvocations": 4,
+  "signedCases": [
+    {
+      "fresh": 42,
+      "liveInstances": 0,
+      "liveStores": 0,
+      "originalProviderWaitPending": true,
+      "outcome": "deadline-exceeded",
+      "pendingProviderWaits": 0,
+      "requestedMillis": 1000,
+      "reservations": 0,
+      "reservedFuel": 0,
+      "reservedMemory": 0,
+      "rootMillis": 500
+    },
+    {
+      "fresh": 42,
+      "liveInstances": 0,
+      "liveStores": 0,
+      "originalProviderWaitPending": true,
+      "outcome": "deadline-exceeded",
+      "pendingProviderWaits": 0,
+      "requestedMillis": 1000,
+      "reservations": 0,
+      "reservedFuel": 0,
+      "reservedMemory": 0,
+      "rootMillis": 1000
+    }
+  ],
+  "providerWitnesses": [
+    "LSF-GO-ZERO-CLOCK-V1|wait-pending|0|10000000",
+    "LSF-GO-NODE-STOP-TIMER-V1|pending|wait-pending|1|9|0|1",
+    "LSF-GO-SLEEP-DEADLINE-V1|advance|0|500",
+    "LSF-GO-SLEEP-DEADLINE-V1|retired|500|0",
+    "LSF-GO-SLEEP-DEADLINE-V1|fresh|1001|0",
+    "LSF-GO-ZERO-CLOCK-V1|wait-pending|0|10000000",
+    "LSF-GO-NODE-STOP-TIMER-V1|pending|wait-pending|2|9|0|1",
+    "LSF-GO-SLEEP-DEADLINE-V1|advance|0|1000",
+    "LSF-GO-SLEEP-DEADLINE-V1|retired|1000|0",
+    "LSF-GO-SLEEP-DEADLINE-V1|fresh|1001|0"
+  ],
+  "componentDigest": "sha256:cc87fbadccd56cb59d03661f254eb2c54e31e101455abc168bb5a393f7a9a6d0",
+  "sourceDigest": "sha256:758b8b155ae870375b710f08d7d7e1bc3a56ab5aec53f7daf3c29730684f5ef1",
+  "bindingsDigest": "sha256:a93de053064aa412b74c0980c4ea87aa78285a6fb76b814f8691e647cfe58da3",
+  "compilerMaterialsSha256": "e8e888967aaa88c0f74646d5737d12d93ad065f1807bdaa92b19ddab64eb2e5c",
+  "transformationsSha256": "2fa9c420d7bf2bd0361fcfe3f2d2954463aa3c63850671e3ebc983535a24183b",
+  "sourceInputsUnchanged": 181,
+  "sourceInventorySha256": "4faf7d8800ba88ca0e3f3c5300751a2bb1b4cbd48b570058ea895c4301a8503b",
+  "fullReceiptSha256": "69056b5855fe8424e9d2d3f74ea654a8c2a36abf84f41a9b4b1c543e014f94f5",
+  "limits": {
+    "tasks": 16,
+    "managed": 8,
+    "queued": 16,
+    "waits": 4,
+    "timers": 2
+  },
+  "regressionsBeforeBothClockFixes": [
+    {
+      "state": "scheduler used system time before the guest ran",
+      "rawLogDigest": "sha256:181c3036a4bd787e9e918af449b580605745270eca3cbcde410a290509253b5a"
+    },
+    {
+      "state": "runtime owner admission trapped after the scheduler accepted the caller clock",
+      "rawLogDigest": "sha256:0045eadce45d6f57b8235552f41d132e9d5fab679fa2c65dbe810598b6a86ebd"
+    }
+  ],
+  "linuxTests": {
+    "activationRuntime": 73,
+    "scheduler": 82,
+    "schedulerIgnored": 1,
+    "wasmtimeRuntime": 24,
+    "nodeActivationManager": 27,
+    "clockFixture": 5,
+    "pythonControls": 49
+  },
+  "clock": "The test advances the admitted monotonic clock only after the actual provider wait was polled pending.",
+  "coverage": "The two signed sleep cases and their fresh activations use the development clock provider. Aggregate Go costs, other timer races and production networking require separate qualification."
+}

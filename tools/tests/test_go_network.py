@@ -76,6 +76,27 @@ class GoNetworkSourceTests(unittest.TestCase):
             self.assertLess(body.index('if status != 2'), body.index('switch uint8('))
             self.assertLess(body.index('defer pinner.Unpin()'), body.index('SubtaskWaitContext'))
 
+    def test_current_generator_binds_sdk_names_and_cancellation_to_real_stream_enum_values(self):
+        older = self.generated()
+        first = older.index('const (')
+        last = older.index('type StreamError ', first)
+        current_enums = (FIXTURES / 'streams-enums-wit-bindgen-0.63.go.txt').read_text()
+        current = older[:first] + current_enums + older[last:]
+        with tempfile.TemporaryDirectory() as temporary:
+            module = Path(temporary)
+            raw = self.module(module, current)
+            sdk.install(SDK, module, network_context=True)
+            public = (module / 'lsf/network/types.go').read_text()
+            adapted = raw.read_text()
+            for name in ('Timeout', 'Cancelled', 'Uncertain'):
+                self.assertIn('StreamError{Code: ErrorCode_' + name, adapted)
+                self.assertIn(f'const ErrorCode{name} = raw.ErrorCode_{name}', public)
+            self.assertIn('const TransportTcp = raw.Transport_Tcp', public)
+            self.assertIn('const ShutdownModeSend = raw.ShutdownMode_Send', public)
+        for replacement in ('ErrorCode_Timeout       uint8 = 8', 'ErrorCodeTimeout        uint8 = 9'):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, 'enum-discriminants'):
+                network_context.generated_source(current.replace('ErrorCode_Timeout       uint8 = 9', replacement))
+
     def test_every_generated_function_preimage_and_single_derivation_is_required(self):
         original = self.generated()
         for name in network_context.PREIMAGES:

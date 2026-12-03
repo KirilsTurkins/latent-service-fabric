@@ -310,19 +310,9 @@ async fn signed_sleep_cancellation_precedes_elapsed_edge() {
         .await
         .expect("cancelled sleep did not settle");
     assert_eq!(failure(receipt).code, PlatformErrorCode::Cancelled);
-    f.idle().await;
+    assert_sleep_retired(&f, 1).await;
     assert_eq!(clock.pending_waiters(), 0);
     assert!(!clock.target_live());
-    assert_eq!(f.read_wait.active.load(Ordering::Acquire), 0);
-    let state = f.backend.resource_snapshot();
-    assert_eq!(state.stores_created, 1);
-    assert_eq!(state.live_stores, 0);
-    assert_eq!(state.live_component_instances, 0);
-    assert_eq!(f.backend.active_instance_reservations(), 0);
-    let quota = f.quotas.usage().unwrap();
-    assert_eq!(quota.active_activations, 0);
-    assert_eq!(quota.reserved_cpu_fuel, 0);
-    assert_eq!(quota.reserved_memory_bytes, 0);
     writeln!(
         std::io::stderr().lock(),
         "LSF-GO-SLEEP-CANCEL-V1|retired|5|0"
@@ -337,17 +327,7 @@ async fn signed_sleep_cancellation_precedes_elapsed_edge() {
     .await
     .expect("fresh activation did not finish");
     assert_eq!(value(fresh), 42);
-    f.idle().await;
-    assert_eq!(f.read_wait.active.load(Ordering::Acquire), 0);
-    let state = f.backend.resource_snapshot();
-    assert_eq!(state.stores_created, 2);
-    assert_eq!(state.live_stores, 0);
-    assert_eq!(state.live_component_instances, 0);
-    assert_eq!(f.backend.active_instance_reservations(), 0);
-    let quota = f.quotas.usage().unwrap();
-    assert_eq!(quota.active_activations, 0);
-    assert_eq!(quota.reserved_cpu_fuel, 0);
-    assert_eq!(quota.reserved_memory_bytes, 0);
+    assert_sleep_retired(&f, 2).await;
     writeln!(std::io::stderr().lock(), "LSF-GO-SLEEP-CANCEL-V1|fresh|5|0")
         .expect("write fresh activation witness");
     println!(
@@ -359,4 +339,113 @@ async fn signed_sleep_cancellation_precedes_elapsed_edge() {
             "reservedFuel":0, "reservedMemory":0, "pendingProviderWaits":0
         })
     );
+}
+
+async fn assert_sleep_retired(f: &Fixture, created: u64) {
+    f.idle().await;
+    assert_eq!(f.read_wait.active.load(Ordering::Acquire), 0);
+    let state = f.backend.resource_snapshot();
+    assert_eq!(state.stores_created, created);
+    assert_eq!(state.live_stores, 0);
+    assert_eq!(state.live_component_instances, 0);
+    assert_eq!(f.backend.active_instance_reservations(), 0);
+    let quota = f.quotas.usage().unwrap();
+    assert_eq!(quota.active_activations, 0);
+    assert_eq!(quota.reserved_cpu_fuel, 0);
+    assert_eq!(quota.reserved_memory_bytes, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires the signed Go sleep fixture and its shared monotonic clock"]
+async fn signed_root_deadline_precedes_or_coincides_with_requested_sleep() {
+    assert_eq!(std::env::var("LSF_GUEST_SDK_LANGUAGE").as_deref(), Ok("go"));
+    assert_eq!(
+        std::env::var("LSF_GO_NODE_STOP_TIMER_OBSERVER").as_deref(),
+        Ok("1")
+    );
+    for root_ms in [500_u64, 1_000] {
+        let root = tempfile::tempdir().unwrap();
+        // The real host first polls a ten-millisecond stop observation while the
+        // ordinary Go guest is sleeping for one second.
+        let clock = Arc::new(
+            super::super::super::fixture::zero_clock::ZeroClock::with_target(
+                Duration::from_millis(10),
+            ),
+        );
+        let f = prepare_owned_fixture_with_clock(
+            root.path(),
+            "LSF_GO_V7_ZERO_CLOCK_FIXTURE",
+            "go-component-activation-v7",
+            16,
+            Some(clock.clone()),
+        )
+        .await;
+        let mut request = f.request("node-stop-pending", 4);
+        request.budget.wall_time_limit_millis = Some(root_ms);
+        let mut invocation = Box::pin(f.manager.start(request).unwrap());
+        tokio::time::timeout(Duration::from_secs(15), async {
+            tokio::select! {
+                result = &mut invocation => panic!("sleep ended before the provider wait: {:?}", result.outcome),
+                () = clock.target_pending() => {}
+            }
+        }).await.expect("original provider wait was never pending");
+        assert_eq!(clock.monotonic_now(), clock.origin());
+        assert!(clock.target_live());
+        assert_eq!(clock.pending_waiters(), 1);
+        assert_eq!(f.read_wait.active.load(Ordering::Acquire), 1);
+        f.assert_single_cell_occupied_without_queue();
+        writeln!(
+            std::io::stderr().lock(),
+            "LSF-GO-SLEEP-DEADLINE-V1|advance|0|{root_ms}"
+        )
+        .unwrap();
+        clock.advance(Duration::from_millis(root_ms));
+        let receipt = tokio::time::timeout(Duration::from_secs(15), &mut invocation)
+            .await
+            .expect("root deadline did not settle the pending sleep");
+        assert_eq!(failure(receipt).code, PlatformErrorCode::DeadlineExceeded);
+        assert_eq!(
+            clock.monotonic_now(),
+            clock.origin() + Duration::from_millis(root_ms)
+        );
+        assert_sleep_retired(&f, 1).await;
+        assert_eq!(clock.pending_waiters(), 0);
+        assert!(!clock.target_live());
+        writeln!(
+            std::io::stderr().lock(),
+            "LSF-GO-SLEEP-DEADLINE-V1|retired|{root_ms}|0"
+        )
+        .unwrap();
+
+        // Cross the original guest deadline before admitting a fresh activation.
+        clock.advance(Duration::from_millis(1_001 - root_ms));
+        let fresh = f
+            .manager
+            .start(f.request("go-sleep-deadline-fresh", 3))
+            .unwrap();
+        assert_eq!(
+            value(
+                tokio::time::timeout(Duration::from_secs(15), fresh)
+                    .await
+                    .unwrap()
+            ),
+            42
+        );
+        assert_sleep_retired(&f, 2).await;
+        assert_eq!(clock.pending_waiters(), 0);
+        assert!(!clock.target_live());
+        writeln!(
+            std::io::stderr().lock(),
+            "LSF-GO-SLEEP-DEADLINE-V1|fresh|1001|0"
+        )
+        .unwrap();
+        println!(
+            "GO_SLEEP_DEADLINE_CASE {}",
+            serde_json::json!({
+                "rootMillis":root_ms, "requestedMillis":1_000, "outcome":"deadline-exceeded",
+                "fresh":42, "originalProviderWaitPending":true, "pendingProviderWaits":0,
+                "liveStores":0, "liveInstances":0, "reservations":0, "reservedFuel":0, "reservedMemory":0
+            })
+        );
+    }
 }

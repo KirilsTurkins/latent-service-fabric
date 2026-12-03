@@ -69,7 +69,14 @@ PUBLISHED_EXPECTED = (
 LOST_REPLY_EXPECTED = (
     ('published-lost-reply', 0, 'published-smtp-delivery-unknown', 1),
     ('published-fresh-after-lost-reply', 1, 'published-smtp-fresh', 1),
+    ('published-explicit-retry-at-limit', 2, 'explicit-retry-after-unknown:published-smtp-dial-error', 1),
+    ('published-explicit-retry-acknowledged', 2,
+     'explicit-retry-after-unknown:published-smtp-delivery-acknowledged', 2),
+    ('published-explicit-retry-revoked', 2, 'permission-denied-before-store', 0),
 )
+# Original outbound allowance, settled connect charge, accepted messages, and
+# final message replies observed by the peer for each case in order.
+LOST_REPLY_ACCOUNTING = ((8, 1, 1, 0), (8, 1, 0, 0), (1, 1, 1, 0), (2, 2, 2, 1), (8, 0, 0, 0))
 
 
 def workflow_profile(event: str, branch: str, choice: str) -> str:
@@ -198,16 +205,22 @@ def outcomes(raw: bytes, filtered: int = 0, program: str = 'standard') -> dict:
             raise ValueError('Go-smtp-tls-runtime-exact-event-order-required')
 
     expected = []
-    for label, mode, result, contacts in selected_rows:
+    for index, (label, mode, result, contacts) in enumerate(selected_rows):
         expected.append((b'GO_SMTP_OWNER', {'case': label, 'stores': 0, 'instances': 0,
             'streamOwners': 0, 'ioOwners': 0, 'kernelRetirementQualified': False}))
-        expected.append((b'GO_SMTP_CASE', {'case': label, 'mode': mode, 'result': result, 'contacts': contacts}))
+        case = {'case': label, 'mode': mode, 'result': result, 'contacts': contacts}
+        if program == 'published-lost-reply':
+            budget, charged, mutations, replies = LOST_REPLY_ACCOUNTING[index]
+            case.update(outboundRequestBudget=budget, outboundRequestsCharged=charged,
+                        peerMutations=mutations, sentMutationReplies=replies)
+        expected.append((b'GO_SMTP_CASE', case))
     complete = {'cases': 6, 'contacts': 6, 'cleanLogicalProviderStop': True,
         'kernelRetirementQualified': False, 'normalProviderInstalled': False, 'hostTlsQualified': False}
     if program == 'published':
         complete.update(cases=7, contacts=7, peerMutations=1)
     if program == 'published-lost-reply':
-        complete = {'cases': 2, 'contacts': 2, 'peerMutations': 1, 'postCompletionReplayWindowMillis': 250,
+        complete = {'cases': 5, 'contacts': 5, 'peerMutations': 4, 'sentMutationReplies': 1,
+            'signedGuestInvocations': 4, 'postCompletionReplayWindowMillis': 250,
             'cleanLogicalProviderStop': True, 'kernelRetirementQualified': False,
             'normalProviderInstalled': False, 'hostTlsQualified': False}
     expected.append((b'GO_SMTP_COMPLETE', complete))
@@ -315,7 +328,7 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
     before = source_inputs(root)
     inputs = encoded(before)
     (output / 'native-inputs.json').write_bytes(inputs)
-    schema = ('latent.go.published-smtp.lost-reply.v1' if program == 'published-lost-reply' else
+    schema = ('latent.go.published-smtp.lost-reply.v2' if program == 'published-lost-reply' else
               'latent.go.published-smtp.runtime.v2' if program == 'published' else
               'latent.go.smtp-tls.runtime.v1' if profile == MANAGED_PROFILE else 'latent.go.smtp-tls.runtime.v7.v1')
     record = {'schemaVersion': schema, 'sourceRevision': revision,
