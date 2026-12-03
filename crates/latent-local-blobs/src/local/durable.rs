@@ -266,8 +266,9 @@ impl LocalBlobStore {
         bytes: &[u8],
         checkpoint: &dyn Fn() -> Result<()>,
     ) -> Result<()> {
-        self.pin_required_reference(view, key, bytes, checkpoint)
-            .map(drop)
+        let (reader, _) = self.open_required_reference(view, key, bytes, checkpoint)?;
+        drop(reader);
+        self.finish_required_reference(view, checkpoint)
     }
 
     /// Verify and retain the original physical reader for one required
@@ -281,9 +282,7 @@ impl LocalBlobStore {
         checkpoint: &dyn Fn() -> Result<()>,
     ) -> Result<LocalBlobReader> {
         let (reader, _) = self.open_required_reference(view, key, bytes, checkpoint)?;
-        checkpoint()?;
-        let _ = view.is_empty().map_err(storage)?;
-        self.check_owner()?;
+        self.finish_required_reference(view, checkpoint)?;
         Ok(reader)
     }
 
@@ -321,6 +320,14 @@ impl LocalBlobStore {
         if <[u8; 32]>::from(digest.finalize()) != expected_digest {
             return Err(LocalBlobError::Corrupt);
         }
+        self.finish_required_reference(view, checkpoint)
+    }
+
+    fn finish_required_reference(
+        &self,
+        view: &ReadView,
+        checkpoint: &dyn Fn() -> Result<()>,
+    ) -> Result<()> {
         checkpoint()?;
         let _ = view.is_empty().map_err(storage)?;
         self.check_owner()
