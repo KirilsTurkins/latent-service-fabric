@@ -921,12 +921,14 @@ impl WasmtimeBackend {
                     0
                 },
                 !self.config.owned_native_threads,
-                #[cfg(feature = "development-rust-http-combined")]
-                matches!(
-                    runtime.threading,
-                    crate::component_threading::Authentication::RustCombinedHttpVerified(_)
-                )
-                .then_some((&runtime.threading, &runtime.descriptor)),
+                #[cfg(any(
+                    feature = "development-rust-http-combined",
+                    feature = "development-rust-worker-http"
+                ))]
+                runtime
+                    .threading
+                    .uses_combined_http_stacks()
+                    .then_some((&runtime.threading, &runtime.descriptor)),
             )?;
             // Native admission was charged before the first engine counter is
             // installed. Its original fuel is never copied into a fresh allowance.

@@ -47,8 +47,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Some(mode) = args.first().and_then(|value| value.to_str()) {
         match (mode, args.as_slice()) {
-            ("--rust-thread-derive-v1", [_, original, output]) => {
-                return rust_derive(Path::new(original), Path::new(output));
+            ("--rust-thread-derive-v1" | "--rust-thread-http-derive-v1", [_, original, output]) => {
+                return rust_derive(
+                    Path::new(original),
+                    Path::new(output),
+                    mode == "--rust-thread-http-derive-v1",
+                );
+            }
+            ("--rust-thread-http-bind-v1", [_, original, component, delta, output]) => {
+                return rust_http_bind(
+                    Path::new(original),
+                    Path::new(component),
+                    Path::new(delta),
+                    Path::new(output),
+                );
             }
             ("--rust-thread-bind-v1", [_, original, component, output]) => {
                 return rust_bind(Path::new(original), Path::new(component), Path::new(output));
@@ -203,14 +215,19 @@ fn c_bind(
     write_new(output, &bound)
 }
 
-fn rust_derive(input: &Path, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn rust_derive(input: &Path, output: &Path, http: bool) -> Result<(), Box<dyn std::error::Error>> {
     use latent_component_threading::rust_component::{derive_rust_public_core, MAX_ORIGINAL_BYTES};
     let original = bounded_read(
         input,
         MAX_ORIGINAL_BYTES,
         "Rust original exceeds the transform byte bound",
     )?;
-    let (derived, _) = derive_rust_public_core(&original).map_err(UnsupportedRustComponent)?;
+    let proof = if http {
+        latent_component_threading::rust_component::derive_worker_http_core(&original)
+    } else {
+        derive_rust_public_core(&original)
+    };
+    let (derived, _) = proof.map_err(UnsupportedRustComponent)?;
     write_new(output, &derived)
 }
 
@@ -234,5 +251,33 @@ fn rust_bind(
     )?;
     let wrapped =
         attach_rust_original_core(&original, &normal).map_err(UnsupportedRustComponent)?;
+    write_new(output, &wrapped)
+}
+
+fn rust_http_bind(
+    input: &Path,
+    component: &Path,
+    delta: &Path,
+    output: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use latent_component_threading::rust_component::{
+        worker_http, MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES,
+    };
+    let raw = bounded_read(
+        input,
+        MAX_ORIGINAL_BYTES,
+        "Rust original exceeds the transform byte bound",
+    )?;
+    let graph = bounded_read(
+        component,
+        MAX_COMPONENT_BYTES,
+        "Rust component exceeds the transform byte bound",
+    )?;
+    let encoded = bounded_read(
+        delta,
+        MAX_ORIGINAL_BYTES,
+        "Rust delta exceeds the transform byte bound",
+    )?;
+    let wrapped = worker_http::attach(&raw, &graph, &encoded).map_err(UnsupportedRustComponent)?;
     write_new(output, &wrapped)
 }

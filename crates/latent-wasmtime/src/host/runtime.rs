@@ -324,7 +324,11 @@ pub(crate) fn prepare_native_stack(
     size: usize,
     maximum_children: usize,
     async_workers: bool,
-    #[cfg(feature = "development-rust-http-combined")] combined: Option<(
+    #[cfg(any(
+        feature = "development-rust-http-combined",
+        feature = "development-rust-worker-http"
+    ))]
+    combined: Option<(
         &crate::component_threading::Authentication,
         &latent_executor::PreparedComponent,
     )>,
@@ -338,7 +342,10 @@ pub(crate) fn prepare_native_stack(
             "native-stack-context-already-created",
         ));
     }
-    #[cfg(feature = "development-rust-http-combined")]
+    #[cfg(any(
+        feature = "development-rust-http-combined",
+        feature = "development-rust-worker-http"
+    ))]
     if let Some((proof, descriptor)) = combined {
         let maximum = maximum_native.expect("initialized original runtime limits") as usize;
         if async_workers || maximum_children != maximum.saturating_sub(1) {
