@@ -33,6 +33,24 @@ use std::{
 };
 use tokio::{io::Interest, net::TcpSocket, sync::Notify};
 
+pub(crate) const TCP_SOCKET_BUFFER_ALLOWANCE: u32 = 96 * 1024;
+
+fn checked_socket_buffers(socket: &socket2::SockRef<'_>) -> Result<(usize, usize), StreamError> {
+    let send = socket
+        .send_buffer_size()
+        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    let receive = socket
+        .recv_buffer_size()
+        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    if send
+        .checked_add(receive)
+        .is_none_or(|total| total > TCP_SOCKET_BUFFER_ALLOWANCE as usize)
+    {
+        return Err(error(StreamErrorCode::Exhausted));
+    }
+    Ok((send, receive))
+}
+
 // One accepted readiness/DNS/connect future stays owned by the original IoCall.
 // Only its pinned authority is inspected periodically; network work is never
 // restarted or replayed when a policy or provider publication changes.
@@ -988,11 +1006,15 @@ async fn create_socket(
         return Err(error(StreamErrorCode::Denied));
     }
     recheck_io(call.io(), deadline.min(valid_until)).await?;
-    owned.value()._metadata = Some(inner.pools.reserve_protocol_metadata(96 * 1024)?);
+    owned.value()._metadata = Some(
+        inner
+            .pools
+            .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
+    );
     owned.value()._native = Some(SocketMemory::reserve(
         scope,
         call,
-        96 * 1024,
+        u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
         inner.kernel_mode,
     )?);
     let tls_allowance = inner.tls[index]
@@ -1079,17 +1101,7 @@ async fn create_socket(
     socket
         .set_recv_buffer_size(32 * 1024)
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
-    let actual = socket
-        .send_buffer_size()
-        .and_then(|send| {
-            socket
-                .recv_buffer_size()
-                .map(|receive| u64::from(send) + u64::from(receive))
-        })
-        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
-    if actual > 96 * 1024 {
-        return Err(error(StreamErrorCode::Exhausted));
-    }
+    checked_socket_buffers(&socket2::SockRef::from(&socket))?;
     let peer = SocketAddr::new(address, destination.endpoint.port);
     // This future never escapes this lexical owner. Pin it inline rather than
     // adding a second unowned heap allocation inside the admitted connect F.
@@ -1099,6 +1111,9 @@ async fn create_socket(
     let stream = wait_current(call.io(), deadline.min(valid_until), connecting.as_mut())
         .await?
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    // Read the established descriptor before TLS can exchange application or
+    // handshake bytes. The original socket reservation still owns this stream.
+    checked_socket_buffers(&socket2::SockRef::from(&stream))?;
     let peer = stream
         .peer_addr()
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
@@ -2368,6 +2383,25 @@ pub(crate) fn network_error(error: NetworkError) -> StreamError {
         NetworkError::ResourceExhausted => StreamErrorCode::Exhausted,
         NetworkError::Closed => StreamErrorCode::Revoked,
     })
+}
+
+#[cfg(all(test, unix))]
+impl Connection {
+    pub(crate) fn host_socket_buffer_sizes(&self) -> (usize, usize) {
+        let mut state = self.state.lock().unwrap();
+        let physical = state.socket.as_mut().expect("registered socket").resource();
+        let tcp = physical
+            .stream
+            .as_ref()
+            .unwrap()
+            .host_tcp()
+            .expect("host TCP reference");
+        let socket = socket2::SockRef::from(tcp.as_ref());
+        (
+            socket.send_buffer_size().unwrap(),
+            socket.recv_buffer_size().unwrap(),
+        )
+    }
 }
 
 // This observer exposes no socket or authority in normal/provider binaries.
