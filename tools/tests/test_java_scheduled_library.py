@@ -205,6 +205,7 @@ class ScheduledLibraryOwnership(unittest.TestCase):
         called = lanes.structural_workflow(lanes.workflow_model(
             (owner.ROOT / owner.WORKFLOW).read_text(encoding='utf-8')))
         self.assertEqual(caller['on']['push']['branches'], ['development'])
+        self.assertIn('tools/tests/test_java_future_cancel_interrupt.py', called['on']['push']['paths'])
         self.assertEqual(set(caller['on']['push']['paths']), set(called['on']['push']['paths']) | {
             owner.DEVELOPMENT_WORKFLOW,
             'crates/latent-core/src/activation_runtime.rs', 'crates/latent-core/src/activation_runtime/**',
