@@ -1,5 +1,4 @@
-//! The two in-process clocks may wait for pre-effect currentness admission.
-//! This is not a retry facility for generic providers, audit I/O, or effects.
+//! Bounded pre-dispatch currentness admission for local clocks and task transitions.
 
 use super::{session::PendingBinding, waiting::WaitingCall, work::PendingWork};
 use super::{CapabilitySession, PlatformError, ProviderCall};
@@ -63,6 +62,54 @@ impl HostClock {
     }
 }
 
+/// Synchronous WIT transitions on a token already owned by this runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostTaskTransition {
+    Park,
+    Wake,
+    Settle,
+}
+
+impl HostTaskTransition {
+    #[must_use]
+    pub const fn operation(self) -> &'static str {
+        match self {
+            Self::Park => "park",
+            Self::Wake => "wake",
+            Self::Settle => "settle",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum LocalCall {
+    Clock(HostClock),
+    Task(HostTaskTransition),
+}
+
+impl LocalCall {
+    pub(super) const fn capability(self) -> &'static str {
+        match self {
+            Self::Clock(clock) => clock.capability(),
+            Self::Task(_) => "latent:runtime/activation@0.1.0",
+        }
+    }
+
+    pub(super) const fn operation(self) -> &'static str {
+        match self {
+            Self::Clock(clock) => clock.operation(),
+            Self::Task(task) => task.operation(),
+        }
+    }
+
+    pub(super) const fn output_bytes(self) -> usize {
+        match self {
+            Self::Clock(_) => 8,
+            Self::Task(_) => 128,
+        }
+    }
+}
+
 impl CapabilitySession {
     /// Admit exactly one 8-byte, 100-fuel host clock call. Only contention on the
     /// session table or a validated currentness fence can defer before commit. The original
@@ -75,7 +122,27 @@ impl CapabilitySession {
         clock: HostClock,
         wait: &dyn PreparationReadWait,
     ) -> Result<ProviderCall, PlatformError> {
-        let mut binding = PendingBinding::new(self, clock);
+        self.begin_local_call(LocalCall::Clock(clock), wait).await
+    }
+
+    /// Retain the original 128-byte, 100-fuel runtime admission across a
+    /// transient currentness fence. The host applies the transition only after
+    /// this returns the single authorized call.
+    pub async fn begin_host_task_transition(
+        &self,
+        transition: HostTaskTransition,
+        wait: &dyn PreparationReadWait,
+    ) -> Result<ProviderCall, PlatformError> {
+        self.begin_local_call(LocalCall::Task(transition), wait)
+            .await
+    }
+
+    async fn begin_local_call(
+        &self,
+        operation: LocalCall,
+        wait: &dyn PreparationReadWait,
+    ) -> Result<ProviderCall, PlatformError> {
+        let mut binding = PendingBinding::new(self, operation);
         let window = Window::new(wait, self.core.deadline.monotonic())
             .map_err(|failure| binding.observe_failure(failure))?;
         let waiting = WaitingCall::new(self).map_err(|failure| binding.observe_failure(failure))?;
@@ -94,7 +161,7 @@ impl CapabilitySession {
         }
         .await;
         binding.observe(&result);
-        let mut work = PendingWork::new(self, result?, clock);
+        let mut work = PendingWork::new(self, result?, operation);
         loop {
             waiting.check()?;
             match work.attempt() {
