@@ -90,12 +90,15 @@ static void succeeds(off_t requested, off_t actual, size_t partial, off_t size) 
     assert(opens == 1 && fclose(f) == 0 && aborts == 1);
     fetchFreeURL(u);
 }
-static void range_body_error(const char *actual, const char *expected, const char *message) {
-    reset(); expected_range = "bytes=10-"; status = 206;
-    content_range = "bytes 10-13/14"; payload = actual;
-    struct url *u = url(10); struct url_stat st;
+static void body_error(bool range, const char *actual, const char *expected, const char *message) {
+    reset();
+    if (range) {
+        expected_range = "bytes=10-"; status = 206; content_range = "bytes 10-13/14";
+    } else content_length = "4";
+    payload = actual;
+    struct url *u = url(range ? 10 : 0); struct url_stat st;
     FILE *f = fetchXGet(u, &st, "A");
-    assert(f && u->length == 4 && st.size == 14);
+    assert(f && u->length == 4 && st.size == (range ? 14 : 4));
     char bytes[8] = {0};
     assert(fread(bytes, 1, sizeof(bytes), f) == strlen(expected));
     assert(!memcmp(bytes, expected, strlen(expected)) && ferror(f) && !feof(f));
@@ -144,8 +147,14 @@ int main(void) {
     content_range="bytes 10-99/100"; content_length="90"; duplicate_range=true; refuses(10);
     reset(); expected_range="bytes=10-"; status=206;
     content_range="bytes 10-13/14"; payload="klmn"; succeeds(10,10,4,14);
-    range_body_error("klm", "klm", "HTTP body ended before its content range");
-    range_body_error("klmno", "klmn", "HTTP body exceeded its content range");
+    body_error(true, "klm", "klm", "HTTP body ended before its content range");
+    body_error(true, "klmno", "klmn", "HTTP body exceeded its content range");
+    body_error(false, "abc", "abc", "HTTP body ended before its content length");
+    body_error(false, "abcde", "abcd", "HTTP body exceeded its content length");
+    reset(); content_length="4"; payload="abcd"; succeeds(0,0,4,4);
+    reset(); content_length="0"; payload=""; succeeds(0,0,0,0);
+    reset(); payload="unknown"; succeeds(0,0,SIZE_MAX,-1);
+    reset(); status=204; content_length="15"; payload=""; succeeds(0,0,15,15);
     reset(); status=206; content_range="bytes 10-99/100"; content_length="90"; refuses(0);
     /* A server cannot turn an ordinary full GET into a partial success. */
     reset(); status=206; content_range="bytes 0-3/*"; content_length="4"; payload="abcd"; refuses(0);
