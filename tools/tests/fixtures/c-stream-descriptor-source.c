@@ -136,6 +136,29 @@ static struct sockaddr_in address(void) {
     memcpy(&result.sin_addr,octets,sizeof(octets));memcpy(&result.sin_port,port,sizeof(port));return result;
 }
 
+static int connected_peer_controls(int fd, const struct sockaddr_in *expected) {
+    int calls = host_calls;
+    for (socklen_t width = 0; width <= sizeof(*expected) + 2; ++width) {
+        unsigned char bytes[sizeof(*expected) + 2];
+        memset(bytes, 0xa5, sizeof(bytes));
+        socklen_t length = width;
+        lsf_test_errno = ERANGE;
+        CHECK(getpeername(fd, (struct sockaddr *)bytes, &length) == 0);
+        CHECK(length == sizeof(*expected) && lsf_test_errno == ERANGE);
+        size_t copied = width < sizeof(*expected) ? width : sizeof(*expected);
+        for (size_t i = 0; i < sizeof(bytes); ++i) {
+            CHECK(bytes[i] == (i < copied ? ((const unsigned char *)expected)[i] : 0xa5));
+        }
+    }
+    socklen_t length = 0;
+    CHECK(getpeername(fd, NULL, &length) == 0 && length == sizeof(*expected));
+    length = 1;
+    CHECK(getpeername(fd, NULL, &length) == -1 && lsf_test_errno == EFAULT && length == sizeof(*expected));
+    CHECK(getpeername(fd, NULL, NULL) == -1 && lsf_test_errno == EFAULT);
+    CHECK(host_calls == calls);
+    return 0;
+}
+
 __attribute__((export_name("descriptor_controls"))) int descriptor_controls(void) {
     int fds[8];
     for(int i=0;i<8;++i){fds[i]=__lsf_c_net_socket(AF_INET,SOCK_STREAM,0);CHECK(fds[i]==i+3);}
@@ -174,13 +197,23 @@ __attribute__((export_name("descriptor_controls"))) int descriptor_controls(void
     CHECK(getsockopt(current_fd,SOL_SOCKET,SO_RCVTIMEO,&socket_type,&socket_type_len)==-1 && lsf_test_errno==ENOTSUP);
     CHECK(host_calls==calls_before);
     CHECK(setsockopt(-1,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==-1 && lsf_test_errno==EBADF);
+    struct sockaddr_in observed_peer = {0};
+    socklen_t peer_length = 1;
+    CHECK(getpeername(current_fd, (struct sockaddr *)&observed_peer, &peer_length) == -1 &&
+          lsf_test_errno == ENOTCONN && peer_length == 1);
     allow_host=0;CHECK(__lsf_c_net_connect(current_fd,(struct sockaddr *)&peer,sizeof(peer))==-1);
     CHECK(lsf_test_errno==EACCES && reentry_ok && host_calls==1);
+    CHECK(getpeername(current_fd, (struct sockaddr *)&observed_peer, &peer_length) == -1 &&
+          lsf_test_errno == ENOTCONN && peer_length == 1);
     CHECK(__lsf_c_net_connect(current_fd,(struct sockaddr *)&peer,sizeof(peer))==-1 && lsf_test_errno==EIO);
     CHECK(host_calls==1);
     CHECK(__lsf_c_net_close(current_fd)==0 && close_calls==0);
     current_fd=__lsf_c_net_socket(AF_INET,SOCK_STREAM,0);allow_host=1;
+    struct sockaddr_in expected_peer = address();
+    memset(peer.sin_zero, 0x7d, sizeof(peer.sin_zero));
     CHECK(__lsf_c_net_connect(current_fd,(struct sockaddr *)&peer,sizeof(peer))==0 && reentry_ok);
+    peer.sin_port = 0;
+    CHECK(connected_peer_controls(current_fd, &expected_peer) == 0);
     calls_before=host_calls;
     CHECK(fcntl(current_fd,F_SETFL,fcntl(current_fd,F_GETFL) & ~O_NONBLOCK)==0);
     CHECK(fcntl(current_fd,F_GETFL)==O_RDWR);
@@ -225,8 +258,14 @@ __attribute__((export_name("send_nosignal_controls"))) int send_nosignal_control
     before=host_calls;
     CHECK(__lsf_c_net_send(current_fd,"xyz",3,MSG_NOSIGNAL)==-1 && lsf_test_errno==EPIPE);
     CHECK(__lsf_c_net_send(current_fd,NULL,0,MSG_NOSIGNAL)==-1 && lsf_test_errno==EPIPE);
+    CHECK(connected_peer_controls(current_fd, &peer) == 0);
     CHECK(host_calls==before && __lsf_c_net_close(current_fd)==0);
     CHECK(__lsf_c_net_send(current_fd,"xyz",3,MSG_NOSIGNAL)==-1 && lsf_test_errno==EBADF);
+    socklen_t length = 0;
+    CHECK(getpeername(current_fd, NULL, &length) == -1 && lsf_test_errno == EBADF);
+    int reused = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(reused == current_fd && getpeername(reused, NULL, &length) == -1 && lsf_test_errno == ENOTCONN);
+    CHECK(close(reused) == 0);
     return 0;
 }
 
