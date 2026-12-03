@@ -32,16 +32,20 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             source_archive(archive)
             prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
             stage = 'capture-outside-project'
-            if project_kind == 'original':
-                name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
-            elif project_kind == 'outside':
-                name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
-                body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
-                body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+            if project_kind == 'alloc':
+                name, expected = 'outside-allocated-samples', 'outside-allocated-sum:126'
+                application, capture = fixture.prepare_alloc(work / 'application', rust_bin / 'cargo')
             else:
-                raise ValueError('rust-normal-authoring-project')
-            application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
-                                                    name=name, body=body)
+                if project_kind == 'original':
+                    name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
+                elif project_kind == 'outside':
+                    name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
+                    body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
+                    body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+                else:
+                    raise ValueError('rust-normal-authoring-project')
+                application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
+                                                       name=name, body=body)
             project_path = application / 'capsule-project.json'
             project = read_json(project_path)
             project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
@@ -64,6 +68,8 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                 'build': read_json(package / 'BUILD-COMPLETE.json'),
                 'component': read_json(package / 'rust-thread-component.json'),
                 'signedCalls': node['programme'], 'cliCalls': node['cliCalls']}
+            if 'outsideCrate' in capture:
+                record['outsideCrate'] = capture['outsideCrate']
             write_json(output / 'qualified.json', record)
             return record
     except BaseException:
@@ -76,6 +82,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--rust-bin', type=Path, required=True)
     parser.add_argument('--cargo-target', type=Path, required=True)
-    parser.add_argument('--project', choices=('original', 'outside'), default='outside')
+    parser.add_argument('--project', choices=('original', 'outside', 'alloc'), default='outside')
     args = parser.parse_args()
     print(qualify(args.output, args.rust_bin, args.cargo_target, project_kind=args.project)['status'])
