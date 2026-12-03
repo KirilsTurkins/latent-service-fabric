@@ -3,6 +3,7 @@ use super::{
     next_incarnation, CapabilitySession, GuestCapabilityHandle, HandleEntry, HandleEntryOwner,
     HandleLifetime, SessionCoreOwner,
 };
+use crate::broker::clock::{try_session_state, AttemptFailure};
 use crate::broker::{busy, capacity, denied, stopped, HostClock, Kind, PlatformError};
 use latent_policy::capability::{ResourceRequest, ResourceTarget};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,12 +31,12 @@ impl PendingBinding {
         self.entered
     }
 
-    pub(in crate::broker) fn attempt(&mut self) -> Result<GuestCapabilityHandle, PlatformError> {
+    pub(in crate::broker) fn attempt(&mut self) -> Result<HandleEntryOwner, AttemptFailure> {
         debug_assert!(!self.entered);
         let core = &self.core;
         let live = core.owner.live.try_read().map_err(|_| busy())?;
         if !*live {
-            return Err(denied());
+            return Err(denied().into());
         }
         let index = core
             .plan
@@ -46,14 +47,14 @@ impl PendingBinding {
         let binding = &core.plan.bindings[index];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
         if !*installed {
-            return Err(denied());
+            return Err(denied().into());
         }
-        let mut state = core.state.try_lock().map_err(|_| busy())?;
+        let mut state = try_session_state(&core.state)?;
         core.check()?;
         if core.stats.handles.load(Ordering::Acquire) - usize::from(self.row.is_some())
             >= core.owner.limits.maximum_handles_per_session
         {
-            return Err(capacity());
+            return Err(capacity().into());
         }
         let slot = match &self.row {
             Some(row) => usize::from(row.id.slot),
@@ -64,7 +65,7 @@ impl PendingBinding {
                 .ok_or_else(capacity)?,
         };
         if state.slots.get(slot).is_none_or(Option::is_some) {
-            return Err(denied());
+            return Err(denied().into());
         }
         let decision = core.decision(index, self.clock.operation(), ResourceTarget::Clock, 0, 0)?;
         if self.row.is_none() {
@@ -114,13 +115,10 @@ impl PendingBinding {
                 },
             )
         })?;
-        Ok(row.id)
+        Ok(row.clone())
     }
 
-    pub(in crate::broker) fn observe(
-        &mut self,
-        result: &Result<GuestCapabilityHandle, PlatformError>,
-    ) {
+    pub(in crate::broker) fn observe(&mut self, result: &Result<HandleEntryOwner, PlatformError>) {
         self.observe_result(result.as_ref().map(|_| ()));
     }
 
