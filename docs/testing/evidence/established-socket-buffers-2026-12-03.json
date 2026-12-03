@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "f50d5af7100e0f195a095c4354528f0f1f744777",
+  "platform": "Linux 6.18.33.2-microsoft-standard-WSL2 x86_64",
+  "protocols": {
+    "TLS 1.3": {
+      "sendBytes": 32768,
+      "receiveBytes": 65536,
+      "allowanceBytes": 98304
+    },
+    "TLS 1.2": {
+      "sendBytes": 32768,
+      "receiveBytes": 65536,
+      "allowanceBytes": 98304
+    }
+  },
+  "streamTests": 155,
+  "sameDescriptorAfterHandshakeAndPong": true,
+  "tcpBufferAllowanceBytes": 98304,
+  "additionalTlsReservationBytes": 262144,
+  "kernelAccountingQualified": false,
+  "productionHostTlsQualified": false
+}

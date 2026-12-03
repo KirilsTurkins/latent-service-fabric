@@ -19,8 +19,9 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=project.AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
-    new.add_argument('--runtime-profile', choices=('wasm32-unknown-unknown-panic-abort-v1', 'rust-standard-closed-v1', 'rust-standard-logging-v1', 'rust-standard-entropy-v1', 'rust-standard-logging-entropy-v1'),
-                     help='Explicit owned standard runtime selection; installs no authority')
+    from tools import rust_standard_logging_inputs as standard
+    new.add_argument('--runtime-profile', choices=sorted({standard.DEFAULT, *standard.PREPARED}),
+                     help='Select the standard runtime. The owned-thread profile retains linked compiler diagnostics.')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     for operation in ('add', 'update', 'remove', 'lock'):
         native = commands.add_parser(operation, help='Explicit native Cargo declaration/lock authoring in a controlled fetch stage')

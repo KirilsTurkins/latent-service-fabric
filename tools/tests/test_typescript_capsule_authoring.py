@@ -168,6 +168,24 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                 files["wit/world.wit"] += b"\n// contract edit\n"
                 project.validate(files)
 
+    def test_stream_example_declares_the_published_dependency_without_granting_a_destination(self):
+        from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = project.create(root / "port-check", "stream-reachability", "port-check")
+            descriptor = json.loads((app / "capsule-project.json").read_bytes())
+            self.assertEqual(descriptor["runtimeProfile"], IMPORT_PROFILE)
+            self.assertEqual(descriptor["limits"]["outboundRequests"], 1)
+            self.assertEqual(descriptor["service"], "examples/port-check")
+            self.assertEqual(json.loads((app / "package.json").read_bytes())["dependencies"],
+                             {"is-port-reachable": "4.0.0"})
+            self.assertEqual((app / "wit/deps/network/package.wit").read_bytes(),
+                             (project.ROOT / "wit/platform/network/package.wit").read_bytes())
+            self.assertFalse((app / "latent.dependencies.lock.json").exists())
+            with self.assertRaisesRegex(ValueError, "network import profile"):
+                project.create(root / "wrong", "stream-reachability", runtime_profile="spidermonkey-public-sync-v1")
+            self.assertFalse((root / "wrong").exists())
+
     def test_sdk_wit_and_compiler_lock_drift_are_rejected(self):
         for name in ("sdk/typescript-guest/runtime/net.d.ts",
                      "sdk/typescript-guest/capabilities/owner.ts", "tools/toolchain.toml",

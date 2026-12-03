@@ -17,7 +17,7 @@ from tools.qualify_host_codec_native import PRODUCTS
 from tools.rust_thread_runtime_node import run
 
 
-def build_worker_host(target: Path, output: Path):
+def build_worker_host(target: Path, output: Path, *, worker_http=False):
     target = target.resolve()
     environment = build_environment(output)
     environment.update(CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL='0', CARGO_BUILD_JOBS='2',
@@ -29,7 +29,8 @@ def build_worker_host(target: Path, output: Path):
     require(len(head) == 2, 'rust-thread-current-host-source')
     commands.run('worker-host-clean-inputs', 'git', 'diff', '--exit-code', 'HEAD', '--')
     source = source_identity(ROOT)
-    feature = 'latent-component-threading/rust-thread-worker-u64-catalogue'
+    feature = ('latentd/development-rust-worker-http,latent-packaging/development-rust-worker-http'
+               if worker_http else 'latent-component-threading/rust-thread-worker-u64-catalogue')
     commands.run('build-current-worker-host', 'cargo', '--config', ROOT / '.cargo/managed-guest.toml',
         '--config', 'profile.dev.package.latent-component-threading.opt-level=3',
         'build', '--locked', '-p', 'latent', '-p', 'latentd', '-p', 'latent-component-threading', '--bins',

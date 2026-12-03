@@ -14,6 +14,20 @@ This is a demonstrated accounting failure, not successful kernel qualification.
 The earlier compile-failed run is retained separately and receives no execution
 credit. Historical 0.23.45 and later 23/25-case TLS evidence remains unchanged.
 
+## Established TCP buffer limits
+
+Connect checks the configured send and receive queue sizes before dialing and
+again on the established socket before handing it to TCP or TLS. Their sum
+must fit the 98,304-byte reservation. An over-limit result returns Exhausted
+while the existing dial owner retains physical custody.
+
+The Linux provider measured 32,768 send bytes and 65,536 receive bytes on the
+original descriptor after a maximum-chain handshake and after the PING/PONG
+exchange for both TLS 1.2 and TLS 1.3. The activation retained the TCP and
+262,144-byte TLS allowances while the connection was live. Kernel protocol
+objects and post-close ownership are covered by the separate work below.
+[Source and established queue measurements](../testing/evidence/established-socket-buffers-2026-12-03.json)
+
 ## Original-owner retention
 
 The repair reuses the existing prepaid provider-client physical-owner table.

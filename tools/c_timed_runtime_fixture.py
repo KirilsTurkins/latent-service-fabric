@@ -15,6 +15,7 @@ MODES = tuple('timed-' + name + suffix for name in (
     'sleep', 'mutex-timeout', 'mutex-notify', 'condition-notify', 'condition-timeout', 'condition-broadcast')
     for suffix in ('', '-c11'))
 SELECT_MODE = 'timed-select'
+READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 
 
 def prepare(directory: Path) -> Path:
@@ -28,8 +29,14 @@ def prepare(directory: Path) -> Path:
 
 
 def observation(value, mode):
-    if type(mode) is not str or mode not in (*MODES, SELECT_MODE) or type(value) is not str or len(value) > 160:
+    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
+    if mode in READY_JOINS:
+        limit = original.LIMITS['waits']
+        if value != f'{mode}:{limit}:{limit}:0:1':
+            raise ValueError('c-completed-join-original-owners')
+        return {'pendingWaits': limit, 'joinedWaits': limit, 'releasedWaits': 0, 'tlsDestructors': 1,
+            'sourceAssertions': 'pending join refused with intact result; completed join returned 42; duplicate join refused with intact result and errno'}
     prefix = 'timed:' + mode + ':'
     if not value.startswith(prefix):
         raise ValueError('c-timed-observation-mode')

@@ -19,6 +19,7 @@ use tokio::sync::Notify;
 pub struct ZeroClock {
     clock: TestClock,
     origin: Instant,
+    target_after: Duration,
     seen: AtomicBool,
     pending: AtomicBool,
     target_live: AtomicBool,
@@ -35,11 +36,16 @@ pub struct ZeroClock {
 
 impl ZeroClock {
     pub fn new() -> Self {
+        Self::with_target(Duration::from_nanos(5))
+    }
+
+    pub fn with_target(target_after: Duration) -> Self {
         let origin = Instant::now();
         let wall_base = SystemActivationClock.sample().unix_millis();
         Self {
             clock: TestClock::new(wall_base, origin, 8),
             origin,
+            target_after,
             seen: AtomicBool::new(false),
             pending: AtomicBool::new(false),
             target_live: AtomicBool::new(false),
@@ -258,16 +264,20 @@ impl ZeroClock {
             if result.is_pending()
                 && !reported
                 && !self.ticker_mode
-                && deadline == self.origin + Duration::from_nanos(5)
+                && deadline == self.origin + self.target_after
             {
                 reported = true;
                 assert!(
                     !self.seen.swap(true, Ordering::AcqRel),
-                    "duplicate five-nanosecond wait"
+                    "duplicate original target wait"
                 );
                 target.armed = true;
                 self.target_live.store(true, Ordering::Release);
-                self.witness(format_args!("LSF-GO-ZERO-CLOCK-V1|wait-pending|0|5"));
+                assert_eq!(self.clock.monotonic_now(), self.origin);
+                self.witness(format_args!(
+                    "LSF-GO-ZERO-CLOCK-V1|wait-pending|0|{}",
+                    self.target_after.as_nanos()
+                ));
                 self.pending.store(true, Ordering::Release);
                 self.notify.notify_one();
             }

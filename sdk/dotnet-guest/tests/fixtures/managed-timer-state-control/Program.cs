@@ -379,7 +379,7 @@ internal static class TimerControl
         if (mode == 0) unknownRequiredResult = true;
         else RequiredResultReserveCallback = () =>
         {
-            ManagedWorkRuntime.Observed(pending.Task);
+            ManagedWorkRuntime.Observed(pending.Task, true);
             failingSettlement = Owners.Single(entry => entry.Value == 6).Key;
             failAfterSettlement = mode == 2;
         };
@@ -395,7 +395,7 @@ internal static class TimerControl
         catch (Exception error) { received = error; }
         Need(mode == 0 ? ReferenceEquals(received, UnknownRequiredResultError)
             : received is InvalidOperationException && received.Message == "control-timer-settlement-failed");
-        ManagedWorkRuntime.Observed(pending.Task);
+        ManagedWorkRuntime.Observed(pending.Task, true);
         Refuses(() => ManagedWorkRuntime.TimerDeleted(timer), "managed-work-required-result-uncertain");
         Refuses(ManagedWorkRuntime.JoinAcceptedWork, "managed-work-required-result-uncertain");
         Refuses(ManagedWorkRuntime.FinishedPhysicalDrain, "managed-work-finalization-owners");
@@ -410,7 +410,7 @@ internal static class TimerControl
         var pending = new TaskCompletionSource<int>();
         RequiredResultReserveCallback = () =>
         {
-            ManagedWorkRuntime.Observed(pending.Task);
+            ManagedWorkRuntime.Observed(pending.Task, true);
             ManagedWorkRuntime.TimerDeleted(timer);
             Need(Count(5) == 1 && Count(6) == 1);
             Refuses(ManagedWorkRuntime.JoinAcceptedWork, "managed-work-admission-in-progress");

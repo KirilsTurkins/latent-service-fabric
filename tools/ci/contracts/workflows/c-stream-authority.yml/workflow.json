@@ -1,0 +1,41 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "c-stream-authority-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed C stream authority",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/c-guest/src/standard-streams.c",
+          "tools/outbound_stream_operator.py",
+          "tools/c_guest/standard_facilities.py",
+          "tools/fixtures/c-stream-authority/**",
+          "tools/qualify_c_stream_authority.py",
+          ".github/workflows/c-stream-authority.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-authority"
+  ],
+  "reviewReason": "Compile a normal C project and compare the standard socket API and the canonical stream import under distinct HTTP and TCP authority.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/c-stream-authority.yml"
+}

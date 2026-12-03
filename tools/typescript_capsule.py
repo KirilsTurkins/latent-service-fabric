@@ -7,10 +7,10 @@ import shutil
 import sys
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.rust_capsule_project import ROOT, AUTHORING_TEMPLATES, fresh, read_file
+from tools.rust_capsule_project import ROOT, fresh, read_file
 from tools.rust_capsule_build import Commands
 from tools.build_observation import build_environment
-from tools.typescript_guest.project import create
+from tools.typescript_guest.project import TYPESCRIPT_TEMPLATES, create
 from tools.typescript_guest.build import build
 from tools.typescript_application_dependencies import resolve
 
@@ -43,7 +43,7 @@ def parser() -> argparse.ArgumentParser:
     tools.add_argument("directory", type=Path)
     new = commands.add_parser("new", help="Create an independent editable project")
     new.add_argument("directory", type=Path)
-    new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
+    new.add_argument("--template", choices=TYPESCRIPT_TEMPLATES, default="greeting")
     new.add_argument("--name")
     new.add_argument('--runtime-profile', choices=('spidermonkey-public-sync-v1', 'spidermonkey-activation-promises-v1', 'spidermonkey-activation-promises-clocks-v1','spidermonkey-activation-promises-clocks-imports-v1'),
                      help='Explicit compiler runtime selection; the Promise candidate remains unqualified')

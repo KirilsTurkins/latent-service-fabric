@@ -29,6 +29,10 @@ original view during page calls and exclude close while calls/pages remain live.
 The separately admitted Phase 4 profile and signed Linux-node execution matrix
 are tracked by #389.
 
+The [standalone reachability example](../../docs/component-development/typescript-node-net.md#run-the-signed-reachability-example-on-a-standalone-node)
+creates an external project, builds its published npm client, and grants that
+publication access to one local TCP peer.
+
 ## Contract and compiler
 
 `tools/typescript_capsule.py new` copies authoritative WIT and the immutable

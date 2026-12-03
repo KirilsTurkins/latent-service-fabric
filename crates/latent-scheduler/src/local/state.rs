@@ -10,8 +10,8 @@ use tokio::sync::oneshot;
 use super::assignment::{ActiveRegistration, PendingAssignment};
 use super::queue::{EntrySlot, Queue};
 use super::{
-    error, micros, now, AdmittedSchedulingRequest, CellClass, CellPool, LocalSchedulerConfig,
-    SchedulerSnapshot, SchedulingCancellation,
+    error, micros, now, permit_now, AdmittedSchedulingRequest, CellClass, CellPool,
+    LocalSchedulerConfig, SchedulerSnapshot, SchedulingCancellation,
 };
 
 type AssignmentPublication = (
@@ -399,7 +399,11 @@ impl Inner {
                 );
                 continue;
             }
-            if let Err(error) = entry.request.permit.ensure_schedulable_at(now()) {
+            if let Err(error) = entry
+                .request
+                .permit
+                .ensure_schedulable_at(permit_now(entry.request.cancellation.as_ref()))
+            {
                 self.finish_error(entry, error, publications);
                 continue;
             }

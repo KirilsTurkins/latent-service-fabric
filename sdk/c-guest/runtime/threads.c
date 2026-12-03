@@ -269,23 +269,25 @@ static int join(pthread_t identity,unsigned api,struct lsf_c_thread **out) {
     if (thread==NULL) return ESRCH;
     int error=join_claim(caller,thread,api);
     if (error) return error;
+    int needs_wait=thread->phase!=LSF_C_FRAMES_EXITED;
     struct sync_wait wait;
-    error=sync_begin(&wait);
-    if (error) return error;
-    /* Admission may await. Another caller or a dependency can change during
-     * that call, so validate the exclusive claim and cycle again before any
-     * pointer to this admitted stack waiter becomes visible.
-     */
-    error=join_claim(caller,thread,api);
-    if (error) { sync_end(&wait);return error; }
-    thread->joiner=(uint32_t)(uintptr_t)&wait;caller->waiting_for=thread;
-    if (thread->phase!=LSF_C_FRAMES_EXITED) sync_await(&wait);
+    if (needs_wait) {
+        error=sync_begin(&wait);
+        if (error) return error;
+        /* Admission may suspend. Validate the exclusive claim and cycle again
+         * before exposing the pointer to this admitted stack waiter. */
+        error=join_claim(caller,thread,api);
+        if (error) { sync_end(&wait);return error; }
+        thread->joiner=(uint32_t)(uintptr_t)&wait;caller->waiting_for=thread;
+        if (thread->phase!=LSF_C_FRAMES_EXITED) sync_await(&wait);
+    }
     require(current()==caller && thread->phase==LSF_C_FRAMES_EXITED);
     require(thread->tls_finished==1 && thread->sp==thread->high);
     /* Only final translated C/TLS frame completion permits logical retirement.
      * Engine stack/metadata reservations remain owned until actual StoreDrop.
      */
-    thread->joined=1;thread->joiner=0;caller->waiting_for=NULL;sync_end(&wait);
+    thread->joined=1;thread->joiner=0;caller->waiting_for=NULL;
+    if (needs_wait) sync_end(&wait);
     free(thread->tls_allocation);thread->tls_allocation=NULL;
     free(thread->stack_allocation);thread->stack_allocation=NULL;
     settle(&thread->context_owner);settle(&thread->task);settle(&thread->result_owner);
@@ -368,7 +370,7 @@ void __lsf_c_root_finish(struct lsf_c_thread *root) {
             require(!root->drain_wait && wait.notified);
             wait.notified=0;
         }
-        /* Release this observer before the ordinary per-child join Wait. */
+        /* Release the observer before retiring completed children. */
         sync_end(&wait);
     }
     for (struct lsf_c_thread *thread=root->next;thread!=NULL;thread=thread->next) {

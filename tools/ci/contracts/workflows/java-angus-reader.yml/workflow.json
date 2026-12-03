@@ -1,0 +1,40 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "java-angus-reader-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Published Java line reader",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/java-guest/facilities/**",
+          "tools/java_guest/filesystem.py",
+          "tools/fixtures/java-angus-reader/**",
+          "tools/qualify_java_angus_reader.py",
+          ".github/workflows/java-angus-reader.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-reader"
+  ],
+  "reviewReason": "Capture the published Angus dependency graph and compare the ordinary signed Java reader, guest System properties and reference JDK.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-angus-reader.yml"
+}

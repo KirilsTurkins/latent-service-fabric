@@ -113,7 +113,11 @@ def probe(client, target, accounting, result, population, *, reset_notification=
     for mode in QUALIFICATION_CASES if reset_notification else CASES:
         label = 'dotnet-ordinary-tasks-' + mode
         row = call(client, target, 'greeting', 'greet', ['task:' + mode], label)
-        assert_value(client, row, [{'ok': expected(mode)}])
+        if mode == 'attached-fault-at-root':
+            from tools.dotnet_standard_http_node import guest_trap
+            require(guest_trap(row), 'dotnet-unobserved-attached-fault-escaped-root-drain')
+        else:
+            assert_value(client, row, [{'ok': expected(mode)}])
         consumed = row['response']['data']['consumption']
         require(row['processReaped'] and row['response']['outcomeKnown'] is True
                 and 0 < int(consumed['cpuFuel']) <= target['budget']['cpuFuel']

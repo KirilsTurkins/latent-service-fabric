@@ -438,25 +438,39 @@ def package_inputs(output: Path, project: dict, surface: dict, files: dict[str, 
     write_json(output / "deployment.json", deployment)
 
 
+def retain_raw_core(module: Path, output: Path, source_digest: str, *, maximum=64 * 1024 * 1024) -> bytes:
+    raw = read_file(module, maximum)
+    if not raw.startswith(b"\x00asm\x01\x00\x00\x00"):
+        raise ValueError("original raw core unavailable")
+    (output / "raw-core.wasm").write_bytes(raw)
+    write_json(output / "raw-core-observation.json", {"formatVersion": 1,
+        "stage": "component", "sourceDigest": source_digest,
+        "coreDigest": digest(raw), "coreBytes": len(raw),
+        "state": "retained-original-compiler-output", "authority": "none"})
+    return raw
+
+
 def componentize(commands, wasm_tools: Path, module: Path, output: Path, source_digest: str) -> None:
     """Retain bounded actual compiler bytes without replacing assembly failures."""
     try:
         commands.run("component", wasm_tools, "component", "new", module, "-o", output / "component.wasm")
     except BaseException:
         try:
-            raw = read_file(module, 64 * 1024 * 1024)
-            if not raw.startswith(b"\x00asm\x01\x00\x00\x00"):
-                raise ValueError("original raw core unavailable")
-            (output / "raw-core.wasm").write_bytes(raw)
-            write_json(output / "raw-core-observation.json", {"formatVersion": 1,
-                "stage": "component", "sourceDigest": source_digest,
-                "coreDigest": digest(raw), "coreBytes": len(raw),
-                "state": "retained-original-compiler-output", "authority": "none"})
+            retain_raw_core(module, output, source_digest)
         except Exception:
             # Retention is supplementary diagnostics, never a replacement for
             # the original component assembly/cancellation outcome.
             pass
         raise
+
+
+def compile_contracts(commands, contracts: Path, files: dict[str, bytes], world: str, destination: Path) -> dict:
+    wit_input = destination.with_suffix('.json')
+    write_json(wit_input, {'world': world, 'sources': [
+        {'path': path, 'content': data.decode()} for path, data in files.items()
+        if path.startswith('wit/') and path.endswith('.wit')]})
+    commands.run('contracts', contracts, wit_input, destination)
+    return read_json(destination / 'surface.json')
 
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None,
@@ -498,6 +512,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
     if http_runtime is not None:
         from tools import rust_wasi_http_inputs as http_inputs
         recipe_files.update(http_inputs.consumer_files())
+        if standard.has_threads(runtime_profile):
+            for name in ('tools/rust_original_delta.py', 'tools/rust_wasi_http_worker_composer.py'):
+                recipe_files[name] = read_file(ROOT / name)
     # The manifest/deployment seed is also an actual recipe input, not an
     # implicit dependency hidden outside the observation.
     for name in ("examples/echo-contract/capsule.json", "examples/echo-contract/deployment.json"):
@@ -527,9 +544,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             paths, materials = resolve_tools(pins["toolchain"], work, environment, installed=rust_bin, **probe_deadline)
             prepared_runtime = standard.Prepared(standard_runtime, paths['rustc'], runtime_profile) if standard_runtime is not None else None
             thread_component = None
-            if standard.has_threads(runtime_profile):
-                from tools import rust_owned_thread_component
-                thread_component = rust_owned_thread_component.select(prepared_runtime, paths['rustc'])
             prepared_http = http_inputs.Prepared(http_runtime, paths['rustc'], paths['wasm-tools']) if http_runtime is not None else None
             bindgen_path = shutil.which("wit-bindgen", path=environment.get("PATH"))
             if bindgen_path is None:
@@ -638,39 +652,55 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 prepared_runtime.check()
             module = temporary / "target/wasm32-unknown-unknown/release" / (project["name"].replace("-", "_") + ".wasm")
             stage = "component"
+            if standard.has_threads(runtime_profile):
+                from tools import rust_owned_thread_component
+                thread_component = rust_owned_thread_component.select_linked(
+                    prepared_runtime, paths['rustc'], module, output, digest(source_inputs),
+                    digest(verified.lock_bytes) if verified is not None else None,
+                    commands=commands, contracts=paths['contracts-tool'], worker_http=prepared_http is not None)
             if thread_component is not None:
-                thread_component.componentize(commands, paths['wasm-tools'], module, output, digest(source_inputs))
+                thread_component.componentize(commands, paths['wasm-tools'])
             else:
                 componentize(commands, paths["wasm-tools"], module, output, digest(source_inputs))
-            commands.run("validate", paths["wasm-tools"], "validate", output / "component.wasm", "--features", "cm-async,cm-async-stackful,cm-more-async-builtins")
+            features = "cm-async,cm-async-stackful,cm-more-async-builtins"
+            if thread_component is not None:
+                features += ",cm-threading"
+            commands.run("validate", paths["wasm-tools"], "validate", output / "component.wasm", "--features", features)
             component = read_file(output / "component.wasm", 64 * 1024 * 1024)
             stage = "contracts"
-            wit_input = temporary / "wit-inputs.json"
-            write_json(wit_input, {"world": project["world"], "sources": [
-                {"path": path, "content": data.decode()} for path, data in files.items() if path.startswith("wit/") and path.endswith(".wit")]})
-            derived = temporary / "derived"
-            commands.run("contracts", paths["contracts-tool"], wit_input, derived)
-            for name in ("contracts.json", "wit-lock.json", "surface.json"):
-                (output / name).write_bytes(read_file(derived / name))
-            surface = read_json(derived / "surface.json")
+            packaged_files = (thread_component.project_wit(commands, paths['wasm-tools'], work, files, project['world'])
+                              if thread_component is not None and not thread_component.worker_http else files)
+            packaged_surface = temporary / 'packaged-contracts'
+            surface = compile_contracts(commands, paths['contracts-tool'], packaged_files, project['world'], packaged_surface)
             if prepared_http is not None:
                 from tools.rust_wasi_http_compose import compose as compose_http
                 stage = 'standard-http-runtime-composition'
                 compose_http(commands, paths, output/'component.wasm', surface, prepared_http,
-                    work, isolation=isolation, environment_guard=environment_guard)
+                    work, isolation=isolation, environment_guard=environment_guard,
+                    **({'worker_http': True} if thread_component is not None else {}))
+                if thread_component is not None:
+                    thread_component.bind_http(commands)
+                    packaged_files = thread_component.project_wit(commands, paths['wasm-tools'], work, files, project['world'])
+                    packaged_surface = temporary / 'worker-http-contracts'
+                    surface = compile_contracts(commands, paths['contracts-tool'], packaged_files, project['world'], packaged_surface)
                 component = read_file(output/'component.wasm', 64*1024*1024)
             if thread_component is not None:
                 # Check the final bytes after every optional composition.
                 thread_component.verify_final(component, surface)
+            for name in ('contracts.json', 'wit-lock.json', 'surface.json'):
+                (output / name).write_bytes(read_file(packaged_surface / name))
             if standard.has_entropy(runtime_profile) and 'latent:random/random@0.1.0' not in surface['imports']:
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
             if standard.has_logging(runtime_profile) and standard.LOG not in surface['imports']:
                 raise ValueError('standard logging requires explicit original-world LOG declaration')
-            recipe_inputs = guest_compatibility_build.capture_host_recipe(output, recipe_files, recipe_inputs, surface)
+            native_threads = thread_component is not None
+            recipe_inputs = guest_compatibility_build.capture_host_recipe(
+                output, recipe_files, recipe_inputs, surface, authenticated_native_threads=native_threads)
             stage = "compatibility"
             guest_compatibility_build.inspect(commands, paths["wasm-tools"], output, surface,
-                host_abi_profile=guest_compatibility_build.declared_host_abi(surface))
-            package_inputs(output, project, surface, files, component,
+                host_abi_profile=guest_compatibility_build.declared_host_abi(
+                    surface, authenticated_native_threads=native_threads))
+            package_inputs(output, project, surface, packaged_files, component,
                 **({'threading_model': 'cooperative', 'additional_assets': thread_component.assets()}
                    if thread_component is not None else {}))
             if packager is not None:
@@ -705,7 +735,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 (output / 'rust-standard-runtime.json').write_bytes(standard_inputs)
                 materials.append({'name': 'rust-standard-runtime', 'digest': digest(standard_inputs), 'size': len(standard_inputs)})
                 if thread_component is not None:
-                    materials.extend(thread_component.materials(output))
+                    materials.extend(thread_component.materials())
             if prepared_http is not None:
                 prepared_http.check()
                 for name in ('rust-http-runtime.json', 'rust-http-composition.json',
@@ -756,5 +786,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         write_json(output / "BUILD-FAILED.json", {"formatVersion": 1, "stage": stage,
                    "reason": str(error) if isinstance(error, (ValueError, BuildProcessError)) else type(error).__name__,
                    "commands": commands.records if commands else []})
-        guest_compatibility_build.failure_report(output, "rust", stage)
+        guest_compatibility_build.failure_report(output, "rust", stage,
+            cause=error if standard.has_threads(runtime_profile) else None)
         raise

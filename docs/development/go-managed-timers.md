@@ -168,3 +168,20 @@ controlled provider. A separate six-call programme used the instrumented guest
 to observe stop and reset after the original host wait returned. All three
 components were compiled from the same source revision.
 [Components, limits and signed outcomes](../testing/evidence/go-v7-managed-timers-current-2026-11-24.json)
+
+## Root deadline during an ordinary sleep
+
+The scheduler and activation runtime use the same monotonic clock that
+admitted the original request. That includes waiting for a cell, starting
+execution and reserving a runtime owner. The signed Go 1.27.4 component called
+`time.Sleep(time.Second)` on its ordinary v7 runtime. With a 500 ms root
+deadline and with a deadline exactly at 1,000 ms, the host observed the
+original provider wait pending before advancing the clock. Both invocations
+ended with `DeadlineExceeded`. Each released its Store, instance, wait, fuel
+and memory reservations. After the clock passed the requested wake time,
+a fresh invocation on the same backend returned 42.
+
+The development test controls the clock and observes the original timer wait.
+Its four signed invocations cover these two deadline boundaries and their
+fresh calls. The earlier timer and overlap programmes retain their own scopes.
+[Component, provider observations and regression results](../testing/evidence/go-root-deadline-sleep-2026-12-02.json)

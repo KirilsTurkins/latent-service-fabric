@@ -174,6 +174,47 @@ class StreamOperator(unittest.TestCase):
             self.assertFalse((root / "stream-operator-owner.json").exists())
         self.assertFalse(self.client.records)
 
+    def test_narrowed_ceiling_survives_reopen_and_revocation(self):
+        ceiling = {"operations": 4, "inputBytes": 0, "outputBytes": 128, "wallTimeMillis": 50}
+        original = dict(ceiling)
+        operator = self.operator(ceiling=ceiling, operations=["read"])
+        ceiling["inputBytes"] = 1024
+        operator.grant()
+        binding = self.client.records["provider-binding:stream-installed"]["document"]
+        policy = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(binding["restriction"], {"operations": ["read"], "ceiling": original})
+        self.assertEqual(policy["ceiling"], original)
+        for other in (stream.CEILING, {**original, "operations": 5}, {**original, "operations": 3}):
+            with self.subTest(other=other), self.assertRaisesRegex(DevError, "owner-changed"):
+                self.operator(ceiling=other, operations=["read"])
+        mutations = len(self.mutations())
+        self.operator(ceiling=original, operations=["read"]).revoke()
+        denied = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual((denied["effect"], denied["ceiling"]), ("deny", original))
+        self.assertEqual(len(self.mutations()), mutations + 1)
+
+    def test_explicit_default_ceiling_reopens_legacy_owner_and_binding(self):
+        operator = self.operator()
+        operator.grant()
+        before = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        binding = copy.deepcopy(self.client.records["provider-binding:stream-installed"])
+        self.assertNotIn("ceiling", binding["document"]["restriction"])
+        self.assertNotIn("ceiling", json.loads(before))
+        self.operator(ceiling=dict(stream.CEILING)).grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), before)
+        self.assertEqual(self.client.records["provider-binding:stream-installed"], binding)
+        self.assertEqual(len(self.mutations()), 2)
+
+    def test_invalid_or_expanded_ceilings_refuse_before_retaining_an_owner(self):
+        invalid = [None, [], {}, {"operations": 1}, {**stream.CEILING, "unknown": 1}]
+        for key, maximum in stream.CEILING.items():
+            invalid.extend({**stream.CEILING, key: bad} for bad in (maximum + 1, -1, True, 1.0, "1"))
+        for ceiling in invalid:
+            with self.subTest(ceiling=ceiling), self.assertRaisesRegex(DevError, "invalid-ceiling"):
+                self.operator(ceiling=ceiling)
+        self.assertFalse((self.operator_root / "stream-operator-owner.json").exists())
+        self.assertEqual(self.client.calls, [])
+
     def test_scoped_ipv6_is_rejected_before_owner_or_policy_mutation(self):
         self.assertEqual(stream.endpoint({"host": "2001:db8::1", "port": 443, "transport": "tcp"})["host"],
                          "2001:db8::1")

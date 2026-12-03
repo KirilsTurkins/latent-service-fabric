@@ -49,7 +49,7 @@ pub(super) fn run(shared: SharedOwner<Shared>, mut store: Store) {
                             s.pending = None;
                             s.reserved_records -= 2;
                             s.reserved_bytes -= 2 * shared.limits.maximum_record_bytes;
-                            s.queued_bytes -= 16384;
+                            s.queued_bytes -= super::RECORD_QUEUE_BYTES;
                         } else if p.sequence.load(Ordering::Acquire) == 0 {
                             if !store.unhealthy {
                                 s.pending = None;
