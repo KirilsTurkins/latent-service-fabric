@@ -121,6 +121,21 @@ bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *re
     char *url = strchr(copy, '\n');
     if (!url) { free(copy); probe_string_dup(error, "invalid-input"); return false; }
     *url++ = 0;
+    if (!strcmp(copy, "request-timeout") || !strcmp(copy, "root-timeout")) {
+        int original_timeout = fetchTimeout;
+        fetchTimeout = !strcmp(copy, "request-timeout") ? 1 : 4;
+        FILE *file = fetchGetURL(url, "A");
+        const int error_number = errno, category = fetchLastErrCode;
+        fetchTimeout = original_timeout;
+        if (file) fclose(file);
+        free(copy);
+        if (!file && category == FETCH_TIMEOUT && error_number == ETIMEDOUT) {
+            probe_string_dup(error, "libfetch-request-timeout");
+        } else {
+            probe_string_dup(error, "unexpected-libfetch-timeout-result");
+        }
+        return false;
+    }
     if (!strncmp(copy, "conditional-", 12)) {
         bool ok = conditional_request(copy, url, result, error);
         free(copy); return ok;
