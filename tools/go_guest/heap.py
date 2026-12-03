@@ -6,15 +6,15 @@ PREIMAGES = {'runtime/mheap.go': '848cedd74ae1d10af65eb3beed88ddd7d22d184a64a5a7
 
 
 def budget(project, runtime_profile):
-    maximum = project["limits"]["memoryBytes"]
-    if "managedHeapBytes" in project:
-        value = project["managedHeapBytes"]
-        if runtime_profile != PROFILE:
+    if runtime_profile != PROFILE:
+        if "managedHeapBytes" in project:
             raise ValueError("Go-managed-heap-requires-activation-v7")
-        if type(value) is not int or not 0 < value <= maximum:
-            raise ValueError("Go-managed-heap-exceeds-invocation-budget")
-        return value
-    return maximum if runtime_profile == PROFILE else None
+        return None
+    maximum = project["limits"]["memoryBytes"]
+    value = project.get("managedHeapBytes", maximum)
+    if type(value) is not int or not 0 < value <= maximum:
+        raise ValueError("Go-managed-heap-exceeds-invocation-budget")
+    return value
 
 
 def runtime_sources(goroot, sources, maximum):
