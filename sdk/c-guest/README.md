@@ -140,9 +140,11 @@ After a successful IPv4 `connect`, `getpeername` returns the confirmed address
 and network-order port from the original connection. The call copies up to the
 supplied buffer length, reports the full `sockaddr_in` size and clears address
 padding. It works after send-half-close and consumes no provider operation.
-A closed descriptor reports `EBADF`; a new or refused socket reports
+A closed descriptor reports `EBADF`. A new or refused socket reports
 `ENOTCONN`. A terminal I/O error on a previously established connection
-reports `EIO`. The table reuses a closed slot with its peer information cleared.
+reports `EIO`. The table reuses a closed slot with its peer information cleared. The
+[signed standalone run](../../docs/testing/evidence/c-standard-peer-address-2026-12-03.json) records both connections, the
+unconnected activation and the refusal after revocation.
 
 Selected C source can use `getaddrinfo` and `freeaddrinfo` for strictly dotted
 decimal IPv4 addresses and a decimal port from 0 through 65535. A missing
