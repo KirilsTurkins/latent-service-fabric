@@ -59,7 +59,7 @@
       },
       {
         "name": "Install the pinned C binding generator and native build dependencies",
-        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap\npython3 -B tools/install_guest_bindgen.py \"$RUNNER_TEMP/c-stream-bindgen\"\necho \"$RUNNER_TEMP/c-stream-bindgen\" >> \"$GITHUB_PATH\"\n",
+        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap\n# The captured C build executes its tools in Bubblewrap's private namespaces.\nif ! bwrap --unshare-all --ro-bind / / -- /usr/bin/true; then\n  sudo apparmor_parser -r <<'PROFILE'\nabi <abi/4.0>,\ninclude <tunables/global>\n/usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\nPROFILE\n  bwrap --unshare-all --ro-bind / / -- /usr/bin/true\nfi\npython3 -B tools/install_guest_bindgen.py \"$RUNNER_TEMP/c-stream-bindgen\"\necho \"$RUNNER_TEMP/c-stream-bindgen\" >> \"$GITHUB_PATH\"\n",
         "shell": "bash"
       },
       {
@@ -89,7 +89,7 @@
   },
   "jobId": "signed-authority",
   "kind": "job",
-  "reviewReason": "Compile a normal C project and compare the standard socket API and the canonical stream import under distinct HTTP and TCP authority.",
+  "reviewReason": "Record the existing Bubblewrap namespace preflight and executable-scoped AppArmor prerequisite repair; retain the second mandatory probe, pinned tools, signed C authority controls and all original job gates.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }
