@@ -470,6 +470,9 @@ pub(super) async fn run() {
     let paused = held_paused_payload(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 9);
     println!("TYPESCRIPT_NODE_NET_PAUSED_PAYLOAD {paused}");
+    let pressure = shared_write_budget(&f, &listener, &budget).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 10);
+    println!("TYPESCRIPT_NODE_NET_SHARED_WRITE {pressure}");
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
     println!(
@@ -550,6 +553,63 @@ async fn held_paused_payload(
     )
     .await
     .expect("paused socket did not finish under the original root deadline");
+    result
+}
+
+// Only the two authenticated loopback streams can supply these observations.
+async fn shared_write_budget(
+    f: &Fixture,
+    listener: &TcpListener,
+    budget: &latent_core::ResourceBudget,
+) -> Value {
+    let mut request = f.request("node-net-shared-write-budget", 8);
+    request.target.contract = ContractId(CONTRACT.into());
+    request.input = serde_json::to_vec(&json!([8, listener.local_addr().unwrap().port()])).unwrap();
+    request.budget = budget.clone();
+    let invocation = f.manager.start(request).unwrap();
+    let peer = async {
+        let (mut primary, _) = listener.accept().await.unwrap();
+        let (mut sibling, _) = listener.accept().await.unwrap();
+        let mut payload = vec![0; 65535];
+        primary.read_exact(&mut payload).await.unwrap();
+        assert!(payload.iter().all(|byte| *byte == 90));
+        let mut byte = [0; 1];
+        sibling.read_exact(&mut byte).await.unwrap();
+        assert_eq!(byte, *b"a");
+        // A user-requested destroy may deliver FIN or reset after the write callback.
+        eof(&mut primary).await;
+        eof(&mut sibling).await;
+    };
+    let host = async {
+        let receipt = invocation.await;
+        let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+            panic!(
+                "shared write budget did not complete: {:?}",
+                receipt.outcome
+            );
+        };
+        assert_eq!(
+            serde_json::from_slice::<Vec<String>>(&success.output).unwrap(),
+            ["node-net:shared-write-budget:pass"]
+        );
+        let used = success.consumption;
+        assert_eq!(used.outbound_requests, 2);
+        assert!(used.cpu_fuel <= budget.cpu_fuel && used.peak_memory_bytes <= budget.memory_bytes);
+        assert_eq!(
+            (used.child_calls, used.log_bytes, used.effect_count),
+            (0, 0, 0)
+        );
+        idle(f, "shared-write-budget-idle").await;
+        json!({"case":"node-net-shared-write-budget","guestResult":"node-net:shared-write-budget:pass",
+            "peerBytes":[65535,1],"outboundRequests":used.outbound_requests,"cpuFuel":used.cpu_fuel,
+            "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,"shared-write-budget-post-root")})
+    };
+    let ((), result) = tokio::time::timeout(
+        Duration::from_millis(budget.wall_time_limit_millis.unwrap()),
+        async { tokio::join!(peer, host) },
+    )
+    .await
+    .expect("shared write budget exceeded the original deadline");
     result
 }
 

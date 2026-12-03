@@ -549,3 +549,54 @@ fn pending_clock_slot_collision_denies_without_clearing_the_foreign_live_row() {
     session.close_handle(foreign).unwrap();
     f.idle(&session, before);
 }
+
+#[test]
+fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
+    use crate::broker::clock::LocalCall;
+    use latent_executor::BoundImport;
+    use std::time::Instant;
+    for transition in [
+        HostTaskTransition::Park,
+        HostTaskTransition::Wake,
+        HostTaskTransition::Settle,
+    ] {
+        let operation = LocalCall::Task(transition);
+        for hold_at in [1, 2] {
+            let (base, fence, _provider) =
+                ClockFixture::prepare(Fixture::new(Default::default()), operation, false);
+            let (mut request, control) = base.request("runtime-task-transition");
+            request.imports = vec![BoundImport {
+                capability: latent_core::CapabilityId(operation.capability().into()),
+                contract: operation.capability().into(),
+                opaque_handle: "not-authority".into(),
+            }];
+            let session = base.session(&request, &control);
+            let before = base.broker.snapshot();
+            fence.hold_at.store(hold_at, Ordering::SeqCst);
+            let timer = Timer::new();
+            let mut future = Box::pin(session.begin_host_task_transition(transition, &timer));
+            pending(future.as_mut());
+            let retained = base.broker.snapshot();
+            timer.advance(Duration::from_millis(10));
+            pending(future.as_mut());
+            assert_eq!(base.broker.snapshot(), retained);
+            // The one original waiter stays visible until admission finishes.
+            assert_eq!(session.observer().live_calls(), 1);
+            assert_eq!(
+                control.budget.outstanding_reservations(),
+                u64::from(hold_at == 2)
+            );
+            fence.hold_at.store(0, Ordering::SeqCst);
+            timer.advance(Duration::from_millis(10));
+            let call = ready(future).unwrap();
+            assert_eq!(
+                control.budget.remaining_at(Instant::now()).cpu_fuel,
+                request.budget.cpu_fuel - 100
+            );
+            assert_eq!(session.observer().live_calls(), 1);
+            drop(call);
+            assert_eq!(base.broker.snapshot(), before);
+            assert_eq!(session.observer().retained_handles(), 0);
+        }
+    }
+}

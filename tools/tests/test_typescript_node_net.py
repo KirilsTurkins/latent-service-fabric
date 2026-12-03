@@ -889,6 +889,50 @@ for(const retained of [false,true]) {
 }
 """)
 
+    def test_shared_queue_reserves_actual_bytes_before_either_socket_copies(self):
+        self.javascript(r"""
+const gate=deferred(),doneA=deferred(),doneB=deferred(),chunks=[];
+const f=fixture({connect(){return {promise:gate.promise,borrowReleased:Promise.resolve()}},
+ write(_,bytes){chunks.push([...bytes.subarray(0,2)]);return settled(bytes.length)}});
+const a=f.net.connect(12345,'127.0.0.1'),b=f.net.connect(12345,'127.0.0.1');
+a.on('error',doneA.reject).once('close',doneA.resolve);
+b.on('error',doneB.reject).once('close',doneB.resolve);
+const large=new Uint8Array(65535);large[0]=42;
+assert.equal(a.write(large),false);large[0]=10;
+let encodes=0;const encode=TextEncoder.prototype.encode;
+try {
+ TextEncoder.prototype.encode=function(...args){++encodes;return Reflect.apply(encode,this,args)};
+ assert.throws(()=>b.write('üü'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');
+ assert.equal(encodes,0);
+ // Node's byteLength estimate is three. The permissive decoder produces one.
+ assert.equal(Buffer.byteLength('61zzzz','hex'),3);
+ assert.equal(b.write('61zzzz','hex'),true);assert.equal(b.writableLength,1);
+ assert.equal(b.write('!!!!','base64'),true);assert.equal(b.writableLength,1);
+ assert.throws(()=>b.write('x'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');
+ assert.equal(encodes,0);
+} finally {TextEncoder.prototype.encode=encode;}
+gate.resolve(f.connection);a.resume();b.resume();a.end();b.end();
+await Promise.all([doneA.promise,doneB.promise]);assert(chunks.some(x=>x[0]===42));
+assert(chunks.some(x=>x[0]===97));f.transport.assertEmpty();
+
+const held=deferred(),g=fixture({connect(){return {promise:held.promise,borrowReleased:Promise.resolve()}}});
+const left=g.net.connect(12345,'127.0.0.1'),right=g.net.connect(12345,'127.0.0.1');
+const doneL=deferred(),doneR=deferred();left.on('error',doneL.reject).once('close',doneL.resolve);
+right.on('error',doneR.reject).once('close',doneR.resolve);
+const originalSet=Uint8Array.prototype.set,full=new Uint8Array(65536),fault=Error('copy-refused');let attempted=0;
+try {
+ Uint8Array.prototype.set=function(value,...args){
+  if(value===full){++attempted;assert.throws(()=>right.write('x'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');throw fault;}
+  return Reflect.apply(originalSet,this,[value,...args]);
+ };
+ assert.throws(()=>left.write(full),e=>e===fault);
+} finally {Uint8Array.prototype.set=originalSet;}
+assert.equal(attempted,1);assert.equal(left.writableLength,0);
+assert.equal(right.write(full),false);assert.equal(right.writableLength,65536);
+held.resolve(g.connection);left.resume();right.resume();left.end();right.end();
+await Promise.all([doneL.promise,doneR.promise]);g.transport.assertEmpty();
+""")
+
     def test_held_read_allows_sibling_partial_write_copy_then_normal_close(self):
         self.javascript(r"""
 const held=deferred(),ack=deferred(),started=deferred(),bytes=new Uint8Array([65,66]);
