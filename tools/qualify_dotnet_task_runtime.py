@@ -50,6 +50,7 @@ def require_current_task_wait_binding(port):
     selection = port.get('selection')
     native = port.get('nativeAotReferenceBinding')
     require(port.get('profile') == PROFILE and 'aggregateTaskWait' in port
+            and 'waitAny' in port['aggregateTaskWait']
             and type(selection) is dict
             and selection.get('requiredDeclarations') == sorted((
                 'latent:clock/monotonic@0.1.0', 'latent:runtime/activation@0.1.0',

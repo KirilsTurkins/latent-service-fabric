@@ -16,8 +16,8 @@ def current_port():
     port = json.loads((ROOT / 'sdk/dotnet-guest/tests/fixtures/aggregate-task-wait-v2-controlled.json').read_bytes())
     port.update(profile=task_wait.PROFILE,
         managedAcceptedWork=copy.deepcopy(managed_work.FAULT_HOLDER_REWRITE_RECEIPT),
-        aggregateTaskWait=copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED),
-        generatedHelperCount=116, unchangedOriginalMethods=44703,
+        aggregateTaskWait=copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
+        generatedHelperCount=116, unchangedOriginalMethods=44702,
         finiteWaitObservation=task_wait.FINITE_OBSERVATION,
         selection={'requiredDeclarations': sorted((runtime.CLOCK, runtime.ACTIVATION, runtime.WALL, runtime.RANDOM))},
         nativeAotReferenceBinding={'responseFiles': [{'controlled': 'no-native-execution'}]})

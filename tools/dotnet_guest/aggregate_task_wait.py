@@ -220,8 +220,55 @@ EVENT_CONTEXT_EXPECTED = {
 PREFETCH_POLL_EXPECTED = EVENT_CONTEXT_EXPECTED
 
 
+WAIT_ANY_CLEANUP_EXPECTED = {
+    **EVENT_CONTEXT_EXPECTED,
+    'patch': 'latent.dotnet.wait-all.v8',
+    'profile': 'dotnet-aggregate-task-wait-candidate-v8',
+    'waitAny': {
+        'originalMethods': [
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[])',
+                'token': 100679306, 'ilBytes': 17,
+                'ilSha256': 'sha256:c107f9918397293e3cd45472b188dcf2fac104f16b070c17191d7d161eaf01d6',
+            },
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.TimeSpan)',
+                'token': 100679307, 'ilBytes': 48,
+                'ilSha256': 'sha256:1899981986209022f92ac835f62c474bd9ab5587d40f5df1af3e715961d978b4',
+            },
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Threading.CancellationToken)',
+                'token': 100679308, 'ilBytes': 9,
+                'ilSha256': 'sha256:5691a37d11cc339f3aae45c40231ded7710b27dfcdf86223fa9f03f39bba2fb8',
+            },
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Int32)',
+                'token': 100679309, 'ilBytes': 17,
+                'ilSha256': 'sha256:984eb27c68e30b1bd0964ac882841d8a902ef3820332122140afedf6fc28e1f0',
+            },
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken)',
+                'token': 100679310, 'ilBytes': 9,
+                'ilSha256': 'sha256:b36b4b7ea945af2625ed55cbb29d3a965f906fc4cdaec5365394ce6e51a2b2a6',
+            },
+            {
+                'method': 'System.Int32 System.Threading.Tasks.Task::WaitAnyCore(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken)',
+                'token': 100679311, 'ilBytes': 129,
+                'ilSha256': 'sha256:62f61eee89eba0811a4c6d9bc46c1db2b9f061bcc11f27c74f48594caeb0d7b6',
+            },
+        ],
+        'cleanup': 'System.Void System.Threading.Tasks.TaskFactory::CommonCWAnyLogicCleanup(System.Threading.Tasks.Task`1<System.Threading.Tasks.Task>)',
+        'pendingWait': 'original-choice-task-wait',
+        'exceptionalExit': 'detach-original-choice-and-propagate',
+        'newPersistentFields': 0,
+        'rewrittenBody': '2c697f48a54869fd4a87af5da35b6a69ac0698c5880432d0c11ed3987695d205',
+    },
+}
+
 def validate(value):
-    expected = (PREFETCH_POLL_EXPECTED if type(value) is dict
+    expected = (WAIT_ANY_CLEANUP_EXPECTED if type(value) is dict
+                and value.get('patch') == WAIT_ANY_CLEANUP_EXPECTED['patch'] else
+                PREFETCH_POLL_EXPECTED if type(value) is dict
                 and value.get('patch') == PREFETCH_POLL_EXPECTED['patch'] else
                 EVENT_WAIT_EXPECTED if type(value) is dict
                 and value.get('patch') == EVENT_WAIT_EXPECTED['patch'] else
