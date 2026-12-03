@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import selectors
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,8 @@ from tools import guest_runtime_grants
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
+from tools.outbound_stream_adversarial import GatedSmtpPeer
+from tools.installed_smtp_rotation import adopt_generation, control, pending_rotation
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -143,7 +146,7 @@ def invoke(client, target, selector, peers, destination, label, mode):
             'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
 
 
-def run(fixture, cli, node_binary, signer, output):
+def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
     artifact = fixture.resolve(strict=True) / 'authoring'
@@ -228,6 +231,19 @@ def run(fixture, cli, node_binary, signer, output):
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
+        if rotate_provider:
+            descriptor, report['rotation'] = pending_rotation(
+                client, node, config, node_binary, target, selector, peers, step_peers, output)
+            observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
+            adopt_generation(operator, arguments, specification, descriptor)
+            observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
+            require(operator('grant', *arguments) == stream_grant, 'installed-rotation-same-publication-grant')
+            published = control(node, client, signal.SIGUSR1, 'publish')
+            require(published['provider'] == descriptor, 'installed-rotation-published-original-descriptor')
+            observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
+            after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
+            require(not after['unavailable'] and int(after['counters']['stream_owners']) == 0
+                    and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
         audit_cleanup_ready(client)
@@ -245,5 +261,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('fixture', 'cli', 'node', 'signer', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--rotate-provider', action='store_true')
     args = parser.parse_args()
-    print(run(args.fixture, args.cli, args.node, args.signer, args.output)['status'])
+    print(run(args.fixture, args.cli, args.node, args.signer, args.output, rotate_provider=args.rotate_provider)['status'])
