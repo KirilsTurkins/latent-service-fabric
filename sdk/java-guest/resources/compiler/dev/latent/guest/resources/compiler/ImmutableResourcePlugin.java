@@ -25,6 +25,7 @@ public final class ImmutableResourcePlugin implements TeaVMPlugin {
     }
 
     public static void transform(ClassHolder cls, ClassHolderTransformerContext context) {
+        ResourceUrlConstructor.transform(cls);
         if (!cls.getName().equals("java.lang.ClassLoader")) return;
         var descriptor = new MethodDescriptor("getResourceAsStream", ValueType.object("java.lang.String"),
             ValueType.object("java.io.InputStream"));

@@ -63,6 +63,15 @@ public final class ImmutableResourceModelControl {
             }
         }
         require(calls == 1, "single-no-ambient-resource-dispatch");
+        var originalUrl = source.get("java.net.URL");
+        var selectedUrl = ModelUtils.copyClass(originalUrl);
+        var originalMethods = List.copyOf(selectedUrl.getMethods());
+        var originalPrograms = originalMethods.stream().map(method -> method.getProgram()).toList();
+        ImmutableResourcePlugin.transform(selectedUrl, null);
+        require(selectedUrl.getMethods().size() == originalMethods.size() + 1, "one-local-url-constructor");
+        for (int i = 0; i < originalMethods.size(); i++) {
+            require(originalMethods.get(i).getProgram() == originalPrograms.get(i), "public-url-constructors-preserved");
+        }
         var classType = source.get("java.lang.Class");
         var classMethods = List.copyOf(classType.getMethods());
         var classPrograms = classMethods.stream().map(method -> method.getProgram()).toList();
