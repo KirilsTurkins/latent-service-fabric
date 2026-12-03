@@ -8,6 +8,8 @@ use crate::{RootReceipt, rust_objects};
 use sha2::{Digest, Sha256};
 use wasmparser::{BinaryReader, Validator, WasmFeatures};
 
+pub mod worker_http;
+
 pub const RUST_PREIMAGE_SECTION: &str = "latent-rust-original-core-v1";
 pub const MAX_ORIGINAL_BYTES: usize = 1024 * 1024;
 pub const MAX_COMPONENT_BYTES: usize = 2 * 1024 * 1024;
@@ -50,15 +52,21 @@ const COMBINED_WIT: [&[u8]; 5] = [
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-3.bin"),
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-4.bin"),
 ];
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_ORIGINAL_PRODUCERS: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-original-producers.bin");
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_ENCODED_PRODUCERS: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-encoded-producers.bin");
@@ -344,9 +352,12 @@ pub fn derive_worker_http_core(
     }
 }
 
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 fn compare_combined_encoded_main(source: &[u8], encoded: &[u8]) -> Result<(), &'static str> {
     require_combined_wit(source)?;

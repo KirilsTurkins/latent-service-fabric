@@ -20,7 +20,10 @@ use latent_core::{ActivationBudget, HostMemoryReservation, PlatformError, Platfo
 pub(crate) const CHILD_METADATA_ESCROW: usize = 8192;
 
 mod children;
-#[cfg(feature = "development-rust-http-combined")]
+#[cfg(any(
+    feature = "development-rust-http-combined",
+    feature = "development-rust-worker-http"
+))]
 mod combined;
 mod workers;
 

@@ -1,0 +1,137 @@
+//! Source and complete component routing for the current owned-worker WASI HTTP profile.
+#[cfg(not(rust_worker_u64_catalogue))]
+use super::RustComponentRoutingReceipt;
+
+#[cfg(rust_worker_u64_catalogue)]
+mod current {
+    use super::super::{
+        MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, RustComponentRoutingReceipt,
+        compare_combined_encoded_main, derive_worker_http_core, header, section,
+    };
+    use crate::rust_original_delta;
+    use sha2::{Digest, Sha256};
+    use wasmparser::{BinaryReader, Validator, WasmFeatures};
+
+    // Hash the host-owned section framing, adapter modules and complete routing.
+    // The single selected child's section is represented by its type and zero
+    // length. Its actual extent is read and checked at that precise offset.
+    struct Shell {
+        offset: usize,
+        kind: u8,
+        bytes: usize,
+        digest: [u8; 32],
+    }
+
+    const OUTER: Shell = Shell {
+        offset: 339424,
+        kind: 4,
+        bytes: 361810,
+        digest: [
+            0x3c, 0xd0, 0xe4, 0x11, 0x54, 0xd5, 0xfc, 0x93, 0x53, 0x26, 0x52, 0xb5, 0x00, 0xb6,
+            0xa1, 0x58, 0xc0, 0xe9, 0x0b, 0x12, 0x37, 0xc1, 0x91, 0xdd, 0x45, 0x2a, 0xeb, 0x49,
+            0x8b, 0x5f, 0xba, 0x0d,
+        ],
+    };
+    const APPLICATION: Shell = Shell {
+        offset: 6067,
+        kind: 1,
+        bytes: 26624,
+        digest: [
+            0xc4, 0x53, 0xc0, 0x33, 0xd9, 0x45, 0x31, 0x5f, 0x4c, 0xd1, 0x37, 0x1c, 0xe6, 0x3d,
+            0xad, 0xe3, 0xfb, 0x1e, 0x9b, 0x8c, 0x06, 0x65, 0x87, 0x04, 0x55, 0x76, 0x8c, 0x13,
+            0xd6, 0x21, 0xfe, 0x47,
+        ],
+    };
+
+    fn child<'a>(component: &'a [u8], shell: &Shell) -> Result<&'a [u8], &'static str> {
+        if component.len() > MAX_COMPONENT_BYTES {
+            return Err("rust-worker-http-component-bound");
+        }
+        header(component, true)?;
+        let (prefix, rest) = component
+            .split_at_checked(shell.offset)
+            .ok_or("rust-worker-http-shell-size")?;
+        let mut reader = BinaryReader::new(rest, 0);
+        let selected = section(&mut reader)?;
+        let suffix = &rest[selected.whole.len()..];
+        let length =
+            u32::try_from(selected.payload.len()).map_err(|_| "rust-worker-http-section-size")?;
+        let length_bytes = (u32::BITS - length.leading_zeros()).div_ceil(7).max(1) as usize;
+        if selected.kind != shell.kind
+            || selected.whole.len() != 1 + length_bytes + selected.payload.len()
+            || prefix.len() + 2 + suffix.len() != shell.bytes
+        {
+            return Err("rust-worker-http-section-framing");
+        }
+        let mut actual = Sha256::new();
+        actual.update(prefix);
+        actual.update([shell.kind, 0]);
+        actual.update(suffix);
+        let digest: [u8; 32] = actual.finalize().into();
+        if digest != shell.digest {
+            return Err("rust-worker-http-shell-mismatch");
+        }
+        Ok(selected.payload)
+    }
+
+    /// The caller reserves verification work before entering this operation.
+    pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
+        let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
+        let application = child(component, &OUTER)?;
+        let main = child(application, &APPLICATION)?;
+        if main.len() > MAX_ORIGINAL_BYTES {
+            return Err("rust-worker-http-main-bound");
+        }
+        let original = rust_original_delta::reconstruct(component, delta)?;
+        let (derived, proof) = derive_worker_http_core(&original)?;
+        if derived.len() > MAX_ORIGINAL_BYTES {
+            return Err("rust-worker-http-derived-bound");
+        }
+        compare_combined_encoded_main(&derived, main)?;
+        Validator::new_with_features(WasmFeatures::all())
+            .validate_all(component)
+            .map_err(|_| "rust-worker-http-invalid-component")?;
+        Ok(RustComponentRoutingReceipt {
+            component_digest: Sha256::digest(wrapped).into(),
+            original_core_digest: proof.original_digest,
+            main_core_digest: Sha256::digest(main).into(),
+            catalogue_origin_head: proof.catalogue_origin_head,
+            catalogue_origin_recipe: proof.catalogue_origin_recipe,
+            catalogue_body_digest: proof.catalogue_body_digest,
+            root: proof.root,
+            actual_component_graph_authenticated: true,
+            canonical_creation_enabled: false,
+            standard_runtime_qualified: false,
+        })
+    }
+
+    pub fn attach(
+        original: &[u8],
+        component: &[u8],
+        delta: &[u8],
+    ) -> Result<Vec<u8>, &'static str> {
+        if original.len() > MAX_ORIGINAL_BYTES {
+            return Err("rust-worker-http-original-bound");
+        }
+        let wrapped = rust_original_delta::attach_unverified(component, delta)?;
+        let proof = verify(&wrapped)?;
+        let expected: [u8; 32] = Sha256::digest(original).into();
+        if proof.original_core_digest != expected {
+            return Err("rust-worker-http-original-mismatch");
+        }
+        Ok(wrapped)
+    }
+}
+
+#[cfg(rust_worker_u64_catalogue)]
+pub use current::{attach, verify};
+
+#[cfg(not(rust_worker_u64_catalogue))]
+pub fn verify(_: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
+    Err("rust-combined-current-worker-catalogue-required")
+}
+
+#[cfg(not(rust_worker_u64_catalogue))]
+pub fn attach(_: &[u8], _: &[u8], _: &[u8]) -> Result<Vec<u8>, &'static str> {
+    Err("rust-combined-current-worker-catalogue-required")
+}

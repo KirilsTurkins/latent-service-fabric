@@ -136,6 +136,10 @@ fn install_stack_accounting(
         super::model::EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => {
             Some(latent_wasmtime::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1)
         }
+        #[cfg(feature = "development-rust-worker-http")]
+        super::model::EngineThreadingProfile::RustContext40WorkerHttpV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::RustContext40WorkerHttpV1)
+        }
     };
     if let Some(selected) = selected {
         let installation = config

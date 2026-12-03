@@ -203,6 +203,8 @@ pub(super) fn derive(
             | super::model::EngineThreadingProfile::RustContext40SyncCooperativeV1 => true,
             #[cfg(feature = "development-rust-http-combined")]
             super::model::EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            super::model::EngineThreadingProfile::RustContext40WorkerHttpV1 => true,
             _ => false,
         };
         if runtime.native_threads && !native_profile {
