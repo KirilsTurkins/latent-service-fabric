@@ -506,6 +506,12 @@ impl PoolCall {
     pub(in crate::broker) fn retains_original_request(&self) -> bool {
         self.io.retains_request(&self.request)
     }
+    /// The original admitted client's provider generation, even after rotation.
+    #[must_use]
+    pub fn provider_retired(&self) -> bool {
+        self.request.client.epoch.retired.load(Ordering::Acquire)
+    }
+
     /// Admit the exact future backing before its source-owned builder runs.
     pub fn prepare_io_future<Make, F>(
         &self,
