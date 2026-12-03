@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 mod required;
+mod retire;
 pub use required::RequiredBlobInventory;
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -674,7 +675,7 @@ impl LocalBlobStore {
         // The zero-owner observation must still be live at the release fence.
         // In particular, a delayed caller cannot use an expired read view to
         // retire the physical reference after its bounded observation ended.
-        self.release_reference_checked(scope, reference, &|| {
+        self.release_reference_checked(scope, reference, false, &|| {
             checkpoint()?;
             let _ = view.is_empty().map_err(storage)?;
             self.inner.check()

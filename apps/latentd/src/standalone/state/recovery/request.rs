@@ -40,6 +40,15 @@ pub(super) enum Action {
         media_type: String,
         #[serde(default)]
         cursor: Option<PayloadOwnerCursor>,
+        #[serde(default)]
+        review_reclamation: bool,
+    },
+    ReclaimRetiredPayload {
+        digest: String,
+        size_bytes: u64,
+        media_type: String,
+        expected_view: Vec<u8>,
+        reclaim_token: String,
     },
     CompactNamespace {
         expected_view: Vec<u8>,
@@ -309,6 +318,10 @@ impl Action {
     pub const fn purposes(&self) -> &'static [&'static str] {
         match self {
             Self::Snapshot { .. } => &["namespace-snapshot"],
+            Self::InspectPayloadOwners {
+                review_reclamation: true,
+                ..
+            } => &["namespace-inspect", "reclaim-retired-payload"],
             Self::InspectNamespace {}
             | Self::InspectPayloadOwners { .. }
             | Self::InspectPublicationEffects { .. }
@@ -317,6 +330,7 @@ impl Action {
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
+            Self::ReclaimRetiredPayload { .. } => &["reclaim-retired-payload"],
             Self::InspectResultMaintenance {}
             | Self::SweepResultBodies { .. }
             | Self::ExpireResultBody { .. } => &["purge-expired-payload"],
@@ -390,16 +404,13 @@ impl Action {
                 size_bytes,
                 media_type,
                 cursor,
+                review_reclamation,
             } => {
-                super::assets::digest_bytes(digest)?;
-                if *size_bytes > 1024 * 1024 * 1024
-                    || media_type.is_empty()
-                    || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
-                    || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
-                {
-                    return Err(super::denied());
-                }
+                payload_selector(digest, *size_bytes, media_type)?;
                 if let Some(cursor) = cursor {
+                    if *review_reclamation {
+                        return Err(super::denied());
+                    }
                     view(&cursor.view)?;
                     super::assets::digest_bytes(&cursor.review_digest)?;
                     if cursor.generation.len() > 20
@@ -411,6 +422,17 @@ impl Action {
                     }
                 }
                 Ok(())
+            }
+            Self::ReclaimRetiredPayload {
+                digest,
+                size_bytes,
+                media_type,
+                expected_view,
+                reclaim_token,
+            } => {
+                payload_selector(digest, *size_bytes, media_type)?;
+                view(expected_view)?;
+                super::assets::digest_bytes(reclaim_token).map(drop)
             }
             Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
             Self::ExpireResultBody {
@@ -550,6 +572,18 @@ impl Action {
         }
     }
 }
+fn payload_selector(digest: &str, size_bytes: u64, media_type: &str) -> Result<(), PlatformError> {
+    super::assets::digest_bytes(digest)?;
+    if size_bytes > 1024 * 1024 * 1024
+        || media_type.is_empty()
+        || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
+        || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
+    {
+        return Err(super::denied());
+    }
+    Ok(())
+}
+
 fn file(input: &File) -> Result<(), PlatformError> {
     if !input.root.is_absolute()
         || input.root.as_os_str().len() > 4096

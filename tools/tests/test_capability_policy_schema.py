@@ -94,7 +94,7 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
                            "namespace-schema-migrate", "namespace-review-recovery", "namespace-resume",
                            "namespace-enroll-inbox-source",
                            "effect-plan", "effect-reconcile", "effect-redrive", "effect-terminate",
-                           "state-checkpoint", "purge-expired-payload"}
+                           "state-checkpoint", "purge-expired-payload", "reclaim-retired-payload"}
         self.assertTrue(expected["latent:state/key-value@0.2.0"].isdisjoint(host_operations))
         expected["latent:state/key-value@0.2.0"].update(host_operations)
         # The opt-in hostname interface charges the original stream capability.

@@ -185,6 +185,85 @@ fn response_release_reopen_and_independent_effect_snapshot_owners_keep_actual_by
 }
 
 #[test]
+fn reviewed_reclamation_targets_one_physical_incarnation_and_waits_for_readers() {
+    let state_root = temporary_root();
+    let blob_root = temporary_root();
+    let state = database(state_root.path(), true, "payload-state-a");
+    let owner =
+        LocalBlobStore::open_durable(blob_root.path(), "private", limits(), &state).unwrap();
+    let selected = put(&owner, b"selected");
+    let untouched = put(&owner, b"nearby");
+    let checkpoint = || Ok(());
+    let inspect = |state: &EmbeddedStore, owner: &LocalBlobStore, blob: &BlobReference| {
+        owner.inspect_durable_reclamation(&state.snapshot().unwrap(), &scope(), blob, &checkpoint)
+    };
+    assert_eq!(inspect(&state, &owner, &selected), Ok(None));
+    let pin = owner
+        .capture_durable_reference(&scope(), &selected, &checkpoint)
+        .unwrap();
+    let item = reference(&pin, PayloadOwnerKind::Result, 1, "local-a", 1);
+    update(&state, &[(None, Some(item.clone()))]);
+    drop(pin);
+    assert_eq!(inspect(&state, &owner, &selected), Ok(None));
+    update(&state, &[(Some(item.clone()), None)]);
+    let first = inspect(&state, &owner, &selected).unwrap().unwrap();
+    update(&state, &[(None, Some(item.clone()))]);
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &first, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+    update(&state, &[(Some(item), None)]);
+    let current = inspect(&state, &owner, &selected).unwrap().unwrap();
+    assert_ne!(first, current);
+    let reader = owner.open_read(&scope(), &selected, &checkpoint).unwrap();
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+    assert_eq!(read(&reader, 0, selected.size_bytes).unwrap(), b"selected");
+    drop(reader);
+    drop(owner);
+    drop(state);
+
+    let state = database(state_root.path(), false, "payload-state-a");
+    let owner =
+        LocalBlobStore::open_durable(blob_root.path(), "private", limits(), &state).unwrap();
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &first, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),
+        Ok(selected.size_bytes)
+    );
+    assert_eq!(inspect(&state, &owner, &selected), Ok(None));
+    assert!(matches!(
+        owner.open_read(&scope(), &selected, &checkpoint),
+        Err(LocalBlobError::NotFound)
+    ));
+    assert_eq!(
+        read(
+            &owner.open_read(&scope(), &untouched, &checkpoint).unwrap(),
+            0,
+            untouched.size_bytes
+        )
+        .unwrap(),
+        b"nearby"
+    );
+
+    let replaced = put(&owner, b"selected");
+    assert_eq!(replaced, selected);
+    assert_ne!(
+        inspect(&state, &owner, &selected).unwrap().unwrap(),
+        current
+    );
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+}
+
+#[test]
 fn durable_capture_retires_its_pin_if_final_admission_or_owner_fails() {
     let state_root = temporary_root();
     let blob_root = temporary_root();

@@ -33,7 +33,8 @@ Current action fields are:
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
-| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` |
+| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` or `reviewReclamation` |
+| `reclaim-retired-payload` | `digest`, `sizeBytes`, `mediaType`, exact `expectedView` and `reclaimToken` from `inspect-payload-owners` |
 | `compact-namespace` | exact `expectedView` byte array from `inspect-namespace` |
 | `sweep-result-bodies` | exact `expectedView` and `expectedGeneration` from `inspect-namespace` |
 | `inspect-result-maintenance` | none |
@@ -96,6 +97,18 @@ current command belongs to the selected namespace and that its response
 retention deadline has passed. The receipt reports reclaimed response bytes
 and the new maintenance generation. The shared sweep cursor stays in place;
 related effects and inbox records retain their original identities.
+
+For physical cleanup on a stopped single-tenant node, use `inspect-payload-owners`
+with `reviewReclamation: true` for the exact local object. A present `reclaimToken` identifies its physical generation
+and a known durable reference history with zero remaining owners. An object
+with any state, result, effect or snapshot owner, or without a known ownership
+history, has no token. The protected `reclaim-retired-payload` permission
+authorizes physical maintenance of that tenant's installed local payload
+provider. Copy `view` into `expectedView` and use the exact inspected token and
+payload selector. The recovery worker checks the latest reference history and
+refuses while a reader pin is live. A successful response reports
+`reclaimedBytes`. After an uncertain response, inspect the original object again
+and use only a current token for another attempt.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
