@@ -4,7 +4,7 @@
       "PYTHONDONTWRITEBYTECODE": "1"
     },
     "if": "inputs.qualify-normal-authoring",
-    "name": "Build and execute the normal Rust SDK ThreadPool package",
+    "name": "Build and execute the normal Rust SDK ThreadPool package (${{ matrix.project }})",
     "permissions": {
       "contents": "read"
     },
@@ -69,8 +69,11 @@
         "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-thread-tools\"\necho \"$RUNNER_TEMP/rust-thread-tools\" >> \"$GITHUB_PATH\"\n"
       },
       {
+        "env": {
+          "PROGRAMME_PROJECT": "${{ matrix.project }}"
+        },
         "name": "Build the ordinary package and run the five signed calls",
-        "run": "python3 -B tools/qualify_rust_normal_thread_build.py --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --cargo-target \"$GITHUB_WORKSPACE/target\" --output \"$RUNNER_TEMP/rust-normal-package\""
+        "run": "python3 -B tools/qualify_rust_normal_thread_build.py --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --cargo-target \"$GITHUB_WORKSPACE/target\" --project \"$PROGRAMME_PROJECT\" --output \"$RUNNER_TEMP/rust-normal-package\""
       },
       {
         "if": "always()",
@@ -78,17 +81,26 @@
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "error",
-          "name": "rust-normal-package-${{ github.sha }}",
+          "name": "rust-normal-package-${{ matrix.project }}-${{ github.sha }}",
           "path": "${{ runner.temp }}/rust-normal-package/qualified.json\n${{ runner.temp }}/rust-normal-package/FAILED.json\n${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json\n${{ runner.temp }}/rust-normal-package/node/qualified.json\n${{ runner.temp }}/rust-normal-package/node/invocation-*.json\n${{ runner.temp }}/rust-normal-package/node/retirement-*.json\n",
           "retention-days": 7
         }
       }
     ],
+    "strategy": {
+      "fail-fast": false,
+      "matrix": {
+        "project": [
+          "original",
+          "outside"
+        ]
+      }
+    },
     "timeout-minutes": 60
   },
   "jobId": "normal-sdk-package",
   "kind": "job",
-  "reviewReason": "Build and sign the renamed ordinary SDK application with the same-checkout catalogue and preserve the historical signed replay.",
+  "reviewReason": "Keep the immutable forensic replay selectable and qualify both original and outside projects with fresh current compiler and host products.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

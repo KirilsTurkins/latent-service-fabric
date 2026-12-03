@@ -19,7 +19,7 @@
         "inputs": {
           "qualify-normal-authoring": {
             "default": false,
-            "description": "Build, sign and execute a fresh outside Rust project with the ordinary SDK",
+            "description": "Build and execute the original and renamed projects with the current SDK. Leave false for the frozen replay.",
             "type": "boolean"
           }
         }
@@ -34,7 +34,7 @@
     "normal-sdk-package",
     "signed-default-pools"
   ],
-  "reviewReason": "Build and sign the renamed ordinary SDK application with the same-checkout catalogue and preserve the historical signed replay.",
+  "reviewReason": "Keep the immutable forensic replay selectable and qualify both original and outside projects with fresh current compiler and host products.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

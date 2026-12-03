@@ -20,7 +20,7 @@ from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
 from tools.rust_thread_runtime_node import run_normal
 
 
-def qualify(output: Path, rust_bin: Path, cargo_target: Path):
+def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
     output = fresh(output)
     stage = 'build-matching-host'
     try:
@@ -32,10 +32,16 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
             source_archive(archive)
             prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
             stage = 'capture-outside-project'
-            body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
-            body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+            if project_kind == 'original':
+                name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
+            elif project_kind == 'outside':
+                name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
+                body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
+                body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+            else:
+                raise ValueError('rust-normal-authoring-project')
             application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
-                                                    name='neighbourhood-quantities', body=body)
+                                                    name=name, body=body)
             project_path = application / 'capsule-project.json'
             project = read_json(project_path)
             project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
@@ -45,14 +51,15 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
             commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
                                 deadline_seconds=900, command_seconds=900)
             commands.run(stage, sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', application,
-                '--offline', '--repository', 'https://example.org/neighbourhood-quantities', '--output', package,
+                '--offline', '--repository', 'https://example.org/' + name, '--output', package,
                 '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
                 '--standard-runtime', work / 'std')
             stage = 'signed-node'
-            node = run_normal(package, tools, output / 'node', pool_result='outside-quantities:84')
+            node = run_normal(package, tools, output / 'node', pool_result=expected)
             require(node['status'] == 'passed' and len(node['programme']) == 5,
                     'rust-normal-authoring-all-five-signed-cases')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
+                'project': name, 'expectedPoolResult': expected,
                 'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],
                 'build': read_json(package / 'BUILD-COMPLETE.json'),
                 'component': read_json(package / 'rust-thread-component.json'),
@@ -69,5 +76,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--rust-bin', type=Path, required=True)
     parser.add_argument('--cargo-target', type=Path, required=True)
+    parser.add_argument('--project', choices=('original', 'outside'), default='outside')
     args = parser.parse_args()
-    print(qualify(args.output, args.rust_bin, args.cargo_target)['status'])
+    print(qualify(args.output, args.rust_bin, args.cargo_target, project_kind=args.project)['status'])

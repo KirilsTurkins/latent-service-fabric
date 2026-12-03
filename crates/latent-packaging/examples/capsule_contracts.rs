@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 
-use latent_artifacts::package::{PackageLimits, encode_wit_lock};
-use latent_packaging::{SemanticLimits, derive_capsule_contracts};
+use latent_artifacts::package::{encode_wit_lock, PackageLimits};
+use latent_packaging::{derive_capsule_contracts, SemanticLimits};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -204,7 +204,7 @@ fn c_bind(
 }
 
 fn rust_derive(input: &Path, output: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    use latent_component_threading::rust_component::{MAX_ORIGINAL_BYTES, derive_rust_public_core};
+    use latent_component_threading::rust_component::{derive_rust_public_core, MAX_ORIGINAL_BYTES};
     let original = bounded_read(
         input,
         MAX_ORIGINAL_BYTES,
@@ -220,7 +220,7 @@ fn rust_bind(
     output: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use latent_component_threading::rust_component::{
-        MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, attach_rust_original_core,
+        attach_rust_original_core, MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES,
     };
     let original = bounded_read(
         input,
