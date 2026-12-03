@@ -370,8 +370,8 @@ class CThreadMinimal(unittest.TestCase):
    # timed-symbol response file. Authenticate the same additions in both
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'e559adf6d67f2242d95a4ee334d53a7f1753eb1230cbc02dbcd0ab249d8f22c3',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '6676c4e3da44d4283a6d94e89cf4f9cacc755e80a96132fa14ef0048a3dfb566',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '1bb41612e2a9c33a8dd374d7573995bb1d9ef82ac9f65eab4a0bca99f42e3f0b',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }
