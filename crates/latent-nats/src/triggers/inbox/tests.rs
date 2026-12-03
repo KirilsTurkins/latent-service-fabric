@@ -39,6 +39,11 @@ fn delivery(
         binding,
         QualifiedStream {
             binding: binding_identity(binding).unwrap(),
+            history: qualification::StreamHistory {
+                messages: 1,
+                first_seq: sequence,
+                last_seq: sequence,
+            },
         },
         sequence,
         bytes,
@@ -364,7 +369,9 @@ fn literal_input_stream_requires_original_incarnation_and_protected_finite_histo
     let binding = &config.bindings[0];
     let selected = binding.transaction.as_ref().unwrap();
     let response = json!({"type":"io.nats.jetstream.api.v1.stream_info_response",
-        "created":selected.qualification.stream_created, "config":{
+        "created":selected.qualification.stream_created,
+        "state":{"messages":1,"first_seq":42,"last_seq":42},
+        "config":{
             "name":"ORDERS", "subjects":["orders.new"], "storage":"file", "retention":"limits", "discard":"new",
             "num_replicas":1,"max_msgs":10_000,"max_msgs_per_subject":-1,"max_bytes":64*1024*1024,"max_age":0,"max_msg_size":16_384,
             "duplicate_window":30_000_000_000u64,"deny_delete":true,"deny_purge":true}});
@@ -378,7 +385,18 @@ fn literal_input_stream_requires_original_incarnation_and_protected_finite_histo
             false,
         )
     };
-    check(&response).unwrap();
+    let history = check(&response).unwrap().unwrap();
+    assert_eq!(history.require_in_range(42), Ok(()));
+    assert_eq!(history.require_in_range(41), Err(EventError::Unavailable));
+    assert_eq!(history.require_in_range(43), Err(EventError::Unavailable));
+    let mut invalid_state = response.clone();
+    invalid_state["state"]["messages"] = 2.into();
+    assert_eq!(check(&invalid_state), Err(EventError::PermissionDenied));
+    invalid_state["state"] = json!({"messages":0,"first_seq":43,"last_seq":42});
+    assert_eq!(
+        check(&invalid_state).unwrap().unwrap().require_in_range(42),
+        Err(EventError::Unavailable)
+    );
     let mut without_publish_ack = response.clone();
     without_publish_ack["config"]["no_ack"] = json!(true);
     check(&without_publish_ack).unwrap();
@@ -409,6 +427,11 @@ fn broker_qualification_cannot_be_reused_for_a_different_configured_binding() {
     let mut config = config();
     let qualified = QualifiedStream {
         binding: binding_identity(&config.bindings[0]).unwrap(),
+        history: qualification::StreamHistory {
+            messages: 1,
+            first_seq: 42,
+            last_seq: 42,
+        },
     };
     config.bindings[0]
         .transaction
