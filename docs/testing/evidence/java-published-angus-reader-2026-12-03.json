@@ -1,0 +1,177 @@
+{
+  "issue": 741,
+  "sourceCommit": "a3db4cd3c9fa00cbc12d51be5c3ad04f58160286",
+  "qualification": "ordinary synchronous Java SDK",
+  "component": {
+    "sha256": "sha256:8178787482349b846582c74de4fac231b9775bc6a3183de5758ba7dcdd84e184",
+    "bytes": 599314
+  },
+  "nativeProducts": {
+    "latent": {
+      "sha256": "sha256:cf6264dadeed06f939c9689e5cb960314e9389c4f6e3d920e3670c5e3fcfe4bb",
+      "bytes": 78731760
+    },
+    "latentd": {
+      "sha256": "sha256:49a206b07693130a24baf31eb49ffb057d41a52dea5a549c4a169101034898bc",
+      "bytes": 213514752
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:6bcfefbbc41e7afde854ac19df9477a0f75d9efa2e80aa0e68f80b2b507b4a88",
+      "bytes": 15210552
+    },
+    "package": {
+      "sha256": "sha256:83c71911a27bd4650277b858b7c080b406879e9c53b5a7035d417ab7a4cce207",
+      "bytes": 22117008
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:1269f3f1d6e04bef436c3107b85b5ca627025fc574c852eb3b7b9cba96bf1c36",
+      "bytes": 29242264
+    }
+  },
+  "reviewedJars": {
+    "jakarta.activation:jakarta.activation-api:2.1.4": {
+      "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "size": 67380
+    },
+    "jakarta.mail:jakarta.mail-api:2.1.5": {
+      "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+      "size": 237267
+    },
+    "org.eclipse.angus:angus-activation:2.0.3": {
+      "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "size": 26729
+    },
+    "org.eclipse.angus:angus-mail:2.0.5": {
+      "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+      "size": 501288
+    }
+  },
+  "reference": {
+    "jdk": "25.0.5.1+2",
+    "cases": [
+      "reader",
+      "slice",
+      "bounds",
+      "table"
+    ]
+  },
+  "signedCalls": [
+    {
+      "tenant": "examples",
+      "case": "reader",
+      "returned": "lines=4;octets=0,128,255;eof=true",
+      "cpuFuel": 4927115,
+      "peakMemoryBytes": 10015090,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "foreign",
+      "case": "reader",
+      "returned": "lines=4;octets=0,128,255;eof=true",
+      "cpuFuel": 4927115,
+      "peakMemoryBytes": 10015090,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "examples",
+      "case": "slice",
+      "returned": "whole=ff00,ff80,ffff;slice=2380,23ff;independent=true",
+      "cpuFuel": 4921519,
+      "peakMemoryBytes": 10015130,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "foreign",
+      "case": "slice",
+      "returned": "whole=ff00,ff80,ffff;slice=2380,23ff;independent=true",
+      "cpuFuel": 4921519,
+      "peakMemoryBytes": 10015130,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "examples",
+      "case": "bounds",
+      "returned": "ranges=4;null-first=true",
+      "cpuFuel": 4930094,
+      "peakMemoryBytes": 10015072,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "foreign",
+      "case": "bounds",
+      "returned": "ranges=4;null-first=true",
+      "cpuFuel": 4930094,
+      "peakMemoryBytes": 10015072,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "examples",
+      "case": "table",
+      "returned": "live=true;replacement=true;reset=true",
+      "cpuFuel": 4927102,
+      "peakMemoryBytes": 10015098,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "foreign",
+      "case": "table",
+      "returned": "live=true;replacement=true;reset=true",
+      "cpuFuel": 4927102,
+      "peakMemoryBytes": 10015098,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "examples",
+      "case": "properties",
+      "returned": "temp=/tmp;home=/;missing=default",
+      "cpuFuel": 4926220,
+      "peakMemoryBytes": 10015088,
+      "outboundRequests": 0
+    },
+    {
+      "tenant": "foreign",
+      "case": "properties",
+      "returned": "temp=/tmp;home=/;missing=default",
+      "cpuFuel": 4926220,
+      "peakMemoryBytes": 10015088,
+      "outboundRequests": 0
+    }
+  ],
+  "preStoreDenials": [
+    {
+      "tenant": "examples",
+      "code": "permission-denied",
+      "cpuFuel": 0,
+      "peakMemoryBytes": 0
+    },
+    {
+      "tenant": "foreign",
+      "code": "permission-denied",
+      "cpuFuel": 0,
+      "peakMemoryBytes": 0
+    }
+  ],
+  "retirement": {
+    "zeroProviderCountersPerCompletedCall": 18,
+    "zeroQueueAndQuarantinedCellsPerCompletedCall": true,
+    "peerRequests": 0,
+    "peerReaped": true,
+    "cleanShutdown": true
+  },
+  "activationFiberBuild": {
+    "status": "refused",
+    "publicMethod": "java.util.Hashtable.get(java.lang.Object)",
+    "scope": "Finite checkpoint bound for user-defined hash and equality callbacks remains open."
+  },
+  "originalCompiler": {
+    "status": "refused",
+    "missingConstructors": [
+      "java.lang.String(byte[], int)",
+      "java.lang.String(byte[], int, int, int)"
+    ]
+  },
+  "withConstructorsOnly": {
+    "status": "signed guest-trap in both published reader cases",
+    "component": "sha256:31b15f7f0890ae5974e0bfde4dd0959ca087e274c104fd55180b89b7385c722c"
+  }
+}

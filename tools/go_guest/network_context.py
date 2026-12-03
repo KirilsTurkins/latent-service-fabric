@@ -46,11 +46,35 @@ def selected(module: Path, runtime_profile: str) -> bool:
     return True
 
 
+# Both supported generator spellings refer to the same canonical stream WIT.
+# Keep the stable SDK names while binding the actual generated discriminants.
+ENUM_CASES = {
+    'Transport': ('Tcp', 'HostTls'),
+    'State': ('Open', 'ReadEof', 'WriteShut', 'ReadEofWriteShut', 'Stopping', 'Closed', 'Failed'),
+    'Interest': ('Readable', 'Writable', 'Either'),
+    'ShutdownMode': ('Send', 'Receive', 'Both'),
+    'ErrorCode': ('InvalidInput', 'InvalidState', 'Unsupported', 'Denied', 'Revoked', 'Exhausted',
+                  'DnsFailed', 'TlsFailed', 'ConnectFailed', 'Timeout', 'Cancelled', 'IoFailed', 'Uncertain'),
+}
+
+
+def enum_names(text: str) -> dict[str, str]:
+    declarations = re.findall(r'(?m)^\t([A-Z][A-Za-z0-9_]*)[ \t]+uint8[ \t]*=[ \t]*([0-9]+)$', text)
+    for separator in ('_', ''):
+        names = {group + case: group + separator + case for group, cases in ENUM_CASES.items() for case in cases}
+        expected = {names[group + case]: str(index) for group, cases in ENUM_CASES.items()
+                    for index, case in enumerate(cases)}
+        if len(declarations) == len(expected) and dict(declarations) == expected:
+            return names
+    raise ValueError('go-network-context-enum-discriminants')
+
+
 def generated_source(text: str) -> str:
     if 'lsfNetworkContext' in text or any('func ' + name + 'Context(' in text for name in PREIMAGES):
         raise ValueError('go-network-context-already-derived')
     if not re.search(r'(?m)^//go:wasmimport ' + re.escape(IDENTITY) + r' ', text):
         raise ValueError('go-network-context-import-identity')
+    enums = enum_names(text)
     additions = []
     for name, expected in PREIMAGES.items():
         matches = list(re.finditer(r'(?ms)^func ' + name + r'\([^\n]*\)[^\n]* \{\n.*?^\}', text))
@@ -61,8 +85,8 @@ def generated_source(text: str) -> str:
                                  original.splitlines()[0])
         if signature is None:
             raise ValueError('go-network-context-result-shape')
-        cancelled = 'return witTypes.Err[' + signature[2] + ', StreamError](StreamError{Code: ErrorCodeCancelled})'
-        deadline = 'return witTypes.Err[' + signature[2] + ', StreamError](StreamError{Code: ErrorCodeTimeout})'
+        cancelled = 'return witTypes.Err[' + signature[2] + ', StreamError](StreamError{Code: ' + enums['ErrorCodeCancelled'] + '})'
+        deadline = 'return witTypes.Err[' + signature[2] + ', StreamError](StreamError{Code: ' + enums['ErrorCodeTimeout'] + '})'
         local_failure = ('if ctx.Err() == lsfNetworkContext.DeadlineExceeded { ' + deadline + ' }\n' +
                          '\t\t' + cancelled)
         adapted = replace_once(original, original.splitlines()[0],
@@ -82,7 +106,7 @@ def generated_source(text: str) -> str:
         if name in MAY_APPLY:
             failure = ('\t\tif status != witAsync.LSF_HTTP_START_CANCELLED {\n'
                 '\t\t\treturn witTypes.Err[' + signature[2] + ', StreamError]('
-                'StreamError{Code: ErrorCodeUncertain, MayHaveApplied: true})\n\t\t}\n') + failure
+                'StreamError{Code: ' + enums['ErrorCodeUncertain'] + ', MayHaveApplied: true})\n\t\t}\n') + failure
         replacement = (prefix + '\tstatus := witAsync.SubtaskWaitContext(ctx, uint32(' + call + '))\n'
             '\tif status != 2 {\n' + restore + failure + '\t}')
         adapted = replace_once(adapted, calls[0][0], replacement)

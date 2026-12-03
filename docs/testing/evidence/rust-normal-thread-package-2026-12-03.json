@@ -1,0 +1,189 @@
+{
+  "formatVersion": 1,
+  "observedUtc": "2026-12-03",
+  "ordinaryBuilderSource": "0a9d60fddfa7fd647514d0fd3443c592e06b1c22",
+  "runtime": "rust-standard-owned-thread-v1",
+  "hostProfile": "rust-context40-sync-cooperative-v1",
+  "componentCatalogue": "rust-thread-worker-u64-catalogue",
+  "application": "neighbourhood-quantities",
+  "capturedCargoPackage": "futures-executor",
+  "signedService": "examples/neighbourhood-quantities",
+  "originalProjectLimits": {
+    "cpuFuel": 100000000,
+    "memoryBytes": 33554432,
+    "wallTimeLimitMillis": 5000,
+    "childCalls": 0,
+    "outboundRequests": 0,
+    "stateReadBytes": 0,
+    "stateWriteBytes": 0,
+    "blobReadBytes": 0,
+    "blobWriteBytes": 0,
+    "logBytes": 0,
+    "effectCount": 0
+  },
+  "preparedBuildIdentity": "sha256:2677d628aac9de20b8f881428d20af02312d8f396140cd6d956ccc377a2ec8a7",
+  "coreBytes": 265100,
+  "componentBytes": 518694,
+  "sourceAndComponent": {
+    "formatVersion": 1,
+    "profile": "rust-standard-owned-thread-v1",
+    "sourceDigest": "sha256:f8395132e1c0029ef5f71e917e80bf68a3db392af9bf0431e4b5339d9c1a131c",
+    "originalCoreDigest": "sha256:fa33de224031db45ad89e22a4c1f5c47a39cc44959bbe9d4a96fb15a7e4cd9e5",
+    "derivedCoreDigest": "sha256:a35a423adbcbc5adebca83e5c6417530cff17ecd6a004038c9d3e35d5f05a29a",
+    "normalComponentDigest": "sha256:79d946923e9e1d035a6805abad96d743d23be253a569d371df778088cb608de5",
+    "componentDigest": "sha256:5c25f786dd34485c766025b7f89e17b031c6be0b8c1525e1e344f43e329e5ee2",
+    "authority": "none"
+  },
+  "ordinaryBuildObservation": "sha256:bf46e5ac46915ffbf6563f6408e3c3200cda68f3e8bf5cba8a8a0a38545b9e63",
+  "packageAssembled": true,
+  "successfulBuildStages": [
+    "rust-sysroot",
+    "zig-version",
+    "bindgen-version",
+    "sdk-bindings",
+    "compile",
+    "rust-thread-original",
+    "component",
+    "rust-thread-routing",
+    "validate",
+    "rust-thread-final-wit",
+    "rust-thread-source-wit",
+    "contracts",
+    "compatibility-final-wit",
+    "package",
+    "inspect"
+  ],
+  "actualHostAbi": "lsf-host-abi-phase3-v6",
+  "nativeTools": {
+    "latent": {
+      "sha256": "sha256:8b6b76c58a9f7cdcd9dc1490f051413f055a9341dcfde541a612649ca89232b4",
+      "bytes": 73977720
+    },
+    "latentd": {
+      "sha256": "sha256:1b114fbdd89996d271bfc11045f39b7c143e4a01759061674365e8db667978cd",
+      "bytes": 207491456
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:d72ab4b1eaa1af8e0255ead5a12505fb40de5d00f73c25002565c09bacf60962",
+      "bytes": 13453376
+    },
+    "package": {
+      "sha256": "sha256:3e3d1fc03bc8973d63e86e6a6ba132878badfefd08616f12ba0b38bb5a5a4d6d",
+      "bytes": 16837896
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:1f9345ca2ca15aed9438c98fdd1e2f55d3c40539e5bcee3e291dd11066fcba11",
+      "bytes": 24013160
+    }
+  },
+  "signedCases": [
+    {
+      "argument": "pools",
+      "activation": "pools-cold",
+      "result": [
+        {
+          "ok": "outside-quantities:84"
+        }
+      ],
+      "cpuFuel": 370787,
+      "peakMemoryBytes": 7794662,
+      "wallTimeMicros": 814537,
+      "outboundRequests": 0,
+      "processReaped": true,
+      "providerUsageUnavailable": [],
+      "dormantDeployments": 1,
+      "physicalRetirementObserved": true
+    },
+    {
+      "argument": "pools",
+      "activation": "pools-hot",
+      "result": [
+        {
+          "ok": "outside-quantities:84"
+        }
+      ],
+      "cpuFuel": 370787,
+      "peakMemoryBytes": 7794646,
+      "wallTimeMicros": 22855,
+      "outboundRequests": 0,
+      "processReaped": true,
+      "providerUsageUnavailable": [],
+      "dormantDeployments": 1,
+      "physicalRetirementObserved": true
+    },
+    {
+      "argument": "  ",
+      "activation": "declared-error",
+      "result": [
+        {
+          "err": "Please enter a name."
+        }
+      ],
+      "cpuFuel": 2861,
+      "peakMemoryBytes": 3442899,
+      "wallTimeMicros": 2269,
+      "outboundRequests": 0,
+      "processReaped": true,
+      "providerUsageUnavailable": [],
+      "dormantDeployments": 1,
+      "physicalRetirementObserved": true
+    },
+    {
+      "argument": "  Ada  ",
+      "activation": "after-error",
+      "result": [
+        {
+          "ok": "Hello, Ada!"
+        }
+      ],
+      "cpuFuel": 3754,
+      "peakMemoryBytes": 3442891,
+      "wallTimeMicros": 2306,
+      "outboundRequests": 0,
+      "processReaped": true,
+      "providerUsageUnavailable": [],
+      "dormantDeployments": 1,
+      "physicalRetirementObserved": true
+    },
+    {
+      "argument": "pools",
+      "activation": "pools-after-error",
+      "result": [
+        {
+          "ok": "outside-quantities:84"
+        }
+      ],
+      "cpuFuel": 370787,
+      "peakMemoryBytes": 7794774,
+      "wallTimeMicros": 24124,
+      "outboundRequests": 0,
+      "processReaped": true,
+      "providerUsageUnavailable": [],
+      "dormantDeployments": 1,
+      "physicalRetirementObserved": true
+    }
+  ],
+  "managementCalls": 27,
+  "afterDeletes": {
+    "dormantDeployments": 0
+  },
+  "referencePeer": {
+    "counts": {
+      "requests": 0,
+      "authorized": 0,
+      "unexpected": 0,
+      "holds": 0,
+      "closedHolds": 0
+    },
+    "closed": true,
+    "reaped": true,
+    "exitCode": 0
+  },
+  "nodeReaped": true,
+  "cleanShutdown": true,
+  "remainingQualification": [
+    "cpu checkpoints",
+    "plain thread-only core",
+    "combined HTTP and thread component"
+  ]
+}

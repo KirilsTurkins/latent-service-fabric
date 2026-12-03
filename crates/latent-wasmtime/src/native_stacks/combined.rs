@@ -1,7 +1,19 @@
-//! Only the authenticated fixed graph may combine child and engine-worker stacks.
+//! Only authenticated Rust HTTP profiles may share child and engine-worker stacks.
 use super::*;
 use crate::component_threading::Authentication;
 use latent_executor::PreparedComponent;
+
+impl Authentication {
+    pub(crate) fn uses_combined_http_stacks(&self) -> bool {
+        match self {
+            #[cfg(feature = "development-rust-http-combined")]
+            Authentication::RustCombinedHttpVerified(_) => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            Authentication::RustWorkerHttpVerified(_) => true,
+            _ => false,
+        }
+    }
+}
 
 impl StackContext {
     pub(crate) fn with_combined_http(
@@ -15,7 +27,7 @@ impl StackContext {
         // A configuration name or an inspector result is insufficient. The
         // immutable final-byte proof must match this exact prepared component.
         proof.check_before_instantiation(descriptor)?;
-        if !matches!(proof, Authentication::RustCombinedHttpVerified(_)) {
+        if !proof.uses_combined_http_stacks() {
             return Err(crate::containment::platform_error(
                 PlatformErrorCode::CorruptArtifact,
                 "combined-http-stack-proof-required",

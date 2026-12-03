@@ -116,6 +116,10 @@ impl WasmtimeConfig {
                     super::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1 => {
                         "sync-cooperative-rust-abi-v1"
                     }
+                    #[cfg(feature = "development-rust-worker-http")]
+                    super::NativeThreadProfile::RustContext40WorkerHttpV1 => {
+                        "sync-cooperative-rust-abi-v1"
+                    }
                 }
                 .into(),
             );

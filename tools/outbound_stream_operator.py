@@ -6,12 +6,14 @@ policy requests for explicit receipt lookup. They never retry a mutation.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import copy
 import ipaddress
 import os
 from pathlib import Path
 import re
 import stat
+from types import MappingProxyType
 
 if __package__ in {None, ""}:
     import sys
@@ -376,7 +378,8 @@ class StreamOperator:
 
     def __init__(self, root: Path, client, *, node: str, tenant: str, provider: dict,
                  consumer: str, publication: str, principal: dict, destination: dict,
-                 binding_id: str, policy_id: str, operations: list[str] | tuple[str, ...] = tuple(OPERATIONS)):
+                 binding_id: str, policy_id: str, operations: list[str] | tuple[str, ...] = tuple(OPERATIONS),
+                 ceiling: Mapping[str, int] = MappingProxyType(CEILING)):
         paths.private_root(root)
         members(principal, {"kind", "subject"})
         require(principal["kind"] in {"user", "service", "node", "trigger", "administrator"},
@@ -389,6 +392,9 @@ class StreamOperator:
                 and all(type(operation) is str and operation in OPERATIONS for operation in operations)
                 and len(set(operations)) == len(operations), "stream-operator-invalid-operations")
         selected = [operation for operation in OPERATIONS if operation in operations]
+        require(isinstance(ceiling, Mapping) and ceiling.keys() == CEILING.keys()
+                and all(type(ceiling[key]) is int and 0 <= ceiling[key] <= maximum
+                        for key, maximum in CEILING.items()), "stream-operator-invalid-ceiling")
         config = Path(client.config).absolute()
         config_digest = digest(_private_read(config))
         self.root, self.client = root, client
@@ -402,6 +408,8 @@ class StreamOperator:
         # identity so a pending mutation is still recoverable after an upgrade.
         if selected != OPERATIONS:
             self.owner["operations"] = selected
+        if ceiling != CEILING:
+            self.owner["ceiling"] = dict(ceiling)
         with state.lock(root, "stream-operator.lock"):
             existing = (root / "stream-operator-owner.json").exists()
             if existing:
@@ -490,14 +498,17 @@ class StreamOperator:
             "services": [self.owner["consumer"]], "publications": [self.owner["publication"]],
             "capability": CAPABILITY, "operations": list(self.owner.get("operations", OPERATIONS)),
             "resources": {"kind": "stream", "endpoints": [copy.deepcopy(self.owner["endpoint"])]},
-            "requireAudit": True, "ceiling": dict(CEILING)}]}
+            "requireAudit": True, "ceiling": dict(self.owner.get("ceiling", CEILING))}]}
 
     def _binding(self):
         provider = self.owner["provider"]
+        restriction = {"operations": list(self.owner.get("operations", OPERATIONS))}
+        if "ceiling" in self.owner:
+            restriction["ceiling"] = dict(self.owner["ceiling"])
         return {"formatVersion": 1, "tenant": self.owner["tenant"], "capability": CAPABILITY,
                 "providerProfile": PROFILE, "configurationDigest": provider["configurationDigest"],
                 "configurationEpoch": int(provider["configurationEpoch"]),
-                "restriction": {"operations": list(self.owner.get("operations", OPERATIONS))}}
+                "restriction": restriction}
 
     def grant(self):
         with state.lock(self.root, "stream-operator.lock"):
@@ -829,7 +840,7 @@ def main(argv=None):
         source = args.specification.absolute()
         specification = decode(_private_read(source), 65536)
         members(specification, {"node", "tenant", "provider", "consumer", "publication", "principal",
-                                "destination", "bindingId", "policyId"}, {"operations"})
+                                "destination", "bindingId", "policyId"}, {"operations", "ceiling"})
         root = args.state_dir.absolute()
         paths.private_root(root)
         require((args.command == "inspect") == (args.deployment is not None),

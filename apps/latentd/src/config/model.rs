@@ -151,6 +151,9 @@ pub enum EngineThreadingProfile {
     #[cfg(feature = "development-rust-http-combined")]
     #[serde(rename = "rust-context40-combined-http-diagnostic-v1")]
     RustContext40CombinedHttpDiagnosticV1,
+    #[cfg(feature = "development-rust-worker-http")]
+    #[serde(rename = "rust-context40-worker-http-v1")]
+    RustContext40WorkerHttpV1,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]

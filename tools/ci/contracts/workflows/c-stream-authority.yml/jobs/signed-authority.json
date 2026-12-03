@@ -1,0 +1,95 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Signed C standard sockets and canonical stream grants",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "mlugg/setup-zig",
+        "with": {
+          "version": "0.16.0"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "name": "Install the pinned C binding generator and native build dependencies",
+        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap\n# The captured C build executes its tools in Bubblewrap's private namespaces.\nif ! bwrap --unshare-all --ro-bind / / -- /usr/bin/true; then\n  sudo apparmor_parser -r <<'PROFILE'\nabi <abi/4.0>,\ninclude <tunables/global>\n/usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\nPROFILE\n  bwrap --unshare-all --ro-bind / / -- /usr/bin/true\nfi\npython3 -B tools/install_guest_bindgen.py \"$RUNNER_TEMP/c-stream-bindgen\"\necho \"$RUNNER_TEMP/c-stream-bindgen\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and installed stream node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd --features development-outbound-streams\nmkdir -m 700 \"$RUNNER_TEMP/c-stream-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/c-stream-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Build the ordinary C application and run both policy interfaces on the installed node",
+        "run": "set -euo pipefail\npython3 -B tools/qualify_c_stream_authority.py --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" \\\n  --output \"$RUNNER_TEMP/c-stream-authority\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain the C package and signed policy observations",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "c-stream-authority-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/c-stream-authority/qualification.json\n${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-stream-authority/controls/authority-*.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 60
+  },
+  "jobId": "signed-authority",
+  "kind": "job",
+  "reviewReason": "Record the existing Bubblewrap namespace preflight and executable-scoped AppArmor prerequisite repair; retain the second mandatory probe, pinned tools, signed C authority controls and all original job gates.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/c-stream-authority.yml"
+}

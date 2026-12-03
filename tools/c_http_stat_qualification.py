@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify ordinary libfetch HEAD, Range and redirect refusal with one signed C component."""
+"""Qualify ordinary libfetch HEAD, conditional GET, Range and redirect refusal with one signed C component."""
 from __future__ import annotations
 
 import argparse
@@ -33,7 +33,8 @@ from tools.standard_http.vectors import DOMAIN, head, json_bytes
 from tools.static_api.node import policy
 
 CASES = ('missing-grant', 'normal', 'denied', 'not-found', 'redirect', 'oversized', 'fresh', 'range', 'range-ignored', 'range-denied',
-         'range-unsolicited', 'range-before', 'range-chunked', 'range-short-body', 'range-long-body', 'modified')
+         'range-unsolicited', 'range-before', 'range-chunked', 'range-short-body', 'range-long-body', 'modified',
+         'conditional-get', 'conditional-head', 'conditional-changed', 'conditional-denied')
 PROBE = 'sdk/c-guest/runtime-fixtures/libfetch/stat-probe.c'
 SELF = 'tools/c_http_stat_qualification.py'
 WORKFLOW = '.github/workflows/c-http-stat-qualification.yml'
@@ -88,10 +89,19 @@ class RangePeer(Peer):
         self.early_range_requests = 0
         self.oversized_requests = 0
         self.wide_error_responses = 0
+        self.conditional_requests = []
 
     def _start_request(self, stream, record):
         super()._start_request(stream, record)
-        if record.parser.method == b'GET':
+        condition = record.parser.headers.get(b'if-modified-since')
+        if condition is not None:
+            method = record.parser.method
+            require(record.vector.identity == 'domain-json' and method in (b'GET', b'HEAD')
+                    and condition in (b'Fri, 01 Jan 2100 00:00:00 GMT', b'Sun, 06 Nov 1994 08:49:37 GMT')
+                    and b'range' not in record.parser.headers and len(self.conditional_requests) < 3,
+                    'c-conditional-exact-request')
+            self.conditional_requests.append([method.decode('ascii'), condition.decode('ascii')])
+        elif record.parser.method == b'GET':
             if record.vector.identity == 'oversized-body':
                 require(b'range' not in record.parser.headers, 'c-oversized-unexpected-range')
                 self.oversized_requests += 1
@@ -109,13 +119,18 @@ class RangePeer(Peer):
         wide_error = record.parser.method == b'HEAD' and record.vector.identity == 'http-404'
         range_result = record.parser.method == b'GET' and record.vector.identity in ('domain-json', 'method-bytes')
         dated_head = record.parser.method == b'HEAD' and record.vector.identity == 'response-boundary'
-        if not (wide_error or range_result or dated_head):
+        condition = record.parser.headers.get(b'if-modified-since')
+        if not (wide_error or range_result or dated_head or condition is not None):
             return super()._complete_request(stream, record)
         body = record.parser.body
         record.observation.update(state='request-complete', bodyBytes=len(body),
                                   bodySha256='sha256:' + hashlib.sha256(body).hexdigest())
         self._event('request-complete', record, bodyBytes=len(body))
-        if dated_head:
+        if condition == b'Fri, 01 Jan 2100 00:00:00 GMT':
+            output = head(304, len(json_bytes(DOMAIN)))
+        elif condition == b'Sun, 06 Nov 1994 08:49:37 GMT':
+            output = head(200, 2) + b'ok'
+        elif dated_head:
             output = head(200, 8192, headers=((b'Last-Modified', b'Fri, 01 Jan 2100 00:00:00 GMT'),))
         elif wide_error:
             # HEAD carries representation metadata but sends no response body.
@@ -168,7 +183,9 @@ def cell(client, probe, target, peer, output, case):
                'fresh': 'domain-json', 'modified': 'response-boundary', 'range': 'domain-json',
                'range-ignored': 'response-boundary', 'range-denied': 'http-404',
                'range-unsolicited': 'domain-json', 'range-before': 'method-bytes',
-               'range-chunked': 'domain-json', 'range-short-body': 'domain-json', 'range-long-body': 'domain-json'}
+               'range-chunked': 'domain-json', 'range-short-body': 'domain-json', 'range-long-body': 'domain-json',
+               'conditional-get': 'domain-json', 'conditional-head': 'domain-json',
+               'conditional-changed': 'domain-json', 'conditional-denied': 'http-404'}
     require(case in CASES, 'c-stat-closed-case-set')
     before, revision = peer.observation(), owner.selected_revision(client, target)
     validate(before)
@@ -206,6 +223,10 @@ def cell(client, probe, target, peer, output, case):
             'redirect': (3, [{'err': 'redirect-unsupported'}]),
             'oversized': (3, [{'err': 'response-too-large'}]),
             'modified': (0, [{'ok': '8192:4102444800:4102444800'}]),
+            'conditional-get': (0, [{'ok': 'not modified'}]),
+            'conditional-head': (0, [{'ok': 'not modified'}]),
+            'conditional-changed': (0, [{'ok': 'changed:ok'}]),
+            'conditional-denied': (3, [{'err': 'permission-denied'}]),
             'range': range_result(5, len(domain), domain[5:]),
             'range-ignored': range_result(0, 8192, b'x' * 8192),
             'range-denied': (3, [{'err': 'permission-denied'}]),
@@ -239,12 +260,13 @@ def cell(client, probe, target, peer, output, case):
             peer.poll(min(0.02, max(0, deadline - time.monotonic())))
         observed = peer.observation(); validate(observed)
         change = delta(before, observed)
-        if case in ('missing-grant', 'denied', 'range-denied'):
+        if case in ('missing-grant', 'denied', 'range-denied', 'conditional-denied'):
             require_zero_contact(before, observed)
         else:
+            get = case.startswith('range') or case in ('oversized', 'conditional-get', 'conditional-changed')
             require(change['startedRequests'] == 1 and len(change['requests']) == 1
                     and change['requests'][0]['vector'] == vectors[case]
-                    and change['requests'][0]['method'] == ('GET' if case.startswith('range') or case == 'oversized' else 'HEAD')
+                    and change['requests'][0]['method'] == ('GET' if get else 'HEAD')
                     and change['requests'][0]['role'] == 'primary'
                     and change['requests'][0]['authorizationPresent'] is True
                     and change['rejectedRequests'] == change['connectionBoundRejections'] == 0,
@@ -475,7 +497,7 @@ def run_node(artifact, native, output, deadline):
                     and destinations[1]['redirectDestinations'] == []
                     and settings['providers']['httpStreaming']['configuration']['limits']['maximumRedirects'] == 0
                     and 'range' not in destinations[0]['allowedRequestHeaders'], 'c-range-provider-shape')
-            destinations[0]['allowedRequestHeaders'].append('range')
+            destinations[0]['allowedRequestHeaders'].extend(['range', 'if-modified-since'])
             config.write_bytes((json.dumps(settings, sort_keys=True, separators=(',', ':')) + '\n').encode())
             stage = 'node'
             node = connect(client, native['latentd'], work / 'node', config, 'examples', 0)
@@ -496,13 +518,17 @@ def run_node(artifact, native, output, deadline):
                     'c-stat-all-primary-invocations')
             final_peer = peer.observation()
             validate(final_peer)
-            require(final_peer['acceptedConnections'] == final_peer['startedRequests'] == 13
+            require(final_peer['acceptedConnections'] == final_peer['startedRequests'] == 16
                     and all(row['role'] == 'primary' for row in final_peer['requests'])
                     and peer.range_requests == 3 and peer.unsolicited_requests == 1
                     and peer.early_range_requests == 1 and peer.oversized_requests == 1
                     and peer.chunked_range_requests == {6: 1, 7: 1, 8: 1},
-                    'c-stat-thirteen-primary-contacts-including-dated-head')
+                    'c-stat-sixteen-primary-contacts-including-conditional-requests')
             record['chunkedRangeRequests'] = {str(offset): count for offset, count in peer.chunked_range_requests.items()}
+            require(peer.conditional_requests == [
+                ['GET', 'Fri, 01 Jan 2100 00:00:00 GMT'], ['HEAD', 'Fri, 01 Jan 2100 00:00:00 GMT'],
+                ['GET', 'Sun, 06 Nov 1994 08:49:37 GMT']], 'c-stat-exact-conditional-wire-order')
+            record['conditionalRequests'] = peer.conditional_requests
             record['exactRangeRequests'] = peer.range_requests
             record['unsolicitedRequests'] = peer.unsolicited_requests
             record['earlyRangeRequests'] = peer.early_range_requests

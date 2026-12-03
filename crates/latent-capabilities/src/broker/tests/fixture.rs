@@ -34,7 +34,7 @@ use tempfile::TempDir;
 
 pub const CAP: &str = "latent:secrets/reader@0.1.0";
 
-fn install_fixture_document(
+pub(super) fn install_fixture_document(
     policies: &PolicyStore,
     id: &str,
     kind: RecordKind,

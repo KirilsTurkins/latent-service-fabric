@@ -1,25 +1,26 @@
-//! One bounded row owner across pre-publication clock currentness contention.
+//! One bounded row owner across pre-publication local host call contention.
 use super::{
     next_incarnation, CapabilitySession, GuestCapabilityHandle, HandleEntry, HandleEntryOwner,
     HandleLifetime, SessionCoreOwner,
 };
-use crate::broker::{busy, capacity, denied, stopped, HostClock, Kind, PlatformError};
+use crate::broker::clock::{try_session_state, AttemptFailure, LocalCall};
+use crate::broker::{busy, capacity, denied, stopped, Kind, PlatformError};
 use latent_policy::capability::{ResourceRequest, ResourceTarget};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(in crate::broker) struct PendingBinding {
     core: SessionCoreOwner,
-    clock: HostClock,
+    call: LocalCall,
     row: Option<HandleEntryOwner>,
     entered: bool,
     observed: bool,
 }
 
 impl PendingBinding {
-    pub(in crate::broker) fn new(session: &CapabilitySession, clock: HostClock) -> Self {
+    pub(in crate::broker) fn new(session: &CapabilitySession, call: LocalCall) -> Self {
         Self {
             core: session.core.clone(),
-            clock,
+            call,
             row: None,
             entered: false,
             observed: false,
@@ -30,30 +31,30 @@ impl PendingBinding {
         self.entered
     }
 
-    pub(in crate::broker) fn attempt(&mut self) -> Result<GuestCapabilityHandle, PlatformError> {
+    pub(in crate::broker) fn attempt(&mut self) -> Result<HandleEntryOwner, AttemptFailure> {
         debug_assert!(!self.entered);
         let core = &self.core;
         let live = core.owner.live.try_read().map_err(|_| busy())?;
         if !*live {
-            return Err(denied());
+            return Err(denied().into());
         }
         let index = core
             .plan
             .bindings
             .iter()
-            .position(|binding| binding.provider.capability == self.clock.capability())
+            .position(|binding| binding.provider.capability == self.call.capability())
             .ok_or_else(denied)?;
         let binding = &core.plan.bindings[index];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
         if !*installed {
-            return Err(denied());
+            return Err(denied().into());
         }
-        let mut state = core.state.try_lock().map_err(|_| busy())?;
+        let mut state = try_session_state(&core.state)?;
         core.check()?;
         if core.stats.handles.load(Ordering::Acquire) - usize::from(self.row.is_some())
             >= core.owner.limits.maximum_handles_per_session
         {
-            return Err(capacity());
+            return Err(capacity().into());
         }
         let slot = match &self.row {
             Some(row) => usize::from(row.id.slot),
@@ -64,15 +65,15 @@ impl PendingBinding {
                 .ok_or_else(capacity)?,
         };
         if state.slots.get(slot).is_none_or(Option::is_some) {
-            return Err(denied());
+            return Err(denied().into());
         }
-        let decision = core.decision(index, self.clock.operation(), ResourceTarget::Clock, 0, 0)?;
+        let decision = core.decision(index, self.call.operation(), ResourceTarget::Clock, 0, 0)?;
         if self.row.is_none() {
             let charge = core.owner.counters.acquire(Kind::Handle, 1)?;
             let metadata = core.owner.counters.acquire(Kind::Metadata, 8192)?;
             let native = super::native_handle::Prepared::reserve(
                 &core.budget,
-                self.clock.operation(),
+                self.call.operation(),
                 ResourceTarget::Clock,
             )?;
             let id = GuestCapabilityHandle {
@@ -85,7 +86,7 @@ impl PendingBinding {
             self.row = Some(native.allocate(HandleEntry {
                 id,
                 binding: index,
-                operation: self.clock.operation().into(),
+                operation: self.call.operation().into(),
                 resource: ResourceRequest::Clock,
                 _metadata: metadata,
                 _slot: charge,
@@ -96,7 +97,7 @@ impl PendingBinding {
                 _native_owned: None,
             }));
         }
-        let row = self.row.as_ref().expect("pending clock row");
+        let row = self.row.as_ref().expect("pending local call row");
         core.plan.with_routes(&mut || {
             core.owner.policies.with_current_dependencies(
                 &decision,
@@ -114,13 +115,10 @@ impl PendingBinding {
                 },
             )
         })?;
-        Ok(row.id)
+        Ok(row.clone())
     }
 
-    pub(in crate::broker) fn observe(
-        &mut self,
-        result: &Result<GuestCapabilityHandle, PlatformError>,
-    ) {
+    pub(in crate::broker) fn observe(&mut self, result: &Result<HandleEntryOwner, PlatformError>) {
         self.observe_result(result.as_ref().map(|_| ()));
     }
 
@@ -129,8 +127,8 @@ impl PendingBinding {
         self.observed = true;
         crate::broker::audit::observe_grant(
             &self.core,
-            self.clock.capability(),
-            self.clock.operation(),
+            self.call.capability(),
+            self.call.operation(),
             ResourceTarget::Clock,
             result,
         );
