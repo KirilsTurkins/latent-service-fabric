@@ -90,6 +90,20 @@ task, deadline and endpoint limits continue to apply independently. A normal
 unconnected constructor allocates guest state without reserving a port slot.
 The slot is reserved before the original connect starts.
 
+A write reserves its exact decoded byte count and one record across both
+sockets before encoding a string or copying a byte view. Truncated hex and
+base64 inputs use their actual decoded length. When a copy fails before the
+record enters the queue, the next caller can use the reservation. A failure
+with an uncertain queue insertion keeps the charge through close.
+
+A signed guest filled the shared queue with 65,535 bytes on one stream and
+one decoded byte on its sibling. With one byte free, the sibling refused a
+four-byte UTF-8 write. The two peers received the original bytes after the
+caller mutated its input. Closing each socket in its completed write callback
+used 851,012,047 fuel. A separate run asking both sockets to half-close
+gracefully reached the original one-billion-fuel ceiling.
+[Signed outcomes and resource measurements](../testing/evidence/typescript-socket-write-admission-2026-12-03.json)
+
 Native operations retain their original logical result and separate borrow
 release acknowledgement. Destroy first requests cancellation of admitted
 operations, waits for those original acknowledgements and chunk
