@@ -1,5 +1,51 @@
 # Packaged developer qualification
 
+## Adding an outside library to the packaged greeting
+
+The Windows x64 controller from `v0.1.0-alpha.5` initialized, built and ran
+four outside applications in managed Ubuntu 24.04 WSL2 workspaces. Each started
+from its released greeting template. The application entry point used the
+upstream library directly. The signed workloads exercised the following cases.
+
+| Language | Upstream source | Runtime observation |
+| --- | --- | --- |
+| C | zserge/jsmn, header at `25647e6` | Parsed a one-string JSON array, returned UTF-8 and rejected malformed input. Three additional calls used no grants. |
+| TypeScript | uuid 11.1.0, four original TypeScript files | Parsed UUID bytes and formatted their canonical string. Uppercase, nil, maximum and invalid values exercised the ordinary parser. |
+| Java | minimal-json 0.9.5, 15 original Java sources | Parsed a JSON array with `Json.parse`. Eight signed scenarios included Unicode, malformed input, runtime denial and recovery on the next call. |
+| .NET | Crc32.NET 2.0.0, original `Crc32Algorithm` and `SafeProxy` | Computed CRC32 of UTF-8 bytes, including `123456789`. Eight signed scenarios exercised domain errors, clock refusal and a fresh invocation. |
+
+To reproduce a project, initialize the language's greeting with the packaged
+controller. Obtain the upstream revision in the corresponding `fixture.json`.
+The following command creates a new project from those two inputs. The helper
+checks each upstream file against its recorded SHA-256 before copying it.
+
+```sh
+python tools/prepare_packaged_library_fixture.py --language java --template clean-greeting --upstream minimal-json --output outside-greeting
+```
+
+Use the controller's usual `trust`, `build`, `prepare-test`, `up`, `deploy`,
+`test --environment node` and `down` commands for the new project. Use a fresh
+signed-test workspace when changing fixture inputs. The template supplies Java's
+monotonic and wall clock grants and .NET's monotonic clock grant. A direct
+invocation without those grants was denied before guest execution in both
+languages. Recreating the four projects from fresh release templates reproduced
+all 277 source and test inputs byte for byte.
+
+The same release returned `guest-build-failed-last-deployment-retained` for a
+Go greeting with a new `rsc.io/quote` requirement. The newer authenticated Go
+compiler, run in a separate unprivileged WSL2 workspace, added
+`github.com/mattn/go-runewidth@v0.0.16` and a developer-owned `widthlabel`
+module through `add`, `lock`, `resolve` and `review-lock`. The latter embedded its
+own `label.txt`. The reviewed graph included `github.com/rivo/uniseg@v0.2.0`.
+With the original local module directory absent, the packaged recipe built the
+3,180,579-byte component offline in 14.299 seconds. The matching development
+node ran five signed calls. The old Windows controller reported
+`developer-bundle-abi` when asked to install the newer v5 compiler.
+
+The receipt identifies the released compiler inventories, source revisions,
+scenario payload digests, exact component outputs and the separate Go candidate.
+[Outside-library qualification record](../testing/evidence/packaged-language-library-workflows-2026-12-03.json)
+
 The WSL image and packaged Linux qualification image install Ubuntu packages
 from checked-in SHA-256 locks. If Ubuntu's live archive, security mirror and
 dated snapshot cannot return a package, the installer requests the original
