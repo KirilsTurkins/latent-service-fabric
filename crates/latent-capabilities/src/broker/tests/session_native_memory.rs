@@ -389,6 +389,32 @@ fn original_session_native_refusal_rolls_back_unallocated_preparations_and_admis
 }
 
 #[test]
+fn dispatched_authority_remains_current_during_an_unrelated_handle_lookup_and_stops_on_close() {
+    let fixture = Fixture::new(CapabilityBrokerLimits::default());
+    let (request, control) = fixture.request("active-recheck");
+    let session = fixture.session(&request, &control);
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let mut call = session
+        .dispatch(handle, "read", resource(), b"input", output(), |call| call)
+        .unwrap();
+    session.close_handle(handle).unwrap();
+    let before = fixture.broker.snapshot();
+    {
+        let _table = session.core.state.lock().unwrap();
+        call.recheck_authority().unwrap();
+        assert_eq!(fixture.broker.snapshot(), before);
+    }
+    session.close();
+    assert_eq!(
+        call.recheck_authority().unwrap_err().code,
+        PlatformErrorCode::Cancelled
+    );
+    assert_eq!(session.observer().live_calls(), 1);
+    drop(call);
+    assert!(session.observer().is_quiescent());
+}
+
+#[test]
 fn original_session_native_observer_and_reused_registry_never_credit_a_fresh_budget() {
     let fixture = Fixture::new(CapabilityBrokerLimits {
         maximum_sessions: 1,

@@ -156,18 +156,29 @@ impl Work {
         let live = core.owner.live.try_read().map_err(|_| busy())?;
         let binding = &core.plan.bindings[row.binding];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
-        let state = core.state.try_lock().map_err(|_| busy())?;
-        if !*live
-            || !*installed
-            || (require_audit
-                && state
-                    .slots
-                    .get(usize::from(row.id.wire_parts().0))
-                    .and_then(Option::as_ref)
-                    .is_none_or(|current| !HandleEntryOwner::ptr_eq(current, &row)))
-        {
+        let _scope = core.active_call_scope.try_read().map_err(|_| busy())?;
+        if core.state.is_poisoned() {
+            return Err(busy());
+        }
+        if !*live || !*installed {
             return Err(denied());
         }
+        // Only a call awaiting its first required-audit dispatch needs the
+        // lookup to stay published. Accepted calls retain their original row.
+        let _lookup = if require_audit {
+            let state = core.state.try_lock().map_err(|_| busy())?;
+            if state
+                .slots
+                .get(usize::from(row.id.wire_parts().0))
+                .and_then(Option::as_ref)
+                .is_none_or(|current| !HandleEntryOwner::ptr_eq(current, &row))
+            {
+                return Err(denied());
+            }
+            Some(state)
+        } else {
+            None
+        };
         let dimensions = super::stream_budget::policy_bytes(
             self.input_size,
             self.maximum_output_bytes,
