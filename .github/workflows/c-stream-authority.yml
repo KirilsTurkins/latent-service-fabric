@@ -62,6 +62,17 @@ jobs:
           python3 -m pip install -r tools/requirements.lock
           sudo apt-get update
           sudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap
+          # The captured C build executes its tools in Bubblewrap's private namespaces.
+          if ! bwrap --unshare-all --ro-bind / / -- /usr/bin/true; then
+            sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+            bwrap --unshare-all --ro-bind / / -- /usr/bin/true
+          fi
           python3 -B tools/install_guest_bindgen.py "$RUNNER_TEMP/c-stream-bindgen"
           echo "$RUNNER_TEMP/c-stream-bindgen" >> "$GITHUB_PATH"
       - name: Build this checkout's CLI, signer, packagers and installed stream node
