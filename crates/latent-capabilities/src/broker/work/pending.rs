@@ -1,11 +1,10 @@
-//! One set of refundable reservations and one audit owner across clock admission.
+//! One set of refundable reservations and one audit owner across local host call admission.
 use super::NativeBuffer;
 use super::{CapabilityCallCost, ProviderCall, Work, WorkLifetime};
-use crate::broker::clock::{try_session_state, AttemptFailure};
+use crate::broker::clock::{AttemptFailure, LocalCall, try_session_state};
 use crate::broker::{
-    busy, capacity, denied, error,
+    CapabilitySession, Kind, busy, capacity, denied, error,
     session::{HandleEntryOwner, SessionCoreOwner},
-    CapabilitySession, HostClock, Kind,
 };
 use latent_core::{BudgetDimension, PlatformError, PlatformErrorCode};
 use latent_policy::capability::ResourceTarget;
@@ -17,7 +16,7 @@ use std::{
 pub(in crate::broker) struct PendingWork {
     core: SessionCoreOwner,
     row: HandleEntryOwner,
-    clock: HostClock,
+    operation: LocalCall,
     work: Option<Work>,
     entered: bool,
 }
@@ -26,12 +25,12 @@ impl PendingWork {
     pub(in crate::broker) fn new(
         session: &CapabilitySession,
         row: HandleEntryOwner,
-        clock: HostClock,
+        operation: LocalCall,
     ) -> Self {
         Self {
             core: session.core.clone(),
             row,
-            clock,
+            operation,
             work: None,
             entered: false,
         }
@@ -56,9 +55,9 @@ impl PendingWork {
         core.check()?;
         if !*live
             || !*installed
-            || row.operation != self.clock.operation()
+            || row.operation != self.operation.operation()
             || row.resource.target() != ResourceTarget::Clock
-            || binding.provider.capability != self.clock.capability()
+            || binding.provider.capability != self.operation.capability()
             || state
                 .slots
                 .get(usize::from(row.id.wire_parts().0))
@@ -67,7 +66,7 @@ impl PendingWork {
         {
             return Err(denied().into());
         }
-        if core.owner.limits.maximum_output_bytes < 8
+        if core.owner.limits.maximum_output_bytes < self.operation.output_bytes()
             || core.stats.calls.load(Ordering::Acquire)
                 >= core.owner.limits.maximum_calls_per_session
         {
@@ -75,12 +74,12 @@ impl PendingWork {
         }
         let decision = core.decision(
             row.binding,
-            self.clock.operation(),
+            self.operation.operation(),
             ResourceTarget::Clock,
             0,
-            8,
+            self.operation.output_bytes(),
         )?;
-        // Waiting never converts the clock's synchronous audit contract into
+        // Waiting never converts the synchronous WIT audit contract into
         // a required-journal dispatch or bypasses a required-audit policy.
         if decision.requires_audit() {
             return Err(error(
@@ -89,9 +88,10 @@ impl PendingWork {
             )
             .into());
         }
-        let cost = CapabilityCallCost::new(8).with_charge(BudgetDimension::CpuFuel, 100)?;
+        let cost = CapabilityCallCost::new(self.operation.output_bytes())
+            .with_charge(BudgetDimension::CpuFuel, 100)?;
         cost.validate_minimum(
-            self.clock.operation(),
+            self.operation.operation(),
             &binding.provider.minimum_call_charges,
         )?;
         let policy_deadline = core
@@ -112,9 +112,9 @@ impl PendingWork {
             .into());
         }
         if self.work.is_none() {
-            self.work = Some(Self::reserve(core, row, self.clock, cost, deadline)?);
+            self.work = Some(Self::reserve(core, row, self.operation, cost, deadline)?);
         }
-        let work = self.work.as_mut().expect("pending clock work");
+        let work = self.work.as_mut().expect("pending local call work");
         work.deadline = work.deadline.min(deadline);
         core.plan.with_routes(&mut || {
             core.owner.policies.with_current_dependencies(
@@ -152,14 +152,17 @@ impl PendingWork {
     fn reserve(
         core: &SessionCoreOwner,
         row: &HandleEntryOwner,
-        clock: HostClock,
+        operation: LocalCall,
         cost: CapabilityCallCost,
         deadline: Instant,
     ) -> Result<Work, PlatformError> {
         let call_slot = core.owner.counters.acquire(Kind::Call, 1)?;
         let result = core.owner.counters.acquire(Kind::Result, 1)?;
         let input_bytes = core.owner.counters.acquire(Kind::Buffer, 0)?;
-        let output_bytes = core.owner.counters.acquire(Kind::Buffer, 8)?;
+        let output_bytes = core
+            .owner
+            .counters
+            .acquire(Kind::Buffer, operation.output_bytes())?;
         let metadata = core.owner.counters.acquire(
             Kind::Metadata,
             if core.owner.audit.is_some() {
@@ -169,17 +172,21 @@ impl PendingWork {
             },
         )?;
         let pending_budget = cost.reserve(&core.budget)?;
-        let prepared =
-            crate::broker::audit::CallAudit::prepare(core, row.binding, clock.operation(), false)?;
+        let prepared = crate::broker::audit::CallAudit::prepare(
+            core,
+            row.binding,
+            operation.operation(),
+            false,
+        )?;
         let id = crate::broker::session::next_incarnation()?;
         let audit = if let Some(prepared) = prepared {
             prepared.capture(
                 core,
                 row.binding,
-                clock.operation(),
+                operation.operation(),
                 ResourceTarget::Clock,
                 crate::broker::audit::request_digest(
-                    clock.operation(),
+                    operation.operation(),
                     ResourceTarget::Clock,
                     &[],
                     None,
@@ -199,7 +206,7 @@ impl PendingWork {
             session: core.clone(),
             id,
             deadline,
-            maximum_output_bytes: 8,
+            maximum_output_bytes: operation.output_bytes(),
             stream_budget: None,
             input_bytes,
             output_bytes,
@@ -208,7 +215,7 @@ impl PendingWork {
             lifetime: WorkLifetime {
                 stats: core.stats.clone(),
                 active: false,
-                buffer_bytes: 8,
+                buffer_bytes: operation.output_bytes(),
                 _slot: call_slot,
             },
         })

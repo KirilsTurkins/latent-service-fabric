@@ -24,7 +24,7 @@ fn selected_handle_native(fixture: &ClockFixture) -> (latent_executor::Execution
 
 #[test]
 fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication() {
-    use crate::broker::session::{native_handle, HandleEntryOwner};
+    use crate::broker::session::{HandleEntryOwner, native_handle};
     let fixture = ClockFixture::new(HostClock::Wall, CapabilityBrokerLimits::default(), false);
     let (request, control) = selected_handle_native(&fixture);
     let session = fixture.base.session(&request, &control);
@@ -38,14 +38,16 @@ fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication
     pending(future.as_mut());
     let retained = fixture.base.broker.snapshot();
     assert_eq!(retained.handles, before.handles + 1);
-    assert!(session
-        .core
-        .state
-        .lock()
-        .unwrap()
-        .slots
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        session
+            .core
+            .state
+            .lock()
+            .unwrap()
+            .slots
+            .iter()
+            .all(Option::is_none)
+    );
     assert_eq!(control.budget.host_memory_bytes(), baseline + bytes);
     assert_eq!(control.budget.outstanding_reservations(), 6);
     for _ in 0..3 {
@@ -74,7 +76,7 @@ fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication
 
 #[test]
 fn original_pending_clock_handle_native_refusal_does_not_publish_or_count_a_row() {
-    use crate::broker::session::{native_handle, HandleEntryOwner};
+    use crate::broker::session::{HandleEntryOwner, native_handle};
     let fixture = ClockFixture::new(
         HostClock::Monotonic,
         CapabilityBrokerLimits::default(),
@@ -96,14 +98,16 @@ fn original_pending_clock_handle_native_refusal_does_not_publish_or_count_a_row(
         .unwrap();
     assert_eq!(failure.code, PlatformErrorCode::ResourceExhausted);
     fixture.idle(&session, before);
-    assert!(session
-        .core
-        .state
-        .lock()
-        .unwrap()
-        .slots
-        .iter()
-        .all(Option::is_none));
+    assert!(
+        session
+            .core
+            .state
+            .lock()
+            .unwrap()
+            .slots
+            .iter()
+            .all(Option::is_none)
+    );
     assert_eq!(control.budget.host_memory_bytes(), baseline + held_bytes);
     assert_eq!(control.budget.outstanding_reservations(), 5);
     assert_eq!(
@@ -548,4 +552,44 @@ fn pending_clock_slot_collision_denies_without_clearing_the_foreign_live_row() {
     drop(call);
     session.close_handle(foreign).unwrap();
     f.idle(&session, before);
+}
+
+#[test]
+fn task_park_and_wake_wait_before_effect_with_their_original_budget() {
+    use crate::broker::clock::LocalCall;
+    for transition in [HostTaskTransition::Park, HostTaskTransition::Wake] {
+        let operation = LocalCall::Task(transition);
+        for hold_at in [1, 2] {
+            let (base, fence, _provider) =
+                ClockFixture::prepare(Fixture::new(Default::default()), operation, false);
+            let (mut request, control) = base.request("runtime-task-transition");
+            request.imports = vec![BoundImport {
+                capability: latent_core::CapabilityId(operation.capability().into()),
+                contract: operation.capability().into(),
+                opaque_handle: "not-authority".into(),
+            }];
+            let session = base.session(&request, &control);
+            let before = base.broker.snapshot();
+            fence.hold_at.store(hold_at, Ordering::SeqCst);
+            let timer = Timer::new();
+            let mut future = Box::pin(session.begin_host_task_transition(transition, &timer));
+            pending(future.as_mut());
+            let retained = base.broker.snapshot();
+            timer.advance(Duration::from_millis(10));
+            pending(future.as_mut());
+            assert_eq!(base.broker.snapshot(), retained);
+            assert_eq!(session.observer().live_calls(), 0);
+            fence.hold_at.store(0, Ordering::SeqCst);
+            timer.advance(Duration::from_millis(10));
+            let call = ready(future).unwrap();
+            assert_eq!(
+                control.budget.remaining_at(Instant::now()).cpu_fuel,
+                request.budget.cpu_fuel - 100
+            );
+            assert_eq!(session.observer().live_calls(), 1);
+            drop(call);
+            assert_eq!(base.broker.snapshot(), before);
+            assert_eq!(session.observer().retained_handles(), 0);
+        }
+    }
 }

@@ -122,7 +122,25 @@ impl ClockFixture {
     pub fn new(clock: HostClock, limits: CapabilityBrokerLimits, required: bool) -> Self {
         Self::from_base(Fixture::new(limits), clock, required)
     }
-    pub fn from_base(mut base: Fixture, clock: HostClock, required: bool) -> Self {
+    pub fn from_base(base: Fixture, clock: HostClock, required: bool) -> Self {
+        let (base, fence, provider) = Self::prepare(
+            base,
+            crate::broker::clock::LocalCall::Clock(clock),
+            required,
+        );
+        Self {
+            base,
+            fence,
+            clock,
+            _provider: provider,
+        }
+    }
+
+    pub(super) fn prepare(
+        mut base: Fixture,
+        call: crate::broker::clock::LocalCall,
+        required: bool,
+    ) -> (Fixture, Arc<Fence>, ProviderRegistration) {
         let digest = format!("sha256:{}", "3".repeat(64));
         for (id, kind, document) in [
             (
@@ -131,15 +149,15 @@ impl ClockFixture {
                 json!({"formatVersion":1,"tenant":"a","rules":[{
                     "id":"allow-clock","effect":"allow","principals":[{"kind":"user","subject":"alice"}],
                     "services":["echo"],"publications":[base.publication.publication().as_str()],
-                    "capability":clock.capability(),"operations":[clock.operation()],"resources":{"kind":"clock"},
-                    "requireAudit":required,"ceiling":{"operations":1,"inputBytes":0,"outputBytes":8,"wallTimeMillis":5000}
+                    "capability":call.capability(),"operations":[call.operation()],"resources":{"kind":"clock"},
+                    "requireAudit":required,"ceiling":{"operations":1,"inputBytes":0,"outputBytes":call.output_bytes(),"wallTimeMillis":5000}
                 }]}),
             ),
             (
                 "clock-binding",
                 RecordKind::ProviderBinding,
                 json!({"formatVersion":1,"tenant":"a",
-                "capability":clock.capability(),"providerProfile":"clock-fixture-v1",
+                "capability":call.capability(),"providerProfile":"clock-fixture-v1",
                 "configurationDigest":digest,"configurationEpoch":1,"restriction":{"operations":[]}}),
             ),
         ] {
@@ -162,13 +180,13 @@ impl ClockFixture {
         let provider = base
             .broker
             .register_provider(ProviderConfiguration {
-                capability: clock.capability(),
+                capability: call.capability(),
                 profile: "clock-fixture-v1",
                 configuration_digest: &digest,
                 configuration_epoch: 1,
                 restriction_json: br#"{"operations":[]}"#,
                 minimum_call_charges: &[ProviderBudgetRequirement {
-                    operation: clock.operation(),
+                    operation: call.operation(),
                     dimension: latent_core::BudgetDimension::CpuFuel,
                     minimum: 100,
                 }],
@@ -185,7 +203,7 @@ impl ClockFixture {
                         b"clock fixture",
                     )),
                     provider: &provider.reference(),
-                    imported_operations: &[clock.operation().into()],
+                    imported_operations: &[call.operation().into()],
                     policy_ids: &["clock-policy".into()],
                     provider_binding_id: "clock-binding",
                     deployment_restriction_json: br#"{"operations":[]}"#,
@@ -198,12 +216,7 @@ impl ClockFixture {
                 Instant::now() + Duration::from_secs(10),
             )
             .unwrap();
-        Self {
-            base,
-            fence,
-            clock,
-            _provider: provider,
-        }
+        (base, fence, provider)
     }
     pub fn request(&self) -> (ExecutionRequest, Control) {
         let (mut request, control) = self.base.request("clock-currentness");
