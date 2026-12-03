@@ -59,8 +59,55 @@ class Route(Protocol):
     def verify_final(self, component: bytes, surface: dict) -> None: ...
 
 
+class UnqualifiedProfile(ValueError):
+    def __init__(self):
+        super().__init__('rust-thread-private-executor-and-canonical-graph-unqualified')
+
+
 def select(prepared_std, rustc: Path) -> Route:
-    # Deliberately before application compilation. A future implementation
-    # must bind the exact tool/build provenance and final graph here; changing
-    # a boolean in a caller-selected document is never an enablement path.
-    raise ValueError('rust-thread-private-executor-and-canonical-graph-unqualified')
+    # The prepared sysroot alone supplies no private executor or canonical ABI proof.
+    raise UnqualifiedProfile()
+
+
+class UnqualifiedLinkedProfile(UnqualifiedProfile):
+    def __init__(self, profile: str, inputs: list[dict]):
+        super().__init__()
+        self.profile = profile
+        self.inputs = inputs
+
+
+def select_linked(prepared_std, rustc: Path, module: Path, output: Path,
+                  source_digest: str, capture_digest: str | None) -> Route:
+    """Bind the refusal to the ordinary Cargo product and selected runtime."""
+    from tools import rust_thread_object_graph as graph
+    from tools.rust_capsule_build import retain_raw_core
+    from tools.rust_capsule_project import digest, write_json
+
+    try:
+        return select(prepared_std, rustc)
+    except UnqualifiedProfile as refusal:
+        # The original error remains authoritative if diagnostic retention fails.
+        try:
+            raw = retain_raw_core(module, output, source_digest, maximum=graph.MAX_CORE_BYTES)
+            material = prepared_std.material()
+            inputs = [{'kind': 'runtime', 'profile': prepared_std.profile, 'digest': digest(material)},
+                      {'kind': 'compiler', 'digest': prepared_std.value['tools']['rustc']['digest']}]
+            if capture_digest is not None:
+                inputs.append({'kind': 'application', 'digest': capture_digest})
+            observation = {'formatVersion': 1, 'profile': prepared_std.profile, 'inputs': inputs,
+                'sourceDigest': source_digest, 'coreDigest': digest(raw), 'coreBytes': len(raw),
+                'preparedBuildIdentity': prepared_std.value['identity'], 'authority': 'none'}
+            try:
+                _, imports, _ = graph.code(raw)
+            except ValueError:
+                observation['importInspection'] = 'unsupported-core-encoding'
+            else:
+                modules = ('$root', 'latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0')
+                observation.update(importInspection='linked-function-declarations',
+                    functionImports=len(imports), runtimeFunctionImports={
+                        name: sum(module_name == name for module_name, _ in imports) for name in modules})
+            (output / 'rust-standard-runtime.json').write_bytes(material)
+            write_json(output / 'rust-thread-linked-core.json', observation)
+        except (OSError, ValueError):
+            raise refusal
+        raise UnqualifiedLinkedProfile(prepared_std.profile, inputs) from refusal
