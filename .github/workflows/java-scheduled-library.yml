@@ -8,6 +8,7 @@ on:
       - 'tools/qualify_java_scheduled_library.py'
       - 'tools/qualify_java_retained_fibers.py'
       - 'tools/qualify_java_fibers.py'
+      - 'tools/tests/test_java_future_cancel_interrupt.py'
       - 'tools/java_fiber_library_inputs.py'
       - 'tools/java_dependency_resolution.py'
       - 'tools/java_registry_tls.py'
