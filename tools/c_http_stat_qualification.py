@@ -34,7 +34,8 @@ from tools.static_api.node import policy
 
 CASES = ('missing-grant', 'normal', 'denied', 'not-found', 'redirect', 'oversized', 'fresh', 'range', 'range-ignored', 'range-denied',
          'range-unsolicited', 'range-before', 'range-chunked', 'range-short-body', 'range-long-body', 'modified',
-         'conditional-get', 'conditional-head', 'conditional-changed', 'conditional-denied')
+         'conditional-get', 'conditional-head', 'conditional-changed', 'conditional-denied',
+         'request-timeout', 'body-timeout', 'root-timeout', 'fresh-after-timeout')
 PROBE = 'sdk/c-guest/runtime-fixtures/libfetch/stat-probe.c'
 SELF = 'tools/c_http_stat_qualification.py'
 WORKFLOW = '.github/workflows/c-http-stat-qualification.yml'
@@ -105,6 +106,8 @@ class RangePeer(Peer):
             if record.vector.identity == 'oversized-body':
                 require(b'range' not in record.parser.headers, 'c-oversized-unexpected-range')
                 self.oversized_requests += 1
+            elif record.vector.identity in ('pending-headers', 'partial-body'):
+                require(b'range' not in record.parser.headers, 'c-deadline-unexpected-range')
             elif record.vector.identity == 'domain-json' and record.parser.headers.get(b'range') in CHUNKED_RANGES:
                 self.chunked_range_requests[CHUNKED_RANGES[record.parser.headers[b'range']]] += 1
             elif record.vector.identity == 'domain-json' and b'range' not in record.parser.headers:
@@ -164,7 +167,7 @@ def install(client, node, target, origin):
     for method, paths in [('HEAD', ['/conformance/json', '/conformance/status/404', '/conformance/redirect',
                                    '/conformance/body/boundary']),
                           ('GET', ['/conformance/echo', '/conformance/json', '/conformance/body/boundary',
-                                   '/conformance/body/oversized'])]:
+                                   '/conformance/body/oversized', '/conformance/hold/headers', '/conformance/body/partial'])]:
         rules.append({'id': 'ordinary-libfetch-' + method.lower(), 'effect': 'allow',
             'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
             'services': [target['service']], 'publications': [target['publication']],
@@ -185,13 +188,21 @@ def cell(client, probe, target, peer, output, case):
                'range-unsolicited': 'domain-json', 'range-before': 'method-bytes',
                'range-chunked': 'domain-json', 'range-short-body': 'domain-json', 'range-long-body': 'domain-json',
                'conditional-get': 'domain-json', 'conditional-head': 'domain-json',
-               'conditional-changed': 'domain-json', 'conditional-denied': 'http-404'}
+               'conditional-changed': 'domain-json', 'conditional-denied': 'http-404',
+               'request-timeout': 'pending-headers', 'body-timeout': 'partial-body', 'root-timeout': 'pending-headers',
+               'fresh-after-timeout': 'domain-json'}
     require(case in CASES, 'c-stat-closed-case-set')
     before, revision = peer.observation(), owner.selected_revision(client, target)
     validate(before)
     activation = 'c-stat-' + case
     mode = 'normal' if case == 'missing-grant' else case
-    process = owner.start_http_call(client, target, mode + '\n' + peer.url(vectors[case]), activation)
+    if case == 'fresh-after-timeout':
+        mode = 'fresh'
+    invocation = target
+    if case == 'root-timeout':
+        require(target['budget']['wallTimeLimitMillis'] >= 1500, 'c-stat-root-deadline-budget')
+        invocation = {**target, 'budget': {**target['budget'], 'wallTimeLimitMillis': 1500}}
+    process = owner.start_http_call(client, invocation, mode + '\n' + peer.url(vectors[case]), activation)
     deadline, primary = min(client.deadline, time.monotonic() + 8), False
     try:
         while not process.owner.exited():
@@ -218,6 +229,9 @@ def cell(client, probe, target, peer, output, case):
         expected = {
             'normal': (0, [{'ok': f'{len(json_bytes(DOMAIN))}:0:0'}]),
             'fresh': (0, [{'ok': f'{len(json_bytes(DOMAIN))}:0:0'}]),
+            'fresh-after-timeout': (0, [{'ok': f'{len(domain)}:0:0'}]),
+            'request-timeout': (3, [{'err': 'libfetch-response-uncertain'}]),
+            'body-timeout': (3, [{'err': 'libfetch-body-timeout:first'}]),
             'denied': (3, [{'err': 'permission-denied'}]),
             'not-found': (3, [{'err': 'unavailable'}]),
             'redirect': (3, [{'err': 'redirect-unsupported'}]),
@@ -246,8 +260,12 @@ def cell(client, probe, target, peer, output, case):
                             ('cpuFuel', 'peakMemoryBytes', 'outboundRequests')),
                     'c-stat-missing-http-grant-prevents-guest')
         else:
-            require(type(row['exitCode']) is int and (row['exitCode'], row['decoded']) == expected[case],
-                    'c-stat-exact-ordinary-result')
+            if case == 'root-timeout':
+                require(row['exitCode'] == 4 and row['decoded'] is None
+                        and response['error']['code'] == 'deadline-exceeded', 'c-stat-original-root-deadline')
+            else:
+                require(type(row['exitCode']) is int and (row['exitCode'], row['decoded']) == expected[case],
+                        'c-stat-exact-ordinary-result')
             require(0 < owner.integer(consumed['cpuFuel']) <= 1_000_000_000
                     and 0 < owner.integer(consumed['peakMemoryBytes']) <= 32 * 1024**2
                     and all(owner.integer(consumed[key]) == 0 for key in ('stateReadBytes', 'stateWriteBytes',
@@ -263,7 +281,8 @@ def cell(client, probe, target, peer, output, case):
         if case in ('missing-grant', 'denied', 'range-denied', 'conditional-denied'):
             require_zero_contact(before, observed)
         else:
-            get = case.startswith('range') or case in ('oversized', 'conditional-get', 'conditional-changed')
+            get = case.startswith('range') or case in ('oversized', 'conditional-get', 'conditional-changed',
+                                                      'request-timeout', 'body-timeout', 'root-timeout')
             require(change['startedRequests'] == 1 and len(change['requests']) == 1
                     and change['requests'][0]['vector'] == vectors[case]
                     and change['requests'][0]['method'] == ('GET' if get else 'HEAD')
@@ -271,10 +290,20 @@ def cell(client, probe, target, peer, output, case):
                     and change['requests'][0]['authorizationPresent'] is True
                     and change['rejectedRequests'] == change['connectionBoundRejections'] == 0,
                     'c-stat-one-authenticated-head-no-replay')
+        if case in ('request-timeout', 'body-timeout', 'root-timeout'):
+            events = change['events']
+            body = case == 'body-timeout'
+            written = change['requests'][0]['responseBytesWritten']
+            require(change['acceptedConnections'] == 1 and change['completedResponseWrites'] == 0
+                    and (written > 5 if body else written == 0)
+                    and any(e['kind'] == 'gate-pending' and e.get('phase') == ('body' if body else 'headers')
+                            for e in events)
+                    and all(e['kind'] not in ('gate-released', 'peer-request-deadline') for e in events)
+                    and owner.integer(consumed['outboundRequests']) == 1, 'c-stat-held-deadline-no-replay')
         require(observed['openConnections'] == 0, 'c-stat-no-peer-owners-left')
         write_json(output / ('peer-' + activation + '.json'), observed)
         retirement = owner.retire(client, probe, target, output, activation)
-        if case == 'redirect':
+        if case in ('redirect', 'request-timeout', 'body-timeout', 'root-timeout'):
             # Both origins remain live. Drain any immediately pending contact
             # after the original activation is retired, then fail on any new
             # connection or request instead of treating an idle snapshot as a fence.
@@ -283,8 +312,14 @@ def cell(client, probe, target, peer, output, case):
             require_zero_contact(observed, after_retirement)
             require(after_retirement['openConnections'] == 0, 'c-redirect-no-late-peer-owners')
             write_json(output / ('peer-post-retirement-' + activation + '.json'), after_retirement)
-        return {'case': case, 'activation': activation, 'exitCode': row['exitCode'],
-                'peerDelta': change, 'retirement': retirement}
+        result = {'case': case, 'activation': activation, 'exitCode': row['exitCode'],
+                  'peerDelta': change, 'retirement': retirement}
+        if case in ('request-timeout', 'body-timeout', 'root-timeout'):
+            result['deadline'] = {'requestedMillis': 4000 if case == 'root-timeout' else 1000,
+                                  'rootMillis': invocation['budget']['wallTimeLimitMillis'],
+                                  'guest': row['decoded'], 'host': (response.get('error') or {}).get('code'),
+                                  'consumption': consumed}
+        return result
     except BaseException:
         primary = True
         write_json(output / ('peer-failed-' + activation + '.json'), peer.observation())
@@ -518,12 +553,12 @@ def run_node(artifact, native, output, deadline):
                     'c-stat-all-primary-invocations')
             final_peer = peer.observation()
             validate(final_peer)
-            require(final_peer['acceptedConnections'] == final_peer['startedRequests'] == 16
+            require(final_peer['acceptedConnections'] == final_peer['startedRequests'] == 20
                     and all(row['role'] == 'primary' for row in final_peer['requests'])
                     and peer.range_requests == 3 and peer.unsolicited_requests == 1
                     and peer.early_range_requests == 1 and peer.oversized_requests == 1
                     and peer.chunked_range_requests == {6: 1, 7: 1, 8: 1},
-                    'c-stat-sixteen-primary-contacts-including-conditional-requests')
+                    'c-stat-primary-contacts-including-deadlines')
             record['chunkedRangeRequests'] = {str(offset): count for offset, count in peer.chunked_range_requests.items()}
             require(peer.conditional_requests == [
                 ['GET', 'Fri, 01 Jan 2100 00:00:00 GMT'], ['HEAD', 'Fri, 01 Jan 2100 00:00:00 GMT'],
