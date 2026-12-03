@@ -21,6 +21,32 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         # authenticated v1 fixture immutable; fake tools bind their own bytes.
         return json.loads(CONTROL_FIXTURE.read_bytes())
 
+    def test_wait_any_requires_original_listener_cleanup_and_exact_original_count(self):
+        from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
+
+        def validate(receipt):
+            task_wait.validate_receipt(receipt, finite=True, managed=True, aggregate=True)
+
+        previous = {
+            **self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
+            'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.EVENT_CONTEXT_EXPECTED),
+            'generatedHelperCount': 116, 'unchangedOriginalMethods': 44703,
+            'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
+        }
+        current = copy.deepcopy(previous)
+        current['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
+        current['unchangedOriginalMethods'] -= 1
+        validate(current)
+        validate(previous)
+        for key in ('cleanup', 'rewrittenBody', 'exceptionalExit', 'originalMethods'):
+            changed = copy.deepcopy(current)
+            changed['aggregateTaskWait']['waitAny'].pop(key)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate(changed)
+        current['unchangedOriginalMethods'] += 1
+        with self.assertRaises(ValueError):
+            validate(current)
+
     def test_current_receipt_binds_both_single_helpers_and_preserves_history(self):
         from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
         current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
@@ -150,9 +176,9 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             arguments[-2].write_bytes(b'aggregate-control')
             from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
             current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
-                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED),
+                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
                        'generatedHelperCount': 116, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
-                       'unchangedOriginalMethods': 44703,
+                       'unchangedOriginalMethods': 44702,
                        'outputDigest': digest(b'aggregate-control')}
             write_json(arguments[-1], current)
         control.run_tool = rewrite
@@ -179,7 +205,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         result = intermediate.finish(control.project, control.evidence, corelib_port=final)
         self.assertEqual(result['selection']['requiredDeclarations'], sorted(DECLARATIONS))
         self.assertEqual(result['nativeAotReferenceBinding']['finalCoreLibDerivation']['selectedDigest'], final.identity['digest'])
-        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.PREFETCH_POLL_EXPECTED)
+        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
         self.assertEqual(intermediate.assembly.read_bytes(), b'aggregate-control')
         response.write_text('-r:'+str(intermediate.assembly)+'\n')
         with self.assertRaisesRegex(ValueError, 'native-aot-reference-drift'):
