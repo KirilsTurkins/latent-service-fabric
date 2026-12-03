@@ -172,12 +172,11 @@ def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign', signed, artifact], check=True, capture_output=True, timeout=90)
         selector = owners.enter_context(selectors.DefaultSelector())
-        peers = []
-        for _ in range(2):
-            peer = SmtpPeer(selector)
-            peers.append(peer)
-            owners.callback(peer.close)
-        allowed, alternate = peers
+        allowed = GatedSmtpPeer(selector, scenario='mutation') if rotate_provider else SmtpPeer(selector)
+        owners.callback(allowed.close)
+        alternate = SmtpPeer(selector)
+        owners.callback(alternate.close)
+        peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
