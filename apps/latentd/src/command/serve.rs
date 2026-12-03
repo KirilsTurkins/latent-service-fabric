@@ -64,7 +64,8 @@ async fn serve(
     threads: RuntimeThreads,
     reload: Option<crate::config::StreamReloadGuard>,
 ) -> Result<ShutdownReport, Failure> {
-    let mut signals = StopSignals::new(reload.is_some())?;
+    let mut signals =
+        StopSignals::new(reload.is_some(), settings.transactional_triggers.is_some())?;
     let node_id = settings.node.id.0.clone();
     let shutdown_timeout = settings
         .shutdown_grace
@@ -110,12 +111,16 @@ struct StopSignals {
     interrupt: Signal,
     terminate: Signal,
     reload: Option<Signal>,
-    publish_bindings: Option<Signal>,
-    drain_streams: Option<Signal>,
+    user_defined1: Option<Signal>,
+    user_defined2: Option<Signal>,
+    inbox_control: bool,
 }
 
 impl StopSignals {
-    fn new(streams_enabled: bool) -> Result<Self, Failure> {
+    fn new(streams_enabled: bool, inbox_configured: bool) -> Result<Self, Failure> {
+        // The development stream profile already owns both operator signals.
+        let inbox_control = inbox_configured && !streams_enabled;
+        let user_signals = streams_enabled || inbox_control;
         Ok(Self {
             interrupt: signal(SignalKind::interrupt())
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
@@ -125,14 +130,15 @@ impl StopSignals {
                 .then(|| signal(SignalKind::hangup()))
                 .transpose()
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
-            publish_bindings: streams_enabled
+            user_defined1: user_signals
                 .then(|| signal(SignalKind::user_defined1()))
                 .transpose()
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
-            drain_streams: streams_enabled
+            user_defined2: user_signals
                 .then(|| signal(SignalKind::user_defined2()))
                 .transpose()
                 .map_err(|_| Failure::new("signal", PlatformErrorCode::Unavailable))?,
+            inbox_control,
         })
     }
 
@@ -150,7 +156,7 @@ impl StopSignals {
                 biased;
                 signal = self.interrupt.recv() => return signal_received(signal),
                 signal = self.terminate.recv() => return signal_received(signal),
-                received = stream_signal(&mut self.reload) => {
+                received = optional_signal(&mut self.reload) => {
                     signal_received(received)?;
                     #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
                     if let Some(guard) = reload {
@@ -163,8 +169,12 @@ impl StopSignals {
                         status::stream_control(node_id, result.as_ref(), node.outbound_stream_control_status().ok().as_ref())?;
                     }
                 }
-                received = stream_signal(&mut self.publish_bindings) => {
+                received = optional_signal(&mut self.user_defined1) => {
                     signal_received(received)?;
+                    if self.inbox_control {
+                        status::inbox_control(node_id, node.resume_transactional_triggers().as_ref())?;
+                        continue;
+                    }
                     #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
                     if let Some(guard) = reload {
                         let result = tokio::select! {
@@ -176,8 +186,12 @@ impl StopSignals {
                         status::stream_control(node_id, result.as_ref(), node.outbound_stream_control_status().ok().as_ref())?;
                     }
                 }
-                received = stream_signal(&mut self.drain_streams) => {
+                received = optional_signal(&mut self.user_defined2) => {
                     signal_received(received)?;
+                    if self.inbox_control {
+                        status::inbox_control(node_id, node.pause_transactional_triggers().as_ref())?;
+                        continue;
+                    }
                     #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
                     if let Some(guard) = reload {
                         let result = tokio::select! {
@@ -199,7 +213,7 @@ impl StopSignals {
     }
 }
 
-async fn stream_signal(signal: &mut Option<Signal>) -> Option<()> {
+async fn optional_signal(signal: &mut Option<Signal>) -> Option<()> {
     match signal {
         Some(signal) => signal.recv().await,
         None => std::future::pending().await,

@@ -158,8 +158,15 @@ and sequence. It reads the enrolled source's retained disposition from the node
 store. Read broker settlement separately when the broker is available.
 
 For a protected restart during review, set `transactionalTriggers.startPaused`
-to true. An unconfirmed or pending outcome requires resolution under the
-original identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+to true. On a running native node that uses transactional inputs and has no
+development outbound-stream controls, the local service operator can send
+`SIGUSR2` to pause intake and `SIGUSR1` to resume it. Check the
+`inbox-control` record for `accepting` and `activeDeliveries`. A pause
+stops new pulls between poll steps while the current delivery finishes
+with its original owners.
+
+An unconfirmed or pending outcome requires resolution under the original
+identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
 only when inspection returns the original durable technical-abort selector.
 After restoring older history, complete its separate inbox reconciliation
 before resuming delivery.
