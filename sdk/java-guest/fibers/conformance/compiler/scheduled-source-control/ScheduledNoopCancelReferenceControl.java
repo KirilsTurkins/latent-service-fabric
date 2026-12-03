@@ -37,8 +37,34 @@ public final class ScheduledNoopCancelReferenceControl {
                    if(!executor.awaitTermination(5,TimeUnit.SECONDS))throw new AssertionError("termination");}
         idle();
     }
+    private static void delayedCancellationPolicy(boolean purge) throws Exception {
+        var pool = new ScheduledThreadPoolExecutor(1, target -> null);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            if (pool.getRemoveOnCancelPolicy()) throw new AssertionError("policy-default");
+            var retained = pool.schedule(calls::incrementAndGet, 1, TimeUnit.DAYS);
+            if (!retained.cancel(false)) throw new AssertionError("retained-cancel");
+            pool.setRemoveOnCancelPolicy(true);
+            if (!pool.getRemoveOnCancelPolicy()) throw new AssertionError("policy-enable");
+            var removed = pool.scheduleAtFixedRate(calls::incrementAndGet, 1, 1, TimeUnit.DAYS);
+            if (!removed.cancel(false)) throw new AssertionError("removed-cancel");
+            pool.setRemoveOnCancelPolicy(false);
+            if (purge) pool.purge();
+            var returned = pool.shutdownNow();
+            if (calls.get() != 0 || !retained.isCancelled() || !removed.isCancelled()
+                    || returned.size() != (purge ? 0 : 1)
+                    || !purge && returned.get(0) != retained)
+                throw new AssertionError("original-delayed-queue");
+        } finally {
+            pool.shutdownNow();
+            if (!pool.awaitTermination(5, TimeUnit.SECONDS)) throw new AssertionError("termination");
+        }
+        idle();
+    }
+
     public static void main(String[] args) throws Exception {
         sourcePort=args.length==1 && args[0].equals("source");test(false);test(true);
-        System.out.println("SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor");
+        delayedCancellationPolicy(false); delayedCancellationPolicy(true);
+        System.out.println("SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor;default-retention;eager-removal;purge");
     }
 }

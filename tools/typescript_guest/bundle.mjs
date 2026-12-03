@@ -4,7 +4,7 @@ import { builtinModules } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { activationModule } from './activation_module.mjs';
-import { bufferBuiltin, BUFFER_PROFILE } from './buffer_builtin.mjs';
+import { bufferBuiltin, BUFFER_IMPLEMENTATION, BUFFER_PROFILE } from './buffer_builtin.mjs';
 import { bufferGlobalReferences, bufferGlobalBuiltin, BUFFER_GLOBAL_PROFILE, BUFFER_GLOBAL_PRIVATE } from './buffer_globals.mjs';
 import { netBuiltin, NET_PROFILE, NET_PRIVATE } from './net_builtin.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
@@ -129,7 +129,7 @@ const options = {
       const ownedGlobal = bufferGlobal.resolve(args);
       if (ownedGlobal) return ownedGlobal;
       if (imports.has(args.path)) return { path: args.path, external: true };
-      const ownedBuffer = bufferBackend.resolve(args.path);
+      const ownedBuffer = bufferBackend.resolve(args.path, args);
       if (ownedBuffer) return ownedBuffer;
       if (args.path.startsWith('node:') || builtins.has(args.path)) {
         return { errors: [{ text: 'standard-runtime-module-not-installed:' + args.path + ':' + (configuration.runtimeProfile || 'spidermonkey-public-sync-v1') }] };
@@ -185,6 +185,10 @@ for (const name of Object.keys(result.metafile.inputs)) {
     if (JSON.stringify(bufferBackend.selection()) !== '["node:buffer"]')
       throw new Error('compiler-owned-buffer-input-identity');
     continue; // Authenticated compiler recipe input, not an application capture.
+  }
+  if (name === 'lsf-owned-node-buffer:' + BUFFER_IMPLEMENTATION) {
+    if (!bufferBackend.selection().length) throw new Error('compiler-owned-buffer-input-identity');
+    continue;
   }
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;

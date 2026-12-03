@@ -1,5 +1,7 @@
 // Finite ordinary TCP Socket API. The compiler supplies this factory's backend;
 // applications select normal imports, never a transport/caller id/resource.
+import {socketWriteSize, copySocketWrite} from './node_buffer.mjs';
+
 export function createNodeNetModule(transport, Buffer, snapshotActive, target = globalThis) {
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
@@ -56,14 +58,16 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         /[^a-zA-Z0-9.:-]/.test(host)) throw error('ERR_INVALID_ARG_VALUE', 'connect');
     return [{host: host.toLowerCase(), port, transport: 'tcp', timeoutMillis: undefined}, listener];
   }
-  function copyBytes(data, encoding) {
+  function writeSize(data, encoding) {
     if (typeof data === 'string') {
       if (data.length > windowBytes) throw error('ERR_OUT_OF_RANGE', 'write');
-      return Buffer.from(data, encoding);
+      return socketWriteSize(data, encoding);
     }
-    if (!(data instanceof target.Uint8Array) || data.byteLength > maxQueuedBytes || encoding !== undefined)
+    if (!(data instanceof target.Uint8Array) || encoding !== undefined)
       throw error('ERR_INVALID_ARG_TYPE', 'write');
-    return Buffer.from(data);
+    const length = socketWriteSize(data);
+    if (length > maxQueuedBytes) throw error('ERR_INVALID_ARG_TYPE', 'write');
+    return length;
   }
   class Socket {
     #token; #listeners = new Map(); #writes = []; #dataAdmission;
@@ -429,13 +433,25 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         queue(() => { if (callback) callback(cause); this.destroy(cause); }); return false;
       }
       if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
-      const bytes = copyBytes(data, encoding);
-      if (bytes.length > maxQueuedBytes - queuedBytes) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
-      const record = {bytes, callback, offset: 0, maximum: 0, needsReady: false};
+      const length = writeSize(data, encoding);
+      if (queuedRecords >= maxQueuedRecords || length > maxQueuedBytes - queuedBytes)
+        throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
+      // Both sockets share this reservation, including reentry during copying.
+      ++queuedRecords; queuedBytes += length;
+      let record;
+      try {
+        const bytes = copySocketWrite(data, encoding, length);
+        if (socketWriteSize(bytes) !== length) throw error('ERR_LSF_WRITE_RECORD', 'write');
+        if (this.#destroyed || this.#ending)
+          throw error(this.#ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_SOCKET_CLOSED', 'write');
+        record = {bytes, callback, offset: 0, maximum: 0, needsReady: false};
+      } catch (cause) {
+        --queuedRecords; queuedBytes -= length;
+        throw cause;
+      }
+      this.#queued += length;
       if (this.#endWriteGate) this.#endWriteGate.started = true;
-      // Reserve before a possibly uncertain list mutation. A thrown insertion
-      // retains the original record/bytes and fences subsequent socket work.
-      ++queuedRecords; queuedBytes += bytes.length; this.#queued += bytes.length;
+      // A possibly inserted record stays charged through the original close.
       try { this.#writes.push(record); }
       catch (cause) { if (this.#token) transport.poison(this.#token, cause); throw cause; }
       const accepted = this.#queued < this.#highWaterMark;

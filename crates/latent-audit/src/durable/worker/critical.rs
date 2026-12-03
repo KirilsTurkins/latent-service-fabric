@@ -86,7 +86,7 @@ impl AuditHandle {
         memory: AuditCallMemory,
         mut s: std::sync::MutexGuard<'_, super::State>,
     ) -> Result<AuditCriticalReservation> {
-        self.shared.queue_room(&s, 16384)?;
+        self.shared.queue_room(&s, 1, super::RECORD_QUEUE_BYTES)?;
         if s.pending.is_some() {
             return Err(error(
                 latent_core::PlatformErrorCode::ResourceExhausted,
@@ -121,7 +121,7 @@ impl AuditHandle {
         );
         s.reserved_records += 2;
         s.reserved_bytes += 2 * self.shared.limits.maximum_record_bytes;
-        s.queued_bytes += 16384;
+        s.queued_bytes += super::RECORD_QUEUE_BYTES;
         s.pending = Some(pending.clone());
         Ok(AuditCriticalReservation {
             pending: Some(pending),

@@ -205,3 +205,17 @@ durable representation for recreating an activation after Store destruction.
 A durable workflow needs an
 explicit checkpoint/wait transition, fresh host owners and an exclusive-resume
 protocol; this bridge does not supply them.
+
+## Runtime token settlement during stream I/O
+
+The synchronous guest operations `park`, `wake` and `settle` retain their
+original token across a temporary admission wait. The host applies the
+operation once after authorization. A rejected or cancelled wait leaves the
+token in its previous state. Binding and dispatch share the original deadline,
+128-byte result reservation and 100-fuel charge.
+
+A signed Java Socket programme previously trapped on `settle` during a fresh
+connection. With bounded settlement admission, 12 new nodes completed 72
+invocations of the same Java component. The peers accepted 36 connections.
+Each node rejected the ungranted, alternate-port and revoked calls, retained
+one audited timeout after the peer received its request, and shut down cleanly.

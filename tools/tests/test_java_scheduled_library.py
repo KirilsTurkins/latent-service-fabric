@@ -33,21 +33,24 @@ class ScheduledLibraryOwnership(unittest.TestCase):
             prepared = root / 'prepared'
             compiler = prepared / 'compiler'
             compiler.mkdir(parents=True)
-            # The scheduled-library failure recorded 298 successful commands;
+            # The scheduled-library failure recorded 616 successful commands;
             # a successful command normally leaves both of these public files.
-            for index in range(298):
+            for index in range(616):
                 (compiler / f'{index}-stage.command.json').write_bytes(b'{}')
                 (compiler / f'{index}-stage.log').write_bytes(b'log')
             (compiler / 'private.txt').write_bytes(b'not selected')
             first = owner.retain(prepared, root / 'observed')
-            self.assertEqual(len(first), 596)
-            self.assertEqual((root / 'observed/compiler/297-stage.log').read_bytes(), b'log')
+            self.assertEqual(len(first), 1232)
+            self.assertEqual((root / 'observed/compiler/615-stage.log').read_bytes(), b'log')
             self.assertFalse((root / 'observed/compiler/private.txt').exists())
 
-            for index in range(298, 512):
+            with self.assertRaisesRegex(ValueError, 'compiler-log-count'):
+                owner.workers.retain(prepared, root / 'published-worker-over-limit')
+
+            for index in range(616, owner.MAX_COMPILER_FILES // 2):
                 (compiler / f'{index}-stage.command.json').write_bytes(b'{}')
                 (compiler / f'{index}-stage.log').write_bytes(b'log')
-            self.assertEqual(len(owner.retain(prepared, root / 'at-limit')), 1024)
+            self.assertEqual(len(owner.retain(prepared, root / 'at-limit')), owner.MAX_COMPILER_FILES)
             (compiler / 'overflow.log').write_bytes(b'overflow')
             with self.assertRaisesRegex(ValueError, 'compiler-log-count'):
                 owner.retain(prepared, root / 'over-limit')
@@ -168,10 +171,11 @@ class ScheduledLibraryOwnership(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'exclusive-fixture-selector'):
                 owner.qualify(Path('absent'), revision)
 
-        # Both routes reach their unchanged owned-output boundary only for the
+        # Each route reaches its owned-output boundary only for the
         # exact push, workflow path and commit; reject mixed or stale identities.
         environment.pop('LSF_JAVA_WORKER_LIBRARIES_FIXTURE')
         for branch, workflow in ((owner.BRANCH, owner.WORKFLOW),
+                                 (owner.CANCEL_POLICY_BRANCH, owner.WORKFLOW),
                                  (owner.DEVELOPMENT_BRANCH, owner.DEVELOPMENT_WORKFLOW)):
             selected = {**environment, 'GITHUB_REF_NAME': branch,
                 'GITHUB_WORKFLOW_REF': owner.identities.REPOSITORY + '/' + workflow + '@refs/heads/' + branch}
@@ -201,6 +205,7 @@ class ScheduledLibraryOwnership(unittest.TestCase):
         called = lanes.structural_workflow(lanes.workflow_model(
             (owner.ROOT / owner.WORKFLOW).read_text(encoding='utf-8')))
         self.assertEqual(caller['on']['push']['branches'], ['development'])
+        self.assertIn('tools/tests/test_java_future_cancel_interrupt.py', called['on']['push']['paths'])
         self.assertEqual(set(caller['on']['push']['paths']), set(called['on']['push']['paths']) | {
             owner.DEVELOPMENT_WORKFLOW,
             'crates/latent-core/src/activation_runtime.rs', 'crates/latent-core/src/activation_runtime/**',
@@ -212,13 +217,15 @@ class ScheduledLibraryOwnership(unittest.TestCase):
         self.assertEqual(caller['permissions'], {'contents': 'read', 'actions': 'read'})
         self.assertEqual(caller['jobs'], {'scheduled-library': {'uses': '$/' + owner.WORKFLOW}})
         self.assertIn('workflow_call', called['on'])
-        self.assertEqual(called['on']['push']['branches'], [owner.BRANCH, owner.SHUTDOWN_BRANCH, owner.FUTURE_BRANCH, owner.CACHED_HANDOFF_BRANCH])
+        self.assertEqual(called['on']['push']['branches'], [owner.BRANCH, owner.SHUTDOWN_BRANCH,
+            owner.FUTURE_BRANCH, owner.CACHED_HANDOFF_BRANCH, owner.CANCEL_POLICY_BRANCH])
         job = called['jobs']['scheduled-library']
         self.assertIn(owner.DEVELOPMENT_WORKFLOW + '@refs/heads/development', job['if'])
-        self.assertEqual(job['timeout-minutes'],
-            "${{ (github.ref_name == '" + owner.BRANCH + "' || github.ref_name == 'development') && 45 || 25 }}")
+        scheduled = " || ".join("github.ref_name == '" + branch + "'" for branch in
+            (owner.BRANCH, owner.CANCEL_POLICY_BRANCH, owner.DEVELOPMENT_BRANCH))
+        self.assertEqual(job['timeout-minutes'], "${{ (" + scheduled + ") && 45 || 25 }}")
         self.assertEqual([step['if'] for step in job['steps'] if step.get('name', '').startswith('Capture and compile')],
-            ["github.ref_name == '" + owner.BRANCH + "' || github.ref_name == 'development'"])
+            [scheduled])
 
 
 class SourceControlInventory(unittest.TestCase):

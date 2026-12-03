@@ -38,7 +38,7 @@ RECIPE = ('tools/c_guest/standard_facilities.py',)
 FETCH_CLOSED_SYMBOLS = ('open', 'close', 'fstat', 'mmap', 'munmap', 'realpath',
                         'getcwd', 'glob', 'globfree', 'abort', 'exit')
 STREAM_SYMBOLS = ('socket', 'connect', 'bind', 'send', 'recv', 'read', 'write', 'shutdown', 'close', 'poll',
-                  'fcntl', 'getsockopt', 'setsockopt')
+                  'fcntl', 'getsockopt', 'setsockopt', 'getpeername')
 STREAM_HEADER = 'include/lsf/standard-streams.h'
 RESOLVER_SOURCE = 'standard-resolver.c'
 SDK_SOURCE_PREFIX = 'vendor/lsf/sdk/c-guest/src/'

@@ -115,10 +115,12 @@ enum Command {
         Reply<AuditPage>,
     ),
 }
+const RECORD_QUEUE_BYTES: usize = 16 * 1024;
+
 impl Command {
     fn cost(&self) -> usize {
         match self {
-            Self::Observe(_) | Self::Begin(..) => 16384,
+            Self::Observe(_) | Self::Begin(..) => RECORD_QUEUE_BYTES,
             Self::Query(..) => 4096,
         }
     }
@@ -422,7 +424,7 @@ impl Shared {
             std::sync::TryLockError::Poisoned(_) => unavailable(),
         })
     }
-    fn queue_room(&self, s: &State, cost: usize) -> Result<()> {
+    fn queue_room(&self, s: &State, entries: usize, cost: usize) -> Result<()> {
         if s.closed {
             return Err(closed());
         }
@@ -430,12 +432,13 @@ impl Shared {
             return Err(unavailable());
         }
         if s.queue.len()
+            + entries
             + usize::from(
                 s.pending
                     .as_ref()
                     .is_some_and(|p| p.sequence.load(Ordering::Acquire) == 0),
             )
-            >= self.limits.maximum_queued_operations
+            > self.limits.maximum_queued_operations
             || cost > self.limits.maximum_queued_bytes - s.queued_bytes
         {
             return Err(capacity());
@@ -544,7 +547,16 @@ impl AuditHandle {
             let _scratch = memory.codec_scratch(self.shared.limits.maximum_record_bytes)?;
             codec::observation(event)?;
             let mut s = self.shared.lock()?;
-            self.shared.queue_room(&s, 16384)?;
+            // Optional capability observations can arrive in bursts from the
+            // same activation that next needs a durable provider attempt. Keep
+            // one entry and its byte charge available when the queue can admit
+            // both. Only the observation itself is allocated and charged.
+            let keep_critical = event.identities.capability.is_some()
+                && self.shared.limits.maximum_queued_operations >= 2
+                && self.shared.limits.maximum_queued_bytes >= 2 * RECORD_QUEUE_BYTES;
+            let entries = 1 + usize::from(keep_critical);
+            self.shared
+                .queue_room(&s, entries, entries * RECORD_QUEUE_BYTES)?;
             self.shared.record_room(&s, 1)?;
             let part = memory.prepare_owned(AuditCallMemory::owned_heap_bound(
                 self.shared.limits.maximum_record_bytes,
@@ -558,7 +570,7 @@ impl AuditHandle {
             )?;
             s.reserved_records += 1;
             s.reserved_bytes += self.shared.limits.maximum_record_bytes;
-            s.queued_bytes += 16384;
+            s.queued_bytes += RECORD_QUEUE_BYTES;
             let heap = event.heap_bytes()?;
             s.queue
                 .push_back(Command::Observe(AuditOwned::new(event, part, heap)));
@@ -600,7 +612,7 @@ impl AuditHandle {
             ));
         }
         let mut s = self.shared.lock()?;
-        self.shared.queue_room(&s, 4096)?;
+        self.shared.queue_room(&s, 1, 4096)?;
         let bytes = query.maximum_bytes.checked_mul(4).ok_or_else(capacity)?;
         let mut pages = self.shared.pages.state.lock().map_err(|_| unavailable())?;
         if pages.0 == self.shared.pages.owners || bytes > self.shared.pages.bytes - pages.1 {
