@@ -461,9 +461,15 @@ fn ordinary_activation_success_never_acknowledges_a_transactional_input() {
         }),
     };
     assert!(matches!(receipt.outcome, ActivationOutcome::Succeeded(_)));
+    let delivery = super::super::execution::transaction_outcome(None, &input);
     assert_eq!(
-        super::super::execution::transaction_outcome(None, &input).0,
+        delivery.terminal,
         super::super::TriggerTerminal::RecoveryRequired
+    );
+    assert_eq!(delivery.acknowledgement, super::super::consumer::Ack::Hold);
+    assert_eq!(
+        delivery.hold_reason,
+        Some(super::super::InboxHoldReason::OutcomeUnconfirmed)
     );
 }
 
