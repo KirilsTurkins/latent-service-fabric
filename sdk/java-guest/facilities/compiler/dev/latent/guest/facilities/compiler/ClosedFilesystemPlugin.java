@@ -66,21 +66,30 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
         var getter = cls.getMethod(new MethodDescriptor(name, string));
         if (getter == null || !getter.getModifiers().contains(ElementModifier.STATIC)
                 || getter.getProgram() == null) throw changed();
-        var expectedNative = new MethodReference(OWNER, nativeName, ValueType.object("org.teavm.interop.Address"),
-            ValueType.INTEGER);
-        int nativeCalls = 0;
+        var address = ValueType.object("org.teavm.interop.Address");
+        var fs = ValueType.object("org.teavm.runtime.fs.VirtualFileSystem");
+        var detector = new MethodReference("org.teavm.classlib.PlatformDetector", "isC", ValueType.BOOLEAN);
+        var originalCalls = new java.util.ArrayList<>(List.of(
+            new MethodReference("org.teavm.interop.Address", "sizeOf", ValueType.INTEGER),
+            new MethodReference("org.teavm.backend.c.runtime.Memory", "malloc", ValueType.INTEGER, address),
+            new MethodReference(OWNER, nativeName, address, ValueType.INTEGER),
+            new MethodReference("org.teavm.runtime.fs.VirtualFileSystemProvider", "getInstance", fs),
+            new MethodReference("java.lang.System", "toJavaString", address, ValueType.INTEGER, string),
+            new MethodReference("org.teavm.runtime.fs.VirtualFileSystem", "canonicalize", string, string)));
+        boolean testsPlatform = false;
         int targetLiterals = 0;
         for (var block : getter.getProgram().getBasicBlocks()) for (var instruction : block) {
-            if (instruction instanceof InvokeInstruction call && call.getMethod().getClassName().equals(OWNER)) {
-                if (!call.getMethod().equals(expectedNative)) throw changed();
-                nativeCalls++;
-            }
-            if (instruction instanceof StringConstantInstruction value) {
+            if (instruction instanceof InvokeInstruction call) {
+                if (call.getMethod().equals(detector) && !testsPlatform) testsPlatform = true;
+                else if (!originalCalls.remove(call.getMethod())) throw changed();
+            } else if (instruction instanceof StringConstantInstruction value) {
                 if (!fallback.equals(value.getConstant())) throw changed();
                 targetLiterals++;
             }
         }
-        if (nativeCalls != 1 || targetLiterals != 1) throw changed();
+        // TeaVM's C target folds isC before loading this plugin. The classpath
+        // model retains both arms. Both forms contain the same six C operations.
+        if (!originalCalls.isEmpty() || targetLiterals != (testsPlatform ? 1 : 0)) throw changed();
         return getter;
     }
 

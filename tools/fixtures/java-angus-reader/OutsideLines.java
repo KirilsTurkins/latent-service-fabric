@@ -9,6 +9,10 @@ public final class OutsideLines {
 
     public static String check(String mode) throws Exception {
         byte[] bytes = {0, (byte) 128, (byte) 255};
+        if (mode.equals("properties")) {
+            return "temp=" + System.getProperty("java.io.tmpdir") + ";home=" + System.getProperty("user.home")
+                + ";missing=" + System.getProperty("outside.angus.reader.unconfigured", "default");
+        }
         if (mode.equals("reader")) {
             byte[] replies = {0, (byte) 128, (byte) 255, 13, 10, 'x', 10, 'y', 13, 'z', 10};
             try (var reader = new LineInputStream(new ByteArrayInputStream(replies), false)) {
