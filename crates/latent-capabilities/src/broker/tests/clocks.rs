@@ -175,6 +175,66 @@ fn clock_pending_binding_and_work_keep_one_owned_reservation_until_one_commit() 
 }
 
 #[test]
+fn active_stream_table_contention_keeps_one_bounded_clock_waiter_and_one_charge() {
+    for clock in [HostClock::Monotonic, HostClock::Wall] {
+        for already_bound in [false, true] {
+            let limits = CapabilityBrokerLimits {
+                maximum_calls_per_session: 1,
+                ..Default::default()
+            };
+            let f = ClockFixture::new(clock, limits, false);
+            let (request, control) = f.request();
+            let session = f.base.session(&request, &control);
+            let before = f.base.broker.snapshot();
+            let timer = Timer::new();
+            let mut future = Box::pin(session.begin_host_clock(clock, &timer));
+            if already_bound {
+                f.fence.hold_at.store(2, Ordering::SeqCst);
+                pending(future.as_mut());
+                f.fence.hold_at.store(0, Ordering::SeqCst);
+            }
+
+            // A stream permission check can retain the same session table.
+            let table = session.core.state.lock().unwrap();
+            timer.advance(Duration::from_millis(10));
+            pending(future.as_mut());
+            assert_eq!(session.observer().live_calls(), 1);
+            let retained = f.base.broker.snapshot();
+            assert_eq!(
+                retained.handles,
+                before.handles + usize::from(already_bound)
+            );
+            assert_eq!(
+                ready(session.begin_host_clock(clock, &timer))
+                    .err()
+                    .unwrap(),
+                capacity()
+            );
+            for _ in 0..3 {
+                timer.advance(Duration::from_millis(10));
+                pending(future.as_mut());
+                assert_eq!(f.base.broker.snapshot(), retained);
+                assert_eq!(timer.registrations.load(Ordering::SeqCst), 1);
+            }
+            drop(table);
+            timer.advance(Duration::from_millis(10));
+            let call = ready(future).unwrap();
+            assert_eq!(
+                control
+                    .budget
+                    .remaining_at(std::time::Instant::now())
+                    .cpu_fuel,
+                request.budget.cpu_fuel - 100
+            );
+            assert_eq!(control.budget.outstanding_reservations(), 0);
+            assert_eq!(timer.registrations.load(Ordering::SeqCst), 0);
+            drop(call);
+            f.idle(&session, before);
+        }
+    }
+}
+
+#[test]
 fn clock_wait_is_one_window_across_binding_and_work_and_drops_refundable_owners() {
     let f = ClockFixture::new(HostClock::Wall, CapabilityBrokerLimits::default(), false);
     let (request, control) = f.request();

@@ -4,6 +4,36 @@
 use super::{session::PendingBinding, waiting::WaitingCall, work::PendingWork};
 use super::{CapabilitySession, PlatformError, ProviderCall};
 use latent_executor::PreparationReadWait;
+use std::sync::{Mutex, MutexGuard, TryLockError};
+
+/// Session-table contention is identified at the lock itself. A provider or
+/// route fence returning an arbitrary resource error cannot request a wait.
+pub(super) enum AttemptFailure {
+    SessionContended,
+    Platform(PlatformError),
+}
+
+impl From<PlatformError> for AttemptFailure {
+    fn from(error: PlatformError) -> Self {
+        Self::Platform(error)
+    }
+}
+
+impl From<AttemptFailure> for PlatformError {
+    fn from(failure: AttemptFailure) -> Self {
+        match failure {
+            AttemptFailure::SessionContended => super::busy(),
+            AttemptFailure::Platform(error) => error,
+        }
+    }
+}
+
+pub(super) fn try_session_state<T>(state: &Mutex<T>) -> Result<MutexGuard<'_, T>, AttemptFailure> {
+    state.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => AttemptFailure::SessionContended,
+        TryLockError::Poisoned(_) => AttemptFailure::Platform(super::busy()),
+    })
+}
 
 mod window;
 use window::Window;
@@ -34,8 +64,8 @@ impl HostClock {
 }
 
 impl CapabilitySession {
-    /// Admit exactly one 8-byte, 100-fuel host clock call. Only a validated
-    /// currentness Busy *before* publication/commit may defer. The original
+    /// Admit exactly one 8-byte, 100-fuel host clock call. Only contention on the
+    /// session table or a validated currentness fence can defer before commit. The original
     /// grant, deadline, bounded pending owners and a single five-second window
     /// span binding and work admission. No clock sample or provider callback is
     /// run here. Dropping the future drops its timer and all pending ownership.
@@ -53,10 +83,10 @@ impl CapabilitySession {
             loop {
                 waiting.check()?;
                 match binding.attempt() {
-                    Ok(handle) => break Ok(handle),
+                    Ok(row) => break Ok(row),
                     Err(failure) => {
                         if binding.entered() || !window.pause(&failure, &waiting, None).await? {
-                            break Err(failure);
+                            break Err(failure.into());
                         }
                     }
                 }
@@ -64,15 +94,14 @@ impl CapabilitySession {
         }
         .await;
         binding.observe(&result);
-        let handle = result?;
-        let mut work = PendingWork::new(self, handle, clock)?;
+        let mut work = PendingWork::new(self, result?, clock);
         loop {
             waiting.check()?;
             match work.attempt() {
                 Ok(()) => break,
                 Err(failure) => {
                     if work.entered() || !window.pause(&failure, &waiting, work.deadline()).await? {
-                        return Err(failure);
+                        return Err(failure.into());
                     }
                 }
             }

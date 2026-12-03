@@ -126,6 +126,8 @@ public readonly record struct DiagnosticReason(int Value)
     public static readonly DiagnosticReason NativeMemoryExhausted = new(25);
     /// <summary>The guest stack exhausted value.</summary>
     public static readonly DiagnosticReason GuestStackExhausted = new(26);
+    /// <summary>The runtime owners outstanding value.</summary>
+    public static readonly DiagnosticReason RuntimeOwnersOutstanding = new(27);
 }
 
 /// <summary>Open numeric DiagnosticProfile value; unknown integers are retained.</summary>
