@@ -607,7 +607,7 @@ pub fn verify_rust_component_routing(
         return Err("rust-component-original-byte-bound");
     }
     let main = main_from_envelope(component)?;
-    let (expected, proof) = rust_objects::derive_source_core(original, PUBLIC, POST)?;
+    let (expected, proof) = derive_rust_public_core(original)?;
     if expected.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-component-derived-byte-bound");
     }
@@ -674,6 +674,13 @@ fn preimage(input: &[u8]) -> Result<(&[u8], &[u8]), &'static str> {
         }
     }
     Err("rust-component-original-preimage-required")
+}
+
+/// Derive the admitted public ABI from the original application produced by Cargo.
+pub fn derive_rust_public_core(
+    original: &[u8],
+) -> Result<(Vec<u8>, rust_objects::RustSourceDerivationReceipt), &'static str> {
+    rust_objects::derive_source_core(original, PUBLIC, POST)
 }
 
 /// Package only an already source-authenticated ordinary normal component.

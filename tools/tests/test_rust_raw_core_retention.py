@@ -100,6 +100,23 @@ class RustRawCoreRetention(unittest.TestCase):
             self.assertEqual(report['findings'][0]['ownerIssue'], 743)
             self.assertFalse((output / 'component.wasm').exists())
 
+            second_build = output / 'native-rejection'
+            second_build.mkdir()
+            commands = Mock(root=second_build / 'source')
+            route = threads.select_linked(prepared, Path('compiler'), module, second_build,
+                                          suite.digest(source), capture, commands=commands, contracts=Path('contracts'))
+            failure = ValueError('native tool failed')
+            commands.run.side_effect = failure
+            commands.records = [{'stage': 'rust-thread-original', 'exitCode': 3}]
+            with self.assertRaises(threads.UnqualifiedLinkedProfile) as rejected:
+                route.componentize(commands, Path('wasm-tools'))
+            self.assertEqual(rejected.exception.inputs, linked['inputs'])
+            self.assertFalse((second_build / 'component.wasm').exists())
+            commands.records[-1]['exitCode'] = 1
+            with self.assertRaises(ValueError) as tool_error:
+                route.componentize(commands, Path('wasm-tools'))
+            self.assertIs(tool_error.exception, failure)
+
     def test_thread_selector_requires_original_compiler_bytes_for_compiler_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)

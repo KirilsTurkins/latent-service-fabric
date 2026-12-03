@@ -343,11 +343,7 @@ fn authenticated(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         let (derived, proof) = if args[0] == "--authenticated-worker-http-core" {
             latent_component_threading::rust_component::derive_worker_http_core(&original)
         } else {
-            latent_component_threading::rust_objects::derive_source_core(
-                &original,
-                "examples:greeting/api@1.0.0#greet",
-                "cabi_post_examples:greeting/api@1.0.0#greet",
-            )
+            latent_component_threading::rust_component::derive_rust_public_core(&original)
         }?;
         (
             derived,

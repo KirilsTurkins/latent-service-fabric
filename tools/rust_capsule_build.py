@@ -644,17 +644,23 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 from tools import rust_owned_thread_component
                 thread_component = rust_owned_thread_component.select_linked(
                     prepared_runtime, paths['rustc'], module, output, digest(source_inputs),
-                    digest(verified.lock_bytes) if verified is not None else None)
+                    digest(verified.lock_bytes) if verified is not None else None,
+                    commands=commands, contracts=paths['contracts-tool'])
             if thread_component is not None:
-                thread_component.componentize(commands, paths['wasm-tools'], module, output, digest(source_inputs))
+                thread_component.componentize(commands, paths['wasm-tools'])
             else:
                 componentize(commands, paths["wasm-tools"], module, output, digest(source_inputs))
-            commands.run("validate", paths["wasm-tools"], "validate", output / "component.wasm", "--features", "cm-async,cm-async-stackful,cm-more-async-builtins")
+            features = "cm-async,cm-async-stackful,cm-more-async-builtins"
+            if thread_component is not None:
+                features += ",cm-threading"
+            commands.run("validate", paths["wasm-tools"], "validate", output / "component.wasm", "--features", features)
             component = read_file(output / "component.wasm", 64 * 1024 * 1024)
             stage = "contracts"
+            packaged_files = (thread_component.project_wit(commands, paths['wasm-tools'], work, files, project['world'])
+                              if thread_component is not None else files)
             wit_input = temporary / "wit-inputs.json"
             write_json(wit_input, {"world": project["world"], "sources": [
-                {"path": path, "content": data.decode()} for path, data in files.items() if path.startswith("wit/") and path.endswith(".wit")]})
+                {"path": path, "content": data.decode()} for path, data in packaged_files.items() if path.startswith("wit/") and path.endswith(".wit")]})
             derived = temporary / "derived"
             commands.run("contracts", paths["contracts-tool"], wit_input, derived)
             for name in ("contracts.json", "wit-lock.json", "surface.json"):
@@ -677,7 +683,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             stage = "compatibility"
             guest_compatibility_build.inspect(commands, paths["wasm-tools"], output, surface,
                 host_abi_profile=guest_compatibility_build.declared_host_abi(surface))
-            package_inputs(output, project, surface, files, component,
+            package_inputs(output, project, surface, packaged_files, component,
                 **({'threading_model': 'cooperative', 'additional_assets': thread_component.assets()}
                    if thread_component is not None else {}))
             if packager is not None:
@@ -712,7 +718,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 (output / 'rust-standard-runtime.json').write_bytes(standard_inputs)
                 materials.append({'name': 'rust-standard-runtime', 'digest': digest(standard_inputs), 'size': len(standard_inputs)})
                 if thread_component is not None:
-                    materials.extend(thread_component.materials(output))
+                    materials.extend(thread_component.materials())
             if prepared_http is not None:
                 prepared_http.check()
                 for name in ('rust-http-runtime.json', 'rust-http-composition.json',
