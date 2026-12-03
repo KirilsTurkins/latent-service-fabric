@@ -30,6 +30,27 @@ BODY_EXTENT_SHA256 = 'af11c94ff925b6f932e254d0d832eb570efecfa8c9b5f4f27dab898215
 FILE_TIME_SHA256 = 'ca0fbc99f0d45dc36a66e29dbfc6f58e0778b3c2d1fc6c6f937c3954604c6618'
 
 
+def before_conditional_requests(raw):
+ import hashlib
+ if hashlib.sha256(raw).hexdigest() != 'cbeca0d93c7eb205a2b20a88c350343d0b489a81392f1a8459d18feff696dfe7':
+  return raw
+ # Restore the previous authenticated backend only when replaying a frozen receipt.
+ lines = raw.splitlines(keepends=True)
+ for start, end, previous in (
+  (494, 498, b''),
+  (430, 434, b''),
+  (425, 426, b'    latent_http_streaming_header_t headers[3] = {\n'),
+  (394, 402, b"        if (*flag != 'A') { unsupported(); return NULL; }\n"),
+  (373, 385, b''),
+  (181, 182, b"        url->ims_time || !url->doc || url->doc[0] != '/' ||\n"),
+ ):
+  lines[start:end] = previous.splitlines(keepends=True)
+ prior = b''.join(lines)
+ if hashlib.sha256(prior).hexdigest() != BODY_EXTENT_SHA256:
+  raise AssertionError('libfetch-conditional-original-source')
+ return prior
+
+
 def before_file_times(raw):
  header_name_check = (
   b"        if (header->name.len != sizeof(name) - 1) continue;\n"
@@ -74,6 +95,7 @@ def before_chunked_range(raw):
 
 def before_body_media(raw):
  import hashlib
+ raw = before_conditional_requests(raw)
  if hashlib.sha256(raw).hexdigest() == BODY_EXTENT_SHA256:
   lines = raw.splitlines(keepends=True)
   for start, end, original in (
@@ -138,6 +160,7 @@ def before_head_metadata(path, raw):
 
 def before_host_boundary(raw):
  import hashlib
+ raw = before_conditional_requests(raw)
  if hashlib.sha256(raw).hexdigest() not in (FILE_TIME_SHA256, BODY_EXTENT_SHA256):
   raise AssertionError('libfetch-host-boundary-exact-source')
  raw = before_head_metadata('http.c', raw)
