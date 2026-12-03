@@ -789,6 +789,15 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(self.layout.transaction.read_bytes(), pending)
             self.probe.side_effect = None
             with selected(self.root, "0.1.0-test.2", first.metadata) as candidate:
+                # The resumed candidate passed preflight, but stopped before
+                # selection while the old symlink was still in place.
+                with patch.object(lifecycle, "approve_compiler",
+                                  side_effect=InstallError("interrupted-activation")):
+                    with self.assertRaisesRegex(InstallError, "interrupted-activation"):
+                        self.install(candidate, upgrade=True, resume=True)
+                self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
+                with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
+                    cli.dispatch(recover)
                 self.install(candidate, upgrade=True, resume=True)
             with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
                 cli.dispatch(recover)

@@ -349,7 +349,10 @@ python3 -I ./lsf-install.pyz run-local --directory "$LSF_ROOT" --original-after-
 
 This checks the original release inventory and uses the existing exclusive run
 lock. It preserves the refused upgrade journal. Stop the original node cleanly
-before retrying the same verified upgrade with `--resume`.
+before retrying the same verified upgrade with `--resume`. Once the candidate
+passes retained-state preflight, use that same verified candidate and
+`--resume` to finish any interrupted activation.
+
 New examples never overwrite operator configuration. An external-profile compiler
 change additionally requires `--approve-compiler-sha256` with the exact new
 authenticated digest. Only that explicitly approved configuration field changes,

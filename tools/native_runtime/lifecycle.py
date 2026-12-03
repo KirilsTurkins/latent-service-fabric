@@ -264,6 +264,11 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
                     pending["refusedUpgradePredecessor"] = release_identity(original)
                     files.replace(layout.transaction, encode(pending), 0o600)
                 raise
+        # A resumed preflight can succeed and then stop during activation.
+        # Retire the earlier refusal before changing configuration or selection.
+        if "refusedUpgradePredecessor" in pending:
+            del pending["refusedUpgradePredecessor"]
+            files.replace(layout.transaction, encode(pending), 0o600)
         approve_compiler(layout, identity, node, release.metadata, approved_compiler)
         select_current(layout, selected, permitted)
         unit = files.read(destination / "systemd" / "lsf.service", 16384)
