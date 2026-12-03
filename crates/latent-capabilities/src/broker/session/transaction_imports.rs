@@ -4,6 +4,11 @@ use latent_core::{ActivationBudget, BudgetProfile};
 use latent_executor::{ExecutionCancellation, ExecutionRequest};
 
 use super::CompiledCapabilityPlan;
+use crate::broker::{
+    http::HTTP_CAPABILITY,
+    network::STREAM_CAPABILITY,
+    streaming_http::{PHASE_TIMING_CAPABILITY, STREAMING_HTTP_CAPABILITY},
+};
 use crate::namespace::{INTENT_CONTRACT, STATE_CONTRACT};
 
 pub(super) fn matches(
@@ -13,7 +18,22 @@ pub(super) fn matches(
     cancellation: &dyn ExecutionCancellation,
     budget: &ActivationBudget,
 ) -> bool {
-    const HTTP: &str = crate::broker::http::HTTP_CAPABILITY;
+    let host = cancellation.transaction_host();
+    // A selected transaction may describe buffered HTTP for a typed denial.
+    // None of the network interfaces may bind an immediate-effect provider.
+    if host.is_some()
+        && plan.bindings.iter().any(|binding| {
+            matches!(
+                binding.provider.capability.as_str(),
+                HTTP_CAPABILITY
+                    | STREAM_CAPABILITY
+                    | STREAMING_HTTP_CAPABILITY
+                    | PHASE_TIMING_CAPABILITY
+            )
+        })
+    {
+        return false;
+    }
     if !request
         .imports
         .iter()
@@ -21,16 +41,13 @@ pub(super) fn matches(
     {
         return super::imports_match(plan, request, web_projection);
     }
-    let scoped = |name: &str| matches!(name, STATE_CONTRACT | INTENT_CONTRACT | HTTP);
+    let scoped = |name: &str| matches!(name, STATE_CONTRACT | INTENT_CONTRACT | HTTP_CAPABILITY);
     let count = request
         .imports
         .iter()
         .filter(|import| scoped(&import.contract))
         .count();
-    if count == 0 {
-        return super::imports_match(plan, request, web_projection);
-    }
-    let Some(host) = cancellation.transaction_host() else {
+    let Some(host) = host else {
         return false;
     };
     if web_projection
@@ -40,11 +57,13 @@ pub(super) fn matches(
         || request.activation.parent_activation_id.is_some()
         || budget.granted().child_calls != 0
         || budget.granted().outbound_requests != 0
-        || plan
-            .bindings
-            .iter()
-            .any(|binding| scoped(&binding.provider.capability))
-        || ![STATE_CONTRACT, INTENT_CONTRACT, HTTP]
+        || plan.bindings.iter().any(|binding| {
+            matches!(
+                binding.provider.capability.as_str(),
+                STATE_CONTRACT | INTENT_CONTRACT
+            )
+        })
+        || ![STATE_CONTRACT, INTENT_CONTRACT, HTTP_CAPABILITY]
             .iter()
             .all(|contract| {
                 let imports = request

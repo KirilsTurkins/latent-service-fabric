@@ -1262,7 +1262,11 @@ fn close_allows_bounded_live_continuations_and_rejects_independent_work() {
     assert_eq!(failure.code, PlatformErrorCode::Internal);
     assert_eq!(failure.message, "runtime-lifecycle-unproven");
     assert!(!failure.retryable);
-    assert!(failure.details.is_empty());
+    use crate::diagnostic::ActivationDiagnostic;
+    assert_eq!(
+        failure.details,
+        [ActivationDiagnostic::runtime_owners_outstanding(2).detail()]
+    );
     assert_eq!(runtime.snapshot().owners, owners);
     drop(task);
     assert!(runtime.register(OwnerKind::Result, Some(token)).is_err());

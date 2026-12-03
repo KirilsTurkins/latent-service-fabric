@@ -70,6 +70,7 @@ public final class Management {
         public static final DiagnosticReason NATIVE_THREAD_START_LIMIT = new DiagnosticReason(24);
         public static final DiagnosticReason NATIVE_MEMORY_EXHAUSTED = new DiagnosticReason(25);
         public static final DiagnosticReason GUEST_STACK_EXHAUSTED = new DiagnosticReason(26);
+        public static final DiagnosticReason RUNTIME_OWNERS_OUTSTANDING = new DiagnosticReason(27);
     }
 
     public record DiagnosticProfile(int value) {

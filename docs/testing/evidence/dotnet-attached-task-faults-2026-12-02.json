@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "latent.dotnet.task-fault-observation.v1",
+  "environment": "Local signed Linux x86_64 NativeAOT component and separate CLR reference controls",
+  "source": "890b9a37d5b6ab4ccca217e015aeb733acf86681",
+  "sdk": "10.0.100",
+  "profile": "dotnet-stackful-task-wait-v1",
+  "capturedLibraryAssembly": "sha256:38e37518f802619c712b6151984dcdbbff4ff426494d107673361c0710ced77d",
+  "capturedPackage": "sha256:3c5af95197f6c462afa184b120e0591fc98b2ba51a712a2c144f0601000c585e",
+  "component": {
+    "sha256": "sha256:4d560b6acba7a29770d0c067d827ec2e8bf24fcdeacd45de41cd9807573b1cc9",
+    "bytes": 3296992
+  },
+  "nativeTemplatesQualification": {
+    "sha256": "sha256:724b48835b097b06ae9d62228cf8fa98e4e5d5676bc4855172670a83b1f71c42",
+    "bytes": 31160
+  },
+  "signedQualification": {
+    "sha256": "sha256:58c4936112ad9e144de1968557b62cc8d904e301abafbb9689fc7051cb22c7a7",
+    "bytes": 40585
+  },
+  "publicWorkflow": {
+    "sha256": "sha256:015db22a681d8410f7cf8d922f5e0948b17fd7436051a589543e68cf17d52e50",
+    "bytes": 1593418
+  },
+  "nodeInvocations": 59,
+  "ordinaryTaskCases": 27,
+  "all27CasesRetiredWithZeroObservedOwners": true,
+  "faultCases": [
+    {
+      "mode": "attached-fault-observed",
+      "category": "success",
+      "decoded": [
+        {
+          "ok": "ordinary-tasks:attached-fault-observed|fresh=1"
+        }
+      ],
+      "publicError": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51362809",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57594252",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "36759"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    },
+    {
+      "mode": "attached-fault-at-root",
+      "category": "platform-failure",
+      "decoded": null,
+      "publicError": "guest-trap",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "55369376",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57239568",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "40988"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    },
+    {
+      "mode": "fresh-after-attached-fault",
+      "category": "success",
+      "decoded": [
+        {
+          "ok": "ordinary-tasks:fresh-after-attached-fault|fresh=1"
+        }
+      ],
+      "publicError": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51233607",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57594258",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "45251"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    }
+  ],
+  "coreLibModes": {
+    "aggregate": {
+      "patch": "latent.dotnet.managed-accepted-work.v16",
+      "originalCoreLib": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+      "outputCoreLib": "sha256:799815e92a42a701b0655022a8c4917e93d993d2ed5349bc494c843ddb803d63",
+      "generatedMethods": 116,
+      "unchangedOriginalMethods": 44703,
+      "modifiedWorkMethods": 27,
+      "copiedWorkMethods": 72,
+      "faultObservation": "installed-fault-holder-state-after-original-transition",
+      "faultProducerCustody": "per-task-through-original-schedule-sync-and-inline-finally"
+    },
+    "managed": {
+      "patch": "latent.dotnet.managed-accepted-work.v16",
+      "originalCoreLib": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+      "outputCoreLib": "sha256:6d347d47c3af90172b13d3bc10b6f816959f1bdb6d153c9d1e191feda1fc7636",
+      "generatedMethods": 108,
+      "unchangedOriginalMethods": 44715,
+      "modifiedWorkMethods": 27,
+      "copiedWorkMethods": 72,
+      "faultObservation": "installed-fault-holder-state-after-original-transition",
+      "faultProducerCustody": "per-task-through-original-schedule-sync-and-inline-finally"
+    }
+  },
+  "referenceControls": {
+    "taskState": {
+      "artifact": {
+        "sha256": "sha256:1a8e0fc5b861d16a5b49bfcf1a5ca81fbb645d397984905019ebf58f9ee767d0",
+        "bytes": 123763
+      },
+      "cases": 256
+    },
+    "generatedBridge": 30,
+    "timer": {
+      "artifact": {
+        "sha256": "sha256:f3781004f9a93fff428940d20aaf59dacbbadf5342ad7224ecb127b2658747e4",
+        "bytes": 19951
+      },
+      "cases": 42
+    },
+    "originalFaultControls": [
+      "attached-fault-observed-after-cancellation",
+      "attached-fault-unobserved-after-cancellation",
+      "scheduler-fault-after-observed-inline-task"
+    ]
+  },
+  "fullTicketQualification": false
+}

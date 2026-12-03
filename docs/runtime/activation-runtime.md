@@ -74,6 +74,13 @@ while its original accepted owner remains live, with the same authority and
 deadline. Draining never infers harmlessness from daemon status, sleeping, an
 empty queue or managed-idle-worker classification. Ordinary export completion
 with any accepted owner still outstanding produces `runtime-lifecycle-unproven`.
+An operator inspecting a failed logical retirement sees cleanup reason 27,
+`runtime-owners-outstanding`. The bound is zero and the calculated requirement
+is the number of original owners that still need to settle. Managed idle
+workers occupy one Task slot each. In the native-stack profile the count
+excludes physical stacks retained for later cleanup. An earlier guest trap
+keeps its own terminal diagnostic.
+
 Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.

@@ -69,6 +69,7 @@ typedef int32_t latent_profile_diagnostic_reason;
 #define LATENT_PROFILE_DIAGNOSTIC_REASON_NATIVE_THREAD_START_LIMIT ((latent_profile_diagnostic_reason)24)
 #define LATENT_PROFILE_DIAGNOSTIC_REASON_NATIVE_MEMORY_EXHAUSTED ((latent_profile_diagnostic_reason)25)
 #define LATENT_PROFILE_DIAGNOSTIC_REASON_GUEST_STACK_EXHAUSTED ((latent_profile_diagnostic_reason)26)
+#define LATENT_PROFILE_DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING ((latent_profile_diagnostic_reason)27)
 
 typedef int32_t latent_profile_diagnostic_profile;
 #define LATENT_PROFILE_DIAGNOSTIC_PROFILE_UNSPECIFIED ((latent_profile_diagnostic_profile)0)

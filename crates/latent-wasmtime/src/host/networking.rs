@@ -113,6 +113,9 @@ fn connect(
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
                 let result = (|| {
+                    if store.data().transaction.is_attached() {
+                        return Err(StreamError::new(StreamErrorCode::Denied));
+                    }
                     let session = store
                         .data()
                         .capabilities
