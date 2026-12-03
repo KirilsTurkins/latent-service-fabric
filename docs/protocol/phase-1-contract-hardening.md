@@ -704,6 +704,14 @@ value changes. The .NET generation lock follows the same authoritative source:
 the pinned Grpc.Tools 2.71.0 generators reproduced all sixteen previous outputs
 before regeneration, and only `Release.cs` changes with the current proto.
 
+## Runtime retirement diagnostics
+
+The December 2 descriptor adds `DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING`
+at value 27. The existing `configured_bound` and `calculated_requirement`
+fields carry the zero retirement bound and the outstanding owner count at
+refusal. Older clients can retain the numeric reason. The six generated
+client profiles name the new value.
+
 ## Runtime resource diagnostic reasons
 
 The October 25, 2026 descriptor update records the additive `DiagnosticReason`

@@ -90,9 +90,8 @@ def run(source: Path, output: Path) -> dict:
                     backend = Backend.read(plan["language"], entity, Path(selected["directory"]), selected["publication"])
                     pair[entity] = backend
                     report["source"].append(backend.observation())
-                    # Warm all ordinary deployments before the browser's own
-                    # unchanged 240-second bound begins. Selected triggers are
-                    # explicitly switched again on each original signal phase.
+                    # Check all installed publications and policies before the
+                    # browser deadline begins. Each phase switches its HTTP triggers.
                     select(operator, backend, result_policy=selected["resultPolicy"],
                            state_policies=selected["statePolicies"], grants=selected["grants"], install_triggers=False)
                 require(pair["alice"].publication != pair["bob"].publication,

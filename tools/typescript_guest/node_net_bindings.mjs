@@ -101,14 +101,24 @@ export function nodeNetBindings(source, parse, profile, exported) {
     // Publication may run result getters, coercion helpers, or onResolve hooks.
     // Fence new Socket admission through that ORIGINAL synchronous tail.
     const tail = fn.body.body.slice(fn.body.body.indexOf(original) + 1);
-    const terminal = tail.at(-2), exit = tail.at(-1);
-    if (tail.length < 2 || terminal?.type !== 'ExpressionStatement' ||
+    // The pinned generator lowers a direct WIT bool to an i32 twice: once
+    // for the original task resolution and again for the Core ABI return.
+    const booleanLowering = node => node?.type === 'ConditionalExpression' &&
+      id(node.test, 'ret') && node.consequent.type === 'Literal' && node.consequent.value === 1 &&
+      node.alternate.type === 'Literal' && node.alternate.value === 0;
+    const returned = tail.at(-1)?.type === 'ReturnStatement' ? tail.at(-1) : undefined;
+    if (returned && (abi.ret !== 'i32' || abi.retptr || !booleanLowering(returned.argument))) fail();
+    const completion = returned ? tail.slice(0, -1) : tail;
+    const terminal = completion.at(-2), exit = completion.at(-1);
+    if (completion.length < 2 || terminal?.type !== 'ExpressionStatement' ||
         terminal.expression.type !== 'CallExpression' ||
         !member(terminal.expression.callee, 'task', 'resolve') ||
         terminal.expression.arguments.length !== 1 ||
         terminal.expression.arguments[0].type !== 'ArrayExpression' ||
         terminal.expression.arguments[0].elements.length !== 1 ||
-        !id(terminal.expression.arguments[0].elements[0], 'ret') || !taskCall(exit, 'exit')) fail();
+        !taskCall(exit, 'exit')) fail();
+    const result = terminal.expression.arguments[0].elements[0];
+    if (returned ? !booleanLowering(result) : !id(result, 'ret')) fail();
     let resolves = 0;
     function inspectTail(node) {
       if (!node || typeof node !== 'object') return;
@@ -119,7 +129,7 @@ export function nodeNetBindings(source, parse, profile, exported) {
         else if (value && typeof value === 'object') inspectTail(value);
       }
     }
-    for (const node of tail) inspectTail(node);
+    for (const node of completion) inspectTail(node);
     if (resolves !== 1) fail();
     edits.push({start: fn.body.start + 1, text: '\n  let __lsfNodeNetReturn;'});
     edits.push({start: statement.end, text: '\n    __lsfNodeNetReturn = __lsfNodeNetTransport.beginAcceptedClose();\n' +

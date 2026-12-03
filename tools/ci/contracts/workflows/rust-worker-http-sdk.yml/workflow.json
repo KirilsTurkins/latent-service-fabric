@@ -1,0 +1,27 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-worker-http-sdk-${{ github.ref }}"
+    },
+    "name": "Signed Rust worker HTTP through the ordinary SDK",
+    "on": {
+      "push": {
+        "branches": [
+          "sdk/689-ordinary-two-pool-http-20261203"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-worker-http"
+  ],
+  "reviewReason": "Build the current owned worker host, compile the unchanged external HTTP libraries through Cargo and verify two default pools with a live signed peer.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-worker-http-sdk.yml"
+}

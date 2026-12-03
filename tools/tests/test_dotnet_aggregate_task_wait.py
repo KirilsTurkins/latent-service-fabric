@@ -21,20 +21,46 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         # authenticated v1 fixture immutable; fake tools bind their own bytes.
         return json.loads(CONTROL_FIXTURE.read_bytes())
 
+    def test_wait_any_requires_original_listener_cleanup_and_exact_original_count(self):
+        from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
+
+        def validate(receipt):
+            task_wait.validate_receipt(receipt, finite=True, managed=True, aggregate=True)
+
+        previous = {
+            **self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
+            'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.EVENT_CONTEXT_EXPECTED),
+            'generatedHelperCount': 116, 'unchangedOriginalMethods': 44703,
+            'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
+        }
+        current = copy.deepcopy(previous)
+        current['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
+        current['unchangedOriginalMethods'] -= 1
+        validate(current)
+        validate(previous)
+        for key in ('cleanup', 'rewrittenBody', 'exceptionalExit', 'originalMethods'):
+            changed = copy.deepcopy(current)
+            changed['aggregateTaskWait']['waitAny'].pop(key)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate(changed)
+        current['unchangedOriginalMethods'] += 1
+        with self.assertRaises(ValueError):
+            validate(current)
+
     def test_current_receipt_binds_both_single_helpers_and_preserves_history(self):
-        from tools.dotnet_guest.managed_work import INLINE_PRIMARY_REWRITE_RECEIPT
-        current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(INLINE_PRIMARY_REWRITE_RECEIPT),
+        from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
+        current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
                    'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED),
-                   'generatedHelperCount': 113, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
-                   'unchangedOriginalMethods': 44706}
+                   'generatedHelperCount': 116, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
+                   'unchangedOriginalMethods': 44703}
         task_wait.validate_current_receipt(current, finite=True, managed=True, aggregate=True,
                                            require_finite_observation=True)
         for receipt in (aggregate_task_wait.PREFETCH_POLL_V3_EXPECTED, aggregate_task_wait.FINITE_NESTING_EXPECTED,
                         aggregate_task_wait.COMPLETED_SINGLE_EXPECTED, aggregate_task_wait.EVENT_WAIT_EXPECTED):
             historical = copy.deepcopy(current)
             historical['aggregateTaskWait'] = copy.deepcopy(receipt)
-            historical['generatedHelperCount'] = 109
-            historical['unchangedOriginalMethods'] = 44706 if 'eventWait' in receipt else 44708
+            historical['generatedHelperCount'] = 112
+            historical['unchangedOriginalMethods'] = 44703 if 'eventWait' in receipt else 44705
             task_wait.validate_receipt(historical, finite=True, managed=True, aggregate=True)
             with self.assertRaisesRegex(ValueError, 'current-prefetched-poll-required'):
                 task_wait.validate_current_receipt(historical, finite=True, managed=True, aggregate=True)
@@ -148,16 +174,16 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             self.assertEqual(stage, 'task-wait-rewrite')
             self.assertEqual(arguments[2], '--aggregate-task-wait')
             arguments[-2].write_bytes(b'aggregate-control')
-            from tools.dotnet_guest.managed_work import INLINE_PRIMARY_REWRITE_RECEIPT
-            current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(INLINE_PRIMARY_REWRITE_RECEIPT),
-                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED),
-                       'generatedHelperCount': 113, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
-                       'unchangedOriginalMethods': 44706,
+            from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
+            current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
+                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
+                       'generatedHelperCount': 116, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
+                       'unchangedOriginalMethods': 44702,
                        'outputDigest': digest(b'aggregate-control')}
             write_json(arguments[-1], current)
         control.run_tool = rewrite
         intermediate = control.prepare(managed=True)
-        self.assertEqual(intermediate.validated_helper_count(), 113)
+        self.assertEqual(intermediate.validated_helper_count(), 116)
         def filesystem(stage, *arguments):
             self.assertEqual(stage, 'closed-filesystem-rewrite')
             original, base, assembly, receipt = arguments[-4:]
@@ -166,7 +192,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             assembly.write_bytes(b'final-filesystem-control')
             value = json.loads((ROOT / 'sdk/dotnet-guest/tests/fixtures/closed-filesystem-rewrite.json').read_bytes())
             value.update(baseDigest=intermediate.identity['digest'], outputDigest=digest(assembly.read_bytes()),
-                         unchangedBaseMethods=44857)
+                         unchangedBaseMethods=44860)
             write_json(receipt, value)
         final = closed_filesystem.prepare(control.sdk, control.tools, control.packages, control.root/'dotnet',
             control.project, control.output, control.evidence, filesystem, task_wait_port=intermediate)
@@ -179,7 +205,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         result = intermediate.finish(control.project, control.evidence, corelib_port=final)
         self.assertEqual(result['selection']['requiredDeclarations'], sorted(DECLARATIONS))
         self.assertEqual(result['nativeAotReferenceBinding']['finalCoreLibDerivation']['selectedDigest'], final.identity['digest'])
-        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.PREFETCH_POLL_EXPECTED)
+        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
         self.assertEqual(intermediate.assembly.read_bytes(), b'aggregate-control')
         response.write_text('-r:'+str(intermediate.assembly)+'\n')
         with self.assertRaisesRegex(ValueError, 'native-aot-reference-drift'):
@@ -207,17 +233,17 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             before = docs['task-wait-port.json']
             extra = {'profile', 'frameworkInput', 'tool', 'derived', 'sourceCaptureDigest', 'targetsDigest',
                 'nativeAotReferenceBinding', 'selection'}
-            from tools.dotnet_guest.managed_work import INLINE_PRIMARY_REWRITE_RECEIPT
-            current = {**self.receipt(), 'generatedHelperCount': 113, 'unchangedOriginalMethods': 44706,
+            from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
+            current = {**self.receipt(), 'generatedHelperCount': 116, 'unchangedOriginalMethods': 44703,
                 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
-                'managedAcceptedWork': copy.deepcopy(INLINE_PRIMARY_REWRITE_RECEIPT),
+                'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
                 'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED)}
             docs['task-wait-port.json'] = {**current, **{key: before[key] for key in extra},
                 'outputDigest': before['outputDigest']}
-            docs['closed-filesystem-port.json']['unchangedBaseMethods'] = 44857
+            docs['closed-filesystem-port.json']['unchangedBaseMethods'] = 44860
             docs['runtime-profile.json']['profile'] = 'runtime-managed'
             selection = docs['compiler-patches.json']['patches'][0]['selection']
-            selection.update(generatedHelperCount=113, finiteWaitObservation=task_wait.FINITE_OBSERVATION,
+            selection.update(generatedHelperCount=116, finiteWaitObservation=task_wait.FINITE_OBSERVATION,
                              aggregateTaskWait=current['aggregateTaskWait'])
             def publish(selected):
                 for name, value in selected.items():

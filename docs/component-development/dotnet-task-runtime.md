@@ -1,6 +1,32 @@
 # Ordinary managed tasks without HTTP authority
 
-The current signed Linux rerun on development `fc82effe057c99e278646010a3b7f1e0a1cfef80`
+The selected NativeAOT profile supports synchronous `Task.WaitAny` over
+ordinary managed tasks. A pending sibling can finish or fault, a requested
+timeout returns `-1`, and cancelling a pending wait propagates the caller's
+original token. CoreLib detaches the existing shared completion action from
+the losing tasks when the wait throws. A later collection can reclaim a losing
+task while another candidate stays live and incomplete.
+
+On December 3 the signed ordinary NuGet client passed 30 managed Task cases
+across 62 node invocations. Each managed case released its observed cells,
+queue and reserved quota. Before the cleanup change, the cancellation case
+failed on the signed component and the stock CLR retained a weakly referenced
+losing task. The [before-and-after results and method identities](../testing/evidence/dotnet-wait-any-signed-2026-12-03.json)
+include the original stock and signed observations, all three new signed
+outcomes and their measured costs.
+
+The signed December 2 build completed 59 node invocations, including 27 managed
+Task cases. An ordinary NuGet library observed an attached child's original
+exception through its parent and returned successfully. With the same child
+left unobserved, root drain produced a public guest trap. The next invocation
+returned successfully. Every managed Task case ended with zero active or
+quarantined cells, queued activations and reserved quota. The CoreLib port
+uses the installed fault holder and retains each Task while any of its three
+framework scheduling paths can still append a fault. The
+[case results and CoreLib identities](../testing/evidence/dotnet-attached-task-faults-2026-12-02.json)
+include both successful calls, the trap and their measured costs.
+
+The November 23 signed Linux rerun on development `fc82effe057c99e278646010a3b7f1e0a1cfef80`
 completed 54 node invocations. Its 22 managed-task cases cover the default
 scheduler and ThreadPool, timers and cancellation, a pending manual-reset
 event with a runnable sibling, and captured and suppressed execution contexts.
@@ -53,9 +79,8 @@ at source18576f471ef817943b385d3ad5ab12d4dd6f89bb. The
 [source-bound receipt](../testing/evidence/dotnet-waitall-signed-2026-10-25.json)
 binds the actual component, intermediate/final CoreLib chain, 108 Git inputs and
 all fourteen ordered results. Outside this selected finite path, the original unsupported
-WaitAll contexts remain unsupported. WaitAny, general threads/monitors, whole
-runtime compatibility, physical ownership costs and production rollout are not
-qualified by this source change.
+WaitAll contexts remain unsupported. The October run covered the described
+WaitAll paths. The December results above cover WaitAny on this managed profile.
 
 The first normal NativeAOT programme at sourcee36c6708f9d5f54bbaa688494b1cf764e420da0b
 compiled, packaged and admitted the component and passed its first eight strict

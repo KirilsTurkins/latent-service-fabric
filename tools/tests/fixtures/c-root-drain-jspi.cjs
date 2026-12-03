@@ -58,7 +58,9 @@ async function joinChain(module,claimedBeforeRoot){
  assert.equal(e.read_released(),3);assert.equal(e.read_freed(),2);
  h.hold.resolve();await firstPromise;await rootPromise;
  assert.equal(e.read_first_phase(),5);assert.equal(e.read_root_observer(),0);
- assert.equal(e.read_admitted(),3);assert.equal(e.read_settled(),3);
+ // The root observer and the application's pending join each own one Wait.
+ // Reaping the last completed thread consumes neither another Wait nor a suspension.
+ assert.equal(e.read_admitted(),2);assert.equal(e.read_settled(),2);
  assert.equal(e.read_peak(),2);assert.equal(e.read_live(),0);
  assert.equal(e.read_released(),6);assert.equal(e.read_freed(),4);assert.equal(e.read_tls(),3);
 }
@@ -68,8 +70,8 @@ async function admissionRace(module){
  assert.equal(e.read_live(),1);assert.equal(e.read_root_observer(),0);
  await WebAssembly.promising(h.first.exports.start_first)();assert.equal(e.read_first_phase(),5);
  h.admit.resolve();await root;
- assert.equal(h.parkCounts[10],0);assert.equal(e.read_admitted(),2);
- assert.equal(e.read_settled(),2);assert.equal(e.read_live(),0);assert.equal(e.read_released(),3);
+ assert.equal(h.parkCounts[10],0);assert.equal(e.read_admitted(),1);
+ assert.equal(e.read_settled(),1);assert.equal(e.read_live(),0);assert.equal(e.read_released(),3);
 }
 async function parkRace(module){
  const h=harness(module,2),e=h.root.exports;
@@ -77,7 +79,8 @@ async function parkRace(module){
  assert.equal(e.read_root_observer(),1);
  await WebAssembly.promising(h.first.exports.start_first)();assert.equal(e.read_first_phase(),5);
  assert.equal(e.read_root_observer(),0);h.park.resolve();await root;
- assert.equal(h.parkCounts[10],0);assert.equal(e.read_live(),0);assert.equal(e.read_settled(),2);
+ assert.equal(h.parkCounts[10],0);assert.equal(e.read_live(),0);
+ assert.equal(e.read_admitted(),1);assert.equal(e.read_settled(),1);
 }
 async function cancelled(module){
  const h=harness(module,3),e=h.root.exports;

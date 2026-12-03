@@ -1,0 +1,42 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "java-standard-socket-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed standard Java sockets",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/java-guest/socket/**",
+          "tools/java_guest/compiler.py",
+          "tools/java_capsule_build.py",
+          "tools/java_standard_socket_fixture.py",
+          "tools/fixtures/java-standard-socket/**",
+          "tools/qualify_java_standard_socket.py",
+          ".github/workflows/java-standard-socket.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-socket"
+  ],
+  "reviewReason": "Build the current standalone node and compile an external Java Socket application against its explicitly granted TCP endpoint.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-standard-socket.yml"
+}

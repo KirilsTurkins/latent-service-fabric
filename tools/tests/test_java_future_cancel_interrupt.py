@@ -436,8 +436,12 @@ class ScheduledNoopCancellationControl(unittest.TestCase):
     @staticmethod
     def receipt(stage):
         if stage in ('scheduled-noop-cancel-jdk', 'scheduled-noop-cancel-source'):
-            return 'SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor'
+            return 'SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor;default-retention;eager-removal;purge'
         owners = {
+            'retained-root': 'retained-root:one-physical-lease-zero-callbacks',
+            'retained-expiry': 'retained-expiry:original-deadline-other-occurrence-retained',
+            'retained-purge': 'retained-purge:one-physical-lease-zero-callbacks',
+            'retained-failure': 'retained-failure:original-lease-fenced-once',
             'copy': 'completed-copy:cancel=false:withdrawn=true:settled-once=true',
             'cancelled': 'cancelled:returnedWhileHeld=true:settled-once=true',
             'running': 'running:returnedWhileHeld=false:original-owners-held=true:settled-once=true',
@@ -459,6 +463,8 @@ class ScheduledNoopCancellationControl(unittest.TestCase):
             return self.receipt(stage)
         report = subject.scheduled_noop_cancel_control(SimpleNamespace(run=run), Path('source'), Path('reference'))
         self.assertEqual(calls, ['scheduled-noop-cancel-jdk', 'scheduled-noop-cancel-source',
+            'scheduled-noop-owner-retained-root', 'scheduled-noop-owner-retained-expiry',
+            'scheduled-noop-owner-retained-purge', 'scheduled-noop-owner-retained-failure',
             'scheduled-noop-owner-copy', 'scheduled-noop-owner-cancelled', 'scheduled-noop-owner-running',
             'scheduled-noop-owner-manual', 'scheduled-noop-owner-refused', 'scheduled-noop-owner-lost', 'scheduled-noop-inflight-success',
             'scheduled-noop-inflight-refused', 'scheduled-noop-inflight-lost'])
@@ -466,7 +472,9 @@ class ScheduledNoopCancellationControl(unittest.TestCase):
             'componentExecutionPerformed': False, 'actualGuestBindingsUsed': False})
 
     def test_missing_and_wrong_receipts_fail_closed(self):
-        for stage in ('scheduled-noop-cancel-jdk', 'scheduled-noop-cancel-source', 'scheduled-noop-owner-copy',
+        for stage in ('scheduled-noop-cancel-jdk', 'scheduled-noop-cancel-source',
+                      'scheduled-noop-owner-retained-root', 'scheduled-noop-owner-retained-expiry',
+                      'scheduled-noop-owner-retained-purge', 'scheduled-noop-owner-retained-failure', 'scheduled-noop-owner-copy',
                       'scheduled-noop-owner-cancelled', 'scheduled-noop-owner-running', 'scheduled-noop-owner-manual', 'scheduled-noop-owner-refused',
                       'scheduled-noop-owner-lost', 'scheduled-noop-inflight-success', 'scheduled-noop-inflight-refused',
                       'scheduled-noop-inflight-lost'):

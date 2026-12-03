@@ -3,6 +3,7 @@
 use latent_core::{activation_runtime::RuntimeLimits, ArtifactBlobDigest, PlatformError};
 use serde::{Deserialize, Serialize};
 
+use super::super::{model::EngineThreadingProfile, NodeConfig};
 use super::{invalid, ConfiguredProviders, ProviderIdentity};
 
 #[derive(Clone, Deserialize)]
@@ -31,8 +32,25 @@ pub struct ActivationRuntimeLimits {
 impl ActivationRuntimeInstallation {
     pub(super) fn validate_installation(
         &self,
+        config: &NodeConfig,
         providers: &ConfiguredProviders,
     ) -> Result<(), PlatformError> {
+        let native_profile = match config.engine.threading_profile {
+            EngineThreadingProfile::CContext144SyncCooperativeV1
+            | EngineThreadingProfile::RustContext40SyncCooperativeV1 => true,
+            #[cfg(feature = "development-rust-http-combined")]
+            EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            EngineThreadingProfile::RustContext40WorkerHttpV1 => true,
+            _ => false,
+        };
+        if self.native_threads && !native_profile {
+            return Err(invalid("providers.activationRuntime.nativeThreads.profile"));
+        }
+        if config.security_profile != latent_wasmtime::ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid("providers.activationRuntime.securityProfile"));
+        }
         self.identity.validate()?;
         self.runtime_limits()
             .validate()

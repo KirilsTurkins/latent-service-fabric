@@ -6,6 +6,7 @@ control is credited as actual guest progress or runtime qualification.
 import argparse
 import json
 from pathlib import Path
+import secrets
 import sys
 
 if __package__ in {None, ''}:
@@ -15,8 +16,9 @@ from tools import cargo_native_authoring as author, rust_application_dependencie
 from tools import rust_dependency_authoring as review, rust_standard_logging_inputs as standard
 from tools import rust_standard_thread_capture as port, rust_standard_thread_profile as profile
 from tools.application_dependencies import LOCK
+from tools.application_dependency_store import Store
 from tools.dev_workflow.common import require
-from tools.rust_capsule_project import create, digest, inventory, read_file, snapshot, write_json
+from tools.rust_capsule_project import ROOT, create, digest, inventory, read_file, snapshot, write_json
 
 RECIPE = ('tools/rust_owned_thread_fixture.py', 'tools/rust_capsule_project.py',
           'tools/cargo_native_authoring.py', 'tools/rust_dependency_authoring.py',
@@ -41,17 +43,21 @@ BODY = b'''    if name == "pools" {
 '''
 
 
-def prepare(destination: Path, cargo: Path):
-    app = create(destination, 'greeting', name='ordinary-thread-inputs', runtime_profile=standard.THREAD)
+def prepare(destination: Path, cargo: Path, *, name="ordinary-thread-inputs", body=BODY,
+            outside_crate=None):
+    app = create(destination, 'greeting', name=name, runtime_profile=standard.THREAD)
     before = snapshot(app)
     marker = b'    let name = name.trim();'
     require(before['src/lib.rs'].count(marker) == 1, 'rust-thread-input-template-shape')
-    (app / 'src/lib.rs').write_bytes(before['src/lib.rs'].replace(marker, BODY + marker, 1))
+    (app / 'src/lib.rs').write_bytes(before['src/lib.rs'].replace(marker, body + marker, 1))
     author.author(app, 'add', identity=profile.EXECUTOR, version=profile.EXECUTOR_VERSION,
                   target='cfg(target_arch = "wasm32")', features=['thread-pool'], cargo=cargo)
     require(all(read_file(app / name) == value for name, value in before.items()
                 if name not in {'src/lib.rs', 'Cargo.toml', 'Cargo.lock'}),
             'rust-thread-input-original-sdk-limits-and-world')
+    if outside_crate is not None:
+        package, version, path = outside_crate
+        author.author(app, 'add', identity=package, version=version, local=path, cargo=cargo)
     candidate = app.parent / 'cargo-candidate.json'
     lock = native.resolve(app, candidate, cargo=cargo)
     selected = [row for row in lock['artifacts']
@@ -65,10 +71,45 @@ def prepare(destination: Path, cargo: Path):
     review.review(app, candidate, digest(raw))
     require(read_file(app / LOCK, 8 * 1024 * 1024) == raw
             and review.status(app)['status'] == 'verified', 'rust-thread-input-reviewed-capture')
-    return app, {'sourceDigest': digest(inventory(snapshot(app))),
+    outside = {}
+    if outside_crate is not None:
+        rows = [row for row in lock['artifacts'] if row['metadata'].get('package') == package
+                and row['metadata'].get('version') == version and row['role'] == 'application']
+        require(len(rows) == 1, 'rust-thread-alloc-reviewed-application-dependency')
+        store = Store(app / 'dependency-inputs/objects')
+        original = json.loads(store.get(**rows[0]['original']))
+        sources = snapshot(path)
+        require(len(original) == len(sources) and all(
+            item['path'] in sources and store.get(item['digest'], item['size']) == sources[item['path']]
+            for item in original), 'rust-thread-alloc-reviewed-source-bytes')
+        outside = {'outsideCrate': {'package': package, 'version': version, 'artifact': rows[0]['id'],
+                   'original': rows[0]['original'], 'source': digest(sources['src/lib.rs'])}}
+    return app, {**outside, 'sourceDigest': digest(inventory(snapshot(app))),
                  'runtimeArtifact': selected[0]['id'], 'candidateDigest': digest(raw),
                  'publicExport': PUBLIC, 'postReturnExport': POST,
                  'actualGuestExecuted': False, 'ordinaryThreadPoolQualified': False}
+
+
+def prepare_alloc(destination: Path, cargo: Path):
+    # A new Cargo identity on every run exercises the ordinary path capture
+    # and makes a checked-in package-specific admission rule insufficient.
+    package, version = 'weighted-samples-' + secrets.token_hex(8), '1.0.0'
+    source = destination.parent / 'source-before-capture'
+    (source / 'src').mkdir(parents=True)
+    (source / 'Cargo.toml').write_bytes((
+        f'[package]\nname = "{package}"\nversion = "{version}"\nedition = "2021"\n'
+        'license = "Apache-2.0"\n').encode())
+    (source / 'src/lib.rs').write_bytes(read_file(ROOT / 'tools/fixtures/rust-thread-alloc/lib.rs'))
+    library = package.replace('-', '_').encode()
+    body = BODY.replace(b'value + 1', library + b'::weighted_sum(value)')
+    body = body.replace(b'ordinary-default-pools:', b'outside-allocated-sum:')
+    app, capture = prepare(destination, cargo, name='outside-allocated-samples', body=body,
+                           outside_crate=(package, version, source))
+    # The offline compiler receives the reviewed copy. Keep the original in
+    # this private temporary directory until the caller finishes.
+    source.rename(source.with_name('source-after-capture'))
+    require(not source.exists(), 'rust-thread-alloc-original-path-still-present')
+    return app, capture
 
 
 def main():

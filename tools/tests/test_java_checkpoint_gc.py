@@ -12,6 +12,13 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class JavaCheckpointGcTests(unittest.TestCase):
+    def test_same_checkout_gc_cannot_mix_retained_or_diagnostic_products(self):
+        from tools.qualify_java_checkpoint_gc import qualify
+        with self.assertRaisesRegex(WorkflowError, 'select-one-native-origin'):
+            qualify(Path('retained'), Path('wasi'), Path('output'), build_native=True)
+        with self.assertRaisesRegex(WorkflowError, 'default-build-requires-ordinary-products'):
+            qualify(None, Path('wasi'), Path('output'), build_native=True, diagnostic_node=Path('other'))
+
     def test_diagnostic_node_requires_a_distinct_exact_campaign_client(self):
         from tools.qualify_java_checkpoint_gc import diagnostic_pair
         with tempfile.TemporaryDirectory() as temporary:

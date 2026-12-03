@@ -59,6 +59,12 @@ requires another capture and review; a failed attempt retains a bounded static
 receipt and never substitutes a new approval. Keep the captured object directory
 with the project for offline builds.
 
+For a direct dependency requested from public Maven Central, the failure receipt
+can report `java-public-maven-reported-rate-limit` (HTTP 429) or
+`java-public-maven-reported-service-unavailable` (HTTP 502, 503 or 504).
+The record preserves the static category and omits the coordinate, URL and
+Gradle output. To request another resolution, use a fresh candidate path.
+
 `compile` and `runtime` declarations participate in the captured runtime graph.
 Exact releases are required; changing/dynamic versions and snapshots fail.
 Gradle's selected conflict/exclusion decisions and variant attributes enter the
@@ -233,9 +239,12 @@ also compiles and signs a JAR resource fixture, then invokes its actual
 `Class.getResourceAsStream` and `ClassLoader.getResourceAsStream` lookups on the
 ordinary node. The direct classloader case checks a missing name, two independent
 stream owners, a partial read and the exact UTF-8 result from the captured JAR.
-These controls establish only their selected resource paths after the current
-signed-node job passes; other lookup APIs require their own emitted-component
-evidence.
+The signed Angus Mail programme also exercises standard URL enumeration for
+`META-INF/javamail.providers`, `META-INF/services/jakarta.mail.Provider` and
+`META-INF/services/jakarta.mail.util.StreamProvider`. The JDK and guest read
+214, 255 and 46 bytes respectively, with an independent second stream for
+each descriptor. Jakarta Mail session construction and SMTP have separate
+runtime requirements.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

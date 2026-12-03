@@ -145,18 +145,23 @@ def _qualify(prepared, output, *, current=False):
         artifact = compiler.build(application, output / 'build', native['capsule_contracts'],
                                   native['package'], 'https://github.com/KirilsTurkins/latent-service-fabric')
         record['build'] = build_evidence(artifact, source)
-        stage = 'signed-original-twenty-and-sixteen-timed-programme'
+        stage = 'signed-c-thread-lifecycle-timers-and-completed-joins'
         record['node'] = node.run(artifact, native, output / 'node')
         require(record['node']['status'] == 'passed'
                 and record['node']['programme']['status'] == 'passed'
                 and record['node']['programme']['originalSeventeenOutcomePrefix'] == 17
                 and record['node']['programme']['originalTwentyOutcomePrefix'] == 20
                 and record['node']['programme']['originalThirtySixOutcomePrefix'] == 36
-                and len(record['node']['programme']['outcomes']) == 37,
+                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS),
                 'c-timed-all-original-twenty-and-sixteen-timed-outcomes')
-        require(record['node']['programme']['outcomes'][-1]['mode'] == timed.SELECT_MODE
+        require(record['node']['programme']['outcomes'][36]['mode'] == timed.SELECT_MODE
                 and record['node']['programme']['descriptorFreeSelectTimerCaseQualified'] is True,
                 'c-timed-exact-descriptor-free-select-outcome')
+        completed = record['node']['programme']['outcomes'][37:]
+        require([row['mode'] for row in completed] == list(timed.READY_JOINS)
+                and all(row['witness']['joinedWaits'] == fixture.LIMITS['waits']
+                        and row['witness']['releasedWaits'] == 0 for row in completed),
+                'c-completed-joins-preserve-all-wait-owners')
         stage = 'unchanged-source-tools-products-and-original-build'
         require(time.monotonic() - started <= 1100
                 and source_identity(ROOT) == source_proof['consumerNativeSource']
@@ -164,7 +169,7 @@ def _qualify(prepared, output, *, current=False):
                 and materials() == record['materials']
                 and inventory(snapshot(application)) == source
                 and build_evidence(artifact, source) == record['build'], 'c-thread-final-source-product-and-build-fence')
-        record.update(status='passed', observedCases=37)
+        record.update(status='passed', observedCases=len(record['node']['programme']['outcomes']))
         write_json(output / 'qualification.json', record)
         return record
     except BaseException as error:

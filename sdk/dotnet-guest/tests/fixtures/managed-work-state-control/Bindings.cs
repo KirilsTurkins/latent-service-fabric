@@ -66,6 +66,13 @@ public static partial class ManagedWorkRuntime
         (ulong Generation, ulong Id) Native, bool Installed) StartupForControl() =>
         (root?.Token, root?.Active ?? false, storage, installed);
 
+    internal static void Observed(Task task) => Observed(task, true);
+
+    // The emitted CoreLib stores this count directly on the original Task.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Task, System.Runtime.CompilerServices.StrongBox<int>> producerDepth = new();
+    internal static partial int ChangeFaultProducers(Task task, int delta)
+        => Interlocked.Add(ref producerDepth.GetOrCreateValue(task).Value, delta);
+
     private static partial bool TimerScheduled(object item) => throw new InvalidOperationException("unexpected-control-timer");
     private static partial int TimerCallbacks(object item) => throw new InvalidOperationException("unexpected-control-timer");
     private static partial object? ContextValue(ExecutionContext? context) =>

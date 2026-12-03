@@ -408,8 +408,13 @@ async fn bounded_engine_failure_keeps_original_blob_and_recovers_the_durable_out
         .unwrap();
     drop(view);
     assert!(matches!(
-        envelope.publish_with_payloads(&fixture.state, |_, _| Ok(())),
-        PreparedDisposition::RecoveryRequired { .. }
+        envelope.publish_with_payloads(&fixture.state, |_, _| {
+            panic!("file capacity refusal reached payload acceptance");
+        }),
+        PreparedDisposition::KnownNotCommitted {
+            reason: AtomicError::Limit,
+            ..
+        }
     ));
     assert!(fixture
         .provider
@@ -449,17 +454,9 @@ async fn bounded_engine_failure_keeps_original_blob_and_recovers_the_durable_out
     let view = state.snapshot().unwrap();
     let (command, result) = inspect(&view, &key, time(201), |_, _| Ok(())).unwrap();
     let count = latent_state::payload_references::physical_owner_count(&view, &physical).unwrap();
-    match command.outcome() {
-        Outcome::Pending => {
-            assert!(result.is_none());
-            assert_eq!(count, None);
-        }
-        Outcome::Committed => {
-            assert!(result.is_some());
-            assert_eq!(count, Some(1));
-        }
-        _ => panic!("unexpected recovered disposition"),
-    }
+    assert_eq!(command.outcome(), Outcome::Pending);
+    assert!(result.is_none());
+    assert_eq!(count, None);
     drop(view);
     let owner = latent_blobs::local::LocalBlobStore::open_durable(
         &root.path().join("blobs"),

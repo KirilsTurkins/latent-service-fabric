@@ -212,7 +212,7 @@ pub(super) fn install(
         binding: requirements.binding,
         operation: "http".into(),
     };
-    let rule = adapter
+    let mut rule = adapter
         .rule(
             scope,
             generation.persisted_generation(),
@@ -223,6 +223,13 @@ pub(super) fn install(
     if rule.protected_credential_reference != config.credential_reference {
         return Err(denied());
     }
+    rule.enabled = super::policy::dispatch_enabled(
+        policy,
+        &operation.tenant.0,
+        &config.dispatch_policies,
+        &config.dispatch_binding,
+        deadline,
+    )?;
     let intent_name = rule.scope.binding.clone();
     let dispatch = dispatch_policy(
         Arc::clone(policy),
@@ -233,13 +240,15 @@ pub(super) fn install(
         rule.clone(),
         metadata,
     )?;
-    dispatch.authorize(
-        "POST",
-        &adapter.endpoint().operation_path,
-        requirements.ceiling.maximum_payload_bytes,
-        deadline,
-    )?;
-    dispatch.authorize("GET", &adapter.endpoint().operation_path, 0, deadline)?;
+    if rule.enabled {
+        dispatch.authorize(
+            "POST",
+            &adapter.endpoint().operation_path,
+            requirements.ceiling.maximum_payload_bytes,
+            deadline,
+        )?;
+        dispatch.authorize("GET", &adapter.endpoint().operation_path, 0, deadline)?;
+    }
     // An absent namespace is management-only. It cannot authorize staging or
     // dispatch until an actual current incarnation is captured on restart.
     if let Some(selected) = selected {

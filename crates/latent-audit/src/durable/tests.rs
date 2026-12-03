@@ -2,6 +2,8 @@ use super::*;
 #[cfg(unix)]
 mod capability;
 #[cfg(unix)]
+pub(super) use capability::native_thread_observation;
+#[cfg(unix)]
 mod command_cancellation;
 #[cfg(unix)]
 mod effect_management;
