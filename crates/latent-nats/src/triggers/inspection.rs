@@ -13,6 +13,12 @@ use std::{
 pub struct BrokerInputProgress {
     stream: String,
     stream_created: String,
+    #[serde(serialize_with = "sequence_text")]
+    stream_first_sequence: u64,
+    #[serde(serialize_with = "sequence_text")]
+    stream_last_sequence: u64,
+    #[serde(serialize_with = "sequence_text")]
+    stream_retained_messages: u64,
     consumer: String,
     consumer_created: String,
     delivered_consumer_sequence: String,
@@ -29,6 +35,18 @@ impl BrokerInputProgress {
     #[must_use]
     pub const fn delivered_stream_sequence(&self) -> u64 {
         self.delivered_stream_sequence
+    }
+
+    /// The observed range alone cannot prove custody of individual payloads.
+    #[must_use]
+    pub const fn stream_position(&self, sequence: u64) -> &'static str {
+        if sequence > self.stream_last_sequence {
+            "after-observed-stream"
+        } else if self.stream_retained_messages == 0 || sequence < self.stream_first_sequence {
+            "before-retained-range"
+        } else {
+            "within-observed-range"
+        }
     }
 }
 
@@ -147,7 +165,9 @@ impl NatsTriggers {
         let frame = consumer::read_info(connection, &opened.request, binding, &reply).await?;
         consumer::validate(frame.payload(), binding, &self.config)?;
         let progress = decode_progress(frame.payload())?;
-        inbox::qualify(connection, &opened.request, binding, &reply).await?;
+        let history = inbox::qualify(connection, &opened.request, binding, &reply)
+            .await?
+            .history;
         let credential = &self.credentials[self.tenants[tenant_index].credential];
         network::check_current(credential, &opened.auth.stamp)?;
         let selected = binding
@@ -157,6 +177,9 @@ impl NatsTriggers {
         Ok(BrokerInputProgress {
             stream: binding.stream.clone(),
             stream_created: selected.qualification.stream_created.clone(),
+            stream_first_sequence: history.first_seq,
+            stream_last_sequence: history.last_seq,
+            stream_retained_messages: history.messages,
             consumer: binding.consumer.clone(),
             consumer_created: progress.created.into(),
             delivered_consumer_sequence: progress.delivered.consumer_seq.to_string(),

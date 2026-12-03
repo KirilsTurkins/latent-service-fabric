@@ -114,7 +114,12 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
         .inspect("tests", "original", Instant::now() + WATCHDOG)
         .await
         .unwrap();
+    assert_eq!(observed.stream_position(1), "within-observed-range");
+    assert_eq!(observed.stream_position(2), "after-observed-stream");
     let observed = serde_json::to_value(observed).unwrap();
+    assert_eq!(observed["streamFirstSequence"], "1");
+    assert_eq!(observed["streamLastSequence"], "1");
+    assert_eq!(observed["streamRetainedMessages"], "1");
     assert_eq!(observed["consumerCreated"], prior["created"]);
     assert_eq!(observed["pending"], "1");
     assert_eq!(observed["acknowledgementPending"], "0");

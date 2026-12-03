@@ -161,8 +161,14 @@ can recover the same disposition and settle it without another business edit.
 To inspect an earlier delivery after the broker has advanced, include its
 original `streamSequence` as a positive decimal string in the same request.
 The response includes the current `brokerProgress` and the selected sequence
-and disposition under `selectedDelivery`. An unconfirmed disposition requires
-review under the original identity.
+and disposition under `selectedDelivery`. The broker range comes from
+`streamFirstSequence`, `streamLastSequence` and `streamRetainedMessages`.
+`streamPosition` shows whether the selected sequence is before the retained
+range, within the observed range or beyond the observed end. A position within
+the range alone cannot confirm that an individual message is still available.
+The node holds a delivery outside that range before guest admission or
+acknowledgement. Resolve an unconfirmed disposition under its original
+identity.
 
 When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
 and sequence. It reads the enrolled source's retained disposition from the node

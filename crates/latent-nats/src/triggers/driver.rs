@@ -127,17 +127,13 @@ impl NatsTriggers {
             ),
         )
         .await?;
-        let qualified = if binding.transaction.is_some() {
-            Some(
-                interruptible(
-                    stop,
-                    super::inbox::qualify(connection.resource(), &request, binding, &inbox),
-                )
-                .await?,
+        if binding.transaction.is_some() {
+            interruptible(
+                stop,
+                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
             )
-        } else {
-            None
-        };
+            .await?;
+        }
         reservation.publication_eligibility()?;
         network::check_current(credential, &auth.stamp)?;
         tick(&self.monitor.0.pulls);
@@ -158,15 +154,15 @@ impl NatsTriggers {
         };
         let route_generation = reservation.revision().route_generation.0;
         let captured = async {
-            let Some(qualified) = qualified else {
+            if binding.transaction.is_none() {
                 return Ok(None);
-            };
+            }
             let original_consumer = consumer_created
                 .as_deref()
                 .ok_or(EventError::PermissionDenied)?;
             // A pre-pull observation cannot detect replacement of the stream
             // or consumer during delivery.
-            interruptible(
+            let qualified = interruptible(
                 stop,
                 super::inbox::requalify_delivery(
                     connection.resource(),
@@ -175,6 +171,7 @@ impl NatsTriggers {
                     &self.config,
                     &inbox,
                     original_consumer,
+                    identity.sequence,
                 ),
             )
             .await?;
@@ -285,6 +282,7 @@ impl NatsTriggers {
                     &self.config,
                     &inbox,
                     original_consumer,
+                    identity.sequence,
                 ),
             )
             .await

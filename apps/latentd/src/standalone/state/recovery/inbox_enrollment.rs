@@ -267,11 +267,14 @@ async fn inspect_source(
         "view": view,
         "enrolled": existing,
     });
-    if let Some(broker) = broker {
-        report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
-    }
     if let Some((disposition, abort)) = history {
         report_delivery(&mut report, selected_sequence, disposition, abort);
+    }
+    if let Some(broker) = broker {
+        if let Some(sequence) = selected_sequence {
+            report["selectedDelivery"]["streamPosition"] = broker.stream_position(sequence).into();
+        }
+        report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
     }
     Ok(report)
 }
