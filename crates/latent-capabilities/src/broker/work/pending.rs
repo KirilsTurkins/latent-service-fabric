@@ -77,7 +77,7 @@ impl PendingWork {
             self.operation.operation(),
             ResourceTarget::Clock,
             0,
-            self.operation.output_bytes(),
+            self.operation.output_bytes() as u64,
         )?;
         // Waiting never converts the synchronous WIT audit contract into
         // a required-journal dispatch or bypasses a required-audit policy.
