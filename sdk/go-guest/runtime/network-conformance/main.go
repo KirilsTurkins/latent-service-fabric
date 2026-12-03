@@ -5,8 +5,21 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"time"
 )
+
+func dialErrorAt(err error, address string) bool {
+	var operation *net.OpError
+	if !errors.As(err, &operation) || operation.Op != "dial" || operation.Net != "tcp" || operation.Source != nil {
+		return false
+	}
+	if address == "" {
+		return operation.Addr == nil
+	}
+	remote, ok := operation.Addr.(*net.TCPAddr)
+	return ok && remote != nil && remote.Network() == "tcp" && remote.String() == address
+}
 
 // Ordinary public constructors and Conn calls; no injected Conn, resolver,
 // transport or application executor. Compilation alone does not run these cases.
@@ -27,15 +40,26 @@ func Run(which uint32, address string) string {
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
 		connection, err := (&net.Dialer{}).DialContext(cancelled, "tcp", address)
-		if connection == nil && errors.Is(err, context.Canceled) {
+		if connection != nil || !errors.Is(err, context.Canceled) || !dialErrorAt(err, address) {
+			return "cancelled-dial-address-error"
+		}
+		// Syntax is checked before cancellation. A hostname cancelled before
+		// provider resolution cannot acquire a synthetic peer address.
+		_, invalid := (&net.Dialer{}).DialContext(cancelled, "tcp", "127.0.0.1:bad:1")
+		_, named := (&net.Dialer{}).DialContext(cancelled, "tcp", "no-authority.invalid:25")
+		if invalid == nil || errors.Is(invalid, context.Canceled) || !dialErrorAt(invalid, "") ||
+			!errors.Is(named, context.Canceled) || !dialErrorAt(named, "") {
+			return "unresolved-dial-address-error"
+		}
+		// The harness provides a live alternate loopback listener without a grant.
+		connection, denied := net.Dial("tcp", address)
+		if connection == nil && errors.Is(denied, os.ErrPermission) && dialErrorAt(denied, address) {
 			return "cancelled-before-connect"
 		}
 	case 3:
 		connection, err := (&net.Dialer{Deadline: time.Now().Add(-time.Second)}).DialContext(ctx, "tcp", address)
-		if connection == nil && errors.Is(err, context.DeadlineExceeded) {
-			return "expired-before-connect"
-		}
-		if timeout, ok := err.(net.Error); connection == nil && ok && timeout.Timeout() {
+		if timeout, ok := err.(net.Error); connection == nil && ok && timeout.Timeout() &&
+			errors.Is(err, context.DeadlineExceeded) && dialErrorAt(err, address) {
 			return "expired-before-connect"
 		}
 	case 4:
@@ -47,6 +71,9 @@ func Run(which uint32, address string) string {
 			return "connect-error"
 		}
 		defer connection.Close()
+		if remote, ok := connection.RemoteAddr().(*net.TCPAddr); !ok || remote == nil || remote.String() != address {
+			return "connected-peer-address-error"
+		}
 		if connection.SetDeadline(time.Now().Add(time.Second)) != nil {
 			return "deadline-error"
 		}
