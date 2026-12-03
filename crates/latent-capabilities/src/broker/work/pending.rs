@@ -1,10 +1,11 @@
 //! One set of refundable reservations and one audit owner across clock admission.
 use super::NativeBuffer;
 use super::{CapabilityCallCost, ProviderCall, Work, WorkLifetime};
+use crate::broker::clock::{try_session_state, AttemptFailure};
 use crate::broker::{
     busy, capacity, denied, error,
     session::{HandleEntryOwner, SessionCoreOwner},
-    CapabilitySession, GuestCapabilityHandle, HostClock, Kind,
+    CapabilitySession, HostClock, Kind,
 };
 use latent_core::{BudgetDimension, PlatformError, PlatformErrorCode};
 use latent_policy::capability::ResourceTarget;
@@ -24,16 +25,16 @@ pub(in crate::broker) struct PendingWork {
 impl PendingWork {
     pub(in crate::broker) fn new(
         session: &CapabilitySession,
-        handle: GuestCapabilityHandle,
+        row: HandleEntryOwner,
         clock: HostClock,
-    ) -> Result<Self, PlatformError> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             core: session.core.clone(),
-            row: session.row(handle)?,
+            row,
             clock,
             work: None,
             entered: false,
-        })
+        }
     }
 
     pub(in crate::broker) const fn entered(&self) -> bool {
@@ -44,14 +45,14 @@ impl PendingWork {
         self.work.as_ref().map(|work| work.deadline)
     }
 
-    pub(in crate::broker) fn attempt(&mut self) -> Result<(), PlatformError> {
+    pub(in crate::broker) fn attempt(&mut self) -> Result<(), AttemptFailure> {
         debug_assert!(!self.entered);
         let core = &self.core;
         let row = &self.row;
         let live = core.owner.live.try_read().map_err(|_| busy())?;
         let binding = &core.plan.bindings[row.binding];
         let installed = binding.provider.live.try_read().map_err(|_| busy())?;
-        let state = core.state.try_lock().map_err(|_| busy())?;
+        let state = try_session_state(&core.state)?;
         core.check()?;
         if !*live
             || !*installed
@@ -64,13 +65,13 @@ impl PendingWork {
                 .and_then(Option::as_ref)
                 .is_none_or(|current| !HandleEntryOwner::ptr_eq(current, row))
         {
-            return Err(denied());
+            return Err(denied().into());
         }
         if core.owner.limits.maximum_output_bytes < 8
             || core.stats.calls.load(Ordering::Acquire)
                 >= core.owner.limits.maximum_calls_per_session
         {
-            return Err(capacity());
+            return Err(capacity().into());
         }
         let decision = core.decision(
             row.binding,
@@ -85,7 +86,8 @@ impl PendingWork {
             return Err(error(
                 PlatformErrorCode::PermissionDenied,
                 "capability-required-audit-path",
-            ));
+            )
+            .into());
         }
         let cost = CapabilityCallCost::new(8).with_charge(BudgetDimension::CpuFuel, 100)?;
         cost.validate_minimum(
@@ -106,7 +108,8 @@ impl PendingWork {
             return Err(error(
                 PlatformErrorCode::DeadlineExceeded,
                 "capability-call-deadline",
-            ));
+            )
+            .into());
         }
         if self.work.is_none() {
             self.work = Some(Self::reserve(core, row, self.clock, cost, deadline)?);
@@ -142,7 +145,8 @@ impl PendingWork {
                     Ok(())
                 },
             )
-        })
+        })?;
+        Ok(())
     }
 
     fn reserve(
