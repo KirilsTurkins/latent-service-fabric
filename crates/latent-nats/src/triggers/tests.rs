@@ -107,18 +107,22 @@ fn acknowledgements_cannot_address_foreign_consumers_or_arbitrary_subjects() {
         assert!(wire::identity(reply, binding).is_err(), "{reply}");
     }
 }
+pub(super) fn consumer_info() -> serde_json::Value {
+    json!({"stream_name":"ORDERS","name":"PROCESS","config":{
+        "durable_name":"PROCESS","name":"PROCESS","filter_subject":"orders.new",
+        "ack_policy":"explicit","replay_policy":"instant","deliver_policy":"all",
+        "ack_wait":3_000_000_000u64,"max_deliver":3,"max_waiting":1,"max_ack_pending":1,
+        "max_batch":1,"max_bytes":10240,"max_expires":100_000_000}})
+}
+
 #[test]
 fn broker_consumer_must_match_finite_operator_profile() {
     let c = config();
     let b = &c.bindings[0];
-    let info = json!({"stream_name":"ORDERS","name":"PROCESS","config":{
-        "durable_name":"PROCESS","name":"PROCESS","filter_subject":"orders.new",
-        "ack_policy":"explicit","replay_policy":"instant","deliver_policy":"all",
-        "ack_wait":3_000_000_000u64,"max_deliver":3,"max_waiting":1,"max_ack_pending":1,
-        "max_batch":1,"max_bytes":10240,"max_expires":100_000_000}});
+    let info = consumer_info();
     assert_eq!(
         consumer::validate(&serde_json::to_vec(&info).unwrap(), b, &c),
-        Ok(())
+        Ok(None)
     );
     for (key, value) in [
         ("max_deliver", json!(-1)),

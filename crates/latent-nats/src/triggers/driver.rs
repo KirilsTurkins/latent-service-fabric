@@ -116,7 +116,7 @@ impl NatsTriggers {
         } = self.open(tenant, index, deadline.monotonic(), stop).await?;
         let binding = &self.config.bindings[index];
         let credential = &self.credentials[self.tenants[tenant].credential];
-        interruptible(
+        let consumer_created = interruptible(
             stop,
             consumer::check(
                 connection.resource(),
@@ -161,11 +161,21 @@ impl NatsTriggers {
             let Some(qualified) = qualified else {
                 return Ok(None);
             };
-            // A history observation before pull cannot identify a stream that
-            // was replaced while the broker delivered these physical bytes.
+            let original_consumer = consumer_created
+                .as_deref()
+                .ok_or(EventError::PermissionDenied)?;
+            // A pre-pull observation cannot detect replacement of the stream
+            // or consumer during delivery.
             interruptible(
                 stop,
-                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
+                super::inbox::requalify_delivery(
+                    connection.resource(),
+                    &request,
+                    binding,
+                    &self.config,
+                    &inbox,
+                    original_consumer,
+                ),
             )
             .await?;
             network::check_current(credential, &auth.stamp)?;
@@ -258,12 +268,21 @@ impl NatsTriggers {
             tick(&self.monitor.0.recovered_terminal);
         }
         let mut hold_error = None;
-        if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
-            // Check the original stream again before settling a durable outcome.
-            // A visibly recreated stream leaves the original disposition held.
+        if let Some(original_consumer) = consumer_created
+            .as_deref()
+            .filter(|_| matches!(ack, Ack::Success | Ack::Terminate))
+        {
+            // Settle only a delivery whose original broker owners remain current.
             if let Err(error) = interruptible(
                 stop,
-                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
+                super::inbox::requalify_delivery(
+                    connection.resource(),
+                    &request,
+                    binding,
+                    &self.config,
+                    &inbox,
+                    original_consumer,
+                ),
             )
             .await
             {

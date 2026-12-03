@@ -3,7 +3,7 @@ mod retry;
 pub use retry::ApprovedInboxRetry;
 pub(super) use retry::APPROVED_RETRY_METADATA_BYTES;
 
-use super::{config::identifier, wire, TriggerBinding, TriggerConfig};
+use super::{config::identifier, consumer, wire, TriggerBinding, TriggerConfig};
 use crate::{
     config::text,
     deferred::{qualification, JetStreamQualification},
@@ -271,6 +271,24 @@ fn binding_identity(binding: &TriggerBinding) -> Result<Identity> {
 
 pub(super) struct QualifiedStream {
     binding: Identity,
+}
+
+/// Recheck the selected stream and the original physical consumer around one
+/// delivery. Across polls, a replacement consumer keeps the logical inbox scope.
+pub(super) async fn requalify_delivery(
+    connection: &mut Connection,
+    request: &IngressRequest,
+    binding: &TriggerBinding,
+    config: &TriggerConfig,
+    inbox: &str,
+    original_consumer: &str,
+) -> Result<()> {
+    let observed = consumer::check(connection, request, binding, config, inbox).await?;
+    if observed.as_deref() != Some(original_consumer) {
+        return Err(EventError::PermissionDenied);
+    }
+    qualify(connection, request, binding, inbox).await?;
+    Ok(())
 }
 
 /// Reuse the authenticated transport, literal stream validator and bounded

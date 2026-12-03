@@ -12,6 +12,9 @@ use std::fmt;
 
 #[derive(Deserialize)]
 struct Info<'a> {
+    #[serde(rename = "type")]
+    kind: Option<&'a str>,
+    created: Option<&'a str>,
     stream_name: &'a str,
     name: &'a str,
     #[serde(borrow)]
@@ -67,11 +70,11 @@ impl<'de> Deserialize<'de> for Empty {
 pub(super) fn maximum_wire_bytes(config: &TriggerConfig) -> usize {
     config.maximum_payload_bytes + 9216
 }
-pub(super) fn validate(
-    bytes: &[u8],
+pub(super) fn validate<'a>(
+    bytes: &'a [u8],
     binding: &TriggerBinding,
     config: &TriggerConfig,
-) -> Result<()> {
+) -> Result<Option<&'a str>> {
     protocol::guard(bytes)?;
     let info: Info<'_> = serde_json::from_slice(bytes).map_err(|_| EventError::Unavailable)?;
     let c = info.config;
@@ -100,7 +103,17 @@ pub(super) fn validate(
     {
         return Err(EventError::PermissionDenied);
     }
-    Ok(())
+    if binding.transaction.is_none() {
+        return Ok(None);
+    }
+    if info.kind != Some("io.nats.jetstream.api.v1.consumer_info_response")
+        || !info
+            .created
+            .is_some_and(crate::deferred::qualification::created_at)
+    {
+        return Err(EventError::PermissionDenied);
+    }
+    Ok(info.created)
 }
 pub(super) async fn check(
     connection: &mut Connection,
@@ -108,9 +121,9 @@ pub(super) async fn check(
     binding: &TriggerBinding,
     config: &TriggerConfig,
     inbox: &str,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let response = read_info(connection, request, binding, inbox).await?;
-    validate(response.payload(), binding, config)
+    validate(response.payload(), binding, config).map(|created| created.map(str::to_owned))
 }
 
 pub(super) async fn read_info(

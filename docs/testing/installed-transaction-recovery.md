@@ -263,6 +263,10 @@ qualification after a pull, the report preserves the original broker sequence
 and delivery count. If source qualification fails after a durable commit or
 rejection, the report keeps the durable disposition and shows the broker error
 alongside the withheld acknowledgement.
+The poller checks the original consumer's creation identity after each pull
+and before settling a durable result. A changed identity holds the delivery.
+A replacement consumer on a later poll still uses the original logical
+processing scope and its retained dispositions.
 
 ## Finite current ownership
 
