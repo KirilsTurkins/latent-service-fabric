@@ -184,6 +184,15 @@ denied path made zero peer requests. All twenty invocations retired every
 measured physical and provider owner.
 [Signed conditional results](../testing/evidence/c-libfetch-conditional-signed-2026-12-03.json)
 
+`fetchTimeout` selects a request timeout in whole seconds. A timeout after
+the peer received the request and before response headers arrived returned
+`FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
+retained the uncertain outcome. When the peer supplied five body bytes and
+held the rest, `fread` returned those five bytes, set the stream error and
+reported `FETCH_TIMEOUT` with `ETIMEDOUT`. An earlier activation deadline
+terminated the invocation with `deadline-exceeded`. Each case spent one
+outbound request. A fresh activation then read metadata successfully.
+
 A signed run used the original libfetch `fetchReqHTTP` entry point to send
 three POSTs with `Content-Type: text/plain; charset=utf-8`. The peer observed
 the exact value on the echoed POST, the POST that lost its response after

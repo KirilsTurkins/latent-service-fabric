@@ -121,6 +121,31 @@ bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *re
     char *url = strchr(copy, '\n');
     if (!url) { free(copy); probe_string_dup(error, "invalid-input"); return false; }
     *url++ = 0;
+    if (!strcmp(copy, "request-timeout") || !strcmp(copy, "body-timeout") || !strcmp(copy, "root-timeout")) {
+        const int original_timeout = fetchTimeout;
+        const bool reading_body = !strcmp(copy, "body-timeout");
+        fetchTimeout = !strcmp(copy, "root-timeout") ? 4 : 1;
+        FILE *file = fetchGetURL(url, "A");
+        const char *outcome = "unexpected-libfetch-timeout-result";
+        if (!file) {
+            if (fetchLastErrCode == FETCH_UNKNOWN && errno == EIO &&
+                    !strcmp(fetchLastErrString, "HTTP completion uncertain; no retry"))
+                outcome = "libfetch-response-uncertain";
+        } else {
+            if (reading_body) {
+                unsigned char prefix[16];
+                size_t count = fread(prefix, 1, sizeof(prefix), file);
+                if (count == 5 && !memcmp(prefix, "first", 5) && ferror(file) && !feof(file)
+                        && errno == ETIMEDOUT && fetchLastErrCode == FETCH_TIMEOUT)
+                    outcome = "libfetch-body-timeout:first";
+            }
+            fclose(file);
+        }
+        fetchTimeout = original_timeout;
+        free(copy);
+        probe_string_dup(error, outcome);
+        return false;
+    }
     if (!strncmp(copy, "conditional-", 12)) {
         bool ok = conditional_request(copy, url, result, error);
         free(copy); return ok;
