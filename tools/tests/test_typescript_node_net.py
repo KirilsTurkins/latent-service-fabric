@@ -1106,6 +1106,34 @@ assert.throws(()=>{{content.__lsfNodeNetRootCheck=()=>{{}}}},TypeError);
 assert.equal(typeof token,'object');
 """, parser=True)
 
+    def test_direct_boolean_return_validates_both_canonical_lowerings(self):
+        self.javascript(r"""
+const {proof,original}=await capturedInitializer();
+const [name,indirect]=proof.exports[0];
+const syntax=parse(original,{ecmaVersion:'latest',sourceType:'module'});
+const fn=syntax.body.find(node=>node.id?.name===name);
+const originalTry=fn.body.body.find(node=>node.type==='TryStatement');
+// Reuse the captured initializer up through its original application call and
+// rejection handling. Use the pinned generator's direct bool success epilogue.
+const prefix=original.slice(fn.start,originalTry.end).replace(name+'(arg0, arg1, arg2)',name+'(arg0, arg1)');
+assert.notEqual(prefix,original.slice(fn.start,originalTry.end));
+const result='ret ? 1 : 0';
+const source=(resolve,returned)=>original.slice(0,fn.start)+prefix+
+  '\n  task.resolve(['+resolve+']);\n  task.exit();\n  return '+returned+';\n}'+original.slice(fn.end);
+const direct={...indirect,ret:'i32',retptr:false,retsize:0};
+const checked=(code,abi=direct)=>nodeNetBindings(code,parse,NET_PROFILE,[[name,abi]]);
+const integrated=checked(source(result,result));
+const body=parse(integrated,{ecmaVersion:'latest',sourceType:'module'}).body.find(node=>node.id?.name===name).body;
+const publishing=body.body.at(-1);
+assert.equal(publishing.type,'TryStatement');
+assert.equal(publishing.block.body.at(-1).argument.type,'ConditionalExpression');
+assert.equal(publishing.finalizer.body[0].expression.callee.property.name,'endRootReturn');
+for(const [resolve,returned] of [[result,'ret ? 0 : 1'],['ret ? 0 : 1',result],[result,'ret'],['ret',result]])
+  assert.throws(()=>checked(source(resolve,returned)),/binding-shape/);
+assert.throws(()=>checked(source(result,result),{...direct,ret:'i64'}),/binding-shape/);
+assert.throws(()=>checked(source(result,result),{...direct,retptr:true}),/binding-shape/);
+""", parser=True)
+
     def test_actual_lowering_and_original_resolve_callbacks_cannot_admit_sockets(self):
         self.javascript(r"""
 const {script}=await capturedInitializer(),modules=new Map();
