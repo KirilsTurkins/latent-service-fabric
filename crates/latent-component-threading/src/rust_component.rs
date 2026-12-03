@@ -36,9 +36,12 @@ const ENCODED_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/encoded-producer
 ))]
 const COMBINED_PREVIEW_SHELL: &[u8] =
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-preview-shell.bin");
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_WIT: [&[u8]; 5] = [
     include_bytes!("rust_catalogue/combined-corrected-v1/combined-wit-0.bin"),
@@ -289,9 +292,12 @@ fn compare_encoded_main(source: &[u8], encoded: &[u8]) -> Result<(), &'static st
     Ok(())
 }
 
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 fn require_combined_wit(input: &[u8]) -> Result<(), &'static str> {
     if input.len() > MAX_ORIGINAL_BYTES {
@@ -318,6 +324,24 @@ fn require_combined_wit(input: &[u8]) -> Result<(), &'static str> {
         return Err("rust-combined-original-wit-incomplete");
     }
     Ok(())
+}
+
+/// Derive the application core for the current owned-worker HTTP profile.
+/// The five complete compiler WIT payloads and the original worker graph
+/// must both match. This source proof grants no component or host authority.
+pub fn derive_worker_http_core(
+    original: &[u8],
+) -> Result<(Vec<u8>, rust_objects::RustSourceDerivationReceipt), &'static str> {
+    #[cfg(rust_worker_u64_catalogue)]
+    {
+        require_combined_wit(original)?;
+        rust_objects::derive_combined_preview_core(original, PUBLIC, POST)
+    }
+    #[cfg(not(rust_worker_u64_catalogue))]
+    {
+        let _ = original;
+        Err("rust-combined-current-worker-catalogue-required")
+    }
 }
 
 #[cfg(all(

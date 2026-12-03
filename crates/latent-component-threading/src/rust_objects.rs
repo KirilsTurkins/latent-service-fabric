@@ -56,9 +56,12 @@ const NORMAL_LIMITS: SourceLimits = SourceLimits {
     functions: MAX_FUNCTIONS,
     imports: MAX_IMPORTS,
 };
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 const COMBINED_PREVIEW_LIMITS: SourceLimits = SourceLimits {
     functions: 2048,
@@ -1813,9 +1816,12 @@ pub fn derive_source_core(
 // Source proof for the separately authenticated uncomposed HTTP preview only.
 // The caller must verify its complete fixed WIT and component envelope. This
 // helper does not authorize a guest, create a runtime, or change normal limits.
-#[cfg(all(
-    feature = "rust-http-combined-preview-diagnostic",
-    not(feature = "rust-thread-diagnostic-legacy")
+#[cfg(any(
+    rust_worker_u64_catalogue,
+    all(
+        feature = "rust-http-combined-preview-diagnostic",
+        not(feature = "rust-thread-diagnostic-legacy")
+    )
 ))]
 pub(super) fn derive_combined_preview_core(
     input: &[u8],

@@ -221,7 +221,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     if args.first().is_some_and(|value| {
-        value == "--authenticated-original-core" || value == "--authenticated-normal-component"
+        matches!(
+            value.as_str(),
+            "--authenticated-original-core"
+                | "--authenticated-normal-component"
+                | "--authenticated-worker-http-core"
+        )
     }) {
         return authenticated(&args);
     }
@@ -335,11 +340,15 @@ fn authenticated(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             true,
         )
     } else {
-        let (derived, proof) = latent_component_threading::rust_objects::derive_source_core(
-            &original,
-            "examples:greeting/api@1.0.0#greet",
-            "cabi_post_examples:greeting/api@1.0.0#greet",
-        )?;
+        let (derived, proof) = if args[0] == "--authenticated-worker-http-core" {
+            latent_component_threading::rust_component::derive_worker_http_core(&original)
+        } else {
+            latent_component_threading::rust_objects::derive_source_core(
+                &original,
+                "examples:greeting/api@1.0.0#greet",
+                "cabi_post_examples:greeting/api@1.0.0#greet",
+            )
+        }?;
         (
             derived,
             proof.derived_digest,
