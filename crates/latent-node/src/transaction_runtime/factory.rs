@@ -21,6 +21,7 @@ use latent_core::native_capacity::{NativeCapacityOwner, NativeReservation};
 use latent_core::PlatformError;
 use latent_effects::authority::EffectAuthorityOwner;
 use latent_effects::runtime::CommandAdmissionSource;
+use latent_manifest::TransactionOperationMode;
 use latent_policy::capability::PolicyStore;
 use latent_state::{namespace::catalog::NamespaceCatalog, protected_store::ProtectedStoreOwner};
 use std::sync::{Arc, Mutex};
@@ -66,7 +67,22 @@ impl TransactionAdmissionOwners {
         encoded_request_bytes: usize,
         deadline: std::time::Instant,
     ) -> Result<NativeReservation, PlatformError> {
-        super::capacity::reserve_ingress(&self.native, encoded_request_bytes, deadline)
+        self.reserve_ingress_for(
+            encoded_request_bytes,
+            deadline,
+            TransactionOperationMode::StrictCommand,
+        )
+    }
+
+    /// The installed query operation prepays its own bounded view work.
+    /// The admission rechecks that this allowance matches the selected mode.
+    pub fn reserve_ingress_for(
+        &self,
+        encoded_request_bytes: usize,
+        deadline: std::time::Instant,
+        mode: TransactionOperationMode,
+    ) -> Result<NativeReservation, PlatformError> {
+        super::capacity::reserve_ingress(&self.native, encoded_request_bytes, deadline, mode)
     }
 
     pub fn new(
@@ -301,7 +317,7 @@ impl NativeTransactionAdmission {
         selection: TransactionSelection,
         native: NativeReservation,
     ) -> Result<Self, PlatformError> {
-        TransactionRetention::validate_ingress(&owners.native, &native)?;
+        TransactionRetention::validate_ingress(&owners.native, &native, selection.mode)?;
         let mut admission = Self::new(owners, installation, selection)?;
         admission.ingress = Mutex::new(Some(native));
         Ok(admission)
@@ -333,6 +349,7 @@ impl NativeTransactionAdmission {
         &self,
         envelope: &latent_activation::ActivationEnvelope,
         budget: &latent_core::ActivationBudget,
+        mode: TransactionOperationMode,
     ) -> Result<Arc<TransactionRetention>, PlatformError> {
         let ingress = self
             .ingress
@@ -340,10 +357,14 @@ impl NativeTransactionAdmission {
             .map_err(|_| authorization::denied())?
             .take();
         match ingress {
-            Some(native) => {
-                TransactionRetention::from_ingress(&self.owners.native, native, envelope, budget)
-            }
-            None => TransactionRetention::reserve(&self.owners.native, envelope, budget),
+            Some(native) => TransactionRetention::from_ingress(
+                &self.owners.native,
+                native,
+                envelope,
+                budget,
+                mode,
+            ),
+            None => TransactionRetention::reserve(&self.owners.native, envelope, budget, mode),
         }
     }
 

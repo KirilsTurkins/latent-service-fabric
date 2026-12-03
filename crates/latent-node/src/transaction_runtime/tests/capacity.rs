@@ -1,5 +1,6 @@
 use super::*;
 use latent_core::native_capacity::NativeCapacityLimits;
+use latent_manifest::TransactionOperationMode;
 
 fn one_slot() -> NativeCapacityLimits {
     let mut limits = NativeCapacityLimits::default();
@@ -12,11 +13,13 @@ async fn ingress_prepayment_transfers_one_original_slot_through_query_and_respon
     let fixture = Fixture::with_native_limits(one_slot()).await;
     let native = fixture
         .owners
-        .reserve_ingress(
+        .reserve_ingress_for(
             512,
             std::time::Instant::now() + std::time::Duration::from_secs(10),
+            TransactionOperationMode::FreshQuery,
         )
         .unwrap();
+    assert_eq!(native.work_bytes(), 16 * 1024 * 1024);
     assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 1);
     let (admission, envelope, budget) = fixture.prepaid_invocation(true, "prepaid-query", native);
     // A second independent reservation would fail this actual native snapshot.
@@ -112,6 +115,17 @@ async fn foreign_recovery_and_underfunded_ingress_cannot_open_native_or_command_
         )
         .is_err());
     }
+    let query = fixture
+        .owners
+        .reserve_ingress_for(512, deadline, TransactionOperationMode::FreshQuery)
+        .unwrap();
+    assert!(NativeTransactionAdmission::with_ingress_reservation(
+        Arc::clone(&fixture.owners),
+        Arc::clone(&fixture.installation),
+        take_selection(),
+        query,
+    )
+    .is_err());
     assert!(fixture.native.snapshot().unwrap().physically_retired());
     assert!(foreign.snapshot().unwrap().physically_retired());
     assert_eq!(fixture.rows(Family::Command).await, 0);

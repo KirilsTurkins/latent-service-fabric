@@ -91,6 +91,10 @@ the installed namespace, exact service, contract, function and any configured
 route. Supply canonical WIT JSON values in the input file and the approved
 Phase 4 ceilings in a budget JSON file. The read budget must leave
 `stateWriteBytes` and `effectCount` at zero.
+Fresh queries prepay a 16 MiB native work allowance for the bounded read
+view, authorization and codecs. Commands prepay the larger work allowance that
+also covers state and intent staging. Both retain their original request,
+response and activation owners through physical retirement.
 
 ```bash
 latent --phase4 --output json transaction invoke \

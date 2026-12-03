@@ -150,9 +150,10 @@ pub(in crate::standalone::http) fn bind(
         input_format: operation.input_format.clone(),
         retry,
     };
-    let native = services.owners.reserve_ingress(
+    let native = services.owners.reserve_ingress_for(
         input_bytes.saturating_add(16 * 1024),
         reservation.deadline(),
+        mode,
     )?;
     let admission = Arc::new(
         NativeTransactionAdmission::with_ingress_reservation(
