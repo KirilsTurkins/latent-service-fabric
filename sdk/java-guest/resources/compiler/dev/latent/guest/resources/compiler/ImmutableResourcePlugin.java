@@ -1,6 +1,9 @@
 package dev.latent.guest.resources.compiler;
 
+import org.teavm.model.AccessLevel;
 import org.teavm.model.ClassHolder;
+import org.teavm.model.ElementModifier;
+import org.teavm.model.MethodHolder;
 import org.teavm.model.ClassHolderTransformerContext;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodReference;
@@ -12,7 +15,7 @@ import org.teavm.model.instructions.InvokeInstruction;
 import org.teavm.vm.spi.TeaVMHost;
 import org.teavm.vm.spi.TeaVMPlugin;
 
-/** Replace one backend-specific method, retaining the maintained class owner.
+/** Supply the captured classpath on the maintained standard class loader.
  * The SDK compiler lock binds the exact original TeaVM class-library JAR.
  * Every selected resource is verified before its literal source is generated.
  */
@@ -57,5 +60,41 @@ public final class ImmutableResourcePlugin implements TeaVMPlugin {
         exit.setValueToReturn(result);
         block.add(exit);
         method.setProgram(program);
+        addEnumeration(cls, false);
+        addEnumeration(cls, true);
+    }
+
+    private static void addEnumeration(ClassHolder cls, boolean system) {
+        var nameType = ValueType.object("java.lang.String");
+        var enumeration = ValueType.object("java.util.Enumeration");
+        var method = new MethodHolder(system ? "getSystemResources" : "getResources", nameType, enumeration);
+        if (cls.getMethod(method.getDescriptor()) != null) {
+            throw new IllegalStateException("unexpected-maintained-classloader-enumeration-preimage");
+        }
+        method.setLevel(AccessLevel.PUBLIC);
+        if (system) method.getModifiers().add(ElementModifier.STATIC);
+
+        var program = new Program();
+        var loader = program.createVariable();
+        var name = program.createVariable();
+        var result = program.createVariable();
+        var block = program.createBasicBlock();
+        var call = new InvokeInstruction();
+        call.setType(InvocationType.SPECIAL);
+        String owner = "dev.latent.guest.resources.ImmutableResourceUrls";
+        if (system) {
+            call.setMethod(new MethodReference(owner, "system", nameType, enumeration));
+            call.setArguments(name);
+        } else {
+            call.setMethod(new MethodReference(owner, "lookup", ValueType.object(cls.getName()), nameType, enumeration));
+            call.setArguments(loader, name);
+        }
+        call.setReceiver(result);
+        block.add(call);
+        var exit = new ExitInstruction();
+        exit.setValueToReturn(result);
+        block.add(exit);
+        method.setProgram(program);
+        cls.addMethod(method);
     }
 }

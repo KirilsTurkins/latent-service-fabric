@@ -87,6 +87,7 @@ class JavaResourceRuntime(unittest.TestCase):
         self.assertEqual(receipt['resourceInputs'], json.loads(inventory(resources.source_inputs(self.data))))
         self.assertEqual(receipt['classlibPreimage'], resources.CLASSLIB)
         self.assertEqual(receipt['method'], resources.METHOD)
+        self.assertEqual(receipt['resourceEnumeration'], 'immutable-system-loader-local-url-v1')
         self.assertEqual(receipt['identity'], digest(canonical({k: v for k, v in receipt.items() if k != 'identity'})))
         sources = resources.generated_sources(resources.source_inputs(self.data))
         for name, data in sources.items():
