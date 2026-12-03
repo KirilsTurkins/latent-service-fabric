@@ -580,7 +580,12 @@ fn task_park_and_wake_wait_before_effect_with_their_original_budget() {
             timer.advance(Duration::from_millis(10));
             pending(future.as_mut());
             assert_eq!(base.broker.snapshot(), retained);
-            assert_eq!(session.observer().live_calls(), 0);
+            // The one original waiter stays visible until admission finishes.
+            assert_eq!(session.observer().live_calls(), 1);
+            assert_eq!(
+                control.budget.outstanding_reservations(),
+                u64::from(hold_at == 2)
+            );
             fence.hold_at.store(0, Ordering::SeqCst);
             timer.advance(Duration::from_millis(10));
             let call = ready(future).unwrap();
