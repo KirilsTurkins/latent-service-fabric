@@ -10,7 +10,7 @@ use std::{
     io::ErrorKind,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc, RwLock, RwLockReadGuard, TryLockError,
+        Arc, Mutex, RwLock, RwLockReadGuard, TryLockError,
     },
     time::{Duration, Instant},
 };
@@ -32,6 +32,8 @@ fn next_view_identity() -> Result<usize, StoreError> {
 
 mod bounded_file;
 pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
+mod charge;
+use charge::Charge;
 mod compaction;
 mod format;
 pub use compaction::{CompactionLimits, CompactionReport, CompactionStop};
@@ -163,6 +165,7 @@ pub struct AtomicBatch {
 
 pub struct EmbeddedStore {
     db: RwLock<Database>,
+    charge: Mutex<Charge>,
     file_status: Option<StoreFileStatus>,
     limits: StoreLimits,
     views: Arc<AtomicUsize>,
@@ -281,31 +284,32 @@ impl EmbeddedStore {
             format::initialize(&db)?;
             checkpoint(format::Checkpoint::InitialSchemaDurable);
         }
-        let store = Self {
+        // Validate legacy row limits and reservation coverage before the
+        // metadata-only promotion. The scan also seeds the writer's quota.
+        let charge = Self::verify_initial_database(&db, limits)?;
+        format::upgrade(&db, &mut checkpoint)?;
+        if format::inspect(&db)? != format::State::Current {
+            return Err(StoreError::UnsupportedFormat);
+        }
+        Ok(Self {
             db: RwLock::new(db),
+            charge: Mutex::new(charge),
             file_status,
             limits,
             views: Arc::new(AtomicUsize::new(0)),
             quarantined: AtomicBool::new(false),
             reclamation: AtomicBool::new(false),
-        };
-        // Original row limits, reservation coverage and selected page layout
-        // must pass before metadata-only promotion on this same private engine.
-        store.verify()?;
-        {
-            let database = store.database()?;
-            format::upgrade(&database, &mut checkpoint)?;
-        }
-        store.verify()?;
-        Ok(store)
+        })
     }
 
-    fn verify(&self) -> Result<(), StoreError> {
-        let database = self.database()?;
-        format::inspect(&*database)?;
+    fn verify_initial_database(
+        database: &Database,
+        limits: StoreLimits,
+    ) -> Result<Charge, StoreError> {
+        format::inspect(database)?;
         let tx = database.begin_read().map_err(|_| StoreError::Unavailable)?;
         let table = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
-        Self::charge_table(self.limits, &table, || Ok(()))?;
+        let charge = Charge::scan(limits, &table, || Ok(()))?;
         drop(table);
         drop(tx);
         // Validate the selected 4096-byte page profile through the public
@@ -318,40 +322,7 @@ impl EmbeddedStore {
         if page_size != 4096 {
             return Err(StoreError::UnsupportedFormat);
         }
-        Ok(())
-    }
-    fn charge_table(
-        limits: StoreLimits,
-        table: &impl ReadableTable<&'static [u8], &'static [u8]>,
-        mut check_live: impl FnMut() -> Result<(), StoreError>,
-    ) -> Result<(), StoreError> {
-        let mut count = 0usize;
-        let mut bytes = 0usize;
-        let mut reservations = crate::reservation::ReservationCoverage::default();
-        for row in table.iter().map_err(|_| StoreError::Corrupt)? {
-            check_live()?;
-            let (k, v) = row.map_err(|_| StoreError::Corrupt)?;
-            let k = k.value();
-            let v = v.value();
-            if k.len() < 2
-                || k.len() > limits.maximum_key_bytes + 1
-                || !(1..=10).contains(&k[0])
-                || v.len() > limits.maximum_value_bytes
-            {
-                return Err(StoreError::Corrupt);
-            }
-            count = count.checked_add(1).ok_or(StoreError::Capacity)?;
-            let reserved = crate::reservation::reserved_bytes(k, v)?;
-            reservations.observe(k, v, reserved)?;
-            bytes = bytes
-                .checked_add(k.len() + v.len())
-                .and_then(|bytes| bytes.checked_add(reserved))
-                .ok_or(StoreError::Capacity)?;
-            if count > limits.maximum_rows || bytes > limits.maximum_logical_bytes {
-                return Err(StoreError::Capacity);
-            }
-        }
-        reservations.verify()
+        Ok(charge)
     }
 
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -373,7 +344,7 @@ impl EmbeddedStore {
         format::inspect(&db)?;
         let tx = db.begin_read().map_err(|_| StoreError::Unavailable)?;
         let rows = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
-        Self::charge_table(limits, &rows, check_live)?;
+        Charge::scan(limits, &rows, check_live)?;
         drop(rows);
         let identity = next_view_identity()?;
         validate(&ReadView {
@@ -486,9 +457,62 @@ impl EmbeddedStore {
         if self.quarantined.load(Ordering::Acquire) {
             return Err(FencedStoreError::Store(StoreError::Unavailable));
         }
+        self.validate_batch(&mut batch)?;
+        let database = self.database()?;
+        let mut tx = database
+            .begin_write()
+            .map_err(|_| StoreError::Unavailable)?;
+        // A successor may acquire the engine writer as commit returns. It must
+        // wait for that commit's charge to be published before checking quota.
+        let mut charge = self.charge.lock().map_err(|_| StoreError::Unavailable)?;
+        if self.requires_reopen() {
+            return Err(FencedStoreError::Store(StoreError::Unavailable));
+        }
+        tx.set_durability(Durability::Immediate)
+            .map_err(|_| StoreError::Unavailable)?;
+        let next_charge;
+        {
+            let mut table = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
+            for check in batch.expectations {
+                let key = check.key.encoded(self.limits)?;
+                let actual = table
+                    .get(key.as_slice())
+                    .map_err(|_| StoreError::Corrupt)?
+                    .map(|v| v.value().to_vec());
+                if actual != check.value {
+                    return Err(FencedStoreError::Store(StoreError::Conflict));
+                }
+            }
+            next_charge = charge.after_changes(self.limits, &table, &batch.mutations)?;
+            for mutation in batch.mutations {
+                let key = mutation.key.encoded(self.limits)?;
+                if let Some(value) = mutation.value {
+                    table
+                        .insert(key.as_slice(), value.as_slice())
+                        .map_err(|error| self.staging_write_error(error))?;
+                } else {
+                    table
+                        .remove(key.as_slice())
+                        .map_err(|error| self.staging_write_error(error))?;
+                }
+            }
+        }
+        accept().map_err(FencedStoreError::Fence)?;
+        checkpoint(false);
+        if tx.commit().is_err() {
+            self.quarantined.store(true, Ordering::Release);
+            return Err(FencedStoreError::Store(StoreError::CommitUncertain));
+        }
+        *charge = next_charge;
+        drop(charge);
+        checkpoint(true);
+        Ok(())
+    }
+
+    fn validate_batch(&self, batch: &mut AtomicBatch) -> Result<(), StoreError> {
         let maximum = self.limits.maximum_batch_rows;
         if batch.expectations.len() > maximum || batch.mutations.len() > maximum {
-            return Err(FencedStoreError::Store(StoreError::Capacity));
+            return Err(StoreError::Capacity);
         }
         // Legacy catalog callers may compose independent creates. Their one
         // read-only installation-absence fence is shared; preserve that CAS
@@ -525,47 +549,9 @@ impl EmbeddedStore {
                 &mut bytes,
             )?;
         }
-        let database = self.database()?;
-        let mut tx = database
-            .begin_write()
-            .map_err(|_| StoreError::Unavailable)?;
-        tx.set_durability(Durability::Immediate)
-            .map_err(|_| StoreError::Unavailable)?;
-        {
-            let mut table = tx.open_table(ROWS).map_err(|_| StoreError::Corrupt)?;
-            for check in batch.expectations {
-                let key = check.key.encoded(self.limits)?;
-                let actual = table
-                    .get(key.as_slice())
-                    .map_err(|_| StoreError::Corrupt)?
-                    .map(|v| v.value().to_vec());
-                if actual != check.value {
-                    return Err(FencedStoreError::Store(StoreError::Conflict));
-                }
-            }
-            for mutation in batch.mutations {
-                let key = mutation.key.encoded(self.limits)?;
-                if let Some(value) = mutation.value {
-                    table
-                        .insert(key.as_slice(), value.as_slice())
-                        .map_err(|error| self.staging_write_error(error))?;
-                } else {
-                    table
-                        .remove(key.as_slice())
-                        .map_err(|error| self.staging_write_error(error))?;
-                }
-            }
-            Self::charge_table(self.limits, &table, || Ok(()))?;
-        }
-        accept().map_err(FencedStoreError::Fence)?;
-        checkpoint(false);
-        if tx.commit().is_err() {
-            self.quarantined.store(true, Ordering::Release);
-            return Err(FencedStoreError::Store(StoreError::CommitUncertain));
-        }
-        checkpoint(true);
         Ok(())
     }
+
     fn validate_row(
         &self,
         key: &RowKey,
