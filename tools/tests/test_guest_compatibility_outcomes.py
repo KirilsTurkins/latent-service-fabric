@@ -356,7 +356,8 @@ class NodeDiagnosticPresentation(unittest.TestCase):
         self.assertNotIn('private', text)
 
     def test_absent_measurements_are_not_invented_and_missing_diagnostics_stay_distinct(self):
-        for fields in (None, {'stage': '3', 'reason': '4'}, {'stage': '3', 'reason': '28'}):
+        unknown_reason = '65535'
+        for fields in (None, {'stage': '3', 'reason': '4'}, {'stage': '3', 'reason': unknown_reason}):
             with self.subTest(fields=fields):
                 result = observation()
                 result['error']['details'] = ([] if fields is None else
@@ -369,14 +370,14 @@ class NodeDiagnosticPresentation(unittest.TestCase):
                 self.assertNotIn('profile wasmtime', text)
                 self.assertEqual(value['cases'][0]['cause'], 'unknown')
                 expected = ('Node diagnostic: absent.' if fields is None else
-                    'Node diagnostic: invalid-present.' if fields['reason'] == '28' else
+                    'Node diagnostic: invalid-present.' if fields['reason'] == unknown_reason else
                     'reason unsupported-engine-profile (4)')
                 self.assertIn(expected, text)
 
     def test_malformed_unknown_duplicate_and_private_details_supply_no_labels(self):
         valid = {'kind': 'activation.diagnostic.v1', 'fields': {'stage': '3', 'reason': '4'}}
         malformed = [dict(valid, fields={**valid['fields'], name: value}) for name, value in (
-            ('stage', '9'), ('reason', '28'), ('profile', '3'), ('stage', '03'),
+            ('stage', '9'), ('reason', '65535'), ('profile', '3'), ('stage', '03'),
             ('configured_bound', str(2**64)), ('fixed_bytes', True), ('lifting_fuel', '-1'),
             ('profile_digest', 'private-key'), ('private-path', '/home/private'))]
         for details in ([[item] for item in malformed] + [[valid, valid], [valid]*17]):

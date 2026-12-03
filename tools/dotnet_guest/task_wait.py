@@ -135,10 +135,11 @@ def validate_receipt(value: dict, *, finite: bool = False, managed: bool = False
                 or type(value.get('outputDigest')) is not str
                 or re.fullmatch(r'sha256:[0-9a-f]{64}', value['outputDigest']) is None):
             raise ValueError('task-wait-aggregate-managed-and-output-identities')
-        event_context = value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_CONTEXT_EXPECTED['patch']
+        wait_any = value['aggregateTaskWait']['patch'] == aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED['patch']
+        event_context = wait_any or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_CONTEXT_EXPECTED['patch']
         event_wait = event_context or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_WAIT_EXPECTED['patch']
         fixed.update(generatedHelperCount=95 + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder) + 4*int(event_context),
-            unchangedOriginalMethods=44709 - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder),
+            unchangedOriginalMethods=44709 - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder) - int(wait_any),
             timerDriverScheduledToFire='positive-batch-detachment-before-original-enumerator',
             aggregateTaskWait=value['aggregateTaskWait'])
     if 'finiteWaitObservation' in value:
@@ -179,7 +180,8 @@ def validate_current_receipt(value: dict, *, finite: bool = False,
         raise ValueError('task-wait-current-managed-readiness-required')
     if aggregate:
         from tools.dotnet_guest import aggregate_task_wait
-        if value['aggregateTaskWait']['patch'] != aggregate_task_wait.PREFETCH_POLL_EXPECTED['patch']:
+        if value['aggregateTaskWait']['patch'] not in (
+                aggregate_task_wait.PREFETCH_POLL_EXPECTED['patch'], aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED['patch']):
             raise ValueError('task-wait-current-prefetched-poll-required')
 
 
@@ -278,6 +280,10 @@ def prepare(sdk: Path, tools: Path, packages: Path, dotnet: Path, declared: list
     run('task-wait-rewrite', dotnet, tools / 'http-errors/HttpErrors.dll',
         '--aggregate-task-wait' if managed else '--finite-task-wait' if finite else '--task-wait', source, assembly, receipt)
     result = json.loads(read_file(receipt, http_errors.MAX_RECEIPT))
+    if managed:
+        from tools.dotnet_guest import aggregate_task_wait
+        if result.get('aggregateTaskWait', {}).get('patch') != aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED['patch']:
+            raise ValueError('task-wait-current-choice-cleanup-required')
     validate_current_receipt(result, finite=finite, managed=managed, aggregate=managed,
                              require_finite_observation=True)
     identity = file_identity(assembly, 'task-wait-derived-corelib', MAX_ASSEMBLY)

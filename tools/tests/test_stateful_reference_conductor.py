@@ -104,14 +104,24 @@ class StatefulReferenceConductor(unittest.TestCase):
                 conductor.regular(root, "input", 4)
             self.assertEqual(conductor.regular(root, "input", 5), b"12345")
 
-    def test_unknown_deployment_result_stops_without_trigger_or_mutation_retry(self):
+    def test_browser_selection_keeps_the_installed_deployment_and_switches_only_triggers(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             backend = conductor.Backend.read("java", "alice", fixture(root), PUBLICATION)
+            grants = [{"capability": conductor.STATE_CAPABILITY, "policy": "draft-state",
+                       "operations": ["acquire-query", "get-query", "query-info"]},
+                      {"capability": conductor.INTENT_CAPABILITY, "policy": "draft-intent"}]
+            manifest = copy.deepcopy(backend.deployment)
+            manifest["spec"]["grants"] = list(reversed(copy.deepcopy(grants)))
+            manifest["spec"]["grants"][1]["operations"].reverse()
+
             class Client:
                 directory = root
-                calls = 0
-                arguments = []
+
+                def __init__(self):
+                    self.calls = 0
+                    self.arguments = []
+
                 def call(self, *arguments, **kwargs):
                     self.calls += 1
                     self.arguments.append(arguments)
@@ -121,16 +131,54 @@ class StatefulReferenceConductor(unittest.TestCase):
                             "service": conductor.decode(backend.companion)["capsule"], "admitted": True,
                             "packageDigest": "sha256:" + "3" * 64}}}
                     if arguments[:2] == ("deployment", "get"):
-                        return {"data": {"deployment": None, "stateVersion": "1"}}
-                    return {"outcomeKnown": False, "data": {}}
+                        return {"data": {"deployment": {"generation": "9", "manifest": manifest,
+                                                        "publication": {"id": PUBLICATION}}}}
+                    if arguments[:2] == ("route", "get"):
+                        return {"data": {"snapshot": {"services": [{"routeId": backend.deployment["metadata"]["name"],
+                            "revisions": [{"revisionId": "revision-v1:sha256:" + "7" * 64}]}]}}}
+                    if arguments[:2] == ("release", "lifecycle"):
+                        return {"outcomeKnown": True, "data": {"status": {
+                            "eligibility": "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE", "record": {
+                                "publication": {"id": PUBLICATION, "tenant": "examples"},
+                                "componentDigest": backend.component_digest, "generation": "9",
+                                "state": "RELEASE_LIFECYCLE_STATE_ADMITTED"}}}}
+                    if arguments[2:4] == ("release", "prepare"):
+                        return {"outcomeKnown": True, "data": {
+                            "publication": {"id": PUBLICATION, "tenant": "examples"},
+                            "lifecycleGeneration": "9", "componentDigest": backend.component_digest,
+                            "prepared": True, "executionAuthorized": False}}
+                    if arguments[:2] == ("trigger", "get"):
+                        return {"data": {"stateVersion": "12", "trigger": None}}
+                    if arguments[:2] == ("trigger", "apply"):
+                        return {"outcomeKnown": False, "data": {}}
+                    raise AssertionError(arguments)
+
             client = Client()
-            with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
+            selected = conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
+                                        grants=grants, install_triggers=False)
+            self.assertEqual(selected["published"]["deploymentGeneration"], 9)
+            self.assertEqual(selected["triggerReceipts"], [])
+            self.assertEqual(client.calls, 5)
+            self.assertTrue(any(args[2:4] == ("release", "prepare") for args in client.arguments))
+            self.assertFalse(any("apply" in arguments for arguments in client.arguments))
+
+            operation_ids = []
+            for _ in range(2):
+                client = Client()
+                with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
+                    conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
+                                     grants=grants)
+                self.assertEqual(client.calls, 5)
+                [apply] = [args for args in client.arguments if args[:2] == ("trigger", "apply")]
+                operation_ids.append(apply[apply.index("--operation-id") + 1])
+            self.assertNotEqual(*operation_ids)
+
+            manifest["spec"]["grants"][1].pop("operations")
+            client = Client()
+            with self.assertRaisesRegex(RuntimeError, "selected-app-deployment-identity"):
                 conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
-                    grants=[{"capability": capability, "policy": "draft-policy"} for capability in
-                            ("latent:state/key-value@0.2.0", "latent:intents/staging@0.1.0")])
-            self.assertEqual(client.calls, 3)
-            self.assertEqual(sum("apply" in arguments for arguments in client.arguments), 1)
-            self.assertFalse(any("trigger" in arguments for arguments in client.arguments))
+                                 grants=grants)
+            self.assertEqual(client.calls, 2)
 
     def test_original_attestation_refuses_cross_publication_and_requires_explicit_entity(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -138,7 +186,7 @@ class StatefulReferenceConductor(unittest.TestCase):
             backend = conductor.Backend.read("java", "alice", fixture(root), PUBLICATION)
             class Client:
                 arguments = []
-                def call(self, *arguments):
+                def call(self, *arguments, codes):
                     self.arguments.append(arguments)
                     return {"data": {"command": {"commandId": "command", "metadataDurable": True,
                         "outcome": "COMMAND_OUTCOME_COMMITTED", "applicationStateCommitted": True,
@@ -152,3 +200,43 @@ class StatefulReferenceConductor(unittest.TestCase):
             args = client.arguments[0]
             self.assertEqual(args[args.index("--entity") + 1], "alice")
             self.assertEqual(args[args.index("--client-key") + 1], "original")
+
+
+    def test_original_attestation_accepts_the_declared_error_exit_for_rejection(self):
+        import base64
+
+        with tempfile.TemporaryDirectory() as temporary:
+            backend = conductor.Backend.read("java", "alice", fixture(Path(temporary)), PUBLICATION)
+            effects = ["1" * 64, "2" * 64]
+            payloads = (b'[{"ok":{}}]', b'[{"err":"stale-edit"}]')
+            outcome = ("COMMAND_OUTCOME_COMMITTED", "COMMAND_OUTCOME_REJECTED")
+            observed = {"language": "java"}
+            for i, key in enumerate(("lostCommit", "lostRejection")):
+                observed[key] = {"clientKey": f"original-{i}", "commandId": f"command-{i}",
+                                 "effectIds": effects if i == 0 else [], "resultDigest": conductor.digest(payloads[i])}
+
+            class Client:
+                def __init__(self):
+                    self.lookup_codes = []
+
+                def call(self, *args, codes=(0,)):
+                    if args[1] == "effect":
+                        return {"data": {"effect": {"effectId": args[-1], "commandId": "command-0",
+                                                    "commandAttemptId": "1"}}}
+                    i = len(self.lookup_codes)
+                    self.lookup_codes.append(codes)
+                    body = base64.b64encode(payloads[i]).decode()
+                    source = {"publicationId": backend.publication, "componentDigest": backend.component_digest,
+                              "stateSchema": conductor.decode(backend.companion)["stateSchema"]}
+                    result = {"kind": "success" if i == 0 else "business-rejection",
+                              "value": {"payload": {"encoding": "base64", "data": body}}}
+                    return {"data": {"command": {"metadataDurable": True, "applicationStateCommitted": i == 0,
+                        "commandId": f"command-{i}", "attemptId": "1", "outcome": outcome[i], "source": source,
+                        "key": {"entity": "alice", "clientKey": f"original-{i}"}, "retainedResult": result,
+                        "commit": {"effectIds": effects} if i == 0 else None}}}
+
+            client = Client()
+            attested = conductor.attest_originals(client, backend, observed)
+            self.assertEqual(client.lookup_codes, [(0,), (3,)])
+            self.assertEqual(len(attested[0]["effects"]), 2)
+            self.assertEqual(attested[1]["effects"], [])
