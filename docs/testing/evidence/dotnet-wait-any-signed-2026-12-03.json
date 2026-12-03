@@ -1,0 +1,231 @@
+{
+  "schemaVersion": "latent.dotnet.task-wait-any-observation.v1",
+  "environment": "Linux x86_64, .NET 10.0.100 NativeAOT, isolated local demo signing",
+  "source": "20f7a6f66fe0426304ebffef6700ac2b156c6488",
+  "profile": "dotnet-stackful-task-wait-v1",
+  "capturedLibraryAssembly": "sha256:ed3e8c75368c909cb2d524d2a73d584234047c5085276ef530a94de15d2be71e",
+  "capturedPackage": "sha256:547f10e70eb6db7a627914e77d28bfb495dc05b9d201bb9d3a4662fe5ce111dd",
+  "originalLibraryAndFeedRemoved": true,
+  "component": {
+    "sha256": "sha256:07f0b6651d54a4468a9d09cb7354c310c71fe58e319b0212df7d761a175f030c",
+    "bytes": 3321912
+  },
+  "nativeTemplatesQualification": {
+    "sha256": "sha256:d747de3dcba22e3bf71f98dfd3b833319243db115e1370e35909a0fcdb546c9a",
+    "bytes": 31148
+  },
+  "signedQualification": {
+    "sha256": "sha256:fdbfde69649d19c464288751e174ba2299e6b2287d26fe18269d60083c2d0cd5",
+    "bytes": 43026
+  },
+  "publicWorkflow": {
+    "sha256": "sha256:3d56ab5fd1606193bc03846b228075fe5c7fbfd3ed75199b3b197cdb0d3d4f07",
+    "bytes": 1717046
+  },
+  "nodeInvocations": 62,
+  "ordinaryTaskCases": 30,
+  "allTaskCasesReleasedObservedOwners": true,
+  "nodeReapedCleanly": true,
+  "waitAnyResults": [
+    {
+      "mode": "wait-any-sibling",
+      "decoded": [
+        {
+          "ok": "ordinary-tasks:wait-any-sibling|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51724880",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57174382",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "71870"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    },
+    {
+      "mode": "wait-any-timeout",
+      "decoded": [
+        {
+          "ok": "ordinary-tasks:wait-any-timeout|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51317783",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57594238",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "50816"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    },
+    {
+      "mode": "wait-any-cancel-detach",
+      "decoded": [
+        {
+          "ok": "ordinary-tasks:wait-any-cancel-detach|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51876110",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57174394",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "67173"
+      },
+      "retirement": {
+        "activeCells": 0,
+        "quarantinedCells": 0,
+        "queueDepth": 0,
+        "retainedTenants": 0,
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": 0,
+        "reservedMemoryBytes": 0
+      }
+    }
+  ],
+  "coreLib": {
+    "original": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+    "derived": "sha256:f8eae500d568fd5521af696c75065248c1eb7912674a6e9d3492596d2d7c3a5a",
+    "generatedMethods": 116,
+    "unchangedOriginalMethods": 44702,
+    "observation": {
+      "originalMethods": [
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[])",
+          "token": 100679306,
+          "ilBytes": 17,
+          "ilSha256": "sha256:c107f9918397293e3cd45472b188dcf2fac104f16b070c17191d7d161eaf01d6"
+        },
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.TimeSpan)",
+          "token": 100679307,
+          "ilBytes": 48,
+          "ilSha256": "sha256:1899981986209022f92ac835f62c474bd9ab5587d40f5df1af3e715961d978b4"
+        },
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Threading.CancellationToken)",
+          "token": 100679308,
+          "ilBytes": 9,
+          "ilSha256": "sha256:5691a37d11cc339f3aae45c40231ded7710b27dfcdf86223fa9f03f39bba2fb8"
+        },
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Int32)",
+          "token": 100679309,
+          "ilBytes": 17,
+          "ilSha256": "sha256:984eb27c68e30b1bd0964ac882841d8a902ef3820332122140afedf6fc28e1f0"
+        },
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken)",
+          "token": 100679310,
+          "ilBytes": 9,
+          "ilSha256": "sha256:b36b4b7ea945af2625ed55cbb29d3a965f906fc4cdaec5365394ce6e51a2b2a6"
+        },
+        {
+          "method": "System.Int32 System.Threading.Tasks.Task::WaitAnyCore(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken)",
+          "token": 100679311,
+          "ilBytes": 129,
+          "ilSha256": "sha256:62f61eee89eba0811a4c6d9bc46c1db2b9f061bcc11f27c74f48594caeb0d7b6"
+        }
+      ],
+      "cleanup": "System.Void System.Threading.Tasks.TaskFactory::CommonCWAnyLogicCleanup(System.Threading.Tasks.Task`1<System.Threading.Tasks.Task>)",
+      "pendingWait": "original-choice-task-wait",
+      "exceptionalExit": "detach-original-choice-and-propagate",
+      "newPersistentFields": 0,
+      "rewrittenBody": "2c697f48a54869fd4a87af5da35b6a69ac0698c5880432d0c11ed3987695d205"
+    }
+  },
+  "beforeCleanup": {
+    "source": "fad4f3262543bd7db0080a1048407f307266051b",
+    "component": "sha256:dd96d4054875e91a270ea8fc1538462f1bbe2a04cbc313658f8d335dd2b86cbb",
+    "signedReport": {
+      "sha256": "sha256:3e548e373addd03a855d477baea84075d388dc5fb09217446e92be488fcad909",
+      "bytes": 40439
+    },
+    "signedNodeReason": "authoring-application-result",
+    "signedResults": [
+      {
+        "mode": "wait-any-sibling",
+        "decoded": [
+          {
+            "ok": "ordinary-tasks:wait-any-sibling|fresh=1"
+          }
+        ],
+        "processReaped": true,
+        "cpuFuel": "51724877"
+      },
+      {
+        "mode": "wait-any-timeout",
+        "decoded": [
+          {
+            "ok": "ordinary-tasks:wait-any-timeout|fresh=1"
+          }
+        ],
+        "processReaped": true,
+        "cpuFuel": "51317771"
+      },
+      {
+        "mode": "wait-any-cancel-detach",
+        "decoded": [
+          {
+            "err": "ordinary-task-failure:wait-any-cancel-registration:unknown"
+          }
+        ],
+        "processReaped": true,
+        "cpuFuel": "51877628"
+      }
+    ],
+    "stockClr": {
+      "wait-any-sibling": {
+        "exit": 0,
+        "out": "ordinary-tasks:wait-any-sibling|fresh=1"
+      },
+      "wait-any-timeout": {
+        "exit": 0,
+        "out": "ordinary-tasks:wait-any-timeout|fresh=1"
+      },
+      "wait-any-cancel-detach": {
+        "exit": 1,
+        "out": "Exception cancelled WaitAny retained its other candidate"
+      }
+    }
+  },
+  "fullTicketQualification": false
+}

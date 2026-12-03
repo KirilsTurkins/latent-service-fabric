@@ -417,7 +417,7 @@ internal static class TaskWait
             var generatedHelpers = Methods(module).Where(item => !originalMap.ContainsKey(item.Key))
                 .ToDictionary(item => item.Value.FullName, item => BodyIdentity(item.Value));
             Require(generatedHelpers.Count == (aggregateSelected ? 116 : managedSelected ? 108 : finiteSelected ? 11 : 9)
-                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 42 : managedSelected ? 30 : 4));
+                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 43 : managedSelected ? 30 : 4));
             module.Write(output, new WriterParameters { WriteSymbols = false, DeterministicMvid = true });
             using (var written = ModuleDefinition.ReadModule(output))
             {
