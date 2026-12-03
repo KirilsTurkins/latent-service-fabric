@@ -245,6 +245,62 @@ internal static class AggregateTaskWait
         return [mask, body, entry];
     }
 
+    private static (MethodDefinition Core, object Receipt) InstallWaitAnyCleanup(
+        ModuleDefinition module, PEReader reader, TypeDefinition task)
+    {
+        (int Token, int Bytes, string Sha256)[] inputs = [
+            (0x06003e8a, 17, "c107f9918397293e3cd45472b188dcf2fac104f16b070c17191d7d161eaf01d6"),
+            (0x06003e8b, 48, "1899981986209022f92ac835f62c474bd9ab5587d40f5df1af3e715961d978b4"),
+            (0x06003e8c, 9, "5691a37d11cc339f3aae45c40231ded7710b27dfcdf86223fa9f03f39bba2fb8"),
+            (0x06003e8d, 17, "984eb27c68e30b1bd0964ac882841d8a902ef3820332122140afedf6fc28e1f0"),
+            (0x06003e8e, 9, "b36b4b7ea945af2625ed55cbb29d3a965f906fc4cdaec5365394ce6e51a2b2a6"),
+            (0x06003e8f, 129, "62f61eee89eba0811a4c6d9bc46c1db2b9f061bcc11f27c74f48594caeb0d7b6"),
+        ];
+        var methods = inputs.Select(row => (MethodDefinition)module.LookupToken(row.Token)).ToArray();
+        Need(task.Methods.Count(method => method.Name == "WaitAny") == 5
+            && methods.All(method => method.DeclaringType == task && method.IsStatic)
+            && methods.Take(5).All(method => method.Name == "WaitAny"));
+        for (int i = 0; i < inputs.Length; ++i)
+            Raw(reader, methods[i], inputs[i].Bytes, inputs[i].Sha256);
+
+        var core = methods[^1];
+        Need(core.Name == "WaitAnyCore" && core.Body.ExceptionHandlers.Count == 0
+            && core.Body.Variables.Count == 4 && !core.Body.InitLocals);
+        var instructions = core.Body.Instructions;
+        var enter = instructions.Single(instruction => instruction.Offset == 90);
+        var test = instructions.Single(instruction => instruction.Offset == 98);
+        var cleanup = (MethodReference)instructions.Single(instruction => instruction.Offset == 116).Operand;
+        Need(enter.OpCode == OpCodes.Ldloc_3 && enter.Previous.OpCode == OpCodes.Stloc_3
+            && ((MethodReference)enter.Previous.Previous.Operand).Name == "CommonCWAnyLogic"
+            && test.OpCode == OpCodes.Brfalse_S && ((MethodReference)test.Previous.Operand).Name == "Wait"
+            && cleanup.Name == "CommonCWAnyLogicCleanup");
+
+        // The original timeout edge detaches its listeners. A thrown wait
+        // skips that edge. Run the same cleanup for the already installed
+        // choice and let exception dispatch propagate the original token.
+        var il = core.Body.GetILProcessor();
+        var succeeded = new VariableDefinition(module.TypeSystem.Boolean);
+        core.Body.Variables.Add(succeeded);
+        var fault = il.Create(OpCodes.Ldloc_3);
+        var resume = il.Create(OpCodes.Ldloc, succeeded);
+        foreach (var instruction in new[] {
+            il.Create(OpCodes.Stloc, succeeded), il.Create(OpCodes.Leave_S, resume),
+            fault, il.Create(OpCodes.Call, cleanup), il.Create(OpCodes.Endfinally), resume
+        })
+            il.InsertBefore(test, instruction);
+        core.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Fault) {
+            TryStart = enter, TryEnd = fault, HandlerStart = fault, HandlerEnd = resume
+        });
+        return (core, new {
+            originalMethods = inputs.Select((row, i) => new {
+                method = methods[i].FullName, token = row.Token, ilBytes = row.Bytes, ilSha256 = "sha256:" + row.Sha256
+            }).ToArray(),
+            cleanup = cleanup.FullName, pendingWait = "original-choice-task-wait",
+            exceptionalExit = "detach-original-choice-and-propagate", newPersistentFields = 0,
+            rewrittenBody = TaskWait.BodyIdentity(core)
+        });
+    }
+
     internal static (MethodDefinition[] Changed, object Receipt, Dictionary<string, string> Remainders, string TimerPumpOriginal) Install(ModuleDefinition module, PEReader reader)
     {
         TypeDefinition Type(string name) => module.GetTypes().Single(type => type.FullName == name);
@@ -591,9 +647,11 @@ internal static class AggregateTaskWait
         // sole blocking-call substitution keeps its original encoded width.
         VerifyRemainders(module, remainders);
         var timerPump = DetachTimerPumpBatch(module, reader);
+        var waitAny = InstallWaitAnyCleanup(module, reader, task);
 
         var receipt = new {
-            patch = "latent.dotnet.wait-all.v7", profile = "dotnet-aggregate-task-wait-candidate-v7",
+            patch = "latent.dotnet.wait-all.v8", profile = "dotnet-aggregate-task-wait-candidate-v8",
+            waitAny = waitAny.Receipt,
             prefetchedPollReadiness = "original-dispatch-slot-before-blocking-poll",
             originalMethods = Originals.Select((row, index) => new {
                 method = members[index].FullName, token = row.Token, ilBytes = row.Bytes, ilSha256 = "sha256:" + row.Sha256 }).ToArray(),
@@ -634,7 +692,7 @@ internal static class AggregateTaskWait
             nonWasi = "original-MRES-Wait-entry-without-duplicate-validation",
             productionSelected = false, qualificationComplete = false, limitsChanged = false,
         };
-        return (members.Append(check).Append(timerPump.Method).Append(simpleWait).Append(wait).ToArray(), receipt, remainders, timerPump.Original);
+        return (members.Append(check).Append(timerPump.Method).Append(simpleWait).Append(wait).Append(waitAny.Core).ToArray(), receipt, remainders, timerPump.Original);
     }
 
     internal static void VerifyRemainders(ModuleDefinition module, IReadOnlyDictionary<string, string> expected)

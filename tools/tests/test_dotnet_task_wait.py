@@ -224,15 +224,16 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(legacy_cases, fixture.CASES)
         self.assertEqual(cases, legacy_cases + (fixture.EVENT_WAIT_MODE,)
                          + fixture.event_context.CASES + fixture.TIMER_CHANGE_CASES
-                         + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES)
+                         + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES + fixture.WAIT_ANY_CASES)
         self.assertEqual(source.count(fixture.RESET_NOTIFICATION_CASE), 1)
         self.assertEqual(source.count(fixture.EVENT_WAIT_CASE), 1)
         self.assertEqual(source.replace(fixture.RESET_NOTIFICATION_CASE, '').replace(fixture.EVENT_WAIT_CASE, '')
                          .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, '')
-                         .replace(fixture.FAULT_SOURCE, ''), legacy)
+                         .replace(fixture.FAULT_SOURCE, '').replace(fixture.WAIT_ANY_SOURCE, '')
+                         .replace(fixture.WAIT_ANY_HELPER, ''), legacy)
         self.assertNotIn('case "reset-notification-refusal"', legacy)
         self.assertNotIn('case "manual-reset-sibling"', legacy)
-        for mode in fixture.TIMER_CHANGE_CASES:
+        for mode in fixture.TIMER_CHANGE_CASES + fixture.WAIT_ANY_CASES:
             self.assertNotIn(f'case "{mode}"', legacy)
         with self.assertRaises(WorkflowError):
             fixture.selected_fixture(reset_notification=1)
@@ -268,7 +269,7 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(values.call_args_list[fixture.QUALIFICATION_CASES.index(fixture.EVENT_WAIT_MODE)].args[2],
                          [{'ok': fixture.expected(fixture.EVENT_WAIT_MODE)}])
         self.assertEqual(result['samples'][-1]['phase'],
-                         'dotnet-ordinary-tasks-fresh-after-attached-fault-retired')
+                         'dotnet-ordinary-tasks-wait-any-cancel-detach-retired')
 
     def test_reset_receipt_requires_the_exact_observed_case_and_result(self):
         from tools import dotnet_task_runtime_fixture as fixture
