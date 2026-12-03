@@ -93,7 +93,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/main.go", "wit/world.wit", "go.mod", "go.sum"} <= files.keys():
         raise ValueError("incomplete Go capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) - {"runtimeProfile"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {"runtimeProfile", "managedHeapBytes"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
     profile = project.get('runtimeProfile', 'go-component-async-v1')
@@ -112,7 +112,10 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     captured = "latent.dependencies.json" in files
     if captured:
         from tools.application_dependencies import validate_manifest
-        validate_manifest(decode_json(files["latent.dependencies.json"]), "go")
+        manifest = validate_manifest(decode_json(files["latent.dependencies.json"]), "go")
+        if "managedHeapBytes" in project and "runtimeProfile" not in project:
+            from tools.go_application_dependencies import selection
+            profile = selection(manifest["selection"])["runtimeProfile"]
         if "go-resolved.lock.json" not in files:
             raise ValueError("captured Go modules require the native resolved graph")
     if not captured and any(files[name] != vendor["sdk/go-guest/runtime-deps/" + name] for name in ("go.mod", "go.sum")):
@@ -125,6 +128,9 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("Go invocation budgets require finite unsigned full-width integers")
     if not limits["cpuFuel"] or not limits["memoryBytes"] or not limits["wallTimeLimitMillis"]:
         raise ValueError("positive fuel, memory and wall-time budgets required")
+    if "managedHeapBytes" in project:
+        from tools.go_guest import heap
+        heap.budget(project, profile)
     return project, lock, pins
 
 

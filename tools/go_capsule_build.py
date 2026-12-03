@@ -32,7 +32,7 @@ RECIPE += ("tools/application_dependencies.py", "tools/application_dependency_st
            "tools/application_dependency_approval.py", "tools/go_application_dependencies.py",
            "tools/go_dependency_authoring.py", "tools/go_native_authoring.py", "tools/captured_compiler_isolation.py")
 RECIPE += ("tools/go_generator_authoring.py",)
-RECIPE += ('tools/go_proxy_tls.py', 'tools/go_guest/standard_log.py', 'tools/go_guest/managed_idle.py', 'tools/go_guest/queues.py', 'tools/go_guest/stacks.py')
+RECIPE += ('tools/go_proxy_tls.py', 'tools/go_guest/standard_log.py', 'tools/go_guest/managed_idle.py', 'tools/go_guest/queues.py', 'tools/go_guest/stacks.py', 'tools/go_guest/heap.py')
 RECIPE += guest_compatibility_build.RECIPE
 RECIPE += guest_compatibility_context_build.RECIPE
 RECIPE += ('tools/guest_runtime_receipts.py',)
@@ -95,6 +95,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if 'runtimeProfile' in project and selected != runtime_profile:
                     raise ValueError('Go-project-and-captured-runtime-profile-disagree')
                 runtime_profile = selected
+            from tools.go_guest import heap
+            heap_bytes = heap.budget(project, runtime_profile)
             compiler = Compiler(temporary / "compiler", work / "vendor/lsf/sdk/go-guest", commands,
                                 offline_cache=offline_cache, source_root=project_path / "src", application_closure=closure,
                                 runtime_profile=runtime_profile)
@@ -107,7 +109,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             materials.extend(file_identity(path, name) for name, path in paths.items())
             stage = "compile"
             component_path, generated = compiler.compile(work / "src", work / "wit", project["world"], temporary / "compiled",
-                                                       runtime_profile=runtime_profile)
+                                                       runtime_profile=runtime_profile,
+                                                       **({"managed_heap_bytes": heap_bytes} if heap_bytes is not None else {}))
             binding_digest = digest(json.dumps(generated, sort_keys=True, separators=(",", ":")).encode())
             component = read_file(component_path, 64 * 1024 * 1024)
             (output / "component.wasm").write_bytes(component)
@@ -165,7 +168,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             materials.append(guest_runtime_receipts.emit(output, 'go', runtime_profile, files,
                 source_inputs, component, materials, graph=closure.lock if closure is not None else None,
                 binding_digest=binding_digest, configuration={"profile": runtime_profile, "world": project['world'],
-                    "target": "wasip1/wasm", "selection": closure.lock['selection'] if closure is not None else {}}))
+                    "target": "wasip1/wasm", "selection": closure.lock['selection'] if closure is not None else {},
+                    **({"managedHeapBytes": heap_bytes} if heap_bytes is not None else {})}))
             finished = int(time.time())
             if finished < started or finished - started > 900 or time.monotonic() - start > 900:
                 raise ValueError("Go build clock or overall deadline invalid")
