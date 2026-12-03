@@ -21,6 +21,72 @@ func dialErrorAt(err error, address string) bool {
 	return ok && remote != nil && remote.Network() == "tcp" && remote.String() == address
 }
 
+// These inputs are local address syntax, even with an already cancelled
+// context and a Resolver that would reject an actual DNS operation.
+func numericResolverResults(resolver *net.Resolver) string {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	const spelling = "2001:0DB8:0000::1"
+	hosts, err := resolver.LookupHost(ctx, spelling)
+	if err != nil || len(hosts) != 1 || hosts[0] != spelling {
+		return "literal-original-host-spelling"
+	}
+	const scoped = "fe80::1%guest0"
+	zoned, err := resolver.LookupIPAddr(ctx, scoped)
+	if err != nil || len(zoned) != 1 || zoned[0].Zone != "guest0" || zoned[0].IP.String() != "fe80::1" {
+		return "literal-scoped-ip"
+	}
+	const v4 = "192.0.2.7"
+	ips, err := resolver.LookupIP(ctx, "ip4", v4)
+	if err != nil || len(ips) != 1 || len(ips[0]) != net.IPv6len || ips[0].String() != v4 {
+		return "literal-ip4-representation"
+	}
+	parsed, err := resolver.LookupNetIP(ctx, "ip", v4)
+	if err != nil || len(parsed) != 1 || !parsed[0].Is4In6() || parsed[0].Unmap().String() != v4 {
+		return "literal-netip-representation"
+	}
+	var family *net.AddrError
+	if ips, err = resolver.LookupIP(ctx, "ip6", v4); ips != nil || !errors.As(err, &family) || family.Addr != v4 {
+		return "literal-family-error"
+	}
+	var networkError net.UnknownNetworkError
+	if ips, err = resolver.LookupIP(ctx, "unix", v4); ips != nil || !errors.As(err, &networkError) || string(networkError) != "unix" {
+		return "literal-network-error"
+	}
+	var missing *net.DNSError
+	if hosts, err = resolver.LookupHost(ctx, ""); hosts != nil || !errors.As(err, &missing) || !missing.IsNotFound {
+		return "literal-empty-host-error"
+	}
+	tcp, err := net.ResolveTCPAddr("tcp6", "[fe80::1%guest0]:2525")
+	if err != nil || tcp.Zone != "guest0" || tcp.IP.String() != "fe80::1" || tcp.Port != 2525 {
+		return "literal-tcp-address"
+	}
+	return ""
+}
+
+func standaloneResolverResults(ctx context.Context) string {
+	resolver := &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		panic("standalone lookup contacted a resolver")
+	}}
+	if result := numericResolverResults(resolver); result != "" {
+		return result
+	}
+	const name = "no-authority.invalid"
+	addrs, addrErr := resolver.LookupIPAddr(ctx, name)
+	ips, ipErr := resolver.LookupIP(ctx, "ip", name)
+	netIPs, netErr := resolver.LookupNetIP(ctx, "ip4", name)
+	tcp, tcpErr := net.ResolveTCPAddr("tcp", name+":2525")
+	service, serviceErr := net.ResolveTCPAddr("tcp", "127.0.0.1:smtp")
+	if addrs == nil && errors.Is(addrErr, errors.ErrUnsupported) &&
+		ips == nil && errors.Is(ipErr, errors.ErrUnsupported) &&
+		netIPs == nil && errors.Is(netErr, errors.ErrUnsupported) &&
+		tcp == nil && errors.Is(tcpErr, errors.ErrUnsupported) &&
+		service == nil && errors.Is(serviceErr, errors.ErrUnsupported) {
+		return ""
+	}
+	return "standalone-name-refusal"
+}
+
 // Ordinary public constructors and Conn calls; no injected Conn, resolver,
 // transport or application executor. Compilation alone does not run these cases.
 func Run(which uint32, address string) string {
@@ -32,6 +98,9 @@ func Run(which uint32, address string) string {
 			return "unsupported-network"
 		}
 	case 1:
+		if result := standaloneResolverResults(ctx); result != "" {
+			return result
+		}
 		values, err := net.LookupHost("no-authority.invalid")
 		if values == nil && errors.Is(err, errors.ErrUnsupported) {
 			return "unsupported-standalone-dns"
