@@ -68,9 +68,9 @@ function decodedLength(text, enc) {
   }
   return text.length;
 }
-function decode(text, enc) {
+function decode(text, enc, admittedLength) {
   string(text);
-  const length = size(decodedLength(text, enc)); // BEFORE the allocating codec.
+  const length = admittedLength ?? size(decodedLength(text, enc));
   if (enc === 'utf8') {
     const value = new TextEncoder().encode(text);
     return new Buffer(value.buffer, value.byteOffset, value.byteLength);
@@ -113,6 +113,22 @@ function characters(values) {
   const pieces = [];
   for (let i = 0; i < values.length; i += 4096) pieces.push(String.fromCharCode(...values.subarray(i, i + 4096)));
   return pieces.join('');
+}
+
+// Only the compiler-owned Socket imports these helpers. Buffer.byteLength
+// deliberately estimates malformed hex/base64, whereas the queue owns exactly
+// the bytes the decoder actually produces.
+const typedArrayLength = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype), 'byteLength').get;
+export function socketWriteSize(data, enc) {
+  return typeof data === 'string' ? size(decodedLength(string(data), encoding(enc))) :
+    Reflect.apply(typedArrayLength, data, []);
+}
+export function copySocketWrite(data, enc, length) {
+  if (typeof data === 'string') return decode(data, encoding(enc), length);
+  const bytes = new Buffer(length);
+  Uint8Array.prototype.set.call(bytes, data);
+  return bytes;
 }
 
 export class Buffer extends Uint8Array {

@@ -58,6 +58,7 @@ public final class FutureTaskMonitorOwnerControl {
     }
     private static void scheduled() throws Exception {
         ScheduledThreadPoolExecutor pool=new ScheduledThreadPoolExecutor(1);
+        pool.setRemoveOnCancelPolicy(true);
         ScheduledFuture<?> future=pool.schedule(() -> { throw new AssertionError("cancelled-task-ran"); },
                                                 60,TimeUnit.SECONDS);
         CountDownLatch done=new CountDownLatch(1);

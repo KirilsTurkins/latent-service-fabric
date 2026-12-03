@@ -1,0 +1,99 @@
+{
+  "definition": {
+    "if": "${{ github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability }}",
+    "name": "Published TCP client with an authenticated standalone grant",
+    "needs": [
+      "source-splicer",
+      "promise-library"
+    ],
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3",
+          "package-manager-cache": false
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-bin": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-source-splicer-input-${{ github.sha }}",
+          "path": "${{ runner.temp }}/splicer"
+        }
+      },
+      {
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-fetch-engine-input-${{ github.sha }}",
+          "path": "${{ runner.temp }}/engine"
+        }
+      },
+      {
+        "name": "Install the normal compiler and isolated frontend",
+        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/frontend\"\n"
+      },
+      {
+        "name": "Build the standalone node, signer and authoring tools",
+        "run": "cargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ninstall -d -m 700 \"$RUNNER_TEMP/stream-native\"\ninstall -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring \"$RUNNER_TEMP/stream-native/\"\n"
+      },
+      {
+        "name": "Resolve, capture and build the ordinary published client",
+        "run": "work=\"$RUNNER_TEMP\"\napp=\"$work/port-check\"\npython3 tools/typescript_capsule.py new \"$app\" --template stream-reachability\npython3 tools/typescript_capsule.py lock \"$app\"\npython3 tools/typescript_capsule.py resolve \"$app\" --candidate \"$work/candidate.json\"\npython3 -c 'import json,sys; p=json.load(open(sys.argv[1]))[\"packages\"][\"node_modules/is-port-reachable\"]; assert p[\"version\"]==\"4.0.0\" and p[\"integrity\"]==\"sha512-9UoipoxYmSk6Xy7QFgRv2HDyaysmgSG75TFQs6S+3pDM7ZhKTF/bskZV+0UlABHzKjNVhPjYCLfeZUEg1wXxig==\"' \"$app/package-lock.json\"\ndigest=\"$(sha256sum \"$work/candidate.json\" | cut -d' ' -f1)\"\npython3 tools/typescript_capsule.py review-lock \"$app\" --candidate \"$work/candidate.json\" --expect \"sha256:$digest\"\npython3 tools/typescript_capsule.py dependencies \"$app\"\npython3 tools/typescript_capsule.py build \"$app\" --tools \"$work/frontend\" --output \"$work/artifact\" --repository \"https://github.com/$GITHUB_REPOSITORY\" --runtime-engine \"$work/engine/engine.wasm\" --runtime-engine-receipt \"$work/engine/engine-input.json\" --runtime-splicer \"$work/splicer/splicer\" --runtime-splicer-receipt \"$work/splicer/splicer-input.json\"\n"
+      },
+      {
+        "name": "Exercise the grant, denial, revocation and cleanup on two controlled peers",
+        "run": "python3 tools/qualify_stream_reachability.py --artifact \"$RUNNER_TEMP/artifact\" --cli \"$RUNNER_TEMP/stream-native/latent\" --node \"$RUNNER_TEMP/stream-native/latentd\" --signer \"$RUNNER_TEMP/stream-native/capsule_authoring\" --output \"$RUNNER_TEMP/result\""
+      },
+      {
+        "if": "always()",
+        "name": "Retain the public guest results and compiler inputs",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "signed-stream-reachability-${{ github.sha }}",
+          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 55
+  },
+  "jobId": "signed-stream-reachability",
+  "kind": "job",
+  "reviewReason": "Resolve and sign the published reachability client with this run's compiler products and verify the authenticated grant, denial and cleanup.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/typescript-guest.yml"
+}
