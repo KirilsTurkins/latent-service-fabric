@@ -419,6 +419,11 @@ EOF while catalog publication is in progress. It then tries the old grant,
 adopts the replacement descriptor, applies the new grant and publishes the
 binding. The retained per-case results include the peer contacts and the two
 generation numbers reported by the running node.
+The held peer also waits for the installed provider to report one connection and
+one pending operation. The tenant journal ties that activation's read attempt
+to its conclusion by sequence. A read stopped before dispatch contributes zero
+unknown outcomes. A dispatched read with an uncertain result contributes one,
+which remains visible after the fresh invocation and revocation.
 
 `SIGUSR2` explicitly retires/drains streams under the existing 30-second
 deadline. Retained work remains charged; a timeout is not a refund. The owner

@@ -36,6 +36,42 @@ def control_result(node, client, operation, output):
     return status
 
 
+def rotation_read_outcome(client, activation, start_millis, end_millis):
+    """Match the original stream read and its durable conclusion within the reload interval."""
+    args = ('audit', 'query', '--scope', 'tenant', '--from-unix-millis', str(start_millis),
+            '--to-unix-millis', str(end_millis), '--page-size', '32')
+    token = None
+    attempts, outcomes = [], []
+    for _ in range(24):
+        extra = ('--page-token', token) if token is not None else ()
+        page = client.call(*args, *extra)['data']
+        for record in page['records']:
+            payload = record['data']
+            value = payload.get('attempt') or payload.get('outcome') or {}
+            identity = (value.get('identities') or {}).get('capability') or {}
+            if (identity.get('rootActivation'), identity.get('capability'), identity.get('operation')) != (
+                    activation, stream.CAPABILITY, 'read'):
+                continue
+            if 'attempt' in payload:
+                attempts.append(record['sequence'])
+            if 'outcome' in payload:
+                outcomes.append(value)
+        token = page['page']['nextPageToken']
+        if token is None:
+            break
+    require(token is None and len(attempts) == len(outcomes) == 1
+            and outcomes[0]['attemptSequence'] == attempts[0], 'installed-rotation-original-read-journal')
+    outcome = outcomes[0]
+    # The original read can be fenced before dispatch or become uncertain after dispatch.
+    allowed = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
+               ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
+    pair = outcome['result'], outcome['reason']
+    require(pair in allowed and int(page['coverage']['unknownOutcomes']) == allowed[pair],
+            'installed-rotation-original-read-conclusion')
+    return {'attemptSequence': attempts[0], 'result': pair[0], 'reason': pair[1],
+            'unknownOutcomes': allowed[pair]}
+
+
 def pending_rotation(client, node, config, node_binary, target, selector, peers, advance, output):
     original = read_json(config)['providers']['outboundStreams']
     identity = original['identity']
@@ -51,6 +87,7 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
     peer, alternate = peers
     before, other = peer.attempts, alternate.attempts
     peer.scenario = 'greeting'
+    start_millis = time.time_ns() // 1_000_000
     process = start_call(client, target, 'go-standard-network', 'run',
                          [0, json.dumps({'address': '127.0.0.1:' + str(peer.port)})], 'smtp-rotated-while-connected')
     try:
@@ -64,10 +101,20 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
                 and barrier['attempt'] == before + 1 and peer.attempts == before + 1
                 and alternate.attempts == other, 'installed-rotation-original-wire')
         opened = time.monotonic()
-        usage = client.call('capability', 'list', '--deployment', target['name'], '--provider', stream.PROFILE,
-                            '--contract-prefix', stream.CAPABILITY, '--include-node-usage', '--page-size', '1')['data']['nodeUsage']
-        require(not usage['unavailable'] and int(usage['counters']['stream_owners']) > 0,
-                'installed-rotation-live-provider-owner')
+        # Accepting TCP establishes the connection before the client necessarily asks for its greeting.
+        # Hold the peer silent until the installed provider also owns the original pending operation.
+        pending_deadline = min(until, opened + limits['idleTimeoutMillis'] / 1000)
+        while True:
+            usage = client.call('capability', 'list', '--deployment', target['name'], '--provider', stream.PROFILE,
+                                '--contract-prefix', stream.CAPABILITY, '--include-node-usage', '--page-size', '1')['data']['nodeUsage']
+            require(not usage['unavailable'] and not process.owner.exited() and not peer.failure
+                    and time.monotonic() < pending_deadline, 'installed-rotation-pending-operation-deadline')
+            counters = usage['counters']
+            if int(counters['stream_connections']) == 1 and int(counters['stream_pending_operations']) == 1:
+                require(int(counters['stream_owners']) > 0, 'installed-rotation-live-provider-owner')
+                break
+            process.drain()
+            advance(selector, peers, 0.005)
         os.replace(candidate, config)
         signal_control(node, signal.SIGHUP)
         while not any(e['kind'] == 'client-send-eof' and e['attempt'] == before + 1 for e in peer.events):
@@ -89,12 +136,16 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
             'events': [e for e in peer.events if e['attempt'] == before + 1],
             'failure': peer.failure, 'expired': peer.expired, 'rejected': peer.rejected,
             'peerContacts': [peer.attempts - before, alternate.attempts - other]})
-    consumption = result['response']['data']['consumption']
+    data = result['response']['data']
+    require(data['activationId'] == 'smtp-rotated-while-connected', 'installed-rotation-original-activation')
+    read_outcome = rotation_read_outcome(client, data['activationId'], start_millis, time.time_ns() // 1_000_000)
+    consumption = data['consumption']
     row = {'value': result['decoded'], 'exitCode': result['exitCode'],
            'errorCode': (result['response'].get('error') or {}).get('code'), 'consumption': consumption,
            'peerContacts': [peer.attempts - before, alternate.attempts - other],
-           'originalPeerEof': True, 'heldGreetingBytes': barrier['priorReplyBytes'],
-           'observedOwners': int(usage['counters']['stream_owners']), 'elapsedMillis': round(elapsed, 2),
+           'originalPeerEof': True, 'readAudit': read_outcome, 'heldGreetingBytes': barrier['priorReplyBytes'],
+           'observedOwners': int(counters['stream_owners']), 'observedPendingOperations': int(counters['stream_pending_operations']),
+           'observedConnections': int(counters['stream_connections']), 'elapsedMillis': round(elapsed, 2),
            'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration'],
            'installedBindingGeneration': status['installedBindingGeneration'],
            'bindingPublicationPending': status['bindingPublicationPending'], 'bindingOutcome': status['outcome']}

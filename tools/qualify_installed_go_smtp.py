@@ -230,9 +230,12 @@ def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
+        expected_unknown = 0
         if rotate_provider:
+            audit_cleanup_ready(client)
             descriptor, report['rotation'] = pending_rotation(
                 client, node, config, node_binary, target, selector, peers, step_peers, output)
+            expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
             observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
             adopt_generation(operator, arguments, specification, descriptor)
             observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
@@ -246,7 +249,7 @@ def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
                     and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
-        audit_cleanup_ready(client)
+        report['finalAudit'] = audit_cleanup_ready(client, expected_unknown_outcomes=expected_unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'installed-smtp-clean-stop')
