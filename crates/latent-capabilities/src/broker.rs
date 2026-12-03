@@ -21,7 +21,7 @@ pub mod blob;
 pub mod diagnostics;
 pub mod events;
 pub mod secrets;
-pub use audit::{CapabilityAuditDurability, CapabilityRequestDigest, reconcile_capability_audit};
+pub use audit::{reconcile_capability_audit, CapabilityAuditDurability, CapabilityRequestDigest};
 pub mod http;
 mod invocation;
 pub mod io;

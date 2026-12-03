@@ -1,7 +1,7 @@
 //! Bounded pre-dispatch currentness admission for local clocks and task transitions.
 
-use super::{CapabilitySession, PlatformError, ProviderCall};
 use super::{session::PendingBinding, waiting::WaitingCall, work::PendingWork};
+use super::{CapabilitySession, PlatformError, ProviderCall};
 use latent_executor::PreparationReadWait;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 

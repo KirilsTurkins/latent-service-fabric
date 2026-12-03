@@ -1,10 +1,10 @@
 //! One bounded row owner across pre-publication local host call contention.
 use super::{
-    CapabilitySession, GuestCapabilityHandle, HandleEntry, HandleEntryOwner, HandleLifetime,
-    SessionCoreOwner, next_incarnation,
+    next_incarnation, CapabilitySession, GuestCapabilityHandle, HandleEntry, HandleEntryOwner,
+    HandleLifetime, SessionCoreOwner,
 };
-use crate::broker::clock::{AttemptFailure, LocalCall, try_session_state};
-use crate::broker::{Kind, PlatformError, busy, capacity, denied, stopped};
+use crate::broker::clock::{try_session_state, AttemptFailure, LocalCall};
+use crate::broker::{busy, capacity, denied, stopped, Kind, PlatformError};
 use latent_policy::capability::{ResourceRequest, ResourceTarget};
 use std::sync::atomic::{AtomicBool, Ordering};
 

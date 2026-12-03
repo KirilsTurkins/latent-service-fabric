@@ -5,11 +5,11 @@ use super::HostState;
 use latent_capabilities::broker::{AuditProviderOutcome, CapabilityCallCost, ProviderCall};
 use latent_component_bindings::host::activation::latent::runtime::activation as wit;
 use latent_core::{
-    HostMemoryReservation, PlatformError, PlatformErrorCode,
     activation_runtime::{
         ActivationRuntime, OwnerKind, RuntimeLimits, RuntimeOwner, RuntimePhase, RuntimeTimer,
         RuntimeToken, TimerWait,
     },
+    HostMemoryReservation, PlatformError, PlatformErrorCode,
 };
 use latent_executor::{GuestInterruptionKind, PreparationReadWait};
 use latent_policy::capability::ResourceTarget;
@@ -18,8 +18,8 @@ use std::{
     time::{Duration, Instant},
 };
 use wasmtime::{
-    AsContextMut,
     component::{Accessor, InlineConcurrentHost, Linker},
+    AsContextMut,
 };
 
 mod fixed_result;

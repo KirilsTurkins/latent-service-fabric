@@ -24,7 +24,7 @@ fn selected_handle_native(fixture: &ClockFixture) -> (latent_executor::Execution
 
 #[test]
 fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication() {
-    use crate::broker::session::{HandleEntryOwner, native_handle};
+    use crate::broker::session::{native_handle, HandleEntryOwner};
     let fixture = ClockFixture::new(HostClock::Wall, CapabilityBrokerLimits::default(), false);
     let (request, control) = selected_handle_native(&fixture);
     let session = fixture.base.session(&request, &control);
@@ -38,16 +38,14 @@ fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication
     pending(future.as_mut());
     let retained = fixture.base.broker.snapshot();
     assert_eq!(retained.handles, before.handles + 1);
-    assert!(
-        session
-            .core
-            .state
-            .lock()
-            .unwrap()
-            .slots
-            .iter()
-            .all(Option::is_none)
-    );
+    assert!(session
+        .core
+        .state
+        .lock()
+        .unwrap()
+        .slots
+        .iter()
+        .all(Option::is_none));
     assert_eq!(control.budget.host_memory_bytes(), baseline + bytes);
     assert_eq!(control.budget.outstanding_reservations(), 6);
     for _ in 0..3 {
@@ -76,7 +74,7 @@ fn original_pending_clock_handle_native_row_is_one_paid_owner_before_publication
 
 #[test]
 fn original_pending_clock_handle_native_refusal_does_not_publish_or_count_a_row() {
-    use crate::broker::session::{HandleEntryOwner, native_handle};
+    use crate::broker::session::{native_handle, HandleEntryOwner};
     let fixture = ClockFixture::new(
         HostClock::Monotonic,
         CapabilityBrokerLimits::default(),
@@ -98,16 +96,14 @@ fn original_pending_clock_handle_native_refusal_does_not_publish_or_count_a_row(
         .unwrap();
     assert_eq!(failure.code, PlatformErrorCode::ResourceExhausted);
     fixture.idle(&session, before);
-    assert!(
-        session
-            .core
-            .state
-            .lock()
-            .unwrap()
-            .slots
-            .iter()
-            .all(Option::is_none)
-    );
+    assert!(session
+        .core
+        .state
+        .lock()
+        .unwrap()
+        .slots
+        .iter()
+        .all(Option::is_none));
     assert_eq!(control.budget.host_memory_bytes(), baseline + held_bytes);
     assert_eq!(control.budget.outstanding_reservations(), 5);
     assert_eq!(
