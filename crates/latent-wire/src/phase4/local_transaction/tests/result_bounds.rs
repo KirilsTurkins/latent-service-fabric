@@ -14,35 +14,49 @@ async fn actual_guest_zero_and_oversized_retained_result_leave_no_state_or_effec
         )
         .await;
         let failed = invoke(&f, "bounded-result", 1, false).await;
-        let command = failed.command.as_ref().unwrap();
-        assert_eq!(command.outcome, t::CommandOutcome::RecoveryRequired as i32);
-        assert!(!command.application_state_committed);
-        assert!(!command.metadata_durable);
-        assert!(command.commit.is_none());
-        assert!(command.retained_result.is_none());
+        let fence = quota_abort(&failed);
         assert_eq!(f.executions(), 1);
         assert_eq!(f.backend.real.resource_snapshot().stores_created, 1);
         assert_eq!(f.rows(Family::State).await, 0);
         assert_eq!(f.rows(Family::Outbox).await, 0);
-        assert_eq!(f.terminal_result_rows().await, 0);
+        assert_eq!(f.terminal_result_rows().await, 1);
+        assert_eq!(f.pending_result_rows().await, 0);
         assert_eq!(f.rows(Family::Command).await, 1);
         assert_eq!(f.rows(Family::Attempt).await, 1);
         drop(failed);
         let replay = invoke(&f, "bounded-result", 1, false).await;
         assert!(replay.replayed);
-        assert_eq!(
-            replay.command.as_ref().unwrap().outcome,
-            t::CommandOutcome::InProgress as i32
-        );
+        assert_eq!(quota_abort(&replay), fence);
         assert_eq!(
             f.executions(),
             1,
-            "an oversized result is never inferred to be a retryable abort"
+            "replaying a proven quota abort does not rerun the guest"
         );
+        assert_eq!(f.rows(Family::State).await, 0);
         assert_eq!(f.rows(Family::Outbox).await, 0);
         drop(replay);
         f.shutdown().await;
     }
+}
+
+fn quota_abort(response: &t::InvokeCommandResponse) -> t::AbortFence {
+    let command = response.command.as_ref().unwrap();
+    assert_eq!(command.outcome, t::CommandOutcome::Aborted as i32);
+    assert!(command.metadata_durable);
+    assert!(!command.application_state_committed);
+    assert!(command.commit.is_none());
+    assert!(command.retained_result.is_none());
+    let Some(i::invoke_response::Result::PlatformFailure(failure)) =
+        response.invocation.as_ref().unwrap().result.as_ref()
+    else {
+        panic!("quota abort requires a typed platform failure");
+    };
+    assert_eq!(failure.code, "resource-exhausted");
+    let fence = command.proven_abort.clone().expect("proven quota abort");
+    assert_eq!(fence.command_id, command.command_id);
+    assert_eq!(fence.attempt_id, command.attempt_id);
+    assert_eq!(fence.owner_fence.len(), 32);
+    fence
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
