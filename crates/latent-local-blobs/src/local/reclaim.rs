@@ -61,12 +61,13 @@ impl LocalBlobStore {
         if self.inner.durable.is_some() {
             return Err(LocalBlobError::Busy);
         }
-        self.release_reference_checked(scope, reference, checkpoint)
+        self.release_reference_checked(scope, reference, false, checkpoint)
     }
     pub(super) fn release_reference_checked(
         &self,
         scope: &TenantId,
         reference: &BlobReference,
+        require_idle: bool,
         checkpoint: &dyn Fn() -> Result<()>,
     ) -> Result<bool> {
         checkpoint()?;
@@ -84,6 +85,9 @@ impl LocalBlobStore {
                 .get(&key)
                 .cloned()
                 .ok_or(LocalBlobError::NotFound)?;
+            if require_idle && object.pins.load(Ordering::Acquire) != 0 {
+                return Err(LocalBlobError::Busy);
+            }
             if !object.referenced.load(Ordering::Acquire) {
                 return Ok(false);
             }
@@ -174,24 +178,9 @@ impl LocalBlobStore {
         };
         let mut result = LocalBlobReclamation::default();
         for key in objects {
-            checkpoint()?;
-            // A failed physical retirement still invalidates an observation.
-            self.inner.state()?.advance_inventory()?;
-            remove(
-                &self.inner.objects,
-                &key,
-                true,
-                self.inner.limits.maximum_object_bytes,
-            )
-            .map_err(|_| self.inner.uncertain())?;
-            let mut state = self.inner.committed_state()?;
-            let object = state
-                .objects
-                .remove(&key)
-                .ok_or_else(|| self.inner.uncertain())?;
-            state.resident -= object.bytes;
+            let bytes = self.reclaim_released_object(&key, checkpoint)?;
             result.objects += 1;
-            result.released_payload_reservations += object.bytes;
+            result.released_payload_reservations += bytes;
         }
         for id in stages {
             checkpoint()?;
@@ -212,6 +201,42 @@ impl LocalBlobStore {
             result.released_payload_reservations += reservation.maximum;
         }
         Ok(result)
+    }
+
+    // The caller holds the publication guard. The tombstone prevents new
+    // readers, and existing reader counts can only decrease.
+    pub(super) fn reclaim_released_object(
+        &self,
+        key: &str,
+        checkpoint: &dyn Fn() -> Result<()>,
+    ) -> Result<u64> {
+        checkpoint()?;
+        {
+            let mut state = self.inner.state()?;
+            let object = state.objects.get(key).ok_or(LocalBlobError::NotFound)?;
+            if object.referenced.load(Ordering::Acquire)
+                || object.pins.load(Ordering::Acquire) != 0
+                || object.durable_pins.load(Ordering::Acquire) != 0
+            {
+                return Err(LocalBlobError::Busy);
+            }
+            // Even an interrupted physical retirement invalidates an inventory.
+            state.advance_inventory()?;
+        }
+        remove(
+            &self.inner.objects,
+            key,
+            true,
+            self.inner.limits.maximum_object_bytes,
+        )
+        .map_err(|_| self.inner.uncertain())?;
+        let mut state = self.inner.committed_state()?;
+        let object = state
+            .objects
+            .remove(key)
+            .ok_or_else(|| self.inner.uncertain())?;
+        state.resident -= object.bytes;
+        Ok(object.bytes)
     }
 }
 fn remove(parent: &Arc<fs::Directory>, name: &str, object: bool, maximum: u64) -> Result<()> {

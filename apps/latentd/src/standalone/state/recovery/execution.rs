@@ -149,6 +149,7 @@ pub(super) async fn execute(
 ) -> Result<serde_json::Value, PlatformError> {
     match &codecs.action {
         Action::InspectPayloadOwners { .. } => payload_owners::inspect(store, codecs).await,
+        Action::ReclaimRetiredPayload { .. } => payload_owners::reclaim(store, codecs).await,
         Action::CompactNamespace { expected_view } => {
             compaction::compact(store, &codecs, expected_view.clone()).await
         }
