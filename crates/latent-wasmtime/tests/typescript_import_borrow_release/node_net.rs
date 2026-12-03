@@ -473,6 +473,9 @@ pub(super) async fn run() {
     let pressure = shared_write_budget(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 10);
     println!("TYPESCRIPT_NODE_NET_SHARED_WRITE {pressure}");
+    let addresses = address_literals(&f, &listener, &budget).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 11);
+    println!("TYPESCRIPT_NODE_NET_ADDRESS_LITERALS {addresses}");
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
     println!(
@@ -663,4 +666,36 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
         _ => unreachable!(),
     }
     json!({"code":code,"kind":kind.wire_name(),"phase":phase,"message":error.message})
+}
+
+async fn address_literals(
+    f: &Fixture,
+    listener: &TcpListener,
+    budget: &latent_core::ResourceBudget,
+) -> Value {
+    let mut request = f.request("node-net-address-literals", 9);
+    request.target.contract = ContractId(CONTRACT.into());
+    request.input = serde_json::to_vec(&json!([9, listener.local_addr().unwrap().port()])).unwrap();
+    request.budget = budget.clone();
+    let receipt = f.manager.start(request).unwrap().await;
+    let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+        panic!("address queries failed: {:?}", receipt.outcome);
+    };
+    assert_eq!(
+        serde_json::from_slice::<Vec<String>>(&success.output).unwrap(),
+        ["node-net:address-literals:12"]
+    );
+    let used = success.consumption;
+    assert_eq!(used.outbound_requests, 0);
+    assert!(used.cpu_fuel > 0 && used.cpu_fuel <= budget.cpu_fuel);
+    assert!(used.peak_memory_bytes > 0 && used.peak_memory_bytes <= budget.memory_bytes);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+    idle(f, "address-literals-idle").await;
+    json!({"case":"node-net-address-literals","guestResult":"node-net:address-literals:12",
+        "outboundRequests":used.outbound_requests,"peerConnections":0,"cpuFuel":used.cpu_fuel,
+        "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,"address-literals-post-root")})
 }
