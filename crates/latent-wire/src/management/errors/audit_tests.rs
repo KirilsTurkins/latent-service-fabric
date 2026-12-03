@@ -72,7 +72,7 @@ fn unknown_audit_reasons_and_missing_reasons_are_not_public_diagnostics() {
     }
     let mut missing = audit("audit-capacity");
     missing.fields.clear();
-    assert!(public_details(vec![missing], &limits, 128).is_empty());
+    assert!(public_details(vec![missing], &limits, 128, false).is_empty());
     let generic = platform_status(
         failure(PlatformErrorCode::ResourceExhausted, Vec::new()),
         &limits,
@@ -123,14 +123,14 @@ fn audit_details_obey_source_allocation_and_aggregate_response_bounds() {
     let mut reason = String::with_capacity(limits.max_string_bytes.max(64) + 1);
     reason.push_str("audit-capacity");
     oversized.fields.insert("reason".into(), reason);
-    assert!(public_details(vec![oversized], &limits, 128).is_empty());
+    assert!(public_details(vec![oversized], &limits, 128, false).is_empty());
     let mut restricted = limits.clone();
     restricted.auth.max_platform_error_fields = 1;
     let mut extra = audit("audit-capacity");
     extra.fields.insert("path".into(), "private".into());
-    assert!(public_details(vec![extra], &restricted, 128).is_empty());
-    assert!(public_details(vec![audit("audit-capacity"); 17], &limits, 128).is_empty());
-    let output = public_details(vec![audit("audit-capacity"); 16], &limits, 128);
+    assert!(public_details(vec![extra], &restricted, 128, false).is_empty());
+    assert!(public_details(vec![audit("audit-capacity"); 17], &limits, 128, false).is_empty());
+    let output = public_details(vec![audit("audit-capacity"); 16], &limits, 128, false);
     assert!(!output.is_empty() && output.len() < 16);
     let mut retained = 128 + output.capacity() * std::mem::size_of::<proto::ErrorDetail>();
     for detail in &output {
