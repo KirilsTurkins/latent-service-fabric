@@ -17,6 +17,10 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
     @Override public void install(TeaVMHost host) { host.add(this); }
 
     @Override public void transformClass(ClassHolder cls, ClassHolderTransformerContext context) {
+        if (cls.getName().equals("java.lang.System")) {
+            selectDirectoryProperties(cls);
+            return;
+        }
         if (!cls.getName().equals(OWNER)) return;
         if (!cls.getParent().equals("java.lang.Object") || cls.getMethods().size() != 34
                 || !List.copyOf(cls.getInterfaces()).equals(List.of("org.teavm.runtime.fs.VirtualFileSystem"))
@@ -46,6 +50,53 @@ public final class ClosedFilesystemPlugin implements TeaVMPlugin, ClassHolderTra
         exit.setValueToReturn(result);
         block.add(exit);
         cls.getMethod(WINDOWS).setProgram(program);
+    }
+
+    // Reading a system property must not consult the host for a home or temporary
+    // directory. The pinned classlib already supplies literals for isolated targets.
+    private static void selectDirectoryProperties(ClassHolder cls) {
+        var temp = directoryGetter(cls, "getTempDir", "tempDirectory", "/tmp");
+        var home = directoryGetter(cls, "getHomeDir", "homeDirectory", "/");
+        temp.setProgram(literal("/tmp"));
+        home.setProgram(literal("/"));
+    }
+
+    private static MethodHolder directoryGetter(ClassHolder cls, String name, String nativeName, String fallback) {
+        var string = ValueType.object("java.lang.String");
+        var getter = cls.getMethod(new MethodDescriptor(name, string));
+        if (getter == null || !getter.getModifiers().contains(ElementModifier.STATIC)
+                || getter.getProgram() == null) throw changed();
+        var expectedNative = new MethodReference(OWNER, nativeName, ValueType.object("org.teavm.interop.Address"),
+            ValueType.INTEGER);
+        int nativeCalls = 0;
+        int targetLiterals = 0;
+        for (var block : getter.getProgram().getBasicBlocks()) for (var instruction : block) {
+            if (instruction instanceof InvokeInstruction call && call.getMethod().getClassName().equals(OWNER)) {
+                if (!call.getMethod().equals(expectedNative)) throw changed();
+                nativeCalls++;
+            }
+            if (instruction instanceof StringConstantInstruction value) {
+                if (!fallback.equals(value.getConstant())) throw changed();
+                targetLiterals++;
+            }
+        }
+        if (nativeCalls != 1 || targetLiterals != 1) throw changed();
+        return getter;
+    }
+
+    private static Program literal(String value) {
+        var program = new Program();
+        program.createVariable();
+        var result = program.createVariable();
+        var block = program.createBasicBlock();
+        var constant = new StringConstantInstruction();
+        constant.setConstant(value);
+        constant.setReceiver(result);
+        block.add(constant);
+        var exit = new ExitInstruction();
+        exit.setValueToReturn(result);
+        block.add(exit);
+        return program;
     }
 
     private static void checked(ClassHolder cls, MethodDescriptor descriptor, MethodReference expected) {

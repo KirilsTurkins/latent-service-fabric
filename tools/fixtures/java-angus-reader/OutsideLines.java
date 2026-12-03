@@ -1,0 +1,58 @@
+package dev.latent.app;
+
+import java.io.ByteArrayInputStream;
+import org.eclipse.angus.mail.util.LineInputStream;
+
+@SuppressWarnings("deprecation")
+public final class OutsideLines {
+    private OutsideLines() {}
+
+    public static String check(String mode) throws Exception {
+        byte[] bytes = {0, (byte) 128, (byte) 255};
+        if (mode.equals("reader")) {
+            byte[] replies = {0, (byte) 128, (byte) 255, 13, 10, 'x', 10, 'y', 13, 'z', 10};
+            try (var reader = new LineInputStream(new ByteArrayInputStream(replies), false)) {
+                String first = reader.readLine();
+                if (first.length() != 3 || first.charAt(0) != 0 || first.charAt(1) != 128
+                        || first.charAt(2) != 255 || !"x".equals(reader.readLine())
+                        || !"y".equals(reader.readLine()) || !"z".equals(reader.readLine())
+                        || reader.readLine() != null) {
+                    throw new AssertionError("published line decoding");
+                }
+            }
+            return "lines=4;octets=0,128,255;eof=true";
+        }
+        if (mode.equals("slice")) {
+            String slice = new String(bytes, 0x123, 1, 2);
+            String all = new String(bytes, -1);
+            bytes[1] = 0;
+            if (slice.length() != 2 || slice.charAt(0) != 0x2380 || slice.charAt(1) != 0x23ff
+                    || all.charAt(0) != 0xff00 || all.charAt(1) != 0xff80 || all.charAt(2) != 0xffff
+                    || !new String(bytes, 256, bytes.length, 0).isEmpty()) {
+                throw new AssertionError("whole and sliced high bytes");
+            }
+            return "whole=ff00,ff80,ffff;slice=2380,23ff;independent=true";
+        }
+        if (mode.equals("bounds")) {
+            for (int[] range : new int[][] {{-1, 1}, {0, -1}, {4, 0}, {1, Integer.MAX_VALUE}}) {
+                try {
+                    new String(bytes, 8, range[0], range[1]);
+                    throw new AssertionError("accepted invalid slice");
+                } catch (StringIndexOutOfBoundsException expected) {
+                    // The pinned JDK distinguishes invalid slices from null input.
+                }
+            }
+            try {
+                new String((byte[]) null, 0, -1, -1);
+                throw new AssertionError("accepted null input");
+            } catch (NullPointerException expected) {
+                return "ranges=4;null-first=true";
+            }
+        }
+        throw new IllegalArgumentException(mode);
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.out.println(check(args[0]));
+    }
+}
