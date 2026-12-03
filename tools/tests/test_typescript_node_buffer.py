@@ -122,7 +122,16 @@ const source=await readFile(new URL({json.dumps((ROOT/buffer_profile.BACKEND).as
 const resolver=bufferBuiltin(source);assert.deepEqual(resolver.selection(),[]);
 assert.equal(resolver.resolve('node:net'),undefined);assert.equal(resolver.resolve('events'),undefined);
 const bare=resolver.resolve('buffer'),named=resolver.resolve('node:buffer');assert.deepEqual(bare,named);
-assert.deepEqual(resolver.load(bare),{{contents:source,loader:'js'}});assert.deepEqual(resolver.selection(),['node:buffer']);
+const publicSource=resolver.load(bare).contents;
+assert(publicSource.includes('Buffer, SlowBuffer, constants, kMaxLength, kStringMaxLength, default'));
+assert(!publicSource.includes('socketWrite'));
+const privateName='lsf-internal:buffer-implementation';
+assert(resolver.resolve(privateName,{{namespace:'file',importer:'application.ts'}}).errors);
+const internal=resolver.resolve(privateName,{{namespace:bare.namespace,importer:bare.path}});
+assert.deepEqual(resolver.load(internal),{{contents:source,loader:'js'}});
+assert.deepEqual(resolver.resolve('./node_buffer.mjs',{{namespace:'lsf-owned-node-net',importer:'node:net'}}),internal);
+assert.equal(resolver.resolve('./node_buffer.mjs',{{namespace:'file',importer:'application.ts'}}),undefined);
+assert.deepEqual(resolver.selection(),['node:buffer']);
 assert.equal(BUFFER_PROFILE,'lsf-node-buffer-v1');assert.throws(()=>resolver.load({{...bare,path:'caller-chosen'}}));
 assert.equal(globalThis.Buffer,N);assert.notEqual(B,N);
 """)

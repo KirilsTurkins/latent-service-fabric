@@ -31,6 +31,13 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
     private volatile boolean interrupting;
     private volatile boolean continuePeriodic;
     private boolean executeDelayed = true;
+    private volatile boolean removeOnCancel;
+    // Suppressed future occurrences keep their original Entry and lease. The
+    // root may retire this private list without acquiring the public pool monitor.
+    private final Object cancelledLock = new Object();
+    private Entry cancelledHead;
+    private volatile int retainedCancelled;
+    private volatile boolean cancelledSettlementFailed;
     private volatile boolean retiring;
     private volatile int pendingWork;
     // Retain the original per-pool admission bound under reentry.
@@ -106,6 +113,8 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
         boolean released;
         boolean releasing;
         boolean factoryFailed;
+        boolean retainedAfterCancel;
+        Entry nextCancelled;
         Entry(Task<?> task, Activation.Lease queued, boolean resultAccepted) {
             this.task = task; this.queued = queued; this.resultAccepted = resultAccepted;
         }
@@ -117,7 +126,9 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
             if (resultAccepted) { resultAccepted = false; task.removeQueueCopy(true); }
             closeQueued(queued); queued = null;
             task.abandon();
-            pendingWork--;
+            if (retainedAfterCancel) {
+                synchronized (cancelledLock) { retainedCancelled--; }
+            } else pendingWork--;
             released = true;
         }
     }
@@ -248,12 +259,83 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
                 try {
                     for (int index = queue.size() - 1; index >= 0; --index) {
                         Entry entry = queue.get(index);
-                        if (entry.task == this) { queue.remove(index); entry.release(); }
+                        if (entry.task == this) {
+                            queue.remove(index);
+                            withdrawCancelled(entry);
+                        }
                     }
                 } finally { ScheduledThreadPoolExecutor.this.notifyAll(); }
             }
             synchronized (stateLock) { releaseActionIfIdle(); }
             return changed;
+        }
+    }
+
+    private void withdrawCancelled(Entry entry) {
+        if (entry.task.isCancelled() && !removeOnCancel && !shutdown && !retiring)
+            retainCancelled(entry);
+        else entry.release();
+    }
+
+    // Called with the scheduler monitor. Link the already admitted occurrence
+    // before removing it from the count of callbacks that could still run.
+    private void retainCancelled(Entry entry) {
+        // A cancelled delayed occurrence can never invoke its callback. Keep
+        // pendingWork charged until the original lease is published or closed.
+        if (entry.resultAccepted) {
+            entry.resultAccepted = false;
+            try { entry.task.removeQueueCopy(true); }
+            catch (Throwable uncertain) {
+                Activation.fenceUncertainQueuedWorkSettlement(entry.queued);
+                throw uncertain;
+            }
+        }
+        synchronized (cancelledLock) {
+            if (!retiring) {
+                Entry previous = null;
+                Entry next = cancelledHead;
+                while (next != null && next.task.next <= entry.task.next) {
+                    previous = next;
+                    next = next.nextCancelled;
+                }
+                entry.nextCancelled = next;
+                entry.retainedAfterCancel = true;
+                if (previous == null) cancelledHead = entry;
+                else previous.nextCancelled = entry;
+                retainedCancelled++;
+                pendingWork--;
+                return;
+            }
+        }
+        // Root may have drained the list while this task settled its Result.
+        entry.release();
+        settleIfTerminated();
+    }
+
+    private long nextCancelledDelay(long now) {
+        synchronized (cancelledLock) {
+            return cancelledHead == null ? Long.MAX_VALUE : cancelledHead.task.next - now;
+        }
+    }
+
+    private void drainCancelled(boolean all, long now, List<Runnable> removed) {
+        for (;;) {
+            Entry entry;
+            synchronized (cancelledLock) {
+                entry = cancelledHead;
+                if (entry == null || !all && entry.task.next > now) return;
+                cancelledHead = entry.nextCancelled;
+                entry.nextCancelled = null;
+            }
+            // No host settlement or user code runs under the list lock.
+            try {
+                if (removed != null) removed.add(entry.task);
+                entry.release();
+            } catch (Throwable uncertain) {
+                cancelledSettlementFailed = true;
+                Activation.fenceUncertainCompletion();
+                throw uncertain;
+            }
         }
     }
 
@@ -523,7 +605,16 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
                 Entry entry;
                 synchronized (this) {
                     while (queue.isEmpty() && !shutdown && !retiring) {
-                        try { wait(); } catch (InterruptedException wake) { if (interrupting) return; }
+                        try {
+                            if (retainedCancelled == 0) wait();
+                            else {
+                                long now = elapsed();
+                                drainCancelled(false, now, null);
+                                long delay = nextCancelledDelay(now);
+                                if (delay == Long.MAX_VALUE) wait();
+                                else if (delay > 0) wait(delay / 1_000_000, (int)(delay % 1_000_000));
+                            }
+                        } catch (InterruptedException wake) { if (interrupting) return; }
                     }
                     if (queue.isEmpty() || interrupting || retiring) return;
                     int index = first();
@@ -531,9 +622,14 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
                     if (!allowed(task) || task.isCancelled()) {
                         queue.remove(index);
                         if (!task.isDone()) task.cancel(false);
-                        entry.release(); continue;
+                        withdrawCancelled(entry); continue;
                     }
-                    long remaining = task.next - elapsed();
+                    long now = elapsed();
+                    long remaining = task.next - now;
+                    if (retainedCancelled != 0) {
+                        drainCancelled(false, now, null);
+                        remaining = Math.min(remaining, nextCancelledDelay(now));
+                    }
                     if (remaining > 0) {
                         try { wait(remaining / 1_000_000, (int)(remaining % 1_000_000)); }
                         catch (InterruptedException wake) { if (interrupting) return; }
@@ -622,6 +718,7 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
 
     private void pruneShutdown() {
         try {
+            drainCancelled(true, 0, null);
             int index = queue.size() - 1;
             while (index >= 0) {
                 if (index >= queue.size()) { index = queue.size() - 1; continue; }
@@ -633,6 +730,13 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
             // A failed clock read must not strand the original queued work.
             notifyAll();
         }
+        settleIfTerminated();
+    }
+    public void setRemoveOnCancelPolicy(boolean value) { removeOnCancel = value; }
+    public boolean getRemoveOnCancelPolicy() { return removeOnCancel; }
+    public synchronized void purge() {
+        drainCancelled(true, 0, null);
+        notifyAll();
         settleIfTerminated();
     }
     public synchronized void setContinueExistingPeriodicTasksAfterShutdownPolicy(boolean value) {
@@ -648,7 +752,8 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
     @Override public synchronized void shutdown() { shutdown = true; pruneShutdown(); }
     @Override public synchronized List<Runnable> shutdownNow() {
         shutdown = interrupting = true;
-        List<Runnable> pending = new ArrayList<>(queue.size());
+        List<Runnable> pending = new ArrayList<>(queue.size() + retainedCancelled);
+        drainCancelled(true, 0, pending);
         while (!queue.isEmpty()) {
             Entry entry = queue.remove(queue.size() - 1);
             pending.add(entry.task);
@@ -661,7 +766,7 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
     }
     private void settleIfTerminated() { settleIfTerminated(false); }
     private void settleIfTerminated(boolean root) {
-        if ((shutdown || retiring) && pendingWork == 0 && startingWorkers == 0
+        if ((shutdown || retiring) && pendingWork == 0 && retainedCancelled == 0 && startingWorkers == 0
                 && enteringWorkers == 0 && workers.isEmpty()) settleOwner(root);
     }
     private void settleOwner(boolean rootOrRollback) {
@@ -708,10 +813,11 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
         }
     }
     @Override public boolean hasPendingWork() {
-        return pendingWork != 0 || startingWorkers != 0 || enteringWorkers != 0;
+        return pendingWork != 0 || cancelledSettlementFailed || startingWorkers != 0 || enteringWorkers != 0;
     }
     @Override public void closeAtRoot() {
         retiring = true;
+        drainCancelled(true, 0, null);
         for (Thread worker : workers) worker.interrupt();
         if (workers.isEmpty()) settleIfTerminated(true);
     }

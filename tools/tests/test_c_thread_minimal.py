@@ -26,6 +26,7 @@ HTTP_STATUS_PRIORITY_SHA256 = '5933ea76e8e752b75526d3369ac0b32101d3a1b1c3097923f
 CHUNKED_RANGE_SHA256 = '4d3c4d9b854f34687575639f88b18e80759eb93aaa08c2144766a88a9d93ca0e'
 
 
+BODY_EXTENT_SHA256 = 'af11c94ff925b6f932e254d0d832eb570efecfa8c9b5f4f27dab898215f0f3de'
 FILE_TIME_SHA256 = 'ca0fbc99f0d45dc36a66e29dbfc6f58e0778b3c2d1fc6c6f937c3954604c6618'
 
 
@@ -73,6 +74,20 @@ def before_chunked_range(raw):
 
 def before_body_media(raw):
  import hashlib
+ if hashlib.sha256(raw).hexdigest() == BODY_EXTENT_SHA256:
+  lines = raw.splitlines(keepends=True)
+  for start, end, original in (
+   (489, 494, b'        stream->range_body = true;\n        stream->range_remaining = partial_length;\n'),
+   (142, 143, b'    if (stream->range_body) stream->range_remaining -= count;\n'),
+   (123, 125, b'        failure(FETCH_PROTO, EIO, "HTTP body exceeded its content range");\n'),
+   (121, 122, b'    if (stream->range_body && !stream->range_remaining) {\n'),
+   (111, 114, b'        if (stream->range_body && stream->range_remaining) {\n            failure(FETCH_PROTO, EIO, "HTTP body ended before its content range");\n'),
+   (99, 103, b'    /* Keep valid partial bytes even if more data follows the declared range.\n     * Once the range is consumed, one real read distinguishes EOF from excess. */\n    if (stream->range_body && maximum > stream->range_remaining)\n        maximum = stream->range_remaining ? (uint32_t)stream->range_remaining : 1;\n'),
+   (25, 27, b'    size_t range_remaining;\n    bool range_body;\n'),
+   (21, 23, b''),
+  ):
+   lines[start:end] = original.splitlines(keepends=True)
+  raw = b''.join(lines)
  if hashlib.sha256(raw).hexdigest() != FILE_TIME_SHA256:
   raise AssertionError('libfetch-body-media-exact-source')
  raw = before_file_times(raw)
@@ -123,7 +138,7 @@ def before_head_metadata(path, raw):
 
 def before_host_boundary(raw):
  import hashlib
- if hashlib.sha256(raw).hexdigest() != FILE_TIME_SHA256:
+ if hashlib.sha256(raw).hexdigest() not in (FILE_TIME_SHA256, BODY_EXTENT_SHA256):
   raise AssertionError('libfetch-host-boundary-exact-source')
  raw = before_head_metadata('http.c', raw)
  if hashlib.sha256(raw).hexdigest() != '14f71c8141d2170f757b9c78a6b206095cb3d0ad86958de501f5e2a3663bc70e':
@@ -355,8 +370,8 @@ class CThreadMinimal(unittest.TestCase):
    # timed-symbol response file. Authenticate the same additions in both
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'e559adf6d67f2242d95a4ee334d53a7f1753eb1230cbc02dbcd0ab249d8f22c3',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '6676c4e3da44d4283a6d94e89cf4f9cacc755e80a96132fa14ef0048a3dfb566',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '1bb41612e2a9c33a8dd374d7573995bb1d9ef82ac9f65eab4a0bca99f42e3f0b',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }

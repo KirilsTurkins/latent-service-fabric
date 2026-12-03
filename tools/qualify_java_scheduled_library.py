@@ -27,13 +27,20 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
 
 BRANCH = 'feat/java-scheduled-executor-20261026'
+CANCEL_POLICY_BRANCH = 'sdk/741-bounded-scheduled-cancel-policy-20261202'
 DEVELOPMENT_BRANCH = 'development'
 WORKFLOW = '.github/workflows/java-scheduled-library.yml'
 DEVELOPMENT_WORKFLOW = '.github/workflows/java-scheduled-development.yml'
 CASE = observed.WORKER_CASE
 GRADLE_SHA = workers.GRADLE_SHA
 java_sources = workers.java_sources
-retain = workers.retain
+# The normal scheduled build executes 616 compiler commands and retains a
+# separate log and command record for each. The shared byte limits still apply.
+MAX_COMPILER_FILES = 2 * 768
+
+
+def retain(prepared, output):
+    return workers.retain(prepared, output, max_compiler_files=MAX_COMPILER_FILES)
 
 
 def need(value, reason):
@@ -104,10 +111,10 @@ def source_control_observation(raw):
 
 def qualify(output, revision):
     branch = os.environ.get('GITHUB_REF_NAME')
-    workflow = WORKFLOW if branch == BRANCH else DEVELOPMENT_WORKFLOW
+    workflow = DEVELOPMENT_WORKFLOW if branch == DEVELOPMENT_BRANCH else WORKFLOW
     need(sys.platform == 'linux' and os.environ.get('GITHUB_ACTIONS') == 'true'
         and os.environ.get('GITHUB_REPOSITORY') == identities.REPOSITORY
-        and branch in {BRANCH, DEVELOPMENT_BRANCH}
+        and branch in {BRANCH, CANCEL_POLICY_BRANCH, DEVELOPMENT_BRANCH}
         and os.environ.get('GITHUB_EVENT_NAME') == 'push'
         and os.environ.get('GITHUB_SHA') == revision
         and os.environ.get('GITHUB_WORKFLOW_SHA') == revision

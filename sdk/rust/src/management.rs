@@ -78,6 +78,7 @@ impl DiagnosticReason {
     pub const NATIVE_THREAD_START_LIMIT: Self = Self(24);
     pub const NATIVE_MEMORY_EXHAUSTED: Self = Self(25);
     pub const GUEST_STACK_EXHAUSTED: Self = Self(26);
+    pub const RUNTIME_OWNERS_OUTSTANDING: Self = Self(27);
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

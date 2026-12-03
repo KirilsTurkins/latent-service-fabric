@@ -69,7 +69,8 @@ class CurrentPublishedFetchTests(unittest.TestCase):
         self.assertEqual(workflow['concurrency']['group'],
             "typescript-guest-${{ github.ref }}${{ inputs.qualify-current-borrow && '-current-borrow' || '' }}"
             "${{ inputs.qualify-current-published-fetch && '-current-published-fetch' || '' }}"
-            "${{ inputs.qualify-current-buffered-fetch && '-current-buffered-fetch' || '' }}")
+            "${{ inputs.qualify-current-buffered-fetch && '-current-buffered-fetch' || '' }}"
+            "${{ inputs.qualify-stream-reachability && '-stream-reachability' || '' }}")
         self.assertIn('!inputs.qualify-current-published-fetch', workflow['jobs']['current-signed-borrow']['if'])
         downloads = [step['with']['name'] for step in job['steps']
                      if step.get('uses', '').startswith('actions/download-artifact@')]

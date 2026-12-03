@@ -224,11 +224,12 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(legacy_cases, fixture.CASES)
         self.assertEqual(cases, legacy_cases + (fixture.EVENT_WAIT_MODE,)
                          + fixture.event_context.CASES + fixture.TIMER_CHANGE_CASES
-                         + (fixture.RESET_NOTIFICATION_MODE,))
+                         + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES)
         self.assertEqual(source.count(fixture.RESET_NOTIFICATION_CASE), 1)
         self.assertEqual(source.count(fixture.EVENT_WAIT_CASE), 1)
         self.assertEqual(source.replace(fixture.RESET_NOTIFICATION_CASE, '').replace(fixture.EVENT_WAIT_CASE, '')
-                         .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, ''), legacy)
+                         .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, '')
+                         .replace(fixture.FAULT_SOURCE, ''), legacy)
         self.assertNotIn('case "reset-notification-refusal"', legacy)
         self.assertNotIn('case "manual-reset-sibling"', legacy)
         for mode in fixture.TIMER_CHANGE_CASES:
@@ -248,11 +249,10 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
             with self.subTest(keywords=keywords), self.assertRaises(WorkflowError):
                 run(Path('missing'), Path('missing'), Path('missing'), Path('missing'), **keywords)
         target = {'budget': {'cpuFuel': 1000, 'memoryBytes': 10000}}
-        row = {'processReaped': True, 'response': {'outcomeKnown': True, 'data': {
-            'consumption': {'cpuFuel': '17', 'peakMemoryBytes': '100', 'outboundRequests': '0',
-                            'logBytes': '0', 'effectCount': '0'}}}}
+        def call(client, target, template, function, args, label):
+            return _context_invocation(args[0].removeprefix('task:'))
         result = {'invocations': [], 'providerIdle': [], 'samples': []}
-        with patch('tools.rust_capsule_node.call', return_value=row) as calls, \
+        with patch('tools.rust_capsule_node.call', side_effect=call) as calls, \
                 patch('tools.rust_capsule_node.assert_value') as values, \
                 patch('tools.rust_capsule_node.provider_idle', return_value={}), \
                 patch('tools.rust_capsule_node.sample', side_effect=lambda *args: {'phase': args[2]}):
@@ -263,12 +263,12 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(calls.call_count, len(fixture.QUALIFICATION_CASES))
         self.assertEqual([row['mode'] for row in result['dotnetTaskRuntime']['cases']],
                          list(fixture.QUALIFICATION_CASES))
-        self.assertEqual(values.call_args_list[-1].args[2],
+        self.assertEqual(values.call_args_list[fixture.QUALIFICATION_CASES.index(fixture.RESET_NOTIFICATION_MODE)].args[2],
                          [{'ok': fixture.expected(fixture.RESET_NOTIFICATION_MODE)}])
         self.assertEqual(values.call_args_list[fixture.QUALIFICATION_CASES.index(fixture.EVENT_WAIT_MODE)].args[2],
                          [{'ok': fixture.expected(fixture.EVENT_WAIT_MODE)}])
         self.assertEqual(result['samples'][-1]['phase'],
-                         'dotnet-ordinary-tasks-reset-notification-refusal-retired')
+                         'dotnet-ordinary-tasks-fresh-after-attached-fault-retired')
 
     def test_reset_receipt_requires_the_exact_observed_case_and_result(self):
         from tools import dotnet_task_runtime_fixture as fixture
@@ -276,12 +276,23 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         from tools.qualify_dotnet_task_runtime import require_reset_notification_receipt
         library, _ = fixture.selected_fixture(reset_notification=True)
         captured = {'cases': list(fixture.QUALIFICATION_CASES), 'originalFiles': {'Library.cs': digest(library.encode('utf-8'))}}
-        invocation = {'processReaped': True, 'exitCode': 0, 'response': {'outcomeKnown': True}}
         observed = {'dotnetTaskRuntime': {'cases': [
-            {'mode': mode, 'invocation': {**copy.deepcopy(invocation), 'decoded': [{'ok': fixture.expected(mode)}]},
+            {'mode': mode, 'invocation': _context_invocation(mode),
              'retirement': {'phase': 'dotnet-ordinary-tasks-' + mode + '-retired'}}
             for mode in fixture.QUALIFICATION_CASES]}}
         require_reset_notification_receipt(captured, observed)
+        fault = fixture.QUALIFICATION_CASES.index('attached-fault-at-root')
+        for field in ('category', 'error', 'terminalState', 'success'):
+            wrong = copy.deepcopy(observed)
+            invocation = wrong['dotnetTaskRuntime']['cases'][fault]['invocation']
+            if field == 'success':
+                wrong['dotnetTaskRuntime']['cases'][fault]['invocation'] = _context_invocation('attached-fault-observed')
+            elif field == 'terminalState':
+                invocation['response']['data'][field] = 'cancelled'
+            else:
+                invocation['response'][field] = {}
+            with self.subTest(field=field), self.assertRaises(WorkflowError):
+                require_reset_notification_receipt(captured, wrong)
         for mode in fixture.TIMER_CHANGE_CASES:
             index = fixture.QUALIFICATION_CASES.index(mode)
             for field in ('changed', 'pending', 'callbacks', 'drained'):
@@ -320,11 +331,16 @@ EVENT_CONTEXT_EXPECTED = {
 
 
 def _context_invocation(mode):
-    return {'processReaped': True, 'exitCode': 0,
+    invocation = {'processReaped': True, 'exitCode': 0,
         'decoded': [{'ok': EVENT_CONTEXT_EXPECTED[mode] if mode in EVENT_CONTEXT_EXPECTED else task_fixture.expected(mode)}],
         'response': {'outcomeKnown': True, 'data': {'consumption': {
             'cpuFuel': '17', 'peakMemoryBytes': '100', 'outboundRequests': '0',
             'logBytes': '0', 'effectCount': '0'}}}}
+    if mode == 'attached-fault-at-root':
+        invocation.update(exitCode=4, decoded=None)
+        invocation['response'].update(category='platform-failure', error={'code': 'guest-trap'})
+        invocation['response']['data']['terminalState'] = 'guest_trap'
+    return invocation
 
 
 class EventContextWitnessTests(unittest.TestCase):
