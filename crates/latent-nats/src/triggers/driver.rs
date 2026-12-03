@@ -180,6 +180,9 @@ impl NatsTriggers {
             .await?;
             network::check_current(credential, &auth.stamp)?;
             reservation.publication_eligibility()?;
+            if message.payload().len() > self.config.maximum_payload_bytes {
+                return Err(EventError::InvalidEvent);
+            }
             super::InboxDelivery::capture(
                 &self.installed,
                 binding,

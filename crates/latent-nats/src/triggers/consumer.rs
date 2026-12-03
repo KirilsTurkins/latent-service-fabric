@@ -166,18 +166,18 @@ pub(super) async fn pull(
         maximum_wire_bytes(config)
     );
     wire::send(connection, scope, &subject, inbox, body.as_bytes()).await?;
-    let response = wire::receive(
-        connection,
-        scope,
-        &[inbox, &binding.filter_subject],
-        config.maximum_payload_bytes,
-    )
-    .await?;
-    if let Some(status) = response.status()? {
-        if response.subject == inbox && matches!(status, 404 | 408 | 409) {
-            return Ok(None);
-        }
-        return Err(EventError::Unavailable);
+    let transactional = binding.transaction.is_some();
+    let subjects = [inbox, &binding.filter_subject];
+    let response = if transactional {
+        // A broker can deliver bytes larger than the activation budget but
+        // within the reserved pull frame. Preserve that delivery's identity.
+        let maximum = maximum_wire_bytes(config);
+        wire::receive_bounded(connection, scope, &subjects, maximum, maximum).await?
+    } else {
+        wire::receive(connection, scope, &subjects, config.maximum_payload_bytes).await?
+    };
+    if empty_pull(&response, inbox, transactional)? {
+        return Ok(None);
     }
     if response.subject != binding.filter_subject {
         return Err(EventError::Unavailable);
@@ -187,6 +187,26 @@ pub(super) async fn pull(
         binding,
     )?;
     Ok(Some((response, identity)))
+}
+
+pub(super) fn empty_pull(response: &wire::Frame, inbox: &str, transactional: bool) -> Result<bool> {
+    let Some(status) = response.status()? else {
+        return Ok(false);
+    };
+    if response.subject != inbox {
+        return Err(EventError::Unavailable);
+    }
+    match status {
+        404 | 408 => Ok(true),
+        409 if !transactional => Ok(true),
+        409 if response
+            .bytes
+            .starts_with(b"NATS/1.0 409 Message Size Exceeds MaxBytes\r\n") =>
+        {
+            Err(EventError::InvalidEvent)
+        }
+        _ => Err(EventError::Unavailable),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

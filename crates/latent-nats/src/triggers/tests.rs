@@ -144,6 +144,37 @@ fn broker_consumer_must_match_finite_operator_profile() {
 }
 
 #[test]
+fn transactional_pull_distinguishes_empty_from_broker_rejection() {
+    let response = |header: &str| wire::Frame {
+        subject: "inbox".into(),
+        reply: None,
+        bytes: header.as_bytes().into(),
+        headers: header.len(),
+    };
+    for (header, expected) in [
+        ("404 No Messages\r\n\r\n", Ok(true)),
+        ("408 Request Timeout\r\n\r\n", Ok(true)),
+        (
+            "409 Message Size Exceeds MaxBytes\r\nNats-Pending-Bytes: 10\r\n\r\n",
+            Err(EventError::InvalidEvent),
+        ),
+        ("409 Consumer Deleted\r\n\r\n", Err(EventError::Unavailable)),
+        (
+            "409 Exceeded MaxWaiting\r\n\r\n",
+            Err(EventError::Unavailable),
+        ),
+    ] {
+        let frame = response(&format!("NATS/1.0 {header}"));
+        assert_eq!(consumer::empty_pull(&frame, "inbox", true), expected);
+        assert_eq!(
+            consumer::empty_pull(&frame, "foreign", true),
+            Err(EventError::Unavailable)
+        );
+        assert_eq!(consumer::empty_pull(&frame, "inbox", false), Ok(true));
+    }
+}
+
+#[test]
 fn held_delivery_report_preserves_full_width_original_broker_identity() {
     let report = super::TriggerStep {
         configuration_epoch: u64::MAX - 2,
