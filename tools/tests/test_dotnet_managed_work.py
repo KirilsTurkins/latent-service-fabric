@@ -200,9 +200,9 @@ class ManagedWorkContractTests(unittest.TestCase):
             value = json.loads((ROOT / 'sdk/dotnet-guest/tests/fixtures/aggregate-task-wait-v2-controlled.json').read_text())
             value['managedAcceptedWork'] = copy.deepcopy(work.FAULT_HOLDER_REWRITE_RECEIPT)
             value['generatedHelperCount'] = 116
-            value['unchangedOriginalMethods'] = 44703
+            value['unchangedOriginalMethods'] = 44702
             value['finiteWaitObservation'] = task_wait.FINITE_OBSERVATION
-            value['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.PREFETCH_POLL_EXPECTED)
+            value['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
             value['outputDigest'] = digest(b'explicit-managed-tool-control')
             write_json(arguments[-1], value)
         control.run_tool = run

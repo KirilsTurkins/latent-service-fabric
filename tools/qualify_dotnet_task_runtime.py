@@ -14,7 +14,7 @@ from tools.build_observation import build_environment
 from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import runtime_inputs
 from tools.dotnet_guest.task_wait import PROFILE, validate_current_receipt
-from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, FAULT_CASES, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, expected, prepare, selected_fixture
+from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, FAULT_CASES, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, WAIT_ANY_CASES, expected, prepare, selected_fixture
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_dotnet_standard_console import inherited
@@ -50,6 +50,7 @@ def require_current_task_wait_binding(port):
     selection = port.get('selection')
     native = port.get('nativeAotReferenceBinding')
     require(port.get('profile') == PROFILE and 'aggregateTaskWait' in port
+            and 'waitAny' in port['aggregateTaskWait']
             and type(selection) is dict
             and selection.get('requiredDeclarations') == sorted((
                 'latent:clock/monotonic@0.1.0', 'latent:runtime/activation@0.1.0',
@@ -68,7 +69,7 @@ def require_reset_notification_receipt(captured, observed):
             and all(type(row) is dict for row in cases)
             and [row.get('mode') for row in cases] == list(QUALIFICATION_CASES),
             'dotnet-tasks-exact-case-inventory')
-    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES):
+    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES, *WAIT_ANY_CASES):
         witness = cases[QUALIFICATION_CASES.index(mode)]
         invocation = witness.get('invocation')
         retirement = witness.get('retirement')
