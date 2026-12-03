@@ -335,11 +335,8 @@ fn authenticated(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             true,
         )
     } else {
-        let (derived, proof) = latent_component_threading::rust_objects::derive_source_core(
-            &original,
-            "examples:greeting/api@1.0.0#greet",
-            "cabi_post_examples:greeting/api@1.0.0#greet",
-        )?;
+        let (derived, proof) =
+            latent_component_threading::rust_component::derive_rust_public_core(&original)?;
         (
             derived,
             proof.derived_digest,
