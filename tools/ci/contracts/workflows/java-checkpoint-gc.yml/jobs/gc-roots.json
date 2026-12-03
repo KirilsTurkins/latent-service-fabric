@@ -22,8 +22,7 @@
         }
       },
       {
-        "if": "inputs.programme != 'current'",
-        "name": "Fetch the immutable native producer source without rebuilding",
+        "name": "Fetch the immutable producer source used by the controller checks",
         "run": "git fetch --no-tags --depth=1 origin b422af24d86344ac7abb8b8fa56c3782aab63915"
       },
       {
@@ -100,7 +99,7 @@
   },
   "jobId": "gc-roots",
   "kind": "job",
-  "reviewReason": "Build the five default tools from this checkout for the four signed Java GC calls and two grant denials.",
+  "reviewReason": "Make the frozen producer source available to the existing GC controller checks on shallow same-checkout runners.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-checkpoint-gc.yml"
 }
