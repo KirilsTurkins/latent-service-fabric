@@ -34,6 +34,22 @@ authorize a technical-abort retry; provider uncertainty keeps its independent
 reconciliation rules. See [commit recovery](commit-protocol.md#recovery) and
 [provider outcomes](../architecture/state-and-effects.md#immediate-calls-and-deferred-durable-intents).
 
+For a native transaction, a proven precommit quota or result-size limit can
+produce a durable `aborted` result carrying `resource-exhausted`. The original
+physical owners must first retire and establish that the business envelope was
+not accepted. A metadata-only writer then uses finite reserved recovery capacity
+and fresh authority to preserve the same command, attempt and fingerprint. The
+failed attempt's staged state and effects are discarded; previously committed
+state and outbox entries are not removed to make room. This also applies when an
+oversized declared rejection cannot fit its permitted result envelope.
+
+A refused recovery reservation, revoked authority or unavailable host-result
+capture does not manufacture a durable quota abort. An uncertain metadata write
+still requires recovery of the original identity. Equal duplicate requests replay
+the retained abort under current result-read authority rather than execute the
+guest again. Starting another attempt requires the explicit retry contract, not
+just the `resource-exhausted` observation or its retryability hint.
+
 Guest failures keep the public `guest-trap` code. When the backend supplies a
 known classification, the node adds an `activation.guest-trap-kind` detail with
 one `kind` field. Public invocation and retained-status conversion and the CLI
