@@ -22,7 +22,19 @@ mod current {
         digest: [u8; 32],
     }
 
+    // Current Cargo builds remap both workspace and registry source paths.
     const OUTER: Shell = Shell {
+        offset: 339216,
+        kind: 4,
+        bytes: 361602,
+        digest: [
+            0x90, 0x93, 0xc9, 0x64, 0x54, 0x03, 0x68, 0x23, 0xa5, 0x54, 0x8e, 0xae, 0x51, 0xa1,
+            0x06, 0x29, 0x27, 0x1c, 0x1c, 0xe3, 0xa7, 0x75, 0xe1, 0x31, 0xd1, 0x2a, 0x2a, 0xaf,
+            0x7e, 0xa1, 0xdf, 0x4b,
+        ],
+    };
+    // Keep the exact pre-remapping graph for already signed packages.
+    const LEGACY_OUTER: Shell = Shell {
         offset: 339424,
         kind: 4,
         bytes: 361810,
@@ -77,7 +89,7 @@ mod current {
     /// The caller reserves verification work before entering this operation.
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
-        let application = child(component, &OUTER)?;
+        let application = child(component, &OUTER).or_else(|_| child(component, &LEGACY_OUTER))?;
         let main = child(application, &APPLICATION)?;
         if main.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-main-bound");
