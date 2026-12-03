@@ -412,6 +412,14 @@ into the catalog. The original publication, principal, endpoint, client secret
 owner and all finite ceilings remain fixed. No receipt recovery resubmits a
 mutation or repeats a side effect.
 
+The Go SMTP workflow can exercise this sequence on a signed installed client.
+Select the published v7 client and enable both installed SMTP and provider
+rotation. It holds the original TCP greeting during reload and observes peer
+EOF while catalog publication is in progress. It then tries the old grant,
+adopts the replacement descriptor, applies the new grant and publishes the
+binding. The retained per-case results include the peer contacts and the two
+generation numbers reported by the running node.
+
 `SIGUSR2` explicitly retires/drains streams under the existing 30-second
 deadline. Retained work remains charged; a timeout is not a refund. The owner
 count includes the registered connections and opening rows described above.

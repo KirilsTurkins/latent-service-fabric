@@ -9,20 +9,30 @@ from tools.phase2_operator_process import read_json, require, write_json
 from tools.rust_capsule_node import finish_call, start_call
 
 
-def control(node, client, request, operation):
+def signal_control(node, request):
     require(not node.closed and not node.owner.exited(), 'installed-rotation-original-node')
     os.kill(node.owner.process.pid, request)
+
+
+def control_result(node, client, operation, output):
     record = node.line(min(client.deadline, time.monotonic() + 30))
     require(record.get('schemaVersion') == 'latent.standalone.status.v1'
             and record.get('event') == 'stream-control' and record.get('operationResult') == 'observed'
             and record.get('failureCode') is None, 'installed-rotation-control-result')
     status = record['control']
-    require(status['operation'] == operation
-            and status['outcome'] == 'installed-generation-bindings-published'
-            and status['configuredGeneration'] == status['installedBindingGeneration'] == 2
-            and status['bindingPublicationPending'] is False
-            and status['executionPermission'] is False and status['failureCode'] is None,
-            'installed-rotation-binding-generation')
+    write_json(output / ('control-' + operation + '.json'), {key: status.get(key) for key in (
+        'operation', 'outcome', 'configuredGeneration', 'installedBindingGeneration', 'bindingPublicationPending',
+        'executionPermission', 'unavailableBindingPlans', 'failureCode')})
+    require(status['operation'] == operation and status['configuredGeneration'] == 2
+            and status['executionPermission'] is False, 'installed-rotation-controlled-generation')
+    if operation == 'reload' and status['bindingPublicationPending']:
+        require(status['outcome'] == 'installed-generation-binding-publication-unconfirmed'
+                and status['installedBindingGeneration'] == 1 and status['failureCode'] in ('Unavailable', 'PermissionDenied'),
+                'installed-rotation-previous-binding-fenced')
+    else:
+        require(status['outcome'] == 'installed-generation-bindings-published'
+                and status['installedBindingGeneration'] == 2 and status['bindingPublicationPending'] is False
+                and status['failureCode'] is None, 'installed-rotation-binding-generation')
     return status
 
 
@@ -59,25 +69,35 @@ def pending_rotation(client, node, config, node_binary, target, selector, peers,
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) > 0,
                 'installed-rotation-live-provider-owner')
         os.replace(candidate, config)
-        status = control(node, client, signal.SIGHUP, 'reload')
-        while not process.owner.exited() or not any(e['kind'] == 'client-send-eof' and e['attempt'] == before + 1
-                                                    for e in peer.events):
+        signal_control(node, signal.SIGHUP)
+        while not any(e['kind'] == 'client-send-eof' and e['attempt'] == before + 1 for e in peer.events):
             require(time.monotonic() < until and not peer.failure, 'installed-rotation-original-connection-eof')
             process.drain()
             advance(selector, peers, 0.005)
         elapsed = (time.monotonic() - opened) * 1000
-        result = finish_call(client, process)
         peer.release(barrier['attempt'], barrier['sequence'], 'close')
+        status = control_result(node, client, 'reload', output)
+        while not process.owner.exited():
+            require(time.monotonic() < until, 'installed-rotation-signed-call-deadline')
+            process.drain()
+            advance(selector, peers, 0.005)
+        result = finish_call(client, process)
     finally:
         peer.scenario = 'mutation'
         process.close()
+        write_json(output / 'held-peer.json', {
+            'events': [e for e in peer.events if e['attempt'] == before + 1],
+            'failure': peer.failure, 'expired': peer.expired, 'rejected': peer.rejected,
+            'peerContacts': [peer.attempts - before, alternate.attempts - other]})
     consumption = result['response']['data']['consumption']
     row = {'value': result['decoded'], 'exitCode': result['exitCode'],
            'errorCode': (result['response'].get('error') or {}).get('code'), 'consumption': consumption,
            'peerContacts': [peer.attempts - before, alternate.attempts - other],
            'originalPeerEof': True, 'heldGreetingBytes': barrier['priorReplyBytes'],
            'observedOwners': int(usage['counters']['stream_owners']), 'elapsedMillis': round(elapsed, 2),
-           'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration']}
+           'sourceEpoch': 1, 'replacementEpoch': status['configuredGeneration'],
+           'installedBindingGeneration': status['installedBindingGeneration'],
+           'bindingPublicationPending': status['bindingPublicationPending'], 'bindingOutcome': status['outcome']}
     write_json(output / 'rotated-while-connected.json', row)
     require(result['processReaped'] and result['response']['outcomeKnown'] and row['exitCode'] == 0
             and row['value'] == ['published-smtp-error'] and row['errorCode'] is None

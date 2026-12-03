@@ -21,7 +21,7 @@ from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
-from tools.installed_smtp_rotation import adopt_generation, control, pending_rotation
+from tools.installed_smtp_rotation import adopt_generation, control_result, pending_rotation, signal_control
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -237,7 +237,8 @@ def run(fixture, cli, node_binary, signer, output, *, rotate_provider=False):
             adopt_generation(operator, arguments, specification, descriptor)
             observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
             require(operator('grant', *arguments) == stream_grant, 'installed-rotation-same-publication-grant')
-            published = control(node, client, signal.SIGUSR1, 'publish-bindings')
+            signal_control(node, signal.SIGUSR1)
+            published = control_result(node, client, 'publish-bindings', output)
             require(published['provider'] == descriptor, 'installed-rotation-published-original-descriptor')
             observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
             after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
