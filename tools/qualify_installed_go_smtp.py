@@ -18,6 +18,7 @@ if __package__ in (None, ''):
 from tools import guest_runtime_grants
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
+from tools.installed_smtp_tls_peer import StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
@@ -116,8 +117,8 @@ def step_peers(selector, peers, timeout):
         peer.check()
 
 
-def invoke(client, target, selector, peers, destination, label, mode):
-    address = json.dumps({'address': '127.0.0.1:' + str(destination)})
+def invoke(client, target, selector, peers, destination, label, mode, *, tls=None):
+    address = json.dumps({'address': '127.0.0.1:' + str(destination), **(tls or {})})
     process = start_call(client, target, 'go-standard-network', 'run', [mode, address], 'smtp-' + label)
     before = [peer.attempts for peer in peers]
     try:
@@ -143,7 +144,7 @@ def invoke(client, target, selector, peers, destination, label, mode):
             'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
 
 
-def run(fixture, cli, node_binary, signer, output):
+def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
     artifact = fixture.resolve(strict=True) / 'authoring'
@@ -169,12 +170,11 @@ def run(fixture, cli, node_binary, signer, output):
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign', signed, artifact], check=True, capture_output=True, timeout=90)
         selector = owners.enter_context(selectors.DefaultSelector())
-        peers = []
-        for _ in range(2):
-            peer = SmtpPeer(selector)
-            peers.append(peer)
-            owners.callback(peer.close)
-        allowed, alternate = peers
+        allowed = StartTlsPeer(work / 'smtp-certificates') if guest_starttls else SmtpPeer(selector)
+        owners.callback(allowed.close)
+        alternate = SmtpPeer(selector)
+        owners.callback(alternate.close)
+        peers = (allowed, alternate)
         node_dir = work / 'node'
         config, endpoint = node_configuration(node_dir, signed, node_binary, allowed.port, service)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
@@ -202,8 +202,8 @@ def run(fixture, cli, node_binary, signer, output):
         state.mkdir(mode=0o700)
         arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
 
-        def observe(label, port, expected_value, error, contacts, mode=0):
-            row = invoke(client, target, selector, peers, port, label, mode)
+        def observe(label, port, expected_value, error, contacts, mode=0, tls=None):
+            row = invoke(client, target, selector, peers, port, label, mode, tls=tls)
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
             require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
@@ -225,6 +225,23 @@ def run(fixture, cli, node_binary, signer, output):
         observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
         observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        if guest_starttls:
+            tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
+            for label, mode, value, version in (
+                    ('starttls13', 1, 'published-smtp-tls13', 'TLSv1.3'),
+                    ('starttls12', 4, 'published-smtp-tls12', 'TLSv1.2'),
+                    ('wrong-hostname', 2, 'published-starttls-hostname-refused', None),
+                    ('untrusted-root', 3, 'published-starttls-trust-refused', None),
+                    ('fresh-starttls13', 5, 'published-smtp-tls13', 'TLSv1.3')):
+                observe(label, allowed.port, [value], None, [1, 0], mode, tls)
+                session = allowed.sessions[-1]
+                require(session['upgraded'] and session['version'] == version
+                        and session['handshakeRefused'] == (version is None)
+                        and session['noop'] == session['quit'] == (version is not None),
+                        'installed-smtp-guest-verification-' + label)
+                report['cases'][-1]['peerSession'] = dict(session)
+            report['guestTls'] = {'serverName': allowed.server_name, 'endpointTransport': endpoint['transport'],
+                                  'trust': 'explicit temporary public root', 'sessions': allowed.sessions}
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
@@ -245,5 +262,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('fixture', 'cli', 'node', 'signer', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--guest-starttls', action='store_true')
     args = parser.parse_args()
-    print(run(args.fixture, args.cli, args.node, args.signer, args.output)['status'])
+    print(run(args.fixture, args.cli, args.node, args.signer, args.output, guest_starttls=args.guest_starttls)['status'])
