@@ -103,7 +103,7 @@ async fn guarded_quarantine_is_published_before_a_waker_panics() {
     let (session, _control) = setup.session("guarded-publication-wake-panic");
     let observation = session.observer();
     let call = start(&setup.pools, &client, &session).await;
-    let reservation = client.reserve_connection(&call).unwrap();
+    let reservation = client.reserve_connection_wait(&call).await.unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (_peer, _) = listener.accept().unwrap();
@@ -216,7 +216,7 @@ async fn last_original_lease_request_wake_panic_retains_the_remaining_quota() {
     let (session, _control) = setup.session("last-original-lease-request-wake");
     let observer = session.observer();
     let call = start(&setup.pools, &client, &session).await;
-    let reservation = client.reserve_connection(&call).unwrap();
+    let reservation = client.reserve_connection_wait(&call).await.unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (_peer, _) = listener.accept().unwrap();
@@ -353,7 +353,7 @@ async fn post_quota_wake_panic_does_not_leave_a_phantom_quarantine() {
     let (session, _control) = setup.session("post-quota-wake-panic");
     let observer = session.observer();
     let call = start(&setup.pools, &client, &session).await;
-    let reservation = client.reserve_connection(&call).unwrap();
+    let reservation = client.reserve_connection_wait(&call).await.unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (_peer, _) = listener.accept().unwrap();
@@ -465,7 +465,7 @@ async fn stream_guard_outlives_original_connected_pool_lease() {
     let (session, _control) = setup.session("guarded-original-pool-lease");
     let observation = session.observer();
     let call = start(&setup.pools, &client, &session).await;
-    let reservation = client.reserve_connection(&call).unwrap();
+    let reservation = client.reserve_connection_wait(&call).await.unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let (_peer, _) = listener.accept().unwrap();
@@ -564,7 +564,7 @@ async fn stream_guard_stays_outstanding_if_original_pool_drop_panics() {
         let (session, _control) = setup.session("guarded-pool-drop-panic");
         let observation = session.observer();
         let call = start(&setup.pools, &client, &session).await;
-        let reservation = client.reserve_connection(&call).unwrap();
+        let reservation = client.reserve_connection_wait(&call).await.unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (mut peer, _) = listener.accept().unwrap();
@@ -685,7 +685,7 @@ async fn stream_lifetime_wake_panic_retains_original_lease_and_quota() {
         let (session, _control) = setup.session("guarded-lifetime-wake-panic");
         let observation = session.observer();
         let call = start(&setup.pools, &client, &session).await;
-        let reservation = client.reserve_connection(&call).unwrap();
+        let reservation = client.reserve_connection_wait(&call).await.unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (mut peer, _) = listener.accept().unwrap();
