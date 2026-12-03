@@ -103,6 +103,21 @@ async fn protected_reclamation_removes_only_the_selected_original_payload() {
     assert_eq!(inspected["owners"], json!([]));
     let view: Vec<u8> = serde_json::from_value(inspected["view"].clone()).unwrap();
     let token = inspected["reclaimToken"].as_str().unwrap();
+    fixture.idle().await;
+    fixture.reseal(Action::InspectRetiredPayloads { cursor: None });
+    let listed = super::super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap();
+    assert_eq!(
+        listed["candidates"],
+        json!([{
+            "digest": blob.digest.0,
+        "sizeBytes": 7,
+            "mediaType": "text/plain",
+            "reclaimToken": token,
+        }])
+    );
+    assert!(listed["nextCursor"].is_null());
     let action = |view| Action::ReclaimRetiredPayload {
         digest: blob.digest.0.clone(),
         size_bytes: blob.size_bytes,
@@ -129,5 +144,11 @@ async fn protected_reclamation_removes_only_the_selected_original_payload() {
         blobs.open_read(&tenant, &blob, &|| Ok(())),
         Err(LocalBlobError::NotFound)
     ));
+    fixture.idle().await;
+    fixture.reseal(Action::InspectRetiredPayloads { cursor: None });
+    let listed = super::super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap();
+    assert_eq!(listed["candidates"], json!([]));
     assert!(fixture.finish().await);
 }

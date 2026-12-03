@@ -53,6 +53,40 @@ fn update(
 }
 
 #[test]
+fn retired_payload_page_limits_head_visits_and_skips_active_owners() {
+    let root = tempfile::tempdir().unwrap();
+    let database = store(root.path(), true);
+    for id in 1..=19 {
+        let mut item = reference(PayloadOwnerKind::Result, id);
+        item.payload.digest = [id; 32];
+        update(&database, None, Some(item.clone()));
+        if id != 9 {
+            update(&database, Some(item), None);
+        }
+    }
+    let view = database.snapshot().unwrap();
+    let tenant = latent_core::TenantId("tenant-a".into());
+    let first = retired_payload_heads(&view, &tenant, None).unwrap();
+    assert!(first.payloads.len() <= 16);
+    let after = first.resume.as_deref().unwrap();
+    let second = retired_payload_heads(&view, &tenant, Some(after)).unwrap();
+    assert!(second.resume.is_none());
+    let mut ids = first
+        .payloads
+        .into_iter()
+        .chain(second.payloads)
+        .map(|item| item.digest[0])
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    assert_eq!(ids, (1..=19).filter(|id| *id != 9).collect::<Vec<_>>());
+    let other = latent_core::TenantId("tenant-b".into());
+    assert!(matches!(
+        retired_payload_heads(&view, &other, Some(after)),
+        Err(StoreError::Conflict)
+    ));
+}
+
+#[test]
 fn physical_inventory_fences_changed_generation_and_detects_missing_index() {
     let root = tempfile::tempdir().unwrap();
     let database = store(root.path(), true);

@@ -34,7 +34,8 @@ Current action fields are:
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
 | `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` or `reviewReclamation` |
-| `reclaim-retired-payload` | `digest`, `sizeBytes`, `mediaType`, exact `expectedView` and `reclaimToken` from `inspect-payload-owners` |
+| `inspect-retired-payloads` | optional `cursor` |
+| `reclaim-retired-payload` | `digest`, `sizeBytes`, `mediaType`, exact `expectedView` and `reclaimToken` from a reviewed inspection |
 | `compact-namespace` | exact `expectedView` byte array from `inspect-namespace` |
 | `sweep-result-bodies` | exact `expectedView` and `expectedGeneration` from `inspect-namespace` |
 | `inspect-result-maintenance` | none |
@@ -97,8 +98,12 @@ retention deadline has passed. The receipt reports reclaimed response bytes
 and the new maintenance generation. The shared sweep cursor stays in place;
 related effects and inbox records retain their original identities.
 
-For physical cleanup on a stopped single-tenant node, use `inspect-payload-owners`
-with `reviewReclamation: true` for the exact local object. A present `reclaimToken` identifies its physical generation
+For physical cleanup on a stopped single-tenant node, use `inspect-retired-payloads`
+to discover candidates or `inspect-payload-owners` with `reviewReclamation: true`
+for a known object. Each discovery call visits up to 16 durable ownership heads.
+Follow `nextCursor` even if `candidates` is empty. Restart from the first page if
+the namespace view, tenant generation or checkpoint changes. A present
+`reclaimToken` identifies the object's physical generation
 and a known durable reference history with zero remaining owners. An object
 with any state, result, effect or snapshot owner, or without a known ownership
 history, has no token. The protected `reclaim-retired-payload` permission

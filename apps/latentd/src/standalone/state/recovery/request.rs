@@ -50,6 +50,10 @@ pub(super) enum Action {
         expected_view: Vec<u8>,
         reclaim_token: String,
     },
+    InspectRetiredPayloads {
+        #[serde(default)]
+        cursor: Option<RetiredPayloadCursor>,
+    },
     CompactNamespace {
         expected_view: Vec<u8>,
     },
@@ -168,6 +172,36 @@ pub(super) struct PayloadOwnerCursor {
     pub review_digest: String,
     pub generation: String,
     pub after_owner: Vec<u8>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct RetiredPayloadCursor {
+    pub view: Vec<u8>,
+    pub review_digest: String,
+    pub tenant_generation: String,
+    pub checkpoint_generation: String,
+    pub after_head: Vec<u8>,
+}
+
+impl RetiredPayloadCursor {
+    fn validate(&self) -> Result<(), PlatformError> {
+        view(&self.view)?;
+        super::assets::digest_bytes(&self.review_digest)?;
+        for generation in [&self.tenant_generation, &self.checkpoint_generation] {
+            if generation.len() > 20
+                || !generation
+                    .parse::<u64>()
+                    .is_ok_and(|value| value != 0 && value.to_string() == *generation)
+            {
+                return Err(super::denied());
+            }
+        }
+        if self.after_head.is_empty() || self.after_head.len() > 128 {
+            return Err(super::denied());
+        }
+        Ok(())
+    }
 }
 
 fn validated_restore_identity(
@@ -301,7 +335,9 @@ impl Action {
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
-            Self::ReclaimRetiredPayload { .. } => &["reclaim-retired-payload"],
+            Self::InspectRetiredPayloads { .. } | Self::ReclaimRetiredPayload { .. } => {
+                &["reclaim-retired-payload"]
+            }
             Self::InspectResultMaintenance {}
             | Self::SweepResultBodies { .. }
             | Self::ExpireResultBody { .. } => &["purge-expired-payload"],
@@ -405,6 +441,9 @@ impl Action {
                 view(expected_view)?;
                 super::assets::digest_bytes(reclaim_token).map(drop)
             }
+            Self::InspectRetiredPayloads { cursor } => cursor
+                .as_ref()
+                .map_or(Ok(()), RetiredPayloadCursor::validate),
             Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
             Self::ExpireResultBody {
                 command_id,

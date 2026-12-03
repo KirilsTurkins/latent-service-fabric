@@ -1,6 +1,6 @@
 //! Read a single bounded page of physical owners in the authorized namespace.
 use super::{awaited, digest, protected, storage, Action, Arc, Codecs, ProtectedStoreOwner};
-use crate::standalone::state::recovery::request::PayloadOwnerCursor;
+use crate::standalone::state::recovery::request::{PayloadOwnerCursor, RetiredPayloadCursor};
 use latent_blobs::{
     local::{LocalBlobError, LocalBlobStore},
     BlobReference,
@@ -10,7 +10,9 @@ use latent_core::{
 };
 use latent_state::{
     embedded::{ReadView, StoreError},
-    payload_references::{review_physical_owner_page, PayloadOwnerKind, PayloadReference},
+    payload_references::{
+        retired_payload_heads, review_physical_owner_page, PayloadOwnerKind, PayloadReference,
+    },
     store_io::StoreIoKind,
 };
 
@@ -34,7 +36,10 @@ pub(super) async fn inspect(
             move |engine| {
                 let _permit = permit;
                 let view = engine.snapshot()?;
-                Ok(inspect_view(&worker, &view))
+                Ok(match worker.action {
+                    Action::InspectRetiredPayloads { .. } => inspect_retired(&worker, &view),
+                    _ => inspect_view(&worker, &view),
+                })
             },
         )
         .map_err(protected)?;
@@ -146,6 +151,91 @@ fn describe_owner(reference: &PayloadReference) -> serde_json::Value {
         "provider": reference.payload.provider,
         "providerEpoch": reference.payload.provider_epoch.to_string(),
     })
+}
+
+fn inspect_retired(codecs: &Codecs, view: &ReadView) -> Result<serde_json::Value, StoreError> {
+    let Action::InspectRetiredPayloads { cursor } = &codecs.action else {
+        return Err(StoreError::Invalid);
+    };
+    codecs.check()?;
+    let selected = codecs.selected_view(view)?;
+    let token = selected.view_token()?;
+    let tenant = &selected.namespace.tenant;
+    let generation = latent_state::tenant::inspect(view, tenant)?
+        .ok_or(StoreError::Corrupt)?
+        .generation
+        .to_string();
+    let checkpoint_generation = codecs.checkpoint.generation().to_string();
+    let review = digest(codecs.review);
+    if cursor.as_ref().is_some_and(|cursor| {
+        cursor.view != token
+            || cursor.tenant_generation != generation
+            || cursor.checkpoint_generation != checkpoint_generation
+            || cursor.review_digest != review
+    }) {
+        return Err(StoreError::Conflict);
+    }
+    let (store, provider) = codecs
+        .payloads
+        .as_ref()
+        .ok_or(StoreError::UnsupportedFormat)?;
+    if provider.tenant != tenant.0 {
+        return Err(StoreError::UnsupportedFormat);
+    }
+    let page = retired_payload_heads(
+        view,
+        tenant,
+        cursor.as_ref().map(|cursor| cursor.after_head.as_slice()),
+    )?;
+    let checkpoint = || {
+        codecs
+            .fence(RECLAIM, || view.is_empty().map(drop))
+            .map_err(|_| LocalBlobError::Unavailable)
+    };
+    let mut candidates = Vec::new();
+    for head in page.payloads {
+        if store.namespace() != head.blob_namespace {
+            continue;
+        }
+        let reference = BlobReference {
+            tenant: tenant.clone(),
+            digest: BlobDigest(digest(head.digest)),
+            size_bytes: head.size,
+            media_type: head.media_type,
+            metadata: latent_core::Metadata::new(),
+        };
+        let installed = store
+            .retention_identity(view, tenant, &reference)
+            .map_err(blob_error)?;
+        if installed.provider_configuration != head.provider_configuration {
+            continue;
+        }
+        if let Some(reclaim_token) = store
+            .inspect_durable_reclamation(view, tenant, &reference, &checkpoint)
+            .map_err(blob_error)?
+        {
+            candidates.push(serde_json::json!({
+                "digest": reference.digest.0,
+                "sizeBytes": reference.size_bytes,
+                "mediaType": reference.media_type,
+                "reclaimToken": reclaim_token,
+            }));
+        }
+    }
+    let next_cursor = page.resume.map(|after_head| RetiredPayloadCursor {
+        view: token.clone(),
+        review_digest: review,
+        tenant_generation: generation,
+        checkpoint_generation,
+        after_head,
+    });
+    codecs.fence(RECLAIM, || view.is_empty().map(drop))?;
+    Ok(serde_json::json!({
+        "action": "inspect-retired-payloads",
+        "view": token,
+        "candidates": candidates,
+        "nextCursor": next_cursor,
+    }))
 }
 
 pub(super) async fn reclaim(
