@@ -37,7 +37,7 @@ OPS = ['register', 'park', 'wake', 'settle', 'close', 'observe', 'wait-for',
 RUNTIME_PROVIDERS = dict(RUNTIME)
 
 
-def audit_cleanup_ready(client):
+def audit_cleanup_ready(client, *, expected_unknown_outcomes: int = 0):
     """Observe bounded audit retirement before the single cleanup mutation.
 
     This is a readiness observation, not a reservation or a retry of a failed
@@ -46,8 +46,11 @@ def audit_cleanup_ready(client):
     pending = ('audit_queued_operations', 'audit_queued_bytes', 'audit_pending_attempts',
                'audit_reserved_records', 'audit_reserved_bytes', 'audit_query_owners',
                'audit_query_bytes', 'audit_stage_bytes')
-    healthy = ('audit_closed', 'audit_recovery_pending', 'audit_unknown_outcomes',
-               'audit_node_metadata_quarantined_reserved_bytes')
+    require(type(expected_unknown_outcomes) is int and expected_unknown_outcomes >= 0,
+            'standard-go-audit-expected-unknown-outcomes')
+    healthy = {'audit_closed': '0', 'audit_recovery_pending': '0',
+               'audit_unknown_outcomes': str(expected_unknown_outcomes),
+               'audit_node_metadata_quarantined_reserved_bytes': '0'}
     deadline = min(client.deadline, time.monotonic() + 5)
     stable = 0
     for _ in range(64):
@@ -58,7 +61,7 @@ def audit_cleanup_ready(client):
                 and row.get('kind') == 'store' and row.get('ownership') == 'node-fixed']
         require(len(rows) == 1 and isinstance(rows[0].get('attributes'), dict), 'standard-go-audit-owner-missing')
         attributes = rows[0]['attributes']
-        require(all(attributes.get(key) == '0' for key in healthy), 'standard-go-audit-owner-uncertain')
+        require(all(attributes.get(key) == expected for key, expected in healthy.items()), 'standard-go-audit-owner-uncertain')
         require(all(isinstance(attributes.get(key), str) and attributes[key].isascii()
                     and attributes[key].isdecimal() for key in pending), 'standard-go-audit-observation-invalid')
         stable = stable + 1 if all(attributes[key] == '0' for key in pending) else 0
