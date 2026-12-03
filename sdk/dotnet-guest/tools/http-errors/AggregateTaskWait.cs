@@ -265,7 +265,7 @@ internal static class AggregateTaskWait
 
         var core = methods[^1];
         Need(core.Name == "WaitAnyCore" && core.Body.ExceptionHandlers.Count == 0
-            && core.Body.Variables.Count == 4 && core.Body.InitLocals);
+            && core.Body.Variables.Count == 4 && !core.Body.InitLocals);
         var instructions = core.Body.Instructions;
         var enter = instructions.Single(instruction => instruction.Offset == 90);
         var test = instructions.Single(instruction => instruction.Offset == 98);
