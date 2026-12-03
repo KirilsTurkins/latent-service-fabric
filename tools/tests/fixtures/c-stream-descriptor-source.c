@@ -210,7 +210,10 @@ __attribute__((export_name("descriptor_controls"))) int descriptor_controls(void
     CHECK(__lsf_c_net_close(current_fd)==0 && close_calls==0);
     current_fd=__lsf_c_net_socket(AF_INET,SOCK_STREAM,0);allow_host=1;
     struct sockaddr_in expected_peer = address();
-    memset(peer.sin_zero, 0x7d, sizeof(peer.sin_zero));
+    memset(&peer, 0x7d, sizeof(peer));
+    peer.sin_family = expected_peer.sin_family;
+    peer.sin_addr = expected_peer.sin_addr;
+    peer.sin_port = expected_peer.sin_port;
     CHECK(__lsf_c_net_connect(current_fd,(struct sockaddr *)&peer,sizeof(peer))==0 && reentry_ok);
     peer.sin_port = 0;
     CHECK(connected_peer_controls(current_fd, &expected_peer) == 0);
