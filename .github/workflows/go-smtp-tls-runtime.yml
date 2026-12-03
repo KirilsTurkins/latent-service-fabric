@@ -15,6 +15,10 @@ on:
         required: true
         default: standard
         options: [standard, published, published-lost-reply]
+      qualify-installed-smtp:
+        description: With v7 and published, exercise the packaged client on the standalone node
+        type: boolean
+        default: false
   push:
     branches: ['feat/go-smtp-starttls-20261020', 'feat/go-smtp-v7-20261110', 'feat/go-published-smtp-v7-20261110', 'fix/go-smtp-reference-pin-20261110', 'test/go-smtp-lost-reply-20261110']
 
@@ -74,11 +78,36 @@ jobs:
           python3 tools/go_guest/runtime.py --prepare-compiler "$out/go" --output "$out/go-async"
           echo "$out/bin" >> "$GITHUB_PATH"
           echo "$out/go-async/bin" >> "$GITHUB_PATH"
+      - name: Build the selected standalone node and package tools
+        if: inputs.qualify-installed-smtp
+        env:
+          REQUESTED_PROFILE: ${{ inputs.profile }}
+          REQUESTED_PROGRAM: ${{ inputs.program }}
+          CARGO_BUILD_JOBS: "2"
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          test "$REQUESTED_PROFILE" = v7
+          test "$REQUESTED_PROGRAM" = published
+          cargo build --locked -p latentd --features development-outbound-streams --bin latentd
+          cargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package
       - name: Compile ordinary SMTP guest TLS then execute one targeted signed harness
         env:
           LSF_GO_SMTP_TLS_DISPATCH_PROFILE: ${{ inputs.profile }}
           LSF_GO_SMTP_TLS_DISPATCH_PROGRAM: ${{ inputs.program }}
-        run: python3 tools/qualify_go_smtp_tls_runtime.py --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-smtp-tls-runtime" --workflow-selection
+          QUALIFY_INSTALLED_SMTP: ${{ inputs.qualify-installed-smtp }}
+        run: |
+          options=()
+          if [ "$QUALIFY_INSTALLED_SMTP" = true ]; then
+            options+=(--standalone-packager "$GITHUB_WORKSPACE/target/debug/examples/package")
+          fi
+          python3 tools/qualify_go_smtp_tls_runtime.py --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-smtp-tls-runtime" --workflow-selection "${options[@]}"
+      - name: Run the published client against a configured standalone provider
+        if: inputs.qualify-installed-smtp
+        run: |
+          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
+            --cli target/debug/latent --node target/debug/latentd --signer target/debug/examples/capsule_authoring \
+            --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,6 +115,7 @@ jobs:
           name: go-smtp-tls-runtime-${{ github.sha }}
           path: |
             ${{ runner.temp }}/go-smtp-tls-runtime/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/*.log
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json

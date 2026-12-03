@@ -95,7 +95,18 @@ def http_only_policy(client, node, endpoint, service, publication):
         'resources': {'kind': 'http', 'origins': [{'scheme': 'http', 'host': endpoint['host'], 'port': endpoint['port']}],
                       'methods': ['GET'], 'paths': ['/status'], 'pathPrefixes': []},
         'ceiling': {'operations': 1, 'inputBytes': 4096, 'outputBytes': 16384, 'wallTimeMillis': 5000}}]})
-    return name
+    origin = {'scheme': 'http', 'host': endpoint['host'], 'port': endpoint['port']}
+    observations = []
+    for method, expected in (('GET', 'allow'), ('POST', 'deny')):
+        target = client.directory / ('smtp-http-policy-' + method + '.json')
+        write_json(target, {'kind': 'http', 'origin': origin, 'method': method, 'path': '/status'})
+        decision = client.call('policy', 'explain', '--id', name, '--provider-binding', 'http-installed',
+                               '--service', service, '--publication-id', publication, '--capability', capability,
+                               '--operation', 'send', '--resource', target)['data']
+        require(decision['decision'] == expected and decision['executionPermission'] is False,
+                'installed-smtp-http-policy-' + method)
+        observations.append({'method': method, 'path': '/status', 'decision': decision['decision']})
+    return name, observations
 
 
 def step_peers(selector, peers, timeout):
@@ -134,7 +145,8 @@ def invoke(client, target, selector, peers, destination, label, mode):
 
 def run(fixture, cli, node_binary, signer, output):
     output = fresh(output)
-    artifact = fixture / 'authoring'
+    cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
+    artifact = fixture.resolve(strict=True) / 'authoring'
     compile_record = read_json(fixture / 'GO-SMTP-PUBLISHED-COMPILE.json')
     graph = compile_record['dependencyClosure']
     component = file_digest(artifact / 'component.wasm')
@@ -201,7 +213,9 @@ def run(fixture, cli, node_binary, signer, output):
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
         stream_grant = operator('grant', *arguments)
-        typed = http_only_policy(client, node, endpoint, service, publication)
+        typed, report['httpPolicyExplanation'] = http_only_policy(client, node, endpoint, service, publication)
+        # This capsule imports streams. Present the valid HTTP-only policy at
+        # that binding and exercise the real dial after deployment.
         target = deploy(client, artifact / 'deployment.json', publication,
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}],
                         generation=str(target['generation']))
