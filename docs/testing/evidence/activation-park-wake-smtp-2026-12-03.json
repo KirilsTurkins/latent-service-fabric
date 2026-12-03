@@ -1,0 +1,63 @@
+{
+  "programme": "installed signed Go SMTP package with protected per-activation stream grants",
+  "scope": "local integrated standalone and compiled guest",
+  "prerequisites": {
+    "brokerClocks": "9586372e765439f8dcfa03750471464e82d5a5da",
+    "operatorRequiredAudit": "2bbef9e9313df926596f22b1f4e65d77b0968f33"
+  },
+  "source": "9f0c7fde81d0646b17fdb10f5fa5d38b80d6cc43",
+  "runtimeCommit": "8dfe81f1b6d7f580d2e8ecdb6ba2e1ea84e40187",
+  "clientCommit": "8bf32b1f0d4738baaca29097bd409b77af8b4628",
+  "componentDigest": "sha256:c90db6663c87853aece135218b1908f1b520520b76ced1f965dbde8e60607568",
+  "componentBytes": 10469628,
+  "nativeBinaries": {
+    "latent": "sha256:bd6f99374bff29771d7dcf69a56deba99677fa929f238736ae8ae169cb4bdafc",
+    "latentd": "sha256:9fd3efa2ca5909624949d4fcba88ea17d5e749fd0ff46d17c77286d0dc2ed8ee",
+    "capsule_authoring": "sha256:8b9e335881637ff7a97e68cd1f52ae7d4bb7dc7b51990a90706efaa2bbaa0efc"
+  },
+  "runtimeLimits": {
+    "tasks": 16,
+    "executors": 2,
+    "queuedWork": 16,
+    "waits": 4,
+    "timers": 2,
+    "results": 2,
+    "nativeOwners": 2
+  },
+  "repetitions": 12,
+  "signedInvocations": 72,
+  "expectedConnections": 24,
+  "actualConnections": 24,
+  "alternateConnections": 0,
+  "streamOwnersAfterShutdown": 0,
+  "caseOrder": [
+    "missing-grant",
+    "http-get-only",
+    "allowed",
+    "alternate",
+    "fresh-allowed",
+    "revoked"
+  ],
+  "outboundCallsPerCase": [
+    0,
+    0,
+    1,
+    0,
+    1,
+    0
+  ],
+  "individualResultDigests": [
+    "e6521973f0ea7ed19ae27c969a174736ba7ad47b79daeae4d5053fdb333642ca",
+    "dbfba61672ea4f20f7d0b277eec808f5bbc86025c261f502b1ba56eb92f5a4d8",
+    "d6abf759ea7af133c0fb012032a9437e994624e16c23b187a51526c3d5d830a1",
+    "8e52579dda085df3282907e98990b58144fa09540f5a602d2f56fa5aa311cc49",
+    "a87d885120e43fb58fa69df30383ed99eadbee7a3f03305bdf488c802950d859",
+    "c83eba5acdce7d7e6eca09709d197b0bb28edcfed39f453fc1b35fef32c1ac31",
+    "c82b3c7aae799b0142cf11dadaaa3fc7978bf070aae1fe6097c848503aba0607",
+    "5947544430123955a2706ffad9decdfff349b874e855e2fb03e3cf00b1938de1",
+    "7b98ca8cf0e4f6f82abebdd8e83d0e524bca23be8bad38027c569610189bdd00",
+    "131e9f6f4d0d76134467e6b61916c8465ecfea0bda376c4ad83b8cedc7cd133b",
+    "59e59f35e6038c2ebee652b94545e0828dd1e72ea9f54a671e713f8ab7cf336e",
+    "4d674910c820432998647d2d2c1c3b91946f0a7eb52751e1ebead7e54ffdc18e"
+  ]
+}

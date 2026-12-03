@@ -64,10 +64,20 @@ pub(crate) struct Table {
     allocation: HostMemoryReservation,
 }
 impl Table {
+    #[cfg(test)]
     fn new(
         budget: latent_core::ActivationBudget,
         limits: RuntimeLimits,
         timer_observer: Option<TimerObserver>,
+    ) -> Result<Self, PlatformError> {
+        Self::with_clock(budget, limits, timer_observer, None)
+    }
+
+    fn with_clock(
+        budget: latent_core::ActivationBudget,
+        limits: RuntimeLimits,
+        timer_observer: Option<TimerObserver>,
+        clock: Option<Arc<dyn latent_core::ActivationClock>>,
     ) -> Result<Self, PlatformError> {
         // The owners Vec is lazy; timer storage keeps its existing prepayment.
         // Validated runtime limits cap total owners at 8192.
@@ -105,7 +115,7 @@ impl Table {
                 "runtime-table-capacity",
             ));
         }
-        let runtime = ActivationRuntime::new(budget, limits)?;
+        let runtime = ActivationRuntime::with_clock(budget, limits, clock)?;
         let mut table = Self {
             owners,
             owner_limit: owner_count,
@@ -212,6 +222,23 @@ impl Table {
         self.owners.push(owner);
         Ok(token)
     }
+    fn settle_owner(&mut self, token: RuntimeToken) -> Result<(), PlatformError> {
+        let index = self
+            .owners
+            .iter()
+            .position(|owner| owner.token() == token)
+            .ok_or_else(|| failure(PlatformErrorCode::InvalidArgument, "runtime-token"))?;
+        let before = self
+            .timer_observer
+            .as_ref()
+            .map(|_| self.runtime.snapshot().owners[0]);
+        drop(self.owners.swap_remove(index));
+        if let Some(observer) = &self.timer_observer {
+            observer.root_settled(token, before, self.runtime.snapshot().owners);
+        }
+        Ok(())
+    }
+
     /// Existing original ledger, retained without allocating a replacement.
     /// Only the backend's completed physical Store retirement may use this to
     /// prove cleanup after a guest failed to settle its logical owners.
@@ -255,7 +282,12 @@ fn table(state: &mut HostState) -> Result<&mut Table, PlatformError> {
     })?;
     if state.runtime.is_none() {
         let observer = TimerObserver::for_activation(&state.context.activation_id.0);
-        let created = Table::new(state.accounting.budget().clone(), limits, observer)?;
+        let created = Table::with_clock(
+            state.accounting.budget().clone(),
+            limits,
+            observer,
+            Some(Arc::clone(&state.clock)),
+        )?;
         #[cfg(feature = "development-go-timer-overlap")]
         let created = {
             let mut created = created;
@@ -363,18 +395,7 @@ pub(super) fn authorize_for(
     operation: &str,
     target: ResourceTarget<'_>,
 ) -> Result<ProviderCall, PlatformError> {
-    if let Some(stop) = &state.runtime_stop {
-        if let Some(kind) = stop.observe() {
-            return Err(failure(
-                if kind == GuestInterruptionKind::DeadlineExceeded {
-                    PlatformErrorCode::DeadlineExceeded
-                } else {
-                    PlatformErrorCode::Cancelled
-                },
-                "runtime-stopped",
-            ));
-        }
-    }
+    check_runtime_stop(state)?;
     // This exact capability/operation requires its own binding and grant.
     // Permission for either clock-read interface does not match this contract.
     // Match the installed activation-owned-v1 profile's mandatory host-call
@@ -393,6 +414,22 @@ pub(super) fn authorize_for(
         })
 }
 
+fn check_runtime_stop(state: &HostState) -> Result<(), PlatformError> {
+    if let Some(stop) = &state.runtime_stop {
+        if let Some(kind) = stop.observe() {
+            return Err(failure(
+                if kind == GuestInterruptionKind::DeadlineExceeded {
+                    PlatformErrorCode::DeadlineExceeded
+                } else {
+                    PlatformErrorCode::Cancelled
+                },
+                "runtime-stopped",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn synchronous<T>(
     state: &mut HostState,
     operation: &str,
@@ -402,7 +439,21 @@ where
     Result<T, wit::Error>: FixedValue,
 {
     let started = Instant::now();
-    let mut call = match authorize(state, operation) {
+    let admission = authorize(state, operation);
+    finish_synchronous(state, operation, started, admission, execute)
+}
+
+fn finish_synchronous<T>(
+    state: &mut HostState,
+    operation: &str,
+    started: Instant,
+    admission: Result<ProviderCall, PlatformError>,
+    execute: impl FnOnce(&mut Table) -> Result<T, PlatformError>,
+) -> Completion<Result<T, wit::Error>>
+where
+    Result<T, wit::Error>: FixedValue,
+{
+    let mut call = match admission {
         Ok(call) => call,
         Err(error) => {
             #[cfg(feature = "development-test-host")]
@@ -496,6 +547,7 @@ fn observe_borrow_registration_refusal(
     reason = "register the eleven authoritative operations together, with explicit sync and async ABI shapes"
 )]
 pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
+    use latent_capabilities::broker::HostTaskTransition;
     macro_rules! sync {
         ($name:literal, $args:pat, $ty:ty, $execute:expr $(, $register_kind:expr)?) => {
             linker
@@ -536,44 +588,68 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
         },
         kind
     );
-    sync!("park", (owner,), (wit::Token,), |table| {
-        let owner = token(owner);
-        table.runtime.park(owner)?;
-        #[cfg(feature = "development-go-timer-overlap")]
-        if let Some(observer) = &table.overlap {
-            observer.park(owner, table.runtime.snapshot().owners[3]);
-        }
-        Ok(())
-    });
-    sync!("wake", (owner,), (wit::Token,), |table| {
-        let owner = token(owner);
-        if table.runtime.wake(owner) {
-            #[cfg(feature = "development-go-timer-overlap")]
-            if let Some(observer) = &table.overlap {
-                observer.wake(owner);
-            }
-            Ok(())
-        } else {
-            Err(failure(PlatformErrorCode::InvalidArgument, "runtime-token"))
-        }
-    });
-    sync!("settle", (owner,), (wit::Token,), |table| {
-        let token = token(owner);
-        let index = table
-            .owners
-            .iter()
-            .position(|owner| owner.token() == token)
-            .ok_or_else(|| failure(PlatformErrorCode::InvalidArgument, "runtime-token"))?;
-        let before = table
-            .timer_observer
-            .as_ref()
-            .map(|_| table.runtime.snapshot().owners[0]);
-        drop(table.owners.swap_remove(index));
-        if let Some(observer) = &table.timer_observer {
-            observer.root_settled(token, before, table.runtime.snapshot().owners);
-        }
-        Ok(())
-    });
+    for transition in [
+        HostTaskTransition::Park,
+        HostTaskTransition::Wake,
+        HostTaskTransition::Settle,
+    ] {
+        linker.instance(CAPABILITY)?.func_wrap_async(
+            transition.operation(),
+            move |mut store, (owner,): (wit::Token,)| {
+                Box::new(async move {
+                    super::service::checkpoint(&mut store)?;
+                    let started = Instant::now();
+                    let state = store.data_mut();
+                    let admission =
+                        match (&state.capabilities.session, &state.currentness_read_wait) {
+                            (Some(session), Some(wait)) => match check_runtime_stop(state) {
+                                Ok(()) => {
+                                    session
+                                        .begin_host_task_transition(transition, wait.as_ref())
+                                        .await
+                                }
+                                Err(error) => Err(error),
+                            },
+                            _ => authorize(state, transition.operation()),
+                        };
+                    let result = finish_synchronous(
+                        state,
+                        transition.operation(),
+                        started,
+                        admission,
+                        |table| {
+                            let owner = token(owner);
+                            match transition {
+                                HostTaskTransition::Park => {
+                                    table.runtime.park(owner)?;
+                                    #[cfg(feature = "development-go-timer-overlap")]
+                                    if let Some(observer) = &table.overlap {
+                                        observer.park(owner, table.runtime.snapshot().owners[3]);
+                                    }
+                                }
+                                HostTaskTransition::Wake => {
+                                    if !table.runtime.wake(owner) {
+                                        return Err(failure(
+                                            PlatformErrorCode::InvalidArgument,
+                                            "runtime-token",
+                                        ));
+                                    }
+                                    #[cfg(feature = "development-go-timer-overlap")]
+                                    if let Some(observer) = &table.overlap {
+                                        observer.wake(owner);
+                                    }
+                                }
+                                HostTaskTransition::Settle => table.settle_owner(owner)?,
+                            }
+                            Ok(())
+                        },
+                    );
+                    super::service::synchronize(&mut store)?;
+                    Ok((result,))
+                })
+            },
+        )?;
+    }
     sync!("close", (), (), |table| {
         table.runtime.close();
         if let Some(observer) = &table.timer_observer {

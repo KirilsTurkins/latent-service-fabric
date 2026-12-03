@@ -1,0 +1,290 @@
+{
+  "sourceCommit": "6c8c8e082a28134bc1322cb7fe689d6011b7d6f3",
+  "execution": "Linux signed component using the development outbound stream provider",
+  "componentBytes": 3418863,
+  "compiler": {
+    "profile": "go-component-activation-v7",
+    "sourceUnchanged": true,
+    "sourceDigest": "sha256:5326311eb1982788484b24158a77e2a207fe95a7f350e8165aa9a4d7a42f9c88",
+    "componentDigest": "sha256:63f490c74f10c9a2ecbe6e1456044636912b67f40b509666ebdb604f8f91138c",
+    "tools": {
+      "go": {
+        "name": "go",
+        "digest": "sha256:de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050",
+        "size": 17256487
+      },
+      "componentize-go": {
+        "name": "componentize-go",
+        "digest": "sha256:719a67942637aec969b50e22af1a355ae5215298fb4eca049287b5ebb3c1d6cd",
+        "size": 18158976
+      },
+      "wasm-tools": {
+        "name": "wasm-tools",
+        "digest": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623",
+        "size": 20266752
+      },
+      "go-checkpoints": {
+        "name": "go-checkpoints",
+        "digest": "sha256:fe8e1299e5a3232bec702488339310a355cce7c191b39615dee55796f143eadd",
+        "size": 4824047
+      }
+    },
+    "compilerInputsDigest": "sha256:d5db88f4bacd2f6e9ae02b913b4517245cabfc96921eff0b4e56a2118131434f"
+  },
+  "signedObservations": {
+    "cases": [
+      {
+        "case": "unsupported-network",
+        "contacts": 0,
+        "mode": 0,
+        "result": "unsupported-network"
+      },
+      {
+        "case": "standalone-dns",
+        "contacts": 0,
+        "mode": 1,
+        "result": "unsupported-standalone-dns"
+      },
+      {
+        "case": "pre-cancelled",
+        "contacts": 0,
+        "mode": 2,
+        "result": "cancelled-before-connect"
+      },
+      {
+        "case": "expired",
+        "contacts": 0,
+        "mode": 3,
+        "result": "expired-before-connect"
+      },
+      {
+        "case": "resolver-replaced",
+        "contacts": 0,
+        "mode": 5,
+        "result": "unsupported-custom-default-resolver"
+      },
+      {
+        "case": "resolver-prefer-go",
+        "contacts": 0,
+        "mode": 6,
+        "result": "unsupported-custom-default-resolver"
+      },
+      {
+        "case": "resolver-strict",
+        "contacts": 0,
+        "mode": 7,
+        "result": "unsupported-custom-default-resolver"
+      },
+      {
+        "case": "resolver-dial",
+        "contacts": 0,
+        "mode": 8,
+        "result": "unsupported-custom-default-resolver"
+      },
+      {
+        "case": "ordinary-tcp",
+        "contacts": 1,
+        "mode": 4,
+        "result": "ordinary-tcp-exchange"
+      },
+      {
+        "case": "half-close-eof",
+        "contacts": 1,
+        "mode": 9,
+        "result": "ordinary-half-close-eof"
+      },
+      {
+        "case": "fragmented-read",
+        "contacts": 1,
+        "mode": 4,
+        "result": "ordinary-tcp-exchange"
+      },
+      {
+        "case": "cancel-pending-read",
+        "contacts": 1,
+        "mode": 4,
+        "result": "cancelled"
+      },
+      {
+        "case": "fresh-after-cancel",
+        "contacts": 1,
+        "mode": 4,
+        "result": "ordinary-tcp-exchange"
+      }
+    ],
+    "readEdges": [
+      {
+        "activeActivations": 1,
+        "case": "fragmented-read",
+        "connections": 1,
+        "constructedReads": 2,
+        "currentGenerationRetired": false,
+        "deliveredReadBytes": 1,
+        "ioCalls": 1,
+        "liveStores": 1,
+        "pendingOperations": 1,
+        "pendingReads": 1,
+        "providerStopped": false,
+        "quarantinedConnections": 0,
+        "retiredGenerations": 0,
+        "retiredReadDeliveredBytes": 1,
+        "streamOwners": 1
+      },
+      {
+        "activeActivations": 1,
+        "case": "cancel-pending-read",
+        "connections": 1,
+        "constructedReads": 2,
+        "currentGenerationRetired": false,
+        "deliveredReadBytes": 1,
+        "ioCalls": 1,
+        "liveStores": 1,
+        "pendingOperations": 1,
+        "pendingReads": 1,
+        "providerStopped": false,
+        "quarantinedConnections": 0,
+        "retiredGenerations": 0,
+        "retiredReadDeliveredBytes": 1,
+        "streamOwners": 1
+      }
+    ],
+    "cancelEdge": {
+      "case": "cancel-pending-read",
+      "readDropStartsAfterAccepted": 1,
+      "readDropStartsBefore": 1,
+      "sameConnection": true,
+      "sameGenerationCurrent": true
+    },
+    "userSpaceOwners": [
+      {
+        "case": "unsupported-network",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "standalone-dns",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "pre-cancelled",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "expired",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "resolver-replaced",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "resolver-prefer-go",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "resolver-strict",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "resolver-dial",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "ordinary-tcp",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "half-close-eof",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "fragmented-read",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "cancel-pending-read",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      },
+      {
+        "case": "fresh-after-cancel",
+        "instances": 0,
+        "ioOwners": 0,
+        "kernelRetirementQualified": false,
+        "stores": 0,
+        "streamOwners": 0
+      }
+    ],
+    "completion": {
+      "cases": 13,
+      "cleanLogicalProviderStop": true,
+      "contacts": 5,
+      "kernelRetirementQualified": false,
+      "normalProviderInstalled": false
+    }
+  },
+  "runtimeLimits": {
+    "executors": 2,
+    "nativeOwners": 2,
+    "profile": "go-component-activation-v7",
+    "queuedWork": 16,
+    "results": 2,
+    "tasks": 16,
+    "timers": 2,
+    "waits": 4
+  },
+  "nativeExecutableDigest": "sha256:a399ca4ad45325ecd17a067cdf0803f9c8fffd454f9a32f022aa17c01989f9b7",
+  "nativeCompiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "fixtureSourceDigest": "sha256:5326311eb1982788484b24158a77e2a207fe95a7f350e8165aa9a4d7a42f9c88",
+  "result": "passed",
+  "normalProviderInstalled": false,
+  "kernelAccountingQualified": false,
+  "fullGoNetworkingQualified": false,
+  "nativeReference": "Go 1.27.4 on Linux returned *net.TCPAddr on cancelled, expired and refused numeric dials, and a nil error address on malformed input and a hostname cancelled before resolution."
+}

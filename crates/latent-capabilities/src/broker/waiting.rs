@@ -23,18 +23,26 @@ impl WaitingCall {
         if !*live {
             return Err(super::stopped());
         }
-        let _state = core.state.try_lock().map_err(|_| busy())?;
         core.check()?;
-        if core.stats.waiting.load(Ordering::Acquire) >= core.owner.limits.maximum_calls_per_session
-        {
-            return Err(capacity());
+        if core.state.is_poisoned() {
+            return Err(busy());
         }
         let metadata = core.owner.counters.acquire(Kind::Metadata, 512)?;
-        core.stats.waiting.fetch_add(1, Ordering::AcqRel);
+        // Waiting owns a counter and metadata, not a row in the handle table.
+        // Reserve atomically so concurrent waiters cannot exceed the session cap.
+        core.stats
+            .waiting
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |waiting| {
+                (waiting < core.owner.limits.maximum_calls_per_session).then(|| waiting + 1)
+            })
+            .map_err(|_| capacity())?;
+        let lifetime = WaitingLifetime(core.stats.clone());
+        // Make the waiter visible before checking for concurrent session closure.
+        core.check()?;
         Ok(Self {
             core: core.clone(),
             _metadata: metadata,
-            _lifetime: WaitingLifetime(core.stats.clone()),
+            _lifetime: lifetime,
         })
     }
     pub fn deadline(&self) -> Result<Instant, PlatformError> {

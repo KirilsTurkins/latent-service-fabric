@@ -47,6 +47,29 @@ def fixture(*, bypass=None):
 
 
 class CallbackPaths(unittest.TestCase):
+    def test_worker_notification_forwards_full_generation_to_the_receiver(self):
+        u, sec = paths.unsigned, paths.section
+        signature = b'\x60\x02\x7f\x7e\0'  # (receiver: i32, generation: i64) -> ()
+        target = b'\0\x20\0\x20\x01\x37\x03\0\x0b'  # i64.store
+        owner = b'\0\x20\0\x20\x01\x41\x01\x11\0\0\x0b'
+        core = (b'\0asm\1\0\0\0' + sec(1, b'\x01' + signature)
+                + sec(3, b'\x02\0\0') + sec(4, b'\x01\x70\x01\x02\x02')
+                + sec(5, b'\x01\0\x01')
+                + sec(7, b'\x02' + string('notify') + b'\0\x01' + string('memory') + b'\x02\0')
+                + sec(9, b'\x01\0\x41\x01\x0b\x01\0')
+                + sec(10, b'\x02' + u(len(target)) + target + u(len(owner)) + owner))
+        sealed, _ = paths.seal_callback_paths(core, graph.digest(core), (paths.Target(1, 0),),
+                                               (paths.Site(1, 7, 1),))
+        script = """
+const fs = require('node:fs');
+const {notify, memory} = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(0))).exports;
+const generation = 0x12345678abcdef01n;
+notify(8, generation);
+if (new DataView(memory.buffer).getBigUint64(8, true) !== generation) process.exit(1);
+"""
+        for module in (core, sealed):
+            subprocess.run(['node', '-e', script], input=module, check=True, timeout=5)
+
     def test_owner_and_source_fallback_execute_while_arbitrary_pointer_table_call_traps(self):
         original, targets, sites = fixture()
         derived, receipt = paths.seal_callback_paths(original, graph.digest(original), targets, sites)

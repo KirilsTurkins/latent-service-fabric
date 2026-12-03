@@ -813,7 +813,7 @@ def run_http(artifact: Path, native: dict, output: Path, *, deadline, runtime_pr
             grants = (post.install if is_post else install_libucl if expanded else install_http)(client, node, target, peer.origin())
             target = deploy(client, source / 'deployment.json', publication,
                             generation=str(target['generation']), grants=grants)
-            stage = 'four-ordinary-post-cells' if is_post else 'one-outside-captured-cell' if is_outside else 'five-ordinary-cells'
+            stage = 'five-ordinary-http-cells' if is_post else 'one-outside-captured-cell' if is_outside else 'five-ordinary-cells'
             record['cases'] = []
             cases = post.CASES if is_post else fixture.CARD_CASES if is_outside else fixture.LIBUCL_CASES if is_libucl else fixture.HTTP_CASES
             cell = post.cell if is_post else libucl_cell if is_libucl or is_outside else http_cell
@@ -821,7 +821,7 @@ def run_http(artifact: Path, native: dict, output: Path, *, deadline, runtime_pr
                 record['cases'].append(cell(client, node, probe, target, peer, output, case,
                     **({'outside_library': True} if is_outside else {})))
             require([row['case'] for row in record['cases']] == list(cases)
-                    and peer.observation()['startedRequests'] == (4 if is_post else 1 if is_outside else 2 if is_libucl else 6),
+                    and peer.observation()['startedRequests'] == (len(post.CASES) if is_post else 1 if is_outside else 2 if is_libucl else 6),
                     'c-libucl-five-cells-two-contacts' if is_libucl else 'c-libfetch-five-cells-six-contacts')
             if is_post:
                 record['requestMediaTypes'] = peer.verified_media_types()

@@ -370,7 +370,7 @@ class StandardFacilities(unittest.TestCase):
             self.assertFalse(any(item.startswith('-Wl,--export=__imported_wasi_') for item in command))
             self.assertFalse(any('allow-multiple-definition' in item or '--wrap' in item for item in command))
             self.assertEqual('-Wl,--strip-debug' in command,
-                             selected in (*facilities.FETCH_PROFILES, facilities.STREAM_STDIO_PROFILE))
+                             selected in (*facilities.FETCH_PROFILES, facilities.STREAM_STDIO_PROFILE, facilities.PROFILE))
             for value in closed_defines:
                 expected = (selected in facilities.FETCH_PROFILES or
                             (selected in facilities.STREAM_PROFILES and value == 'abort=__lsf_c_abort'))

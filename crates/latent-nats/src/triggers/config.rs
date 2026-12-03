@@ -54,6 +54,7 @@ pub struct TriggerBinding {
     pub transaction: Option<super::inbox::TransactionalBinding>,
 }
 impl TriggerBinding {
+    /// Use the same node-selected identity for broker admission and inspection.
     #[must_use]
     pub fn principal(&self) -> InvocationPrincipal {
         InvocationPrincipal {

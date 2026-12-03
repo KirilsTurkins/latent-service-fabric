@@ -58,7 +58,14 @@ impl Socket {
         peer: SocketAddr,
         deadline: Instant,
     ) -> Result<Arc<Self>, StreamError> {
-        Self::prepare_for(bank, original, peer, deadline, p::Purpose::Tcp, 96 * 1024)
+        Self::prepare_for(
+            bank,
+            original,
+            peer,
+            deadline,
+            p::Purpose::Tcp,
+            u64::from(crate::connection::TCP_SOCKET_BUFFER_ALLOWANCE),
+        )
     }
     pub fn prepare_dns(
         bank: Arc<Bank>,

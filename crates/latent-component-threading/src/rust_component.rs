@@ -19,7 +19,10 @@ pub const RUST_VERIFICATION_WORK_BYTES: usize = 48 * 1024 * 1024;
 const MAGIC: &[u8; 8] = b"LSFRPR01";
 const PUBLIC: &str = "examples:greeting/api@1.0.0#greet";
 const POST: &str = "cabi_post_examples:greeting/api@1.0.0#greet";
+#[cfg(not(rust_worker_u64_catalogue))]
 const SHELL: &[u8] = include_bytes!("rust_catalogue/normal-component-shell.bin");
+#[cfg(rust_worker_u64_catalogue)]
+const SHELL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-component-shell.bin");
 const ORIGINAL_WIT: &[u8] = include_bytes!("rust_catalogue/original-wit-metadata.bin");
 const ADAPTED_WIT: &[u8] = include_bytes!("rust_catalogue/adapted-wit-metadata.bin");
 const ORIGINAL_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/original-producers.bin");
@@ -580,7 +583,7 @@ pub fn verify_rust_component_routing(
         return Err("rust-component-original-byte-bound");
     }
     let main = main_from_envelope(component)?;
-    let (expected, proof) = rust_objects::derive_source_core(original, PUBLIC, POST)?;
+    let (expected, proof) = derive_rust_public_core(original)?;
     if expected.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-component-derived-byte-bound");
     }
@@ -649,6 +652,13 @@ fn preimage(input: &[u8]) -> Result<(&[u8], &[u8]), &'static str> {
     Err("rust-component-original-preimage-required")
 }
 
+/// Derive the admitted public ABI from the original application produced by Cargo.
+pub fn derive_rust_public_core(
+    original: &[u8],
+) -> Result<(Vec<u8>, rust_objects::RustSourceDerivationReceipt), &'static str> {
+    rust_objects::derive_source_core(original, PUBLIC, POST)
+}
+
 /// Package only an already source-authenticated ordinary normal component.
 /// The original core is untrusted proof material, not an enablement marker.
 pub fn attach_rust_original_core(
@@ -707,12 +717,22 @@ mod tests {
         );
     }
 
-    #[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+    #[cfg(all(
+        not(feature = "rust-thread-diagnostic-legacy"),
+        not(rust_worker_u64_catalogue)
+    ))]
     const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/catalogue-original-core.wasm");
+    #[cfg(rust_worker_u64_catalogue)]
+    const ORIGINAL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/original-core.wasm");
     #[cfg(feature = "rust-thread-diagnostic-legacy")]
     const ORIGINAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/legacy-original-core.wasm"));
-    #[cfg(not(feature = "rust-thread-diagnostic-legacy"))]
+    #[cfg(all(
+        not(feature = "rust-thread-diagnostic-legacy"),
+        not(rust_worker_u64_catalogue)
+    ))]
     const COMPONENT: &[u8] = include_bytes!("rust_catalogue/catalogue-normal-component.wasm");
+    #[cfg(rust_worker_u64_catalogue)]
+    const COMPONENT: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-component.wasm");
     #[cfg(feature = "rust-thread-diagnostic-legacy")]
     const COMPONENT: &[u8] =
         include_bytes!(concat!(env!("OUT_DIR"), "/legacy-normal-component.wasm"));
@@ -844,6 +864,8 @@ mod tests {
             proof.catalogue_origin_head,
             if cfg!(feature = "rust-thread-diagnostic-legacy") {
                 "f401e388a7542b8f9cd9bbd987dbcc65814262d6"
+            } else if cfg!(rust_worker_u64_catalogue) {
+                "5cf3259d8dd6d8c8043335c55c45510d86a89125"
             } else {
                 "72707ee61ce4784f7c866f2835f474554df8d922"
             }

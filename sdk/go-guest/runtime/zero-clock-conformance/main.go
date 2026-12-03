@@ -28,6 +28,9 @@ func Run(which uint32) uint32 {
         return 99
     case 3:
         return 42
+    case 4:
+        time.Sleep(time.Second)
+        return 99
     default:
         panic("unreviewed zero-clock mode")
     }
