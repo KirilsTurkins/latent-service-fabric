@@ -41,6 +41,13 @@ class AuditCleanupReadiness(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain'):
             audit_cleanup_ready(uncertain)
         self.assertEqual(uncertain.call.call_count, 1)
+        with patch('tools.go_standard_http_node.time.sleep'):
+            self.assertEqual(audit_cleanup_ready(uncertain, expected_unknown_outcomes=1)['audit_unknown_outcomes'], '1')
+        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain'):
+            audit_cleanup_ready(uncertain, expected_unknown_outcomes=2)
+        with self.assertRaisesRegex(WorkflowError, 'audit-expected-unknown-outcomes'):
+            audit_cleanup_ready(uncertain, expected_unknown_outcomes=True)
+
 
 
 class HttpLibraryCapture(unittest.TestCase):

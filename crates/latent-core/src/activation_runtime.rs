@@ -1,9 +1,11 @@
 //! Activation-local logical ownership shared by language schedulers. This
 //! module creates no executor, worker, guest Store, timer or capability grant.
-use crate::{ActivationBudget, HostMemoryReservation, PlatformError, PlatformErrorCode};
+use crate::{
+    ActivationBudget, ActivationClock, HostMemoryReservation, PlatformError, PlatformErrorCode,
+};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 use std::time::Instant;
 
@@ -31,7 +33,7 @@ pub const OPERATIONS: [&str; 11] = [
     "timer-stop",
 ];
 static GENERATION: AtomicU64 = AtomicU64::new(1);
-const MAX_OWNER_SLOTS: u16 = 8192;
+pub(crate) const MAX_OWNER_SLOTS: u16 = 8192;
 
 /// Finite operator-selected ceilings. There is deliberately no product default:
 /// language qualification determines the selected limits and native costs.
@@ -139,13 +141,32 @@ pub struct RuntimeSnapshot {
 pub struct ActivationRuntime {
     inner: Shared<Inner>,
 }
-#[derive(Debug)]
 struct Inner {
     budget: ActivationBudget,
+    clock: Option<Arc<dyn ActivationClock>>,
     limits: RuntimeLimits,
     generation: u64,
     state: Mutex<State>,
 }
+impl std::fmt::Debug for Inner {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Inner")
+            .field("budget", &self.budget)
+            .field("limits", &self.limits)
+            .field("generation", &self.generation)
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Inner {
+    fn monotonic_now(&self) -> Instant {
+        self.clock
+            .as_deref()
+            .map_or_else(Instant::now, ActivationClock::monotonic_now)
+    }
+}
+
 #[derive(Debug)]
 struct State {
     phase: RuntimePhase,
@@ -218,6 +239,16 @@ pub struct RuntimeWake {
 
 impl ActivationRuntime {
     pub fn new(budget: ActivationBudget, limits: RuntimeLimits) -> Result<Self, PlatformError> {
+        Self::with_clock(budget, limits, None)
+    }
+
+    /// Enforce ownership and readiness against the clock that admitted this
+    /// budget. A standalone runtime uses the ordinary system monotonic clock.
+    pub fn with_clock(
+        budget: ActivationBudget,
+        limits: RuntimeLimits,
+        clock: Option<Arc<dyn ActivationClock>>,
+    ) -> Result<Self, PlatformError> {
         limits.validate()?;
         if budget.profile() != crate::BudgetProfile::Phase3 {
             return Err(error(
@@ -237,6 +268,7 @@ impl ActivationRuntime {
             })?;
         let inner = allocation.allocate(Inner {
             budget,
+            clock,
             limits,
             generation,
             state: Mutex::new(State {
@@ -733,11 +765,15 @@ impl ActivationRuntime {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.owners.iter().any(|n| *n != 0) {
-            let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
             let owners = state.owners.map(u32::from);
             drop(state);
             owner_refusal::record(owners);
-            return Err(failure);
+            let outstanding = owners.into_iter().map(u64::from).sum();
+            let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
+            return Err(
+                crate::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(outstanding)
+                    .attach(failure),
+            );
         }
         state.phase = RuntimePhase::Retired;
         drop(state.slab.take());
@@ -812,7 +848,7 @@ impl ActivationRuntime {
         }
         self.inner
             .budget
-            .check_deadline_at(Instant::now())
+            .check_deadline_at(self.inner.monotonic_now())
             .map_err(|failure| failure.to_platform_error())?;
         let phase = self
             .inner
@@ -837,7 +873,7 @@ impl ActivationRuntime {
         }
         self.inner
             .budget
-            .check_deadline_at(Instant::now())
+            .check_deadline_at(self.inner.monotonic_now())
             .map_err(|failure| failure.to_platform_error())
     }
 

@@ -29,6 +29,7 @@ class CTimedRuntime(unittest.TestCase):
         selected = node.configure(copy.deepcopy(settings), capsule)
         for name in ('workers', 'cells', 'execution'):
             self.assertEqual(selected[name], before[name])
+        self.assertEqual(selected['audit'], dict(before['audit'], records=4096, queuedOperations=73))
         self.assertEqual(selected['providers']['activationRuntime']['limits'], original_fixture.LIMITS)
         self.assertEqual(len(selected['providers']['bindings']), 6)
         self.assertNotIn('grants', selected)
@@ -109,16 +110,17 @@ class CTimedRuntime(unittest.TestCase):
                 patch.object(node, 'invoke_timed', side_effect=invoke), \
                 patch.object(node, 'selected_revision', return_value={'double': True}):
             record = node.programme(None, None, None, None, target, Path(directory))
-        self.assertEqual(len(record['outcomes']), 37)
+        self.assertEqual(len(record['outcomes']), 39)
         self.assertEqual(record['originalThirtySixOutcomePrefix'], 36)
         self.assertEqual(record['originalTwentyOutcomePrefix'], 20)
         self.assertEqual([mode for mode, _ in invoked[:18]], [
             'pthread', 'c11', 'mixed', 'invalid', 'pressure', 'root-return', 'application-error',
             'root-trap', 'pthread', 'callback-trap', 'c11', 'cancel', 'mixed', 'deadline', 'pthread',
             'sync-pthread', 'sync-mixed', 'pthread'])
-        self.assertEqual([mode for mode, _ in invoked[18:-2]], list(fixture.MODES))
-        self.assertEqual(invoked[-2], ('timed-sleep-c11', 'c-thread-fresh-timed'))
-        self.assertEqual(invoked[-1], (fixture.SELECT_MODE, 'c-thread-timed-select'))
+        self.assertEqual([mode for mode, _ in invoked[18:-4]], list(fixture.MODES))
+        self.assertEqual(invoked[-4], ('timed-sleep-c11', 'c-thread-fresh-timed'))
+        self.assertEqual(invoked[-3], (fixture.SELECT_MODE, 'c-thread-timed-select'))
+        self.assertEqual(invoked[-2:], [(mode, 'c-thread-' + mode) for mode in fixture.READY_JOINS])
         self.assertEqual(len(denied), 5)
         for index, missing in enumerate(original.IMPORTS):
             self.assertEqual(deployments[index], [row for row in grants if row['capability'] != missing])
@@ -126,6 +128,15 @@ class CTimedRuntime(unittest.TestCase):
             self.assertEqual(deployments[index + 3], [row for row in grants if row['capability'] != missing])
         self.assertEqual(deployments[2], grants)
         self.assertEqual(deployments[-1], grants)
+
+    def test_completed_join_needs_the_entire_original_wait_allocation_and_one_destructor(self):
+        for mode in fixture.READY_JOINS:
+            value = f'{mode}:16:16:0:1'
+            witness = fixture.observation(value, mode)
+            self.assertEqual(witness['joinedWaits'], fixture.original.LIMITS['waits'])
+            for tail in ('15:16:0:1', '16:15:0:1', '16:16:1:1', '16:16:0:0', '16:016:0:1'):
+                with self.assertRaisesRegex(ValueError, 'original-owners'):
+                    fixture.observation(f'{mode}:{tail}', mode)
 
     def test_select_witness_requires_one_timer_and_cannot_turn_failure_into_success(self):
         with self.assertRaisesRegex(ValueError, 'select-exact-timer'):

@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "latent.typescript.socket-write-admission.v1",
+  "sourceCommit": "789cabd5de37e60448f7edba00530c0a165e9cf7",
+  "environment": "Local Linux x86_64, signed Wasmtime guest and two loopback TCP connections",
+  "component": {
+    "sha256": "sha256:d98f3dcf417cf748ce83db91860833d89a23800e36b1847ec11dee6991f9cda2",
+    "bytes": 12547188
+  },
+  "selection": {
+    "sha256": "sha256:299f9673b968f9ab5b207d7c24cbcd57a4a82ed4150ce1262825d8bb99ea7e7e",
+    "bytes": 1298
+  },
+  "compilerInputs": {
+    "run": 46930697862,
+    "head": "93044163d5a0edbc79d44dbe2fe24e8ae43c4151",
+    "products": {
+      "engine": {
+        "artifact": 15634902369,
+        "digest": "sha256:9b4a0eef17c7e05127a738a099558dd5cebfa972a11d10cccfc42d608033a167",
+        "bytes": 3678072
+      },
+      "splicer": {
+        "artifact": 15632898427,
+        "digest": "sha256:d28c8becc7fae90a57de49574861b5f946374d2a165bffb27152bb85f93c910b",
+        "bytes": 1610253
+      }
+    }
+  },
+  "reference": {
+    "node": "24.22.3",
+    "compilerCases": 20,
+    "networkAndSocketTests": 55,
+    "bufferTests": 8
+  },
+  "publishedClient": {
+    "package": "is-port-reachable",
+    "version": "4.0.0",
+    "inputIdentity": "sha256:bbb27c5007868d84eaf895e6ec90832e146aaa43f0ac2f4d06521e3498b697af"
+  },
+  "sharedWrite": {
+    "case": "node-net-shared-write-budget",
+    "cpuFuel": 851012047,
+    "guestResult": "node-net:shared-write-budget:pass",
+    "outboundRequests": 2,
+    "peakMemoryBytes": 10065053,
+    "peerBytes": [
+      65535,
+      1
+    ],
+    "postRoot": {
+      "activeActivations": 0,
+      "io": {
+        "buffers": 0,
+        "calls": 0,
+        "metadataBytes": 0,
+        "queued": 0,
+        "resultBytes": 0,
+        "running": 0,
+        "stagedBytes": 0,
+        "streams": 0
+      },
+      "kernelRetirementQualified": false,
+      "liveInstances": 0,
+      "liveStores": 0,
+      "poolConnections": 0,
+      "poolRunningRequests": 0,
+      "queuedActivations": 0,
+      "stage": "shared-write-budget-post-root",
+      "stream": {
+        "acceptedWriteBytes": 0,
+        "connections": 0,
+        "deliveredReadBytes": 0,
+        "inputBudgetBytes": 0,
+        "owners": 0,
+        "pendingOperations": 0,
+        "retainedChunks": 0,
+        "retired": false
+      }
+    }
+  },
+  "grant": {
+    "cpuFuel": 1000000000,
+    "memoryBytes": 134217728,
+    "outboundRequests": 8,
+    "wallTimeMillis": 120000
+  },
+  "otherCases": [
+    {
+      "case": "node-net-echo",
+      "cpuFuel": 616468790,
+      "peakMemoryBytes": 12045898,
+      "outboundRequests": 1
+    },
+    {
+      "case": "node-net-sibling",
+      "cpuFuel": 800372569,
+      "peakMemoryBytes": 12189213,
+      "outboundRequests": 2
+    },
+    {
+      "case": "node-net-denied",
+      "cpuFuel": 85043656,
+      "peakMemoryBytes": 9804341,
+      "outboundRequests": 0
+    },
+    {
+      "case": "node-net-destroy",
+      "cpuFuel": 715972393,
+      "peakMemoryBytes": 12189213,
+      "outboundRequests": 2
+    },
+    {
+      "case": "node-net-unclosed",
+      "cpuFuel": 603102769,
+      "peakMemoryBytes": 12189219,
+      "outboundRequests": 2
+    },
+    {
+      "case": "node-net-fresh",
+      "cpuFuel": 616468790,
+      "peakMemoryBytes": 12045904,
+      "outboundRequests": 1
+    },
+    {
+      "case": "node-net-published-granted",
+      "cpuFuel": 471258771,
+      "peakMemoryBytes": 9962764,
+      "outboundRequests": 1
+    },
+    {
+      "case": "node-net-published-denied",
+      "cpuFuel": 120895924,
+      "peakMemoryBytes": 9821573,
+      "outboundRequests": 0
+    },
+    {
+      "case": "node-net-paused-payload",
+      "cpuFuel": 967330411,
+      "peakMemoryBytes": 12189255,
+      "outboundRequests": 2
+    }
+  ],
+  "allTenPostRootSamplesIdle": true,
+  "socketAndCompilerLog": {
+    "sha256": "sha256:3bbfe4075719f7e0f4def45290bc868a3fc143dd6901994645b1f92f66a9c0f6",
+    "bytes": 57547
+  },
+  "sourceControlLog": {
+    "sha256": "sha256:661214353ec301ce553cd1319e8a23890f6063c6f5db596fee6f3af8d9e0a9e6",
+    "bytes": 29869
+  },
+  "priorFullTransferWithTwoGracefulHalfCloses": {
+    "sourceCommit": "facf0aaef59348395f3ca61ee50e1f78bdafa695",
+    "component": {
+      "sha256": "sha256:186ccd1d1646150a3eb6a38c3d439163c39c764cae694d8790b6592c231d3ce7",
+      "bytes": 12529775
+    },
+    "outcome": "activation CPU fuel exhausted",
+    "cpuFuel": 1000000000,
+    "outboundRequests": 2,
+    "rawLog": {
+      "sha256": "sha256:5d577bddea8685b342a0290833ad7f012b3190197aab68719c32c2cdd76e74ff",
+      "bytes": 55970
+    }
+  }
+}

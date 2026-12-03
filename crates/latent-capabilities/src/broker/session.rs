@@ -11,7 +11,7 @@ use latent_policy::capability::{
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-    Arc, Mutex, Weak,
+    Arc, Mutex, RwLock, Weak,
 };
 
 pub(in crate::broker) mod native_backing;
@@ -119,6 +119,9 @@ pub(super) struct SessionCore {
     pub probe: Arc<dyn ExecutionCancellationProbe>,
     pub stats: StatsOwner,
     pub state: Mutex<SessionState>,
+    // Dispatched work owns its row; revalidation only needs to serialize with
+    // session closure. It must not monopolize unrelated handle admission.
+    pub active_call_scope: RwLock<()>,
     pub random_bytes: AtomicUsize,
     pub metrics: Mutex<super::metrics::SessionUsage>,
     pub(super) network: super::network::NetworkUsage,
@@ -485,6 +488,7 @@ impl ActivationCapabilityBroker {
             network: super::network::NetworkUsage::default(),
             web_context: publication.web_projection().is_some(),
             state: Mutex::new(SessionState { slots }),
+            active_call_scope: RwLock::new(()),
             _metadata: metadata,
             _slot: slot,
             _native_owned: core_payload,
@@ -809,6 +813,11 @@ impl CapabilitySession {
     /// The state lock defines close versus new-call start. Actual provider work
     /// observes cancellation and retains its own resources after this returns.
     pub fn close(&self) {
+        let _scope = self
+            .core
+            .active_call_scope
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut state = self
             .core
             .state

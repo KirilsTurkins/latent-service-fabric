@@ -1,0 +1,10 @@
+package examples:stream-reachability@1.0.0;
+
+interface api {
+    reachable: async func(port: u16) -> bool;
+}
+
+world service {
+    import latent:network/streams@0.1.0;
+    export api;
+}

@@ -1,0 +1,78 @@
+{
+  "sourceCommit": "abf4aae2be3b0a93be2cd523597e721c22b33a47",
+  "execution": "Linux standalone node with development-outbound-streams; published guest dependency on two controlled loopback peers",
+  "runtimeProfile": "spidermonkey-activation-promises-clocks-imports-v1",
+  "componentBytes": 12557291,
+  "package": {
+    "name": "is-port-reachable",
+    "version": "4.0.0",
+    "registryArtifact": "https://registry.npmjs.org/is-port-reachable/-/is-port-reachable-4.0.0.tgz",
+    "integrity": "sha512-9UoipoxYmSk6Xy7QFgRv2HDyaysmgSG75TFQs6S+3pDM7ZhKTF/bskZV+0UlABHzKjNVhPjYCLfeZUEg1wXxig==",
+    "selectedSource": {
+      "path": "dependencies/npm/node_modules/is-port-reachable/index.js",
+      "digest": "sha256:f1fa49fa502c39c23001e3bfe0dcc3341e0a3e437fd11b8401a7070da6933854",
+      "size": 598
+    }
+  },
+  "compilerInputs": {
+    "sourceCommit": "93044163d5a0edbc79d44dbe2fe24e8ae43c4151",
+    "workflowRun": 46930697862,
+    "engineArtifact": 15634902369,
+    "splicerArtifact": 15632898427
+  },
+  "result": {
+    "sourcePackage": "is-port-reachable@4.0.0",
+    "componentDigest": "sha256:06fd2170cc99de400fb3205d123cd37cb379981c773bd1ced10032eb082b9a4a",
+    "nativeBinaries": {
+      "latent": "sha256:cd2a6fab0238de91fb91c04dffae719003d7d02ec53a9c96874e7902082318e0",
+      "latentd": "sha256:e7d0d7626346efd871ed45256a67811b2db3386147a6774a0655075a46b517ff",
+      "capsule_authoring": "sha256:e0adb77f4e02dbe4718164ff87ac75d2c57e0996a05330bb61b3267730530e86"
+    },
+    "status": "passed",
+    "publication": "publication:sha256:c55a282db143ca6f11c625095f305bc0792d75ed8e05581d7a7e618250e490ca",
+    "cases": [
+      {
+        "case": "granted",
+        "reachable": true,
+        "peerContacts": 1
+      },
+      {
+        "case": "alternate-port",
+        "reachable": false,
+        "peerContacts": 0
+      }
+    ],
+    "revoked": "permission-denied",
+    "streamOwners": 0,
+    "quarantinedConnections": 0,
+    "deploymentDeleted": true,
+    "cleanShutdown": true
+  },
+  "guestResponses": {
+    "granted": {
+      "activation": "stream-example-granted",
+      "exitCode": 0,
+      "outcomeKnown": true,
+      "errorCode": null,
+      "details": [],
+      "result": [
+        true
+      ]
+    },
+    "alternate-port": {
+      "activation": "stream-example-alternate-port",
+      "exitCode": 0,
+      "outcomeKnown": true,
+      "errorCode": null,
+      "details": [],
+      "result": [
+        false
+      ]
+    }
+  },
+  "validation": {
+    "auditLibraryTests": 87,
+    "capabilityLibraryTests": 283,
+    "typescriptAndOperatorControls": 113
+  }
+}

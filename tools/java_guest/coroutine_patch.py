@@ -2142,6 +2142,25 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
             ClassReader actualClass = dependency.getClassSource().get(reference.getClassName());
             MethodReader actual = actualClass == null ? null : actualClass.getMethod(reference.getDescriptor());
             if (expected != null && actual != null) {
+                if (completeDeclaration && reference.getClassName().equals("java.lang.String")) {
+                    // The facilities port adds exactly two non-virtual constructors.
+                    // Reconstruct their public declarations in the pinned donor. The
+                    // original char[] constructor, arraycopy body, all other metadata
+                    // and every reachable call still pass their independent checks.
+                    var byteArray = org.teavm.model.ValueType.arrayOf(org.teavm.model.ValueType.BYTE);
+                    var integer = org.teavm.model.ValueType.INTEGER;
+                    var empty = org.teavm.model.ValueType.VOID;
+                    var whole = new org.teavm.model.MethodDescriptor("<init>", byteArray, integer, empty);
+                    var slice = new org.teavm.model.MethodDescriptor("<init>", byteArray, integer, integer, integer, empty);
+                    if (actualClass.getMethod(whole) != null || actualClass.getMethod(slice) != null) {
+                        if (cls.getMethod(whole) != null || cls.getMethod(slice) != null) return false;
+                        for (var descriptor : java.util.List.of(whole, slice)) {
+                            var declaration = new org.teavm.model.MethodHolder(descriptor);
+                            declaration.setLevel(org.teavm.model.AccessLevel.PUBLIC);
+                            cls.addMethod(declaration);
+                        }
+                    }
+                }
                 if (completeDeclaration && !sameProgressMetadata(cls, actualClass)) {
                     return false;
                 }

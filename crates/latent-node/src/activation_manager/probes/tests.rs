@@ -19,10 +19,16 @@ async fn actual_owner_signals_wake_linked_children_and_keep_late_provider_charge
             .unwrap();
         let child_registration = registry.register(ActivationId("child".to_owned())).unwrap();
         let transport = Arc::new(TransportStop::default());
-        let root_control = Arc::new(ActivationControl::new(&root, transport.clone(), true));
+        let root_control = Arc::new(ActivationControl::new(
+            &root,
+            transport.clone(),
+            Arc::new(latent_core::SystemActivationClock),
+            true,
+        ));
         let child_control = Arc::new(ActivationControl::new(
             &child_registration,
             Arc::new(TransportStop::default()),
+            Arc::new(latent_core::SystemActivationClock),
             true,
         ));
         let sample = ClockSample::new(1000, Instant::now());
@@ -119,6 +125,7 @@ async fn owned_production_probes_wake_existing_and_late_waiters() {
         let control = Arc::new(ActivationControl::new(
             &registration,
             transport.clone(),
+            Arc::new(latent_core::SystemActivationClock),
             true,
         ));
         let sample = ClockSample::new(1000, Instant::now());

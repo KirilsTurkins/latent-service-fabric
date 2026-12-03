@@ -29,6 +29,7 @@ FIRED_TIMER_CASE = 'runtime::go::timer_overlap::signed_fired_one_shot_public_sto
 ZERO_CLOCK_CASE = 'runtime::go::zero_clock::signed_zero_origin_five_nanosecond_timer_retires_original_wait'
 TICKER_CLOCK_CASE = 'runtime::go::zero_clock::signed_zero_clock_ticker_coalesces_missed_periods'
 WALL_CLOCK_CASE = 'runtime::go::zero_clock::signed_zero_clock_timer_survives_wall_jumps'
+SLEEP_DEADLINE_CASE = 'runtime::go::zero_clock::signed_root_deadline_precedes_or_coincides_with_requested_sleep'
 SLEEP_CANCEL_CASE = 'runtime::go::zero_clock::signed_sleep_cancellation_precedes_elapsed_edge'
 TIMER_MODES = [0, 1, 2, 3, 4, 5, 6, 18, 19, 20, 9, 11, 12, 13, 14, 15, 16, 17]
 TIMER_NATIVE_MODES = [mode for mode in TIMER_MODES if mode != 4]
@@ -491,23 +492,28 @@ def wall_clock_observations(raw: bytes, diagnostic: bytes, filtered: int) -> dic
             'same-monotonic-clock-advanced-five', 'root-closed-with-no-wait-or-timer']}
 
 
-def sleep_cancel_observations(raw: bytes, diagnostic: bytes, filtered: int) -> dict:
-    """Require accepted root cancellation before the controlled sleep edge."""
+def signed_sleep_rows(raw: bytes, diagnostic: bytes, filtered: int, case: str, prefix: bytes) -> list[dict]:
+    """Read only the exact signed libtest result and its named records."""
     if max(len(raw), len(diagnostic)) > 2 * 1024 * 1024:
-        raise ValueError('Go-sleep-cancel-output-bound')
+        raise ValueError('Go-sleep-output-bound')
     names = re.findall(rb'^test ([A-Za-z0-9_:]+) \.\.\. ok$', raw, re.M)
     totals = re.findall(rb'^test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out;', raw, re.M)
-    if names != [SLEEP_CANCEL_CASE.encode()] or totals != [(b'1', b'0', b'0', b'0', str(filtered).encode())]:
-        raise ValueError('Go-sleep-cancel-exact-signed-case-required')
+    if names != [case.encode()] or totals != [(b'1', b'0', b'0', b'0', str(filtered).encode())]:
+        raise ValueError('Go-sleep-exact-signed-case-required')
     def unique(pairs):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError('Go-sleep-cancel-duplicate-field')
+                raise ValueError('Go-sleep-duplicate-field')
             result[key] = value
         return result
-    rows = [json.loads(value, object_pairs_hook=unique) for value in
-            re.findall(rb'^GO_SLEEP_CANCEL_CASE (.+)$', raw, re.M)]
+    return [json.loads(value, object_pairs_hook=unique) for value in
+            re.findall(rb'^' + re.escape(prefix) + rb' (.+)$', raw, re.M)]
+
+
+def sleep_cancel_observations(raw: bytes, diagnostic: bytes, filtered: int) -> dict:
+    """Require accepted root cancellation before the controlled sleep edge."""
+    rows = signed_sleep_rows(raw, diagnostic, filtered, SLEEP_CANCEL_CASE, b'GO_SLEEP_CANCEL_CASE')
     expected = [dict(case='accepted-before-sleep-edge', outcome='cancelled', fresh='success',
                      monotonicAtCancel=0, monotonicAfter=5, pendingOriginalWait=True,
                      liveStores=0, liveInstances=0, reservations=0, reservedFuel=0,
@@ -547,6 +553,50 @@ def sleep_cancel_observations(raw: bytes, diagnostic: bytes, filtered: int) -> d
             'fresh-activation-succeeded']}
 
 
+def sleep_deadline_observations(raw: bytes, diagnostic: bytes, filtered: int) -> dict:
+    """Verify deadline precedence and original owner retirement for both clock edges."""
+    rows = signed_sleep_rows(raw, diagnostic, filtered, SLEEP_DEADLINE_CASE, b'GO_SLEEP_DEADLINE_CASE')
+    roots = [500, 1000]
+    expected = [dict(rootMillis=root, requestedMillis=1000, outcome='deadline-exceeded', fresh=42,
+                     originalProviderWaitPending=True, pendingProviderWaits=0, liveStores=0,
+                     liveInstances=0, reservations=0, reservedFuel=0, reservedMemory=0) for root in roots]
+    if json.dumps(rows, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError('Go-sleep-deadline-signed-retirement-required')
+    clock_prefix = b'LSF-GO-ZERO-CLOCK-V1|'
+    result_prefix = b'LSF-GO-SLEEP-DEADLINE-V1|'
+    node_prefix = b'LSF-GO-NODE-STOP-TIMER-V1|'
+    lines = [line for line in diagnostic.splitlines() if line.startswith((clock_prefix, result_prefix, node_prefix))]
+    sequence = 0
+    for root in roots:
+        finished = result_prefix + b'fresh|1001|0'
+        if finished not in lines:
+            raise ValueError('Go-sleep-deadline-missing-fresh-witness')
+        end = lines.index(finished) + 1
+        segment, lines = lines[:end], lines[end:]
+        markers = [line for line in segment if not line.startswith(node_prefix)]
+        if markers != [clock_prefix + b'wait-pending|0|10000000',
+                       result_prefix + f'advance|0|{root}'.encode(),
+                       result_prefix + f'retired|{root}|0'.encode(), finished]:
+            raise ValueError('Go-sleep-deadline-ordered-witnesses-required')
+        node = [line for line in segment if line.startswith(node_prefix)]
+        if len(node) not in (1, 2):
+            raise ValueError('Go-sleep-deadline-original-wait-required')
+        for index, line in enumerate(node):
+            sequence += 1
+            event = b'wait-pending' if index == 0 else b'root-close'
+            fields = line.removeprefix(node_prefix).split(b'|')
+            if (len(fields) != 6 or fields[:3] != [b'pending', event, str(sequence).encode()]
+                    or any(not count.isdigit() or len(count) > 2 for count in fields[3:])
+                    or any(int(count) > cap for count, cap in zip(fields[3:], (16, 4, 2)))
+                    or not segment.index(markers[0]) < segment.index(line) < segment.index(markers[2])
+                    or (index == 0 and fields[-1] != b'1')):
+                raise ValueError('Go-sleep-deadline-original-wait-required')
+    if lines:
+        raise ValueError('Go-sleep-deadline-extra-witness')
+    return {'cases': rows, 'observations': ['ordinary-sleep-host-wait-polled-pending',
+            'root-deadline-before-and-at-requested-edge', 'original-wait-retired', 'fresh-activation-succeeded']}
+
+
 def campaign(campaign: str, fixture: Path, negative: Path | None) -> dict:
     if campaign == 'synchronization' and negative is not None:
         return {'case': CASE, 'fixture': 'synchronization', 'variable': 'LSF_GO_SYNCHRONIZATION_FIXTURE',
@@ -579,8 +629,9 @@ def campaign(campaign: str, fixture: Path, negative: Path | None) -> dict:
     if campaign == 'wall-clock-v7' and negative is None:
         return {'case': WALL_CLOCK_CASE, 'fixture': 'zero-clock', 'variable': 'LSF_GO_V7_ZERO_CLOCK_FIXTURE',
                 'inputs': [(fixture, 'go-component-activation-v7')]}
-    if campaign == 'sleep-cancel-v7' and negative is None:
-        return {'case': SLEEP_CANCEL_CASE, 'fixture': 'zero-clock', 'variable': 'LSF_GO_V7_ZERO_CLOCK_FIXTURE',
+    if campaign in {'sleep-cancel-v7', 'sleep-deadline-v7'} and negative is None:
+        case = SLEEP_CANCEL_CASE if campaign == 'sleep-cancel-v7' else SLEEP_DEADLINE_CASE
+        return {'case': case, 'fixture': 'zero-clock', 'variable': 'LSF_GO_V7_ZERO_CLOCK_FIXTURE',
                 'inputs': [(fixture, 'go-component-activation-v7')]}
     if campaign == 'timer-fired-v7' and negative is None:
         return {'case': FIRED_TIMER_CASE, 'fixture': 'timer-fired', 'variable': 'LSF_GO_V7_TIMER_FIRED_FIXTURE',
@@ -611,6 +662,9 @@ def source_snapshot(root: Path) -> dict:
               'crates/latent-core/src/test_support/clocks.rs', 'crates/latent-core/src/clock.rs',
               'crates/latent-executor/src/preparation_read_wait.rs',
               'crates/latent-node/src/activation_manager/control.rs',
+              'crates/latent-node/src/activation_manager/probes.rs', 'crates/latent-node/src/activation_manager/run.rs',
+              'crates/latent-node/src/activation_manager/local_service.rs', 'crates/latent-scheduler/src/local/mod.rs',
+              'crates/latent-scheduler/src/local/state.rs', 'crates/latent-scheduler/src/local/assignment.rs',
               'crates/latent-wasmtime/src/host/clock.rs',
               'crates/latent-wasmtime/src/host/runtime/positive_timer_observer.rs',
               'crates/latent-core/src/budget.rs', 'crates/latent-core/src/budget/descendants/mod.rs',
@@ -741,7 +795,7 @@ def qualify(root: Path, output: Path, fixture: Path, negative: Path | None, revi
                    'LSF_GUEST_SDK_LANGUAGE': 'go', plan['variable']: str(fixture.resolve())}
     if negative is not None:
         environment['LSF_GO_SYNCHRONIZATION_NO_CHECKPOINT_FIXTURE'] = str(negative.resolve())
-    if programme in {'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7'}:
+    if programme in {'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7', 'sleep-deadline-v7'}:
         environment['LSF_GO_NODE_STOP_TIMER_OBSERVER'] = '1'
     artifacts.require_source(root, revision, environment)
     def clean_source():
@@ -810,7 +864,7 @@ def qualify(root: Path, output: Path, fixture: Path, negative: Path | None, revi
               'queued': queued_observations, 'managed-timers': managed_timer_observations,
               'managed-v7-timers': managed_timer_observations,
               'task-saturation': task_saturation_observations, 'timer-overlap': None, 'timer-overlap-v7': None,
-              'timer-fired-v7': None, 'zero-clock-v7': None, 'ticker-clock-v7': None, 'wall-clock-v7': None, 'sleep-cancel-v7': None}[programme]
+              'timer-fired-v7': None, 'zero-clock-v7': None, 'ticker-clock-v7': None, 'wall-clock-v7': None, 'sleep-cancel-v7': None, 'sleep-deadline-v7': None}[programme]
     if programme in {'timer-overlap', 'timer-overlap-v7'}:
         observed = timer_overlap_observations(result.output, result.stderr, len(available) - 1, plan['case'])
     elif programme == 'timer-fired-v7':
@@ -824,11 +878,13 @@ def qualify(root: Path, output: Path, fixture: Path, negative: Path | None, revi
         observed = ticker_clock_observations(result.output, result.stderr, len(available) - 1)
     elif programme == 'wall-clock-v7':
         observed = wall_clock_observations(result.output, result.stderr, len(available) - 1)
+    elif programme == 'sleep-deadline-v7':
+        observed = sleep_deadline_observations(result.output, result.stderr, len(available) - 1)
     elif programme == 'sleep-cancel-v7':
         observed = sleep_cancel_observations(result.output, result.stderr, len(available) - 1)
     else:
         observed = parser(result.output, len(available) - 1)
-    rows = observed['cases'] if programme in {'task-saturation', 'timer-overlap', 'timer-overlap-v7', 'timer-fired-v7', 'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7'} else observed
+    rows = observed['cases'] if programme in {'task-saturation', 'timer-overlap', 'timer-overlap-v7', 'timer-fired-v7', 'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7', 'sleep-deadline-v7'} else observed
     after = source_snapshot(root)
     after_material = {profile: compile_identity(path, root, profile, plan['fixture']) for path, profile in plan['inputs']}
     clean_source()
@@ -846,11 +902,12 @@ def qualify(root: Path, output: Path, fixture: Path, negative: Path | None, revi
                                  'zero-clock-v7': 'lsf.go-v7-zero-clock-reference.v1',
                                  'ticker-clock-v7': 'lsf.go-v7-ticker-clock-reference.v1',
                                  'wall-clock-v7': 'lsf.go-v7-wall-clock-reference.v1',
-                                 'sleep-cancel-v7': 'lsf.go-v7-sleep-cancel-reference.v1'}[programme], 'sourceRevision': revision,
+                                 'sleep-cancel-v7': 'lsf.go-v7-sleep-cancel-reference.v1',
+                                 'sleep-deadline-v7': 'lsf.go-v7-sleep-deadline-reference.v1'}[programme], 'sourceRevision': revision,
                'sourceBefore': before, 'sourceAfter': after, 'compilerInputsBefore': material,
                'compilerInputsAfter': after_material, 'case': plan['case'], 'signedCases': rows,
                'signedInvocations': {'admission': 8, 'queued': 20, 'task-saturation': 3,
-                                     'sleep-cancel-v7': 2 * len(rows)}.get(programme, len(rows)),
+                                     'sleep-cancel-v7': 2 * len(rows), 'sleep-deadline-v7': 2 * len(rows)}.get(programme, len(rows)),
                'guestTaskCeiling': 16,
                'managedCapacity': 8, 'waitCeiling': 4, 'newRuntimeProfile': False,
                'kernelTlsOrCrossTenantQualified': False, 'fullGoRuntimeQualified': False}
@@ -878,7 +935,7 @@ def qualify(root: Path, output: Path, fixture: Path, negative: Path | None, revi
             receipt.update({'profile': 'go-component-activation-v7', 'queuedWorkCeiling': 16,
                             'addedSkipNegativeRejected': True, 'relabelsV5Evidence': False,
                             'fullAggregateGoCostsQualified': False})
-    elif programme in {'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7'}:
+    elif programme in {'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7', 'sleep-deadline-v7'}:
         receipt.update({'profile': 'go-component-activation-v7', 'queuedWorkCeiling': 16,
                         'timerCeiling': 2, 'manualClockAndWaitAreTestInfrastructure': True,
                         'providerObservations': observed['observations'],
@@ -911,7 +968,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture', type=Path, required=True)
     parser.add_argument('--no-checkpoints', type=Path)
-    parser.add_argument('--campaign', choices=('synchronization', 'admission', 'queued', 'managed-timers', 'managed-v7-timers', 'task-saturation', 'timer-overlap', 'timer-overlap-v7', 'timer-fired-v7', 'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7'), default='synchronization')
+    parser.add_argument('--campaign', choices=('synchronization', 'admission', 'queued', 'managed-timers', 'managed-v7-timers', 'task-saturation', 'timer-overlap', 'timer-overlap-v7', 'timer-fired-v7', 'zero-clock-v7', 'ticker-clock-v7', 'wall-clock-v7', 'sleep-cancel-v7', 'sleep-deadline-v7'), default='synchronization')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--source-commit', default=os.environ.get('GITHUB_SHA'))
     args = parser.parse_args()

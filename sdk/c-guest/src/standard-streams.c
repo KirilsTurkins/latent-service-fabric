@@ -34,6 +34,8 @@ struct descriptor {
     bool write_shut;
     bool failed;
     bool has_error;
+    struct in_addr peer_address;
+    in_port_t peer_port;
     latent_network_streams_own_connection_t connection;
     latent_network_streams_stream_error_t last_error;
 };
@@ -195,8 +197,32 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     slot->busy = true;
     if (!latent_network_streams_connect(&request, &connection, &error)) return failed_call(slot, error);
     slot->connection = connection;
+    slot->peer_address = input.sin_addr;
+    slot->peer_port = input.sin_port;
     slot->has_connection = true;
     slot->busy = false;
+    return 0;
+}
+
+int __lsf_c_net_getpeername(int fd, struct sockaddr *address, socklen_t *length) {
+    struct descriptor *slot = find_descriptor(fd);
+    if (!slot) return fail(EBADF);
+    if (!slot->has_connection) return fail(ENOTCONN);
+    if (slot->failed) return fail(EIO);
+    if (!length) return fail(EFAULT);
+    if (*length > INT_MAX) return fail(EINVAL);
+
+    /* A confirmed numeric connection owns these fields for the descriptor's
+     * lifetime. Caller-supplied sockaddr padding is never retained. */
+    struct sockaddr_in peer;
+    memset(&peer, 0, sizeof(peer));
+    peer.sin_family = AF_INET;
+    peer.sin_addr = slot->peer_address;
+    peer.sin_port = slot->peer_port;
+    socklen_t copied = *length < sizeof(peer) ? *length : sizeof(peer);
+    *length = sizeof(peer);
+    if (copied && !address) return fail(EFAULT);
+    if (copied) memcpy(address, &peer, copied);
     return 0;
 }
 

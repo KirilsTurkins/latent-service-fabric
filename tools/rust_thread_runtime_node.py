@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 import json
+import re
 from pathlib import Path
 import tempfile
 import time
@@ -44,7 +45,7 @@ CASES = (('pools', 'pools-cold', 0, 'ordinary-default-pools:42'),
          ('pools', 'pools-after-error', 0, 'ordinary-default-pools:42'))
 
 
-def configure(settings, capsule):
+def configure(settings, capsule, *, service='examples/' + SERVICE):
     imports = capsule.get('imports')
     require(type(imports) is list and len(imports) == 3
             and all(type(row) is dict and set(row) == {'contract', 'optional'}
@@ -71,7 +72,7 @@ def configure(settings, capsule):
         providers[name] = {'identity': {'id': name, 'tenant': 'examples', 'service': CLOCK_HOST, 'epoch': 1}}
     for capability, (identity, _, _, _) in PROVIDERS.items():
         providers['bindings'].append({'name': identity, 'tenant': 'examples',
-            'consumerService': 'examples/' + SERVICE,
+            'consumerService': service,
             'providerService': HOST if capability in IMPORTS[:2] else CLOCK_HOST,
             'contract': capability, 'providerBinding': identity + '-installed'})
     require(len(providers['bindings']) == 4, 'rust-thread-original-plus-three-bindings')
@@ -139,13 +140,43 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
     require(component == origin.wrapped, 'rust-thread-exact-retained-component-not-caller-selected')
-    before = {name: file_identity(path) for name, path in native.items()}
     projection = read_json(artifact / 'qualification-projection.json', 65536)
     require(projection['componentDigest'] == component['sha256']
             and projection['selectedHostProfile'] == PROFILE
             and projection['compilerSource'] == origin.source and projection['compilerRun'] == str(origin.run)
             and projection['applicationRecompiled'] is False,
             'rust-thread-explicit-original-compiler-projection')
+    return _execute(artifact, native, output, component, projection, SERVICE, CASES)
+
+
+def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str):
+    """Exercise an assembled SDK package under the same signed retirement controls."""
+    output = fresh(output)
+    component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
+    built = read_json(artifact / 'BUILD-COMPLETE.json', 64 * 1024)
+    projection = read_json(artifact / 'rust-thread-component.json', 16 * 1024)
+    source = read_json(artifact / 'package-source.json', 64 * 1024)
+    name = source['name']
+    require(isinstance(name, str) and re.fullmatch(r'[a-z][a-z0-9-]{0,62}', name)
+            and read_json(artifact / 'capsule.json')['metadata']['name'] == 'examples/' + name,
+            'rust-thread-normal-signed-service')
+    require(built['packageAssembled'] is True
+            and built['observationDigest'] == file_identity(artifact / 'build-observation.json')['sha256']
+            and projection['componentDigest'] == component['sha256'] == built['componentDigest']
+            and projection['originalCoreDigest'] == file_identity(artifact / 'raw-core.wasm', 1024 * 1024)['sha256']
+            and projection['sourceDigest'] == built['sourceDigest']
+            and file_identity(artifact / 'package/layers/component.wasm', 2 * 1024 * 1024) == component
+            and {'compile', 'rust-thread-original', 'component', 'rust-thread-routing', 'validate',
+                 'compatibility-final-wit', 'package', 'inspect'} <= {
+                    step['stage'] for step in built['commands'] if step['exitCode'] == 0},
+            'rust-thread-normal-authoring-materials')
+    cases = tuple((argument, activation, code, pool_result if argument == 'pools' else result)
+                  for argument, activation, code, result in CASES)
+    return _execute(artifact, native, output, component, projection, name, cases)
+
+
+def _execute(artifact, native, output, component, projection, service, cases):
+    before = {name: file_identity(path) for name, path in native.items()}
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=300, command_seconds=60)
     record = {'schemaVersion': 'latent.rust.thread-runtime.node.v1', 'status': 'incomplete',
@@ -168,7 +199,7 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
             peer, port = start_provider(client, work / 'peer', maximum_seconds=240)
             cleanup.callback(peer.close)
             config, settings = configure_base(work / 'node', signed, port, language='rust')
-            configure(settings, read_json(artifact / 'capsule.json'))
+            configure(settings, read_json(artifact / 'capsule.json'), service='examples/' + service)
             config.write_bytes((json.dumps(settings, sort_keys=True, separators=(',', ':')) + '\n').encode())
             record['configuration'] = settings
             stage = 'normal-selected-rust40-node'
@@ -176,7 +207,7 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
             cleanup.callback(node.close)
             record['startup'] = node.startup_record
             probe = Probe(node, before['latentd'])
-            source = signed / SERVICE
+            source = signed / service
             published = client.call('release', 'publish-package', source / 'package',
                 '--evidence', source / 'evidence/index.json', '--operation-id', 'rust-thread-publish',
                 '--expected-generation', '0')
@@ -189,7 +220,7 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
                             generation=str(target['generation']), grants=grants)
             revision = selected_revision(client, target)
             record['programme'] = []
-            for argument, activation, code, result in CASES:
+            for argument, activation, code, result in cases:
                 stage = 'ordinary-default-threadpool-' + activation
                 row = finish_call(client, start_call(client, target, 'greeting', 'greet', [argument], activation))
                 write_json(output / ('invocation-' + activation + '.json'), row)

@@ -8,7 +8,7 @@ use latent_activation::ActivationOutcome;
 use latent_artifacts::ArtifactRepository;
 use latent_core::{ActivationId, CancelDisposition, PlatformErrorCode, TenantId};
 use latent_network::AddressPolicy;
-use latent_policy::capability::{MutationRequest, RecordKind, StreamEndpoint, StreamTransport};
+use latent_policy::capability::{RecordKind, StreamEndpoint, StreamTransport};
 use latent_streams::{StreamDestination, StreamLimits, StreamProviderConfig, StreamResolution};
 use std::time::{Duration, Instant};
 use tokio::{
@@ -19,6 +19,7 @@ use tokio::{
 #[allow(dead_code)]
 mod component;
 use super::runtime::{package, provenance};
+use streams::replace_tenant_record;
 #[path = "outbound/conformance.rs"]
 mod conformance;
 #[path = "outbound/cross_tenant.rs"]
@@ -166,42 +167,8 @@ fn replace_record(
     operation: &str,
     document: Option<&[u8]>,
 ) {
-    replace_tenant_record(f, "tenant-a", kind, id, operation, document);
+    replace_tenant_record(&f.policies, "tenant-a", kind, id, operation, document);
 }
-fn replace_tenant_record(
-    f: &Fixture,
-    tenant: &str,
-    kind: RecordKind,
-    id: &str,
-    operation: &str,
-    document: Option<&[u8]>,
-) {
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let revision = f
-        .policies
-        .get(tenant, kind, id, 65536, deadline)
-        .unwrap()
-        .value()
-        .as_ref()
-        .unwrap()
-        .revision;
-    f.policies
-        .mutate(
-            MutationRequest {
-                tenant,
-                actor: "operator",
-                kind,
-                id,
-                operation_id: operation,
-                expected_revision: revision,
-                document,
-            },
-            deadline,
-            |_| Ok(()),
-        )
-        .unwrap();
-}
-
 #[tokio::test]
 async fn signed_stream_node_admission_reuses_cell_with_fresh_physical_owners() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
