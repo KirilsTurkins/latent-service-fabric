@@ -15,7 +15,15 @@
           ".github/workflows/rust-thread-runtime.yml"
         ]
       },
-      "workflow_dispatch": null
+      "workflow_dispatch": {
+        "inputs": {
+          "qualify-normal-authoring": {
+            "default": false,
+            "description": "Build, sign and execute a fresh outside Rust project with the ordinary SDK",
+            "type": "boolean"
+          }
+        }
+      }
     },
     "permissions": {
       "actions": "read",
@@ -23,9 +31,10 @@
     }
   },
   "requiredJobs": [
+    "normal-sdk-package",
     "signed-default-pools"
   ],
-  "reviewReason": "Use exact repaired native and compiler evidence for signed ThreadPool execution.",
+  "reviewReason": "Build and sign the renamed ordinary SDK application with the same-checkout catalogue and preserve the historical signed replay.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

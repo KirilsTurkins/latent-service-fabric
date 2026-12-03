@@ -1,12 +1,27 @@
 # Owned Rust thread source checkpoint
 
-This is implementation source for the explicit cooperative
-`lsf-rust-std-owned-thread-runtime-v1` profile. It is not selected by a shipping
-application runtime, and no signed ordinary `std::thread` or ThreadPool result
-is claimed. The normal builder recognizes the explicit source profile and
-refuses application compilation while its private component graph is
-unqualified. The existing clock, logging, entropy, `no_std`/`alloc` and explicit
-async profiles retain their separate execution evidence.
+The ordinary offline Rust SDK CLI can package an application that uses the
+captured thread sysroot and the authenticated default ThreadPool ABI. A project
+selects `rust-standard-owned-thread-v1` and supplies its usual captured Cargo
+dependencies. The contracts tool and node for the 64-bit worker generation use
+the same `latent-component-threading/rust-thread-worker-u64-catalogue` Cargo
+feature. The operator selects `rust-context40-sync-cooperative-v1` on the node.
+The builder retains the project's own memory, time and capability limits.
+
+The compiler's original core, derived public core, normal encoder output and
+wrapped component each have a digest in `rust-thread-component.json`. The
+native contracts tool validates the original executor graph and the actual
+encoded component. It derives the packaged async WIT from that component.
+Applications outside the verified ABI retain their ordinary linked core and a
+compatibility report. Plain thread-only applications, CPU checkpoints and the
+combined HTTP/thread component still need separate qualification.
+
+The outside project `neighbourhood-quantities` builds through the published
+`futures-executor` thread-pool API. Two default pools exchange 83 over a
+standard channel and return 84. Cold, warm and post-error calls each returned
+`outside-quantities:84` on the signed standalone node. The same package
+returned its declared application error and then greeted Ada. Each of the five
+calls retired its measured runtime owners. [Signed observations](evidence/rust-normal-thread-package-2026-12-03.json)
 
 The selected target is Rust 1.97.1, commit
 `8bab26f4f68e0e26f0bb7960be334d5b520ea452`,

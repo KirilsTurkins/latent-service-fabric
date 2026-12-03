@@ -1,0 +1,73 @@
+"""Build an outside project with the ordinary Rust SDK and execute its signed package."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import rust_owned_thread_fixture as fixture, rust_standard_sysroot_build as sysroot
+from tools.build_observation import build_environment
+from tools.phase2_operator_process import require
+from tools.qualify_rust_standard_clocks import source_archive
+from tools.qualify_rust_thread_runtime import build_worker_host
+from tools.rust_capsule_build import Commands
+from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
+from tools.rust_thread_runtime_node import run_normal
+
+
+def qualify(output: Path, rust_bin: Path, cargo_target: Path):
+    output = fresh(output)
+    stage = 'build-matching-host'
+    try:
+        native, tools = build_worker_host(cargo_target, output)
+        with tempfile.TemporaryDirectory(prefix='lsf-ordinary-rust-thread-') as directory:
+            work = Path(directory)
+            stage = 'build-owned-sysroot'
+            archive = work / 'rust-src-1.97.1.tar.xz'
+            source_archive(archive)
+            prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
+            stage = 'capture-outside-project'
+            body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
+            body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+            application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
+                                                    name='neighbourhood-quantities', body=body)
+            project_path = application / 'capsule-project.json'
+            project = read_json(project_path)
+            project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
+            project_path.write_bytes((json.dumps(project, indent=2) + '\n').encode())
+            stage = 'ordinary-offline-build'
+            package = output / 'application-build'
+            commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
+                                deadline_seconds=900, command_seconds=900)
+            commands.run(stage, sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', application,
+                '--offline', '--repository', 'https://example.org/neighbourhood-quantities', '--output', package,
+                '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
+                '--standard-runtime', work / 'std')
+            stage = 'signed-node'
+            node = run_normal(package, tools, output / 'node', pool_result='outside-quantities:84')
+            require(node['status'] == 'passed' and len(node['programme']) == 5,
+                    'rust-normal-authoring-all-five-signed-cases')
+            record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
+                'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],
+                'build': read_json(package / 'BUILD-COMPLETE.json'),
+                'component': read_json(package / 'rust-thread-component.json'),
+                'signedCalls': node['programme'], 'cliCalls': node['cliCalls']}
+            write_json(output / 'qualified.json', record)
+            return record
+    except BaseException:
+        write_json(output / 'FAILED.json', {'status': 'failed', 'stage': stage})
+        raise
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--rust-bin', type=Path, required=True)
+    parser.add_argument('--cargo-target', type=Path, required=True)
+    args = parser.parse_args()
+    print(qualify(args.output, args.rust_bin, args.cargo_target)['status'])
