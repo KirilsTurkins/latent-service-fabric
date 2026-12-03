@@ -25,7 +25,8 @@ public final class Capsule implements Bindings.Exports {
                         socket.getInputStream().read();
                         return Result.err("read completed before its requested timeout");
                     } catch (SocketTimeoutException expected) {
-                        if (expected.bytesTransferred != 0) return Result.err("unexpected timeout prefix");
+                        if (expected.bytesTransferred != 0 || !expected.getMessage().contains("possible effects true"))
+                            return Result.err("unexpected timeout prefix or effect certainty: " + expected.getMessage());
                         return Result.ok("read timed out with zero bytes");
                     }
                 }

@@ -110,12 +110,17 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     require(allowed.events[start:] == events and not alternate.events
             and allowed.failure is None and alternate.failure is None
             and int(consumption['outboundRequests']) == int(bool(events)), 'java-socket-peer-' + case)
+    # The peer received the request before the timed-out read. The journal
+    # retains that single unknown outcome across fresh and revoked invocations.
+    count = int(case in ('timeout', 'fresh', 'revoked'))
+    audit = audit_cleanup_ready(client, expected_unknown_outcomes=count)
     usage = tenants.provider_idle(client, target)
     require(int(usage['streamQuarantinedConnections']) == 0, 'java-socket-quarantine-' + case)
     observation = {'case': case, 'result': row['decoded'], 'exitCode': row['exitCode'], 'consumption': consumption,
                    'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events),
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
-                   'streamQuarantinedConnections': usage['streamQuarantinedConnections']}
+                   'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
+                   'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
     write_json(output / (case + '.json'), observation)
     return observation
 
@@ -173,7 +178,6 @@ def execute(artifact, native, output):
         observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)
         observe('revoked', allowed.port)
-        audit_cleanup_ready(client)
         delete_all(client, [target['name']])
         stop(client, node)
         shutdown = stopped_record(node)
