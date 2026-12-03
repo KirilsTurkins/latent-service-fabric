@@ -48,6 +48,10 @@ retain that same address on `*net.OpError`, including cancellation, an expired
 deadline and a refused grant. A malformed address or a hostname cancelled
 before resolution has a nil error address. A deadline expiring before dispatch
 matches `context.DeadlineExceeded` and reports `net.Error.Timeout()`.
+The [signed Go 1.27.4 run](../testing/evidence/go-standard-dial-errors-2026-12-03.json)
+exercised these cases. A second live listener received zero connections when
+its port was denied. Thirteen invocations covered the dial errors, real
+peer exchange, partial reads, cancellation and a fresh activation.
 Numeric `LookupPort` remains a pure local conversion. Read and write deadlines map to
 the bounded host timeout; expired deadlines fail before dispatch. Empty reads
 return locally after the closed and overlap checks, so an expired read deadline
