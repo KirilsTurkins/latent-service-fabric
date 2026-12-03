@@ -77,7 +77,7 @@ def host_abi(files: dict[str, bytes] | None = None) -> dict:
     return selected
 
 
-def declared_host_abi(surface: dict) -> str:
+def declared_host_abi(surface: dict, *, authenticated_native_threads: bool = False) -> str:
     """Select the frozen profile from authoritative declared WIT interfaces.
 
     Emitted imports, provider installation and grants cannot select a profile.
@@ -90,11 +90,16 @@ def declared_host_abi(surface: dict) -> str:
     for name in imports:
         compatibility.token(name)
     require(len(set(imports)) == len(imports), "compatibility-declared-import-limit")
+    if authenticated_native_threads:
+        require("latent:runtime-native/threads@0.1.0" in imports
+                and "latent:runtime/activation@0.1.0" in imports,
+                "compatibility-authenticated-native-thread-imports-required")
+        require(not TRANSACTION_INTERFACES.intersection(imports),
+                "compatibility-native-thread-transaction-profile-unsupported")
     if "latent:http/phase-timing@0.4.0" in imports:
         require(not TRANSACTION_INTERFACES.intersection(imports), "compatibility-http-phase-transaction-profile-unsupported")
         return "lsf-host-abi-phase3-v7"
-    if "latent:runtime-native/threads@0.1.0" in imports:
-        require(not TRANSACTION_INTERFACES.intersection(imports), "compatibility-native-thread-transaction-profile-unsupported")
+    if authenticated_native_threads:
         return "lsf-host-abi-phase3-v6"
     if TRANSACTION_INTERFACES.intersection(imports):
         return "lsf-host-abi-phase4-v1"
@@ -108,21 +113,23 @@ def host_manifest(profile: str) -> dict:
     return host
 
 
-def capture_host_recipe(output: Path, files: dict[str, bytes], recorded: bytes, surface: dict) -> bytes:
+def capture_host_recipe(output: Path, files: dict[str, bytes], recorded: bytes, surface: dict, *,
+                        authenticated_native_threads: bool = False) -> bytes:
     """Capture a declared profile before its first use without extending V4 inputs.
 
     Some adapters derive authoritative staged WIT after compilation. The host
     manifest observes that surface; it does not influence guest compilation.
     An added manifest cannot hide changes to any originally captured recipe.
     """
-    selected = HOST_MANIFESTS[declared_host_abi(surface)]
+    profile = declared_host_abi(surface, authenticated_native_threads=authenticated_native_threads)
+    selected = HOST_MANIFESTS[profile]
     if selected in files:
         return recorded
     require(inventory({name: read_file(ROOT / name) for name in files}) == recorded,
             "compatibility-stale-recipe")
     raw = read_file(ROOT / selected)
     host = decode(raw, 8 * 1024 * 1024)
-    require(isinstance(host, dict) and host.get("id") == declared_host_abi(surface),
+    require(isinstance(host, dict) and host.get("id") == profile,
             "compatibility-host-profile-identity")
     updated = inventory({**files, selected: raw})
     (output / "recipe-inputs.json").write_bytes(updated)
