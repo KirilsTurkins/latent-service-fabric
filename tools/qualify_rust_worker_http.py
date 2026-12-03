@@ -21,7 +21,8 @@ from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.qualify_rust_wasi_http_inputs import execution_request
 from tools.qualify_rust_wasi_http_runtime import verify_executable_outputs
 from tools.rust_capsule_build import Commands
-from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_json, snapshot, write_json
+from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, read_json, snapshot, write_json
+from tools.rust_standard_clock_profile import TARGET
 from tools.rust_thread_http_combined_node import run_normal
 
 
@@ -32,18 +33,33 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
         host, native = build_worker_host(cargo_target, output, worker_http=True)
         with tempfile.TemporaryDirectory(prefix='lsf-rust-worker-http-') as name:
             work = Path(name)
+            commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
+                                deadline_seconds=1800, command_seconds=900)
+            stage = 'fetch-locked-sdk-compiler-sources'
+            commands.run(stage, rust_bin / 'cargo', 'fetch', '--locked', '--manifest-path',
+                         ROOT / 'tools/toolchain-smoke/Cargo.toml', '--target', TARGET,
+                         '--target', 'x86_64-unknown-linux-gnu')
             stage = 'build-compiler-inputs'
             archive = work / 'rust-src-1.97.1.tar.xz'
             source_archive(archive)
             runtime = sysroot.build(archive, work / 'std', rust_bin, threads=True)
-            http = rust_wasi_http_inputs.install(work / 'http')
+            stage = 'offline-sdk-http-adapter'
+            try:
+                http = rust_wasi_http_inputs.install(work / 'http')
+            except Exception:
+                failure = work / 'http/INSTALL-FAILED.json'
+                if failure.is_file():
+                    (output / 'http-install-failed.json').write_bytes(read_file(failure, 65536))
+                # Only this fixed repository-owned adapter is compiled here.
+                # Preserve the compiler diagnostic before its private source directory retires.
+                for log in (work / 'http/logs').glob('*-standard-http-runtime-compile.stderr.txt'):
+                    (output / 'http-compiler-stderr.txt').write_bytes(read_file(log, 4 * 1024 * 1024))
+                raise
             rust_wasi_http_worker_composer.install(http)
             stage = 'capture-outside-crates'
             app, outside, specs = fixture.prepare(work / 'source', secrets.token_hex(8))
             captured = fixture.capture(app, outside, specs, rust_bin / 'cargo')
             source = inventory(snapshot(app))
-            commands = Commands(ROOT, fresh(output / 'authoring-commands'), build_environment(work),
-                                deadline_seconds=1800, command_seconds=900)
             base = (sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', app, '--offline',
                     '--repository', 'https://example.org/independent-clients', '--packager', native['package'],
                     '--contracts-tool', native['capsule_contracts'], '--standard-runtime', work / 'std',

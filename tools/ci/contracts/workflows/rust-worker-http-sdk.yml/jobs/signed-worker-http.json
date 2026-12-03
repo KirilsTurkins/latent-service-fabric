@@ -81,7 +81,7 @@
         "with": {
           "if-no-files-found": "error",
           "name": "rust-worker-http-${{ github.sha }}",
-          "path": "${{ runner.temp }}/rust-worker-http/qualified.json\n${{ runner.temp }}/rust-worker-http/FAILED.json\n${{ runner.temp }}/rust-worker-http/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-worker-http/application-build/BUILD-FAILED.json\n${{ runner.temp }}/rust-worker-http/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-worker-http/application-build/rust-http-composition.json\n${{ runner.temp }}/rust-worker-http/node/witness.json\n${{ runner.temp }}/rust-worker-http/node/FAILED.json\n${{ runner.temp }}/rust-worker-http/node/rust-thread-http-*.json\n${{ runner.temp }}/rust-worker-http/node/*-peer-final.json\n",
+          "path": "${{ runner.temp }}/rust-worker-http/qualified.json\n${{ runner.temp }}/rust-worker-http/FAILED.json\n${{ runner.temp }}/rust-worker-http/http-install-failed.json\n${{ runner.temp }}/rust-worker-http/http-compiler-stderr.txt\n${{ runner.temp }}/rust-worker-http/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-worker-http/application-build/BUILD-FAILED.json\n${{ runner.temp }}/rust-worker-http/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-worker-http/application-build/rust-http-composition.json\n${{ runner.temp }}/rust-worker-http/node/witness.json\n${{ runner.temp }}/rust-worker-http/node/FAILED.json\n${{ runner.temp }}/rust-worker-http/node/rust-thread-http-*.json\n${{ runner.temp }}/rust-worker-http/node/*-peer-final.json\n",
           "retention-days": 7
         }
       }
@@ -90,7 +90,7 @@
   },
   "jobId": "signed-worker-http",
   "kind": "job",
-  "reviewReason": "Build the current owned worker host, compile the unchanged external HTTP libraries through Cargo and verify two default pools with a live signed peer.",
+  "reviewReason": "Retain the original offline SDK adapter diagnostic when the signed Cargo qualification fails.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-worker-http-sdk.yml"
 }
