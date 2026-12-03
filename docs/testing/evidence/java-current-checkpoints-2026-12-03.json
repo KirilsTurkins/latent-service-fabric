@@ -1,0 +1,280 @@
+{
+  "schemaVersion": "latent.java.current-checkpoints.v1",
+  "source": "4d04bc26f939b5c604c42d24f8f60ad4afe8ab41",
+  "environment": "Local Linux x86_64, signed standalone Wasmtime components and pinned reference JDK",
+  "programmes": {
+    "dependency": {
+      "qualificationRecord": {
+        "sha256": "sha256:33484ef4a50bc1712e48d3a4f540c1a9f0d0e9186acc649b320917aeb9213dd0",
+        "bytes": 457791
+      },
+      "component": {
+        "sha256": "sha256:d4d661318ad28b797a9dfdbd8c3bf2b6e6273dc5e8736b5081b36b348aa57f65",
+        "bytes": 1386051
+      },
+      "managedHeapBytes": 4194304,
+      "reference": [
+        {
+          "mode": "fresh",
+          "result": "checkpoint|fresh=1"
+        },
+        {
+          "mode": "dependency",
+          "result": "checkpoint|dependency=42|initializations=1|locals=root:child|error=retained|fresh=1"
+        },
+        {
+          "mode": "monitor",
+          "result": "checkpoint|monitor=42|initializations=1|locals=root:child|error=retained|fresh=1"
+        }
+      ],
+      "pluginControl": "DEPENDENCY_CHECKPOINT_CONTROL PASS actual-published-loop;original-instructions;unselected-negative;class-initializer-unmanaged-negatives",
+      "cases": [
+        {
+          "tenant": "examples",
+          "mode": "dependency",
+          "value": "checkpoint|dependency=42|initializations=1|locals=root:child|error=retained|fresh=1",
+          "cpuFuel": 9443095,
+          "peakMemoryBytes": 9726406,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "foreign",
+          "mode": "monitor",
+          "value": "checkpoint|monitor=42|initializations=1|locals=root:child|error=retained|fresh=1",
+          "cpuFuel": 9509477,
+          "peakMemoryBytes": 9726400,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "examples",
+          "mode": "monitor",
+          "value": "checkpoint|monitor=42|initializations=1|locals=root:child|error=retained|fresh=1",
+          "cpuFuel": 7980535,
+          "peakMemoryBytes": 10146256,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "foreign",
+          "mode": "dependency",
+          "value": "checkpoint|dependency=42|initializations=1|locals=root:child|error=retained|fresh=1",
+          "cpuFuel": 9553333,
+          "peakMemoryBytes": 10146262,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "examples",
+          "mode": "fresh",
+          "value": "checkpoint|fresh=1",
+          "cpuFuel": 4987344,
+          "peakMemoryBytes": 10146132,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "foreign",
+          "mode": "fresh",
+          "value": "checkpoint|fresh=1",
+          "cpuFuel": 4987344,
+          "peakMemoryBytes": 10146132,
+          "physicalIdleObservations": 1
+        }
+      ],
+      "missingGrant": [
+        {
+          "tenant": "examples",
+          "error": "permission-denied",
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0
+        },
+        {
+          "tenant": "foreign",
+          "error": "permission-denied",
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0
+        }
+      ],
+      "garbageCollectionObserved": false,
+      "cleanNodeShutdown": true,
+      "observationPeerContacts": 0,
+      "remainingDeployments": 0
+    },
+    "gc": {
+      "qualificationRecord": {
+        "sha256": "sha256:bd3b3d0fb4a546373f682d0d6c03eb5645a3bda161d32820ab91e4a8f0a26ca1",
+        "bytes": 481187
+      },
+      "component": {
+        "sha256": "sha256:39905b617c04134298243ed580b11044dc317764993f65d9eb48222c4215cb2f",
+        "bytes": 1958514
+      },
+      "managedHeapBytes": 4194304,
+      "reference": [
+        {
+          "mode": "fresh",
+          "result": "checkpoint-gc|fresh=1"
+        },
+        {
+          "mode": "gc",
+          "result": "checkpoint-gc|collections=root:child|arrays=42:42|references=31:32|errors=root:child|locals=19:20|initializations=1|fresh=1"
+        }
+      ],
+      "pluginControl": "DEPENDENCY_CHECKPOINT_CONTROL PASS actual-published-loop;original-instructions;unselected-negative;class-initializer-unmanaged-negatives",
+      "cases": [
+        {
+          "tenant": "examples",
+          "mode": "gc",
+          "value": "checkpoint-gc|collections=root:child|arrays=42:42|references=31:32|errors=root:child|locals=19:20|initializations=1|fresh=1",
+          "cpuFuel": 8332830,
+          "peakMemoryBytes": 10211878,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "foreign",
+          "mode": "gc",
+          "value": "checkpoint-gc|collections=root:child|arrays=42:42|references=31:32|errors=root:child|locals=19:20|initializations=1|fresh=1",
+          "cpuFuel": 8452280,
+          "peakMemoryBytes": 10211878,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "examples",
+          "mode": "fresh",
+          "value": "checkpoint-gc|fresh=1",
+          "cpuFuel": 4999938,
+          "peakMemoryBytes": 10211674,
+          "physicalIdleObservations": 1
+        },
+        {
+          "tenant": "foreign",
+          "mode": "fresh",
+          "value": "checkpoint-gc|fresh=1",
+          "cpuFuel": 4999938,
+          "peakMemoryBytes": 10211674,
+          "physicalIdleObservations": 1
+        }
+      ],
+      "missingGrant": [
+        {
+          "tenant": "examples",
+          "error": "permission-denied",
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0
+        },
+        {
+          "tenant": "foreign",
+          "error": "permission-denied",
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0
+        }
+      ],
+      "garbageCollectionObserved": true,
+      "cleanNodeShutdown": true,
+      "observationPeerContacts": 0,
+      "remainingDeployments": 0,
+      "gcReferenceControl": "GC_REFERENCE_CONTROL PASS real-full-gc-delegate;mark-weak-clear-sweep;lowlevel-reference-layout;original-unrelated-negatives;runtime-witness-separate",
+      "referenceCollector": {
+        "flags": [
+          "-XX:+UseSerialGC",
+          "-XX:-DisableExplicitGC",
+          "-Xms16m",
+          "-Xmx64m"
+        ],
+        "mxBeansRequired": [
+          "Copy",
+          "MarkSweepCompact"
+        ],
+        "gcModeCollectionCountIncreaseMinimum": 2,
+        "universalSystemGcGuarantee": false
+      }
+    }
+  },
+  "nativeOrigin": {
+    "receipt": {
+      "sha256": "sha256:2941feeccd0c3ac04e6f8b2d500c68f925cf549e98818ac210b8c1c21d85273e",
+      "bytes": 1496
+    },
+    "sourceHead": "4d04bc26f939b5c604c42d24f8f60ad4afe8ab41",
+    "sourceTree": "f595f39b3f4ded36f76b89625bf927d28318cbfc",
+    "tupleRole": "ordinary-defaults",
+    "hostAbiProfile": "lsf-host-abi-phase3-v5",
+    "wasmtimeVersion": "48.0.10",
+    "binaries": {
+      "latent": {
+        "sha256": "sha256:9d365b345bd9536417265fa8c3ff0afb866c4f71269131f06074a23aa51f665c",
+        "bytes": 79295168,
+        "actualFeatures": []
+      },
+      "latentd": {
+        "sha256": "sha256:3ba26d34d8c4e053402696ed0ae11416fd0cbce1c1598b08664dfd8bd7292fb8",
+        "bytes": 213515032,
+        "actualFeatures": []
+      },
+      "package": {
+        "sha256": "sha256:c6c0b20bf8a8846c0dcdbc01ae7ca50dfedcd53a6cf37166eef6321f7dbc578f",
+        "bytes": 22287208,
+        "actualFeatures": []
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:dd58496bdac533193ee293b1d6cb184eb4d60b39ec6de2acd6711f0637903de1",
+        "bytes": 15265008,
+        "actualFeatures": []
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:75c6bff1864261d8126d0975281d64f0f1d67a026c10663e5f25206cfb9e2306",
+        "bytes": 29295680,
+        "actualFeatures": []
+      }
+    }
+  },
+  "compilerContext": {
+    "qualificationRecord": {
+      "sha256": "sha256:b8d3551e8038f717a5d5095cc2d8ea59a09d117675ab32d5c9c520aa162390e5",
+      "bytes": 13548
+    },
+    "scope": "jvm-only-compiler-control",
+    "jdkVersion": "openjdk 25.0.5.1 2026-11-17 LTS",
+    "controls": {
+      "controls": [
+        {
+          "mode": "original",
+          "result": "CHECKPOINT_CONTEXT_CONTROL PASS original;direct;multihop;shared;virtual;class-unmanaged;managed-cycle;pinned-managed-entry;altered-entry-negatives;unresolved;bound;real-late-completion"
+        },
+        {
+          "mode": "corrected",
+          "result": "CHECKPOINT_CONTEXT_CONTROL PASS corrected;direct;multihop;shared;virtual;class-unmanaged;managed-cycle;pinned-managed-entry;altered-entry-negatives;unresolved;bound;real-late-completion"
+        }
+      ],
+      "compilerControls": [
+        {
+          "mode": "original",
+          "result": "CHECKPOINT_COMPILER_CONTROL PASS original;finite;initializer;unmanaged;managed;recursion;runtime-initializer;class-object-helper;string-copy-body;finite-unmanaged;nested-counted;changing-bound;wrapping-counted;reset-counted;exceptional-retry;unmanaged-class;transitive-initializer;near-max-counted;nested-polling;mutual-recursion;virtual-initializer;string-info-getter;string-info-declaration;string-info-parent;string-info-target;class-info-enum-count;class-info-managed-count-refused;class-info-enum-other-refused;class-info-declaration;class-info-parent;class-info-layout;class-info-target;class-info-header-shadow;compiler-archive-control;compiler-cache-isolation;number-override-refused;integer-field-identity;integer-hierarchy-bounds"
+        },
+        {
+          "mode": "corrected",
+          "result": "CHECKPOINT_COMPILER_CONTROL PASS corrected;finite;initializer;unmanaged;managed;recursion;runtime-initializer;class-object-helper;string-copy-body;finite-unmanaged;nested-counted;changing-bound;wrapping-counted;reset-counted;exceptional-retry;unmanaged-class;transitive-initializer;near-max-counted;nested-polling;mutual-recursion;virtual-initializer;string-info-getter;string-info-declaration;string-info-parent;string-info-target;class-info-enum-count;class-info-managed-count-refused;class-info-enum-other-refused;class-info-declaration;class-info-parent;class-info-layout;class-info-target;class-info-header-shadow;compiler-archive-control;compiler-cache-isolation;number-override-refused;integer-field-identity;integer-hierarchy-bounds"
+        }
+      ],
+      "monitorControls": [
+        {
+          "schemaVersion": "latent.java.monitor-async-control.v1",
+          "mode": "original",
+          "passed": true
+        },
+        {
+          "schemaVersion": "latent.java.monitor-async-control.v1",
+          "mode": "corrected",
+          "passed": true
+        }
+      ],
+      "classloaderControls": [
+        {
+          "mode": "original",
+          "result": "CHECKPOINT_COMPILER_CONTROL PASS original;finite;initializer;unmanaged;managed;recursion;runtime-initializer;class-object-helper;string-copy-body;finite-unmanaged;nested-counted;changing-bound;wrapping-counted;reset-counted;exceptional-retry;unmanaged-class;transitive-initializer;near-max-counted;nested-polling;mutual-recursion;virtual-initializer;string-info-getter;string-info-declaration;string-info-parent;string-info-target;class-info-enum-count;class-info-managed-count-refused;class-info-enum-other-refused;class-info-declaration;class-info-parent;class-info-layout;class-info-target;class-info-header-shadow;compiler-archive-control;compiler-cache-isolation;number-override-refused;integer-field-identity;integer-hierarchy-bounds\nCHECKPOINT_CLASSLOADER_CONTROL PASS original;isolated-jcl;unchanged-compiler-graph;classlib-archive-control"
+        },
+        {
+          "mode": "corrected",
+          "result": "CHECKPOINT_COMPILER_CONTROL PASS corrected;finite;initializer;unmanaged;managed;recursion;runtime-initializer;class-object-helper;string-copy-body;finite-unmanaged;nested-counted;changing-bound;wrapping-counted;reset-counted;exceptional-retry;unmanaged-class;transitive-initializer;near-max-counted;nested-polling;mutual-recursion;virtual-initializer;string-info-getter;string-info-declaration;string-info-parent;string-info-target;class-info-enum-count;class-info-managed-count-refused;class-info-enum-other-refused;class-info-declaration;class-info-parent;class-info-layout;class-info-target;class-info-header-shadow;compiler-archive-control;compiler-cache-isolation;number-override-refused;integer-field-identity;integer-hierarchy-bounds\nCHECKPOINT_CLASSLOADER_CONTROL PASS corrected;isolated-jcl;unchanged-compiler-graph;classlib-archive-control"
+        }
+      ]
+    }
+  }
+}

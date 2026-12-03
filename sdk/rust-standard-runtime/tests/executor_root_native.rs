@@ -367,3 +367,99 @@ fn captured_pool_and_control_retire_before_executor_completion_notification() {
     );
     runtime.stable_empty();
 }
+
+#[test]
+fn release_callback_cannot_observe_an_empty_root_or_retry_an_uncertain_drop() {
+    unsafe fn interrupted(_: NonNull<()>) {
+        event("release-attempt");
+        let nested = unsafe { root::progress_all() };
+        event(if nested.is_some() {
+            "nested-ready"
+        } else {
+            "nested-pending"
+        });
+        panic!("pool release interrupted before consuming its Arc");
+    }
+
+    let mut runtime = Installed::new();
+    let pool = state(Progress::Quiescent);
+    let pointer = pool_pointer(pool.clone());
+    let handle = unsafe {
+        root::register(
+            pointer,
+            root::Callbacks {
+                progress,
+                release: interrupted,
+            },
+        )
+    }
+    .unwrap();
+    let stamp = unsafe { root::progress_all() }.expect("initial quiescent pool");
+    pool.progress.set(Progress::Releasable);
+    clear_events();
+    let unwind = std::panic::catch_unwind(|| unsafe { root::progress_all() });
+    let after = unsafe { root::progress_all() };
+    let release_events = events();
+    let charged = owners();
+    let stamp_current = root::unchanged(stamp);
+    let admits_work = root::owns(handle, pointer);
+
+    // The fixture retained its one original Arc before unwinding. Tear down
+    // its physical pool and the entire test runtime after taking observations.
+    drop(unsafe { Arc::from_raw(pointer.cast::<Pool>().as_ptr()) });
+    *runtime.0.executors.get_mut() = root::Registry::new();
+    runtime.stable_empty();
+
+    assert!(unwind.is_err());
+    assert_eq!(release_events, ["release-attempt", "nested-pending"]);
+    assert_eq!(charged, 1, "original Executor must stay charged");
+    assert!(
+        !stamp_current,
+        "entering release invalidates a quiescent stamp"
+    );
+    assert!(
+        !admits_work,
+        "releasing ownership cannot admit new worker calls"
+    );
+    assert!(
+        after.is_none(),
+        "uncertain destruction cannot complete root drain"
+    );
+}
+
+#[test]
+fn a_sibling_released_in_a_nested_scan_is_skipped_by_the_original_scan() {
+    unsafe fn release_with_sibling(pointer: NonNull<()>) {
+        assert!(unsafe { root::progress_all() }.is_none());
+        assert_eq!(owners(), 1, "only the pool on the release stack remains");
+        unsafe { release(pointer) };
+    }
+
+    let runtime = Installed::new();
+    let first = pool_pointer(state(Progress::Releasable));
+    unsafe {
+        root::register(
+            first,
+            root::Callbacks {
+                progress,
+                release: release_with_sibling,
+            },
+        )
+    }
+    .unwrap();
+    register_pool(state(Progress::Releasable));
+    clear_events();
+    assert!(unsafe { root::progress_all() }.is_none());
+    assert_eq!(
+        events(),
+        [
+            "drop-pool",
+            "settle-executor",
+            "notify-completion",
+            "drop-pool",
+            "settle-executor",
+            "notify-completion"
+        ],
+    );
+    runtime.stable_empty();
+}

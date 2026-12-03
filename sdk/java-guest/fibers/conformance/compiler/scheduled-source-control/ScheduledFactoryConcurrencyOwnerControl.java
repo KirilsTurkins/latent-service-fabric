@@ -252,6 +252,7 @@ public final class ScheduledFactoryConcurrencyOwnerControl {
             catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
             return new Thread(target);
         });
+        pool.setRemoveOnCancelPolicy(true);
         var future = pool.scheduleAtFixedRate(calls::incrementAndGet, 1, 1, TimeUnit.DAYS);
         Thread manual = new Thread(() -> { try { ((Runnable)future).run(); } catch (Throwable failure) { error.set(failure); } });
         try {

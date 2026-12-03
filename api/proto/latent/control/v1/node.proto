@@ -250,6 +250,8 @@ enum DiagnosticReason {
   DIAGNOSTIC_REASON_NATIVE_THREAD_START_LIMIT = 24;
   DIAGNOSTIC_REASON_NATIVE_MEMORY_EXHAUSTED = 25;
   DIAGNOSTIC_REASON_GUEST_STACK_EXHAUSTED = 26;
+  // Cleanup bound is zero. Calculated requirement counts owners still to settle.
+  DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING = 27;
 }
 
 enum DiagnosticProfile {

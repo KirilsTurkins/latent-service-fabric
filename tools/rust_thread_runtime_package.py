@@ -8,6 +8,7 @@ neither change is presented as original compiler input or runtime authority.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import tarfile
 import time
@@ -76,6 +77,36 @@ PINS = {
 }
 COMPONENT_SHA = 'sha256:0d66c4828a608e9ec0048205ac6f38539e417f62dbdaeb6b7bdc245aa1c073c8'
 WRAPPED = {'bytes': 511729, 'sha256': 'sha256:c3135d063fae81a2dc651d4f102b2bcdd53eacf197406104aad4e3b405dfe97c'}
+
+
+@dataclass(frozen=True)
+class CompilerOrigin:
+    source: str
+    run: int
+    event: str
+    members: dict
+    archive_entries: int
+    expanded_bytes: int
+    catalogue: str
+    component_file: str
+    component_sha: str
+    component_bytes: int
+    wrapped: dict
+
+
+RETAINED = CompilerOrigin(SOURCE, RUN, EVENT, PINS, 7262, 103848865, 'rust_catalogue',
+    'catalogue-normal-component.wasm', COMPONENT_SHA, 250281, WRAPPED)
+WORKER_U64 = CompilerOrigin(
+    '62560991db5afbb6f5fcad4ed0c30c9861fbc604', 46938543688, 'workflow_dispatch', {
+        'application-source-and-capture.tar.gz': (20299894, 'fbf66ba862b4f7232d04afdd0f460b89a3e5892461f4a2b44d7aa6aca30f6b83'),
+        'source-inputs.json': (9348, '5d6f3ff60f8469c7ddba72fe4008e8710d2a3279fc25fbe25a346e1ef623990d'),
+        'raw-core.wasm': (265022, '8090204cae7b8965e8da087e074598f10042bf200718182a6de9e82055885dd1'),
+        'observation.json': (5426, '2f0e7682754ab01fc628feda37615afb74f50ba17eacc99e60a753df4747f324'),
+    }, 7322, 103071219, 'rust_catalogue/worker-u64-v1', 'normal-component.wasm',
+    'sha256:cee6cc03688720316b1409ea0cbc7b0c868a2346eb7355f1ff29886a1100334a', 253471,
+    {'bytes': 518538, 'sha256': 'sha256:919045c473956400408805dff9987dba69693ce86ae913cce68f2e01872b6730'})
+
+
 PROFILE = 'rust-context40-sync-cooperative-v1'
 SOURCE_IMPORTS = ('latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',
                   'latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
@@ -98,10 +129,10 @@ world service {
 '''
 
 
-def original_files(artifact: Path) -> tuple[dict[str, bytes], dict]:
+def original_files(artifact: Path, origin=RETAINED) -> tuple[dict[str, bytes], dict]:
     """Authenticate a finite retained snapshot without materializing its CAS."""
     identities = {}
-    for name, (size, sha) in PINS.items():
+    for name, (size, sha) in origin.members.items():
         actual = file_identity(artifact / name, 32 * 1024 * 1024)
         require(actual == {'bytes': size, 'sha256': 'sha256:' + sha},
                 'rust-thread-exact-retained-compiler-material')
@@ -114,7 +145,7 @@ def original_files(artifact: Path) -> tuple[dict[str, bytes], dict]:
     files, seen, total = {}, set(), 0
     with tarfile.open(artifact / 'application-source-and-capture.tar.gz', 'r:gz') as archive:
         for ordinal, member in enumerate(archive):
-            require(ordinal < 7262 and member.isfile() and 0 <= member.size <= 4 * 1024 * 1024
+            require(ordinal < origin.archive_entries and member.isfile() and 0 <= member.size <= 4 * 1024 * 1024
                     and member.name not in seen, 'rust-thread-original-archive-shape')
             seen.add(member.name)
             total += member.size
@@ -124,36 +155,36 @@ def original_files(artifact: Path) -> tuple[dict[str, bytes], dict]:
                 require({'size': len(payload), 'digest': digest(payload)} == expected[member.name],
                         'rust-thread-original-snapshot-file')
                 files[member.name] = payload
-    require(len(seen) == 7262 and total == 103848865 and set(files) == set(expected)
+    require(len(seen) == origin.archive_entries and total == origin.expanded_bytes and set(files) == set(expected)
             and inventory(files) == read_file(artifact / 'source-inputs.json', 16 * 1024),
             'rust-thread-complete-original-application-snapshot')
     require(files.get('wit/world.wit') == ORIGINAL_WIT, 'rust-thread-exact-original-public-wit')
     return files, identities
 
 
-def wrap_original(original: bytes, component: bytes) -> bytes:
+def wrap_original(original: bytes, component: bytes, origin=RETAINED) -> bytes:
     """Untrusted preimage framing only; the selected native host recomputes it."""
-    require(digest(original) == 'sha256:' + PINS['raw-core.wasm'][1]
-            and digest(component) == COMPONENT_SHA and len(component) == 250281,
+    require(digest(original) == 'sha256:' + origin.members['raw-core.wasm'][1]
+            and digest(component) == origin.component_sha and len(component) == origin.component_bytes,
             'rust-thread-original-component-pair')
     name = b'latent-rust-original-core-v1'
     payload = unsigned(len(name)) + name + b'LSFRPR01' + len(original).to_bytes(4, 'little') + original
     wrapped = component + section(0, payload)
-    require({'bytes': len(wrapped), 'sha256': digest(wrapped)} == WRAPPED,
+    require({'bytes': len(wrapped), 'sha256': digest(wrapped)} == origin.wrapped,
             'rust-thread-exact-qualified-component-framing')
     return wrapped
 
 
-def prepare(artifact: Path, native: dict, output: Path, commands: Commands) -> dict:
+def prepare(artifact: Path, native: dict, output: Path, commands: Commands, *, origin=RETAINED) -> dict:
     output = fresh(output)
     assembly_started = int(time.time())
-    files, identities = original_files(artifact)
+    files, identities = original_files(artifact, origin)
     prior_raw = read_file(artifact / 'observation.json', 16 * 1024)
     prior = json.loads(prior_raw)
     require(prior['actualApplicationCoreCompiled'] is True and prior['normalBuildComplete'] is False
             and prior['normalComponentGateRefused'] is True
             and prior['capture']['sourceDigest'] == digest(inventory(files))
-            and prior['originalCore']['digest'] == 'sha256:' + PINS['raw-core.wasm'][1],
+            and prior['originalCore']['digest'] == 'sha256:' + origin.members['raw-core.wasm'][1],
             'rust-thread-retained-original-compiler-observation')
     recipe_names = tuple(dict.fromkeys((*selected_recipe(),
         '.github/workflows/rust-thread-runtime.yml', 'tools/rust_thread_runtime_native_products.py',
@@ -191,13 +222,13 @@ def prepare(artifact: Path, native: dict, output: Path, commands: Commands) -> d
     require(set(surface['imports']) == set(IMPORTS)
             and surface['exports'] == ['examples:greeting/api@1.0.0'],
             'rust-thread-exact-projected-contract-surface')
-    base = ROOT / 'crates/latent-component-threading/src/rust_catalogue'
+    base = ROOT / 'crates/latent-component-threading/src' / origin.catalogue
     component = wrap_original(read_file(artifact / 'raw-core.wasm', 1024 * 1024),
-                              read_file(base / 'catalogue-normal-component.wasm', 2 * 1024 * 1024))
+                              read_file(base / origin.component_file, 2 * 1024 * 1024), origin)
     (output / 'component.wasm').write_bytes(component)
     record = {'schemaVersion': 'latent.rust.thread-runtime.projection.v1',
-        'compilerSource': SOURCE, 'compilerRun': str(RUN), 'compilerRunAttempt': 1,
-        'compilerRunEvent': EVENT,
+        'compilerSource': origin.source, 'compilerRun': str(origin.run), 'compilerRunAttempt': 1,
+        'compilerRunEvent': origin.event,
         'retirementPreviousCompilerSource': RETIREMENT_PREVIOUS_SOURCE,
         'retirementPreviousCompilerRun': RETIREMENT_PREVIOUS_RUN,
         'retirementPreviousCompilerEvent': RETIREMENT_PREVIOUS_EVENT,
@@ -288,6 +319,6 @@ def prepare(artifact: Path, native: dict, output: Path, commands: Commands) -> d
     write_json(output / 'BUILD-COMPLETE.json', {'formatVersion': 1,
         'observationDigest': digest(read_file(output / 'build-observation.json')),
         'sourceDigest': digest(inventory(files)), 'componentDigest': digest(component),
-        'packageAssembled': True, 'applicationRecompiled': False, 'retainedCompilerSource': SOURCE,
+        'packageAssembled': True, 'applicationRecompiled': False, 'retainedCompilerSource': origin.source,
         'normalRustBuilderRouteOpened': False, 'commands': commands.records})
     return record

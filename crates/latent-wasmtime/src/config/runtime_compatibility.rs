@@ -20,6 +20,8 @@ impl WasmtimeConfig {
             Some(crate::NativeThreadProfile::RustContext40SyncCooperativeV1) => true,
             #[cfg(feature = "development-rust-http-combined")]
             Some(crate::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1) => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1) => true,
             _ => false,
         };
         if self.selected_thread_profile()

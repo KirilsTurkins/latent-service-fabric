@@ -112,16 +112,7 @@ impl InboxIdentity {
     /// digest is deliberately excluded: changed bytes must conflict with the
     /// original command rather than select a second execution owner.
     pub fn command_key(&self) -> Result<String, AtomicError> {
-        self.validate()?;
-        let identity = Identity::derive(
-            b"lsf-inbox-command-key-v1\0",
-            &[
-                self.provider.as_bytes(),
-                self.binding.as_bytes(),
-                self.message.as_bytes(),
-            ],
-        );
-        Ok(format!("inbox-{}", identity.hex()))
+        inbox_command_key(&self.provider, &self.binding, &self.message)
     }
     fn encode(&self, out: &mut Encoder) -> Result<(), AtomicError> {
         for text in [&self.provider, &self.binding, &self.message] {
@@ -140,6 +131,21 @@ impl InboxIdentity {
         inbox.validate().map_err(|_| AtomicError::Corrupt)?;
         Ok(inbox)
     }
+}
+
+pub(super) fn inbox_command_key(
+    provider: &str,
+    binding: &str,
+    message: &str,
+) -> Result<String, AtomicError> {
+    for part in [provider, binding, message] {
+        id(part)?;
+    }
+    let identity = Identity::derive(
+        b"lsf-inbox-command-key-v1\0",
+        &[provider.as_bytes(), binding.as_bytes(), message.as_bytes()],
+    );
+    Ok(format!("inbox-{}", identity.hex()))
 }
 
 pub(super) fn inbox_row_key(
@@ -565,8 +571,7 @@ impl DurableResult {
         committed_view_token: Vec<u8>,
     ) -> Result<Self, AtomicError> {
         value.validate().map_err(|_| AtomicError::Limit)?;
-        if value.bytes.len() > record.result_policy.maximum_result_bytes
-            || committed_version.incarnation != incarnation(&record.key)?
+        if committed_version.incarnation != incarnation(&record.key)?
             || committed_version.generation == 0
             || outcome == Outcome::Pending
             || (outcome == Outcome::Committed) != code.is_none()
@@ -582,6 +587,11 @@ impl DurableResult {
         )?;
         if identity.namespace != committed_version {
             return Err(AtomicError::Invalid);
+        }
+        // An installed result cap is a quota refusal, not malformed metadata.
+        // Keep structural validation ahead of the limit classification.
+        if value.bytes.len() > record.result_policy.maximum_result_bytes {
+            return Err(AtomicError::Limit);
         }
         let digest = result_payload_digest(
             outcome,

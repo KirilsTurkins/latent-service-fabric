@@ -79,34 +79,41 @@ fn indirect(
     Ok(names)
 }
 
-// The raw creation function moves to the last index. Retain just its entry and
-// emit it after the unmoved entries. The parser checks original index ordering.
-fn ordered<T>(
-    rewrite: &mut super::RewriteAdmission,
+// Admission appends one wrapper. Root wrapping appends up to three bodies.
+// Retain only the relocated rows and emit those in their new index order.
+fn ordered<T, R: Reencode<Error = &'static str>>(
+    rewrite: &mut R,
+    original_functions: u32,
     rows: impl Iterator<Item = Result<(u32, T), Error>>,
     mut append: impl FnMut(u32, T),
 ) -> Result<(), Error> {
-    let mut moved = None;
+    let mut moved = [None, None, None];
     for row in rows {
         let (index, value) = row?;
-        if index >= rewrite.plan.function {
+        if index >= original_functions {
             return Err(Error::UserError("rust-derived-name-function-bound"));
         }
         let mapped = rewrite.function_index(index)?;
-        if mapped == rewrite.plan.function {
-            moved = Some(value);
+        if let Some(offset) = mapped.checked_sub(original_functions) {
+            let slot = moved
+                .get_mut(offset as usize)
+                .ok_or(Error::UserError("rust-derived-name-function-bound"))?;
+            if slot.replace((mapped, value)).is_some() {
+                return Err(Error::UserError("rust-derived-name-duplicate"));
+            }
         } else {
             append(mapped, value);
         }
     }
-    if let Some(value) = moved {
-        append(rewrite.plan.function, value);
+    for (index, value) in moved.into_iter().flatten() {
+        append(index, value);
     }
     Ok(())
 }
 
-pub(super) fn ordered_subsection(
-    rewrite: &mut super::RewriteAdmission,
+pub(crate) fn ordered_subsection<R: Reencode<Error = &'static str>>(
+    rewrite: &mut R,
+    original_functions: u32,
     output: &mut NameSection,
     section: Name<'_>,
 ) -> Result<(), Error> {
@@ -118,7 +125,9 @@ pub(super) fn ordered_subsection(
                 let row = row?;
                 Ok((row.index, row.name))
             });
-            ordered(rewrite, rows, |index, name| names.append(index, name))?;
+            ordered(rewrite, original_functions, rows, |index, name| {
+                names.append(index, name)
+            })?;
             output.functions(&names);
         }
         Name::Local(map) | Name::Label(map) => {
@@ -127,7 +136,9 @@ pub(super) fn ordered_subsection(
                 let row = row?;
                 Ok((row.index, reencode::utils::name_map(row.names, Ok)?))
             });
-            ordered(rewrite, rows, |index, inner| names.append(index, &inner))?;
+            ordered(rewrite, original_functions, rows, |index, inner| {
+                names.append(index, &inner)
+            })?;
             if labels {
                 output.labels(&names);
             } else {

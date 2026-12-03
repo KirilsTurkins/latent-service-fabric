@@ -1,0 +1,218 @@
+{
+  "schemaVersion": "latent.c.standard-stream-authority.v1",
+  "environment": "Linux x86_64, development outbound stream provider, local demo signing",
+  "status": "passed",
+  "component": {
+    "sha256": "sha256:ddc617733bee46b88589eb94815497fe0335360f4d7745d182cc6ee9f92518e5",
+    "bytes": 58841
+  },
+  "publication": "publication:sha256:10f345a1269e00c5970160199c2855242a28747e1be5a3ba5bc71440314e722d",
+  "httpPolicy": {
+    "GET": "allow",
+    "POST": "deny"
+  },
+  "cases": [
+    {
+      "case": "missing",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "314494"
+      },
+      "contacts": 0
+    },
+    {
+      "case": "http-standard",
+      "value": [
+        {
+          "ok": "standard-permission-denied"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "11040",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "2597577",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "7249"
+      },
+      "contacts": 0
+    },
+    {
+      "case": "http-canonical",
+      "value": [
+        {
+          "ok": "canonical-denied-zero-prefix"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "8834",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "2532051",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "5780"
+      },
+      "contacts": 0
+    },
+    {
+      "case": "allowed",
+      "value": [
+        {
+          "ok": "wrote-three"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "11297",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "2671046",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "130717"
+      },
+      "contacts": 1
+    },
+    {
+      "case": "alternate-standard",
+      "value": [
+        {
+          "ok": "standard-permission-denied"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "11040",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "2595043",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "3511"
+      },
+      "contacts": 0
+    },
+    {
+      "case": "alternate-canonical",
+      "value": [
+        {
+          "ok": "canonical-denied-zero-prefix"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "8834",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "2529515",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "3740"
+      },
+      "contacts": 0
+    },
+    {
+      "case": "fresh-allowed",
+      "value": [
+        {
+          "ok": "wrote-three"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "11297",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "2671142",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "128499"
+      },
+      "contacts": 1
+    },
+    {
+      "case": "revoked",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "1276"
+      },
+      "contacts": 0
+    }
+  ],
+  "allowedContacts": 2,
+  "alternateContacts": 0,
+  "cleanShutdown": true,
+  "sourceCommit": "2d426ce9902647e40918290a86b3c5ab67eea5c3",
+  "nativeProducts": {
+    "latent": {
+      "bytes": 78731872,
+      "sha256": "sha256:daa9fb184a95a3754b238eadb53eed8c0f99fabb164f076b75343cd3c4802ff2"
+    },
+    "latentd": {
+      "bytes": 214706072,
+      "sha256": "sha256:bc1de1a5d23d4d9b17c295cd7c57604a8c4b73dcec7fd4832516c6a63d3d4203"
+    },
+    "capsule_authoring": {
+      "bytes": 29242304,
+      "sha256": "sha256:2ce6119b79522452c2917203e33100e14f5f4684cafc0742436e322fa1d7ca6a"
+    },
+    "capsule_contracts": {
+      "bytes": 18242936,
+      "sha256": "sha256:9345f3c9755c4d49c553d0b124dfd02ced9a8cbe759262e3ee7863fef8f2840c"
+    },
+    "package": {
+      "bytes": 22117032,
+      "sha256": "sha256:be25dde4d63c97e7941494eb6cf75625fda4938888b70dcbac8c9e6ddedfb13e"
+    }
+  }
+}

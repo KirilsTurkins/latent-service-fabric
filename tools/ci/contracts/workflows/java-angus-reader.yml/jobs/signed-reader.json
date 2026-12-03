@@ -1,0 +1,90 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Published Angus line reader on the ordinary signed Java SDK",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "actions/setup-java",
+        "with": {
+          "distribution": "temurin",
+          "java-version": "25.0.5+100000002.0.LTS"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Install the pinned Java compiler and WIT tooling",
+        "run": "set -euo pipefail\npython3 -m pip install --requirement tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev\ncurl --fail --location --retry 3 --max-time 180 \\\n  https://services.gradle.org/distributions/gradle-9.9.3-bin.zip -o \"$RUNNER_TEMP/gradle.zip\"\necho \"4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b  $RUNNER_TEMP/gradle.zip\" | sha256sum --check --strict\nunzip -q \"$RUNNER_TEMP/gradle.zip\" -d \"$RUNNER_TEMP\"\necho \"$RUNNER_TEMP/gradle-9.9.3/bin\" >> \"$GITHUB_PATH\"\ntimeout --signal=KILL 180s curl --fail --location \\\n  --retry 3 --retry-all-errors --retry-delay 1 --max-time 60 \\\n  https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \\\n  -o \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\necho \"87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171  $RUNNER_TEMP/wasi-sdk.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/wasi-sdk.tar.gz\" -C \"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/java-bindgen\"\necho \"$RUNNER_TEMP/java-bindgen\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and standalone node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd\nmkdir -m 700 \"$RUNNER_TEMP/java-reader-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/java-reader-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "signed-reader",
+        "name": "Compile the unchanged published reader and run the signed property and byte cases",
+        "run": "python3 -B tools/qualify_java_angus_reader.py --native \"$RUNNER_TEMP/java-reader-native\" --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" --output \"$RUNNER_TEMP/java-angus-reader\""
+      },
+      {
+        "if": "always()",
+        "name": "Retain the component identity, compiler selection and signed outcomes",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "java-angus-reader-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/java-angus-reader/qualification.json\n${{ runner.temp }}/java-angus-reader/angus-*.json\n${{ runner.temp }}/java-angus-reader/authoring/BUILD-*.json\n${{ runner.temp }}/java-angus-reader/authoring/closed-filesystem-profile.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 65
+  },
+  "jobId": "signed-reader",
+  "kind": "job",
+  "reviewReason": "Capture the published Angus dependency graph and compare the ordinary signed Java reader, guest System properties and reference JDK.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/java-angus-reader.yml"
+}

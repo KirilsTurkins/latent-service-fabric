@@ -310,6 +310,36 @@ class ZeroClockControls(unittest.TestCase):
             self.assertEqual(receipt['signedCases'][0]['fresh'], 'success')
             self.assertIn('original-wait-retired', receipt['providerObservations'])
 
+    def test_sleep_deadlines_require_both_edges_and_original_owned_waits(self):
+        rows = [dict(rootMillis=limit, requestedMillis=1000, outcome='deadline-exceeded', fresh=42,
+                     originalProviderWaitPending=True, pendingProviderWaits=0, liveStores=0,
+                     liveInstances=0, reservations=0, reservedFuel=0, reservedMemory=0)
+                for limit in (500, 1000)]
+        result = ('\n'.join([f'test {owner.SLEEP_DEADLINE_CASE} ... ok',
+                    *['GO_SLEEP_DEADLINE_CASE ' + json.dumps(row) for row in rows],
+                    'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 101 filtered out;']) + '\n').encode()
+        diagnostic = b''
+        for sequence, limit in enumerate((500, 1000), 1):
+            diagnostic += (f'LSF-GO-ZERO-CLOCK-V1|wait-pending|0|10000000\n'
+                f'LSF-GO-NODE-STOP-TIMER-V1|pending|wait-pending|{sequence}|9|0|1\n'
+                f'LSF-GO-SLEEP-DEADLINE-V1|advance|0|{limit}\n'
+                f'LSF-GO-SLEEP-DEADLINE-V1|retired|{limit}|0\n'
+                f'LSF-GO-SLEEP-DEADLINE-V1|fresh|1001|0\n').encode()
+        self.assertEqual(owner.sleep_deadline_observations(result, diagnostic, 101)['cases'], rows)
+        for before, after in ((b'10000000', b'5000000'), (b'|2|9|0|1', b'|1|9|0|1'),
+                              (b'|1|9|0|1', b'|1|9|0|0'), (b'advance|0|500', b'advance|0|1000'),
+                              (b'fresh|1001|0', b'fresh|1000|0')):
+            with self.subTest(witness=before), self.assertRaises(ValueError):
+                owner.sleep_deadline_observations(result, diagnostic.replace(before, after), 101)
+        for before, after in ((b'"rootMillis": 500', b'"rootMillis": 1000'),
+                              (b'deadline-exceeded', b'cancelled'),
+                              (b'"liveStores": 0', b'"liveStores": false'),
+                              (b'"reservations": 0', b'"reservations": 0, "reservations": 0')):
+            with self.subTest(row=before), self.assertRaises(ValueError):
+                owner.sleep_deadline_observations(result.replace(before, after), diagnostic, 101)
+        with self.assertRaises(ValueError):
+            owner.sleep_deadline_observations(result, diagnostic, 102)
+
     def test_native_ticker_reference_is_strictly_parsed_and_source_bound(self):
         def encoded(rows):
             return b'\n'.join(json.dumps(row).encode() for row in rows) + b'\n'

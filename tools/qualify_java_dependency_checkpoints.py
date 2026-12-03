@@ -104,6 +104,10 @@ def select_native(prepared, commands, output):
             binary.chmod(0o700)
         return binaries, origin, verify
 
+    return build_current_native(commands, output)
+
+
+def build_current_native(commands, output):
     commands.environment.update(CARGO_TARGET_DIR=os.environ.get('CARGO_TARGET_DIR', str(ROOT / 'target')),
         CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0', CARGO_INCREMENTAL='0')
     pins = tomllib.loads((ROOT / 'tools/toolchain.toml').read_text())

@@ -69,7 +69,14 @@ PUBLISHED_EXPECTED = (
 LOST_REPLY_EXPECTED = (
     ('published-lost-reply', 0, 'published-smtp-delivery-unknown', 1),
     ('published-fresh-after-lost-reply', 1, 'published-smtp-fresh', 1),
+    ('published-explicit-retry-at-limit', 2, 'explicit-retry-after-unknown:published-smtp-dial-error', 1),
+    ('published-explicit-retry-acknowledged', 2,
+     'explicit-retry-after-unknown:published-smtp-delivery-acknowledged', 2),
+    ('published-explicit-retry-revoked', 2, 'permission-denied-before-store', 0),
 )
+# Original outbound allowance, settled connect charge, accepted messages, and
+# final message replies observed by the peer for each case in order.
+LOST_REPLY_ACCOUNTING = ((8, 1, 1, 0), (8, 1, 0, 0), (1, 1, 1, 0), (2, 2, 2, 1), (8, 0, 0, 0))
 
 
 def workflow_profile(event: str, branch: str, choice: str) -> str:
@@ -198,16 +205,22 @@ def outcomes(raw: bytes, filtered: int = 0, program: str = 'standard') -> dict:
             raise ValueError('Go-smtp-tls-runtime-exact-event-order-required')
 
     expected = []
-    for label, mode, result, contacts in selected_rows:
+    for index, (label, mode, result, contacts) in enumerate(selected_rows):
         expected.append((b'GO_SMTP_OWNER', {'case': label, 'stores': 0, 'instances': 0,
             'streamOwners': 0, 'ioOwners': 0, 'kernelRetirementQualified': False}))
-        expected.append((b'GO_SMTP_CASE', {'case': label, 'mode': mode, 'result': result, 'contacts': contacts}))
+        case = {'case': label, 'mode': mode, 'result': result, 'contacts': contacts}
+        if program == 'published-lost-reply':
+            budget, charged, mutations, replies = LOST_REPLY_ACCOUNTING[index]
+            case.update(outboundRequestBudget=budget, outboundRequestsCharged=charged,
+                        peerMutations=mutations, sentMutationReplies=replies)
+        expected.append((b'GO_SMTP_CASE', case))
     complete = {'cases': 6, 'contacts': 6, 'cleanLogicalProviderStop': True,
         'kernelRetirementQualified': False, 'normalProviderInstalled': False, 'hostTlsQualified': False}
     if program == 'published':
         complete.update(cases=7, contacts=7, peerMutations=1)
     if program == 'published-lost-reply':
-        complete = {'cases': 2, 'contacts': 2, 'peerMutations': 1, 'postCompletionReplayWindowMillis': 250,
+        complete = {'cases': 5, 'contacts': 5, 'peerMutations': 4, 'sentMutationReplies': 1,
+            'signedGuestInvocations': 4, 'postCompletionReplayWindowMillis': 250,
             'cleanLogicalProviderStop': True, 'kernelRetirementQualified': False,
             'normalProviderInstalled': False, 'hostTlsQualified': False}
     expected.append((b'GO_SMTP_COMPLETE', complete))
@@ -300,7 +313,9 @@ def contracts_artifact(raw: bytes, root: Path) -> Path:
 
 
 def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile: str = MANAGED_PROFILE,
-            program: str = 'standard') -> dict:
+            program: str = 'standard', standalone_packager: Path | None = None) -> dict:
+    if standalone_packager is not None and not (program == 'published' and profile == STACK_PROFILE):
+        raise ValueError('Go-installed-smtp-requires-published-v7')
     if profile not in (MANAGED_PROFILE, STACK_PROFILE):
         raise ValueError('Go-smtp-tls-runtime-profile-not-selected')
     if program not in ('standard', 'published', 'published-lost-reply') or program != 'standard' and profile != STACK_PROFILE:
@@ -315,7 +330,7 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
     before = source_inputs(root)
     inputs = encoded(before)
     (output / 'native-inputs.json').write_bytes(inputs)
-    schema = ('latent.go.published-smtp.lost-reply.v1' if program == 'published-lost-reply' else
+    schema = ('latent.go.published-smtp.lost-reply.v2' if program == 'published-lost-reply' else
               'latent.go.published-smtp.runtime.v2' if program == 'published' else
               'latent.go.smtp-tls.runtime.v1' if profile == MANAGED_PROFILE else 'latent.go.smtp-tls.runtime.v7.v1')
     record = {'schemaVersion': schema, 'sourceRevision': revision,
@@ -386,6 +401,8 @@ def qualify(root: Path, output: Path, revision: str, reference_go: Path, profile
                      '--output', str(prepared), '--contracts-tool', str(contracts),
                      '--deadline-seconds', str(remaining)]
             if program == 'published-lost-reply': args.append('--lost-reply')
+            if standalone_packager is not None:
+                args.extend(['--packager', str(standalone_packager.resolve(strict=True))])
             command(args, 'published-compile', remaining, 1024 * 1024)
             compiled = json.loads(read_file(prepared / 'GO-SMTP-PUBLISHED-COMPILE.json', 4 * 1024 * 1024))
             fixture = root / 'sdk/go-guest/runtime/published-smtp-conformance'
@@ -473,6 +490,7 @@ if __name__ == '__main__':
     selection.add_argument('--profile', choices=(MANAGED_PROFILE, STACK_PROFILE))
     selection.add_argument('--workflow-selection', action='store_true')
     parser.add_argument('--program', choices=('standard', 'published', 'published-lost-reply'))
+    parser.add_argument('--standalone-packager', type=Path, help='assemble the published v7 client for standalone execution')
     arguments = parser.parse_args()
     if arguments.workflow_selection:
         if arguments.program is not None:
@@ -484,4 +502,4 @@ if __name__ == '__main__':
         profile = arguments.profile or MANAGED_PROFILE
         program = arguments.program or 'standard'
     print(json.dumps(qualify(ROOT, arguments.output.resolve(), arguments.source_commit, arguments.reference_go,
-                             profile, program)))
+                             profile, program, arguments.standalone_packager)))

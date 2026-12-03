@@ -152,7 +152,12 @@ fn logical_finalization_cannot_hide_a_guest_owned_native_or_task_record() {
         let context = StackContext::new(budget.clone(), runtime.clone(), 64 * 1024).unwrap();
         let extra = runtime.register(kind, None).unwrap();
         runtime.begin_drain();
-        assert!(context.finish_logical().is_err());
+        let failure = context.finish_logical().unwrap_err();
+        let observed = latent_core::diagnostic::ActivationDiagnostic::from_error(&failure);
+        assert_eq!(
+            observed,
+            Some(latent_core::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(1))
+        );
         drop(extra);
         context.finish_logical().unwrap();
         drop(context);

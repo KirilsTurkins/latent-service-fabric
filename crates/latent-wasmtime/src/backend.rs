@@ -716,12 +716,12 @@ impl WasmtimeBackend {
                     .and_then(crate::development_borrow_admission::Observer::snapshot),
             );
         let lift_proven = codec_capacity_error.is_none();
-        let lifecycle_error = store
+        let runtime_error = store
             .data_mut()
             .runtime
             .as_mut()
-            .and_then(|runtime| runtime.finalize().err())
-            .or(codec_capacity_error);
+            .and_then(|runtime| runtime.finalize().err());
+        let lifecycle_error = runtime_error.as_ref().or(codec_capacity_error.as_ref());
         store.runtime_finalized(lifecycle_error.is_none(), lift_proven);
         let memory_exhausted = call_result
             .as_ref()
@@ -759,7 +759,9 @@ impl WasmtimeBackend {
                         message: "runtime-lifecycle-unproven".into(),
                         guest_backtrace: Vec::new(),
                         metadata: Metadata::new(),
-                        diagnostic: None,
+                        diagnostic: runtime_error
+                            .as_ref()
+                            .and_then(latent_core::diagnostic::ActivationDiagnostic::from_error),
                     },
                     consumption,
                 })
@@ -919,12 +921,14 @@ impl WasmtimeBackend {
                     0
                 },
                 !self.config.owned_native_threads,
-                #[cfg(feature = "development-rust-http-combined")]
-                matches!(
-                    runtime.threading,
-                    crate::component_threading::Authentication::RustCombinedHttpVerified(_)
-                )
-                .then_some((&runtime.threading, &runtime.descriptor)),
+                #[cfg(any(
+                    feature = "development-rust-http-combined",
+                    feature = "development-rust-worker-http"
+                ))]
+                runtime
+                    .threading
+                    .uses_combined_http_stacks()
+                    .then_some((&runtime.threading, &runtime.descriptor)),
             )?;
             // Native admission was charged before the first engine counter is
             // installed. Its original fuel is never copied into a fresh allowance.
