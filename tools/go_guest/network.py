@@ -51,12 +51,22 @@ def prepare(goroot: Path, sdk: Path, output: Path, module: str) -> dict[str, str
     tcp = function(sources['net/tcpsock.go'],
         'func DialTCP(network string, laddr, raddr *TCPAddr) (*TCPConn, error)',
         '\treturn nil, &OpError{Op: "dial", Net: network, Err: lsfStreamUnsupported()}')
-    lookup = sources['net/lookup.go']
+    # Keep Go's literal parser, zone, empty-host and address-family results.
+    # Both public lookup and ResolveTCPAddr reach the same private DNS boundary.
+    lookup = replace_once(sources['net/lookup.go'], '\treturn r.lookupHost(ctx, host)\n',
+                          '\treturn nil, errors.ErrUnsupported\n')
+    start = lookup.index('\ttrace, _ := ctx.Value(nettrace.TraceKey{})', lookup.index(
+        'func (r *Resolver) lookupIPAddr(ctx context.Context, network, host string)'))
+    end = lookup.index('\n}', start)
+    lookup = lookup[:start] + '\treturn nil, errors.ErrUnsupported' + lookup[end:]
+    lookup = replace_once(lookup, '\t"internal/nettrace"\n', '\t_ "internal/nettrace"\n')
+    # The documented IP families require no protocol database. Other network
+    # strings cannot start a named protocol lookup before family validation.
+    lookup = replace_once(lookup,
+        '\tafnet, _, err := parseNetwork(ctx, network, false)\n'
+        '\tif err != nil {\n\t\treturn nil, err\n\t}\n\tswitch afnet {',
+        '\tafnet := network\n\tswitch afnet {')
     signatures = {
-        'func (r *Resolver) LookupHost(ctx context.Context, host string) (addrs []string, err error)': 'nil',
-        'func (r *Resolver) LookupIPAddr(ctx context.Context, host string) ([]IPAddr, error)': 'nil',
-        'func (r *Resolver) LookupIP(ctx context.Context, network, host string) ([]IP, error)': 'nil',
-        'func (r *Resolver) LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)': 'nil',
         'func (r *Resolver) LookupCNAME(ctx context.Context, host string) (string, error)': '""',
         'func (r *Resolver) LookupSRV(ctx context.Context, service, proto, name string) (string, []*SRV, error)': '"", nil',
         'func (r *Resolver) LookupMX(ctx context.Context, name string) ([]*MX, error)': 'nil',

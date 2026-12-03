@@ -269,10 +269,28 @@ public final class Capsule {
             throw new IllegalStateException(error);
         }
     }
+    private static void scheduledCancellationPolicy() throws InterruptedException {
+        var pool = new java.util.concurrent.ScheduledThreadPoolExecutor(1);
+        int[] callbacks = {0};
+        try {
+            require(!pool.getRemoveOnCancelPolicy());
+            var retained = pool.schedule(() -> { callbacks[0]++; }, 1, TimeUnit.DAYS);
+            require(retained.cancel(false));
+            pool.setRemoveOnCancelPolicy(true);
+            require(pool.getRemoveOnCancelPolicy());
+            var removed = pool.scheduleWithFixedDelay(() -> { callbacks[0]++; }, 1, 1, TimeUnit.DAYS);
+            require(removed.cancel(false));
+            var returned = pool.shutdownNow();
+            require(returned.size() == 1 && returned.get(0) == retained && callbacks[0] == 0);
+            require(pool.awaitTermination(1, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+
     private static Long standardRejection() {
         Thread root = Thread.currentThread();
         var executor = Executors.newSingleThreadExecutor();
         try {
+            scheduledCancellationPolicy();
             require(executor.submit(() -> Thread.currentThread() != root ? 42 : -1).get() == 42);
             executor.shutdown();
             boolean original = false;

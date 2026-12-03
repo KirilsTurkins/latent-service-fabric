@@ -34,11 +34,11 @@ on:
   workflow_dispatch:
     inputs:
       programme:
-        description: Retained runtime only, or the original fresh compiler programme
+        description: Build the guest with a same-checkout host, use the historical host, or replay the retained guest
         type: choice
         required: true
         default: fresh
-        options: [retained, fresh]
+        options: [retained, fresh, current]
 permissions:
   contents: read
   actions: read
@@ -47,7 +47,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gc-roots:
-    if: github.event_name == 'push' || inputs.programme == 'fresh'
+    if: github.event_name == 'push' || inputs.programme == 'fresh' || inputs.programme == 'current'
     name: Two observed collections with both Java continuations retaining roots
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
-      - name: Fetch the immutable native producer source without rebuilding
+      - name: Fetch the immutable producer source used by the controller checks
         run: git fetch --no-tags --depth=1 origin b422af24d86344ac7abb8b8fa56c3782aab63915
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -107,10 +107,12 @@ jobs:
           python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/java-bindgen"
           echo "$RUNNER_TEMP/java-bindgen" >> "$GITHUB_PATH"
       - name: Authenticate the five existing 193-control native products
+        if: inputs.programme != 'current'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B tools/rust_thread_native_products.py --output "$RUNNER_TEMP/java-gc-native"
       - name: Build one authenticated bounded numeric diagnostic node
+        if: inputs.programme != 'current'
         run: |
           export CARGO_TARGET_DIR="$RUNNER_TEMP/java-gc-host-target"
           cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --lib \
@@ -121,6 +123,7 @@ jobs:
             --features java-checkpoint-gc-trap-diagnostic
           cargo --config .cargo/managed-guest.toml build --release --locked -p latent --bin latent
       - name: Selected reference GC and real compiler controls then one fresh signed GC target
+        if: inputs.programme != 'current'
         run: |
           python3 -B tools/qualify_java_checkpoint_gc.py \
             --native "$RUNNER_TEMP/java-gc-native" \
@@ -128,6 +131,12 @@ jobs:
             --diagnostic-node "$RUNNER_TEMP/java-gc-host-target/release/latentd" \
             --diagnostic-client "$RUNNER_TEMP/java-gc-host-target/release/latent" \
             --output "$RUNNER_TEMP/java-gc-roots"
+      - name: Build the five default host tools and run the signed parked-GC programme
+        if: inputs.programme == 'current'
+        run: >-
+          python3 -B tools/qualify_java_checkpoint_gc.py --build-native
+          --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
+          --output "$RUNNER_TEMP/java-gc-roots"
       - name: Retain bounded source compiler and actual runtime evidence without keys
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -138,6 +147,7 @@ jobs:
           path: |
             ${{ runner.temp }}/java-gc-native/*.json
             ${{ runner.temp }}/java-gc-roots/*.json
+            ${{ runner.temp }}/java-gc-roots/native/native-tuple.json
             ${{ runner.temp }}/java-gc-roots/commands/logs/**
             ${{ runner.temp }}/java-gc-roots/controls/controls.json
             ${{ runner.temp }}/java-gc-roots/controls/reference-commands.json

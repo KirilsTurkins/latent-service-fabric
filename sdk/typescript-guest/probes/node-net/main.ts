@@ -1,6 +1,6 @@
 // Ordinary finite Socket calls only. No private import, resource id, shutdown
 // callback or job pump. The owning host supplies the real read-entry barrier.
-import net, {Socket} from 'node:net';
+import net, {isIP, isIPv4, isIPv6, Socket} from 'node:net';
 import isPortReachable from 'is-port-reachable';
 
 function heldPausedPayload(port: number): Promise<string> {
@@ -42,9 +42,88 @@ function heldPausedPayload(port: number): Promise<string> {
   });
 }
 
+function sharedWriteBudget(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const primary = new Socket(), sibling = new Socket();
+    let closed = 0;
+    for (const socket of [primary, sibling]) {
+      socket.on('error', reject);
+      socket.once('close', hadError => {
+        if (hadError || socket.writableLength !== 0 ||
+            socket.bytesWritten !== (socket === primary ? 65535 : 1)) {
+          reject(new Error('node-net:shared-write-close')); return;
+        }
+        if (++closed === 2) resolve('node-net:shared-write-budget:pass');
+      });
+    }
+    primary.once('connect', () => {
+      sibling.connect(port, '127.0.0.1');
+      const payload = new Uint8Array(65535).fill(90);
+      if (primary.write(payload, error => { if (error) reject(error); else primary.destroy(); }))
+        throw new Error('node-net:missing-write-backpressure');
+      payload.fill(33);
+      let refused = false;
+      try { sibling.write('üü'); }
+      catch (error) { refused = (error as Error & {code?: string}).code === 'ERR_LSF_RESOURCE_EXHAUSTED'; }
+      if (!refused || primary.writableLength !== 65535 || sibling.writableLength !== 0)
+        throw new Error('node-net:shared-write-limit');
+      const accepted = sibling.write('61zzzz', 'hex', error => { if (error) reject(error); else sibling.destroy(); });
+      if (!accepted || Number(sibling.writableLength) !== 1) throw new Error('node-net:decoded-write-size');
+    });
+    primary.connect(port, '127.0.0.1');
+  });
+}
+
+function nestedTimeoutListeners(socket: Socket): void {
+  let levels = 0, tailCalls = 0;
+  function first(this: Socket): void {
+    if (this !== socket) throw new Error('node-net:listener-receiver');
+    if (++levels < 16) socket.emit('timeout');
+  }
+  function tail(): void { ++tailCalls; }
+  socket.on('timeout', first);
+  for (let i = 0; i < 7; ++i) socket.on('timeout', tail);
+  socket.emit('timeout');
+  if (levels !== 16 || tailCalls !== 112 || socket.listenerCount('timeout') !== 8)
+    throw new Error('node-net:nested-listener-count');
+  socket.removeAllListeners('timeout');
+
+  let depth = 0, trace = '';
+  const late = () => { trace += 'l'; };
+  const added = () => { trace += 'a'; };
+  socket.on('timeout', () => {
+    trace += 'f';
+    if (depth++ < 2) {
+      socket.off('timeout', late).on('timeout', added);
+      socket.emit('timeout');
+    }
+  });
+  socket.on('timeout', late).on('timeout', late);
+  socket.emit('timeout');
+  if (trace !== 'fffaalall' || socket.listenerCount('timeout') !== 3)
+    throw new Error('node-net:nested-listener-snapshot');
+  socket.removeAllListeners('timeout');
+}
+
+function classifyAddressLiterals(): string {
+  const cases: [string, number][] = [
+    ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
+    ['::', 6], ['1::', 6], ['::1', 6], ['::ffff:192.0.2.128', 6],
+    ['fe80::1%net-0.2', 6], ['::1%bad/zone', 0], ['1:2:3:4:5:6:7:8::', 0], ['outside.invalid', 0],
+  ];
+  for (const [value, family] of cases) {
+    if (net.isIP(value) !== family || isIP(value) !== family ||
+        isIPv4(value) !== (family === 4) || isIPv6(value) !== (family === 6))
+      throw new Error('address family mismatch');
+  }
+  return 'node-net:address-literals:12';
+}
+
 export const api = {
   run(mode: number, port: number): Promise<string> {
     if (mode === 7) return heldPausedPayload(port);
+    if (mode === 8) return sharedWriteBudget(port);
+    if (mode === 9) return Promise.resolve(classifyAddressLiterals());
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)
@@ -54,7 +133,10 @@ export const api = {
         const socket = net.createConnection(port, '127.0.0.1');
         let received = '', ended = false, finished = false;
         socket.on('error', reject);
-        socket.on('connect', () => socket.end('q'));
+        socket.on('connect', () => {
+          nestedTimeoutListeners(socket);
+          socket.end('q');
+        });
         socket.on('data', bytes => { received += bytes.toString('utf8'); });
         socket.on('end', () => { ended = true; });
         socket.on('finish', () => { finished = true; });

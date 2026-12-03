@@ -112,6 +112,7 @@ public final class ScheduledFactoryConcurrencyActivationControl {
             worker.set(thread);
             return thread;
         });
+        pool.setRemoveOnCancelPolicy(true);
         var future = pool.scheduleAtFixedRate(calls::incrementAndGet, 1, 1, TimeUnit.DAYS);
         Thread manual = new Thread(() -> {
             try { ((Runnable)future).run(); }

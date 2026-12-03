@@ -6,6 +6,23 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+The standard `net.isIP`, `net.isIPv4` and `net.isIPv6` functions classify
+numeric address text locally. Both import forms accept strict dotted IPv4,
+compressed and embedded IPv6, and the zone identifiers supported by the
+pinned Node version. The 12 signed address examples used 21,078,677 fuel and
+9,795,273 peak bytes. Neither a DNS query nor a TCP connection is needed.
+[Signed address, stream and cleanup measurements](../testing/evidence/typescript-net-address-literals-2026-12-03.json)
+
+Nested synchronous events on one socket share the current listener array.
+Adding or removing a registration during delivery copies that version once,
+so the current event keeps its callback order while the next event sees
+the change. An eight-listener Node control delivered 128 callbacks across
+16 nested events with zero listener-array copies, down from 16. Two overlapping
+mutations took two copies. A signed loopback echo exercised both paths on
+the connected socket, and all nine signed Socket cases reclaimed their
+original host resources.
+[Signed outcomes, Node controls and per-case resource use](../testing/evidence/typescript-nested-socket-listeners-2026-12-02.json)
+
 The signed Linux rerun at `704231a7db2007daab2228219d140aee5be91fbe`
 compiled unmodified `is-port-reachable@4.0.0` with the inlined export frame
 and the 16,384-byte paused read window. Under the existing budget, the
@@ -79,6 +96,20 @@ whole-cost accounting qualification. Original native, request, memory, fuel,
 task, deadline and endpoint limits continue to apply independently. A normal
 unconnected constructor allocates guest state without reserving a port slot.
 The slot is reserved before the original connect starts.
+
+A write reserves its exact decoded byte count and one record across both
+sockets before encoding a string or copying a byte view. Truncated hex and
+base64 inputs use their actual decoded length. When a copy fails before the
+record enters the queue, the next caller can use the reservation. A failure
+with an uncertain queue insertion keeps the charge through close.
+
+A signed guest filled the shared queue with 65,535 bytes on one stream and
+one decoded byte on its sibling. With one byte free, the sibling refused a
+four-byte UTF-8 write. The two peers received the original bytes after the
+caller mutated its input. Closing each socket in its completed write callback
+used 851,012,047 fuel. A separate run asking both sockets to half-close
+gracefully reached the original one-billion-fuel ceiling.
+[Signed outcomes and resource measurements](../testing/evidence/typescript-socket-write-admission-2026-12-03.json)
 
 Native operations retain their original logical result and separate borrow
 release acknowledgement. Destroy first requests cancellation of admitted
@@ -314,3 +345,75 @@ limits and all six original case results. It preserves both failed profile
 histories. That original six-case programme does not qualify automatic close drainage, arbitrary published
 npm clients, full Node stream compatibility, a minimum profile, whole #745 AC7,
 whole cost, the production kernel provider or production enablement.
+
+## Run the signed reachability example on a standalone node
+
+The `stream-reachability` template calls the published `is-port-reachable@4.0.0`
+package through its standard `node:net` import. Its exported `reachable(port)`
+returns a WIT boolean for a loopback TCP endpoint. The project selects
+`spidermonkey-activation-promises-clocks-imports-v1`, declares
+`latent:network/streams@0.1.0` and budgets one outgoing request. The operator
+chooses the allowed port after the program has been built.
+
+Run the following from the SDK checkout on Linux with the repository's pinned
+Node and Rust toolchains. Choose a fresh directory outside the checkout.
+Review the candidate package origin, exact version, integrity and captured
+files before accepting its SHA-256 digest. The template already contains the
+ordinary application dependency declaration.
+
+```bash
+work="$(mktemp -d)"
+app="$work/port-check"
+python3 tools/typescript_capsule.py new "$app" --template stream-reachability
+python3 tools/typescript_capsule.py lock "$app"
+python3 tools/typescript_capsule.py resolve "$app" --candidate "$work/candidate.json"
+python3 -m json.tool "$work/candidate.json"
+digest="$(sha256sum "$work/candidate.json" | cut -d' ' -f1)"
+python3 tools/typescript_capsule.py review-lock "$app" --candidate "$work/candidate.json" --expect "sha256:$digest"
+python3 tools/typescript_capsule.py dependencies "$app"
+```
+
+Build the local node, packaging tools and SDK frontend. The engine and compiler
+splicer each require the matching receipt. These two source-built products
+were retained by the [runtime input workflow](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/46930697862).
+To build both products locally after the retained downloads expire, follow the
+`source-splicer` and `promise-library` jobs in the [TypeScript guest workflow](../../.github/workflows/typescript-guest.yml).
+Use the output directories from `build_typescript_source_splicer.py` and the
+import-enabled `build_typescript_native_engine.py` invocation as
+`$work/splicer` and `$work/engine`. The two download commands below retrieve
+the same input formats.
+
+```bash
+cargo build --locked -p latentd --features development-outbound-streams --bin latentd
+cargo build --locked -p latent --bin latent
+cargo build --locked -p latent-packaging --example capsule_contracts --example package
+cargo build --locked -p latent-policy --example capsule_authoring
+python3 tools/typescript_capsule.py install-tools "$work/frontend"
+
+repo=KirilsTurkins/latent-service-fabric
+source=93044163d5a0edbc79d44dbe2fe24e8ae43c4151
+gh run download 46930697862 -R "$repo" -n "typescript-fetch-engine-input-$source" -D "$work/engine"
+gh run download 46930697862 -R "$repo" -n "typescript-source-splicer-input-$source" -D "$work/splicer"
+python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" \
+  --output "$work/artifact" --repository "https://github.com/$repo" \
+  --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" \
+  --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
+python3 tools/qualify_stream_reachability.py --artifact "$work/artifact" \
+  --cli target/debug/latent --node target/debug/latentd --signer target/debug/examples/capsule_authoring \
+  --output "$work/result"
+```
+
+The example owns two local listening peers. It signs and admits the component
+to a private node and uses the public stream operator to prepare the installation
+and grant the selected publication access to one destination. The unmodified
+client connects, half-closes and reads peer EOF. The same client receives
+`false` on the second listening port. After authenticated inspection and
+revocation, the driver checks the original destination again, deletes the
+deployment and verifies clean shutdown. The run writes its measured outcomes
+and component digest to `$work/result/result.json`.
+
+The [standalone run](../testing/evidence/stream-operator-standard-client-2026-12-03.json)
+records the selected npm source, signed publication and native executable
+digests. The granted peer received one connection. The alternate peer and
+the revoked destination received zero. The node reported zero outstanding
+stream owners and zero quarantined connections before deployment cleanup.

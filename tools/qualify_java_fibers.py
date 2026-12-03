@@ -1102,12 +1102,16 @@ def scheduled_ready_shutdown_control(compiler: Compiler, output: Path, reference
 
 def scheduled_noop_cancel_control(compiler: Compiler, output: Path, reference: Path) -> dict:
     """Exercise settled no-op cancellation and preserve in-flight original owners."""
-    expected = 'SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor'
+    expected = 'SCHEDULED_NOOP_CANCEL_REFERENCE PASS completed;cancelled;public-monitor;default-retention;eager-removal;purge'
     for scope, directory, arguments in (('jdk', reference, ()), ('source', output, ('source',))):
         result = compiler.run('scheduled-noop-cancel-' + scope, 'java', '-Xmx256m', '-cp', directory,
                               'ScheduledNoopCancelReferenceControl', *arguments).strip()
         if result != expected: raise ValueError('Java scheduled no-op cancellation ' + scope + ' control did not complete')
     owner_expected = {
+        'retained-root': 'retained-root:one-physical-lease-zero-callbacks',
+        'retained-expiry': 'retained-expiry:original-deadline-other-occurrence-retained',
+        'retained-purge': 'retained-purge:one-physical-lease-zero-callbacks',
+        'retained-failure': 'retained-failure:original-lease-fenced-once',
         'copy': 'completed-copy:cancel=false:withdrawn=true:settled-once=true',
         'cancelled': 'cancelled:returnedWhileHeld=true:settled-once=true',
         'running': 'running:returnedWhileHeld=false:original-owners-held=true:settled-once=true',

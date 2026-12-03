@@ -204,6 +204,7 @@ impl Inner {
         let control = Arc::new(ActivationControl::new(
             lifecycle.registration(),
             transport_stop.clone(),
+            self.clock.clone(),
             true,
         ));
         let token = lifecycle.registration().token();

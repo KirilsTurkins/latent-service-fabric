@@ -59,6 +59,12 @@ requires another capture and review; a failed attempt retains a bounded static
 receipt and never substitutes a new approval. Keep the captured object directory
 with the project for offline builds.
 
+For a direct dependency requested from public Maven Central, the failure receipt
+can report `java-public-maven-reported-rate-limit` (HTTP 429) or
+`java-public-maven-reported-service-unavailable` (HTTP 502, 503 or 504).
+The record preserves the static category and omits the coordinate, URL and
+Gradle output. To request another resolution, use a fresh candidate path.
+
 `compile` and `runtime` declarations participate in the captured runtime graph.
 Exact releases are required; changing/dynamic versions and snapshots fail.
 Gradle's selected conflict/exclusion decisions and variant attributes enter the

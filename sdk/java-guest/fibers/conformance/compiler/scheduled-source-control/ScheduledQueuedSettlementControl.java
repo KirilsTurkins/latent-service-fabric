@@ -112,6 +112,7 @@ public final class ScheduledQueuedSettlementControl {
         AtomicInteger calls = new AtomicInteger();
         var pool = new ScheduledThreadPoolExecutor(1);
         try {
+            pool.setRemoveOnCancelPolicy(true);
             ScheduledFuture<?> future = pool.scheduleAtFixedRate(calls::incrementAndGet, 1, 1, TimeUnit.DAYS);
             failSettlement(fault);
             try { future.cancel(false); throw new AssertionError("missing-cancel-failure"); }
@@ -155,6 +156,7 @@ public final class ScheduledQueuedSettlementControl {
     private static void reentryModel(String fault) throws Exception {
         AtomicInteger calls = new AtomicInteger();
         var pool = new ScheduledThreadPoolExecutor(1);
+        pool.setRemoveOnCancelPolicy(true);
         try {
             ScheduledFuture<?> future = pool.scheduleAtFixedRate(calls::incrementAndGet, 1, 1, TimeUnit.DAYS);
             // The test ledger models cancellation at the admission boundary.

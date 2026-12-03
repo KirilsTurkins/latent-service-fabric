@@ -1,5 +1,13 @@
 # Packaged developer qualification
 
+The WSL image and packaged Linux qualification image install Ubuntu packages
+from checked-in SHA-256 locks. If Ubuntu's live archive, security mirror and
+dated snapshot cannot return a package, the installer requests the original
+filename from Ubuntu's Launchpad primary archive. Every source must match the
+same digest before offline installation. A superseded Python package exercised
+this path, including refusal of a changed digest.
+[Archive retrieval results](../testing/evidence/packaged-sdk-ubuntu-archive-recovery-2026-12-03.json)
+
 The [alpha.5 toolkit checks](../evidence/developer-toolkit-36440862340/README.md)
 record fresh passing packaged schedules for the current release selection,
 including all six guest languages, Windows recovery and the five supported

@@ -85,6 +85,7 @@ pub(super) fn with_incoming(directory: &TempDir) -> NodeSettings {
         id: "incoming".into(),
         epoch: 1,
         configuration_file: incoming,
+        start_paused: false,
         credential_directory: directory.path().to_path_buf(),
         credentials: vec![crate::config::TriggerCredentialFile {
             tenant: "tests".into(),

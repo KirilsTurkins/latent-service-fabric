@@ -33,6 +33,24 @@ use std::{
 };
 use tokio::{io::Interest, net::TcpSocket, sync::Notify};
 
+pub(crate) const TCP_SOCKET_BUFFER_ALLOWANCE: u32 = 96 * 1024;
+
+fn checked_socket_buffers(socket: &socket2::SockRef<'_>) -> Result<(), StreamError> {
+    let send = socket
+        .send_buffer_size()
+        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    let receive = socket
+        .recv_buffer_size()
+        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    if send
+        .checked_add(receive)
+        .is_none_or(|total| total > TCP_SOCKET_BUFFER_ALLOWANCE as usize)
+    {
+        return Err(error(StreamErrorCode::Exhausted));
+    }
+    Ok(())
+}
+
 // One accepted readiness/DNS/connect future stays owned by the original IoCall.
 // Only its pinned authority is inspected periodically; network work is never
 // restarted or replayed when a policy or provider publication changes.
@@ -132,26 +150,31 @@ pub(crate) struct Socket {
 #[cfg(test)]
 type SocketDropHook = Box<dyn FnOnce() + Send>;
 #[cfg(test)]
-static SOCKET_DROP_HOOK: Mutex<
-    Option<(
+static SOCKET_DROP_HOOKS: Mutex<
+    Vec<(
         std::sync::Weak<latent_capabilities::broker::CapabilitySession>,
         SocketDropHook,
     )>,
-> = Mutex::new(None);
+> = Mutex::new(Vec::new());
 
 #[cfg(test)]
 pub(crate) fn observe_socket_drop(
     session: &Arc<latent_capabilities::broker::CapabilitySession>,
     hook: SocketDropHook,
 ) {
-    let mut slot = SOCKET_DROP_HOOK.lock().unwrap();
-    assert!(slot.is_none());
-    *slot = Some((Arc::downgrade(session), hook));
+    let owner = Arc::downgrade(session);
+    let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+    assert!(hooks.iter().all(|(other, _)| !owner.ptr_eq(other)));
+    hooks.push((owner, hook));
 }
 
 #[cfg(test)]
-pub(crate) fn clear_socket_drop_observer() {
-    SOCKET_DROP_HOOK.lock().unwrap().take();
+pub(crate) fn clear_socket_drop_observer(
+    session: &Arc<latent_capabilities::broker::CapabilitySession>,
+) {
+    let owner = Arc::downgrade(session);
+    let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+    hooks.retain(|(other, _)| !owner.ptr_eq(other));
 }
 
 impl Drop for Socket {
@@ -159,17 +182,14 @@ impl Drop for Socket {
         #[cfg(test)]
         {
             let hook = {
-                let mut slot = SOCKET_DROP_HOOK.lock().unwrap();
-                if slot.as_ref().is_some_and(|(weak, _)| {
+                let mut hooks = SOCKET_DROP_HOOKS.lock().unwrap();
+                let index = hooks.iter().position(|(weak, _)| {
                     weak.upgrade().is_some_and(|original| {
                         self._kernel_scope
                             .with_session(|session| session.is_same_session(&original))
                     })
-                }) {
-                    slot.take()
-                } else {
-                    None
-                }
+                });
+                index.map(|i| hooks.swap_remove(i))
             };
             if let Some((_, hook)) = hook {
                 hook();
@@ -181,10 +201,19 @@ impl Drop for Socket {
     }
 }
 impl Socket {
+    // Both maintenance and a concurrent retirement check may have lent the
+    // transport to code outside the connection lock. The pooled Socket still
+    // owns the descriptor's memory charge through the last such borrow.
+    fn has_exclusive_transport(&mut self) -> bool {
+        self.stream
+            .as_mut()
+            .is_none_or(|transport| Arc::get_mut(transport).is_some())
+    }
+
     // The ONLY registered callback is this fixed private host function. No
     // guest function, closure, receipt field or timeout is accepted as proof.
     fn retire_quarantined(&mut self) -> bool {
-        if !self.protected_selected {
+        if !self.protected_selected || !self.has_exclusive_transport() {
             return false;
         }
         if let Some(connection) = &self._quarantined_connection {
@@ -378,6 +407,8 @@ impl Drop for PhysicalSocket {
 )]
 struct State {
     socket: Option<PhysicalSocket>,
+    // The original socket has left this lock and its destructor is still running.
+    retiring_socket: bool,
     pending: usize,
     // Read, write/send-shutdown, readiness, and one abort-both control.
     busy: [bool; 4],
@@ -394,6 +425,11 @@ struct State {
     retired_read_delivered: u64,
     attempted_write: bool,
     last_progress: Instant,
+}
+impl State {
+    fn has_physical_socket(&self) -> bool {
+        self.socket.is_some() || self.retiring_socket
+    }
 }
 pub(crate) struct Connection {
     state: Mutex<State>,
@@ -741,6 +777,7 @@ pub(crate) async fn connect(
         Connection {
             state: Mutex::new(State {
                 socket: Some(socket),
+                retiring_socket: false,
                 pending: 0,
                 busy: [false; 4],
                 closing: false,
@@ -969,11 +1006,15 @@ async fn create_socket(
         return Err(error(StreamErrorCode::Denied));
     }
     recheck_io(call.io(), deadline.min(valid_until)).await?;
-    owned.value()._metadata = Some(inner.pools.reserve_protocol_metadata(96 * 1024)?);
+    owned.value()._metadata = Some(
+        inner
+            .pools
+            .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
+    );
     owned.value()._native = Some(SocketMemory::reserve(
         scope,
         call,
-        96 * 1024,
+        u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
         inner.kernel_mode,
     )?);
     let tls_allowance = inner.tls[index]
@@ -1060,17 +1101,7 @@ async fn create_socket(
     socket
         .set_recv_buffer_size(32 * 1024)
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
-    let actual = socket
-        .send_buffer_size()
-        .and_then(|send| {
-            socket
-                .recv_buffer_size()
-                .map(|receive| u64::from(send) + u64::from(receive))
-        })
-        .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
-    if actual > 96 * 1024 {
-        return Err(error(StreamErrorCode::Exhausted));
-    }
+    checked_socket_buffers(&socket2::SockRef::from(&socket))?;
     let peer = SocketAddr::new(address, destination.endpoint.port);
     // This future never escapes this lexical owner. Pin it inline rather than
     // adding a second unowned heap allocation inside the admitted connect F.
@@ -1080,6 +1111,9 @@ async fn create_socket(
     let stream = wait_current(call.io(), deadline.min(valid_until), connecting.as_mut())
         .await?
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
+    // Read the established descriptor before TLS can exchange application or
+    // handshake bytes. The original socket reservation still owns this stream.
+    checked_socket_buffers(&socket2::SockRef::from(&stream))?;
     let peer = stream
         .peer_addr()
         .map_err(|_| error(StreamErrorCode::ConnectFailed))?;
@@ -1304,13 +1338,21 @@ impl ConnectionOwner {
         let done = self
             .state
             .try_lock()
-            .is_ok_and(|state| state.closing && state.pending == 0 && state.socket.is_none());
+            .is_ok_and(|state| state.closing && state.pending == 0 && !state.has_physical_socket());
         if done {
             self.registry.release(self);
         }
     }
 
     pub(crate) fn maintenance_step(&self, now: Instant) {
+        self.maintenance_step_with(now, crate::transport::Transport::maintenance);
+    }
+
+    pub(crate) fn maintenance_step_with(
+        &self,
+        now: Instant,
+        maintain: impl FnOnce(&crate::transport::Transport),
+    ) {
         self.release_retiring_if_done();
         let transport = {
             let Ok(mut state) = self.state.try_lock() else {
@@ -1322,7 +1364,7 @@ impl ConnectionOwner {
                 .and_then(|physical| physical.resource().stream.as_ref().map(Arc::clone))
         };
         if let Some(transport) = transport {
-            transport.maintenance();
+            maintain(&transport);
         }
         self.drain_closed();
         let expired = match self.state.try_lock() {
@@ -1446,13 +1488,28 @@ impl ConnectionOwner {
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if state.closing && state.pending == 0 {
+            if state.closing
+                && state.pending == 0
+                && state
+                    .socket
+                    .as_mut()
+                    .is_some_and(|physical| physical.resource().has_exclusive_transport())
+            {
+                state.retiring_socket = true;
                 state.socket.take()
             } else {
                 None
             }
         };
-        drop(physical);
+        if let Some(physical) = physical {
+            // Drop outside the lock. Only this owner may publish its completion.
+            // If it unwinds, custody remains visible and the close cannot succeed.
+            drop(physical);
+            self.state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retiring_socket = false;
+        }
         self.release_retiring_if_done();
         self.changed.notify_waiters();
     }
@@ -1475,6 +1532,13 @@ impl ConnectionOwner {
         self.changed.notify_waiters();
     }
     pub(crate) fn abort(&self, reason: StreamErrorCode) {
+        // Registration closes before the provider walks its original sockets.
+        // A broker denial in this interval belongs to the retired generation.
+        let reason = if reason == StreamErrorCode::Denied && self.call.provider_retired() {
+            StreamErrorCode::Revoked
+        } else {
+            reason
+        };
         self.stop(Some(reason));
     }
     fn stop(&self, reason: Option<StreamErrorCode>) {
@@ -1522,7 +1586,7 @@ impl ConnectionOwner {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let phase = if state.closing {
-            if state.socket.is_some() {
+            if state.has_physical_socket() {
                 StreamState::Stopping
             } else if state.failure.is_some() {
                 StreamState::Failed
@@ -1548,7 +1612,7 @@ impl ConnectionOwner {
         let state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
         Ok(StreamUsage {
             owners: 1,
-            connections: usize::from(state.socket.is_some()),
+            connections: usize::from(state.has_physical_socket()),
             pending_operations: state.pending,
             retained_chunks: self.transfer.outstanding_chunks(),
             #[cfg(any(test, feature = "development-outbound"))]
@@ -2328,9 +2392,25 @@ pub(crate) fn network_error(error: NetworkError) -> StreamError {
     })
 }
 
-// This observer exposes no socket or authority in normal/provider binaries.
+// The controls read the original registered descriptor after real TLS I/O.
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 impl Connection {
+    pub(crate) fn host_socket_buffer_sizes(&self) -> (usize, usize) {
+        let mut state = self.state.lock().unwrap();
+        let physical = state.socket.as_mut().expect("registered socket").resource();
+        let tcp = physical
+            .stream
+            .as_ref()
+            .unwrap()
+            .host_tcp()
+            .expect("host TCP reference");
+        let socket = socket2::SockRef::from(tcp.as_ref());
+        (
+            socket.send_buffer_size().unwrap(),
+            socket.recv_buffer_size().unwrap(),
+        )
+    }
+
     pub(crate) fn kernel_reference_identity(&self) -> [u64; 3] {
         use std::os::fd::AsRawFd;
         let mut state = self.state.lock().unwrap();

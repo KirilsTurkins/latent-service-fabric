@@ -2,7 +2,7 @@
 //! multi-backend abstraction. A caller supplies an already protected descriptor.
 use redb::{
     Database, Durability, ReadTransaction, ReadableDatabase, ReadableTable, ReadableTableMetadata,
-    TableDefinition,
+    StorageError, TableDefinition,
 };
 use std::{
     collections::BTreeSet,
@@ -30,7 +30,7 @@ fn next_view_identity() -> Result<usize, StoreError> {
 }
 
 mod bounded_file;
-pub use bounded_file::StoreFileStatus;
+pub use bounded_file::{StoreFileCapacity, StoreFileStatus};
 mod compaction;
 mod format;
 pub use compaction::{CompactionLimits, CompactionReport, CompactionStop};
@@ -173,6 +173,15 @@ pub struct EmbeddedStore {
 pub struct StoreBinding(Arc<AtomicUsize>);
 
 impl EmbeddedStore {
+    /// Observe the protected backing file's growth allowance on its existing
+    /// I/O owner without opening another descriptor or reserving another view.
+    pub fn file_capacity(&self) -> Result<StoreFileCapacity, StoreError> {
+        self.file_status
+            .as_ref()
+            .ok_or(StoreError::UnsupportedFormat)?
+            .capacity()
+    }
+
     #[must_use]
     pub fn binding(&self) -> StoreBinding {
         StoreBinding(Arc::clone(&self.views))
@@ -185,6 +194,26 @@ impl EmbeddedStore {
     pub(crate) fn limits(&self) -> StoreLimits {
         self.limits
     }
+    pub(crate) fn requires_reopen(&self) -> bool {
+        self.quarantined.load(Ordering::Acquire)
+    }
+
+    fn staging_write_error(&self, error: StorageError) -> StoreError {
+        match error {
+            StorageError::Io(error)
+                if error
+                    .get_ref()
+                    .is_some_and(|source| source.is::<bounded_file::FileCapacityExceeded>()) =>
+            {
+                // A failed backend write/resize poisons redb's open handle even
+                // though this request never reached its acceptance fence.
+                self.quarantined.store(true, Ordering::Release);
+                StoreError::Capacity
+            }
+            _ => StoreError::Unavailable,
+        }
+    }
+
     /// Must run on the node's bounded physical I/O owner. Never truncate or reset
     /// an existing file on any error. redb owns the descriptor and exclusive lock.
     pub fn open_file(file: File, limits: StoreLimits) -> Result<Self, StoreError> {
@@ -517,11 +546,11 @@ impl EmbeddedStore {
                 if let Some(value) = mutation.value {
                     table
                         .insert(key.as_slice(), value.as_slice())
-                        .map_err(|_| StoreError::Unavailable)?;
+                        .map_err(|error| self.staging_write_error(error))?;
                 } else {
                     table
                         .remove(key.as_slice())
-                        .map_err(|_| StoreError::Unavailable)?;
+                        .map_err(|error| self.staging_write_error(error))?;
                 }
             }
             Self::charge_table(self.limits, &table, || Ok(()))?;

@@ -45,7 +45,7 @@ vocabulary!(DiagnosticReason {
     RuntimeTaskLimit = 17, RuntimeQueueLimit = 18, RuntimeTimerLimit = 19,
     RuntimeExecutorLimit = 20, RuntimeWaitLimit = 21, RuntimeResultLimit = 22,
     RuntimeNativeOwnerLimit = 23, NativeThreadStartLimit = 24,
-    NativeMemoryExhausted = 25, GuestStackExhausted = 26
+    NativeMemoryExhausted = 25, GuestStackExhausted = 26, RuntimeOwnersOutstanding = 27
 });
 vocabulary!(DiagnosticProfile {
     WasmtimeServiceValuesV1 = 1, WasmtimeBufferedWebValuesV1 = 2
@@ -102,6 +102,19 @@ impl ActivationDiagnostic {
             lifting_fuel: None,
             lift_multiplier: None,
         }
+    }
+
+    /// Logical retirement requires every outstanding runtime owner to settle.
+    /// The count describes the original refusal before physical cleanup.
+    #[must_use]
+    pub fn runtime_owners_outstanding(count: u64) -> Self {
+        let mut diagnostic = Self::new(
+            DiagnosticStage::Cleanup,
+            DiagnosticReason::RuntimeOwnersOutstanding,
+        );
+        diagnostic.configured_bound = Some(0);
+        diagnostic.calculated_requirement = Some(count);
+        diagnostic
     }
 
     #[must_use]
@@ -186,6 +199,14 @@ impl ActivationDiagnostic {
         };
         let stage = DiagnosticStage::from_number(u32::try_from(number("stage")??).ok()?)?;
         let reason = DiagnosticReason::from_number(u32::try_from(number("reason")??).ok()?)?;
+        if reason == DiagnosticReason::RuntimeOwnersOutstanding {
+            let count = number("calculated_requirement")??;
+            return (stage == DiagnosticStage::Cleanup
+                && detail.fields.len() == 4
+                && number("configured_bound")? == Some(0)
+                && (1..=u64::from(crate::activation_runtime::MAX_OWNER_SLOTS)).contains(&count))
+            .then(|| Self::runtime_owners_outstanding(count));
+        }
         let profile = number("profile")?
             .map(|value| DiagnosticProfile::from_number(u32::try_from(value).ok()?))
             .transpose_option()?;
