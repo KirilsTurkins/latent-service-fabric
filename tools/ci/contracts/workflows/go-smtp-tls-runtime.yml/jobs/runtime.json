@@ -62,7 +62,7 @@
         },
         "if": "inputs.qualify-installed-smtp",
         "name": "Build the selected standalone node and package tools",
-        "run": "test \"$REQUESTED_PROFILE\" = v7\ntest \"$REQUESTED_PROGRAM\" = published\ncargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package\n"
+        "run": "test \"$REQUESTED_PROFILE\" = v7\ntest \"$REQUESTED_PROGRAM\" = published\ncargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package\ninstall -d -m 700 \"$RUNNER_TEMP/go-smtp-installed-tools\"\ninstall -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package} \"$RUNNER_TEMP/go-smtp-installed-tools/\"\n"
       },
       {
         "env": {
@@ -71,12 +71,12 @@
           "QUALIFY_INSTALLED_SMTP": "${{ inputs.qualify-installed-smtp }}"
         },
         "name": "Compile ordinary SMTP guest TLS then execute one targeted signed harness",
-        "run": "options=()\nif [ \"$QUALIFY_INSTALLED_SMTP\" = true ]; then\n  options+=(--standalone-packager \"$GITHUB_WORKSPACE/target/debug/examples/package\")\nfi\npython3 tools/qualify_go_smtp_tls_runtime.py --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" --source-commit \"${{ github.sha }}\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime\" --workflow-selection \"${options[@]}\"\n"
+        "run": "options=()\nif [ \"$QUALIFY_INSTALLED_SMTP\" = true ]; then\n  options+=(--standalone-packager \"$RUNNER_TEMP/go-smtp-installed-tools/package\")\nfi\npython3 tools/qualify_go_smtp_tls_runtime.py --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" --source-commit \"${{ github.sha }}\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime\" --workflow-selection \"${options[@]}\"\n"
       },
       {
         "if": "inputs.qualify-installed-smtp",
         "name": "Run the published client against a configured standalone provider",
-        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli target/debug/latent --node target/debug/latentd --signer target/debug/examples/capsule_authoring \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\"\n"
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\"\n"
       },
       {
         "if": "always()",
