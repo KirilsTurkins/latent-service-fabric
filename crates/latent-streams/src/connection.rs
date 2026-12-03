@@ -1532,6 +1532,13 @@ impl ConnectionOwner {
         self.changed.notify_waiters();
     }
     pub(crate) fn abort(&self, reason: StreamErrorCode) {
+        // Registration closes before the provider walks its original sockets.
+        // A broker denial in this interval belongs to the retired generation.
+        let reason = if reason == StreamErrorCode::Denied && self.call.provider_retired() {
+            StreamErrorCode::Revoked
+        } else {
+            reason
+        };
         self.stop(Some(reason));
     }
     fn stop(&self, reason: Option<StreamErrorCode>) {

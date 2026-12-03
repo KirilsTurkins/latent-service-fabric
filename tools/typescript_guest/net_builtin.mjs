@@ -33,6 +33,7 @@ export function netBuiltin(source, enabled) {
     'import {Buffer as __lsfNetBuffer} from "node:buffer";\n' +
     'const __lsfNetApi = createNodeNetModule(__lsfNetTransport, __lsfNetBuffer, () => __lsfSnapshotActive);\n' +
     'export const Socket = __lsfNetApi.Socket, connect = __lsfNetApi.connect, createConnection = __lsfNetApi.createConnection, createServer = __lsfNetApi.createServer;\n' +
+    'export {isIP, isIPv4, isIPv6};\n' +
     'export default __lsfNetApi;\n';
   return {
     resolve(args) {

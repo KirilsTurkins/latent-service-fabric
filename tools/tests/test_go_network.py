@@ -219,8 +219,18 @@ class GoNetworkSourceTests(unittest.TestCase):
             lookup = Path(replacements[str(goroot / 'src/net/lookup.go')]).read_text()
             self.assertIn('\t_ "internal/stringslite"', lookup)
             self.assertNotIn('stringslite.', lookup)
-            names = ('LookupHost', 'LookupIPAddr', 'LookupIP', 'LookupNetIP', 'LookupCNAME',
-                     'LookupSRV', 'LookupMX', 'LookupNS', 'LookupTXT', 'LookupAddr')
+            self.assertIn('\t_ "internal/nettrace"', lookup)
+            self.assertNotIn('nettrace.', lookup)
+            for name in ('LookupHost', 'lookupIPAddr'):
+                body = re.search(r'(?ms)^func \(r \*Resolver\) ' + name + r'\(.*?^\}', lookup)[0]
+                self.assertIn('netip.ParseAddr(host)', body)
+                self.assertIn('newDNSError(errNoSuchHost, host, "")', body)
+                self.assertTrue(body.endswith('return nil, errors.ErrUnsupported\n}'))
+            family = re.search(r'(?ms)^func \(r \*Resolver\) LookupIP\(.*?^\}', lookup)[0]
+            self.assertIn('case "ip", "ip4", "ip6":', family)
+            self.assertNotIn('parseNetwork(', family)
+            self.assertIn('r.internetAddrList(ctx, afnet, host)', family)
+            names = ('LookupCNAME', 'LookupSRV', 'LookupMX', 'LookupNS', 'LookupTXT', 'LookupAddr')
             for name in names:
                 body = re.search(r'(?ms)^func \(r \*Resolver\) ' + name + r'\(.*?^\}', lookup)[0]
                 self.assertIn('errors.ErrUnsupported', body)

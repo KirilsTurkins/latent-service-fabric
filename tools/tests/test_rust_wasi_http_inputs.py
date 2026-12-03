@@ -7,11 +7,24 @@ import unittest
 from tools import rust_wasi_http_fixture as fixture
 from tools import qualify_rust_wasi_http_inputs as control
 from tools.phase2_operator_process import WorkflowError
+from tools.rust_wasi_http_inputs import adapter_path_flags
 from tools.rust_capsule_build import validate_project
 from tools.rust_capsule_project import canonical, digest, read_json, snapshot, write_json
 
 
 class RustWasiHttpInputs(unittest.TestCase):
+    def test_adapter_compiler_locations_are_independent_of_checkout_and_cargo_cache(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve() / 'checkout with spaces'
+            flags = adapter_path_flags(root, Path('cache'), root / 'target')
+            self.assertEqual(flags.split('\x1f'), [
+                f'--remap-path-prefix={root / "cache" / "registry" / "src"}=/lsf/cargo/registry/src',
+                f'--remap-path-prefix={root}=/lsf/source',
+                f'--remap-path-prefix={root / "target"}=/lsf/target',
+            ])
+            with self.assertRaisesRegex(ValueError, 'adapter-path-flag-separator'):
+                adapter_path_flags(root, Path('cache\x1fargument'), root / 'target')
+
     def test_normal_project_keeps_the_closed_default_profile_and_unchanged_sdk(self):
         with tempfile.TemporaryDirectory() as directory:
             app, outside, spec = fixture.prepare(Path(directory) / 'owned', '1234567890abcdef')

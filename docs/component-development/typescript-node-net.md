@@ -6,6 +6,13 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+The standard `net.isIP`, `net.isIPv4` and `net.isIPv6` functions classify
+numeric address text locally. Both import forms accept strict dotted IPv4,
+compressed and embedded IPv6, and the zone identifiers supported by the
+pinned Node version. The 12 signed address examples used 21,078,677 fuel and
+9,795,273 peak bytes. Neither a DNS query nor a TCP connection is needed.
+[Signed address, stream and cleanup measurements](../testing/evidence/typescript-net-address-literals-2026-12-03.json)
+
 Nested synchronous events on one socket share the current listener array.
 Adding or removing a registration during delivery copies that version once,
 so the current event keeps its callback order while the next event sees

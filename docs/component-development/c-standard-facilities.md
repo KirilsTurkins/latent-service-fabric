@@ -142,6 +142,22 @@ This finite slice advances facility composition in issue #681; concurrency,
 pthreads, asynchronous initialization, full six-language parity and production
 publisher authentication remain separate requirements.
 
+## Standard sockets and stream grants
+
+A C application using `socket` and `connect` needs a stream grant for its
+numeric destination and port. The installed provider enforces the same grant
+when the application calls the generated `latent:network/streams` binding
+directly. A typed HTTP permission for `GET /status` on that host and port
+leaves both socket paths denied.
+
+With only the HTTP policy, `connect` returned `EACCES` and `getpeername`
+returned `ENOTCONN`. The direct binding reported `denied` with zero accepted
+bytes. With a stream grant, two fresh activations each delivered `xyz` to
+the selected peer. Neither interface contacted a second listening port.
+Missing and revoked grants stopped before guest execution. The [eight signed
+observations](../testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
+include both policy decisions, peer counts, and the five native product digests.
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

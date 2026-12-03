@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "latent.rust.worker-http.reproducible-adapter.v1",
+  "source": "297072ea173f007766bb6ac9322d70535d76ea4d",
+  "adapter": {
+    "bytes": 293637,
+    "sha256": "efd6fd71252cc21110efb8b2521df2b071cd06ac8c60a82d8aaea965217d8147"
+  },
+  "outerShell": {
+    "sectionOffset": 339216,
+    "sectionKind": 4,
+    "shellSha256": "9093c96454036823a5548eae51a10629271c1ce3a775e131d12a2aaf7ea1df4b",
+    "shellBytes": 361602,
+    "prefixDigest": "3bdf9aa84be1c1e29e0badf5eaac3ca05f56f8eb8435078680b01702eeba11ed",
+    "suffixDigest": "90eea9bbedeadd172436a103635674d49babc82d8d6887fb59d5ccac7ac9b619"
+  },
+  "originalWorkerGraph": {
+    "sectionOffset": 6067,
+    "sectionKind": 1,
+    "shellSha256": "c453c033d945315f4cd1371ce63dade3fb1e9b8c0665870455768c13d621fe47",
+    "shellBytes": 26624,
+    "prefixDigest": "40863a2b46faac30e767b16261b7cfb569aaf649c5a05c24178c69e8eca456e8",
+    "suffixDigest": "88295d0639a5dcb647850930fea944d04809685ff2bf161df5a37fc2c6bdf2e1"
+  },
+  "independentPhysicalBuildLocations": 2,
+  "applicationBuild": {
+    "source": "sha256:bef98fe1d42490ead0a7722d939df8e5489217543cf0f60cd5cf62e035846cac",
+    "component": "sha256:34544af5ee41b815c5a3ec06bd5a1009fdda82238ef131056f92fbfa56433124"
+  },
+  "nativeVerification": {
+    "source": "297072ea173f007766bb6ac9322d70535d76ea4d",
+    "nativeContracts": "b224350c5567948a7937ea10fb2ea4f7689082aa7ad67140c0d8a988ec831dc5",
+    "current": {
+      "sha256": "282633e9aa89c2f5a52cdf36403fa4d72767be6e239ba03906a726be951b1b80",
+      "bytes": 1681921
+    },
+    "legacy": {
+      "sha256": "b6c11e323d794edbf497e11fee1acc86952a94e7bfa8a5a58c606927ec2b4c2e",
+      "bytes": 1682025
+    },
+    "refused": [
+      "outer-backend",
+      "application-shim",
+      "application-body",
+      "root-shell",
+      "wrong-original",
+      "changed-reconstruction",
+      "other-profile"
+    ]
+  },
+  "signedFreshNodes": [
+    {
+      "component": {
+        "sha256": "sha256:34544af5ee41b815c5a3ec06bd5a1009fdda82238ef131056f92fbfa56433124",
+        "bytes": 1681899
+      },
+      "twoExecutors": 2,
+      "contacts": 4,
+      "foreignContacts": 0,
+      "missingGrantFuel": 0,
+      "missingGrantMemory": 0,
+      "cleanShutdown": true,
+      "consumption": {
+        "cpuFuel": "1247351",
+        "peakMemoryBytes": "12575015",
+        "outboundRequests": 4,
+        "wallTimeMicros": "131237"
+      },
+      "peerSequence": [
+        4,
+        15,
+        18
+      ],
+      "applicationYieldInserted": false
+    },
+    {
+      "component": {
+        "sha256": "sha256:34544af5ee41b815c5a3ec06bd5a1009fdda82238ef131056f92fbfa56433124",
+        "bytes": 1681899
+      },
+      "twoExecutors": 2,
+      "contacts": 4,
+      "foreignContacts": 0,
+      "missingGrantFuel": 0,
+      "missingGrantMemory": 0,
+      "cleanShutdown": true,
+      "consumption": {
+        "cpuFuel": "1235858",
+        "peakMemoryBytes": "12577734",
+        "outboundRequests": 4,
+        "wallTimeMicros": "119520"
+      },
+      "peerSequence": [
+        4,
+        15,
+        18
+      ],
+      "applicationYieldInserted": false
+    },
+    {
+      "component": {
+        "sha256": "sha256:34544af5ee41b815c5a3ec06bd5a1009fdda82238ef131056f92fbfa56433124",
+        "bytes": 1681899
+      },
+      "twoExecutors": 2,
+      "contacts": 4,
+      "foreignContacts": 0,
+      "missingGrantFuel": 0,
+      "missingGrantMemory": 0,
+      "cleanShutdown": true,
+      "consumption": {
+        "cpuFuel": "1250450",
+        "peakMemoryBytes": "12575015",
+        "outboundRequests": 4,
+        "wallTimeMicros": "110804"
+      },
+      "peerSequence": [
+        4,
+        15,
+        18
+      ],
+      "applicationYieldInserted": false
+    }
+  ],
+  "initialLoadObservation": {
+    "terminal": "deadline_exceeded",
+    "code": "deadline-exceeded",
+    "consumption": {
+      "blobReadBytes": "0",
+      "blobWriteBytes": "0",
+      "childCalls": 0,
+      "cpuFuel": "0",
+      "effectCount": 0,
+      "logBytes": "0",
+      "outboundRequests": 0,
+      "peakMemoryBytes": "0",
+      "stateReadBytes": "0",
+      "stateWriteBytes": "0",
+      "wallTimeMicros": "5001381"
+    }
+  }
+}

@@ -203,6 +203,11 @@ class GoNetworkRuntimeTests(unittest.TestCase):
         # The original unsupported-network and custom-resolver cases stay byte-exact.
         guarded = (source[source.index(b'\tcase 0:\n'):source.index(b'\tcase 2:\n')] +
                    source[source.index(b'\tcase 5, 6, 7, 8:\n'):begin])
+        # Remove only the new resolver assertion to recover the original cases byte for byte.
+        additional = (b'\t\tif result := standaloneResolverResults(ctx); result != "" {\n'
+                      b'\t\t\treturn result\n\t\t}\n')
+        self.assertEqual(guarded.count(additional), 1)
+        guarded = guarded.replace(additional, b'')
         self.assertEqual(hashlib.sha256(guarded).hexdigest(),
                          'ca3fa668b96dac0c4bacbfef1717af37f74e125a805c5a5280b2fee83b38c634')
         for expression in (b'errors.Is(err, context.Canceled)', b'dialErrorAt(invalid, "")',

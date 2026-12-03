@@ -32,6 +32,7 @@ from tools.resource_tenant_node import require_denied_before_guest
 from tools.standard_http.observations import require_zero_contact
 from tools.standard_http.peer import Peer
 
+WORKER_PROFILE = 'rust-context40-worker-http-v1'
 NATIVE = 'latent:runtime-native/threads@0.1.0'
 # This fixed two-pool programme is not the single-client HTTP fixture. Its
 # eight retained PAL/stack owners leave no room for real HTTP completion
@@ -57,13 +58,14 @@ def witness_client(executable, directory, cancellation, deadline, evidence):
                            evidence=evidence, invocation_timeout_millis=120_000)
 
 
-def configure(directory, releases, peers, credentials):
+def configure(directory, releases, peers, credentials, *, profile=PROFILE):
     path = http.configuration(directory, releases, peers, credentials)
     value = read_json(path)
     require(value['securityProfile'] == 'local-experimental-v1'
             and value['providers']['activationRuntime']['limits'] == http.RUNTIME_LIMITS,
             'rust-combined-explicit-local-profile')
-    value.setdefault('engine', {})['threadingProfile'] = PROFILE
+    require(profile in {PROFILE, WORKER_PROFILE}, 'rust-combined-unknown-host-profile')
+    value.setdefault('engine', {})['threadingProfile'] = profile
     value['cache']['sourceBytes'] = 128 * 1024 * 1024
     providers = value['providers']
     activation = providers['activationRuntime']
@@ -131,18 +133,58 @@ def require_current_projection(projection: dict, component: dict) -> None:
 
 
 def run(artifact: Path, native: dict, output: Path) -> dict:
-    output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
     require(component == WRAPPED, 'rust-combined-exact-retained-component')
     projection = read_json(artifact / 'qualification-projection.json', 64 * 1024)
     require_current_projection(projection, component)
+    return signed_programme(artifact, native, output, component, projection, PROFILE)
+
+
+def run_normal(artifact: Path, native: dict, output: Path) -> dict:
+    from tools.rust_owned_thread_component import PUBLIC_WORLD, EXPORT, RECEIPT
+    from tools import rust_wasi_http_worker_composer as composer
+    component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
+    original = file_identity(artifact / 'raw-core.wasm', 1024 * 1024)
+    complete = read_json(artifact / 'BUILD-COMPLETE.json')
+    observed = read_json(artifact / 'build-observation.json')
+    route = read_json(artifact / RECEIPT)
+    composed = read_json(artifact / 'rust-http-composition.json')
+    capsule = read_json(artifact / 'capsule.json')
+    require(complete.get('packageAssembled') is True
+            and complete['observationDigest'] == file_identity(artifact / 'build-observation.json')['sha256']
+            and route['componentDigest'] == observed['componentDigest'] == complete['componentDigest'] == component['sha256']
+            and route['originalCoreDigest'] == original['sha256']
+            and route['sourceDigest'] == complete['sourceDigest'] == observed['source']['snapshotDigest']
+            and route['normalComponentDigest'] == composed['selectedComponentDigest']
+            and composed['workerComposer'] == {**composer.IDENTITY, 'version': composer.VERSION}
+            and set(composed['imports']) == set(IMPORTS) and composed['exports'] == [EXPORT]
+            and capsule['component']['world'] == PUBLIC_WORLD and capsule['execution']['threading'] == 'cooperative',
+            'rust-worker-http-current-package-and-composition')
+    materials = {row['name']: row['digest'] for row in observed['materials']}
+    for material, filename in [('rust-thread-component', RECEIPT), ('rust-http-composition', 'rust-http-composition.json')]:
+        require(materials[material] == file_identity(artifact / filename)['sha256'], 'rust-worker-http-compiler-observation')
+    required = ('rust-thread-http-original', 'component', 'rust-http-exact-composition', 'rust-http-final-validation',
+                'rust-thread-http-routing', 'rust-thread-final-wit', 'package', 'inspect')
+    stages = [row['stage'] for row in complete['commands'] if row['exitCode'] == 0]
+    require(all(stages.count(stage) == 1 for stage in required)
+            and [stages.index(stage) for stage in required] == sorted(stages.index(stage) for stage in required),
+            'rust-worker-http-missing-ordinary-build-stages')
+    projection = {'selectedHostProfile': WORKER_PROFILE, 'componentDigest': component['sha256'],
+                  'originalCore': original, 'sourceDigest': route['sourceDigest'],
+                  'compilerObservationDigest': complete['observationDigest'], 'finalRequiredImports': sorted(IMPORTS),
+                  'originalLimits': capsule['execution']['limits'], 'normalRustBuilderRouteOpened': True}
+    return signed_programme(artifact, native, output, component, projection, WORKER_PROFILE)
+
+
+def signed_programme(artifact, native, output, component, projection, profile):
+    output = fresh(output)
     before = {name: file_identity(path, 512 * 1024 * 1024) for name, path in native.items()}
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=420, command_seconds=60)
     record = {'schemaVersion': 'latent.rust.combined-http.signed-witness.v1', 'status': 'incomplete',
         'component': component, 'compilerProjection': projection, 'nativeProducts': before,
         'full743Qualified': False, 'full689Qualified': False, 'physicalVerificationWorkBoundQualified': False,
-        'normalRustBuilderRouteOpened': False}
+        'normalRustBuilderRouteOpened': profile == WORKER_PROFILE}
     stage = 'new-neutral-packaging-and-signing'
     try:
         signed = output / 'signed'
@@ -169,7 +211,7 @@ def run(artifact: Path, native: dict, output: Path) -> dict:
                 min(commands.deadline, time.monotonic() + 300), output / 'controls')
             record['observationLimits'] = {'invocationRpcTimeoutMillis': client.invocation_timeout_millis,
                                            'guestWallTimeLimitMillis': 5000, 'invocationRetries': 0}
-            config = configure(work / 'node', signed, peers, credentials)
+            config = configure(work / 'node', signed, peers, credentials, profile=profile)
             record['configurationIdentity'] = file_identity(config)
             record['runtimeLimits'] = read_json(config)['providers']['activationRuntime']['limits']
             stage = 'start-local-experimental-diagnostic-node'
