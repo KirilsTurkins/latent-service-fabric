@@ -1,11 +1,14 @@
 package dev.latent.guest.resources.compiler;
 
+import java.util.IdentityHashMap;
 import org.teavm.model.AccessLevel;
 import org.teavm.model.ClassHolder;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodHolder;
 import org.teavm.model.MethodReference;
 import org.teavm.model.ValueType;
+import org.teavm.model.Variable;
+import org.teavm.model.instructions.AssignInstruction;
 import org.teavm.model.instructions.InvokeInstruction;
 import org.teavm.model.instructions.PutFieldInstruction;
 import org.teavm.model.util.ModelUtils;
@@ -34,16 +37,21 @@ final class ResourceUrlConstructor {
             var original = cls.getMethod(STANDARD);
             if (original == null || original.getProgram() == null || cls.getMethod(RESOURCE) != null) throw changed();
             var program = ModelUtils.copyMethod(original).getProgram();
+            var copies = new IdentityHashMap<Variable, Variable>();
+            for (var block : program.getBasicBlocks()) for (var instruction : block) {
+                if (instruction instanceof AssignInstruction copy) copies.put(copy.getReceiver(), copy.getAssignee());
+            }
             InvokeInstruction fallback = null;
             boolean suppliedHandler = false;
             for (var block : program.getBasicBlocks()) for (var instruction : block) {
                 if (instruction instanceof InvokeInstruction call && call.getMethod().equals(DEFAULT_HANDLER)) {
-                    if (fallback != null || call.getInstance() != program.variableAt(0)) throw changed();
+                    if (fallback != null || copies.getOrDefault(call.getInstance(), call.getInstance()) != program.variableAt(0)) throw changed();
                     fallback = call;
                 }
                 if (instruction instanceof PutFieldInstruction field && field.getField().getClassName().equals(URL)
                         && field.getField().getFieldName().equals("strmHandler")
-                        && field.getValue() == program.variableAt(5)) suppliedHandler = true;
+                        && copies.getOrDefault(field.getInstance(), field.getInstance()) == program.variableAt(0)
+                        && copies.getOrDefault(field.getValue(), field.getValue()) == program.variableAt(5)) suppliedHandler = true;
             }
             if (fallback == null || !suppliedHandler) throw changed();
             // The original null branch still checks the absent handler and throws MalformedURLException.
