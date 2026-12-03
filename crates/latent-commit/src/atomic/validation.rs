@@ -254,12 +254,17 @@ pub fn inspect_inbox_delivery(
     };
     let result = (|| {
         let record = linked_inbox_attempt(view, &key, &bytes)?;
-        if record.key.entity != source.entity || record.key.operation != operation {
-            return Err(AtomicError::PermissionDenied);
-        }
         let current = read_command_metadata(view, &command_row_key(record.id))?;
         if current != record {
             return Err(AtomicError::Corrupt);
+        }
+        // The stream marker is scoped to the input source, whereas command
+        // recovery also requires the original operation and caller identity.
+        if record.key.entity != source.entity
+            || record.key.operation != operation
+            || record.key.recovery_scope != recovery_scope
+        {
+            return Ok(None);
         }
         Ok(Some(InboxDeliveryInspection {
             outcome: record.outcome(),
