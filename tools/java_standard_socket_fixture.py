@@ -76,8 +76,9 @@ class Peer(AbstractContextManager):
         except (OSError, ValueError, RuntimeError) as error:
             self.failure = type(error).__name__
 
-    def __exit__(self, *_):
+    def __exit__(self, failure_type, *_):
         self.stopping.set()
         self.thread.join(6)
         self.listener.close()
-        require(not self.thread.is_alive() and self.failure is None, 'java-socket-peer-retirement')
+        if failure_type is None:
+            require(not self.thread.is_alive() and self.failure is None, 'java-socket-peer-retirement')

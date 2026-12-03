@@ -101,9 +101,15 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     if case in ('missing', 'revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        require(row['decoded'] == expected and row['exitCode'] == (3 if case == 'alternate' else 0)
-                and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
-                and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024, 'java-socket-outcome-' + case)
+        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case == 'alternate' else 0)
+                   and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
+                   and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
+        if not matches:
+            write_json(output / (case + '-failed.json'), {
+                'case': case, 'component': component, 'exitCode': row['exitCode'],
+                'category': response['category'], 'expectedResultMatched': row['decoded'] == expected,
+                'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
+        require(matches, 'java-socket-outcome-' + case)
     end = time.monotonic() + 2
     while len(allowed.events) < start + len(events) and time.monotonic() < end:
         time.sleep(0.01)
