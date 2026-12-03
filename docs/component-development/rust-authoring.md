@@ -296,3 +296,16 @@ grant. A synchronous public WIT entry is refused for the selected HTTP profile.
 The default pure templates keep their original synchronous contract. Follow the
 profile guide for preparation, explicit `--http-runtime` selection and current
 qualification limits; generator controls alone do not establish HTTP execution.
+
+## Captured allocation on a logical worker
+
+A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside
+the ordinary thread profile. Declare and review the library through Cargo
+before building offline. The normal qualification programme captures a fresh
+crate name, moves the source directory, then builds from the accepted bytes.
+
+The signed example uses two default `futures_executor::ThreadPool` instances.
+One worker waits on a standard channel. The other sends 41. The first worker
+allocates a vector containing 41, 42 and 43, returns their sum and drops the
+vector. The host Rust reference returns the same 126. Cold, warm and fresh
+signed calls use the original activation budgets.

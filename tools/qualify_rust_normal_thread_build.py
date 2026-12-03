@@ -16,8 +16,25 @@ from tools.phase2_operator_process import require
 from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
-from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
+from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.rust_thread_runtime_node import run_normal
+
+
+def allocator_reference(work: Path, output: Path, rustc: Path, captured: dict) -> dict:
+    source = work / 'source-after-capture/src/lib.rs'
+    require(digest(read_file(source)) == captured['source'], 'rust-alloc-reference-original-source')
+    commands = Commands(ROOT, fresh(output / 'reference-commands'), build_environment(work),
+                        deadline_seconds=90, command_seconds=60)
+    library = work / 'libapplication_dependency.rlib'
+    binary = work / 'reference-allocator'
+    commands.run('ordinary-native-rlib', rustc, '--edition=2021', '--crate-type=rlib',
+                 '--crate-name=application_dependency', source, '-o', library)
+    commands.run('ordinary-native-threads', rustc, '--edition=2021',
+                 ROOT / 'tools/fixtures/rust-thread-alloc/reference.rs', '--extern',
+                 'application_dependency=' + str(library), '-o', binary)
+    result = commands.run('native-allocated-result', binary)
+    require(result == b'126\n', 'rust-alloc-reference-result')
+    return {'source': captured['source'], 'result': 126, 'commands': commands.records}
 
 
 def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
@@ -32,20 +49,22 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             source_archive(archive)
             prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
             stage = 'capture-outside-project'
+            native_reference = None
             if project_kind == 'alloc':
                 name, expected = 'outside-allocated-samples', 'outside-allocated-sum:126'
                 application, capture = fixture.prepare_alloc(work / 'application', rust_bin / 'cargo')
-            else:
-                if project_kind == 'original':
-                    name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
-                elif project_kind == 'outside':
+                stage = 'native-allocator-reference'
+                native_reference = allocator_reference(work, output, rust_bin / 'rustc', capture['outsideCrate'])
+            elif project_kind in ('original', 'outside'):
+                name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
+                if project_kind == 'outside':
                     name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
-                    body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
+                    body = body.replace(b'send.send(41)', b'send.send(83)')
                     body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
-                else:
-                    raise ValueError('rust-normal-authoring-project')
                 application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
                                                        name=name, body=body)
+            else:
+                raise ValueError('rust-normal-authoring-project')
             project_path = application / 'capsule-project.json'
             project = read_json(project_path)
             project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
@@ -68,8 +87,9 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                 'build': read_json(package / 'BUILD-COMPLETE.json'),
                 'component': read_json(package / 'rust-thread-component.json'),
                 'signedCalls': node['programme'], 'cliCalls': node['cliCalls']}
-            if 'outsideCrate' in capture:
+            if native_reference is not None:
                 record['outsideCrate'] = capture['outsideCrate']
+                record['nativeAllocatorReference'] = native_reference
             write_json(output / 'qualified.json', record)
             return record
     except BaseException:
