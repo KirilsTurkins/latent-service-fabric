@@ -362,7 +362,11 @@ async fn signed_ordinary_go_declared_tcp_preserves_refusals_io_and_cancelled_own
                 .is_err()
         );
         if mode == 2 {
-            assert!(tokio::time::timeout(Duration::from_millis(100), alternate.accept()).await.is_err());
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), alternate.accept())
+                    .await
+                    .is_err()
+            );
         }
         observed(label, mode, output, 0);
     }
