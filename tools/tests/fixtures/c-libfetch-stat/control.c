@@ -11,12 +11,22 @@ static bool deny, abort_failure;
 static const char *length, *expected_media, *expected_body;
 static size_t written;
 static const char *modified, *second_modified;
+static const char *expected_condition;
 static const char *expected_url = "https://example.test/item";
 static bool validate_url;
 static char last_url[8193];
 
 bool latent_http_streaming_open(const latent_http_streaming_request_t *request, int *out, http_error *error) {
     opens++;
+    unsigned conditions = 0;
+    for (size_t i = 0; i < request->headers.len; ++i) {
+        const latent_http_streaming_header_t *header = request->headers.ptr + i;
+        if (header->name.len != 17 || memcmp(header->name.ptr, "if-modified-since", 17)) continue;
+        ++conditions;
+        assert(expected_condition && header->value.len == strlen(expected_condition));
+        assert(!memcmp(header->value.ptr, expected_condition, header->value.len));
+    }
+    assert(conditions == (expected_condition != NULL));
     assert(request->method == expected_method && request->body_length.is_some);
     assert(request->body_length.val == (expected_body ? strlen(expected_body) : 0));
     assert(request->body_media_type.is_some == (expected_media != NULL));
@@ -317,5 +327,24 @@ int main(void) {
         assert(opens == 0 && !strcmp(long_url->doc, long_document));
         fetchFreeURL(long_url);
     }
+    reset();
+    struct url *conditional_url = fetchParseURL(url);
+    assert(conditional_url);
+    conditional_url->ims_time = 4102444800LL;
+    expected_method = LATENT_HTTP_STREAMING_METHOD_HEAD;
+    expected_condition = "Fri, 01 Jan 2100 00:00:00 GMT";
+    status = 304;
+    assert(fetchStat(conditional_url, &stat, "Ai") == -1);
+    assert(fetchLastErrCode == FETCH_OK && !strcmp(fetchLastErrString, "Not Modified"));
+    assert(opens == 1 && finishes == 1 && aborts == 1);
+    expected_condition = NULL;
+    status = 200;
+    assert(fetchStat(conditional_url, &stat, "A") == 0);
+    conditional_url->ims_time = 0;
+    assert(fetchStat(conditional_url, &stat, "i") == 0);
+    conditional_url->ims_time = INT64_MAX;
+    assert(fetchStat(conditional_url, &stat, "i") == -1 && errno == EOVERFLOW && opens == 3);
+    assert(!fetchReqHTTP(conditional_url, "POST", "i", NULL, NULL) && errno == ENOTSUP && opens == 3);
+    fetchFreeURL(conditional_url);
     puts("libfetch HEAD metadata, fragment and failure controls passed (fake HTTP port)");
 }
