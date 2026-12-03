@@ -53,6 +53,7 @@ PUBLIC_WORLD = 'examples:greeting/service@1.0.0'
 EXPORT = 'examples:greeting/api@1.0.0'
 IMPORTS = ('latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0',
            'latent:clock/monotonic@0.1.0')
+HTTP = 'latent:http/streaming@0.3.0'
 WALL = 'latent:clock/wall@0.1.0'
 RECEIPT = 'rust-thread-component.json'
 
@@ -76,6 +77,7 @@ class Route:
     original_digest: str
     inputs: list[dict]
     profile: str
+    worker_http: bool = False
     component_digest: str | None = None
     receipt_digest: str | None = None
 
@@ -94,9 +96,27 @@ class Route:
         derived = self.staging / 'derived.wasm'
         normal = self.staging / 'normal.wasm'
         final = self.output / 'component.wasm'
+        if self.worker_http:
+            self.authenticate(commands, 'rust-thread-http-original', '--rust-thread-http-derive-v1', original, derived)
+            commands.run('component', wasm_tools, 'component', 'new', derived, '-o', final)
+            return
         self.authenticate(commands, 'rust-thread-original', '--rust-thread-derive-v1', original, derived)
         commands.run('component', wasm_tools, 'component', 'new', derived, '-o', normal)
         self.authenticate(commands, 'rust-thread-routing', '--rust-thread-bind-v1', original, normal, final)
+        self.retain_component(derived, normal, final)
+
+    def bind_http(self, commands) -> None:
+        from tools.rust_original_delta import encode
+        original = self.output / 'raw-core.wasm'
+        normal = self.output / 'component.wasm'
+        delta = self.staging / 'original.delta'
+        bound = self.staging / 'authenticated.wasm'
+        delta.write_bytes(encode(read_file(original, 1024 * 1024), read_file(normal, 2 * 1024 * 1024)))
+        self.authenticate(commands, 'rust-thread-http-routing', '--rust-thread-http-bind-v1', original, normal, delta, bound)
+        self.retain_component(self.staging / 'derived.wasm', normal, bound)
+        normal.write_bytes(read_file(bound, 2 * 1024 * 1024))
+
+    def retain_component(self, derived: Path, normal: Path, final: Path) -> None:
         self.component_digest = digest(read_file(final, 2 * 1024 * 1024))
         write_json(self.output / RECEIPT, {'formatVersion': 1, 'profile': self.profile,
             'sourceDigest': self.source_digest, 'originalCoreDigest': self.original_digest,
@@ -117,24 +137,26 @@ class Route:
         shell = read_file(observed / 'component.wit', 16 * 1024)
         current = read_file(declared / 'greeting.wit', 16 * 1024)
         public, separator, source_world = current.partition(b'world service {')
-        normalized = api.replace(b'greet: async func(', b'greet: func(', 1)
-        if (world != PUBLIC_WORLD or api == normalized or public.split() != normalized.split()
-                or not _declarations(separator + source_world, 'service', (*IMPORTS, WALL), 'api')
+        imports = (*IMPORTS, HTTP) if self.worker_http else IMPORTS
+        normalized = api if self.worker_http else api.replace(b'greet: async func(', b'greet: func(', 1)
+        if (world != PUBLIC_WORLD or api.count(b'greet: async func(') != 1 or public.split() != normalized.split()
+                or not _declarations(separator + source_world, 'service', (*imports, WALL), 'api')
                 or not shell.startswith(b'package root:component;')
-                or not _declarations(shell.removeprefix(b'package root:component;'), 'root', IMPORTS, EXPORT)):
+                or not _declarations(shell.removeprefix(b'package root:component;'), 'root', imports, EXPORT)):
             raise UnqualifiedLinkedProfile(self.profile, self.inputs)
         # Preserve the captured original separately. Use the actual encoded
         # async interface and emitted imports for the package's named world.
         projected = {name: data for name, data in files.items()
                      if not (Path(name).parent.as_posix() == 'wit' and name.endswith('.wit'))}
-        declarations = ''.join(f'  import {name};\n' for name in IMPORTS)
+        declarations = ''.join(f'  import {name};\n' for name in imports)
         projected['wit/world.wit'] = api.rstrip() + ('\n\nworld service {\n' + declarations
                                                       + '  export api;\n}\n').encode()
         return projected
 
     def verify_final(self, component: bytes, surface: dict) -> None:
+        imports = (*IMPORTS, HTTP) if self.worker_http else IMPORTS
         if (digest(component) != self.component_digest or surface['world'] != PUBLIC_WORLD
-                or set(surface['imports']) != set(IMPORTS) or surface['exports'] != [EXPORT]):
+                or set(surface['imports']) != set(imports) or surface['exports'] != [EXPORT]):
             raise UnqualifiedLinkedProfile(self.profile, self.inputs)
 
     def check(self) -> None:
@@ -169,7 +191,8 @@ class UnqualifiedLinkedProfile(UnqualifiedProfile):
 
 
 def select_linked(prepared_std, rustc: Path, module: Path, output: Path,
-                  source_digest: str, capture_digest: str | None, *, commands=None, contracts: Path | None = None) -> Route:
+                  source_digest: str, capture_digest: str | None, *, commands=None, contracts: Path | None = None,
+                  worker_http: bool = False) -> Route:
     """Observe the original application before any derivation or component encoding."""
     from tools import rust_thread_object_graph as graph
     from tools.rust_capsule_build import retain_raw_core
@@ -202,4 +225,4 @@ def select_linked(prepared_std, rustc: Path, module: Path, output: Path,
         raise UnqualifiedLinkedProfile(prepared_std.profile, inputs)
     staging = commands.root.parent / 'rust-thread-component'
     staging.mkdir()
-    return Route(output, staging, contracts, source_digest, original_digest, inputs, prepared_std.profile)
+    return Route(output, staging, contracts, source_digest, original_digest, inputs, prepared_std.profile, worker_http)
