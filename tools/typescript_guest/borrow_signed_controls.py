@@ -555,6 +555,12 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                 and addresses[0].get('outboundRequests') == addresses[0].get('peerConnections') == 0,
                 'node-net-signed-local-address-queries')
         record['addressLiterals'] = addresses[0]
+        terminal = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_TERMINAL_WRITE '))
+                    for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_TERMINAL_WRITE ')]
+        require(len(terminal) == 1 and terminal[0].get('guestResult') == 'node-net:terminal-write-budget:pass'
+                and terminal[0].get('outboundRequests') == terminal[0].get('peerConnections') == 1
+                and terminal[0].get('peerBytes') == 0, 'node-net-signed-terminal-write-budget')
+        record['terminalWriteBudget'] = terminal[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')
