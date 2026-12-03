@@ -679,10 +679,13 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
             if standard.has_logging(runtime_profile) and standard.LOG not in surface['imports']:
                 raise ValueError('standard logging requires explicit original-world LOG declaration')
-            recipe_inputs = guest_compatibility_build.capture_host_recipe(output, recipe_files, recipe_inputs, surface)
+            native_threads = thread_component is not None
+            recipe_inputs = guest_compatibility_build.capture_host_recipe(
+                output, recipe_files, recipe_inputs, surface, authenticated_native_threads=native_threads)
             stage = "compatibility"
             guest_compatibility_build.inspect(commands, paths["wasm-tools"], output, surface,
-                host_abi_profile=guest_compatibility_build.declared_host_abi(surface))
+                host_abi_profile=guest_compatibility_build.declared_host_abi(
+                    surface, authenticated_native_threads=native_threads))
             package_inputs(output, project, surface, packaged_files, component,
                 **({'threading_model': 'cooperative', 'additional_assets': thread_component.assets()}
                    if thread_component is not None else {}))
