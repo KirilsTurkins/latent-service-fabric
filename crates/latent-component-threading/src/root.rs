@@ -823,15 +823,31 @@ impl Root {
     }
 }
 
-struct RewriteRoot {
+struct RewriteRoot<const ORDER_NAMES: bool> {
     plan: Root,
     next: u32,
     original: Option<Function>,
     original_post_return: Option<Function>,
     original_realloc: Option<Function>,
 }
-impl Reencode for RewriteRoot {
+impl<const ORDER_NAMES: bool> Reencode for RewriteRoot<ORDER_NAMES> {
     type Error = &'static str;
+    fn parse_custom_name_subsection(
+        &mut self,
+        output: &mut wasm_encoder::NameSection,
+        section: wasmparser::Name<'_>,
+    ) -> Result<(), reencode::Error<Self::Error>> {
+        if ORDER_NAMES {
+            super::admission::derived_names::ordered_subsection(
+                self,
+                self.plan.cloned,
+                output,
+                section,
+            )
+        } else {
+            reencode::utils::parse_custom_name_subsection(self, output, section)
+        }
+    }
     fn function_index(&mut self, index: u32) -> Result<u32, reencode::Error<Self::Error>> {
         // Ordinary calls/references retain original allocator/cleanup semantics.
         // Only the actual canonical exports enter the guarded System wrappers.
@@ -997,7 +1013,7 @@ pub fn transform_owned_root_bootstrap(
     expected_preimage: [u8; 32],
     thread: &ThreadEntryReceipt,
 ) -> Result<(Vec<u8>, RootReceipt), &'static str> {
-    transform(input, expected_preimage, thread, None, None, None, None)
+    transform::<true>(input, expected_preimage, thread, None, None, None, None)
 }
 
 /// Preserve original physical Store ownership through canonical cleanup, with
@@ -1015,7 +1031,7 @@ pub fn transform_owned_canonical_root_bootstrap(
     {
         return Err("rust-root-explicit-canonical-export-name");
     }
-    transform(
+    transform::<true>(
         input,
         expected_preimage,
         thread,
@@ -1043,7 +1059,7 @@ pub fn transform_owned_guarded_canonical_root_bootstrap(
     {
         return Err("rust-root-explicit-canonical-export-name");
     }
-    transform(
+    transform::<true>(
         input,
         expected_preimage,
         thread,
@@ -1065,13 +1081,35 @@ pub fn transform_owned_guarded_canonical_root_with_system_panic_trap(
     guard: CanonicalResultGuard,
     panic_trap: CanonicalSystemPanicTrap,
 ) -> Result<(Vec<u8>, RootReceipt), &'static str> {
+    guarded_root_with_panic::<true>(
+        input,
+        expected_preimage,
+        thread,
+        post_return,
+        realloc,
+        guard,
+        panic_trap,
+    )
+}
+
+// Frozen, source-authenticated catalogues retain their exact historical name
+// bytes. Ordinary tool and library callers always produce ordered name maps.
+pub(super) fn guarded_root_with_panic<const ORDER_NAMES: bool>(
+    input: &[u8],
+    expected_preimage: [u8; 32],
+    thread: &ThreadEntryReceipt,
+    post_return: &str,
+    realloc: &str,
+    guard: CanonicalResultGuard,
+    panic_trap: CanonicalSystemPanicTrap,
+) -> Result<(Vec<u8>, RootReceipt), &'static str> {
     if !post_return.starts_with("cabi_post_")
         || post_return.len() > 768
         || realloc != "cabi_realloc"
     {
         return Err("rust-root-explicit-canonical-export-name");
     }
-    transform(
+    transform::<ORDER_NAMES>(
         input,
         expected_preimage,
         thread,
@@ -1082,7 +1120,7 @@ pub fn transform_owned_guarded_canonical_root_with_system_panic_trap(
     )
 }
 
-fn transform(
+fn transform<const ORDER_NAMES: bool>(
     input: &[u8],
     expected_preimage: [u8; 32],
     thread: &ThreadEntryReceipt,
@@ -1141,7 +1179,7 @@ fn transform(
         root_export_bootstrap_qualified: false,
         canonical_creation_enabled: false,
     };
-    let mut rewrite = RewriteRoot {
+    let mut rewrite = RewriteRoot::<ORDER_NAMES> {
         plan: root,
         next: 0,
         original: None,
@@ -1211,6 +1249,7 @@ mod tests {
         if canonical {
             functions.function(5);
             functions.function(6);
+            functions.function(1);
         }
         module.section(&functions);
         let mut tables = TableSection::new();
@@ -1315,12 +1354,61 @@ mod tests {
                 .instruction(&Instruction::LocalGet(3))
                 .instruction(&Instruction::End);
             code.function(&realloc);
+            let mut observer = Function::new([]);
+            observer.instruction(&Instruction::End);
+            code.function(&observer);
         }
         module.section(&code);
         module.finish()
     }
     fn digest(input: &[u8]) -> [u8; 32] {
         Sha256::digest(input).into()
+    }
+
+    #[test]
+    fn canonical_root_and_admission_keep_names_with_the_relocated_functions() {
+        let mut input = canonical_fixture(true, false, true);
+        let mut functions = wasm_encoder::NameMap::new();
+        functions.append(9, "post");
+        functions.append(10, "reallocate");
+        functions.append(11, "observe");
+        let mut names = wasm_encoder::NameSection::new();
+        names.functions(&functions);
+        let mut metadata = Module::new();
+        metadata.section(&names);
+        input.extend_from_slice(&metadata.finish()[8..]);
+
+        let (threaded, thread) = transform_owned_thread_entry(&input, digest(&input)).unwrap();
+        let (rooted, root) = transform_owned_canonical_root_bootstrap(
+            &threaded,
+            thread.stack.derived_digest,
+            &thread,
+            Some("cabi_post_examples:ordinary/run@1.0.0#run"),
+            Some("cabi_realloc"),
+        )
+        .unwrap();
+        let (output, _) = transform_owned_thread_admission(&rooted, root.derived_digest).unwrap();
+        let expected = [
+            (11, "observe"),
+            (root.original_post_return_body.unwrap(), "post"),
+            (root.original_realloc_body.unwrap(), "reallocate"),
+        ];
+        let mut observed = Vec::new();
+        for payload in Parser::new(0).parse_all(&output) {
+            if let Payload::CustomSection(custom) = payload.unwrap()
+                && let wasmparser::KnownCustom::Name(names) = custom.as_known()
+            {
+                for subsection in names {
+                    if let wasmparser::Name::Function(map) = subsection.unwrap() {
+                        for row in map {
+                            let row = row.unwrap();
+                            observed.push((row.index, row.name));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(observed, expected);
     }
     fn result_fixture() -> Vec<u8> {
         struct ResultAbi {

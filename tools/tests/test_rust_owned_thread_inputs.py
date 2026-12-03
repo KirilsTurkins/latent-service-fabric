@@ -57,14 +57,28 @@ class OwnedThreadInputs(unittest.TestCase):
         suite_path = inputs.ROOT / 'tools/ci/suites.d/component-threading.json'
         suite, = json.loads(suite_path.read_text())['suites']
         self.assertEqual(suite['id'], 'latent-component-threading.lib.latent-component-threading')
-        self.assertEqual(inputs.SOURCE_MECHANISM_CASES, 80)
         self.assertNotIn('expectedCases', suite)
+        self.assertTrue({name.encode() for name in suite['requiredCases']} <= inputs.REQUIRED_SOURCE_CONTROLS)
         self.assertIn('legacy_delta_tests::tests::selected_catalogue_never_admits_the_other_authenticated_origin',
                       suite['requiredCases'])
         expected = {inputs.CRATE + 'build.rs', inputs.CRATE + 'build-support/legacy_delta.rs',
                     *(inputs.CRATE + f'src/rust_catalogue/legacy/legacy-delta-{index}.bin'
                       for index in range(5))}
         self.assertTrue(expected <= set(inputs.RECIPE))
+
+    def test_execution_requires_all_discovered_and_mandatory_source_controls(self):
+        names = sorted(inputs.REQUIRED_SOURCE_CONTROLS | {b'new_case'})
+        listing = b'\n'.join(name + b': test' for name in names)
+        rows = [b'test ' + name + b' ... ok' for name in names]
+        summary = f'test result: ok. {len(names)} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;'.encode()
+        def result(cases):
+            return b'\n'.join([*cases, summary])
+        self.assertEqual(inputs.executed_source_controls(listing, result(rows)), len(names))
+        for bad_listing, bad_rows in ((listing, rows[:-1]), (listing, [*rows[:-1], rows[0]]),
+                                      (listing + b'\nnew_case: test', rows),
+                                      (b'new_case: test', [b'test new_case ... ok'])):
+            with self.assertRaisesRegex(DevError, 'exact-source-mechanism-controls'):
+                inputs.executed_source_controls(bad_listing, result(bad_rows))
 
 
 if __name__ == '__main__': unittest.main()

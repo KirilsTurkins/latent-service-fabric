@@ -189,6 +189,23 @@ class ActivationRuntimeProviderSchema(unittest.TestCase):
         VALIDATOR.validate(disabled)
         self.assertNotIn("activationRuntime", disabled)
 
+    def test_native_thread_binding_requires_explicit_activation_runtime_selection(self):
+        value = self.example()
+        binding = dict(value["bindings"][0], name="c-native", contract="latent:runtime-native/threads@0.1.0")
+        value["activationRuntime"]["nativeThreads"] = False
+        VALIDATOR.validate(value)
+        value["bindings"].append(binding)
+        self.assertFalse(VALIDATOR.is_valid(value))
+        value["activationRuntime"]["nativeThreads"] = True
+        VALIDATOR.validate(value)
+        for selection in (None, 1, "true"):
+            value["activationRuntime"]["nativeThreads"] = selection
+            self.assertFalse(VALIDATOR.is_valid(value))
+        del value["activationRuntime"]["nativeThreads"]
+        self.assertFalse(VALIDATOR.is_valid(value))
+        del value["activationRuntime"]
+        self.assertFalse(VALIDATOR.is_valid(value))
+
     def test_runtime_rejects_missing_null_noninteger_and_unbounded_categories(self):
         value = self.example()
         for field in ("activationRuntime", "limits"):

@@ -1,0 +1,35 @@
+{
+  "issue": 739,
+  "sourceRevision": "df8d518c3859f9a2e94ae3b7c17f347942f3feda",
+  "platform": "linux-x86_64",
+  "status": "passed",
+  "operatorSourceTestsPassed": 135,
+  "signedTestPublicationAccepted": true,
+  "nativeProducts": {
+    "latent": "sha256:721fcadb1056cd6d2f53c3babd63b80bf1ca25af8bcb2d3d03200a93805906b1",
+    "latentd": "sha256:8233daf2bece57d8bdc2d3100ece235a2225f3f4807f734fa3dda1680d7368c5"
+  },
+  "nativeProductsRebuiltForThisRun": false,
+  "originalReceiptSha256": "sha256:60b09e04e81808ddd3722a13390158d856634e78931419db41b9be50f333e63a",
+  "limits": {
+    "operations": 32,
+    "inputBytes": 4096,
+    "outputBytes": 16384,
+    "wallTimeMillis": 1500
+  },
+  "bindingGeneration": "2",
+  "allowGeneration": "3",
+  "denyGeneration": "4",
+  "cases": [
+    "signed-publication-confirmed",
+    "expanded-input-ceiling-refused-before-claim",
+    "binding-and-allow-store-exact-four-ceilings",
+    "omitted-ceiling-refused-without-changing-durable-generations",
+    "reordered-limits-reopen-original-grant",
+    "revoke-retains-limits-and-original-publication",
+    "repeated-revoke-keeps-original-deny",
+    "protected-node-stopped"
+  ],
+  "streamProviderInstalled": false,
+  "streamSocketDispatched": false
+}

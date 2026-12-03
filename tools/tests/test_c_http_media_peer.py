@@ -3,13 +3,33 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from tools.c_http_media_peer import EXPECTED, MediaPeer
+from tools.c_http_media_peer import EXPECTED, MediaPeer, PostProgrammePeer
 from tools.phase2_operator_process import WorkflowError
 from tools.standard_http.peer import Peer
 from tools.standard_http.protocol import FixtureError, Request
 
 
 class MediaPeerObservation(unittest.TestCase):
+    def test_all_three_posts_and_both_gets_have_their_original_media_type(self):
+        for changed in (None, *PostProgrammePeer.METHODS):
+            with self.subTest(changed=changed), patch.object(Peer, '_complete_request'):
+                peer = object.__new__(PostProgrammePeer)
+                peer._media_results = {}
+                for vector, method in PostProgrammePeer.METHODS.items():
+                    headers = {b'content-type': EXPECTED} if method == b'POST' else {}
+                    if vector == changed:
+                        headers[b'content-type'] = b'application/octet-stream'
+                    row = SimpleNamespace(vector=SimpleNamespace(identity=vector),
+                                          parser=SimpleNamespace(method=method, headers=headers))
+                    peer._complete_request(None, row)
+                if changed is None:
+                    self.assertEqual(peer.verified_media_types(), {
+                        'postContentType': EXPECTED.decode('ascii'), 'exactPostMatches': 3,
+                        'freshGetContentTypeAbsent': True, 'truncatedGetContentTypeAbsent': True})
+                else:
+                    with self.assertRaisesRegex(WorkflowError, 'c-post-media-missing-or-different'):
+                        peer.verified_media_types()
+
     def run_request(self, value):
         peer = object.__new__(MediaPeer)
         peer._media_checked = peer._media_matches = False

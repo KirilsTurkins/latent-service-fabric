@@ -152,7 +152,7 @@ before the requested offset. It also exercised HEAD 404 with a declared length
 of 2^63 bytes and preserved the HTTP error. The peer observed nine requests
 and no mutations across the twelve cases. The node retired all measured
 physical owners after each case. A separate node refused entry with its HTTP
-provider absent. Conditional requests remain unsupported.
+provider absent.
 [Signed results](../testing/evidence/c-libfetch-stat-range-signed-2026-11-23.json)
 
 The signed chunked-response run read the 51 bytes declared by a valid
@@ -165,11 +165,32 @@ refused the call before entry with its HTTP provider absent.
 [Signed chunked-range results](../testing/evidence/c-libfetch-chunked-ranges-signed-2026-11-24.json)
 
 `fetchReqHTTP` supports bounded string request bodies for its declared HTTP
-methods. Only the empty flags string or `A` is supported. HTTP/HTTPS transport
+methods. The empty flags string and `A` retain their usual behavior. GET and HEAD also accept `i`. HTTP/HTTPS transport
 and TLS validation belong to the typed provider; socket and OpenSSL APIs are
-not exposed. FTP/file schemes, redirects, list/conditional
+not exposed. FTP/file schemes, redirects, list
 options, authentication callbacks, proxy configuration and writable FILE streams
 refuse explicitly. Independent sharing of one FILE across threads is not qualified.
+
+For a conditional GET or HEAD, set the parsed URL's `ims_time` and pass the
+`i` flag. A nonzero timestamp sends one `If-Modified-Since` header in GMT.
+The HTTP destination must allow that header for the selected method and path.
+A 304 closes the response and reports `FETCH_OK` and `Not Modified`. As in
+FreeBSD libfetch, `fetchXGet` returns `NULL` and `fetchStat` returns `-1`
+for this outcome. The usual stream is available when the representation changed.
+
+In the signed run, conditional GET and HEAD each received a bodyless 304.
+A GET with an older timestamp read the two response bytes `ok`. A GET for a
+denied path made zero peer requests. All twenty invocations retired every
+measured physical and provider owner.
+[Signed conditional results](../testing/evidence/c-libfetch-conditional-signed-2026-12-03.json)
+
+A signed run used the original libfetch `fetchReqHTTP` entry point to send
+three POSTs with `Content-Type: text/plain; charset=utf-8`. The peer observed
+the exact value on the echoed POST, the POST that lost its response after
+commit, and the POST cancelled after commit. Each POST reached the peer once.
+The next activation sent a successful GET with no Content-Type header.
+Every activation retired its physical owners and active provider counters.
+[Signed POST and cancellation results](../testing/evidence/c-libfetch-post-media-2026-12-02.json)
 
 Both HTTP profiles lower a fatal `exit(int)` request to an activation trap.
 C process completion/status, `atexit` callbacks and exit-time stdio flushing

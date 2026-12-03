@@ -46,8 +46,14 @@ pathlib.Path(os.environ["INSTALL_LOG"]).write_text(json.dumps({
 '''
 
 
-@unittest.skipUnless(os.name == "posix" and shutil.which("sha256sum"), "POSIX shell and sha256sum required")
 class PinnedUbuntuPackageTests(unittest.TestCase):
+    def setUp(self):
+        # The Ubuntu image's shell contracts run in the Linux discovery lane.
+        # Missing prerequisites are failures, never silently skipped coverage.
+        self.assertEqual(os.name, "posix", "Ubuntu installer tests require a POSIX host")
+        for command in ("sh", "sha256sum"):
+            self.assertIsNotNone(shutil.which(command), f"required test command unavailable: {command}")
+
     def run_installer(self, success_url: str, *, corrupt: bool = False,
                       second_package: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:
         with tempfile.TemporaryDirectory() as temporary:

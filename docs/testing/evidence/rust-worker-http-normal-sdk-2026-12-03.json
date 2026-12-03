@@ -1,0 +1,198 @@
+{
+  "schemaVersion": "latent.rust.worker-http.normal-sdk.signed.v1",
+  "source": {
+    "compiler": "e15c3391c7d8e3684ad36f5c6c089b34167c2eab",
+    "nativeHost": "948f2b187aacc62028db47c6cfcd7c0f297916b3"
+  },
+  "captured": {
+    "developerCrates": [
+      {
+        "package": "outside-wasi-http-alpha-b3955fb498da7b41",
+        "version": "1.45974.24501",
+        "alias": "alpha"
+      },
+      {
+        "package": "outside-wasi-http-delta-b3955fb498da7b41",
+        "version": "2.45974.24501",
+        "alias": "delta"
+      }
+    ],
+    "clients": [
+      {
+        "name": "waki",
+        "version": "0.5.1"
+      },
+      {
+        "name": "golem-wasi-http",
+        "version": "0.2.0"
+      }
+    ],
+    "runtimeArtifact": "futures-executor/0.3.31/3282d16dc1969518",
+    "originalLibrariesRemoved": true,
+    "executableInputs": 16,
+    "approvalIdentity": "sha256:cf52bf496e7fffbdbb17dcd99321ff1af76e31e06c91462721cabd87cbf6daad",
+    "outsideSourceDigest": "sha256:433618a6b67835b4ae66ff70fe757122be2719341709b1f4f2577e938cdf2237",
+    "ownedSysrootIdentity": "sha256:b09c71449a74336eff46f259104ed51a17f3c361880a6261bb0ad061f10c6569"
+  },
+  "package": {
+    "buildObservationDigest": "sha256:c796823f6ab1454bc0f2205fe92dd29511750ab1a98392aeedf4ef635f2868fb",
+    "packageAssembled": true,
+    "originalCore": {
+      "sha256": "sha256:bc330edec852c3300c943684cfd0ddc7893c04b6b44fad048e727b8acff67ad2",
+      "bytes": 1018595
+    },
+    "component": {
+      "sha256": "sha256:b6c11e323d794edbf497e11fee1acc86952a94e7bfa8a5a58c606927ec2b4c2e",
+      "bytes": 1682025
+    },
+    "route": {
+      "formatVersion": 1,
+      "profile": "rust-standard-owned-thread-v1",
+      "sourceDigest": "sha256:433618a6b67835b4ae66ff70fe757122be2719341709b1f4f2577e938cdf2237",
+      "originalCoreDigest": "sha256:bc330edec852c3300c943684cfd0ddc7893c04b6b44fad048e727b8acff67ad2",
+      "derivedCoreDigest": "sha256:d74659760b3f504c99366b38e5d6f9164bfbb4c9deb5f54ffa8ef8f43a1d2c61",
+      "normalComponentDigest": "sha256:1b5faca589cac84e71f1567615ebb4e17aa12780f1e0e3f0a6cb97688d4aa8d5",
+      "componentDigest": "sha256:b6c11e323d794edbf497e11fee1acc86952a94e7bfa8a5a58c606927ec2b4c2e",
+      "authority": "none"
+    },
+    "publicImports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:http/streaming@0.3.0",
+      "latent:runtime-native/threads@0.1.0",
+      "latent:runtime/activation@0.1.0"
+    ],
+    "workerComposer": {
+      "name": "rust-worker-http-composer",
+      "size": 22917648,
+      "digest": "sha256:83259349b630f79a60490322b068e7ad2dba784720b0d467decccc0aecc743b5",
+      "version": "0.11.0"
+    }
+  },
+  "execution": {
+    "profile": "rust-context40-worker-http-v1",
+    "originalLimits": {
+      "blobReadBytes": 0,
+      "blobWriteBytes": 0,
+      "childCalls": 0,
+      "cpuFuel": 1000000000,
+      "effectCount": 0,
+      "logBytes": 0,
+      "memoryBytes": 16777216,
+      "outboundRequests": 8,
+      "stateReadBytes": 0,
+      "stateWriteBytes": 0,
+      "wallTimeLimitMillis": 5000
+    },
+    "nativeProducts": {
+      "latent": {
+        "sha256": "sha256:a97a8c672629490bcb69bf7fb6c00277da772d099fac6585f2bf1d8cf0608145",
+        "bytes": 75842240
+      },
+      "latentd": {
+        "sha256": "sha256:3af8694100d782694c4fc00cd6e2db6db9665f9b60910204b8c6630f341e4a17",
+        "bytes": 207847056
+      },
+      "package": {
+        "sha256": "sha256:8a019aac6ee6dd882889c22a57eae01a097e609943203d8704855e9a322fe943",
+        "bytes": 18701104
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:4815c19fbb8a85c79343894985249d13882b1ed3c7484740914c8481c216c666",
+        "bytes": 13510368
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:17e383bce44dae28baceb155ad0e0aeba9add52b4648bf0004f9f03a2316e1aa",
+        "bytes": 25873840
+      }
+    },
+    "nativeGrantRefusal": {
+      "terminalState": "rejected",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "3372178"
+      }
+    },
+    "accepted": {
+      "guestResult": [
+        {
+          "ok": "thread-http:fresh:waki:200:domain:7:café:first|λ::fresh:golem:repeat:200:domain:7:café:first|λ:"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "1235858",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 4,
+        "peakMemoryBytes": "12577726",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "118461"
+      },
+      "independentPools": 2,
+      "applicationYieldInserted": false,
+      "originalGateSequence": 4,
+      "siblingFirstResponseSequence": 15,
+      "siblingSecondRequestSequence": 18
+    },
+    "peers": {
+      "examples": {
+        "contacts": 4,
+        "mutations": 0,
+        "completedWrites": 4,
+        "allClosed": true,
+        "vectors": [
+          "pending-headers",
+          "partial-body",
+          "domain-json",
+          "domain-json"
+        ]
+      },
+      "foreign": {
+        "contacts": 0,
+        "mutations": 0,
+        "completedWrites": 0,
+        "allClosed": true,
+        "vectors": []
+      }
+    },
+    "retiredActiveOwners": {
+      "broker_sessions": 0,
+      "broker_handles": 0,
+      "broker_calls": 0,
+      "broker_results": 0,
+      "broker_buffer_bytes": 0,
+      "pool_active_connections": 0,
+      "pool_connecting_connections": 0,
+      "pool_pending_requests": 0,
+      "pool_running_requests": 0,
+      "pool_workers": 0,
+      "pool_cleanup_jobs": 0,
+      "io_calls": 0,
+      "io_occupied_running_slots": 0,
+      "io_queued_calls": 0,
+      "io_staged_bytes": 0,
+      "io_result_bytes": 0,
+      "io_buffers": 0,
+      "io_streams": 0
+    },
+    "nativeOwnerLimit": 10,
+    "nodeStoppedCleanly": true,
+    "witnessDigest": {
+      "sha256": "sha256:6059c3c760376501e59302fe62ad30ce657519822826d2643e5e910ad5857745",
+      "bytes": 88015
+    },
+    "physicalVerificationWorkBoundQualified": false
+  }
+}

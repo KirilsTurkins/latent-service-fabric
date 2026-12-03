@@ -86,13 +86,15 @@ fn original_backend_storage_full_retains_pending_identity_without_partial_envelo
     .unwrap();
     // This plan passes logical byte/count preflight. The selected engine's
     // original physical backend must refuse the larger native allocation.
-    match complete.publish(&store, |_| Ok(())) {
-        PreparedDisposition::RecoveryRequired { identity } => {
-            assert_eq!(identity.id, original.id);
-            assert_eq!(identity.attempt(), original.attempt());
-            assert_eq!(identity.outcome(), Outcome::Pending);
+    match complete.publish(&store, |_| {
+        panic!("file capacity refusal reached acceptance")
+    }) {
+        PreparedDisposition::KnownNotCommitted { command, reason } => {
+            assert!(matches!(reason, AtomicError::Limit));
+            assert_eq!(command.record.id, original.id);
+            assert_eq!(command.record.attempt(), original.attempt());
         }
-        _ => panic!("physical storage failure cannot prove commit or safe retry"),
+        _ => panic!("expected a capacity refusal before acceptance"),
     }
     drop(view);
     drop(store);

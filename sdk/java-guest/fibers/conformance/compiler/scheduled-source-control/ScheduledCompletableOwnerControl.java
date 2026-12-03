@@ -243,6 +243,7 @@ public final class ScheduledCompletableOwnerControl {
     private static void cancelledWrapper() throws Exception {
         Original original = new Original();
         var timer = new ScheduledThreadPoolExecutor(1);
+        timer.setRemoveOnCancelPolicy(true);
         var wrapper = timer.schedule(original.action, 1, TimeUnit.DAYS);
         var managed = Executors.newSingleThreadExecutor();
         CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);

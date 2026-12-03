@@ -67,6 +67,30 @@ public final class ClosedFilesystemModelControl {
             require(before.equals(standard.getMethods().stream().map(MethodHolder::getProgram).toList()),
                 "standard-validation-and-resource-bodies-retained");
         }
+        var system = ModelUtils.copyClass(source.get("java.lang.System"));
+        var string = ValueType.object("java.lang.String");
+        var temp = new MethodDescriptor("getTempDir", string);
+        var home = new MethodDescriptor("getHomeDir", string);
+        var untouchedSystem = system.getMethod(new MethodDescriptor("getProperty", string, string)).getProgram();
+        var changedHome = ModelUtils.copyClass(system);
+        var originalTemp = changedHome.getMethod(temp).getProgram();
+        for (var block : changedHome.getMethod(home).getProgram().getBasicBlocks()) for (var instruction : block) {
+            if (instruction instanceof StringConstantInstruction value) value.setConstant("/other");
+        }
+        try { plugin.transformClass(changedHome, null); throw new AssertionError("altered-system-literal"); }
+        catch (IllegalStateException expected) { }
+        require(changedHome.getMethod(temp).getProgram() == originalTemp, "system-refusal-before-mutation");
+        plugin.transformClass(system, null);
+        require(system.getMethod(new MethodDescriptor("getProperty", string, string)).getProgram() == untouchedSystem,
+            "original-property-store-and-lookup");
+        for (var item : java.util.Map.of(temp, "/tmp", home, "/").entrySet()) {
+            var body = system.getMethod(item.getKey()).getProgram();
+            var first = body.basicBlockAt(0).getFirstInstruction();
+            require(body.basicBlockCount() == 1 && first instanceof StringConstantInstruction literal
+                && literal.getConstant().equals(item.getValue()) && first.getNext() instanceof ExitInstruction exit
+                && exit.getValueToReturn() == literal.getReceiver() && exit.getNext() == null,
+                "target-property-without-host-file-call");
+        }
         for (int mutation = 0; mutation < 5; mutation++) {
             var broken = ModelUtils.copyClass(original);
             if (mutation == 0) broken.setParent("outside.Owner");

@@ -160,3 +160,13 @@ keeps the original joined programme intact and tests callback completion after
 an ordinary cancellation/disposal request. Its Java six-case signed observation
 passed on the separately recorded `df4f5628add1a9ba9b1562ee00353fad57e4f7d5`
 component; the original joined receipt retains its earlier scope.
+
+## Published Java line readers
+
+The synchronous Java SDK implements both legacy `String(byte[], int)` constructors, including the offset/count overload. Eclipse Angus Mail 2.0.5 still uses the four-argument overload when `LineInputStream` decodes an 8-bit reply. The conversion takes the low eight bits of the high-byte argument and the unsigned low byte from each selected array element. It validates the range before copying and preserves the JDK exception order.
+
+`System.getProperties()` exposes the activation's mutable property table. `System.setProperties(p)` replaces that table and `System.setProperties(null)` restores the guest defaults on the next access. The target directory properties evaluate to `/tmp` and `/`. Access to filesystem objects continues through the closed filesystem profile.
+
+On Linux, `python3 -B tools/qualify_java_angus_reader.py --native DIR --wasi-sdk DIR --output DIR` builds the ordinary external Java application. Supply the five native binaries and pinned compiler tools used by the `Published Java line reader` workflow. The command compares the original four reviewed JARs on the reference JDK, publishes the resulting component in two tenants, and checks grants, cleanup and the signed return values.
+
+The 599,314-byte component passed ten signed calls and two pre-execution denials. Tests cover CR, LF and CRLF, embedded bytes 0, 128 and 255, EOF, array slices and property replacement. The fiber compiler still rejects `Hashtable.get(Object)` during Angus initialization because it cannot bound that callback path. The full SMTP transport remains under #740. [Source and signed results](evidence/java-published-angus-reader-2026-12-03.json)

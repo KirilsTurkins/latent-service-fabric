@@ -18,16 +18,22 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
         result = []
         cases = {'standard': runtime.EXPECTED, 'published': runtime.PUBLISHED_EXPECTED,
                  'published-lost-reply': runtime.LOST_REPLY_EXPECTED}[program]
-        for label, mode, outcome, contacts in cases:
+        for index, (label, mode, outcome, contacts) in enumerate(cases):
             result.append(('GO_SMTP_OWNER', {'case': label, 'stores': 0, 'instances': 0,
                 'streamOwners': 0, 'ioOwners': 0, 'kernelRetirementQualified': False}))
-            result.append(('GO_SMTP_CASE', {'case': label, 'mode': mode, 'result': outcome, 'contacts': contacts}))
+            case = {'case': label, 'mode': mode, 'result': outcome, 'contacts': contacts}
+            if program == 'published-lost-reply':
+                limit, charge, accepted, replied = runtime.LOST_REPLY_ACCOUNTING[index]
+                case.update(outboundRequestBudget=limit, outboundRequestsCharged=charge,
+                            peerMutations=accepted, sentMutationReplies=replied)
+            result.append(('GO_SMTP_CASE', case))
         complete = {'cases': 6, 'contacts': 6, 'cleanLogicalProviderStop': True,
             'normalProviderInstalled': False, 'kernelRetirementQualified': False, 'hostTlsQualified': False}
         if program == 'published':
             complete.update(cases=7, contacts=7, peerMutations=1)
         if program == 'published-lost-reply':
-            complete = {'cases': 2, 'contacts': 2, 'peerMutations': 1, 'postCompletionReplayWindowMillis': 250,
+            complete = {'cases': 5, 'contacts': 5, 'peerMutations': 4, 'sentMutationReplies': 1,
+                'signedGuestInvocations': 4, 'postCompletionReplayWindowMillis': 250,
                 'cleanLogicalProviderStop': True, 'normalProviderInstalled': False,
                 'kernelRetirementQualified': False, 'hostTlsQualified': False}
         result.append(('GO_SMTP_COMPLETE', complete))
@@ -148,13 +154,20 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime.outcomes(raw, program='unknown')
 
-    def test_lost_reply_requires_one_peer_mutation_no_extra_contact_and_fresh_invocation(self):
+    def test_lost_reply_preserves_each_retry_charge_peer_commit_and_no_contact_refusal(self):
         program = 'published-lost-reply'
         raw = self.output(program=program)
         result = runtime.outcomes(raw, program=program)
-        self.assertEqual(result['completion']['peerMutations'], 1)
+        self.assertEqual(result['completion']['peerMutations'], 4)
         self.assertEqual(result['completion']['postCompletionReplayWindowMillis'], 250)
         self.assertEqual([row['case'] for row in result['cases']], [row[0] for row in runtime.LOST_REPLY_EXPECTED])
+        for index, field, wrong in ((3, 'outboundRequestsCharged', 1), (2, 'contacts', 2),
+                                    (3, 'peerMutations', 1), (0, 'sentMutationReplies', 1),
+                                    (4, 'outboundRequestBudget', 0), (4, 'contacts', False)):
+            rows = self.rows(program)
+            rows[2 * index + 1][1][field] = wrong
+            with self.subTest(index=index, field=field), self.assertRaises(ValueError):
+                runtime.outcomes(self.output(rows, program), program=program)
         for key, value in (('peerMutations', 0), ('peerMutations', 2), ('contacts', 3),
                            ('postCompletionReplayWindowMillis', 0), ('kernelRetirementQualified', True)):
             rows = self.rows(program)

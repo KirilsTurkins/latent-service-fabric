@@ -145,6 +145,43 @@ tasks.register('captureRuntime') {
 """
 
 
+
+_CENTRAL = "https://repo.maven.apache.org/maven2"
+_PUBLIC_HTTP_STATUS = re.compile(
+    rb"(?m)^[ \t]*> Could not (?:GET|HEAD) '([^'\s]+)'\.(?: |[\r]?\n[ \t]*> )"
+    rb"Received status code (429|502|503|504) from server:[^\r\n]*\r?$"
+)
+
+
+def resolution_failure(result, config, authenticated):
+    """Report a fixed public observation without retaining dependency coordinates or logs."""
+    generic = "java-maven-resolution-failed-private-diagnostics-discarded"
+    repositories = config["repositories"]
+    if (result.returncode != 1 or authenticated or len(repositories) != 1
+            or set(repositories[0]) != {"id", "url"}
+            or repositories[0]["url"] not in (_CENTRAL, _CENTRAL + "/")):
+        return generic
+
+    # Only an explicitly requested artifact on the selected public origin can
+    # produce a public category. Diagnostics from other feeds stay private.
+    declared = set()
+    for dep in config["dependencies"]:
+        group, name, version = dep["group"].replace(".", "/"), dep["name"], dep["version"]
+        stem = f"{_CENTRAL}/{group}/{name}/{version}/{name}-{version}"
+        declared.update((stem + suffix).encode("ascii") for suffix in (".jar", ".pom", ".module"))
+    statuses = set()
+    for output in (result.stdout, result.stderr):
+        for match in _PUBLIC_HTTP_STATUS.finditer(output):
+            if match[1] not in declared:
+                return generic
+            statuses.add(match[2])
+    if statuses == {b"429"}:
+        return "java-public-maven-reported-rate-limit"
+    if statuses and statuses <= {b"502", b"503", b"504"}:
+        return "java-public-maven-reported-service-unavailable"
+    return generic
+
+
 def resolve(project: Path, candidate: Path, *, gradle: str = "gradle", _deadline=None) -> dict:
     if _deadline is not None and (type(_deadline) not in (int, float)
             or not math.isfinite(_deadline) or _deadline <= time.monotonic() + 5):
@@ -221,7 +258,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             environment.update(registry_credentials)
             result = run([resolver_path, *trust_arguments, "--no-daemon", "captureRuntime"], work, environment, 300, 4 * 1024 * 1024)
             if result.returncode:
-                raise DependencyError("java-maven-resolution-failed-private-diagnostics-discarded")
+                raise DependencyError(resolution_failure(result, config, bool(registry_credentials)))
             resolved = document(work / "resolved.json")
             resolver = {'name': 'gradle', 'version': pins['sdk']['gradle'], 'executableDigest': resolver_digest,
                         'jdkVersion': pins['sdk']['java'], 'jdkExecutableDigest': tools_before[java]}

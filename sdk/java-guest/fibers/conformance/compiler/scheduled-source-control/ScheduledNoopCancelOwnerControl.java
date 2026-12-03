@@ -35,6 +35,7 @@ public final class ScheduledNoopCancelOwnerControl {
     }
     private static void cancelled() throws Exception {
         ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(1);
+        executor.setRemoveOnCancelPolicy(true);
         try {
             ScheduledFuture<?> task=executor.schedule(()->{},60,TimeUnit.SECONDS);
             if(!task.cancel(false) || !counts().equals("1:0:0"))throw new AssertionError("first-cancel");
@@ -88,6 +89,7 @@ public final class ScheduledNoopCancelOwnerControl {
     }
     private static void uncertain(String mode) throws Exception {
         ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(1);
+        executor.setRemoveOnCancelPolicy(true);
         try {
             ScheduledFuture<?> task=executor.schedule(()->{},60,TimeUnit.SECONDS);
             if(mode.equals("refused"))Activation.denyCloseNext="QueuedWork";else Activation.loseCloseAckNext="QueuedWork";
@@ -102,7 +104,74 @@ public final class ScheduledNoopCancelOwnerControl {
             System.out.println(mode+":returnedWhileHeld="+early+":poisoned=true:original-retained=true:attempts=1");
         } finally {executor.shutdownNow();}
     }
+    private static void expireCancelled() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, worker ->
+            new Thread(() -> { await(start, "expiry-worker-start"); worker.run(); }));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            var later = pool.schedule(calls::incrementAndGet, 1, TimeUnit.DAYS);
+            var sooner = pool.schedule(calls::incrementAndGet, 25, TimeUnit.MILLISECONDS);
+            if (!later.cancel(false) || !sooner.cancel(false) || !counts().equals("1:2:0"))
+                throw new AssertionError("expiry-original-occurrences");
+            start.countDown();
+            long started = System.nanoTime();
+            while (count(Bindings.LatentRuntimeActivationOwnerKind.QueuedWork) == 2) {
+                if (System.nanoTime() - started > TimeUnit.SECONDS.toNanos(5))
+                    throw new AssertionError("cancelled-occurrence-did-not-expire");
+                Thread.sleep(1);
+            }
+            if (sooner.getDelay(TimeUnit.NANOSECONDS) > 0 || !counts().equals("1:1:0")
+                    || calls.get() != 0 || !pool.shutdownNow().equals(java.util.List.of(later)))
+                throw new AssertionError("expiry-settled-wrong-occurrence");
+            if (!pool.awaitTermination(5, TimeUnit.SECONDS)
+                    || attempts(Bindings.LatentRuntimeActivationOwnerKind.QueuedWork) != 2)
+                throw new AssertionError("expiry-settlement-count");
+            Activation.idle();
+            System.out.println("retained-expiry:original-deadline-other-occurrence-retained");
+        } finally { start.countDown(); pool.shutdownNow(); }
+    }
+
+    private static void retained(String mode) throws Exception {
+        ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, target -> null);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var delayed = pool.schedule(calls::incrementAndGet, 1, TimeUnit.DAYS);
+        if (!delayed.cancel(false) || !counts().equals("1:1:0") || pool.hasPendingWork())
+            throw new AssertionError("retained-original-queue");
+        if (!secondCancelWhileHeld(pool, delayed)) throw new AssertionError("duplicate-blocked");
+        if (mode.equals("retained-root")) {
+            CountDownLatch returned = new CountDownLatch(1);
+            Thread closer = new Thread(() -> { pool.closeAtRoot(); returned.countDown(); });
+            boolean early;
+            synchronized (pool) { closer.start(); early = returned.await(5, TimeUnit.SECONDS); }
+            closer.join(5000);
+            if (!early || !pool.isRetired()) throw new AssertionError("retirement-public-monitor");
+        } else {
+            if (mode.equals("retained-failure")) Activation.loseCloseAckNext = "QueuedWork";
+            if (mode.equals("retained-failure")) {
+                try { pool.purge(); throw new AssertionError("missing-settlement-failure"); }
+                catch (IllegalStateException expected) { }
+                if (!Activation.poisoned || !Activation.retainsFailedQueued() || !pool.hasPendingWork()
+                        || Activation.failedLeaseAttempts() != 1) throw new AssertionError("uncertain-queue");
+                pool.purge();
+                if (Activation.failedLeaseAttempts() != 1 || pool.isRetired())
+                    throw new AssertionError("retried-settlement");
+                System.out.println("retained-failure:original-lease-fenced-once");
+                return;
+            }
+            pool.purge();
+            if (!pool.shutdownNow().isEmpty()) throw new AssertionError("purged-cancelled-handle");
+        }
+        if (calls.get() != 0 || !counts().equals("0:0:0")
+                || attempts(Bindings.LatentRuntimeActivationOwnerKind.QueuedWork) != 1)
+            throw new AssertionError("cancelled-physical-owner");
+        Activation.idle();
+        System.out.println(mode + ":one-physical-lease-zero-callbacks");
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("retained-expiry")) { expireCancelled(); return; }
+        if (args[0].startsWith("retained-")) { retained(args[0]); return; }
         switch(args[0]){case "copy" -> copied();case "cancelled" -> cancelled();case "running" -> running();case "manual" -> manual();default -> uncertain(args[0]);}
     }
 }

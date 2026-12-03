@@ -1,0 +1,114 @@
+{
+  "sourceCommit": "2e4e25d218a07aa8393f1296fa8ff4b5390106dc",
+  "component": {
+    "sha256": "30e5290d9cc2f138e7d50713cb96567edef188b52d568c9ed86400c40c4531f4",
+    "bytes": 12534980
+  },
+  "runtimeSelection": {
+    "sha256": "0ff37837bf93eca76a73b3070d90caa46d53dcffedc037eb79efdcfb9ee5c872",
+    "bytes": 1298
+  },
+  "publishedPackageDigest": "sha256:0b617c68d290a5b1843acce23900acd207d490f512b75b8bd576716a88a0c060",
+  "referenceNode": "24.22.3",
+  "allElevenPostRootSamplesIdle": true,
+  "signedInvocations": [
+    {
+      "case": "node-net-echo",
+      "cpuFuel": 620365800,
+      "mode": 0,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12045906,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-sibling",
+      "cpuFuel": 805392765,
+      "mode": 1,
+      "outboundRequests": 2,
+      "peakMemoryBytes": 12189221,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-denied",
+      "cpuFuel": 85578052,
+      "mode": 2,
+      "outboundRequests": 0,
+      "peakMemoryBytes": 9804349,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-destroy",
+      "cpuFuel": 720508927,
+      "mode": 3,
+      "outboundRequests": 2,
+      "peakMemoryBytes": 12189221,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-unclosed",
+      "cpuFuel": 606910580,
+      "mode": 4,
+      "outboundRequests": 2,
+      "peakMemoryBytes": 12189227,
+      "publicErrorCode": "guest-trap",
+      "status": "failed-with-unclosed-stream-owners"
+    },
+    {
+      "case": "node-net-fresh",
+      "cpuFuel": 620365800,
+      "mode": 0,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12045912,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-published-granted",
+      "cpuFuel": 474272821,
+      "mode": 5,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 9962772,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-published-denied",
+      "cpuFuel": 121659438,
+      "mode": 6,
+      "outboundRequests": 0,
+      "peakMemoryBytes": 9821581,
+      "publicErrorCode": "none",
+      "status": "succeeded"
+    },
+    {
+      "case": "node-net-paused-payload",
+      "cpuFuel": 973465142,
+      "guestResult": "node-net:paused-payload:pass",
+      "outboundRequests": 2,
+      "peakMemoryBytes": 12189263
+    },
+    {
+      "case": "node-net-shared-write-budget",
+      "cpuFuel": 856450399,
+      "guestResult": "node-net:shared-write-budget:pass",
+      "outboundRequests": 2,
+      "peakMemoryBytes": 10065061,
+      "peerBytes": [
+        65535,
+        1
+      ]
+    },
+    {
+      "case": "node-net-address-literals",
+      "cpuFuel": 21078677,
+      "guestResult": "node-net:address-literals:12",
+      "outboundRequests": 0,
+      "peakMemoryBytes": 9795273,
+      "peerConnections": 0
+    }
+  ]
+}

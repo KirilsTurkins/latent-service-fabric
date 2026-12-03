@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use latent_core::{
-    ActivationBudget, ActivationId, BoxFuture, OwnedCancellationFuture, PlatformError,
+    ActivationBudget, ActivationClock, ActivationId, BoxFuture, OwnedCancellationFuture,
+    PlatformError,
 };
 use latent_executor::ExecutionCancellationProbe;
 use latent_scheduler::SchedulingCancellation;
@@ -19,6 +20,7 @@ pub(super) struct ActivationControl {
     token: CancellationToken,
     cancellation: CancellationHandle,
     transport: Arc<TransportStop>,
+    clock: Arc<dyn ActivationClock>,
     terminal: Option<tokio::sync::watch::Sender<bool>>,
 }
 
@@ -26,12 +28,14 @@ impl ActivationControl {
     pub(super) fn new(
         registration: &CancellationRegistration,
         transport: Arc<TransportStop>,
+        clock: Arc<dyn ActivationClock>,
         phase3: bool,
     ) -> Self {
         Self {
             token: registration.token(),
             cancellation: registration.handle(),
             transport,
+            clock,
             terminal: phase3.then(|| tokio::sync::watch::channel(false).0),
         }
     }
@@ -105,6 +109,10 @@ impl latent_core::BudgetCancellationProbe for ActivationControl {
 }
 
 impl SchedulingCancellation for ActivationControl {
+    fn admission_clock(&self) -> Option<&dyn ActivationClock> {
+        Some(self.clock.as_ref())
+    }
+
     fn activation_id(&self) -> &ActivationId {
         self.token.activation_id()
     }

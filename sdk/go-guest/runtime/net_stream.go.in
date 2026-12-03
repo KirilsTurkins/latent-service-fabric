@@ -151,36 +151,46 @@ func lsfStreamDial(ctx context.Context, d *Dialer, network, address string) (Con
 	if ctx == nil {
 		panic("nil context")
 	}
-	failure := func(err error) (Conn, error) { return nil, &OpError{Op: "dial", Net: network, Err: err} }
+	var remote Addr
+	failure := func(err error) (Conn, error) {
+		return nil, &OpError{Op: "dial", Net: network, Addr: remote, Err: err}
+	}
 	if !lsfStreamDefaultResolverSupported() || network != "tcp" || d.LocalAddr != nil || d.Resolver != nil || d.Cancel != nil || d.Control != nil ||
 		d.ControlContext != nil || d.DualStack || d.FallbackDelay > 0 || d.KeepAlive != 0 ||
 		d.KeepAliveConfig != (KeepAliveConfig{}) || d.mptcpStatus == mptcpEnabledDial {
 		return failure(lsfStreamUnsupported())
 	}
-	if err := ctx.Err(); err != nil {
-		return failure(err)
-	}
 	host, port, err := lsfStreamEndpoint(address)
 	if err != nil {
 		return failure(err)
 	}
+	// Only a literal is already resolved. The host owns DNS for named
+	// destinations and does not expose its selected peer address.
+	if ip := ParseIP(host); ip != nil {
+		remote = &TCPAddr{IP: ip, Port: int(port)}
+	}
+	if err := ctx.Err(); err != nil {
+		return failure(err)
+	}
 	timeout, err := lsfStreamTimeout(d.deadline(ctx, time.Now()))
 	if err != nil {
-		return failure(err)
+		return failure(errTimeout)
 	}
 	r := lsfNetwork.ConnectContext(ctx, lsfNetwork.ConnectRequest{Host: host, Port: port,
 		Transport: lsfNetwork.TransportTcp, TimeoutMillis: timeout})
 	if r.IsErr() {
 		return failure(&lsfStreamError{r.Err()})
 	}
-	return &lsfStreamConn{stream: r.Ok(), remote: lsfStreamAddr(JoinHostPort(host, lsfStrconv.Itoa(int(port)))),
-		closeDone: make(chan struct{})}, nil
+	if remote == nil {
+		remote = lsfStreamAddr(JoinHostPort(host, lsfStrconv.Itoa(int(port))))
+	}
+	return &lsfStreamConn{stream: r.Ok(), remote: remote, closeDone: make(chan struct{})}, nil
 }
 
 type lsfStreamConn struct {
 	mu                                               lsfSync.Mutex
 	stream                                           *lsfNetwork.Connection
-	remote                                           lsfStreamAddr
+	remote                                           Addr
 	readDeadline, writeDeadline                      time.Time
 	readBusy, writeBusy, closing, readEOF, writeShut bool
 	closeDone                                        chan struct{}

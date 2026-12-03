@@ -24,6 +24,8 @@ def stage(sdk: Path) -> dict:
         'sourceDigest': digest(read_file(sdk / SOURCE)),
         'owner': 'org.teavm.backend.c.runtime.fs.CFileSystem',
         'refusedMethods': ['getUserDir', 'getFile'], 'targetIsWindows': False,
+        'targetDirectoryProperties': {'java.io.tmpdir': '/tmp', 'user.home': '/'},
+        'systemTableSourceDigest': digest(read_file((sdk / SOURCE).with_name('SystemPropertyTable.java'))),
         'publicIoWrappersReplaced': False, 'resourceStreamsChanged': False,
         'filesystemImportsAdded': False, 'writableScratchImplemented': False,
         'componentExecutionQualifiedByThisRecord': False}
