@@ -257,6 +257,51 @@ for(const event of ['ready','timeout','drain','connect','data']) {
 }
 """)
 
+    def test_readonly_and_mutating_nested_socket_events_match_node_and_bound_array_copies(self):
+        self.javascript(r"""
+import {Socket as ReferenceSocket} from 'node:net';
+function observe(Socket, scenario) {
+ const socket=new Socket(), trace=[], fault={};
+ const event='timeout';
+ function tail(depth) { assert.equal(this,socket);trace.push('tail'+depth); }
+ function added(depth) { assert.equal(this,socket);trace.push('added'+depth); }
+ function first(depth) {
+  assert.equal(this,socket); trace.push('first'+depth);
+  if(scenario==='stable' && depth<15) socket.emit(event,depth+1);
+  if(scenario==='mutate' && depth<2) {
+   socket.off(event,tail).on(event,added);
+   socket.emit(event,depth+1);
+  }
+  if(scenario==='throw' && depth===0) throw fault;
+ }
+ socket.on(event,first);
+ for(let i=0;i<7;++i) socket.on(event,tail);
+ let copies=0;
+ const original=Array.prototype.slice;
+ Array.prototype.slice=function(...args) {
+  if(this.length && typeof this[0]?.listener==='function' && 'once' in this[0]) ++copies;
+  return Reflect.apply(original,this,args);
+ };
+ try {
+  if(scenario==='throw') {
+   assert.throws(()=>socket.emit(event,0),e=>e===fault);
+   socket.off(event,first).on(event,added);
+   assert.equal(socket.emit(event,1),true);
+  } else {
+   assert.equal(socket.emit(event,0),true);
+  }
+ } finally { Array.prototype.slice=original; }
+ return {trace,count:socket.listenerCount(event),copies};
+}
+for(const [scenario,expectedCopies] of [['stable',0],['mutate',2],['throw',0]]) {
+ const f=fixture(), observed=observe(f.net.Socket,scenario), reference=observe(ReferenceSocket,scenario);
+ assert.deepEqual(observed.trace,reference.trace,scenario);
+ assert.equal(observed.count,reference.count,scenario);
+ assert.equal(observed.copies,expectedCopies,scenario+' listener array copies');
+ f.transport.assertEmpty();
+}
+""")
+
     def test_listener_snapshot_removal_and_replacement_match_node_socket(self):
         self.javascript(r"""
 import {Socket as ReferenceSocket} from 'node:net';

@@ -126,6 +126,9 @@ fn supported_http_is_descriptive_but_raw_network_wrong_versions_and_optional_sta
     });
     profile().validate_capsule(&value).unwrap();
     for name in [
+        "latent:network/streams@0.1.0",
+        "latent:http/streaming@0.3.0",
+        "latent:http/phase-timing@0.4.0",
         "wasi:sockets/tcp@0.2.0",
         "latent:http/client@0.3.0",
         "latent:state/key-value@0.1.0",
@@ -136,7 +139,14 @@ fn supported_http_is_descriptive_but_raw_network_wrong_versions_and_optional_sta
             contract: ContractId(name.into()),
             optional: false,
         });
-        assert!(profile().validate_capsule(&wrong).is_err(), "{name}");
+        let path = format!("$.imports[{}]", value.imports.len());
+        let errors = profile().validate_capsule(&wrong).unwrap_err();
+        assert!(
+            errors.iter().any(|violation| {
+                violation.code == "unsupported-transaction-host-import" && violation.path == path
+            }),
+            "{name}: {errors:?}"
+        );
     }
     value.imports[0].optional = true;
     assert!(profile().validate_capsule(&value).is_err());

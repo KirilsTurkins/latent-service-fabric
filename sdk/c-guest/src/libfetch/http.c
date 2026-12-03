@@ -19,10 +19,12 @@
 #define LSF_FETCH_BODY_BYTES 65536u
 #define LSF_FETCH_READ_BYTES 4096u
 
+enum body_extent { BODY_UNBOUNDED, BODY_CONTENT_LENGTH, BODY_CONTENT_RANGE };
+
 struct response_stream {
     lsf_body_t body;
-    size_t range_remaining;
-    bool range_body;
+    size_t remaining;
+    enum body_extent extent;
     bool eof;
     bool failed;
     int saved_errno;
@@ -95,10 +97,10 @@ static ssize_t response_read(void *object, char *destination, size_t length) {
     }
     if (stream->eof) return 0;
     uint32_t maximum = length < LSF_FETCH_READ_BYTES ? (uint32_t)length : LSF_FETCH_READ_BYTES;
-    /* Keep valid partial bytes even if more data follows the declared range.
-     * Once the range is consumed, one real read distinguishes EOF from excess. */
-    if (stream->range_body && maximum > stream->range_remaining)
-        maximum = stream->range_remaining ? (uint32_t)stream->range_remaining : 1;
+    /* Return the valid prefix before reporting a framing error. At the end
+     * of the declared body, one real read distinguishes EOF from excess. */
+    if (stream->extent != BODY_UNBOUNDED && maximum > stream->remaining)
+        maximum = stream->remaining ? (uint32_t)stream->remaining : 1;
     latent_http_streaming_result_option_own_chunk_http_error_t result = {0};
     result.is_err = !latent_http_streaming_read(lsf_body_borrow(&stream->body), maximum,
                                                 &result.val.ok, &result.val.err);
@@ -107,8 +109,9 @@ static ssize_t response_read(void *object, char *destination, size_t length) {
         goto failed;
     }
     if (!result.val.ok.is_some) {
-        if (stream->range_body && stream->range_remaining) {
-            failure(FETCH_PROTO, EIO, "HTTP body ended before its content range");
+        if (stream->extent != BODY_UNBOUNDED && stream->remaining) {
+            failure(FETCH_PROTO, EIO, stream->extent == BODY_CONTENT_RANGE
+                    ? "HTTP body ended before its content range" : "HTTP body ended before its content length");
             goto failed;
         }
         stream->eof = true;
@@ -116,9 +119,10 @@ static ssize_t response_read(void *object, char *destination, size_t length) {
     }
     lsf_http_chunk_t chunk = {0};
     lsf_http_chunk_adopt(&chunk, result.val.ok.val);
-    if (stream->range_body && !stream->range_remaining) {
+    if (stream->extent != BODY_UNBOUNDED && !stream->remaining) {
         lsf_http_chunk_close(&chunk);
-        failure(FETCH_PROTO, EIO, "HTTP body exceeded its content range");
+        failure(FETCH_PROTO, EIO, stream->extent == BODY_CONTENT_RANGE
+                ? "HTTP body exceeded its content range" : "HTTP body exceeded its content length");
         goto failed;
     }
     latent_http_streaming_result_list_u8_http_error_t bytes = {0};
@@ -136,7 +140,7 @@ static ssize_t response_read(void *object, char *destination, size_t length) {
         failure(FETCH_PROTO, EIO, "Invalid HTTP chunk; EOF was not observed");
         goto failed;
     }
-    if (stream->range_body) stream->range_remaining -= count;
+    if (stream->extent != BODY_UNBOUNDED) stream->remaining -= count;
     memcpy(destination, bytes.val.ok.ptr, count);
     probe_list_u8_free(&bytes.val.ok);
     lsf_http_chunk_close(&chunk);
@@ -483,8 +487,11 @@ static FILE *request(struct url *url, struct url_stat *stat, const char *flags,
         goto fail_file;
     }
     if (status == 206) {
-        stream->range_body = true;
-        stream->range_remaining = partial_length;
+        stream->extent = BODY_CONTENT_RANGE;
+        stream->remaining = partial_length;
+    } else if (known_length && operation != LATENT_HTTP_STREAMING_METHOD_HEAD && status != 204 && status != 205) {
+        stream->extent = BODY_CONTENT_LENGTH;
+        stream->remaining = length;
     }
     /* Servers may ignore Range and return 200; tell the caller its real start. */
     url->offset = actual_offset;
