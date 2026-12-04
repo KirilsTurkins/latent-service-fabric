@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import go_outside_smtp, guest_runtime_grants
+from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import StartTlsPeer
@@ -120,16 +121,19 @@ def step_peers(selector, peers, timeout):
         peer.check()
 
 
-def invoke(client, target, selector, peers, destination, label, mode, *, tls=None):
+def invoke(client, target, selector, peers, destination, label, mode, *, tls=None, on_accept=None):
     address = json.dumps({'address': '127.0.0.1:' + str(destination), **(tls or {})})
     process = start_call(client, target, 'go-standard-network', 'run', [mode, address], 'smtp-' + label)
     before = [peer.attempts for peer in peers]
+    control = None
     try:
         until = min(client.deadline, time.monotonic() + 120)
         while not process.owner.exited():
             process.drain()
             require(time.monotonic() < until, 'installed-smtp-invocation-deadline')
             step_peers(selector, peers, 0.01)
+            if on_accept is not None and control is None and peers[0].attempts == before[0] + 1:
+                control = on_accept(process)
         result = finish_call(client, process)
     finally:
         process.close()
@@ -146,14 +150,18 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
            'errorCode': (response.get('error') or {}).get('code'), 'peerOwnership': ownership,
            'consumption': response['data'].get('consumption', {}),
            'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+    if on_accept is not None:
+        require(control is not None, 'installed-smtp-original-peer-accepted')
+        row['providerControl'] = control
     if tls is not None and row['peerContacts'][0] == 1 and peers[0].sessions:
         row['peerSession'] = dict(peers[0].sessions[-1])
     return row
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        outside_module=None):
-    require(not (guest_starttls and rotate_provider), 'installed-smtp-one-peer-scenario-per-node')
+        observe_current_provider=False, outside_module=None):
+    require(sum((guest_starttls, rotate_provider, observe_current_provider)) <= 1,
+            'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
     artifact = fixture.resolve(strict=True) / 'authoring'
@@ -227,8 +235,10 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         state.mkdir(mode=0o700)
         arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
 
-        def observe(label, port, expected_value, error, contacts, mode=0, tls=None):
-            row = invoke(client, target, selector, peers, port, label, mode, tls=tls)
+        def observe(label, port, expected_value, error, contacts, mode=0, tls=None, on_accept=None):
+            row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
+            if on_accept is not None:
+                installed_smtp_current_generation.complete(row, client, node, target)
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
             require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
@@ -252,6 +262,10 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
         observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        if observe_current_provider:
+            for action in ('unchanged-reload', 'publish-current'):
+                observe(action, allowed.port, ['published-smtp-plain'], None, [1, 0],
+                        on_accept=partial(installed_smtp_current_generation.observe, action, client, node, target, allowed))
         if guest_starttls:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
             for label, mode, value, version in (
@@ -308,8 +322,9 @@ if __name__ == '__main__':
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--guest-starttls', action='store_true')
     modes.add_argument('--rotate-provider', action='store_true')
+    modes.add_argument('--observe-current-provider', action='store_true')
     parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
     args = parser.parse_args()
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
-              outside_module=args.outside_module)['status'])
+              observe_current_provider=args.observe_current_provider, outside_module=args.outside_module)['status'])
