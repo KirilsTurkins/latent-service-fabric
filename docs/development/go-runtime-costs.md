@@ -139,3 +139,9 @@ original admission, not minimum costs or a complete physical/native memory
 account. No native physical-cost measurement, independent hard bound, fairness,
 or Task/Queue/Result/Native exhaustion claim is made. The remaining #742/#736
 requirements and low-level networking gates remain open.
+
+## Go v7 pending export results
+
+A v7 export that returns while an accepted goroutine or timer callback is still running reserves one result slot on its original activation. The reservation starts before the root parks and lasts through the canonical return until the root goroutine exits. A root that can return immediately uses zero result slots.
+
+With a zero-slot limit, the signed Go 1.27.4 component returned synchronous and joined results. It refused a success, a declared error and a timer-delayed result that had to wait. With one slot, all three reached the caller. A later panic in an accepted worker still failed the call. All 16 invocations retired their measured owners. Five diagnostic traces from the same component distinguished the zero-slot refusals from the independent worker panic. [Signed Go result measurements](../testing/evidence/go-pending-export-result-2026-12-04.json)

@@ -72,6 +72,7 @@ class StackCeiling(unittest.TestCase):
                     patch.object(activation, 'async_source', return_value=(root/'original.go', 'controlled async')), \
                     patch('tools.go_guest.managed_idle.runtime_sources'), \
                     patch('tools.go_guest.queues.runtime_sources'), \
+                    patch.object(activation, 'pending_export_results', side_effect=lambda text: text) as results_hook, \
                     patch.object(stacks, 'checked_sources', side_effect=checked):
                 results = []
                 for selected in (False, True):
@@ -86,6 +87,7 @@ class StackCeiling(unittest.TestCase):
             self.assertEqual(new.pop('stack.go'), stacks.stack_source(ORIGINAL))
             bridge = (runtime.ROOT/'sdk/go-guest/runtime/stack_bridge.go.in').read_text()
             self.assertEqual(new['os_wasip1.go'], old['os_wasip1.go']+'\n'+bridge)
+            results_hook.assert_called_once_with(new['os_wasip1.go'])
             new['os_wasip1.go'] = old['os_wasip1.go']
             self.assertEqual(old, new)
 

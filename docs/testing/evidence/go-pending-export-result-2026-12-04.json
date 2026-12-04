@@ -1,0 +1,1376 @@
+{
+  "sourceCommitBeforeChange": "58c11f86b1423936209c6cd38c872df9874d18c7",
+  "goVersion": "1.27.4",
+  "runtimeProfile": "go-component-activation-v7",
+  "fixture": "tools/fixtures/go-pending-export-result/main.go",
+  "fixtureSha256": "sha256:94777657ae115142a36f9229dbbd2fef94e2ac82847a34cf69a203a964d1a5ad",
+  "programmes": {
+    "original": {
+      "component": "sha256:56c7d698426ef8656f72acf09e5c6f8834f79e43d7f960eea4d89b11c111f5d2",
+      "standaloneNode": "sha256:d39986651f700ec35bbff0c68fb6f8db91560897146ca352f89f4aad0bff2ab4",
+      "packageBytes": 2712573,
+      "runtimeTransformations": "sha256:0bfa11b84ebf92afc8df0c69e0d4df0b5a2fa4de0f3be93f7f9dd7ba891f2c5c",
+      "runtimeSelection": "sha256:916b01692bcd94606fcef87a4e0aaa49618ceeded4898c8cab5b2048022bed1b",
+      "runs": [
+        {
+          "originalLimits": {
+            "tasks": 16,
+            "executors": 2,
+            "queuedWork": 16,
+            "waits": 4,
+            "timers": 2,
+            "results": 0,
+            "nativeOwners": 2
+          },
+          "preExecutionDenial": "permission-denied",
+          "peerRequests": 0,
+          "cleanShutdown": true,
+          "cases": [
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1011767",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443858",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "23336"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "joined",
+              "value": [
+                {
+                  "ok": "joined"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1036730",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405584",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "32118"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "worker",
+              "value": [
+                {
+                  "ok": "worker drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1135721",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "6085020",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "218631"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1011840",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405586",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "36115"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "declared",
+              "value": [
+                {
+                  "err": "declared after drain"
+                }
+              ],
+              "category": "declared-error",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1132805",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8604144",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "196438"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "timer",
+              "value": [
+                {
+                  "ok": "timer drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1105960",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443866",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "202698"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "panic",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1553207",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443568",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "189548"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1010794",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "6504866",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "45099"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            }
+          ]
+        },
+        {
+          "originalLimits": {
+            "tasks": 16,
+            "executors": 2,
+            "queuedWork": 16,
+            "waits": 4,
+            "timers": 2,
+            "results": 1,
+            "nativeOwners": 2
+          },
+          "preExecutionDenial": "permission-denied",
+          "peerRequests": 0,
+          "cleanShutdown": true,
+          "cases": [
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1011766",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443858",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "24476"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "joined",
+              "value": [
+                {
+                  "ok": "joined"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1038665",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405584",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "22245"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "worker",
+              "value": [
+                {
+                  "ok": "worker drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1133013",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8184300",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "186037"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1011844",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4825442",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "20990"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "declared",
+              "value": [
+                {
+                  "err": "declared after drain"
+                }
+              ],
+              "category": "declared-error",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1135103",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8604144",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "188163"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "timer",
+              "value": [
+                {
+                  "ok": "timer drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1106808",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8604154",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "186099"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "panic",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1550449",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8184000",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "182265"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1011766",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4825442",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "24157"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            }
+          ]
+        }
+      ]
+    },
+    "accounted": {
+      "component": "sha256:0d2adf352d237add89aa03245a681d2f674909dd96a62756418f8f61619420dc",
+      "standaloneNode": "sha256:d39986651f700ec35bbff0c68fb6f8db91560897146ca352f89f4aad0bff2ab4",
+      "packageBytes": 2714749,
+      "runtimeTransformations": "sha256:0ecf4192f8a57b7ddc04d8df77c4c450dbaae9b9433fe9c5e3a2fae6c600d543",
+      "runtimeSelection": "sha256:8d23c76d7370f5a7bf3a6abb9a47fb69a464a29b99434ef7cc70ee327530d712",
+      "runs": [
+        {
+          "originalLimits": {
+            "tasks": 16,
+            "executors": 2,
+            "queuedWork": 16,
+            "waits": 4,
+            "timers": 2,
+            "results": 0,
+            "nativeOwners": 2
+          },
+          "preExecutionDenial": "permission-denied",
+          "peerRequests": 0,
+          "cleanShutdown": true,
+          "cases": [
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1013787",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443858",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "24824"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "joined",
+              "value": [
+                {
+                  "ok": "joined"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1037637",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405584",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "32212"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "worker",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1056131",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "3985440",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "49180"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1010928",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "3985730",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "40617"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "declared",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1056039",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405296",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "41226"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "timer",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1026997",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4825152",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "25744"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "panic",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1057016",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4825152",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "25249"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1012834",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4825442",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "25162"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            }
+          ]
+        },
+        {
+          "originalLimits": {
+            "tasks": 16,
+            "executors": 2,
+            "queuedWork": 16,
+            "waits": 4,
+            "timers": 2,
+            "results": 1,
+            "nativeOwners": 2
+          },
+          "preExecutionDenial": "permission-denied",
+          "peerRequests": 0,
+          "cleanShutdown": true,
+          "cases": [
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1010947",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443858",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "22725"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "joined",
+              "value": [
+                {
+                  "ok": "joined"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1036790",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "5245296",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "21200"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "worker",
+              "value": [
+                {
+                  "ok": "worker drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1134697",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9443868",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "188650"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1012102",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405586",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "19968"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "declared",
+              "value": [
+                {
+                  "err": "declared after drain"
+                }
+              ],
+              "category": "declared-error",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1137686",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8604144",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "189940"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "timer",
+              "value": [
+                {
+                  "ok": "timer drained"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1107659",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "8604154",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "185372"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "panic",
+              "value": null,
+              "category": "platform-failure",
+              "error": "guest-trap",
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1550009",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "9023712",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "181964"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            },
+            {
+              "mode": "fast",
+              "value": [
+                {
+                  "ok": "immediate"
+                }
+              ],
+              "category": "success",
+              "error": null,
+              "consumption": {
+                "blobReadBytes": "0",
+                "blobWriteBytes": "0",
+                "childCalls": 0,
+                "cpuFuel": "1010947",
+                "effectCount": 0,
+                "logBytes": "0",
+                "outboundRequests": 0,
+                "peakMemoryBytes": "4405586",
+                "stateReadBytes": "0",
+                "stateWriteBytes": "0",
+                "wallTimeMicros": "19465"
+              },
+              "queueDepth": "0",
+              "quotas": {
+                "activeActivations": 0,
+                "queuedActivations": 0,
+                "reservedCpuFuel": "0",
+                "reservedMemoryBytes": "0"
+              },
+              "activeCells": 0,
+              "quarantinedCells": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "faultAttribution": {
+    "diagnosticNode": "sha256:ea48b34be2badec90de9cdd63af4303dd444905c337ce37514661d06e855aab3",
+    "component": "sha256:0d2adf352d237add89aa03245a681d2f674909dd96a62756418f8f61619420dc",
+    "symbols": {
+      "$runtime.lsfHoldExportResult": {
+        "name": "$runtime.lsfHoldExportResult",
+        "function": 704,
+        "start": 688915,
+        "endBefore": 689441
+      },
+      "$runtime.lsfPendingExportResultDenied": {
+        "name": "$runtime.lsfPendingExportResultDenied",
+        "function": 705,
+        "start": 689441,
+        "endBefore": 689520
+      },
+      "$runtime.gopanic": {
+        "name": "$runtime.gopanic",
+        "function": 1334,
+        "start": 1255165,
+        "endBefore": 1258164
+      },
+      "$runtime.abort": {
+        "name": "$runtime.abort",
+        "function": 1395,
+        "start": 1294968,
+        "endBefore": 1294979
+      }
+    },
+    "cases": [
+      {
+        "resultSlots": 0,
+        "mode": "worker",
+        "error": "guest-trap",
+        "frames": [
+          {
+            "ordinal": 0,
+            "function": 1395,
+            "moduleOffset": 1294975,
+            "functionOffset": 7
+          },
+          {
+            "ordinal": 1,
+            "function": 705,
+            "moduleOffset": 689490,
+            "functionOffset": 49
+          },
+          {
+            "ordinal": 2,
+            "function": 704,
+            "moduleOffset": 689309,
+            "functionOffset": 394
+          },
+          {
+            "ordinal": 3,
+            "function": 1328,
+            "moduleOffset": 1252901,
+            "functionOffset": 446
+          },
+          {
+            "ordinal": 4,
+            "function": 1778,
+            "moduleOffset": 1682451,
+            "functionOffset": 838
+          },
+          {
+            "ordinal": 5,
+            "function": 1441,
+            "moduleOffset": 1304170,
+            "functionOffset": 45
+          },
+          {
+            "ordinal": 6,
+            "function": 1780,
+            "moduleOffset": 1683222,
+            "functionOffset": 67
+          }
+        ]
+      },
+      {
+        "resultSlots": 0,
+        "mode": "declared",
+        "error": "guest-trap",
+        "frames": [
+          {
+            "ordinal": 0,
+            "function": 1395,
+            "moduleOffset": 1294975,
+            "functionOffset": 7
+          },
+          {
+            "ordinal": 1,
+            "function": 705,
+            "moduleOffset": 689490,
+            "functionOffset": 49
+          },
+          {
+            "ordinal": 2,
+            "function": 704,
+            "moduleOffset": 689309,
+            "functionOffset": 394
+          },
+          {
+            "ordinal": 3,
+            "function": 1328,
+            "moduleOffset": 1252901,
+            "functionOffset": 446
+          },
+          {
+            "ordinal": 4,
+            "function": 1778,
+            "moduleOffset": 1682451,
+            "functionOffset": 838
+          },
+          {
+            "ordinal": 5,
+            "function": 1441,
+            "moduleOffset": 1304170,
+            "functionOffset": 45
+          },
+          {
+            "ordinal": 6,
+            "function": 1780,
+            "moduleOffset": 1683222,
+            "functionOffset": 67
+          }
+        ]
+      },
+      {
+        "resultSlots": 0,
+        "mode": "timer",
+        "error": "guest-trap",
+        "frames": [
+          {
+            "ordinal": 0,
+            "function": 1395,
+            "moduleOffset": 1294975,
+            "functionOffset": 7
+          },
+          {
+            "ordinal": 1,
+            "function": 705,
+            "moduleOffset": 689490,
+            "functionOffset": 49
+          },
+          {
+            "ordinal": 2,
+            "function": 704,
+            "moduleOffset": 689309,
+            "functionOffset": 394
+          },
+          {
+            "ordinal": 3,
+            "function": 1328,
+            "moduleOffset": 1252901,
+            "functionOffset": 446
+          },
+          {
+            "ordinal": 4,
+            "function": 1778,
+            "moduleOffset": 1682451,
+            "functionOffset": 838
+          },
+          {
+            "ordinal": 5,
+            "function": 1758,
+            "moduleOffset": 1674045,
+            "functionOffset": 218
+          },
+          {
+            "ordinal": 6,
+            "function": 1441,
+            "moduleOffset": 1304170,
+            "functionOffset": 45
+          },
+          {
+            "ordinal": 7,
+            "function": 1780,
+            "moduleOffset": 1683222,
+            "functionOffset": 67
+          }
+        ]
+      },
+      {
+        "resultSlots": 0,
+        "mode": "panic",
+        "error": "guest-trap",
+        "frames": [
+          {
+            "ordinal": 0,
+            "function": 1395,
+            "moduleOffset": 1294975,
+            "functionOffset": 7
+          },
+          {
+            "ordinal": 1,
+            "function": 705,
+            "moduleOffset": 689490,
+            "functionOffset": 49
+          },
+          {
+            "ordinal": 2,
+            "function": 704,
+            "moduleOffset": 689309,
+            "functionOffset": 394
+          },
+          {
+            "ordinal": 3,
+            "function": 1328,
+            "moduleOffset": 1252901,
+            "functionOffset": 446
+          },
+          {
+            "ordinal": 4,
+            "function": 1778,
+            "moduleOffset": 1682451,
+            "functionOffset": 838
+          },
+          {
+            "ordinal": 5,
+            "function": 1441,
+            "moduleOffset": 1304170,
+            "functionOffset": 45
+          },
+          {
+            "ordinal": 6,
+            "function": 1780,
+            "moduleOffset": 1683222,
+            "functionOffset": 67
+          }
+        ]
+      },
+      {
+        "resultSlots": 1,
+        "mode": "panic",
+        "error": "guest-trap",
+        "frames": [
+          {
+            "ordinal": 0,
+            "function": 1400,
+            "moduleOffset": 18446744073709551615,
+            "functionOffset": 18446744073709551615
+          },
+          {
+            "ordinal": 1,
+            "function": 1401,
+            "moduleOffset": 1295531,
+            "functionOffset": 13
+          },
+          {
+            "ordinal": 2,
+            "function": 665,
+            "moduleOffset": 664487,
+            "functionOffset": 71
+          },
+          {
+            "ordinal": 3,
+            "function": 792,
+            "moduleOffset": 748464,
+            "functionOffset": 443
+          },
+          {
+            "ordinal": 4,
+            "function": 790,
+            "moduleOffset": 747864,
+            "functionOffset": 94
+          },
+          {
+            "ordinal": 5,
+            "function": 1400,
+            "moduleOffset": 1295310,
+            "functionOffset": 101
+          },
+          {
+            "ordinal": 6,
+            "function": 1401,
+            "moduleOffset": 1295531,
+            "functionOffset": 13
+          },
+          {
+            "ordinal": 7,
+            "function": 665,
+            "moduleOffset": 664487,
+            "functionOffset": 71
+          }
+        ]
+      }
+    ]
+  }
+}

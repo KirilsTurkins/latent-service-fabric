@@ -228,6 +228,8 @@ def overlay(goroot: Path, destination: Path, go_package: Path | None = None,
     if bounded_stacks:
         from tools.go_guest.stacks import runtime_sources as stack_sources
         stack_sources(goroot, sources, sdk)
+        from tools.go_guest.activation import pending_export_results
+        sources['runtime/os_wasip1.go'] = pending_export_results(sources['runtime/os_wasip1.go'])
     destination.mkdir(parents=True)
     replacements = {}
     if activation_source is not None:
