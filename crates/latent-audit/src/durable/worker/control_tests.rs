@@ -186,6 +186,7 @@ fn two_observations_exhaust_32k_control_queue_until_actual_writer_drain() {
     // Delay starting the real writer, so its two prepaid observations cannot
     // race this capacity assertion. No sleeps, production hooks or extra quota.
     let shared = SharedOwner::unaccounted(Shared {
+        stream_observations: false,
         limits,
         state: Mutex::new(State {
             waiting: false,
@@ -200,9 +201,7 @@ fn two_observations_exhaust_32k_control_queue_until_actual_writer_drain() {
                 ..Default::default()
             },
             closed: false,
-            pending: None,
-            finish: None,
-            begin: None,
+            slots: Default::default(),
         }),
         wake: Condvar::new(),
         pages: SharedOwner::unaccounted(PageBudget {
@@ -382,6 +381,7 @@ pub(super) fn deferred_journal(
     let store = Store::open(path, limits).unwrap();
     let (records, bytes, next) = store.summary();
     let shared = SharedOwner::unaccounted(Shared {
+        stream_observations: false,
         limits,
         state: Mutex::new(State {
             waiting: false,
@@ -396,9 +396,7 @@ pub(super) fn deferred_journal(
                 ..Default::default()
             },
             closed: false,
-            pending: None,
-            finish: None,
-            begin: None,
+            slots: Default::default(),
         }),
         wake: Condvar::new(),
         pages: SharedOwner::unaccounted(PageBudget {

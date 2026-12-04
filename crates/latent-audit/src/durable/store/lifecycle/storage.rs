@@ -91,7 +91,8 @@ fn snapshot(root: io::Root, mode: &Mode, head: Head, deadline: Deadline) -> Resu
         seed_digest,
         entries: Vec::new(),
         limits: archive_limits()?,
-        pending: None,
+        pending: [None; super::super::MAX_PENDING],
+        cached_attempt: None,
         unknown,
         unhealthy: false,
         previous_session_loss_unknown: true,
@@ -144,7 +145,7 @@ fn archive_locked(root: io::Root, deadline: Deadline) -> Result<(Store, Seal)> {
     let store = snapshot(root, &mode, head, deadline)?;
     if store.first_sequence != seal.first_sequence
         || store.unknown != seal.unknown_outcomes
-        || store.pending.is_some()
+        || store.pending_count() != 0
     {
         return Err(corrupt());
     }
