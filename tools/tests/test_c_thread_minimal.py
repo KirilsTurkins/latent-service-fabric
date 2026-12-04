@@ -424,8 +424,9 @@ class CThreadMinimal(unittest.TestCase):
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
     'vendor/lsf/sdk/c-guest/src/libfetch/relative-redirect.h': 'f2aa61b40317a239e2efda0583ae6d2961bd107c77821196a7acf15a1df574bd',
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'ae49f0c7efbaecf2a1b32b940b3615351f52dc0ea9d90340ecc4b23039acde49',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'e456a0764d7540d439c04e82c777c5c99d61a43dbda9e9eabad181cf02992238',
+    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': 'fca23d5b5c20c963ebf3ff7216d6a354f135e6b2d73598628e4cb4b8a73e340b',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': 'e9d760b8212a6e81730cef93ccf297c0b58378892903b96b5166182f60040511',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }

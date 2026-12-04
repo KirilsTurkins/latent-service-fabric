@@ -13,6 +13,7 @@ from tools.java_capsule_project import create
 from tools.java_guest.compiler import read_only_dependency_cache, tool_inventory
 from tools.java_guest.compiler_acquisition import AcquisitionCompiler, compiler_metadata_retry_delay, missing_compiler_metadata
 from tools.java_dependency_authoring import edit
+from tools.java_public_maven_fixture import CENTRAL_MIRROR, select_public_fixture_repository
 from tools.java_standard_http_node import run as provider_controls
 from tools.java_standard_http_project import project as standard_project
 from tools.phase3_resource_identity import file_identity
@@ -20,8 +21,8 @@ from tools.rust_capsule_project import ROOT, fresh, read_file, read_json, snapsh
 
 COORDINATE = 'com.github.kevinsawicki:http-request:6.0'
 ORIGINAL_JAR = 'sha256:673dd02ade4196ab511e812a6857dacaeb5716dea83aa217dba654824b5d5476'
-# The reviewed fixture binds the original Maven inputs and the Gradle 9.9.3 / JDK 25.0.5.1 resolver lock.
-CANDIDATE = 'sha256:235dc32758be8320d94723429bcc5c885663abd6d5dbaffa7f37cb63106a1c66'
+# The mirror declaration is part of the reviewed Gradle 9.9.3 / JDK 25.0.5.1 lock.
+CANDIDATE = 'sha256:6c6677c4c30d7ed2a6778ae821982d377f438b1618d0ce5ea699b2588fedbe01'
 SOURCE = 'examples/java-http-request/Capsule.java'
 
 
@@ -55,6 +56,7 @@ def project(directory: Path) -> Path:
     lock = read_json(app/'sdk-lock.json')
     lock['template'].update(name='java-default-http-request', sourceDigest=digest(source))
     (app/'sdk-lock.json').write_text(json.dumps(lock, indent=2)+'\n', encoding='utf-8')
+    select_public_fixture_repository(app)
     edit(app, 'add', coordinate=COORDINATE)
     return app
 
@@ -71,7 +73,8 @@ def resolve_candidate(commands, app: Path, candidate: Path) -> Path:
     declaration = json.loads(original['java-dependencies.json'])
     group, name, version = COORDINATE.split(':')
     retryable_fixture = (
-        declaration['repositories'] == [{'id': 'central', 'url': 'https://repo.maven.apache.org/maven2'}]
+        declaration['repositories'] in ([{'id': 'central', 'url': 'https://repo.maven.apache.org/maven2'}],
+                                        [{'id': 'central-mirror', 'url': CENTRAL_MIRROR}])
         and declaration['dependencies'] == [dict(group=group, name=name, version=version,
                                                 scope='runtime', exclusions=[])]
         and declaration['localJars'] == [])
