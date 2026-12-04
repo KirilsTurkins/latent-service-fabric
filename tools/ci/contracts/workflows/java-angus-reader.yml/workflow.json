@@ -14,6 +14,8 @@
         "paths": [
           "sdk/java-guest/facilities/**",
           "tools/java_guest/filesystem.py",
+          "sdk/java-guest/resources/**",
+          "tools/java_guest/resources.py",
           "tools/fixtures/java-angus-reader/**",
           "tools/qualify_java_angus_reader.py",
           ".github/workflows/java-angus-reader.yml"
@@ -34,7 +36,7 @@
   "requiredJobs": [
     "signed-reader"
   ],
-  "reviewReason": "Capture the published Angus dependency graph and compare the ordinary signed Java reader, guest System properties and reference JDK.",
+  "reviewReason": "Run the signed Angus programme for changes to the immutable provider resource implementation and compiler.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-angus-reader.yml"
 }

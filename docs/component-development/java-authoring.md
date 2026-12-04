@@ -450,13 +450,20 @@ requires checking the deployment grant, provider binding and allowed destination
 <!-- Immutable resource compiler and bounded signed application qualification. -->
 
 Captured JAR lookup bytes and declared `capsule-resources.json` bytes select the
-SDK's `java-immutable-classloader-v1` compiler port. It changes the maintained
-`ClassLoader.getResourceAsStream(String)` method and preserves the standard
-class identity, fields and other methods. `Class.getResourceAsStream` keeps the
-class library's package-relative, leading-slash and array-class rules. The
-generated lookup index contains exactly the reviewed bytes, with no directory,
-repository or host-filesystem fallback. Names are case sensitive. A missing name
-returns `null`; a null name follows the standard null-argument failure.
+SDK's `java-immutable-classloader-v2` compiler port. Standard
+`ClassLoader.getResourceAsStream(String)` and `Class.getResourceAsStream` open
+the captured bytes. Class-relative names, leading slashes and array classes
+follow the class library's lookup rules. A missing stream lookup returns
+`null`. A null name raises `NullPointerException`.
+
+Use `ClassLoader.getSystemResources(name)` or call `getResources(name)` on the
+application's system class loader to enumerate captured entries. Names are case
+sensitive. A present name yields one URL and a missing name yields an empty
+enumeration. Each `openStream()` or `openConnection().getInputStream()` reads
+the original bytes from the beginning. The URL handler reads the captured
+entry from guest memory. Enumerating an inherited lookup on a different
+loader raises `UnsupportedOperationException`. A custom loader can override
+the method.
 
 JAR manifests, `META-INF/INDEX.LIST`, module descriptors, signatures and legal
 metadata retain their own JAR identity. The

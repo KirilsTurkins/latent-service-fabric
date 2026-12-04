@@ -18,6 +18,18 @@ const MAX_PUBLIC_DETAILS: usize = 16;
 const MAX_ENCODED_ERROR_BYTES: usize = 8192;
 
 pub(super) fn platform_status(error: PlatformError, limits: &ManagementLimits) -> Status {
+    bounded_status(error, limits, false)
+}
+
+pub(super) fn preparation_status(error: PlatformError, limits: &ManagementLimits) -> Status {
+    bounded_status(error, limits, true)
+}
+
+fn bounded_status(
+    error: PlatformError,
+    limits: &ManagementLimits,
+    include_preparation: bool,
+) -> Status {
     let code = crate::invocation::tonic_code(error.code);
     let ambiguous = error.code == PlatformErrorCode::StateConflict
         && error.message == "publication-selector-ambiguous";
@@ -32,7 +44,7 @@ pub(super) fn platform_status(error: PlatformError, limits: &ManagementLimits) -
         code: wire_code.to_owned(),
         message: message.to_owned(),
         retryable: error.retryable && !ambiguous,
-        detail_items: public_details(error.details, limits, base),
+        detail_items: public_details(error.details, limits, base, include_preparation),
     };
     if wire.encoded_len() <= limits.max_response_bytes.min(MAX_ENCODED_ERROR_BYTES) {
         Status::with_details(code, message, wire.encode_to_vec().into())
@@ -45,6 +57,7 @@ fn public_details(
     source: Vec<ErrorDetail>,
     limits: &ManagementLimits,
     base: usize,
+    include_preparation: bool,
 ) -> Vec<proto::ErrorDetail> {
     if source.len()
         > limits
@@ -65,7 +78,8 @@ fn public_details(
     };
     let mut output = Vec::with_capacity(source.len());
     for source_detail in source {
-        let Some(detail) = detail::PublicDetail::parse(&source_detail, limits) else {
+        let Some(detail) = detail::PublicDetail::parse(&source_detail, limits, include_preparation)
+        else {
             continue;
         };
         let Some(next) = remaining.checked_sub(detail.retained_cost()) else {

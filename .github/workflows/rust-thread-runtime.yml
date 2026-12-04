@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       qualify-normal-authoring:
-        description: Build and execute the original and renamed projects with the current SDK. Leave false for the frozen replay.
+        description: Build and execute the original, renamed and no_std/alloc projects with the current SDK. Leave false for the frozen replay.
         type: boolean
         default: false
 
@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [original, outside]
+        project: [original, outside, alloc]
     if: inputs.qualify-normal-authoring
     permissions:
       contents: read

@@ -11,7 +11,7 @@ from tools.application_dependency_store import regular_path, read_bytes
 from tools.build_snapshot import canonical, digest
 from tools.rust_capsule_project import inventory, read_file, snapshot
 
-PROFILE = "java-immutable-classloader-v1"
+PROFILE = "java-immutable-classloader-v2"
 CLASSLIB = {"path": "org/teavm/teavm-classlib/0.15.0/teavm-classlib-0.15.0.jar",
             "sha256": "7d805be4670a892a34c89d9d750a8afd65e2f8201b7b3a10343634ea19d1c410",
             "size": 17718996, "platform": "any"}
@@ -76,7 +76,7 @@ def materialize(files: dict[str, bytes], source: bytes, additional_resources, di
 def generated_sources(files: dict[str, bytes]) -> dict[str, bytes]:
     """Bounded literal Java; each open creates its own byte array and stream."""
     sources = {}
-    cases = []
+    lookups, streams = [], []
     for number, (name, data) in enumerate(sorted(files.items())):
         encoded = base64.b64encode(data).decode("ascii")
         chunks = [encoded[index:index + CHUNK] for index in range(0, len(encoded), CHUNK)]
@@ -96,11 +96,15 @@ def generated_sources(files: dict[str, bytes]) -> dict[str, bytes]:
             f"        StringBuilder value = new StringBuilder({len(encoded)});\n" + "\n".join(calls) + "\n"
             "        return new ImmutableResourceStream(java.util.Base64.getDecoder().decode(value.toString()));\n"
             "    }\n}\n").encode()
-        cases.append("            case " + json.dumps(name, ensure_ascii=True) + f": return {data_class}.open();")
+        lookups.append("            case " + json.dumps(name, ensure_ascii=True) + f": return {number};")
+        streams.append(f"            case {number}: return {data_class}.open();")
     sources["ImmutableResources.java"] = (f"package {PACKAGE};\n"
         "public final class ImmutableResources {\n    private ImmutableResources() {}\n"
+        "    static int index(String name) {\n"
+        "        java.util.Objects.requireNonNull(name);\n        switch (name) {\n" + "\n".join(lookups) + "\n"
+        "            default: return -1;\n        }\n    }\n"
         "    public static java.io.InputStream open(String name) {\n"
-        "        java.util.Objects.requireNonNull(name);\n        switch (name) {\n" + "\n".join(cases) + "\n"
+        "        switch (index(name)) {\n" + "\n".join(streams) + "\n"
         "            default: return null;\n        }\n    }\n}\n").encode()
     return dict(sorted(sources.items()))
 
@@ -134,7 +138,8 @@ def stage(sdk: Path, resource_directory: Path, project: Path) -> dict:
         build.write("\ndependencies { compileOnly 'org.teavm:teavm-core:0.15.0' }\n")
     identity = {"profile": PROFILE, "lookup": "exact-case-sensitive-no-ambient-fallback",
         "streamOwnership": "fresh-decoded-byte-array-per-open", "classlibPreimage": CLASSLIB,
-        "method": METHOD, "resourceInputs": json.loads(inventory(files)),
+        "method": METHOD, "resourceEnumeration": "immutable-system-loader-local-url-v1",
+        "resourceInputs": json.loads(inventory(files)),
         "generatedSources": json.loads(inventory(generated)),
         "compilerPortSources": json.loads(inventory(sdk_sources))}
     return {**identity, "identity": digest(canonical(identity))}

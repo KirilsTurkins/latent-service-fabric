@@ -146,11 +146,18 @@ struct Work {
     metadata: Charge,
     lifetime: WorkLifetime,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuthorityCheck {
+    RequiredDispatch,
+    Operation,
+    IdleStream,
+}
+
 impl Work {
     fn recheck_dispatch(&mut self) -> Result<(), PlatformError> {
-        self.recheck_authority(true)
+        self.recheck_authority(AuthorityCheck::RequiredDispatch)
     }
-    fn recheck_authority(&mut self, require_audit: bool) -> Result<(), PlatformError> {
+    fn recheck_authority(&mut self, check: AuthorityCheck) -> Result<(), PlatformError> {
         let core = self.session.clone();
         let row = self.row.clone();
         let live = core.owner.live.try_read().map_err(|_| busy())?;
@@ -165,6 +172,7 @@ impl Work {
         }
         // Only a call awaiting its first required-audit dispatch needs the
         // lookup to stay published. Accepted calls retain their original row.
+        let require_audit = check == AuthorityCheck::RequiredDispatch;
         let _lookup = if require_audit {
             let state = core.state.try_lock().map_err(|_| busy())?;
             if state
@@ -194,24 +202,37 @@ impl Work {
         if require_audit && !decision.requires_audit() {
             return Err(denied());
         }
+        let deadline = self.deadline;
+        let check_deadline = || {
+            core.check()?;
+            if core.owner.clock.monotonic_now() >= deadline {
+                return Err(error(
+                    PlatformErrorCode::DeadlineExceeded,
+                    "capability-call-deadline",
+                ));
+            }
+            Ok(())
+        };
         core.plan.with_routes(&mut || {
-            core.owner.policies.with_current_dependencies(
-                &decision,
-                core.plan.dependencies_for(row.binding),
-                &mut |_, _| {
-                    core.check()?;
-                    if core.owner.clock.monotonic_now() >= self.deadline {
-                        return Err(error(
-                            PlatformErrorCode::DeadlineExceeded,
-                            "capability-call-deadline",
-                        ));
-                    }
+            let dependencies = core.plan.dependencies_for(row.binding);
+            if check == AuthorityCheck::IdleStream {
+                if self.pending_budget.is_some() {
+                    return Err(denied());
+                }
+                core.owner
+                    .policies
+                    .observe_current_dependencies(&decision, dependencies)?;
+                return check_deadline();
+            }
+            core.owner
+                .policies
+                .with_current_dependencies(&decision, dependencies, &mut |_, _| {
+                    check_deadline()?;
                     if let Some(reservation) = self.pending_budget.take() {
                         reservation.commit().map_err(|e| e.to_platform_error())?;
                     }
                     Ok(())
-                },
-            )
+                })
         })
     }
 }
@@ -326,7 +347,17 @@ impl ProviderCall {
         self.work
             .as_mut()
             .expect("affine call")
-            .recheck_authority(false)
+            .recheck_authority(AuthorityCheck::Operation)
+    }
+    pub(super) fn observe_idle_stream(&mut self) -> Result<(), PlatformError> {
+        if !self.is_original_stream_connect() {
+            return Err(denied());
+        }
+        self.check()?;
+        self.work
+            .as_mut()
+            .expect("affine call")
+            .recheck_authority(AuthorityCheck::IdleStream)
     }
     pub(super) fn stream_budget(&self) -> Option<super::CapabilityStreamBudget> {
         self.work.as_ref().expect("affine call").stream_budget

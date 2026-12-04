@@ -68,6 +68,13 @@ persisted effect disposition, and an uncertain attempt supplies no inferred
 provider acknowledgement. Final response frames retain the original read
 authority and command identity cutoff.
 
+For qualified HTTP, `http-operation-not-sent` means the adapter confirmed that
+the recorded attempt stopped before sending its POST. `http-operation-rejected`
+means the qualified recipient returned a validated rejection. Both retain the
+`EFFECT_DISPOSITION_KNOWN_FAILURE` disposition. These codes describe that attempt and grant no
+new execution authority. Other known failures keep the generic
+`provider-failure` code.
+
 State-only commands and fresh queries use this installation boundary. The merged
 [deferred HTTP installation](deferred-http-installation.md) and
 [transaction HTTP routes](transaction-http-v1.md) compose the same runtime with

@@ -28,6 +28,7 @@ use std::{sync::Arc, time::Instant};
 mod compaction;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod migration_package_tests;
+mod publication_page;
 mod restore_review;
 mod retention;
 
@@ -179,6 +180,7 @@ pub(super) async fn execute(
             )
             .await
         }
+        Action::InspectPublicationEffects { .. } => publication_page::inspect(store, codecs).await,
         Action::Snapshot { operation_id, file } => {
             snapshot(store, Arc::clone(&codecs), operation_id, file).await
         }

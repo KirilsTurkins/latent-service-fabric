@@ -7,6 +7,7 @@ import base64
 import json
 from pathlib import Path
 import re
+from uuid import uuid4
 
 from tools.dev_workflow.transaction_binding import validate
 from tools.phase2_operator_process import require, write_json
@@ -14,6 +15,8 @@ from tools.phase2_operator_scenario import receipt
 from tools.stateful_reference_deployment import derive
 
 WORLD = "examples:order-draft/service@1.0.0"
+STATE_CAPABILITY = "latent:state/key-value@0.2.0"
+INTENT_CAPABILITY = "latent:intents/staging@0.1.0"
 BUILD_TYPES = {language: "https://latent.dev/build/" + name + "/v1" for language, name in (
     ("rust", "rust-capsule"), ("c", "c-guest"), ("typescript", "typescript-capsule"),
     ("go", "go-capsule"), ("java", "java-capsule"), ("dotnet", "dotnet-capsule"))}
@@ -111,40 +114,75 @@ class Backend:
                 "companionDigest": digest(self.companion)}
 
 
+def grant_specifications(grants: list[dict]) -> dict:
+    require(isinstance(grants, list) and 2 <= len(grants) <= 16,
+            "explicit-app-state-and-intent-policy-grants")
+    selected = {}
+    for grant in grants:
+        require(isinstance(grant, dict) and {"capability", "policy"} <= set(grant)
+                and set(grant) <= {"capability", "policy", "operations"},
+                "closed-app-deployment-grant")
+        capability, policy = grant["capability"], grant["policy"]
+        restriction = grant.get("operations", [])
+        require(isinstance(capability, str) and capability not in selected
+                and isinstance(policy, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", policy)
+                and isinstance(restriction, list) and len(restriction) <= 16
+                and all(isinstance(operation, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", operation)
+                        for operation in restriction)
+                and len(set(restriction)) == len(restriction), "bounded-app-deployment-grant")
+        selected[capability] = (policy, frozenset(restriction))
+    require({STATE_CAPABILITY, INTENT_CAPABILITY} <= selected.keys(), "explicit-app-state-and-intent-policy-grants")
+    return selected
+
+
+def prepare_backend(client, backend: Backend) -> None:
+    """Prepare an admitted component before the browser's request deadline starts."""
+    identity = {"id": backend.publication, "tenant": "examples"}
+    lifecycle = client.call("release", "lifecycle", "--publication", backend.publication)
+    status = lifecycle["data"].get("status")
+    require(lifecycle["outcomeKnown"] is True and isinstance(status, dict),
+            "known-app-publication-lifecycle")
+    record = status.get("record")
+    require(isinstance(record, dict) and record.get("publication") == identity
+            and record.get("componentDigest") == backend.component_digest
+            and record.get("state") == "RELEASE_LIFECYCLE_STATE_ADMITTED"
+            and status.get("eligibility") == "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE",
+            "current-app-publication-lifecycle")
+    generation = record.get("generation")
+    require(isinstance(generation, str) and re.fullmatch(r"[1-9][0-9]{0,19}", generation)
+            and int(generation) < 2**64, "bounded-app-publication-generation")
+    prepared = client.call("--rpc-timeout-ms", "120000", "release", "prepare",
+                           "--publication", backend.publication, "--lifecycle-generation", generation,
+                           "--maximum-wait-ms", "120000", timeout=130)
+    data = prepared["data"]
+    require(prepared["outcomeKnown"] is True and isinstance(data, dict)
+            and data.get("prepared") is True and data.get("executionAuthorized") is False and data == {
+        "publication": identity, "lifecycleGeneration": generation,
+        "componentDigest": backend.component_digest, "prepared": True, "executionAuthorized": False,
+    }, "prepared-app-publication-identity")
+
+
 def select(client, backend: Backend, *, result_policy: str, state_policies: list[str], grants: list[dict],
            install_triggers: bool = True) -> dict:
-    """One explicit deployment mutation and bounded trigger CAS, without retry."""
+    """Verify the deployment kept by native state admission and switch its HTTP triggers."""
     require(type(install_triggers) is bool, "explicit-app-trigger-switch")
+    expected_grants = grant_specifications(grants)
+    require(state_policies == [expected_grants[STATE_CAPABILITY][0]], "exact-installed-app-state-policy")
+    declaration = decode(backend.companion)
     release = client.call("release", "get", "--publication", backend.publication)["data"]["release"]
     require(isinstance(release, dict) and release["publication"]["id"] == backend.publication
             and release["publication"]["tenant"] == "examples" and release["digest"] == backend.component_digest
             and release.get("admitted") is True and release.get("world") == WORLD
-            and release.get("service") == decode(backend.companion)["capsule"]
+            and release.get("service") == declaration["capsule"]
             and isinstance(release.get("packageDigest"), str)
             and re.fullmatch(r"sha256:[0-9a-f]{64}", release["packageDigest"]), "actual-admitted-app-publication")
-    manifest = json.loads(json.dumps(backend.deployment))
-    manifest["spec"]["publication"] = backend.publication
-    require(isinstance(grants, list) and 2 <= len(grants) <= 16
-            and all(isinstance(row, dict) and set(row) == {"capability", "policy"}
-                    and isinstance(row["capability"], str) and isinstance(row["policy"], str)
-                    and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", row["policy"]) for row in grants)
-            and len({row["capability"] for row in grants}) == len(grants)
-            and {"latent:state/key-value@0.2.0", "latent:intents/staging@0.1.0"}
-                <= {row["capability"] for row in grants}, "explicit-app-state-and-intent-policy-grants")
-    manifest["spec"]["grants"] = [dict(row) for row in grants]
-    name = manifest["metadata"]["name"]
-    prior = client.call("deployment", "get", name, "--operation-snapshot", codes=(0, 6))["data"]
-    path = client.directory / f"app-deployment-{client.calls}.json"
-    write_json(path, manifest)
-    operation = f"app-deploy-{client.calls}"
-    changed = client.call("--rpc-timeout-ms", "300000", "deployment", "apply", path,
-                          "--operation-id", operation, "--expected-generation",
-                          prior["deployment"]["generation"] if prior.get("deployment") else "0",
-                          "--expected-state-version", prior["stateVersion"], timeout=310)
-    receipt(changed, operation)
-    deployed = client.call("deployment", "get", name)["data"]["deployment"]
-    require(deployed["publication"]["id"] == backend.publication and deployed["manifest"]["spec"]["release"]
-            == backend.component_digest, "selected-app-deployment-identity")
+    name = backend.deployment["metadata"]["name"]
+    deployed = client.call("deployment", "get", name, codes=(0, 6))["data"].get("deployment")
+    require(isinstance(deployed, dict) and (deployed.get("publication") or {}).get("id") == backend.publication,
+            "selected-app-deployment-identity")
+    spec = deployed["manifest"]["spec"]
+    require(spec["release"] == backend.component_digest and spec["service"] == declaration["capsule"]
+            and grant_specifications(spec["grants"]) == expected_grants, "selected-app-deployment-identity")
     routes = client.call("route", "get")["data"]["snapshot"]["services"]
     selected = [row for row in routes if row["routeId"] == name]
     require(len(selected) == 1 and len(selected[0]["revisions"]) == 1, "one-selected-app-revision")
@@ -153,13 +191,15 @@ def select(client, backend: Backend, *, result_policy: str, state_policies: list
                  "deploymentGeneration": int(deployed["generation"]), "companionDigest": digest(backend.companion)}
     inputs = derive(backend.companion, published, entity=backend.entity, incarnation="1",
                     result_policy=result_policy, state_policies=state_policies)
+    if not install_triggers:
+        prepare_backend(client, backend)
     mutations = []
     for trigger in inputs["triggers"] if install_triggers else []:
         trigger_name = trigger["metadata"]["name"]
         previous = client.call("trigger", "get", trigger_name, codes=(0, 6))["data"]
-        source = client.directory / f"app-trigger-{client.calls}.json"
+        operation = f"app-trigger-{uuid4().hex}"
+        source = client.directory / f"{operation}.json"
         write_json(source, trigger)
-        operation = f"app-trigger-{client.calls}"
         result = client.call("trigger", "apply", source, "--operation-id", operation,
                              "--expected-generation", previous["trigger"]["generation"] if previous["trigger"] else "0",
                              "--expected-state-version", previous["stateVersion"])
@@ -179,29 +219,30 @@ def attest_originals(client, backend: Backend, browser: dict) -> list[dict]:
         observed = browser[key]
         require(isinstance(observed, dict) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", observed["clientKey"]),
                 "original-browser-client-key")
+        committed = key == "lostCommit"
         actual = client.call("transaction", "lookup", "--namespace", "order-drafts-alice",
                              "--incarnation", "1", "--authorization-publication", backend.publication,
                              "--operation", "edit", "--entity", "alice",
-                             "--client-key", observed["clientKey"])["data"]["command"]
+                             "--client-key", observed["clientKey"], codes=(0,) if committed else (3,))["data"]["command"]
         require(isinstance(actual, dict) and actual["commandId"] == observed["commandId"]
                 and actual["metadataDurable"] is True and actual["outcome"] == expected
-                and actual["applicationStateCommitted"] is (key == "lostCommit")
+                and actual["applicationStateCommitted"] is committed
                 and actual["source"]["publicationId"] == backend.publication
                 and actual["source"]["componentDigest"] == backend.component_digest
                 and actual["source"]["stateSchema"] == decode(backend.companion)["stateSchema"]
                 and actual["key"]["entity"] == "alice"
                 and actual["key"]["clientKey"] == observed["clientKey"], "actual-original-app-command")
         retained = actual["retainedResult"]
-        require(retained["kind"] == ("success" if key == "lostCommit" else "business-rejection")
+        require(retained["kind"] == ("success" if committed else "business-rejection")
                 and retained["value"]["payload"]["encoding"] == "base64", "actual-original-app-result")
         encoded = retained["value"]["payload"]["data"]
         body = base64.b64decode(encoded, validate=True)
         require(base64.b64encode(body).decode() == encoded and len(body) <= 192 * 1024
                 and digest(body) == observed["resultDigest"], "original-app-result-byte-identity")
         effects = observed["effectIds"]
-        require(isinstance(effects, list) and len(effects) == (2 if key == "lostCommit" else 0),
+        require(isinstance(effects, list) and len(effects) == (2 if committed else 0),
                 "original-app-effect-count")
-        if key == "lostCommit":
+        if committed:
             require(actual["commit"]["effectIds"] == effects, "original-app-atomic-effect-set")
         effect_records = []
         for effect_id in effects:

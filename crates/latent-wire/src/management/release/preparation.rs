@@ -2,7 +2,7 @@
 use super::{
     platform_status, proto, selector, validation, ManagementServiceAdapter, RequestBudget,
 };
-use crate::management::{ManagementLimits, ManagementOperation};
+use crate::management::{errors::preparation_status, ManagementLimits, ManagementOperation};
 use latent_artifacts::{ArtifactRepository, LifecycleScope, PublicationRef, ReleaseUseEligibility};
 use latent_core::{ReleaseDigest, TenantId};
 use latent_executor::{ExecutionBackend, PreparationKey, PreparedReadiness};
@@ -76,19 +76,20 @@ impl ManagementServiceAdapter {
             &self.limits,
             "release preparation wait expired",
         )
-        .await?;
-        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
-            return Err(Status::internal("release preparation identity mismatch"));
-        }
+        .await;
         eligibility
             .with_current(&mut |_| Ok(()))
             .map_err(|failure| platform_status(failure, &self.limits))?;
-        drop(ready);
         if Instant::now() >= expires {
             return Err(Status::deadline_exceeded(
                 "release preparation wait expired",
             ));
         }
+        let ready = ready?;
+        if ready.descriptor().key != key || ready.descriptor().backend != backend.backend_id() {
+            return Err(Status::internal("release preparation identity mismatch"));
+        }
+        drop(ready);
         Ok(response)
     }
 
@@ -161,7 +162,7 @@ pub(super) async fn ready(
     )
     .await
     .map_err(|_| Status::deadline_exceeded(expired))?
-    .map_err(|failure| platform_status(failure, limits))
+    .map_err(|failure| preparation_status(failure, limits))
 }
 
 fn deadline(request: &Request<proto::PrepareReleaseRequest>) -> Result<Instant, Status> {
