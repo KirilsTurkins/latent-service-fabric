@@ -246,6 +246,16 @@ The signed Angus Mail programme also exercises standard URL enumeration for
 each descriptor. Jakarta Mail session construction and SMTP have separate
 runtime requirements.
 
+Libraries may call the Java 25 legacy security-manager APIs during startup.
+The maintained TeaVM port returns null from `System.getSecurityManager()`.
+Both forms of `System.setSecurityManager`, including the null argument, throw
+`UnsupportedOperationException`. Calling `checkPackageAccess` on a constructed
+`SecurityManager` throws `SecurityException` for every package name, including
+a null argument. The signed Angus reader compares these results with the
+reference JDK. The full Angus SMTP factory currently reaches a scheduling
+checkpoint from the static initializer of `jakarta.mail.Session`, which the
+activation compiler refuses.
+
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node
 library/resource paths and cleanup, with separate concrete reflection/native
