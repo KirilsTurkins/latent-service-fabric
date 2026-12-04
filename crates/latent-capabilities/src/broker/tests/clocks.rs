@@ -573,8 +573,9 @@ fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
             let session = base.session(&request, &control);
             let before = base.broker.snapshot();
             fence.hold_at.store(hold_at, Ordering::SeqCst);
-            let timer = Timer::new();
-            let mut future = Box::pin(session.begin_host_task_transition(transition, &timer));
+            let timer = Arc::new(Timer::new());
+            let mut future =
+                Box::pin(session.begin_host_task_transition(transition, timer.as_ref()));
             pending(future.as_mut());
             let retained = base.broker.snapshot();
             timer.advance(Duration::from_millis(10));
@@ -597,6 +598,37 @@ fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
             drop(call);
             assert_eq!(base.broker.snapshot(), before);
             assert_eq!(session.observer().retained_handles(), 0);
+
+            let observer = session.observer();
+            let abandoned = session.prepare_host_task_transition(transition, timer.clone());
+            assert_eq!(observer.live_calls(), 1);
+            drop(abandoned);
+            assert_eq!(observer.live_calls(), 0);
+            assert!(!observer.is_closed());
+            assert_eq!(base.broker.snapshot(), before);
+
+            fence.calls.store(0, Ordering::SeqCst);
+            fence.hold_at.store(hold_at, Ordering::SeqCst);
+            let mut detached =
+                Box::pin(session.prepare_host_task_transition(transition, timer.clone()));
+            pending(detached.as_mut());
+            assert_eq!(observer.live_calls(), 1);
+            assert_eq!(
+                control.budget.outstanding_reservations(),
+                u64::from(hold_at == 2)
+            );
+            drop(session);
+            assert!(observer.is_closed());
+            fence.hold_at.store(0, Ordering::SeqCst);
+            timer.advance(Duration::from_millis(10));
+            assert_eq!(
+                ready(detached).err().unwrap().code,
+                PlatformErrorCode::Cancelled
+            );
+            assert_eq!(observer.live_calls(), 0);
+            assert_eq!(observer.retained_handles(), 0);
+            assert_eq!(timer.registrations.load(Ordering::SeqCst), 0);
+            assert_eq!(control.budget.outstanding_reservations(), 0);
         }
     }
 }
