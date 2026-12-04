@@ -37,7 +37,7 @@ def observe(action, client, node, target, peer, drive_peers, process):
         until = min(client.deadline, time.monotonic() + 35)
         while True:
             node.drain()
-            if b'\\n' in node.buffers[0]:
+            if b'\n' in node.buffers[0]:
                 break
             require(not node.owner.exited() and time.monotonic() < until, 'installed-current-provider-publish-deadline')
             process.drain()
