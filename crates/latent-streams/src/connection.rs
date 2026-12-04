@@ -1809,10 +1809,9 @@ impl ConnectionOwner {
         self.test_wait_write_gate(TestWritePoint::AuditPending)
             .await;
         #[cfg(test)]
-        if success
-            && self
-                .fail_audit_once
-                .swap(false, std::sync::atomic::Ordering::AcqRel)
+        if self
+            .fail_audit_once
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
         {
             return Err(error(StreamErrorCode::Uncertain)
                 .uncertain(self.observe().application_write_attempted));
@@ -2098,8 +2097,14 @@ impl OutboundStream for Handle {
                             failure.accepted_prefix_bytes.max(flight.accepted);
                         flight.record_accepted(failure.accepted_prefix_bytes);
                         connection.abort(failure.code);
-                        connection.audit_ref(&mut flight.call, false).await?;
-                        return Err(connection.terminal_error(failure));
+                        let audit = connection.audit_ref(&mut flight.call, false).await;
+                        let mut failure = connection.terminal_error(failure);
+                        if let Err(audit) = audit {
+                            // A later audit error cannot erase the original transport's progress.
+                            failure.code = audit.code;
+                            failure = failure.uncertain(audit.may_have_applied);
+                        }
+                        return Err(failure);
                     }
                 };
                 flight.record_accepted(u32::try_from(count).expect("bounded chunk"));
