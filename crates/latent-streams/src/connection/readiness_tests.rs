@@ -271,6 +271,148 @@ async fn companion_observes_two_real_sockets_with_ordered_duplicate_interests() 
     control.assert_native_settled();
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn companion_connect_returns_before_durable_completion_and_transfers_one_socket() {
+    use latent_capabilities::broker::network::nonblocking::ConnectStatus;
+    use tokio::io::AsyncWriteExt;
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let (entered, reached) = tokio::sync::oneshot::channel();
+    let (release, resume) = tokio::sync::oneshot::channel();
+    *fixture.provider.inner.connect_audit_gate.lock().unwrap() = Some((entered, resume));
+    let attempt = fixture
+        .provider
+        .begin_connect(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut original, _) = listener.accept().await.unwrap();
+    assert_eq!(
+        attempt.status().unwrap().await.unwrap(),
+        ConnectStatus::Pending
+    );
+    reached.await.unwrap();
+    release.send(()).unwrap();
+    assert_eq!(
+        attempt.status().unwrap().await.unwrap(),
+        ConnectStatus::Connected
+    );
+    let stream = attempt.finish().unwrap().await.unwrap();
+    original.write_all(b"one").await.unwrap();
+    assert_eq!(
+        stream
+            .read(3, None)
+            .unwrap()
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes(),
+        b"one"
+    );
+    assert_eq!(
+        control
+            .budget
+            .snapshot_at(std::time::Instant::now())
+            .outbound_requests,
+        1
+    );
+    stream.close().await.unwrap();
+    closed(&mut original).await;
+    drop((session, original, listener));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn pending_cancel_and_premature_finish_consume_the_original_attempt() {
+    use latent_capabilities::broker::network::nonblocking::ConnectStatus;
+    for cancel in [true, false] {
+        let (fixture, listener) = fixture().await;
+        let (session, control) = fixture.session(5000);
+        let (entered, reached) = tokio::sync::oneshot::channel();
+        let (_release, resume) = tokio::sync::oneshot::channel();
+        *fixture.provider.inner.connect_audit_gate.lock().unwrap() = Some((entered, resume));
+        let attempt = fixture
+            .provider
+            .begin_connect(&session, request(&fixture))
+            .unwrap()
+            .await
+            .unwrap();
+        let (mut original, _) = listener.accept().await.unwrap();
+        assert_eq!(
+            attempt.status().unwrap().await.unwrap(),
+            ConnectStatus::Pending
+        );
+        reached.await.unwrap();
+        if cancel {
+            attempt.cancel().unwrap().await.unwrap();
+        } else {
+            assert!(
+                matches!(attempt.finish().unwrap().await, Err(failure) if failure.code == StreamErrorCode::InvalidState)
+            );
+        }
+        closed(&mut original).await;
+        assert_eq!(fixture.provider.usage().unwrap().connections, 0);
+        assert_eq!(
+            control
+                .budget
+                .snapshot_at(std::time::Instant::now())
+                .outbound_requests,
+            1
+        );
+        drop((session, original, listener));
+        fixture.clean().await;
+        drop(fixture);
+        control.assert_native_settled();
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn refused_connect_keeps_the_original_failure_until_consumed() {
+    use latent_capabilities::broker::network::nonblocking::ConnectStatus;
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    drop(listener);
+    let attempt = fixture
+        .provider
+        .begin_connect(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let original = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match attempt.status().unwrap().await.unwrap() {
+                ConnectStatus::Pending => tokio::time::sleep(Duration::from_millis(5)).await,
+                ConnectStatus::Connected => panic!("refused port became a connected socket"),
+                ConnectStatus::Failed(failure) => break failure,
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(original.code, StreamErrorCode::ConnectFailed);
+    assert_eq!(
+        attempt.status().unwrap().await.unwrap(),
+        ConnectStatus::Failed(original)
+    );
+    assert!(matches!(attempt.finish().unwrap().await, Err(fault) if fault == original));
+    assert_eq!(
+        control
+            .budget
+            .snapshot_at(std::time::Instant::now())
+            .outbound_requests,
+        1
+    );
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Completion {
     Current,

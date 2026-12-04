@@ -1,5 +1,18 @@
 //! Optional companion to the original stream interface and resource identities.
-use super::OutboundStream;
+use super::{OutboundStream, StreamError, StreamOperation};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectStatus {
+    Pending,
+    Connected,
+    Failed(StreamError),
+}
+
+pub trait ConnectAttempt: std::any::Any + Send + Sync {
+    fn status(&self) -> StreamOperation<ConnectStatus>;
+    fn finish(self: Box<Self>) -> StreamOperation<Box<dyn OutboundStream>>;
+    fn cancel(self: Box<Self>) -> StreamOperation<()>;
+}
 
 pub const INTERFACE: &str = "latent:network-nonblocking/streams@0.2.0";
 pub const MAX_WATCHES: usize = 8;

@@ -522,6 +522,16 @@ impl StreamLifecycle {
 }
 
 impl OutboundStreamInvoker for StreamLifecycle {
+    fn begin_connect(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
+    > {
+        self.accepting_provider()?.begin_connect(session, request)
+    }
+
     fn observe(
         &self,
         session: &CapabilitySession,

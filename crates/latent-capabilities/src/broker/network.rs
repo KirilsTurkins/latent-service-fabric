@@ -145,6 +145,14 @@ pub trait OutboundStreamInvoker: Send + Sync {
         request: StreamConnectRequest,
     ) -> Result<StreamInvocation, StreamError>;
 
+    fn begin_connect(
+        &self,
+        _session: &CapabilitySession,
+        _request: StreamConnectRequest,
+    ) -> StreamOperation<Box<dyn nonblocking::ConnectAttempt>> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+
     fn observe(
         &self,
         _session: &CapabilitySession,

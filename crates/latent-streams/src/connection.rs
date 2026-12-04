@@ -1,5 +1,6 @@
 //! Socket ownership is affine even when its readiness handle is shared. The
 //! pool connection survives every pending Arc<TcpStream> and is never parked.
+pub(crate) mod attempt;
 pub(crate) mod observation;
 
 use crate::{
@@ -301,6 +302,26 @@ impl SocketOwner {
     fn value(&mut self) -> &mut Socket {
         self.value.as_mut().expect("socket preparation")
     }
+    fn reserve_tcp(
+        &mut self,
+        inner: &Inner,
+        scope: &SharedStreamScope,
+        call: &PoolCall,
+    ) -> Result<(), StreamError> {
+        self.value()._metadata = Some(
+            inner
+                .pools
+                .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
+        );
+        self.value()._native = Some(SocketMemory::reserve(
+            scope,
+            call,
+            u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
+            inner.kernel_mode,
+        )?);
+        Ok(())
+    }
+
     fn connected(mut self) -> Result<PhysicalSocket, StreamError> {
         let reservation = self.reservation.take().expect("original dial reservation");
         let value = self.value.take().expect("original socket owners");
@@ -707,7 +728,7 @@ pub(crate) async fn connect(
     client: Arc<ProviderClient<Socket>>,
     admission: PoolAdmission,
     requested_deadline: Instant,
-    opening: crate::connection_registry::OpeningTicket,
+    opening: attempt::Opening,
 ) -> Result<Box<dyn OutboundStream>, StreamError> {
     // The opening is the first initialized local and the last captured input.
     // The original connect locals retire before its row on cancellation.
@@ -775,7 +796,7 @@ pub(crate) async fn connect(
     if owner_bytes > 16 * 1024 || chunk_bytes > 512 {
         return Err(error(StreamErrorCode::Exhausted));
     }
-    let opening_custody = opening_owner.try_clone_custody()?;
+    let opening_custody = opening_owner.ticket.try_clone_custody()?;
     let connection = ConnectionOwner::new(
         Connection {
             state: Mutex::new(State {
@@ -828,7 +849,9 @@ pub(crate) async fn connect(
         owner_metadata,
         opening_custody,
     );
-    inner.connections.register(&opening_owner, &connection)?;
+    inner
+        .connections
+        .register(&opening_owner.ticket, &connection)?;
     let handle = Box::new(Handle { connection });
     // Audit and publication can outlive the original connect authority. A
     // rejected handoff stops this same paid owner, including when another
@@ -851,7 +874,7 @@ async fn create_socket(
     client: &Arc<ProviderClient<Socket>>,
     call: &PoolCall,
     deadline: Instant,
-    opening: &crate::connection_registry::OpeningTicket,
+    opening: &attempt::Opening,
 ) -> Result<(PhysicalSocket, Instant), StreamError> {
     let destination = &inner.config.destinations[index];
     let reservation = client.reserve_connection_wait(call).await?;
@@ -874,13 +897,26 @@ async fn create_socket(
             protected_selected: false,
             _kernel_scope: scope.clone(),
             _quarantined_connection: None,
-            _opening: Some(opening.try_clone_custody()?),
+            _opening: Some(opening.ticket.try_clone_custody()?),
         }),
         armed: false,
     };
     // Prepay DNS packet/socket ownership before the resolver can allocate its
     // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
     // only the historical logical reference stops at owned-future destruction.
+    if matches!(destination.resolution, StreamResolution::Dns { .. }) {
+        owned.value()._dns_native = Some(SocketMemory::reserve(
+            scope,
+            call,
+            64 * 1024,
+            inner.kernel_mode,
+        )?);
+        owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
+    }
+    if let Some(notice) = &opening.notice {
+        owned.reserve_tcp(inner, scope, call)?;
+        notice.admit(call, scope, &opening.ticket, deadline)?;
+    }
     let (address, valid_until) = match &destination.resolution {
         StreamResolution::Static { addresses } => (
             *addresses
@@ -891,13 +927,7 @@ async fn create_socket(
         StreamResolution::Dns { server, .. } => {
             #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
             let _ = server;
-            owned.value()._dns_native = Some(SocketMemory::reserve(
-                scope,
-                call,
-                64 * 1024,
-                inner.kernel_mode,
-            )?);
-            owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
+
             let resolver = inner.resolvers[index]
                 .as_ref()
                 .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
@@ -1009,17 +1039,9 @@ async fn create_socket(
         return Err(error(StreamErrorCode::Denied));
     }
     recheck_io(call.io(), deadline.min(valid_until)).await?;
-    owned.value()._metadata = Some(
-        inner
-            .pools
-            .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
-    );
-    owned.value()._native = Some(SocketMemory::reserve(
-        scope,
-        call,
-        u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
-        inner.kernel_mode,
-    )?);
+    if owned.value()._native.is_none() {
+        owned.reserve_tcp(inner, scope, call)?;
+    }
     let tls_allowance = inner.tls[index]
         .as_ref()
         .map(|_| {
