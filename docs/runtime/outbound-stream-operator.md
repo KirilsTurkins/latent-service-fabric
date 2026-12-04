@@ -350,6 +350,13 @@ force retirement: accepted sessions are never
 migrated, and their physical charges remain until cleanup. Repeating the same
 epoch is rejected without another rotation.
 
+A same-epoch rejection preserves the live connection, its pending read and its
+physical owner. Sending `SIGUSR1` for the already installed generation allows an
+active request to finish on its original connection. The publication status can
+arrive after the request finishes. It reports the same generation and
+`executionPermission: false`. The [signed SMTP runs](../testing/evidence/stream-same-generation-smtp-2026-12-04.json)
+observed both controls while the client was waiting for its greeting.
+
 Use `latent-dev stream-operator prepare-rotation` to construct a new private
 candidate for that existing reload rule. Keep the rotation record private and
 set `formatVersion` to `1`, `provider` to the exact `{id, tenant, service}` from
@@ -430,7 +437,10 @@ deadline. Retained work remains charged; a timeout is not a refund. The owner
 count includes the registered connections and opening rows described above.
 A zero owner count is reported as `retirement-unconfirmed`: an empty
 logical snapshot does not establish physical kernel retirement. A nonzero count is
-reported as `retained-owners-not-refunded`. Drain permanently stops this stream
+reported as `retained-owners-not-refunded`. The drain result records the stream
+counters observed when the drain completed or reached its deadline. A subsequent
+status request may show fewer owners as the remaining work retires.
+Drain permanently stops this stream
 manager, so fresh work requires a normal node restart. `SIGINT` and `SIGTERM`
 retain their original shutdown path and interrupt a pending control operation.
 Restart uses the protected file's current generation and actual startup

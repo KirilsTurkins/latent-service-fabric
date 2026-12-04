@@ -112,6 +112,13 @@ jobs:
             options+=(--standalone-packager "$RUNNER_TEMP/go-smtp-installed-tools/package")
           fi
           python3 tools/qualify_go_smtp_tls_runtime.py --reference-go "$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go" --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-smtp-tls-runtime" --workflow-selection "${options[@]}"
+      - name: Exercise current-generation controls while the published SMTP client is connected
+        if: inputs.qualify-installed-smtp
+        run: >-
+          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture"
+          --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd"
+          --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring"
+          --output "$RUNNER_TEMP/go-smtp-tls-runtime/current-generation" --observe-current-provider
       - name: Run the published client against a configured standalone provider
         if: inputs.qualify-installed-smtp
         run: |
@@ -149,6 +156,7 @@ jobs:
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/current-generation/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json

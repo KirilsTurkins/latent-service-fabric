@@ -31,11 +31,17 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = {"greeting", "word-count", "shipping", "http-status", "recovery"}
 
 
-def write_workflow_receipt(path, value):
+WORKFLOW_RECEIPT_BYTES = 1024 * 1024
+# The signed .NET programme keeps 34 complete per-case physical retirements
+# as well as the ordered, cross-language inventory used by existing readers.
+MANAGED_TASK_RECEIPT_BYTES = 1152 * 1024
+
+
+def write_workflow_receipt(path, value, *, maximum_bytes=WORKFLOW_RECEIPT_BYTES):
     # Complete authoring reports contain several bounded node inventories.
     # Keep their new catalog-capacity rows without enlarging fixture inputs.
     encoded = json.dumps(value, separators=(",", ":")).encode("utf-8")
-    require(len(encoded) <= 1024 * 1024, "authoring-workflow-receipt-bound")
+    require(len(encoded) <= maximum_bytes, "authoring-workflow-receipt-bound")
     with path.open("xb") as target:
         target.write(encoded)
     path.chmod(0o600)
@@ -48,6 +54,7 @@ def run(cli, node_binary, fixture, evidence, *, language="rust", noncrypto_entro
         go_standard_logging=False, rust_standard_stdio=False, rust_standard_entropy=False, dotnet_standard_logging=False, captured_go_private=False, approved_go_generator=False, go_standard_entropy=False, dotnet_standard_entropy=False, dotnet_reflection_boundaries=False, standard_typescript_entropy=False, dotnet_task_runtime=False, standard_typescript_clocks=False, standard_scratch_refusal=False, dotnet_published_tasks=False, dotnet_scratch_task_runtime=False, java_resource_conformance=False, embedded_resource_conformance=False, dotnet_task_reset_witness=False):
     require(type(dotnet_task_reset_witness) is bool and (not dotnet_task_reset_witness or dotnet_task_runtime is True),
             'authoring-dotnet-reset-witness-selection')
+    receipt_bytes = MANAGED_TASK_RECEIPT_BYTES if dotnet_task_reset_witness else WORKFLOW_RECEIPT_BYTES
     require(type(embedded_resource_conformance) is bool and (not embedded_resource_conformance or
         language in {"go", "rust", "typescript"} and not standard_scratch_refusal), "embedded-resource-selector")
     require(type(java_resource_conformance) is bool and (not java_resource_conformance or
@@ -413,14 +420,14 @@ def run(cli, node_binary, fixture, evidence, *, language="rust", noncrypto_entro
         require(result["source"] == source_identity(ROOT) and identities == {"cli": file_identity(cli), "node": file_identity(node_binary)},
                 "authoring-inputs-changed")
         result["status"] = "passed"
-        write_workflow_receipt(evidence / "workflow.json", result)
+        write_workflow_receipt(evidence / "workflow.json", result, maximum_bytes=receipt_bytes)
         return result
     except BaseException as error:
         result["status"] = "failed"
         result["reason"] = str(error) if isinstance(error, (ValueError, RuntimeError)) else type(error).__name__
         if peer is not None and "peerShutdown" not in result and "peerFailure" not in result:
             result["peerFailure"] = close_failed_provider(peer)
-        write_workflow_receipt(evidence / "FAILED.json", result)
+        write_workflow_receipt(evidence / "FAILED.json", result, maximum_bytes=receipt_bytes)
         raise
     finally:
         if client:

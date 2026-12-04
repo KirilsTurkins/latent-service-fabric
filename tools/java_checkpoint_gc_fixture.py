@@ -35,9 +35,8 @@ EXPECTED = {'fresh':'checkpoint-gc|fresh=1', 'gc':
 REFERENCE_FLAGS = ('-XX:+UseSerialGC','-XX:-DisableExplicitGC','-Xms16m','-Xmx64m')
 
 
-def project(directory: Path) -> Path:
+def activation_project(directory: Path, source: bytes, template: str) -> Path:
     app = create(directory, 'greeting')
-    source = read_file(ROOT/SOURCE)
     (app/'src/dev/latent/app/Capsule.java').write_bytes(source)
     wit = read_file(app/'wit/world.wit')
     require(wit.count(b'world service {') == wit.count(b'greet: func(') == 1,
@@ -49,8 +48,14 @@ def project(directory: Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(read_file(app/'vendor/lsf/wit/platform/activation-runtime/package.wit'))
     lock = read_json(app/'sdk-lock.json')
-    lock['template'] = {'name':'java-checkpoint-gc','sourceDigest':digest(source),'witDigest':digest(wit)}
+    lock['template'] = {'name':template,'sourceDigest':digest(source),'witDigest':digest(wit)}
     (app/'sdk-lock.json').write_bytes((json.dumps(lock,sort_keys=True,separators=(',',':'))+'\n').encode())
+    validate(snapshot(app))
+    return app
+
+
+def project(directory: Path) -> Path:
+    app = activation_project(directory, read_file(ROOT/SOURCE), 'java-checkpoint-gc')
     edit(app, 'add', coordinate=COORDINATE)
     validate(snapshot(app))
     return app

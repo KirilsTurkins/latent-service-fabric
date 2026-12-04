@@ -214,6 +214,13 @@ operation once after authorization. A rejected or cancelled wait leaves the
 token in its previous state. Binding and dispatch share the original deadline,
 128-byte result reservation and 100-fuel charge.
 
+The host prepares one bounded broker waiter before releasing its borrow of
+guest state. It borrows that state again to apply the authorized transition.
+Dropping the original session closes admission even if its waiter is still
+pending. The synchronous WIT import blocks its calling Wasmtime fiber until
+it returns. The canonical async timer imports release the Store while waiting
+and allow a runnable sibling to progress.
+
 A signed Java Socket programme previously trapped on `settle` during a fresh
 connection. With bounded settlement admission, 12 new nodes completed 72
 invocations of the same Java component. The peers accepted 36 connections.

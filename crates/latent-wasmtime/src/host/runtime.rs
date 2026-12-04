@@ -606,21 +606,27 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                 Box::new(async move {
                     super::service::checkpoint(&mut store)?;
                     let started = Instant::now();
-                    let state = store.data_mut();
-                    let admission =
-                        match (&state.capabilities.session, &state.currentness_read_wait) {
-                            (Some(session), Some(wait)) => match check_runtime_stop(state) {
-                                Ok(()) => {
+                    let pending = {
+                        let state = store.data();
+                        state
+                            .capabilities
+                            .session
+                            .as_ref()
+                            .zip(state.currentness_read_wait.as_ref())
+                            .map(|(session, wait)| {
+                                check_runtime_stop(state).map(|()| {
                                     session
-                                        .begin_host_task_transition(transition, wait.as_ref())
-                                        .await
-                                }
-                                Err(error) => Err(error),
-                            },
-                            _ => authorize(state, transition.operation()),
-                        };
+                                        .prepare_host_task_transition(transition, Arc::clone(wait))
+                                })
+                            })
+                    };
+                    let admission = match pending {
+                        Some(Ok(pending)) => pending.await,
+                        Some(Err(error)) => Err(error),
+                        None => authorize(store.data(), transition.operation()),
+                    };
                     let result = finish_synchronous(
-                        state,
+                        store.data_mut(),
                         transition.operation(),
                         started,
                         admission,

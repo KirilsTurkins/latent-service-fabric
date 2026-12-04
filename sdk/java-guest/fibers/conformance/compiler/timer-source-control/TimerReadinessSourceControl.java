@@ -144,7 +144,10 @@ public final class TimerReadinessSourceControl {
         require(pools.contains(pool), "uncertain-workers-retain-settled-pool");
         Bindings.LatentRuntimeActivation.denySettle = true;
         try { denied(() -> Activation.finished(first)); } finally { Bindings.LatentRuntimeActivation.denySettle = false; }
-        require(pools.contains(pool) && Activation.alive(first), "failed-worker-settlement-retains-pool");
+        Map<?, ?> workers = (Map<?, ?>)get("threads");
+        Object firstWork = workers.get(first);
+        require(pools.contains(pool) && Activation.alive(first) && firstWork != null
+                && field(workClass(), "pool").get(firstWork) == pool, "failed-worker-settlement-retains-pool");
         Activation.finished(first);
         require(pools.contains(pool) && Activation.alive(second), "all-physical-workers-must-retire");
         Activation.finished(second);
@@ -158,8 +161,9 @@ public final class TimerReadinessSourceControl {
         ((Map<?, ?>)get("threads")).remove(rejected);
         Activation.unmanageRetired(pool);
         require(pools.isEmpty(), "private-fake-teardown-releases-pool");
-        require(field(workClass(), "pool").get(((Map<?, ?>)get("threads")).get(first)) == null,
-            "finished-work-does-not-retain-pool");
+        require(!workers.containsKey(first) && !workers.containsKey(second),
+            "settled-workers-retire-from-thread-registry");
+        require(field(workClass(), "pool").get(firstWork) == null, "finished-work-does-not-retain-pool");
 
         // The timer test creates a private worker outside the managed-start path.
         for (Thread thread : ((Map<Thread, ?>)get("threads")).keySet().toArray(new Thread[0]))

@@ -7,7 +7,35 @@ import org.eclipse.angus.mail.util.LineInputStream;
 public final class OutsideLines {
     private OutsideLines() {}
 
+    @SuppressWarnings("removal")
+    private static String manager() {
+        if (System.getSecurityManager() != null) throw new AssertionError("unexpected installed manager");
+        var manager = new SecurityManager();
+        int installs = 0;
+        for (SecurityManager value : new SecurityManager[] {null, manager}) {
+            try {
+                System.setSecurityManager(value);
+                throw new AssertionError("manager installation succeeded");
+            } catch (UnsupportedOperationException expected) {
+                if (!"Setting a Security Manager is not supported".equals(expected.getMessage())) throw expected;
+                installs++;
+            }
+        }
+        int denials = 0;
+        for (String name : new String[] {"java.lang", "outside.example", null}) {
+            try {
+                manager.checkPackageAccess(name);
+                throw new AssertionError("legacy package check succeeded");
+            } catch (SecurityException expected) {
+                denials++;
+            }
+        }
+        if (System.getSecurityManager() != null) throw new AssertionError("manager retained after refusal");
+        return "absent/installs-refused=" + installs + "/checks-denied=" + denials;
+    }
+
     public static String check(String mode) throws Exception {
+        if (mode.equals("manager")) return manager();
         if (mode.startsWith("resource-")) return OutsideProviders.check(mode);
         byte[] bytes = {0, (byte) 128, (byte) 255};
         if (mode.equals("table")) {

@@ -55,22 +55,33 @@
         "run": "python3 tools/qualify_go_network_runtime.py --source-commit \"${{ github.sha }}\" --output \"$RUNNER_TEMP/go-network-runtime\" --workflow-selection"
       },
       {
+        "env": {
+          "CARGO_INCREMENTAL": "0",
+          "CARGO_PROFILE_DEV_DEBUG": "0",
+          "CARGO_PROFILE_TEST_DEBUG": "0",
+          "GO_NETWORK_PROFILE": "${{ inputs.profile }}"
+        },
+        "if": "inputs.qualify-read-buffers",
+        "name": "Exercise original activation memory for native and signed Go stream reads",
+        "run": "set -euo pipefail\ntest \"$GO_NETWORK_PROFILE\" = v7\ncargo test --locked -p latent-streams --lib read_reserves_both_original_buffers_before_consuming_peer_bytes\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd --features development-outbound-streams\nnative=\"$RUNNER_TEMP/go-read-buffer-native\"\nmkdir -m 700 \"$native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$native/\"\nmodules=\"$RUNNER_TEMP/go-read-buffer-modules\"\nmkdir \"$modules\"\ncp sdk/go-guest/runtime-deps/{go.mod,go.sum} \"$modules\"\n(cd \"$modules\" && GOTOOLCHAIN=local GOWORK=off GOMODCACHE=\"$RUNNER_TEMP/go-read-buffer-cache\" go mod download all)\ncmp sdk/go-guest/runtime-deps/go.mod \"$modules/go.mod\"\ncmp sdk/go-guest/runtime-deps/go.sum \"$modules/go.sum\"\npython3 -B tools/qualify_go_stream_read_buffers.py --native \"$native\" \\\n  --offline-cache \"$RUNNER_TEMP/go-read-buffer-cache/cache/download\" --output \"$RUNNER_TEMP/go-network-runtime/read-buffers\"\n"
+      },
+      {
         "if": "always()",
         "name": "Retain bounded compiler and owner evidence including failures",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "go-network-runtime-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-network-runtime/*.json\n${{ runner.temp }}/go-network-runtime/*.log\n${{ runner.temp }}/go-network-runtime/fixture/GO-NETWORK-COMPILE.json\n${{ runner.temp }}/go-network-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-network-runtime/fixture/logs/**\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wit\n",
+          "path": "${{ runner.temp }}/go-network-runtime/*.json\n${{ runner.temp }}/go-network-runtime/*.log\n${{ runner.temp }}/go-network-runtime/fixture/GO-NETWORK-COMPILE.json\n${{ runner.temp }}/go-network-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-network-runtime/fixture/logs/**\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wit\n${{ runner.temp }}/go-network-runtime/read-buffers/signed/result.json\n${{ runner.temp }}/go-network-runtime/read-buffers/signed/controls/*-peer.json\n${{ runner.temp }}/go-network-runtime/read-buffers/package/standard-runtime-selection.json\n",
           "retention-days": 7
         }
       }
     ],
-    "timeout-minutes": 45
+    "timeout-minutes": "${{ inputs.qualify-read-buffers && 65 || 45 }}"
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Build the locked componentize-go 0.5.4 source used by the normal Go compiler and execute the signed v5 or v7 stream fixture.",
+  "reviewReason": "Use the existing pinned Go network compiler to verify native read preparation and signed root and goroutine reads under the original memory budget.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-network-runtime.yml"
 }

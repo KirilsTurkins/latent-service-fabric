@@ -371,7 +371,37 @@ pub(crate) struct OpeningTicket {
     sequence: u64,
     custody: RetirementCustody,
 }
+/// Read-only identity of one opening generation. It has no custody count of its own.
+pub(crate) struct OpeningObservation {
+    owner: Arc<OpeningMarker>,
+    generation: u64,
+}
+impl OpeningObservation {
+    pub(crate) fn retired(&self) -> Result<bool, StreamError> {
+        let registry = self
+            .owner
+            .registry
+            .upgrade()
+            .ok_or_else(|| error(StreamErrorCode::Uncertain))?;
+        let state = registry
+            .state
+            .lock()
+            .map_err(|_| error(StreamErrorCode::Uncertain))?;
+        let opening = match &state.slots[self.owner.index] {
+            Slot::Opening(row) => Some(row),
+            Slot::Active { opening, .. } | Slot::Retiring { opening, .. } => opening.as_ref(),
+            Slot::Empty => None,
+        };
+        Ok(opening.is_none_or(|row| row.sequence != self.generation))
+    }
+}
 impl OpeningTicket {
+    pub(crate) fn observation(&self) -> OpeningObservation {
+        OpeningObservation {
+            owner: Arc::clone(&self.marker),
+            generation: self.sequence,
+        }
+    }
     pub fn try_clone_custody(&self) -> Result<RetirementCustody, StreamError> {
         self.custody.try_clone()
     }

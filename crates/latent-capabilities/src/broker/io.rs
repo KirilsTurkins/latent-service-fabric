@@ -658,6 +658,25 @@ impl Drop for IoReady {
 pub struct IoCall {
     operation: OperationOwner,
 }
+/// Guarded observation of one already-dispatched stream connect. It cannot
+/// mint another call, touch a transport, or stop the affine physical owner.
+pub struct StreamConnectAuthority(OperationOwner);
+
+impl StreamConnectAuthority {
+    pub fn recheck(&self) -> Result<(), PlatformError> {
+        self.0.check()?;
+        let mut state = self
+            .0
+            .execution
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Authority::Running(call) = &mut state.authority else {
+            return Err(denied());
+        };
+        call.recheck_authority()
+    }
+}
+
 /// Cancellable response ownership for a separately charged physical worker.
 /// Dropping a pending waiter requests stop; it never aborts/refunds that worker.
 pub struct IoJobWaiter {
@@ -725,6 +744,16 @@ impl IoCall {
     {
         self.operation
             .with_session(|session| session.prepare_io_future_with(make))
+    }
+    pub fn retain_stream_connect_authority(&self) -> Result<StreamConnectAuthority, PlatformError> {
+        self.with_running_call(|call| {
+            if call.is_original_stream_connect() {
+                Ok(())
+            } else {
+                Err(denied())
+            }
+        })?;
+        Ok(StreamConnectAuthority(self.operation.clone()))
     }
     /// Revalidate the original accepted call immediately before physical work.
     pub fn recheck_authority(&self) -> Result<(), PlatformError> {
