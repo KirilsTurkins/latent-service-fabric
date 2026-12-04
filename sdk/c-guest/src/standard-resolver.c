@@ -20,7 +20,6 @@ struct numeric_address {
 
 /* Match the pinned libc's strict dotted-decimal IPv4 spelling. */
 static int numeric_ipv4(const char *name, uint8_t bytes[4]) {
-    if (!name) return 0;
     for (unsigned index = 0; index < 4; ++index) {
         unsigned number = 0, count = 0;
         const char *start = name;
@@ -70,20 +69,26 @@ int getaddrinfo(const char *restrict name, const char *restrict service,
                 const struct addrinfo *restrict hints, struct addrinfo **restrict result) {
     if (!result) return EAI_FAIL;
     *result = NULL;
+    if (!name && !service) return EAI_NONAME;
     int flags = hints ? hints->ai_flags : 0;
-    if ((flags & ~(AI_NUMERICHOST | AI_NUMERICSERV | AI_CANONNAME)) ||
+    if ((flags & ~(AI_PASSIVE | AI_NUMERICHOST | AI_NUMERICSERV | AI_CANONNAME)) ||
         (hints && (hints->ai_addrlen || hints->ai_addr || hints->ai_canonname || hints->ai_next)))
         return EAI_BADFLAGS;
     if (hints && hints->ai_family != AF_UNSPEC && hints->ai_family != AF_INET) return EAI_FAMILY;
     if (hints && hints->ai_socktype && hints->ai_socktype != SOCK_STREAM) return EAI_SOCKTYPE;
     if (hints && hints->ai_protocol && hints->ai_protocol != IPPROTO_TCP) return EAI_SOCKTYPE;
-    uint8_t bytes[4];
+    uint8_t bytes[4] = {0};
     uint16_t port;
-    if (!numeric_ipv4(name, bytes)) return EAI_NONAME;
+    if (name) {
+        if (!numeric_ipv4(name, bytes)) return EAI_NONAME;
+    } else if (!(flags & AI_PASSIVE)) {
+        bytes[0] = 127;
+        bytes[3] = 1;
+    }
     int service_error = numeric_port(service, flags, &port);
     if (service_error) return service_error;
     char canonical[16];
-    size_t canonical_length = (flags & AI_CANONNAME) ? numeric_canonical_name(bytes, canonical) : 0;
+    size_t canonical_length = name && (flags & AI_CANONNAME) ? numeric_canonical_name(bytes, canonical) : 0;
     struct numeric_address *owned = malloc(sizeof(*owned) + canonical_length);
     if (!owned) return EAI_MEMORY;
     *owned = (struct numeric_address){0};

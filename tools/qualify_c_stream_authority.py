@@ -199,10 +199,16 @@ def execute(artifact, native, output):
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}])
         observe('http-standard', 'd', allowed, 'standard-permission-denied')
+        observe('http-null-node', 'h', allowed, 'standard-permission-denied')
         observe('http-canonical', 'w', allowed, 'canonical-denied-zero-prefix')
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
         observe('allowed', 'a', allowed, 'wrote-three', 1)
+        observe('null-loopback', 'l', allowed, 'wrote-three', 1)
+        observe('passive-literal', 'p', allowed, 'wrote-three', 1)
+        observe('passive-wildcard', 'r', allowed, 'wildcard-bind-unsupported')
+        observe('wildcard-connect', 'z', allowed, 'standard-permission-denied')
+        observe('null-alternate-port', 'h', alternate, 'standard-permission-denied')
         observe('alternate-standard', 'd', alternate, 'standard-permission-denied')
         observe('alternate-canonical', 'w', alternate, 'canonical-denied-zero-prefix')
         observe('fresh-allowed', 'a', allowed, 'wrote-three', 1)
@@ -213,7 +219,7 @@ def execute(artifact, native, output):
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-stream-clean-stop')
     return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
-            'cases': cases, 'allowedContacts': 2, 'alternateContacts': 0, 'cleanShutdown': True}
+            'cases': cases, 'allowedContacts': sum(case['contacts'] for case in cases), 'alternateContacts': 0, 'cleanShutdown': True}
 
 
 def main():
@@ -228,7 +234,7 @@ def main():
         installed={'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools})
     result = execute(artifact, args.native, output)
     write_json(output / 'qualification.json', result)
-    print('Passed eight signed C authority controls.')
+    print(f"Passed {len(result['cases'])} signed C authority controls.")
 
 
 if __name__ == '__main__':

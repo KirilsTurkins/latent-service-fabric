@@ -87,7 +87,30 @@ int numeric_resolver_controls(void) {
     CHECK(getaddrinfo("256.0.0.1", "443", &hints, &first) == EAI_NONAME && first == NULL);
     CHECK(getaddrinfo("127.0.0.1", "https", &hints, &first) == EAI_SERVICE && first == NULL);
     CHECK(getaddrinfo("127.0.0.1", "65536", &hints, &first) == EAI_SERVICE && first == NULL);
-    CHECK(getaddrinfo(NULL, "80", &hints, &first) == EAI_NONAME && first == NULL);
+    CHECK(getaddrinfo(NULL, NULL, &hints, &first) == EAI_NONAME && first == NULL);
+    char host[16], service[6];
+    hints.ai_flags = AI_CANONNAME | AI_NUMERICHOST | AI_NUMERICSERV;
+    CHECK(getaddrinfo(NULL, "80", &hints, &first) == 0 && first);
+    CHECK(first->ai_family == AF_INET && first->ai_socktype == SOCK_STREAM && first->ai_protocol == IPPROTO_TCP);
+    CHECK(first->ai_next == NULL && first->ai_canonname == NULL);
+    hints.ai_flags |= AI_PASSIVE;
+    CHECK(getaddrinfo(NULL, "65535", &hints, &second) == 0 && second);
+    CHECK(second != first && second->ai_addr != first->ai_addr && second->ai_canonname == NULL);
+    CHECK(getnameinfo(first->ai_addr, first->ai_addrlen, host, sizeof(host), service, sizeof(service),
+                      NI_NUMERICHOST | NI_NUMERICSERV) == 0);
+    CHECK(same_text(host, "127.0.0.1") && same_text(service, "80"));
+    freeaddrinfo(first); first = NULL;
+    CHECK(getnameinfo(second->ai_addr, second->ai_addrlen, host, sizeof(host), service, sizeof(service),
+                      NI_NUMERICHOST | NI_NUMERICSERV) == 0);
+    CHECK(same_text(host, "0.0.0.0") && same_text(service, "65535"));
+    freeaddrinfo(second); second = NULL;
+    CHECK(getaddrinfo(NULL, "https", &hints, &first) == EAI_NONAME && first == NULL);
+    CHECK(getaddrinfo(NULL, "65536", &hints, &first) == EAI_SERVICE && first == NULL);
+    CHECK(getaddrinfo(NULL, "0", NULL, &first) == 0 && first);
+    CHECK(getnameinfo(first->ai_addr, first->ai_addrlen, host, sizeof(host), service, sizeof(service),
+                      NI_NUMERICHOST | NI_NUMERICSERV) == 0);
+    CHECK(same_text(host, "127.0.0.1") && same_text(service, "0"));
+    freeaddrinfo(first); first = NULL;
     CHECK(getaddrinfo("1.2.3.4.5", "80", &hints, &first) == EAI_NONAME && first == NULL);
     hints.ai_flags = AI_CANONNAME;
     char literal[] = "127.0.0.1";
@@ -112,13 +135,18 @@ int numeric_resolver_controls(void) {
     hints.ai_flags = AI_ADDRCONFIG;
     CHECK(getaddrinfo("127.0.0.1", "80", &hints, &first) == EAI_BADFLAGS && first == NULL);
     hints.ai_flags = AI_CANONNAME | AI_PASSIVE;
-    CHECK(getaddrinfo("127.0.0.1", "80", &hints, &first) == EAI_BADFLAGS && first == NULL);
+    CHECK(getaddrinfo("198.51.100.7", "80", &hints, &first) == 0 && first);
+    CHECK(same_text(first->ai_canonname, "198.51.100.7"));
+    CHECK(getnameinfo(first->ai_addr, first->ai_addrlen, host, sizeof(host), service, sizeof(service),
+                      NI_NUMERICHOST | NI_NUMERICSERV) == 0);
+    CHECK(same_text(host, "198.51.100.7") && same_text(service, "80"));
+    freeaddrinfo(first); first = NULL;
+    CHECK(getaddrinfo("localhost", "80", &hints, &first) == EAI_NONAME && first == NULL);
     hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
     CHECK(getaddrinfo("127.0.0.1", "https", &hints, &first) == EAI_NONAME && first == NULL);
     CHECK(getaddrinfo("203.0.113.9", NULL, &hints, &first) == 0 && first);
     CHECK(((const uint8_t *)&((const struct sockaddr_in *)first->ai_addr)->sin_port)[0] == 0);
     CHECK(((const uint8_t *)&((const struct sockaddr_in *)first->ai_addr)->sin_port)[1] == 0);
-    char host[16], service[6];
     CHECK(getnameinfo(first->ai_addr, first->ai_addrlen, host, sizeof(host), service, sizeof(service),
                       NI_NUMERICHOST | NI_NUMERICSERV) == 0);
     CHECK(same_text(host, "203.0.113.9") && same_text(service, "0"));
@@ -199,6 +227,9 @@ int numeric_resolver_allocation_refusal(void) {
     CHECK(getaddrinfo("127.0.0.1", "8080", &hints, &result) == EAI_MEMORY);
     CHECK(allocation_request == original_request + sizeof("127.0.0.1"));
     CHECK(result == NULL && live_allocations == 0 && !bad_free);
+    hints.ai_flags |= AI_PASSIVE;
+    CHECK(getaddrinfo(NULL, "80", &hints, &result) == EAI_MEMORY && result == NULL);
+    CHECK(allocation_request == original_request && live_allocations == 0 && !bad_free);
     refuse_allocation = 0;
     CHECK(getaddrinfo("127.0.0.1", "8080", &hints, &result) == 0 && result);
     CHECK(same_text(result->ai_canonname, "127.0.0.1") && live_allocations == 1);
