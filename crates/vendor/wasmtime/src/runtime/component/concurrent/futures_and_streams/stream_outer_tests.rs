@@ -1934,7 +1934,7 @@ fn host_accept_factory_admits_before_invocation_and_releases_after_drop() {
             let factory = result.unwrap();
             assert_eq!(probe.confirmations.load(SeqCst), 1);
             assert_eq!(probe.live.load(SeqCst), expected);
-            let mut buffer = SliceBuffer::new(vec![42], 0, 1);
+            let mut buffer = SliceBuffer::from_test_bytes(&[42]);
             let mut untyped = UntypedWriteBuffer::new(&mut buffer);
             let future = factory.invoke_accept(&mut untyped);
             assert_eq!(probe.live.load(SeqCst), expected);
@@ -1991,7 +1991,7 @@ fn host_accept_factory_none_keeps_literal_box_and_no_reservation() {
         &probe, &trace, "legacy", false, false,
     ));
     let factory = own_host_accept_factory(&None, function).unwrap();
-    let mut buffer = SliceBuffer::new(vec![42], 0, 1);
+    let mut buffer = SliceBuffer::from_test_bytes(&[42]);
     let mut untyped = UntypedWriteBuffer::new(&mut buffer);
     drop(factory.invoke_accept(&mut untyped));
     drop(factory);
@@ -2097,7 +2097,7 @@ fn borrowed_host_accept_exact_admission_and_original_retirement() {
         let factory_bytes = probe.live.load(SeqCst);
         assert!(factory_bytes > 0);
         probe.refuse.store(2, SeqCst);
-        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
+        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
         {
             let mut untyped = UntypedWriteBuffer::new(&mut buffer);
             assert!(factory.invoke_accept(&mut untyped).is_err());
@@ -2153,7 +2153,7 @@ fn borrowed_host_accept_confirmation_and_destructor_unwind_keep_original_owner()
         let factory =
             own_typed_host_accept_factory(&consumer_cell_memory(&probe), function).unwrap();
         let factory_bytes = probe.live.load(SeqCst);
-        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
+        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
         probe.check_value_drop.store(confirmation_unwinds, SeqCst);
         if confirmation_unwinds {
             probe.panic_confirmation.store(2, SeqCst);
