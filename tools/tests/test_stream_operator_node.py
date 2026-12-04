@@ -15,6 +15,46 @@ FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.j
 
 
 class DrainAuditCursor(unittest.TestCase):
+    def test_freezes_the_held_call_before_following_its_original_audit_cursor(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held',
+                                  owner=SimpleNamespace(exited=lambda: False))
+        usage = {'unavailable': [], 'streamQuarantinedConnections': '0',
+                 'counters': {'stream_owners': '1', 'stream_connections': '1',
+                              'stream_pending_operations': '1', 'stream_stopped': '0'}}
+        coverage = {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '2', 'scanned': '1'}
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        first = {'records': [], 'page': {'nextPageToken': 'held-page'},
+                 'coverage': {**coverage, 'stop': 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}
+        last = {'records': [{'sequence': '2', 'data': {'attempt': {'identities': {'capability': identity}}}}],
+                'page': {'nextPageToken': None}, 'coverage': {**coverage, 'stop': 'AUDIT_PAGE_STOP_END'}}
+        calls = []
+
+        def before_signal(*args):
+            if args[:2] == ('capability', 'list'):
+                return {'data': {'nodeUsage': usage}}
+            self.assertEqual(args[:2], ('audit', 'query'))
+            self.assertNotIn('--page-token', args)
+            self.assertNotIn('--to-unix-millis', args)
+            calls.append(args)
+            return {'data': first}
+
+        client = SimpleNamespace(call=before_signal)
+        snapshot, observed = drain.snapshot_pending_stream(client, {'name': 'guest'}, process, float('inf'))
+        self.assertEqual(observed, usage)
+        self.assertEqual(len(calls), 1)
+
+        def after_signal(*args):
+            self.assertEqual(args, (*calls[0], '--page-token', 'held-page'))
+            return {'data': last}
+
+        client.call = after_signal
+        self.assertEqual(drain.read_journal(client, process, 2, float('inf'), first_page=snapshot), (['2'], []))
+        last['coverage']['highWatermark'] = '3'
+        with self.assertRaisesRegex(WorkflowError, 'stream-drain-audit-coverage'):
+            drain.read_journal(client, process, 3, float('inf'), first_page=snapshot)
+
     def test_scans_every_page_of_the_original_snapshot_before_returning_its_read(self):
         from tools import stream_reachability_drain as drain
 

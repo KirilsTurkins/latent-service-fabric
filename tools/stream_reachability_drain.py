@@ -27,16 +27,24 @@ def node_usage(client, target):
                        "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1")["data"]["nodeUsage"]
 
 
-def read_journal(client, process, record_limit, deadline):
+def start_journal(client, process):
+    # The node freezes the high watermark when it accepts the first query.
+    # A client wall-clock cutoff can precede a read already in that snapshot.
     args = ("audit", "query", "--scope", "tenant", "--from-unix-millis", str(process.authoring_started_unix_millis),
-            "--to-unix-millis", str(time.time_ns() // 1_000_000), "--page-size", "128")
+            "--page-size", "128")
+    return args, client.call(*args)["data"]
+
+
+def read_journal(client, process, record_limit, deadline, *, first_page=None):
     attempts, outcomes = [], []
     token = snapshot = None
     seen_tokens = set()
     scanned = 0
     while time.monotonic() < deadline:
-        extra = ("--page-token", token) if token is not None else ()
-        page = client.call(*args, *extra)["data"]
+        if token is None:
+            args, page = first_page if first_page is not None else start_journal(client, process)
+        else:
+            page = client.call(*args, "--page-token", token)["data"]
         coverage = page["coverage"]
         floor, high = int(coverage["retainedFloor"]), int(coverage["highWatermark"])
         current = (coverage["epoch"], floor, high)
@@ -74,18 +82,18 @@ def read_journal(client, process, record_limit, deadline):
     raise ValueError("stream-drain-audit-deadline")
 
 
-def pending_read(client, target, process, record_limit, until):
+def snapshot_pending_stream(client, target, process, until):
     while time.monotonic() < until and not process.owner.exited():
-        attempts, outcomes = read_journal(client, process, record_limit, until)
-        require(len(attempts) <= 1 and not outcomes, "stream-drain-read-already-finished")
-        if attempts:
-            usage = node_usage(client, target)
-            counters = usage["counters"]
-            if not usage["unavailable"] and all(int(counters["stream_" + key]) == 1
-                                               for key in ("owners", "connections", "pending_operations")):
-                require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
-                        and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
-                return attempts[0], usage
+        usage = node_usage(client, target)
+        counters = usage["counters"]
+        if not usage["unavailable"] and all(int(counters["stream_" + key]) == 1
+                                            for key in ("owners", "connections", "pending_operations")):
+            # The first page freezes the journal before the signal. Reading its
+            # remaining pages must not consume the held socket's idle timeout.
+            first = start_journal(client, process)
+            require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
+                    and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
+            return first, usage
         time.sleep(0.005)
     raise ValueError("stream-drain-pending-read-deadline")
 
@@ -102,7 +110,7 @@ def drain_pending_read(client, node, config, provider, target, template, listene
             connection.settimeout(idle)
             require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
             opened = time.monotonic()
-            sequence, before = pending_read(client, target, process, record_limit, min(client.deadline, opened + idle))
+            first, before = snapshot_pending_stream(client, target, process, min(client.deadline, opened + idle))
             require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
             os.kill(node.owner.process.pid, signal.SIGUSR2)
             elapsed = time.monotonic() - opened
@@ -123,6 +131,9 @@ def drain_pending_read(client, node, config, provider, target, template, listene
             and control["failureCode"] is None and stream["configurationEpoch"] == epoch
             and stream["configurationDigest"] == provider["configurationDigest"] and stream["stopped"]
             and stream["currentGenerationRetired"] and stream["usage"]["owners"] == 0, "stream-drain-status")
+    pending, prior_outcomes = read_journal(client, process, record_limit, client.deadline, first_page=first)
+    require(len(pending) == 1 and not prior_outcomes, "stream-drain-original-read-not-pending")
+    sequence = pending[0]
     attempts, outcomes = read_journal(client, process, record_limit, client.deadline)
     require(attempts == [sequence] and outcomes == [(sequence, "AUDIT_OPERATION_RESULT_UNKNOWN", "mutation-uncertain")],
             "stream-drain-original-read-outcome")
