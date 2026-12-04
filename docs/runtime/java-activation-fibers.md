@@ -647,3 +647,20 @@ successful exchange and publication-grant denials before guest execution.
 All 36 connections reached the permitted port. After the timeout, each node
 retained one uncertain audit outcome through its final two invocations.
 [Component, native binaries and all six measured outcomes](../testing/evidence/java-standard-socket-2026-12-03.json)
+
+A client can also construct `new Socket()`, set `SO_TIMEOUT` and connect later
+with `connect(address)` or `connect(address, timeoutMillis)`. The two-stage
+client accepts canonical dotted IPv4 addresses. `createUnresolved` produces
+an unresolved address value. Connecting it raises `UnknownHostException` and
+closes the socket before provider contact. A positive connect timeout applies
+to the dial and leaves the configured read timeout intact. After a successful
+connection, `isConnected()`, `isBound()` and `getPort()` retain their values
+after close, as on Temurin 25.
+
+The comparison used the same application source on Temurin and in the signed
+component. Four of eight runs on development hit a guest trap during a socket
+operation. With the idle-stream policy observation from PR #2305, all eight
+fresh nodes passed all ten cases, with 40 permitted connections and zero
+alternate contacts. Each node retained one unknown read outcome after the
+deliberate read timeout and shut down cleanly.
+[Signed cases, original failures and JDK comparison](../testing/evidence/java-socket-connect-lifecycle-2026-12-03.json)

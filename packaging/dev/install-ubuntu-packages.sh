@@ -3,6 +3,7 @@ set -eu
 
 snapshot=$1
 lock=$2
+shift 2
 packages=$(mktemp -d)
 trap 'rm -rf "$packages"' EXIT
 chmod 0755 "$packages"
@@ -34,4 +35,4 @@ while read -r sha path; do
     fi
 done < "$lock"
 apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
-    install -y --no-install-recommends "$packages"/*.deb
+    install -y --no-install-recommends "$@" "$packages"/*.deb

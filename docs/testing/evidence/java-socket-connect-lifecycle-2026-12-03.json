@@ -1,0 +1,341 @@
+{
+  "baseCommit": "ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+  "component": "sha256:8bb89f3c51865d8205daff8dac50f4f6c340b245b5126f547ce6d1c81cae0055",
+  "componentBytes": 3842969,
+  "profile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 1,
+    "implicitGrant": false,
+    "sourceDigest": "sha256:18cdbff0e0d9e8313c8a3fa18d72217a40182b3372f36311c77caadf7695bb94",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "stockJdk": {
+    "jdk": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+    "fixtureSha256": "111f64d9d2e1d92e4a413b8e17b8f02d8eea38f1d5af396ea6388716f8fdb3b0",
+    "cases": [
+      "unopened unopened socket states",
+      "timed-connect socket reply 43",
+      "untimed-connect socket reply 43"
+    ],
+    "unresolvedAndRefusedClosed": true,
+    "peerEvents": [
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin"
+    ]
+  },
+  "originalProvider": {
+    "revision": "ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+    "nativeBinaries": {
+      "latent": "sha256:a6c278e4e9302b3e4e375ca7353820a5d196393ce3b913a6d9e6c299ae6c401a",
+      "latentd": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "capsule_authoring": "sha256:901d0a9877c486aa831ea69e0df25d55cc2613893b9e03d061e9fb33d7ccdb85"
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "firstFailedCase": "timed-connect",
+        "errorCode": "guest-trap",
+        "peerEvents": [
+          "connected",
+          "request-42-fin"
+        ]
+      },
+      {
+        "round": 2,
+        "firstFailedCase": "allowed",
+        "errorCode": "guest-trap",
+        "peerEvents": [
+          "connected"
+        ]
+      },
+      {
+        "round": 3,
+        "completedCases": 10
+      },
+      {
+        "round": 4,
+        "completedCases": 10
+      },
+      {
+        "round": 5,
+        "completedCases": 10
+      },
+      {
+        "round": 6,
+        "completedCases": 10
+      },
+      {
+        "round": 7,
+        "firstFailedCase": "untimed-connect",
+        "errorCode": "guest-trap",
+        "peerEvents": [
+          "connected"
+        ]
+      },
+      {
+        "round": 8,
+        "firstFailedCase": "timeout",
+        "errorCode": "guest-trap",
+        "peerEvents": [
+          "connected"
+        ]
+      }
+    ]
+  },
+  "correctedProvider": {
+    "revision": "0599acbb52b4e069164d287140f91eb74d827776",
+    "pullRequest": 2305,
+    "nativeBinaries": {
+      "latent": "sha256:a6c278e4e9302b3e4e375ca7353820a5d196393ce3b913a6d9e6c299ae6c401a",
+      "latentd": "sha256:d5b476fa68912c944d6d1dba0909ae10b1ec4ca0bb6e75b9979794c3420b1fa0",
+      "capsule_authoring": "sha256:901d0a9877c486aa831ea69e0df25d55cc2613893b9e03d061e9fb33d7ccdb85"
+    },
+    "freshNodes": 8,
+    "signedInvocations": 80,
+    "permittedConnections": 40,
+    "alternateConnections": 0,
+    "physicallyIdleCountersAfterEveryCall": [
+      "broker_buffer_bytes",
+      "broker_calls",
+      "broker_handles",
+      "broker_results",
+      "broker_sessions",
+      "io_buffers",
+      "io_calls",
+      "io_occupied_running_slots",
+      "io_queued_calls",
+      "io_result_bytes",
+      "io_staged_bytes",
+      "io_streams",
+      "pool_active_connections",
+      "pool_cleanup_jobs",
+      "pool_connecting_connections",
+      "pool_pending_requests",
+      "pool_running_requests",
+      "pool_workers"
+    ],
+    "quarantinedConnectionsAfterEveryCall": 0,
+    "cleanShutdowns": 8,
+    "cases": [
+      {
+        "case": "missing",
+        "signedResult": null,
+        "exitCode": 4,
+        "peerEvents": [],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          0,
+          0
+        ],
+        "peakMemoryBytesRange": [
+          0,
+          0
+        ]
+      },
+      {
+        "case": "allowed",
+        "signedResult": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5640666,
+          5640666
+        ],
+        "peakMemoryBytesRange": [
+          15669790,
+          15669790
+        ]
+      },
+      {
+        "case": "alternate",
+        "signedResult": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "exitCode": 3,
+        "peerEvents": [],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5164724,
+          5164724
+        ],
+        "peakMemoryBytesRange": [
+          15669892,
+          15669892
+        ]
+      },
+      {
+        "case": "unopened",
+        "signedResult": [
+          {
+            "ok": "unopened socket states"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5091142,
+          5091142
+        ],
+        "peakMemoryBytesRange": [
+          13150668,
+          13570524
+        ]
+      },
+      {
+        "case": "timed-connect",
+        "signedResult": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5674022,
+          5674022
+        ],
+        "peakMemoryBytesRange": [
+          15669790,
+          15669790
+        ]
+      },
+      {
+        "case": "untimed-connect",
+        "signedResult": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5674062,
+          5674062
+        ],
+        "peakMemoryBytesRange": [
+          15669790,
+          15669790
+        ]
+      },
+      {
+        "case": "denied-connect",
+        "signedResult": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "exitCode": 3,
+        "peerEvents": [],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 0,
+        "cpuFuelRange": [
+          5196673,
+          5196673
+        ],
+        "peakMemoryBytesRange": [
+          15250036,
+          15669892
+        ]
+      },
+      {
+        "case": "timeout",
+        "signedResult": [
+          {
+            "ok": "read timed out with zero bytes"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [
+          "connected",
+          "held-response",
+          "timeout-peer-eof"
+        ],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 1,
+        "cpuFuelRange": [
+          5429386,
+          5429386
+        ],
+        "peakMemoryBytesRange": [
+          15669820,
+          15669820
+        ]
+      },
+      {
+        "case": "fresh",
+        "signedResult": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "exitCode": 0,
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 1,
+        "cpuFuelRange": [
+          5640666,
+          5640666
+        ],
+        "peakMemoryBytesRange": [
+          15669790,
+          15669790
+        ]
+      },
+      {
+        "case": "revoked",
+        "signedResult": null,
+        "exitCode": 4,
+        "peerEvents": [],
+        "alternateContacts": 0,
+        "unknownAuditOutcomes": 1,
+        "cpuFuelRange": [
+          0,
+          0
+        ],
+        "peakMemoryBytesRange": [
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

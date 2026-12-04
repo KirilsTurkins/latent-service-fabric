@@ -17,6 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_process_signals import owned_cancellation
+from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
@@ -188,15 +189,21 @@ def run(artifact, cli, node_binary, signer, output):
         observed = []
         for label, destination, expected in (("granted", port, True), ("alternate-port", alternate.getsockname()[1], False)):
             result = call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
-            error = result["response"].get("error") or {}
+            response = result["response"]
+            error = response.get("error") or {}
             write_json(output / (label + ".json"), {
                 "activation": result["activation"], "exitCode": result["exitCode"],
-                "outcomeKnown": result["response"]["outcomeKnown"], "errorCode": error.get("code"),
+                "outcomeKnown": response["outcomeKnown"], "errorCode": error.get("code"),
+                "requestDispatched": response["requestDispatched"],
+                "resolvedRevision": response["data"].get("resolvedRevision"),
+                "consumption": response["data"].get("consumption"),
                 "details": error.get("details", []), "result": result["decoded"],
             })
-            require(result["exitCode"] == 0 and result["response"]["outcomeKnown"] and
-                    result["decoded"] == [expected] and result["decoded"][0] is expected,
-                    "stream-example-guest-result-" + label)
+            matched = (result["exitCode"] == 0 and response["outcomeKnown"] and
+                       result["decoded"] == [expected] and result["decoded"][0] is expected)
+            if not matched:
+                capture(client, result, destination=output / (label + "-audit.json"))
+            require(matched, "stream-example-guest-result-" + label)
             if expected:
                 granted_peer.result(timeout=5)
             no_contact(allowed)
