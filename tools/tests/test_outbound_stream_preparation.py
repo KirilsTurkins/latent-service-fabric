@@ -40,6 +40,20 @@ class StreamPreparation(unittest.TestCase):
         return stream.prepare_configuration(self.base, self.installation, self.output,
                                             self.node, **arguments)
 
+    def test_nonblocking_selection_is_an_optional_boolean_on_the_existing_installation(self):
+        installation = self.record["installation"]
+        bindings = self.record["bindings"]
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                prepared = stream.configure(self.settings, {**installation, "nonblocking": enabled},
+                                            bindings, development_profile=True)["providers"]
+                self.assertIs(prepared["outboundStreams"]["nonblocking"], enabled)
+                self.assertEqual(prepared["bindings"][-len(bindings):], bindings)
+        for invalid in (None, 1, "true"):
+            with self.subTest(invalid=invalid), self.assertRaises(DevError):
+                stream.configure(self.settings, {**installation, "nonblocking": invalid}, bindings,
+                                 development_profile=True)
+
     def test_preparation_preserves_protected_inputs_and_invokes_only_check_config_once(self):
         self.settings["providers"]["http"] = {
             "identity": {"id": "http", "tenant": "examples", "service": "http-host", "epoch": 7},
