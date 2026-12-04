@@ -177,12 +177,21 @@ fn physical_file_ceiling_refuses_growth_and_never_claims_aborted_commit() {
     wait(owner.apply(batch(b"previous")).unwrap())
         .unwrap()
         .unwrap();
+    let capacity = owner.file_capacity().unwrap();
+    assert_eq!(capacity.limit_bytes, config.maximum_file_bytes);
+    assert_eq!(
+        capacity.observed_bytes,
+        fs::metadata(root.path().join(&config.file_name))
+            .unwrap()
+            .len()
+    );
     let result = wait(owner.apply(batch(&vec![3; 1024 * 1024])).unwrap()).unwrap();
     assert_eq!(
         result,
         Err(ProtectedStoreError::Store(StoreError::Capacity))
     );
     assert!(owner.snapshot().unwrap().quarantined);
+    assert!(owner.file_capacity().is_err());
     assert!(
         fs::metadata(root.path().join(&config.file_name))
             .unwrap()
