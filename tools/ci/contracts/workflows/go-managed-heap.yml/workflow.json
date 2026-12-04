@@ -1,0 +1,44 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "go-managed-heap-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed managed Go heap limits",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "tools/go_guest/heap.py",
+          "tools/go_guest/runtime.py",
+          "tools/go_guest/compiler.py",
+          "tools/go_capsule_build.py",
+          "tools/go_capsule_project.py",
+          "tools/fixtures/go-managed-heap/**",
+          "tools/qualify_go_managed_heap.py",
+          "tools/tests/test_go_managed_heap.py",
+          ".github/workflows/go-managed-heap.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-heap"
+  ],
+  "reviewReason": "Build three ordinary Go projects on the pull request revision and verify their signed heap, initializer and GC outcomes.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/go-managed-heap.yml"
+}

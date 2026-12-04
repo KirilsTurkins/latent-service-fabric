@@ -93,7 +93,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/main.go", "wit/world.wit", "go.mod", "go.sum"} <= files.keys():
         raise ValueError("incomplete Go capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) - {"runtimeProfile", "managedStackBytes"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {"runtimeProfile", "managedHeapBytes", "managedStackBytes"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
     profile = project.get('runtimeProfile', 'go-component-async-v1')
@@ -113,7 +113,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if captured:
         from tools.application_dependencies import validate_manifest
         manifest = validate_manifest(decode_json(files["latent.dependencies.json"]), "go")
-        if "managedStackBytes" in project:
+        if "managedHeapBytes" in project or "managedStackBytes" in project:
             from tools.go_application_dependencies import selection
             selected = selection(manifest["selection"])["runtimeProfile"]
             if "runtimeProfile" in project and selected != profile:
@@ -131,6 +131,9 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("Go invocation budgets require finite unsigned full-width integers")
     if not limits["cpuFuel"] or not limits["memoryBytes"] or not limits["wallTimeLimitMillis"]:
         raise ValueError("positive fuel, memory and wall-time budgets required")
+    if "managedHeapBytes" in project:
+        from tools.go_guest import heap
+        heap.budget(project, profile)
     if "managedStackBytes" in project:
         from tools.go_guest.stacks import span_budget
         span_budget(project, profile)
