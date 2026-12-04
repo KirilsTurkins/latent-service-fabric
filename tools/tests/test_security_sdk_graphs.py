@@ -515,7 +515,7 @@ class SdkGraphTests(unittest.TestCase):
         expected = {
             context: "cdd6f0b4e4b9c72196431282fc7f42508e52e0f6a10b88a948a157bbdabd220b",
             il: "5bf4549e9c5a199e345ceed8aedfe7432ce19062b0b561ff63202b19afcf1043",
-            cmake: "880c1b4916c53920caebe4094711b3af11e5c7c1c42f0b80e04a0ed76205e453",
+            cmake: "70969017b26755cdffc4f87aca345f69b90abbdbafd21bb1b3d055d883a56aa8",
         }
         configuration = json.loads(read_file(POLICY, "inventory.json"))
         for path, checksum in expected.items():
