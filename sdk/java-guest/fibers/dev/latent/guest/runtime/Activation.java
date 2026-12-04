@@ -78,11 +78,17 @@ public final class Activation {
         return threads.get(thread);
     }
 
+    // The TeaVM compiler reads the pinned Thread lifetime field directly.
+    // The JDK source controls use its corresponding terminal state.
+    private static boolean unfinishedLifetime(Thread thread) {
+        return thread.getState() != Thread.State.TERMINATED;
+    }
+
     private static void reserveStarting(Thread thread, Work work) {
         synchronized (startingLock) {
             for (Work current = startingWorks; current != null; current = current.nextStarting)
                 if (current.startingThread == thread) throw new IllegalThreadStateException();
-            if (lookup(thread) != null) throw new IllegalThreadStateException();
+            if (lookup(thread) != null || !unfinishedLifetime(thread)) throw new IllegalThreadStateException();
             work.startingThread = thread;
             work.nextStarting = startingWorks;
             startingWorks = work;
@@ -711,6 +717,9 @@ public final class Activation {
             // pool retirement and join notification can still throw or suspend.
             if (!endWorkFinish(work))
                 throw new IllegalStateException("activation-runtime-work-finish-unconfirmed");
+            if (!poisoned && work != root && thread != null && threads.get(thread) == work) {
+                threads.remove(thread);
+            }
             returned = true;
         } catch (Throwable error) {
             if (!returned) fenceUncertainCompletion();

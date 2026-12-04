@@ -8,6 +8,7 @@ import java.util.Set;
 import org.teavm.common.LoopGraph;
 import org.teavm.model.ClassHolder;
 import org.teavm.model.ClassHolderTransformerContext;
+import org.teavm.model.FieldReference;
 import org.teavm.model.Instruction;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodHolder;
@@ -20,6 +21,7 @@ import org.teavm.model.instructions.AssignInstruction;
 import org.teavm.model.instructions.BinaryInstruction;
 import org.teavm.model.instructions.BinaryOperation;
 import org.teavm.model.instructions.ExitInstruction;
+import org.teavm.model.instructions.GetFieldInstruction;
 import org.teavm.model.instructions.InvocationType;
 import org.teavm.model.instructions.InvokeInstruction;
 import org.teavm.model.instructions.NumericOperandType;
@@ -72,6 +74,7 @@ public final class RuntimePlugin implements TeaVMPlugin {
         WaitContinuations.transform(cls);
         EventQueueHeapMethods.transform(cls, context);
         boolean thread = cls.getName().equals("java.lang.Thread");
+        lowerThreadLifetime(cls);
         boolean monotonic = thread || cls.getName().equals("java.lang.Object")
             || cls.getName().equals("org.teavm.runtime.EventQueue");
         for (var method : cls.getMethods()) {
@@ -205,6 +208,36 @@ public final class RuntimePlugin implements TeaVMPlugin {
                 && !name.equals("dev.latent.guest.runtime.util.Timer$Worker")) return;
         ClassHolder normalized = new ClassRefsRenamer(new ReferenceCache(), RuntimePlugin::timerReference).rename(cls);
         if (normalized != cls) throw new IllegalStateException("unexpected-owned-timer-class-alias");
+    }
+
+    static void lowerThreadLifetime(ClassHolder cls) {
+        if (cls.getName().equals("java.lang.Thread")) {
+            var alive = cls.getField("alive");
+            if (alive == null || !ValueType.BOOLEAN.equals(alive.getType()))
+                throw new IllegalStateException("unreviewed-maintained-thread-lifetime-field");
+        }
+        if (!cls.getName().equals(RUNTIME)) return;
+        var method = cls.getMethod(new MethodDescriptor("unfinishedLifetime",
+            ValueType.object("java.lang.Thread"), ValueType.BOOLEAN));
+        if (method == null) throw new IllegalStateException("missing-maintained-thread-lifetime-query");
+
+        // TeaVM 0.15 sets alive in its shared constructor and clears it in
+        // runThread's finally. A live map entry still prevents two starts.
+        var program = new Program();
+        program.createVariable(); // Static receiver slot.
+        var thread = program.createVariable();
+        var result = program.createVariable();
+        var block = program.createBasicBlock();
+        var get = new GetFieldInstruction();
+        get.setField(new FieldReference("java.lang.Thread", "alive"));
+        get.setFieldType(ValueType.BOOLEAN);
+        get.setInstance(thread);
+        get.setReceiver(result);
+        block.add(get);
+        var exit = new ExitInstruction();
+        exit.setValueToReturn(result);
+        block.add(exit);
+        method.setProgram(program);
     }
 
     static void threadMethod(MethodHolder method, Program program) {

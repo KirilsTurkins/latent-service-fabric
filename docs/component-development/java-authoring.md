@@ -588,6 +588,22 @@ evidence from the failed normal authoring run. Neither those observations nor th
 new twelve are retagged as later native cohorts. Full Java-profile and cost-model
 qualification and whole #741 closure remain open.
 
+## Completed logical threads
+
+After a healthy worker finishes on the TeaVM activation profile, the runtime releases
+its thread registry entry once host settlement, pool cleanup and join notification
+have all completed. A caller that retains the Thread can still join it again.
+Starting it again throws `IllegalThreadStateException`. A failed or uncertain
+settlement keeps its original owner through cleanup.
+
+The signed Java application joined one worker twice and observed both the worker
+and its 64 KiB payload through weak references. While the join callback was still
+on the stack, both remained reachable. On a later timer turn the collector cleared
+both references on each of two tenants. The original component retained both
+objects at that same point. Both builds rejected restart and a fresh invocation
+on each tenant saw no previous worker state. The [signed observations and per-call costs](../testing/evidence/java-completed-thread-gc-2026-12-04.json)
+include both components, the ordinary JDK reference and the original guest limits.
+
 ## Ordinary scheduled executors and published timers
 
 [The scheduled-library receipt](../testing/evidence/java-scheduled-libraries-runtime-2026-10-26.json)
