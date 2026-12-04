@@ -1,4 +1,5 @@
 """Closed finite protocol outcomes, explicit verification and original owners."""
+import asyncio
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import unittest
 from unittest import mock
 
 from tools import qualify_go_smtp_tls_runtime as runtime
+from tools.installed_smtp_tls_peer import StartTlsPeer
 from tools import go_network_read_barrier as network_runtime
 from tools import qualify_go_published_smtp as published
 
@@ -14,6 +16,35 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GoSmtpTlsRuntimeTests(unittest.TestCase):
+    def test_installed_peer_speaks_smtp_on_the_original_loopback_socket(self):
+        async def exchange(port):
+            async with asyncio.timeout(3):
+                reader, writer = await asyncio.open_connection('127.0.0.1', port)
+                try:
+                    self.assertEqual(await reader.readline(), b'220 mail.stream.test\r\n')
+                    writer.write(b'EHLO localhost\r\n')
+                    await writer.drain()
+                    self.assertEqual(await reader.readline(), b'250-mail.stream.test\r\n')
+                    self.assertEqual(await reader.readline(), b'250 STARTTLS\r\n')
+                    writer.write(b'NOOP\r\nQUIT\r\n')
+                    await writer.drain()
+                    self.assertEqual(await reader.readline(), b'250 OK\r\n')
+                    self.assertEqual(await reader.readline(), b'221 Bye\r\n')
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+
+        with tempfile.TemporaryDirectory() as work:
+            peer = StartTlsPeer(Path(work) / 'certificates')
+            try:
+                peer.loop.run_until_complete(exchange(peer.port))
+                peer.check()
+                self.assertEqual((peer.attempts, peer.rejected, peer.expired), (1, 0, 0))
+                self.assertTrue(peer.sessions[0]['noop'] and peer.sessions[0]['quit'])
+                self.assertFalse(peer.sessions[0]['upgraded'])
+            finally:
+                peer.close()
+
     def rows(self, program='standard'):
         result = []
         cases = {'standard': runtime.EXPECTED, 'published': runtime.PUBLISHED_EXPECTED,
