@@ -256,6 +256,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             except WorkflowError:
                 # The original row is already durable. A failed diagnostic must
                 # preserve that failure and must never cause a second invocation.
+                if on_accept is not None:
+                    write_json(output / (label + '-control.json'), row['providerControl'])
                 try:
                     journal = original_stream_operations(client, 'smtp-' + label, started, finished)
                 except (WorkflowError, OSError, ValueError, KeyError):
