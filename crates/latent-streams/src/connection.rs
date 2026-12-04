@@ -849,9 +849,21 @@ pub(crate) async fn connect(
         owner_metadata,
         opening_custody,
     );
-    inner
+    while !inner
         .connections
-        .register(&opening_owner.ticket, &connection)?;
+        .try_register(&opening_owner.ticket, &connection)?
+    {
+        // The socket has already connected and its audit is durable. Keep its
+        // paid opening and original authority while a registry observer finishes.
+        connection.connect_handoff_current().await?;
+        tokio::time::sleep_until(
+            connection
+                .deadline
+                .min(Instant::now() + Duration::from_millis(10))
+                .into(),
+        )
+        .await;
+    }
     let handle = Box::new(Handle { connection });
     // Audit and publication can outlive the original connect authority. A
     // rejected handoff stops this same paid owner, including when another

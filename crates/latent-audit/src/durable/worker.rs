@@ -477,6 +477,13 @@ impl Shared {
     }
 }
 impl AuditHandle {
+    /// Hold the real journal state while a test polls an admission attempt.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_bookkeeping_lock_for_test<T>(&self, inspect: impl FnOnce() -> T) -> T {
+        let _state = self.shared.control_lock().expect("test journal state");
+        inspect()
+    }
+
     /// Observe an isolated test journal's actual idle worker before its next call.
     /// This does not reserve capacity or retry a rejected capability operation.
     #[cfg(any(test, feature = "test-support"))]
