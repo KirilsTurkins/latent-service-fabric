@@ -71,12 +71,7 @@ public final class RuntimePlugin implements TeaVMPlugin {
         WaitContinuations.transform(cls);
         EventQueueHeapMethods.transform(cls, context);
         boolean thread = cls.getName().equals("java.lang.Thread");
-        if (thread) {
-            var alive = cls.getField("alive");
-            if (alive == null || !ValueType.BOOLEAN.equals(alive.getType()))
-                throw new IllegalStateException("unreviewed-maintained-thread-lifetime-field");
-        }
-        if (cls.getName().equals(RUNTIME)) lowerThreadLifetime(cls);
+        lowerThreadLifetime(cls);
         boolean monotonic = thread || cls.getName().equals("java.lang.Object")
             || cls.getName().equals("org.teavm.runtime.EventQueue");
         for (var method : cls.getMethods()) {
@@ -212,7 +207,13 @@ public final class RuntimePlugin implements TeaVMPlugin {
         if (normalized != cls) throw new IllegalStateException("unexpected-owned-timer-class-alias");
     }
 
-    private static void lowerThreadLifetime(ClassHolder cls) {
+    static void lowerThreadLifetime(ClassHolder cls) {
+        if (cls.getName().equals("java.lang.Thread")) {
+            var alive = cls.getField("alive");
+            if (alive == null || !ValueType.BOOLEAN.equals(alive.getType()))
+                throw new IllegalStateException("unreviewed-maintained-thread-lifetime-field");
+        }
+        if (!cls.getName().equals(RUNTIME)) return;
         var method = cls.getMethod(new MethodDescriptor("unfinishedLifetime",
             ValueType.object("java.lang.Thread"), ValueType.BOOLEAN));
         if (method == null) throw new IllegalStateException("missing-maintained-thread-lifetime-query");
