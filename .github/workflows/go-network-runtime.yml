@@ -9,6 +9,10 @@ on:
         required: true
         default: v5
         options: [v5, v7]
+      qualify-read-buffers:
+        description: With v7, verify original root and goroutine read-buffer costs on the installed node
+        type: boolean
+        default: false
   push:
     branches: ['feat/go-standard-tcp-runtime-20261020', 'feat/go-network-read-order-20261108', 'feat/go-cancel-original-read-20261109', 'feat/sdk-738-bounded-outbound-owners', 'feat/go-network-v7-20261110']
 
@@ -23,7 +27,7 @@ jobs:
   runtime:
     name: Actual guarded Go TCP in signed node admission
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.qualify-read-buffers && 65 || 45 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,6 +70,32 @@ jobs:
         env:
           LSF_GO_NETWORK_DISPATCH_PROFILE: ${{ inputs.profile }}
         run: python3 tools/qualify_go_network_runtime.py --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-network-runtime" --workflow-selection
+      - name: Exercise original activation memory for native and signed Go stream reads
+        if: inputs.qualify-read-buffers
+        env:
+          GO_NETWORK_PROFILE: ${{ inputs.profile }}
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          test "$GO_NETWORK_PROFILE" = v7
+          cargo test --locked -p latent-streams --lib read_reserves_both_original_buffers_before_consuming_peer_bytes
+          cargo build --locked -p latent-packaging --example capsule_contracts --example package
+          cargo build --locked -p latent-policy --example capsule_authoring
+          cargo build --locked -p latent --bin latent
+          cargo build --locked -p latentd --bin latentd --features development-outbound-streams
+          native="$RUNNER_TEMP/go-read-buffer-native"
+          mkdir -m 700 "$native"
+          cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$native/"
+          modules="$RUNNER_TEMP/go-read-buffer-modules"
+          mkdir "$modules"
+          cp sdk/go-guest/runtime-deps/{go.mod,go.sum} "$modules"
+          (cd "$modules" && GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$RUNNER_TEMP/go-read-buffer-cache" go mod download all)
+          cmp sdk/go-guest/runtime-deps/go.mod "$modules/go.mod"
+          cmp sdk/go-guest/runtime-deps/go.sum "$modules/go.sum"
+          python3 -B tools/qualify_go_stream_read_buffers.py --native "$native" \
+            --offline-cache "$RUNNER_TEMP/go-read-buffer-cache/cache/download" --output "$RUNNER_TEMP/go-read-buffers"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -79,5 +109,7 @@ jobs:
             ${{ runner.temp }}/go-network-runtime/fixture/logs/**
             ${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm
             ${{ runner.temp }}/go-network-runtime/fixture/build/component.wit
+            ${{ runner.temp }}/go-read-buffers/signed/result.json
+            ${{ runner.temp }}/go-read-buffers/package/standard-runtime-selection.json
           if-no-files-found: warn
           retention-days: 7

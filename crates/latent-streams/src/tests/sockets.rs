@@ -1771,6 +1771,67 @@ async fn send_shutdown_future_uses_the_original_budget_before_dispatch() {
     assert_eq!(&bytes, b"LIVE");
 }
 
+#[tokio::test]
+async fn read_reserves_both_original_buffers_before_consuming_peer_bytes() {
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let session_bytes = control.native_session_bytes();
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let baseline = control.budget.host_memory_bytes();
+    let paid = |width| {
+        let read = stream.read(width, None).unwrap();
+        let delta = control.budget.host_memory_bytes() - baseline;
+        drop(read);
+        assert_eq!(control.budget.host_memory_bytes(), baseline);
+        delta
+    };
+    let small = paid(256);
+    let large = paid(16 * 1024);
+    assert_eq!(large - small, 2 * (16 * 1024 - 256));
+
+    // The peer supplies this byte only once. The refused preparation must leave it available.
+    peer.write_all(b"K").await.unwrap();
+    let available = control.budget.remaining_at(Instant::now()).memory_bytes;
+    let padding = control
+        .budget
+        .reserve_host_memory(available - (large - 1))
+        .unwrap();
+    let before = control.budget.host_memory_bytes();
+    let rejected = stream.read(16 * 1024, None).err().unwrap();
+    assert_eq!(rejected.code, StreamErrorCode::Exhausted);
+    assert_eq!(rejected.accepted_prefix_bytes, 0);
+    assert!(!rejected.may_have_applied);
+    assert_eq!(control.budget.host_memory_bytes(), before);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
+    assert_eq!(stream.inspect().state, StreamState::Open);
+    let admitted = stream.read(256, None).unwrap();
+    assert_eq!(control.budget.host_memory_bytes(), before + small);
+    drop(admitted);
+    drop(padding);
+
+    let mut chunk = stream
+        .read(16 * 1024, None)
+        .unwrap()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&*chunk.copy_bytes().unwrap(), b"K");
+    drop(chunk);
+    stream.close().await.unwrap();
+    drop(peer);
+    assert_eq!(control.budget.host_memory_bytes(), session_bytes);
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn send_shutdown_abort_wake_panic_keeps_the_original_owner_fenced() {
     use std::{
