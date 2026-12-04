@@ -17,7 +17,7 @@ from tools.application_dependency_store import DependencyError, Store, directory
 from tools.build_observation import build_environment, file_identity
 from tools.build_process import run_bounded
 from tools.build_snapshot import canonical, digest
-from tools.rust_capsule_project import ROOT, snapshot
+from tools.rust_capsule_project import COMPONENT_TARGET, ROOT, snapshot
 
 MAX_REGISTRY_CA = 2 * 1024 * 1024
 MAX_MANIFEST_BYTES = 1024 * 1024
@@ -466,7 +466,7 @@ def analyze(metadata: dict, root: Path, vendor: Path, pins: dict, *,
     for row in artifacts:
         row['dependencies'] = sorted({by_native[edge['pkg']] for edge in nodes[by_digest[row['metadata']['nativeIdDigest']]].get('deps', [])
                                       if edge['pkg'] in by_native})
-    return artifacts, {'formatVersion': 1, 'target': 'wasm32-unknown-unknown', 'nodes': graph,
+    return artifacts, {'formatVersion': 1, 'target': COMPONENT_TARGET, 'nodes': graph,
                        'root': metadata['resolve'].get('root'), 'resolver': pins}
 
 
@@ -587,10 +587,12 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     pins = tomllib.loads(read_bytes(project / 'vendor/lsf/rust-toolchain.toml').decode())
     selected = dict(selection or {})
     from tools.rust_standard_logging_inputs import selection as runtime_selection
-    runtime_profile = runtime_selection(json.loads(before['capsule-project.json']))
+    project_config = json.loads(before['capsule-project.json'])
+    runtime_profile = runtime_selection(project_config)
     if set(selected) - {'features', 'allFeatures', 'noDefaultFeatures', 'runtimeProfile', 'target'}:
         raise DependencyError('cargo-selection-fields-invalid')
-    if selected.get('target', 'wasm32-unknown-unknown') != 'wasm32-unknown-unknown':
+    if (project_config.get('target', COMPONENT_TARGET) != COMPONENT_TARGET
+            or selected.get('target', COMPONENT_TARGET) != COMPONENT_TARGET):
         raise DependencyError('cargo-target-profile-not-maintained')
     if selected.get('runtimeProfile', runtime_profile) != runtime_profile:
         raise DependencyError('cargo-runtime-profile-differs-from-project')
@@ -599,7 +601,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./+-]{0,127}', value) for value in features)
             or any(type(selected.get(name, False)) is not bool for name in ('allFeatures', 'noDefaultFeatures'))):
         raise DependencyError('cargo-feature-selection-invalid')
-    selected.update(target='wasm32-unknown-unknown', features=sorted(set(features)),
+    selected.update(target=COMPONENT_TARGET, features=sorted(set(features)),
                     runtimeProfile=runtime_profile)
     cargo = resolver_path(cargo, project, pins['toolchain']['channel'])
     registries, registry_bytes, trust_name, trust_raw = registry_policy(owner, project, registry_config)

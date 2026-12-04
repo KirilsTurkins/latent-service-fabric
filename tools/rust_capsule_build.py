@@ -16,7 +16,7 @@ import tomllib
 from tools.build_observation import build_environment, file_identity, public_repository, resolve_tools
 from tools.build_process import BuildProcessError, run_bounded_result
 from tools.build_snapshot import MAX_SOURCE_LISTING_BYTES
-from tools.rust_capsule_project import (ROOT, canonical, checked_path, digest, fresh,
+from tools.rust_capsule_project import (COMPONENT_TARGET, ROOT, canonical, checked_path, digest, fresh,
                                         inventory, decode_json, read_file, read_json, snapshot, write_json,
                                         PROJECTION_RECIPE, host_projection_inputs)
 from tools.stage_runtime_wit import copy_wit_tree, dependencies
@@ -188,7 +188,7 @@ def _observe_executable_outputs(target: Path) -> dict:
     def limit(size):
         if len(outputs) >= MAX_EXECUTABLE_OUTPUT_FILES or total + size > MAX_EXECUTABLE_OUTPUT_BYTES:
             raise DependencyError('captured build-tool generated output limit exceeded')
-    for profile in ('release', 'wasm32-unknown-unknown/release'):
+    for profile in ('release', f'{COMPONENT_TARGET}/release'):
         parent = regular_path(target / profile / 'build')
         for directory in parent.glob('*/out'):
             directories += 1
@@ -281,6 +281,8 @@ def validate_sdk_inputs(files: dict[str, bytes]) -> tuple[dict, dict[str, bytes]
         raise ValueError("vendored SDK changed; review and regenerate the SDK source lock")
     if files["rust-toolchain.toml"] != actual.get("rust-toolchain.toml"):
         raise ValueError("Rust toolchain configuration differs from the vendored SDK")
+    if pins["toolchain"]["rust"].get("component-target", COMPONENT_TARGET) != COMPONENT_TARGET:
+        raise ValueError("rust-sdk-component-target-differs-from-maintained-target")
     return pins, actual
 
 
@@ -291,9 +293,11 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
         raise ValueError("incomplete standalone capsule project")
     project = decode_json(files["capsule-project.json"])
     required_project = {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
-    if (not isinstance(project, dict) or not required_project <= set(project) <= required_project | {'runtimeProfile'}
+    if (not isinstance(project, dict) or not required_project <= set(project) <= required_project | {'runtimeProfile', 'target'}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
+    if project.get("target", COMPONENT_TARGET) != COMPONENT_TARGET:
+        raise ValueError("cargo-target-profile-not-maintained")
     runtime_profile = standard.selection(project)
     if not isinstance(project["name"], str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project["name"]) or len(project["name"]) > 64:
         raise ValueError("invalid Cargo capsule name")
@@ -625,7 +629,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             binding_digest = binding_check(work, pins, commands, paths["wit-bindgen"])
             stage = "compile"
             diagnostics = ["--message-format=json"] if packager is None else []
-            compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", "wasm32-unknown-unknown", *diagnostics]
+            compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", COMPONENT_TARGET, *diagnostics]
             mir_output = temporary / 'compiler-edge.mir'
             if prepared_runtime is not None:
                 prepared_runtime.check()
@@ -655,7 +659,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     for query in compiler_edges.queries: compiler_edges.failed(query['id'])
             if prepared_runtime is not None:
                 prepared_runtime.check()
-            module = temporary / "target/wasm32-unknown-unknown/release" / (project["name"].replace("-", "_") + ".wasm")
+            module = temporary / "target" / COMPONENT_TARGET / "release" / (project["name"].replace("-", "_") + ".wasm")
             stage = "component"
             if standard.has_threads(runtime_profile):
                 from tools import rust_owned_thread_component
@@ -768,7 +772,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             materials.append(guest_runtime_receipts.emit(output, 'rust', runtime_profile, files,
                 source_inputs, component, materials, graph=closure.lock if closure is not None else None,
                 binding_digest=binding_digest, configuration={"profile": runtime_profile, "world": project['world'],
-                    "target": "wasm32-unknown-unknown", "selection": closure.lock['selection'] if closure is not None else {}}))
+                    "target": COMPONENT_TARGET, "selection": closure.lock['selection'] if closure is not None else {}}))
             finished = int(time.time())
             if finished < started or time.monotonic() - start > 900 or finished - started > 900:
                 raise ValueError("build clock or overall deadline invalid")
@@ -776,7 +780,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 "source": {"repository": repository, "revision": digest(source_inputs)[7:],
                            "snapshotDigest": digest(source_inputs), "repositoryTrust": "operator-asserted", "capture": "explicit-input-files"},
                 "componentDigest": digest(component), "componentSize": len(component), "materials": sorted(materials, key=lambda item: item["name"]),
-                "parameters": {"cargoPackage": project["name"], "manifestPath": "Cargo.toml", "crateType": "cdylib", "target": "wasm32-unknown-unknown",
+                "parameters": {"cargoPackage": project["name"], "manifestPath": "Cargo.toml", "crateType": "cdylib", "target": COMPONENT_TARGET,
                                "profile": "release", "locked": True, "incremental": False},
                 "startedAt": started, "finishedAt": finished, "reproducibility": "not-checked", "hermetic": False,
                 "dependencyCompleteness": "declared-inputs-incomplete"}

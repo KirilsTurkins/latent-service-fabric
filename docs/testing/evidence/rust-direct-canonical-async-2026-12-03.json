@@ -1,0 +1,660 @@
+{
+  "schemaVersion": "latent.rust.direct-async-qualification.v1",
+  "observedOn": "2026-12-03",
+  "hostSource": "8f5f1a35f8a308fbba791f9f1d6541247d28975e",
+  "hostFeature": "latent-component-threading/rust-thread-worker-u64-catalogue",
+  "selectedProfiles": {
+    "default": {
+      "signedRunDigest": "sha256:684df0eef33f15566aa6ccfb49e6ace6e6b0ddc5992b9bac90fd7eb6c4f37aca",
+      "result": {
+        "schemaVersion": "latent.rust.direct-async.v1",
+        "component": {
+          "sha256": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+          "bytes": 45041
+        },
+        "sourceDigest": "sha256:e5410d51a5fd88a1c0aeb67cad464619700930b328db081644b9b5948f04457c",
+        "target": "wasm32-unknown-unknown",
+        "runtimeProfile": "wasm32-unknown-unknown-panic-abort-v1",
+        "runtimeInputs": "sha256:5c2551550f04d72d86dd48cd8a36e9e4f96374b059ee984019817c6a331084a5",
+        "bindingInputs": "sha256:252c1ed1dbc5f3befd8f0955d13a8648d0e90795b65b42d32c865769fb61079c",
+        "canonicalEntry": "[async-lift]examples:greeting/api@1.0.0#greet",
+        "callback": "[callback][async-lift]examples:greeting/api@1.0.0#greet",
+        "capabilityImports": [],
+        "taskReturn": true,
+        "waitableSetPoll": true,
+        "cases": [
+          {
+            "case": "cold",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "京東́e"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3961",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208711",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "112275"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "warm",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "ëoZ"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3394",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208697",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2687"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "domain",
+            "category": "declared-error",
+            "code": null,
+            "decoded": [
+              {
+                "err": "Please enter a name."
+              }
+            ],
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "2347",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208705",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2685"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "cancel",
+            "category": "platform-failure",
+            "code": "cancelled",
+            "decoded": null,
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "345571",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208709",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "31102"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0,
+            "runningObserved": true,
+            "reads": 2,
+            "disposition": "accepted"
+          },
+          {
+            "case": "fresh",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "eßürG"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3823",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208709",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2875"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "deadline",
+            "category": "platform-failure",
+            "code": "deadline-exceeded",
+            "decoded": null,
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "710143",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208721",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "53614"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "fresh-after-deadline",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "cba"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3305",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208791",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2757"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          }
+        ],
+        "native": {
+          "latent": {
+            "sha256": "sha256:073d5a3b324f41ab3035589c726235de292a2710e6bc3cb473d99179488f10d6",
+            "bytes": 74061952
+          },
+          "latentd": {
+            "sha256": "sha256:095be7e0b52cbd01ea2e4c5203cb65773725d25c3cc3be66a2fe1f339989e6cb",
+            "bytes": 207385560
+          },
+          "capsule_authoring": {
+            "sha256": "sha256:299e94cd9a554f42d22d08b6bf213a006e5407c8675130e681f4886650c63c04",
+            "bytes": 24017536
+          }
+        },
+        "budget": {
+          "blobReadBytes": 0,
+          "blobWriteBytes": 0,
+          "childCalls": 0,
+          "cpuFuel": 100000000,
+          "effectCount": 0,
+          "logBytes": 0,
+          "memoryBytes": 4194304,
+          "outboundRequests": 0,
+          "stateReadBytes": 0,
+          "stateWriteBytes": 0,
+          "wallTimeLimitMillis": 1000
+        },
+        "grants": [],
+        "peer": {
+          "counts": {
+            "requests": 0,
+            "authorized": 0,
+            "unexpected": 0,
+            "holds": 0,
+            "closedHolds": 0
+          },
+          "closed": true,
+          "reaped": true,
+          "exitCode": 0
+        },
+        "cleanShutdown": true
+      }
+    },
+    "closed": {
+      "signedRunDigest": "sha256:ffd8f81f869720b36321f2b2efae37b31bd6947d783c4bc711c2c0e49a12c9f1",
+      "result": {
+        "schemaVersion": "latent.rust.direct-async.v1",
+        "component": {
+          "sha256": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+          "bytes": 45481
+        },
+        "sourceDigest": "sha256:4fa63232823ca2ef9ad920720a726a4d1fb36e59a3e64ae587a63d2457dc66df",
+        "target": "wasm32-unknown-unknown",
+        "runtimeProfile": "rust-standard-closed-v1",
+        "runtimeInputs": "sha256:5c2551550f04d72d86dd48cd8a36e9e4f96374b059ee984019817c6a331084a5",
+        "bindingInputs": "sha256:252c1ed1dbc5f3befd8f0955d13a8648d0e90795b65b42d32c865769fb61079c",
+        "canonicalEntry": "[async-lift]examples:greeting/api@1.0.0#greet",
+        "callback": "[callback][async-lift]examples:greeting/api@1.0.0#greet",
+        "capabilityImports": [],
+        "taskReturn": true,
+        "waitableSetPoll": true,
+        "preparedRuntime": {
+          "preparedBuildIdentity": "sha256:ec50e65f56bc8783c0927f78cf0bc51f46374f1a3ee8b1608b7868226e48743b",
+          "compiler": {
+            "digest": "sha256:d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+            "name": "rustc",
+            "size": 645000
+          },
+          "originalInputsDigest": "sha256:e92d97ff3ff2da4e4f8ca1260c958966744b4b1362a42682c6778ac01c8b6419",
+          "selectedInputsDigest": "sha256:07b7f9d0185931a408315fa25945ba2473e84d8230ae7c5aa9da109f78825dc5"
+        },
+        "cases": [
+          {
+            "case": "cold",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "京東́e"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3851",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208751",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "117861"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "warm",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "ëoZ"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3275",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208737",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "3342"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "domain",
+            "category": "declared-error",
+            "code": null,
+            "decoded": [
+              {
+                "err": "Please enter a name."
+              }
+            ],
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "2238",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208745",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2711"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "cancel",
+            "category": "platform-failure",
+            "code": "cancelled",
+            "decoded": null,
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "368449",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208749",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "33164"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0,
+            "runningObserved": true,
+            "reads": 2,
+            "disposition": "accepted"
+          },
+          {
+            "case": "fresh",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "eßürG"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3713",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208749",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2721"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "deadline",
+            "category": "platform-failure",
+            "code": "deadline-exceeded",
+            "decoded": null,
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "749011",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208761",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "54944"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          },
+          {
+            "case": "fresh-after-deadline",
+            "category": "success",
+            "code": null,
+            "decoded": [
+              {
+                "ok": "cba"
+              }
+            ],
+            "known": true,
+            "revision": "sha256:4eea50f6610df5c74a96f86cba9200ce9d1121f82efd097d785b5e5316c2c1f7",
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "3186",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 0,
+              "peakMemoryBytes": "1208831",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "2659"
+            },
+            "activationQuotaUseAfter": {
+              "activeActivations": 0,
+              "queuedActivations": 0,
+              "reservedCpuFuel": "0",
+              "reservedMemoryBytes": "0"
+            },
+            "activeCellsAfter": 0,
+            "quarantinedCellsAfter": 0
+          }
+        ],
+        "native": {
+          "latent": {
+            "sha256": "sha256:073d5a3b324f41ab3035589c726235de292a2710e6bc3cb473d99179488f10d6",
+            "bytes": 74061952
+          },
+          "latentd": {
+            "sha256": "sha256:095be7e0b52cbd01ea2e4c5203cb65773725d25c3cc3be66a2fe1f339989e6cb",
+            "bytes": 207385560
+          },
+          "capsule_authoring": {
+            "sha256": "sha256:299e94cd9a554f42d22d08b6bf213a006e5407c8675130e681f4886650c63c04",
+            "bytes": 24017536
+          }
+        },
+        "budget": {
+          "blobReadBytes": 0,
+          "blobWriteBytes": 0,
+          "childCalls": 0,
+          "cpuFuel": 100000000,
+          "effectCount": 0,
+          "logBytes": 0,
+          "memoryBytes": 4194304,
+          "outboundRequests": 0,
+          "stateReadBytes": 0,
+          "stateWriteBytes": 0,
+          "wallTimeLimitMillis": 1000
+        },
+        "grants": [],
+        "peer": {
+          "counts": {
+            "requests": 0,
+            "authorized": 0,
+            "unexpected": 0,
+            "holds": 0,
+            "closedHolds": 0
+          },
+          "closed": true,
+          "reaped": true,
+          "exitCode": 0
+        },
+        "cleanShutdown": true
+      }
+    }
+  },
+  "ownedThreadSysroot": {
+    "status": "component-link-refused",
+    "profile": "rust-standard-owned-thread-v1",
+    "preparedStd": "sha256:4988b13a0128b49dfcd922ba3714e385b6f90aefd46b5c3e0b75dc53a48c5ef7",
+    "core": {
+      "sha256": "sha256:60f317539db2dee82c1d9cd5bff3cb87d0b8f4e1d42d6e27edc810fde153e681",
+      "bytes": 171724
+    },
+    "linkedRuntimeImports": {
+      "$root": 12,
+      "latent:runtime/activation@0.1.0": 7,
+      "latent:runtime-native/threads@0.1.0": 0
+    },
+    "error": "rust-thread-private-executor-and-canonical-graph-unqualified",
+    "compatibilityFindings": [
+      {
+        "classification": "unqualified-profile",
+        "phase": "link",
+        "evidence": "compiler",
+        "operation": "private-executor-and-canonical-abi",
+        "ownerIssue": 743
+      },
+      {
+        "classification": "unresolved-behavior",
+        "phase": "link",
+        "evidence": "not-evaluated"
+      }
+    ],
+    "signedCalls": 0
+  },
+  "additionalOrdinaryNodeRuns": [
+    {
+      "componentDigest": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+      "nodeDigest": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "signedCalls": 7,
+      "peerRequests": 0,
+      "cancelDisposition": "accepted",
+      "deadline": "deadline-exceeded"
+    },
+    {
+      "componentDigest": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+      "nodeDigest": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "signedCalls": 7,
+      "peerRequests": 0,
+      "cancelDisposition": "accepted",
+      "deadline": "deadline-exceeded"
+    },
+    {
+      "componentDigest": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+      "nodeDigest": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "signedCalls": 7,
+      "peerRequests": 0,
+      "cancelDisposition": "accepted",
+      "deadline": "deadline-exceeded"
+    },
+    {
+      "componentDigest": "sha256:e94c4d515d381ac67f44f4dd52e80f991f9a33b8e135c1c3ccc60eb950073c43",
+      "nodeDigest": "sha256:f6d6fa6c61db864f9e847f6fc14cb3e6305117c0a7086c9e31cb4f87925dcc57",
+      "signedCalls": 7,
+      "peerRequests": 0,
+      "cancelDisposition": "accepted",
+      "deadline": "deadline-exceeded"
+    }
+  ]
+}
