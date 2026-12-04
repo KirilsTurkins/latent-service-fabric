@@ -575,7 +575,7 @@ fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
             fence.hold_at.store(hold_at, Ordering::SeqCst);
             let timer = Arc::new(Timer::new());
             let mut future =
-                Box::pin(session.begin_host_task_transition(transition, timer.as_ref()));
+                Box::pin(session.prepare_host_task_transition(transition, timer.clone()));
             pending(future.as_mut());
             let retained = base.broker.snapshot();
             timer.advance(Duration::from_millis(10));
@@ -598,6 +598,9 @@ fn owned_token_transitions_wait_before_effect_with_their_original_budget() {
             drop(call);
             assert_eq!(base.broker.snapshot(), before);
             assert_eq!(session.observer().retained_handles(), 0);
+
+            drop(ready(session.begin_host_task_transition(transition, timer.as_ref())).unwrap());
+            assert_eq!(base.broker.snapshot(), before);
 
             let observer = session.observer();
             let abandoned = session.prepare_host_task_transition(transition, timer.clone());
