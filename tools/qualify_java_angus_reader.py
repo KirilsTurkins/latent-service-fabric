@@ -49,6 +49,7 @@ EXPECTED = {
     'resource-stream': '46/-1087648187/111',
     'resource-missing': 'empty',
     'resource-null': 'null-pointer',
+    'manager': 'absent/installs-refused=2/checks-denied=3',
 }
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 

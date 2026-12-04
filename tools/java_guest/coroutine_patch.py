@@ -2161,6 +2161,21 @@ CHECKPOINT_VALIDATION = '''    private void validateCheckpointCallers() {
                         }
                     }
                 }
+                if (completeDeclaration && reference.getClassName().equals("java.lang.System")) {
+                    // The Java 25 facilities port adds this public static declaration.
+                    // Keep the entire linked class layout and the original arraycopy
+                    // body in the proof of the char[] constructor's bounded copy.
+                    var setter = new org.teavm.model.MethodDescriptor("setSecurityManager",
+                            org.teavm.model.ValueType.object("java.lang.SecurityManager"),
+                            org.teavm.model.ValueType.VOID);
+                    if (actualClass.getMethod(setter) != null) {
+                        if (cls.getMethod(setter) != null) return false;
+                        var declaration = new org.teavm.model.MethodHolder(setter);
+                        declaration.setLevel(org.teavm.model.AccessLevel.PUBLIC);
+                        declaration.getModifiers().add(ElementModifier.STATIC);
+                        cls.addMethod(declaration);
+                    }
+                }
                 if (completeDeclaration && !sameProgressMetadata(cls, actualClass)) {
                     return false;
                 }
