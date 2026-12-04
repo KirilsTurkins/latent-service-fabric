@@ -1,0 +1,67 @@
+{
+  "entry": "Main.cs",
+  "upstream": {
+    "repository": "force-net/Crc32.NET",
+    "revision": "e4e5c6c5d74afc47ce36e0636fd8380c6fbe8f8d"
+  },
+  "files": {
+    "Crc32.NET/Crc32Algorithm.cs": {
+      "target": "Crc32Algorithm.cs",
+      "sha256": "40208d22f39e47ca0b8c49978860866aaf55f1fae3e5f31e910608193dbbdb6b"
+    },
+    "Crc32.NET/SafeProxy.cs": {
+      "target": "SafeProxy.cs",
+      "sha256": "0d2fc070b1417f29f1b8212ea820d2a545171847814dd39881b07d1970490dd2"
+    }
+  },
+  "payloads": {
+    "tests/0-input.json": [
+      "123456789"
+    ],
+    "tests/0-expected.json": [
+      {
+        "ok": "cbf43926"
+      }
+    ],
+    "tests/1-input.json": [
+      "Grüße"
+    ],
+    "tests/1-expected.json": [
+      {
+        "ok": "fbd37071"
+      }
+    ],
+    "tests/2-input.json": [
+      ""
+    ],
+    "tests/2-expected.json": [
+      {
+        "err": "Provide nonempty input."
+      }
+    ],
+    "tests/outside-0-input.json": [
+      "Lyon"
+    ],
+    "tests/outside-0-expected.json": [
+      {
+        "ok": "e3c95071"
+      }
+    ],
+    "tests/outside-1-input.json": [
+      "Zoë"
+    ],
+    "tests/outside-1-expected.json": [
+      {
+        "ok": "67ac422a"
+      }
+    ],
+    "tests/outside-2-input.json": [
+      "東京"
+    ],
+    "tests/outside-2-expected.json": [
+      {
+        "ok": "922642ef"
+      }
+    ]
+  }
+}
