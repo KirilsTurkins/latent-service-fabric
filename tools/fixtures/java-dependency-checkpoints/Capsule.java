@@ -27,7 +27,7 @@ public final class Capsule {
     private static final class WaitingAction implements java.security.PrivilegedAction<String> {
         public String run() {
             actionStarted = true;
-            while (!actionReleased) Thread.onSpinWait();
+            while (!actionReleased) { /* The sibling publishes the volatile flag. */ }
             return "managed";
         }
     }
@@ -41,7 +41,7 @@ public final class Capsule {
     private static String actions() {
         String initial = InitialValue.VALUE;
         Thread sibling = new Thread(() -> {
-            while (!actionStarted) Thread.onSpinWait();
+            while (!actionStarted) { /* The managed callback publishes the volatile flag. */ }
             actionReleased = true;
         });
         sibling.start();
