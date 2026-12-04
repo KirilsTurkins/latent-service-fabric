@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "latent.c.libfetch-relative-redirect.observation.v1",
+  "sourceBase": "c6cba9a4e130c5015bcbb49c13693896655a1604",
+  "runtimeProfile": "c-libfetch-relative-redirect-v1",
+  "component": {
+    "sha256": "sha256:88bb90923b617950cc08e2714e2b7c0195e3c24c783c5c6b9225a2e1bb2e214d",
+    "bytes": 131582
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f3629139af3d28e0e20341c6b2039928a119b7c99803262ca59ff539405625",
+      "bytes": 79373376
+    },
+    "latentd": {
+      "sha256": "sha256:b5f1f1bbd9b29d259c22d10028a8b0a529f32d998dc7373af985a2bb0ed4b78c",
+      "bytes": 213543544
+    },
+    "package": {
+      "sha256": "sha256:d1b3bd15f027782234e8129316093c49b4121f84aea0dfcfb443e25b1285817e",
+      "bytes": 22286824
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5aa34b2ac69e06925c2ac2c5cec601986ba27cb3e2778ee54d1fe080886dc22",
+      "bytes": 18300056
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa",
+      "bytes": 29297744
+    }
+  },
+  "peer": {
+    "requests": 21,
+    "alternate": 0,
+    "mutations": 1,
+    "openAfterStop": 0
+  },
+  "cases": [
+    {
+      "case": "missing-grant",
+      "method": "GET",
+      "exitCode": 4,
+      "decoded": null,
+      "requests": [],
+      "authorizedPrimaryRequests": 0,
+      "outboundRequests": 0,
+      "fuel": 0,
+      "peakGuestBytes": 0,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "found",
+      "method": "GET",
+      "exitCode": 0,
+      "decoded": [
+        {
+          "ok": "body:ok"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 64954,
+      "peakGuestBytes": 2843487,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "temporary-head",
+      "method": "HEAD",
+      "exitCode": 0,
+      "decoded": [
+        {
+          "ok": "head:2"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 63487,
+      "peakGuestBytes": 2839237,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "permanent-with-A",
+      "method": "GET",
+      "exitCode": 0,
+      "decoded": [
+        {
+          "ok": "body:ok"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 65166,
+      "peakGuestBytes": 2843709,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "permanent-preserve-with-A",
+      "method": "GET",
+      "exitCode": 0,
+      "decoded": [
+        {
+          "ok": "body:ok"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 65166,
+      "peakGuestBytes": 2843889,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "temporary-with-A",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 50220,
+      "peakGuestBytes": 2831592,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "path-denied",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "permission-denied"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 61985,
+      "peakGuestBytes": 2835658,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "one-request-budget",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "budget-exhausted"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 61135,
+      "peakGuestBytes": 2836617,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "absolute-other-origin",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 45707,
+      "peakGuestBytes": 2831670,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "network-path",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 45716,
+      "peakGuestBytes": 2831526,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "duplicate-location",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "invalid-location"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 46893,
+      "peakGuestBytes": 2831622,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "missing-location",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 44481,
+      "peakGuestBytes": 2831590,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "second-redirect",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 68716,
+      "peakGuestBytes": 2839249,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "post",
+      "method": "POST",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "commit-pending"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 51510,
+      "peakGuestBytes": 2831416,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "see-other",
+      "method": "GET",
+      "exitCode": 3,
+      "decoded": [
+        {
+          "err": "redirect-refused"
+        }
+      ],
+      "requests": [
+        "redirect"
+      ],
+      "authorizedPrimaryRequests": 1,
+      "outboundRequests": 1,
+      "fuel": 49972,
+      "peakGuestBytes": 2831478,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "fresh",
+      "method": "GET",
+      "exitCode": 0,
+      "decoded": [
+        {
+          "ok": "body:ok"
+        }
+      ],
+      "requests": [
+        "redirect",
+        "domain-json"
+      ],
+      "authorizedPrimaryRequests": 2,
+      "outboundRequests": 2,
+      "fuel": 64954,
+      "peakGuestBytes": 2843487,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    }
+  ]
+}

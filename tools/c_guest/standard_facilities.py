@@ -10,9 +10,10 @@ LOGGING_PROFILE = 'c-standard-stdio-v1'
 COMBINED_PROFILE = 'c-standard-facilities-v1'
 FETCH_PROFILE = 'c-libfetch-http-v1'
 FETCH_STANDARD_PROFILE = 'c-libfetch-clock-entropy-v1'
+FETCH_REDIRECT_PROFILE = 'c-libfetch-relative-redirect-v1'
 STREAM_PROFILE = 'c-stream-clock-entropy-v1'
 STREAM_STDIO_PROFILE = 'c-stream-clock-entropy-stdio-v1'
-FETCH_PROFILES = (FETCH_PROFILE, FETCH_STANDARD_PROFILE)
+FETCH_PROFILES = (FETCH_PROFILE, FETCH_STANDARD_PROFILE, FETCH_REDIRECT_PROFILE)
 STREAM_PROFILES = (STREAM_PROFILE, STREAM_STDIO_PROFILE)
 STDIO_PROFILES = (LOGGING_PROFILE, COMBINED_PROFILE, STREAM_STDIO_PROFILE)
 STDIO_ADAPTER_PROFILES = (LOGGING_PROFILE, COMBINED_PROFILE)
@@ -22,12 +23,14 @@ SUPPORTED = frozenset((DEFAULT, PROFILE, LOGGING_PROFILE, COMBINED_PROFILE, *FET
 PROFILE_IMPORTS = {PROFILE: IMPORTS, LOGGING_PROFILE: ('latent:log/log@0.1.0',),
                    COMBINED_PROFILE: (*IMPORTS, 'latent:log/log@0.1.0'),
                    FETCH_PROFILE: ('latent:http/streaming@0.3.0',)}
+PROFILE_IMPORTS[FETCH_REDIRECT_PROFILE] = PROFILE_IMPORTS[FETCH_PROFILE]
 PROFILE_IMPORTS[FETCH_STANDARD_PROFILE] = (*PROFILE_IMPORTS[FETCH_PROFILE], *IMPORTS)
 PROFILE_IMPORTS[STREAM_PROFILE] = ('latent:network/streams@0.1.0', *IMPORTS)
 PROFILE_IMPORTS[STREAM_STDIO_PROFILE] = (*PROFILE_IMPORTS[STREAM_PROFILE], 'latent:log/log@0.1.0')
 PROFILE_SOURCES = {PROFILE: ('standard-clock-entropy.c',), LOGGING_PROFILE: ('standard-stdio.c',),
                    COMBINED_PROFILE: ('standard-clock-entropy.c', 'standard-stdio.c'),
                    FETCH_PROFILE: ('libfetch/fetch.c', 'libfetch/http.c', 'closed-file-abi.c')}
+PROFILE_SOURCES[FETCH_REDIRECT_PROFILE] = PROFILE_SOURCES[FETCH_PROFILE]
 PROFILE_SOURCES[FETCH_STANDARD_PROFILE] = (*PROFILE_SOURCES[FETCH_PROFILE], 'standard-clock-entropy.c')
 PROFILE_SOURCES[STREAM_PROFILE] = ('standard-clock-entropy.c', 'standard-streams.c', 'standard-resolver.c')
 PROFILE_SOURCES[STREAM_STDIO_PROFILE] = (*PROFILE_SOURCES[STREAM_PROFILE], 'standard-stdio.c')
@@ -47,6 +50,8 @@ SDK_SOURCE_PREFIX = 'vendor/lsf/sdk/c-guest/src/'
 def captured_sources(profile, files):
     """Select only sources present in the already-verified SDK snapshot."""
     sources = PROFILE_SOURCES[profile]
+    if profile == FETCH_REDIRECT_PROFILE and SDK_SOURCE_PREFIX + 'libfetch/relative-redirect.h' not in files:
+        raise ValueError('c-libfetch-relative-redirect-sdk-input-missing')
     if profile in STREAM_PROFILES and SDK_SOURCE_PREFIX + RESOLVER_SOURCE not in files:
         return tuple(name for name in sources if name != RESOLVER_SOURCE)
     return sources
@@ -81,13 +86,15 @@ def compiler_defines(profile, defines, *, numeric_resolver=False):
         selected = (*defines, 'LSF_C_STREAM_NETWORK=1', 'abort=__lsf_c_abort')
         return (*selected, 'LSF_C_STREAM_STDIO=1') if profile == STREAM_STDIO_PROFILE else selected
     if profile in FETCH_PROFILES:
-        reserved = {*FETCH_CLOSED_SYMBOLS, *('__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS)}
+        reserved = {'LSF_C_LIBFETCH_RELATIVE_REDIRECT', *FETCH_CLOSED_SYMBOLS, *('__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS)}
         if any(value.split('=', 1)[0] in reserved for value in defines):
             raise ValueError('c-http-compiler-owned-closed-file-symbol')
         for selected in ('_GNU_SOURCE=1', '_WASI_EMULATED_MMAN=1'):
             if not any(value.split('=', 1)[0] == selected.split('=', 1)[0] for value in defines):
                 defines = (*defines, selected)
         defines = (*defines, *(name + '=__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS))
+        if profile == FETCH_REDIRECT_PROFILE:
+            defines = (*defines, 'LSF_C_LIBFETCH_RELATIVE_REDIRECT=1')
     return defines
 
 

@@ -1,0 +1,39 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "c-libfetch-redirect-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed C libfetch relative redirects",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          ".github/workflows/c-libfetch-relative-redirect.yml",
+          "sdk/c-guest/src/libfetch/**",
+          "sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c",
+          "tools/c_guest/standard_facilities.py",
+          "tools/c_libfetch_redirect_qualification.py",
+          "tools/c_libfetch_stat_control.py",
+          "tools/tests/test_c_libfetch_redirect.py",
+          "tools/tests/fixtures/c-libfetch-redirect/**",
+          "tools/c_thread_runtime_node.py",
+          "tools/standard_http/**"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-redirect"
+  ],
+  "reviewReason": "Verify one independently authorized libfetch redirect with signed components, finite per-call budgets and fixed peer evidence.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/c-libfetch-relative-redirect.yml"
+}
