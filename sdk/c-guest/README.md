@@ -247,7 +247,8 @@ no ambient WASI filesystem imports. Selected-source `read` of stdin returns
 `EBADF`; an unchanged libc `fread(stdin, ...)` requires the unsupported preview1
 `fd_read` and is refused during component construction. Closing stdout or stderr
 returns `ENOTSUP`, and other file descriptors and mixed descriptor polling are
-not supported. This combination has not been qualified through a signed node.
+not supported. The signed C stream authority qualification runs this stdio
+profile against the installed node with separate stream and log grants.
 
 The optional `c-stream-nonblocking-stdio-v2` profile also binds wasi-libc's
 vector read to the invocation's socket table. `fread(stdin, ...)` sets the
