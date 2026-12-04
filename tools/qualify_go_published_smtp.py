@@ -14,6 +14,7 @@ if __package__ in {None, ''}:
 
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded
+from tools import go_outside_smtp
 from tools.go_application_dependencies import resolve
 from tools.go_capsule_build import build
 from tools.go_capsule_project import create
@@ -39,17 +40,25 @@ SASL_VERSION = 'v0.0.0-20241020182733-b788ff22d5a6'
 LOST_REPLY_SOURCE = 'sdk/go-guest/runtime/published-smtp-lost-reply/main.go'
 
 
-def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lost_reply: bool = False) -> dict:
+def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lost_reply: bool = False,
+                   outside_module: str | None = None) -> dict:
     if type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-scenario-selection')
-    direct = direct_libraries(declaration, native, artifacts, LOST_REPLY_LIBRARIES if lost_reply else LIBRARIES)
+    required = {outside_module: ('v0.0.0', 'Run')} if outside_module else LOST_REPLY_LIBRARIES if lost_reply else LIBRARIES
+    direct = direct_libraries(declaration, native, artifacts, required)
     nodes = {row['path']: row for row in native['nodes']}
     edges = []
-    for owner, dependency, path in (
+    required_edges = [
         ('github.com/emersion/go-smtp@' + SMTP_VERSION, SASL + '@' + SASL_VERSION, SASL),
         ('github.com/reactivex/rxgo/v2@v2.5.0', 'github.com/cenkalti/backoff/v4@v4.0.0',
          'github.com/cenkalti/backoff/v4'),
-    ):
+    ]
+    if outside_module:
+        for path, (version, _) in LIBRARIES.items():
+            if not nodes[path].get('indirect'):
+                raise ValueError('Go-outside-smtp-library-must-be-transitive')
+            required_edges.append((outside_module + '@v0.0.0', path + '@' + version, path))
+    for owner, dependency, path in required_edges:
         rows = [row for row in native['edges'] if row['owner'] == owner
                 and row['dependency'] == dependency and row['selected'] == nodes[path]['id']]
         if len(rows) != 1:
@@ -80,9 +89,11 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
 
 
 def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
-            lost_reply: bool = False, packager: Path | None = None) -> dict:
+            lost_reply: bool = False, packager: Path | None = None, outside_module: str | None = None) -> dict:
     if type(seconds) is not int or not 30 <= seconds <= 1200 or type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-deadline-invalid')
+    if outside_module is not None and (lost_reply or packager is None):
+        raise ValueError('Go-outside-smtp-requires-packaged-published-client')
     deadline = time.monotonic() + seconds
     output = fresh(output.resolve())
     try:
@@ -95,8 +106,9 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
             source['main.go'] = read_file(ROOT / LOST_REPLY_SOURCE, 65536)
         project = create(output / 'project', 'greeting', runtime_profile=STACK_PROFILE)
         (project / 'src/main.go').write_bytes(source['main.go'])
-        for name in ('go.mod', 'go.sum'):
-            (project / name).write_bytes(source[name])
+        (project / 'go.sum').write_bytes(source['go.sum'])
+        if outside_module is None:
+            (project / 'go.mod').write_bytes(source['go.mod'])
         stage(project / 'wit', fixture)
         document = json.loads((project / 'capsule-project.json').read_bytes())
         document['world'] = 'examples:go-standard-network/service@1.0.0'
@@ -111,8 +123,13 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         go = Path(go_path).resolve(strict=True)
         candidate = project / 'target/published-smtp.candidate.json'
         candidate.parent.mkdir()
-        captured = resolve(project, candidate, go=go)
-        review(project, candidate, digest(candidate.read_bytes()))
+        outside = None
+        if outside_module is None:
+            captured = resolve(project, candidate, go=go)
+            review(project, candidate, digest(candidate.read_bytes()))
+        else:
+            captured, outside = go_outside_smtp.capture(project, candidate, outside_module, original, go)
+            source['main.go'] = read_file(project / 'src/main.go')
         native_bytes = read_file(project / 'go-resolved.lock.json', 16 * 1024 * 1024)
         native = json.loads(native_bytes)
         environment = output / 'declaration-env'
@@ -121,7 +138,9 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         env.update(GOTOOLCHAIN='local', GOENV='off', GOWORK='off')
         declaration = json.loads(run_bounded([str(go), 'mod', 'edit', '-json'], project, env,
                                              10, 1024 * 1024).stdout)
-        graph = graph_evidence(declaration, native, captured['artifacts'], lost_reply=lost_reply)
+        graph = graph_evidence(declaration, native, captured['artifacts'], lost_reply=lost_reply, outside_module=outside_module)
+        if outside is not None:
+            graph['outsideLibrary'] = outside
         graph['nativeGraphDigest'] = digest(native_bytes)
         graph['lockDigest'] = digest(read_file(project / 'latent.dependencies.lock.json', 16 * 1024 * 1024))
 
@@ -160,6 +179,7 @@ if __name__ == '__main__':
     parser.add_argument('--deadline-seconds', type=int, default=1100)
     parser.add_argument('--packager', type=Path, help='assemble the standalone package with one outbound request')
     parser.add_argument('--lost-reply', action='store_true', help='build the separate controlled lost-reply fixture')
+    parser.add_argument('--outside-module', help='capture the ordinary client at an outside Go module coordinate')
     args = parser.parse_args()
     print(json.dumps(qualify(args.output, args.contracts_tool, args.deadline_seconds,
-                             lost_reply=args.lost_reply, packager=args.packager)))
+                             lost_reply=args.lost_reply, packager=args.packager, outside_module=args.outside_module)))
