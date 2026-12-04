@@ -522,8 +522,11 @@ fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_
         Poll::Ready(())
     }));
     // Acknowledged retirement does not refund the unpolled physical read/facade.
-    assert!(lifecycle.status().unwrap().stopped);
-    assert_eq!(lifecycle.status().unwrap().usage.owners, 1);
+    let at_deadline = invocation
+        .block_on(lifecycle.drain(std::time::Instant::now()))
+        .unwrap();
+    assert!(at_deadline.stopped);
+    assert_eq!(at_deadline.usage.owners, 1);
     assert_eq!(pools.snapshot().unwrap().connections, 1);
     assert_eq!(execution.budget.host_memory_bytes(), charged);
     assert!(lifecycle
@@ -549,6 +552,18 @@ fn explicit_drain_retires_current_owner_and_requires_a_normal_restart_for_fresh_
     assert!(result.stream.stopped);
     assert!(result.stream.current_generation_retired);
     assert_eq!(result.stream.usage.owners, 0);
+    // The facade has now retired. Formatting the earlier timeout must retain
+    // all its original counters, including the outstanding read and owner.
+    let original = serde_json::to_value(&at_deadline).unwrap();
+    let retained = node
+        .providers
+        .as_ref()
+        .unwrap()
+        .drain_report(at_deadline)
+        .unwrap();
+    assert_eq!(retained.outcome, "retained-owners-not-refunded");
+    assert_eq!(serde_json::to_value(&retained.stream).unwrap(), original);
+    assert!(!retained.execution_permission);
     physical::wait_for_audit_retirement(&execution.budget, session_bytes, &invocation);
     assert_eq!(execution.budget.host_memory_bytes(), session_bytes);
     assert_eq!(execution.budget.outstanding_reservations(), 4);

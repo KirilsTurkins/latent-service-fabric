@@ -430,7 +430,10 @@ deadline. Retained work remains charged; a timeout is not a refund. The owner
 count includes the registered connections and opening rows described above.
 A zero owner count is reported as `retirement-unconfirmed`: an empty
 logical snapshot does not establish physical kernel retirement. A nonzero count is
-reported as `retained-owners-not-refunded`. Drain permanently stops this stream
+reported as `retained-owners-not-refunded`. The drain result records the stream
+counters observed when the drain completed or reached its deadline. A subsequent
+status request may show fewer owners as the remaining work retires.
+Drain permanently stops this stream
 manager, so fresh work requires a normal node restart. `SIGINT` and `SIGTERM`
 retain their original shutdown path and interrupt a pending control operation.
 Restart uses the protected file's current generation and actual startup
