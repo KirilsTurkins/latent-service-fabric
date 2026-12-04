@@ -249,6 +249,13 @@ no ambient WASI filesystem imports. Selected-source `read` of stdin returns
 returns `ENOTSUP`, and other file descriptors and mixed descriptor polling are
 not supported. This combination has not been qualified through a signed node.
 
+The optional `c-stream-nonblocking-stdio-v2` profile also binds wasi-libc's
+vector read to the invocation's socket table. `fread(stdin, ...)` sets the
+stream error indicator and returns zero items with `EBADF`. Socket reads use
+the same partial-transfer, readiness and descriptor limits as `readv`.
+The signed controls exercise a closed standard input and two fresh TCP
+exchanges, including a read through wasi-libc's own vector ABI.
+
 ## Optional closed signal and jump declarations
 
 A cooperative C project may explicitly select `c-closed-signal-jump-headers-v1`:

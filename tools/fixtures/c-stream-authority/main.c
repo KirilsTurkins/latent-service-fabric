@@ -55,7 +55,15 @@ static bool passive_address(const char *service) {
 }
 
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
-static bool nonblocking_exchange(uint16_t port, bool denied, char *diagnostic, size_t capacity) {
+#include <wasi/api.h>
+
+static ssize_t libc_vector_read(int fd, char *bytes, size_t capacity) {
+    __wasi_iovec_t vector = {.buf = (uint8_t *)bytes, .buf_len = capacity};
+    __wasi_size_t received = 0;
+    return __wasi_fd_read((__wasi_fd_t)fd, &vector, 1, &received) ? -1 : (ssize_t)received;
+}
+
+static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, char *diagnostic, size_t capacity) {
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(port),
                                  .sin_addr.s_addr = htonl(0x7f000001u)};
     int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -105,7 +113,8 @@ static bool nonblocking_exchange(uint16_t port, bool denied, char *diagnostic, s
     stage = "read";
     size_t used = 0;
     while (used < sizeof(data)) {
-        ssize_t n = recv(fd, data + used, sizeof(data) - used, 0);
+        ssize_t n = libc_read ? libc_vector_read(fd, data + used, sizeof(data) - used)
+                              : recv(fd, data + used, sizeof(data) - used, 0);
         if (n <= 0) goto done;
         used += (size_t)n;
     }
@@ -186,11 +195,20 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
                 if (standard_connect(NULL, service, AI_PASSIVE, true)) result = "standard-permission-denied";
                 break;
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+            case 'i': {
+                unsigned char byte = 0xa5;
+                errno = 0;
+                if (fread(&byte, 1, 1, stdin) == 0 && ferror(stdin) && errno == EBADF && byte == 0xa5)
+                    result = "closed-standard-input";
+                clearerr(stdin);
+                break;
+            }
+            case 'v':
             case 'n':
-                if (nonblocking_exchange((uint16_t)port, false, diagnostic, sizeof(diagnostic))) result = "nonblocking-pong-and-eof";
+                if (nonblocking_exchange((uint16_t)port, false, input->ptr[0] == 'v', diagnostic, sizeof(diagnostic))) result = "nonblocking-pong-and-eof";
                 break;
             case 'e':
-                if (nonblocking_exchange((uint16_t)port, true, diagnostic, sizeof(diagnostic))) result = "nonblocking-denied";
+                if (nonblocking_exchange((uint16_t)port, true, false, diagnostic, sizeof(diagnostic))) result = "nonblocking-denied";
                 break;
 #endif
             case 'w':

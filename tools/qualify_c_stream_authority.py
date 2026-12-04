@@ -239,9 +239,10 @@ def execute(artifact, native, output, *, nonblocking=False):
         observe('fresh-allowed', 'a', allowed, 'wrote-three', 1)
         if nonblocking:
             observe('nonblocking-alternate', 'e', alternate, 'nonblocking-denied')
-            for name in ('nonblocking-exchange', 'fresh-nonblocking-exchange'):
+            observe('closed-standard-input', 'i', allowed, 'closed-standard-input')
+            for name, mode in (('nonblocking-exchange', 'n'), ('fresh-nonblocking-exchange', 'v')):
                 with ThreadPoolExecutor(max_workers=1) as worker:
-                    observe(name, 'n', allowed, 'nonblocking-pong-and-eof', 1, worker.submit(exchange_peer, peers))
+                    observe(name, mode, allowed, 'nonblocking-pong-and-eof', 1, worker.submit(exchange_peer, peers))
         operator.revoke()
         observe('revoked', 'a', allowed, None)
         audit_cleanup_ready(client)
