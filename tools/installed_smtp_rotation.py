@@ -36,12 +36,12 @@ def control_result(node, client, operation, output):
     return status
 
 
-def rotation_read_outcome(client, activation, start_millis, end_millis):
-    """Match the original stream read and its durable conclusion within the reload interval."""
+def original_stream_operations(client, activation, start_millis, end_millis):
+    """Retain the typed stream events for one activation within its invocation interval."""
     args = ('audit', 'query', '--scope', 'tenant', '--from-unix-millis', str(start_millis),
             '--to-unix-millis', str(end_millis), '--page-size', '32')
     token = None
-    attempts, outcomes = [], []
+    events = []
     for _ in range(24):
         extra = ('--page-token', token) if token is not None else ()
         page = client.call(*args, *extra)['data']
@@ -49,24 +49,39 @@ def rotation_read_outcome(client, activation, start_millis, end_millis):
             payload = record['data']
             value = payload.get('attempt') or payload.get('outcome') or {}
             identity = (value.get('identities') or {}).get('capability') or {}
-            if (identity.get('rootActivation'), identity.get('capability'), identity.get('operation')) != (
-                    activation, stream.CAPABILITY, 'read'):
+            operation = identity.get('operation')
+            if (identity.get('rootActivation') != activation or identity.get('capability') != stream.CAPABILITY
+                    or operation not in stream.OPERATIONS):
                 continue
+            # The wire service emits a closed outcome and reason. Keep only the
+            # correlation fields, never request inputs, endpoint data or payloads.
+            event = {'sequence': record['sequence'], 'operation': operation}
             if 'attempt' in payload:
-                attempts.append(record['sequence'])
-            if 'outcome' in payload:
-                outcomes.append(value)
+                event['kind'] = 'attempt'
+            else:
+                event.update(kind='outcome', attemptSequence=value['attemptSequence'],
+                             result=value['result'], reason=value['reason'])
+            events.append(event)
         token = page['page']['nextPageToken']
         if token is None:
-            break
-    require(token is None and len(attempts) == len(outcomes) == 1
-            and outcomes[0]['attemptSequence'] == attempts[0], 'installed-rotation-original-read-journal')
+            return {'events': events, 'scopeUnknownOutcomes': int(page['coverage']['unknownOutcomes'])}
+    require(False, 'installed-smtp-original-operation-page-limit')
+
+
+def rotation_read_outcome(client, activation, start_millis, end_millis):
+    """Match the original stream read and its durable conclusion within the reload interval."""
+    observed = original_stream_operations(client, activation, start_millis, end_millis)
+    reads = [event for event in observed['events'] if event['operation'] == 'read']
+    attempts = [event['sequence'] for event in reads if event['kind'] == 'attempt']
+    outcomes = [event for event in reads if event['kind'] == 'outcome']
+    require(len(attempts) == len(outcomes) == 1 and outcomes[0]['attemptSequence'] == attempts[0],
+            'installed-rotation-original-read-journal')
     outcome = outcomes[0]
     # The original read can be fenced before dispatch or become uncertain after dispatch.
     allowed = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
                ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
     pair = outcome['result'], outcome['reason']
-    require(pair in allowed and int(page['coverage']['unknownOutcomes']) == allowed[pair],
+    require(pair in allowed and observed['scopeUnknownOutcomes'] == allowed[pair],
             'installed-rotation-original-read-conclusion')
     return {'attemptSequence': attempts[0], 'result': pair[0], 'reason': pair[1],
             'unknownOutcomes': allowed[pair]}
