@@ -58,6 +58,9 @@ public final class RuntimePlugin implements TeaVMPlugin {
     }
 
     private void transform(ClassHolder cls, ClassHolderTransformerContext context) {
+        if (applicationClasses.contains(cls.getName())) {
+            InitializerActions.specialize(cls, context.getHierarchy());
+        }
         StandardTimerMethods.transform(cls, context);
         normalizeOwnedConcurrentReferences(cls);
         normalizeOwnedTimerReferences(cls);
