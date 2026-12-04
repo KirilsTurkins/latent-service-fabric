@@ -3,7 +3,6 @@ import asyncio
 import hashlib
 import json
 from pathlib import Path
-import select
 import ssl
 import tempfile
 import unittest
@@ -63,7 +62,7 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
 
                 def send(data):
                     if data == b'220 Begin TLS\r\n':
-                        handoffs.append((writer.get_extra_info('socket'), gate, plaintext))
+                        handoffs.append((writer.transport.is_reading(), gate, plaintext))
                     write(data)
 
                 async def wait_for_client():
@@ -86,19 +85,28 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
                     self.assertEqual(await reader.readline(), b'250 STARTTLS\r\n')
                     writer.write(b'STARTTLS\r\n')
                     self.assertEqual(await reader.readline(), b'220 Begin TLS\r\n')
+                    reading, gate, plaintext = handoffs[-1]
+                    sent = asyncio.Event()
+                    transport = writer.transport
+                    write = transport.write
+
+                    def send_client_hello(data):
+                        write(data)
+                        sent.set()
+
+                    transport.write = send_client_hello
                     handshake = asyncio.create_task(writer.start_tls(context, server_hostname=peer.server_name))
-                    sock, gate, plaintext = handoffs[-1]
                     try:
-                        # Give the old protocol a readable socket while the 220 write
-                        # is suspended. Merely opening a new TLS connection misses this.
-                        while not plaintext.is_set() and not select.select([sock], [], [], 0)[0]:
-                            await asyncio.sleep(0.001)
-                        await asyncio.sleep(0)
-                        if plaintext.is_set():
+                        # IOCP can complete a paused read before the socket reports
+                        # readiness. Observe the actual client write on either event loop.
+                        await sent.wait()
+                        if reading:
+                            await plaintext.wait()
                             handshake.cancel()
                             await asyncio.gather(handshake, return_exceptions=True)
                             self.fail('ClientHello reached the plaintext SMTP reader')
                     finally:
+                        transport.write = write
                         gate.set()
                     await handshake
                     writer.write(b'EHLO localhost\r\n')

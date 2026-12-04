@@ -2,7 +2,7 @@
 FROM python@sha256:e32be0e55814a08977501ca863271d9bd02443710db8f2afaf8372e2c4508530 AS python
 FROM ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3
 ARG DEBIAN_FRONTEND=noninteractive
-ARG UBUNTU_SNAPSHOT=20261129T120000Z
+ARG UBUNTU_SNAPSHOT=20261204T140000Z
 # The pinned Python image supplies TLS roots until the pinned Ubuntu CA package
 # is installed. Repository signatures remain checked by Ubuntu's archive keyring.
 COPY --from=python /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
