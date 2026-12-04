@@ -119,6 +119,8 @@ pub struct WasmtimeConfig {
     pub transactional_state: bool,
     /// Additive V7 HTTP phase interface; no provider or destination is implied.
     pub http_phase_timing: bool,
+    /// Enable the V8 companion on the installed development TCP provider.
+    pub nonblocking_outbound_streams: bool,
     pub target_triple: String,
     pub cpu_feature_set: String,
     pub maximum_component_bytes: usize,
@@ -211,6 +213,7 @@ impl Default for WasmtimeConfig {
             java_guest: false,
             transactional_state: false,
             http_phase_timing: false,
+            nonblocking_outbound_streams: false,
             activation_runtime: None,
             owned_native_stacks: false,
             owned_native_threads: false,
@@ -325,6 +328,11 @@ impl WasmtimeConfig {
         }
         if self.owned_native_threads
             && (!self.owned_native_stacks || self.java_guest || self.transactional_state)
+        {
+            return Err(invalid_config());
+        }
+        if self.nonblocking_outbound_streams
+            && (!cfg!(target_os = "linux") || self.transactional_state)
         {
             return Err(invalid_config());
         }

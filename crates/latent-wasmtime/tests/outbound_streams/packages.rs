@@ -7,15 +7,27 @@ use serde_json::{json, Value};
 #[path = "../../../latent-packaging/tests/fixtures/mod.rs"]
 mod fixture;
 
+#[path = "../../../latent-packaging/tests/sbom_association/support.rs"]
+#[allow(dead_code)]
+mod sbom;
+
 pub fn budget_json() -> Value {
     json!({"cpuFuel":100_000_000,"memoryBytes":4_194_304,"wallTimeLimitMillis":5000,"childCalls":0,
         "outboundRequests":8,"stateReadBytes":0,"stateWriteBytes":0,"blobReadBytes":0,"blobWriteBytes":0,"logBytes":0,"effectCount":0})
 }
 pub fn capsule(port: u16) -> PackageBundle {
-    build(
-        "outbound-streams",
+    probe(
         component::bytes(port),
         include_str!("streams-probe.wit"),
+        false,
+    )
+}
+
+pub fn probe(bytes: Vec<u8>, source: &str, nonblocking: bool) -> PackageBundle {
+    build(
+        "outbound-streams",
+        bytes,
+        source,
         component::CONTRACT,
         vec![function(
             "run",
@@ -23,7 +35,7 @@ pub fn capsule(port: u16) -> PackageBundle {
             vec![json!({"name":"which","value_type":"U32","documentation":null})],
             json!("U32"),
         )],
-        true,
+        nonblocking,
     )
 }
 #[expect(
@@ -45,7 +57,7 @@ fn build(
     source: &str,
     contract: &str,
     functions: Vec<Value>,
-    caller: bool,
+    nonblocking: bool,
 ) -> PackageBundle {
     let package = format!("tests:{name}");
     let world = format!("{package}/service@1.0.0");
@@ -62,13 +74,14 @@ fn build(
         .as_object_mut()
         .unwrap()
         .remove("tenant");
-    manifest["metadata"]["name"] = json!(if caller { "caller" } else { "callee" });
+    manifest["metadata"]["name"] = json!("caller");
     manifest["component"]["world"] = json!(world);
     manifest["exports"] = json!([contract]);
-    manifest["imports"] = if caller {
-        json!([{"contract":component::CAP,"optional":false}])
+    let original = json!({"contract":component::CAP,"optional":false});
+    manifest["imports"] = if nonblocking {
+        json!([original, {"contract":latent_capabilities::broker::network::nonblocking::INTERFACE,"optional":false}])
     } else {
-        json!([])
+        json!([original])
     };
     manifest["execution"]["limits"] = budget_json();
     manifest["execution"]["threading"] = json!("single-threaded");
@@ -93,7 +106,7 @@ fn build(
             contracts.clone(),
         ),
     ];
-    if caller {
+    {
         let wit = latent_core::PHASE3_HOST_ABI_V5
             .interface(component::CAP)
             .unwrap()
@@ -111,15 +124,34 @@ fn build(
             wit.as_bytes().to_vec(),
         ));
     }
+    let mut dependencies = vec!["latent:network@0.1.0".to_owned()];
+    if nonblocking {
+        let path = "wit/network-nonblocking.wit";
+        let wit = latent_core::PHASE3_HOST_ABI_V8
+            .interface(latent_capabilities::broker::network::nonblocking::INTERFACE)
+            .unwrap()
+            .wit;
+        let id = "latent:network-nonblocking@0.2.0".to_owned();
+        locked.push(WitLockedPackage {
+            id: id.clone(),
+            source_path: path.into(),
+            digest: artifact_blob_digest(wit.as_bytes()),
+            dependencies: dependencies.clone(),
+        });
+        layers.push(fixture::layer(
+            path,
+            LayerRole::Asset,
+            "text/plain",
+            wit.as_bytes().to_vec(),
+        ));
+        dependencies.push(id);
+        dependencies.sort();
+    }
     locked.push(WitLockedPackage {
         id: format!("{package}@1.0.0"),
         source_path: "wit/service.wit".into(),
         digest: artifact_blob_digest(source.as_bytes()),
-        dependencies: if caller {
-            vec!["latent:network@0.1.0".into()]
-        } else {
-            vec![]
-        },
+        dependencies,
     });
     layers.push(fixture::layer(
         "wit/service.wit",
@@ -127,6 +159,7 @@ fn build(
         "text/plain",
         source.as_bytes().to_vec(),
     ));
+    locked.sort_by(|left, right| left.id.cmp(&right.id));
     let lock = WitLock {
         format_version: 1,
         world,
@@ -139,18 +172,21 @@ fn build(
         "application/vnd.latent.wit-lock.v1+json",
         encode_wit_lock(&lock, latent_artifacts::package::PackageLimits::default()).unwrap(),
     ));
-    latent_packaging::build_package(
-        PackageInput {
-            kind: latent_artifacts::package::PackageKind::Capsule,
-            name: name.into(),
-            version: "1.0.0".into(),
-            entrypoint: "component.wasm".into(),
-            annotations: std::collections::BTreeMap::default(),
-            layers,
-        },
-        latent_packaging::PackagingLimits::default(),
-    )
-    .unwrap()
+    let input = PackageInput {
+        kind: latent_artifacts::package::PackageKind::Capsule,
+        name: name.into(),
+        version: "1.0.0".into(),
+        entrypoint: "component.wasm".into(),
+        annotations: std::collections::BTreeMap::default(),
+        layers,
+    };
+    if nonblocking {
+        let inventory = sbom::inventory(&input);
+        latent_packaging::build_package_with_sbom(input, inventory, Default::default()).unwrap()
+    } else {
+        latent_packaging::build_package(input, latent_packaging::PackagingLimits::default())
+            .unwrap()
+    }
 }
 pub fn artifact(bundle: &PackageBundle) -> latent_artifacts::CapsuleArtifact {
     use latent_manifest::{JsonManifestCodec, ManifestCodec};

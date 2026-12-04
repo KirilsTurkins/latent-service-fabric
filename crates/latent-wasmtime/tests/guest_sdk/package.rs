@@ -436,7 +436,6 @@ pub fn catalog(
     policy: SupplyChainPolicy,
     memory_ceiling: Option<u64>,
 ) -> Arc<DirectoryArtifactRepository> {
-    let clock = Arc::new(FixtureClock(SystemSupplyChainClock.now().unwrap()));
     let mut runtime = super::support::config();
     if let Some(memory_ceiling) = memory_ceiling {
         // Match the separately configured service fixture's explicit ceiling.
@@ -444,6 +443,15 @@ pub fn catalog(
         // ordinary SDK packages retain their original 128 MiB profile.
         runtime.maximum_memory_bytes = memory_ceiling;
     }
+    catalog_with_runtime(root, policy, runtime)
+}
+
+pub fn catalog_with_runtime(
+    root: &Path,
+    policy: SupplyChainPolicy,
+    runtime: latent_wasmtime::WasmtimeConfig,
+) -> Arc<DirectoryArtifactRepository> {
+    let clock = Arc::new(FixtureClock(SystemSupplyChainClock.now().unwrap()));
     let authority = Arc::new(
         SupplyChainAuthority::open_with_runtime(
             &root.join("trust"),

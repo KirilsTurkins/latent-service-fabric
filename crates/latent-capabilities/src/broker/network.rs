@@ -139,6 +139,11 @@ pub struct StreamNodeUsage {
 }
 
 pub trait OutboundStreamInvoker: Send + Sync {
+    /// Physical companion support is independent of endpoint authorization.
+    fn supports_nonblocking(&self) -> bool {
+        false
+    }
+
     fn start(
         &self,
         session: &CapabilitySession,

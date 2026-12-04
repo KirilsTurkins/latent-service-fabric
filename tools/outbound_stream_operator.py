@@ -107,7 +107,7 @@ def configure(settings, installation, bindings, *, development_profile=False):
             pending.extend((child, depth + 1) for child in value.values())
         elif isinstance(value, list):
             pending.extend((child, depth + 1) for child in value)
-    members(selected, {"identity", "configuration"})
+    members(selected, {"identity", "configuration"}, {"nonblocking"})
     identity = selected["identity"]
     members(identity, {"id", "tenant", "service", "epoch"})
     for field in ("id", "tenant", "service"):

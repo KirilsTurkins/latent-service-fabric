@@ -380,9 +380,9 @@ impl ConnectAttempt for Attempt {
         let prepared = notice.admission().scope.with_session(|s| {
             s.prepare_io_future(move || async move {
                 let shared = &self.shared;
-                if shared.observing.load(std::sync::atomic::Ordering::Acquire) {
-                    return Err(error(StreamErrorCode::InvalidState));
-                }
+                // Own the same observation slot until the guarded socket handoff
+                // finishes, including while its final authority checks suspend.
+                let _exclusive = Waiter::acquire(shared)?;
                 shared.notice.current().await?;
                 poll_fn(|cx| Poll::Ready(shared.advance(cx))).await?;
                 match shared.take() {
