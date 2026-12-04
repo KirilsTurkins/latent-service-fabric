@@ -116,7 +116,7 @@ def rendezvous(client, control, name):
     require((control / name).read_bytes() == b"observed\n", "authoring-provider-marker")
 
 
-def http_cases(client, node, fixture, target, publication, port, control, probe, result, population):
+def http_cases(client, node, fixture, target, publication, port, control, probe, result, population, *, deadline_millis):
     target = grant_http(client, node, fixture, publication, target, port)
     allowed = f"http://localhost:{port}/allowed"
     denied = f"http://localhost:{port}/denied"
@@ -130,7 +130,7 @@ def http_cases(client, node, fixture, target, publication, port, control, probe,
         selected = "hold-" + kind
         mode(control, selected)
         process = start_call(client, target, "http-status", "check", [allowed], "authoring-" + kind,
-                             wall=100 if kind == "deadline" else None)
+                             wall=min(deadline_millis, target["budget"]["wallTimeLimitMillis"]) if kind == "deadline" else None)
         try:
             rendezvous(client, control, "started-" + selected)
             if kind != "deadline":

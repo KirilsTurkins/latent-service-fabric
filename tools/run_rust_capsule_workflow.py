@@ -399,8 +399,12 @@ def run(cli, node_binary, fixture, evidence, *, language="rust", noncrypto_entro
                             client, targets["greeting"], probe, result, len(names))
                     result["samples"].append(sample(client, probe, "after-tutorials", len(names)))
                     faults(client, targets["recovery"], probe, result, len(names), language=language)
+                    # A warm NativeAOT call can take over 100 ms before the peer
+                    # receives it. Give the held request time to reach the peer
+                    # within its deployment budget and the peer's 3-second hold.
                     http_cases(client, node, fixture, targets["http-status"], publications["http-status"],
-                               port, work / "peer", probe, result, len(names))
+                               port, work / "peer", probe, result, len(names),
+                               deadline_millis=1000 if language == "dotnet" else 100)
                     delete_all(client, names)
                     result["samples"].append(sample(client, probe, "after-delete", 0))
                     stop(client, node)
