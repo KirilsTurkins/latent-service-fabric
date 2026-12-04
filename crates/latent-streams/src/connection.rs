@@ -2465,29 +2465,41 @@ impl OutboundStream for Handle {
                     let call = connection
                         .authorize("close", CapabilityCallCost::new(0))
                         .await?;
-                    loop {
+                    let deadline = connection.deadline.min(call.deadline());
+                    let quarantined = loop {
                         let changed = connection.changed.notified();
                         tokio::pin!(changed);
                         changed.as_mut().enable();
-                        if {
-                            let usage = connection.usage()?;
-                            usage.pending_operations == 0 && usage.connections == 0
-                        } {
-                            break;
-                        }
-                        if tokio::time::timeout_at(connection.deadline.into(), changed)
+                        // A reader may hold the state while observing custody. Only
+                        // the original socket's physical retirement completes close.
+                        let busy = match connection.state.try_lock() {
+                            Ok(state) if state.pending == 0 && !state.has_physical_socket() => {
+                                break state.quarantined;
+                            }
+                            Ok(_) => false,
+                            Err(std::sync::TryLockError::WouldBlock) => true,
+                            Err(failure) => return Err(crate::snapshot_lock_error(failure)),
+                        };
+                        let wait = async {
+                            if busy {
+                                tokio::time::sleep(Duration::from_millis(1)).await;
+                            } else {
+                                changed.await;
+                            }
+                        };
+                        if tokio::time::timeout_at(deadline.into(), wait)
                             .await
                             .is_err()
                         {
-                            return Err(error(StreamErrorCode::Uncertain)
-                                .uncertain(connection.observe().application_write_attempted));
+                            let attempted_write = connection
+                                .state
+                                .try_lock()
+                                .map_or(true, |state| state.attempted_write);
+                            return Err(
+                                error(StreamErrorCode::Uncertain).uncertain(attempted_write)
+                            );
                         }
-                    }
-                    let quarantined = connection
-                        .state
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .quarantined;
+                    };
                     if quarantined {
                         connection.audit(call, false).await?;
                         return Err(error(StreamErrorCode::Uncertain)

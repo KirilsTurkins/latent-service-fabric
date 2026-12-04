@@ -760,3 +760,42 @@ async fn failed_successful_readiness_audit_fences_connection_without_claiming_io
 async fn original_expiry_during_readiness_audit_wins_over_ready_result() {
     bounded(Completion::Expired).await;
 }
+
+#[tokio::test]
+async fn close_waits_for_the_original_physical_state_during_inspection() {
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let original = owner(&fixture);
+    let observed = original.clone();
+    let mut close = stream.close();
+    let (entered, held) = tokio::sync::oneshot::channel();
+    let (release, resume) = std::sync::mpsc::channel();
+    let inspector = std::thread::spawn(move || {
+        let _state = original.state.lock().unwrap();
+        entered.send(()).unwrap();
+        resume.recv_timeout(Duration::from_secs(2)).unwrap();
+    });
+    held.await.unwrap();
+    assert_eq!(
+        observed.usage().unwrap_err().code,
+        StreamErrorCode::Exhausted
+    );
+    drop(observed);
+    let early = tokio::time::timeout(Duration::from_millis(75), &mut close).await;
+    release.send(()).unwrap();
+    inspector.join().unwrap();
+    assert!(early.is_err(), "close settled during inspection: {early:?}");
+    assert_eq!(close.await.unwrap().state, StreamState::Closed);
+    closed(&mut peer).await;
+    drop((peer, session));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}

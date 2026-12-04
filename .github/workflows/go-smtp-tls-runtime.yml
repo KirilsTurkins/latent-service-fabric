@@ -138,6 +138,7 @@ jobs:
         run: >-
           python3 -B tools/qualify_go_outside_smtp.py --native "$RUNNER_TEMP/go-smtp-installed-tools"
           --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside"
+          --reviewed-project "$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

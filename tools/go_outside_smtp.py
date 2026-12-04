@@ -17,7 +17,7 @@ def entry_source(module: str) -> bytes:
             'func Run(which uint32, input string) string { return mail.Run(which, input) }\n').encode()
 
 
-def capture(project: Path, candidate: Path, module: str, original: dict[str, bytes], go: Path):
+def capture(project: Path, candidate: Path, module: str, original: dict[str, bytes], go: Path, *, reviewed_downloads=None):
     entry = entry_source(module)
     (project / 'src/main.go').write_bytes(entry)
     # The source contains only standard and published Go APIs. Its package
@@ -32,8 +32,8 @@ def capture(project: Path, candidate: Path, module: str, original: dict[str, byt
         (library / 'go.mod').write_bytes(f'module {module}\n'.encode() + original['go.mod'][len(header):])
         (library / 'mail.go').write_bytes(original['main.go'])
         edit(project, 'add', identity=module, version='v0.0.0', local=library, go=go)
-        create_lock(project, go=go)
-        captured = resolve(project, candidate, go=go)
+        create_lock(project, go=go, reviewed_downloads=reviewed_downloads)
+        captured = resolve(project, candidate, go=go, reviewed_downloads=reviewed_downloads)
         review(project, candidate, digest(candidate.read_bytes()))
         modules = [a for a in captured['artifacts'] if a['metadata'].get('module') == module
                    and a['metadata'].get('assetType') == 'local-module']

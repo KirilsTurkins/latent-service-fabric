@@ -91,7 +91,8 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
 
 
 def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
-            lost_reply: bool = False, packager: Path | None = None, outside_module: str | None = None) -> dict:
+            lost_reply: bool = False, packager: Path | None = None, outside_module: str | None = None,
+            reviewed_downloads=None) -> dict:
     if type(seconds) is not int or not 30 <= seconds <= 1200 or type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-deadline-invalid')
     if outside_module is not None and (lost_reply or packager is None):
@@ -130,7 +131,8 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
             captured = resolve(project, candidate, go=go)
             review(project, candidate, digest(candidate.read_bytes()))
         else:
-            captured, outside = go_outside_smtp.capture(project, candidate, outside_module, original, go)
+            captured, outside = go_outside_smtp.capture(project, candidate, outside_module, original, go,
+                                                       reviewed_downloads=reviewed_downloads)
             source['main.go'] = read_file(project / 'src/main.go')
             for name in ('go.mod', 'go.sum'):
                 source[name] = read_file(project / name, 16 * 1024 * 1024)

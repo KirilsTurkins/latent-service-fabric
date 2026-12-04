@@ -156,7 +156,7 @@ def edit(project: Path, operation: str, *, identity: str, version: str | None = 
 
 
 def create_lock(project: Path, *, go: Path | None = None, proxy_config: Path | None = None,
-                tags: list[str] | None = None) -> dict:
+                tags: list[str] | None = None, reviewed_downloads: native.VerifiedInputs | None = None) -> dict:
     selected = native.selection({'tags': tags or []})
     with authoring.transaction(project) as (owner, app, private, sdk):
         before = authoring.source_files(app)
@@ -171,6 +171,8 @@ def create_lock(project: Path, *, go: Path | None = None, proxy_config: Path | N
             trust = go_proxy_tls.check(app, owned, policy, environment)
             environment.update(GOPROXY=policy['proxy'], GOSUMDB=policy['sumdb'], GOOS='wasip1', GOARCH='wasm',
                 GOFLAGS='-mod=mod' + (' -tags=' + ','.join(selected['tags']) if selected['tags'] else ''))
+            if reviewed_downloads is not None:
+                policy = native.use_reviewed_downloads(reviewed_downloads, owned, environment, proxy_config)
             work = native._mirror(app, owned)
             for name, raw in before.items():
                 destination = work / name; destination.parent.mkdir(parents=True, exist_ok=True)
