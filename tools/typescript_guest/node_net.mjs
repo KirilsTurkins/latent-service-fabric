@@ -478,11 +478,24 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     write(data, encoding, callback) {
       if (typeof encoding === 'function') { callback = encoding; encoding = undefined; }
       if (callback !== undefined && typeof callback !== 'function') throw error('ERR_INVALID_ARG_TYPE', 'write');
+      if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
       if (!this.#token || this.#destroyed || this.#ending) {
         const cause = error(this.#ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_SOCKET_CLOSED', 'write');
-        queue(() => { if (callback) callback(cause); this.destroy(cause); }); return false;
+        let admitted = false;
+        const notify = () => {
+          if (!admitted) return;
+          try {
+            if (callback) callback(cause);
+            this.destroy(cause);
+          } finally { --queuedRecords; }
+        };
+        // A scheduler that throws after enqueue cannot prove that the queued
+        // closure was discarded. Keep its slot and suppress later delivery.
+        ++queuedRecords;
+        this.#queuedUser(notify, [], false);
+        admitted = true;
+        return false;
       }
-      if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
       const length = writeSize(data, encoding);
       if (queuedRecords >= maxQueuedRecords || length > maxQueuedBytes - queuedBytes)
         throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');

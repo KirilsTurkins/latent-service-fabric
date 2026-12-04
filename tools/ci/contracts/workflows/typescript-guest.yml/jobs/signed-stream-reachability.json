@@ -84,7 +84,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "signed-stream-reachability-${{ github.sha }}",
-          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
+          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
           "retention-days": 7
         }
       }

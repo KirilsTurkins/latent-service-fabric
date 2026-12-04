@@ -11,6 +11,7 @@ use crate::component::{
     RuntimeInstance, StreamAny, Val, WasmList,
 };
 use crate::prelude::*;
+use crate::runtime::native_memory::NativeVec;
 use crate::store::{StoreOpaque, StoreToken};
 use crate::try_mutex::{TryMutex, TryMutexGuard};
 use crate::vm::component::{ComponentInstance, HandleCounter, HandleTable, TransmitLocalState};
@@ -339,17 +340,29 @@ pub(super) struct FlatAbi {
     pub(super) align: u32,
 }
 
+#[derive(Default)]
+struct DirectWrite {
+    written: usize,
+    error: Option<Error>,
+}
+
 struct HostBuffer<'a> {
-    dst: &'a mut Vec<u8>,
-    marked_written: &'a mut usize,
+    dst: &'a mut NativeVec<u8>,
+    state: &'a mut DirectWrite,
 }
 
 impl HostBuffer<'_> {
     fn reborrow(&mut self) -> HostBuffer<'_> {
         HostBuffer {
             dst: &mut *self.dst,
-            marked_written: &mut *self.marked_written,
+            state: &mut *self.state,
         }
+    }
+
+    fn resize(&mut self, capacity: usize) -> Result<()> {
+        self.dst.resize_with(capacity, || 0)?;
+        self.state.written = 0;
+        Ok(())
     }
 }
 
@@ -446,16 +459,42 @@ impl<'a, B> Destination<'a, u8, B> {
     /// `capacity` will only be used if the reader is a host, in which case it
     /// will update the length of the buffer, possibly zero-initializing the new
     /// elements if the new length is larger than the old length.
+    ///
+    /// If the host buffer cannot grow under its Store memory limit, the view
+    /// has no writable bytes and the producer poll returns the original error.
+    /// Use [`Self::try_as_direct`] to handle a refused size inside the producer.
     pub fn as_direct<D>(
         mut self,
         store: StoreContextMut<'a, D>,
         capacity: usize,
     ) -> DirectDestination<'a, D> {
-        if let Some(buffer) = &mut self.host_buffer {
-            *buffer.marked_written = 0;
-            buffer.dst.resize(capacity, 0);
+        if let Some(buffer) = &mut self.host_buffer
+            && buffer.state.error.is_none()
+            && let Err(error) = buffer.resize(capacity)
+        {
+            buffer.state.written = 0;
+            buffer.state.error = Some(error);
         }
+        self.direct_view(store)
+    }
 
+    /// Obtain a direct view, returning a host-buffer allocation refusal to the
+    /// producer immediately. A refused resize preserves the original backing.
+    pub fn try_as_direct<D>(
+        mut self,
+        store: StoreContextMut<'a, D>,
+        capacity: usize,
+    ) -> Result<DirectDestination<'a, D>> {
+        if let Some(buffer) = &mut self.host_buffer {
+            if buffer.state.error.is_some() {
+                bail!("a previous direct stream buffer request failed");
+            }
+            buffer.resize(capacity)?;
+        }
+        Ok(self.direct_view(store))
+    }
+
+    fn direct_view<D>(self, store: StoreContextMut<'a, D>) -> DirectDestination<'a, D> {
         DirectDestination {
             id: self.id,
             host_buffer: self.host_buffer,
@@ -475,6 +514,13 @@ pub struct DirectDestination<'a, D: 'static> {
 #[cfg(feature = "std")]
 impl<D: 'static> std::io::Write for DirectDestination<'_, D> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self
+            .host_buffer
+            .as_ref()
+            .is_some_and(|buffer| buffer.state.error.is_some())
+        {
+            return Err(std::io::ErrorKind::OutOfMemory.into());
+        }
         let rem = self.remaining();
         let n = rem.len().min(buf.len());
         rem[..n].copy_from_slice(&buf[..n]);
@@ -498,7 +544,11 @@ impl<D: 'static> DirectDestination<'_, D> {
 
     fn remaining_(&mut self) -> Result<&mut [u8]> {
         if let Some(buffer) = self.host_buffer.as_mut() {
-            return Ok(buffer.dst);
+            return Ok(if buffer.state.error.is_some() {
+                &mut []
+            } else {
+                buffer.dst
+            });
         }
         let transmit = self
             .store
@@ -555,7 +605,9 @@ impl<D: 'static> DirectDestination<'_, D> {
         if let Some(buffer) = self.host_buffer.as_mut() {
             // Note that this `.unwrap` is a documented panic condition of
             // `mark_written`.
-            *buffer.marked_written = buffer.marked_written.checked_add(count).unwrap();
+            if buffer.state.error.is_none() {
+                buffer.state.written = buffer.state.written.checked_add(count).unwrap();
+            }
         } else {
             let transmit = self
                 .store
@@ -2428,7 +2480,7 @@ enum ReadState {
     /// Both the read and write ends are owned by the host.
     HostToHost {
         accept: HostAcceptFactory,
-        buffer: Vec<u8>,
+        buffer: NativeVec<u8>,
         limit: usize,
     },
     /// The read end has been dropped.
@@ -2829,10 +2881,10 @@ impl<T> StoreContextMut<'_, T> {
                                     bail_bug!("expected WriteState::HostReady")
                                 };
 
-                                let mut host_written = 0;
+                                let mut direct = DirectWrite::default();
                                 let mut host_buffer =
                                     if let ReadState::HostToHost { buffer, .. } = &mut transmit.read {
-                                        Some(mem::take(buffer))
+                                        Some(buffer.take_buffer())
                                     } else {
                                         None
                                     };
@@ -2846,7 +2898,7 @@ impl<T> StoreContextMut<'_, T> {
                                         host_buffer: host_buffer.as_mut().map(|b| {
                                             HostBuffer {
                                                 dst: b,
-                                                marked_written: &mut host_written,
+                                                state: &mut direct,
                                             }
                                         }),
                                         _phantom: PhantomData,
@@ -2861,12 +2913,15 @@ impl<T> StoreContextMut<'_, T> {
                                     ReadState::HostToHost { buffer, limit, .. },
                                 ) = (host_buffer, &mut transmit.read)
                                 {
-                                    *limit = host_written;
+                                    *limit = direct.written;
                                     *buffer = host_buffer;
                                     *limit
                                 } else {
                                     0
                                 };
+                                if let Some(error) = direct.error {
+                                    return Err(error);
+                                }
 
                                 {
                                     let WriteState::HostReady {
@@ -3026,10 +3081,10 @@ impl<T> StoreContextMut<'_, T> {
                                     bail_bug!("expected WriteState::HostReady")
                                 };
 
-                                let mut host_written = 0;
+                                let mut direct = DirectWrite::default();
                                 let mut host_buffer =
                                     if let ReadState::HostToHost { buffer, .. } = &mut transmit.read {
-                                        Some(mem::take(buffer))
+                                        Some(buffer.take_buffer())
                                     } else {
                                         None
                                     };
@@ -3043,7 +3098,7 @@ impl<T> StoreContextMut<'_, T> {
                                         host_buffer: host_buffer.as_mut().map(|b| {
                                             HostBuffer {
                                                 dst: b,
-                                                marked_written: &mut host_written,
+                                                state: &mut direct,
                                             }
                                         }),
                                         _phantom: PhantomData,
@@ -3058,12 +3113,15 @@ impl<T> StoreContextMut<'_, T> {
                                     ReadState::HostToHost { buffer, limit, .. },
                                 ) = (host_buffer, &mut transmit.read)
                                 {
-                                    *limit = host_written;
+                                    *limit = direct.written;
                                     *buffer = host_buffer;
                                     *limit
                                 } else {
                                     0
                                 };
+                                if let Some(error) = direct.error {
+                                    return Err(error);
+                                }
 
                                 {
                                     let WriteState::HostReady {
@@ -3460,6 +3518,7 @@ impl<T> StoreContextMut<'_, T> {
                 } else {
                     None
                 };
+                let host_buffer = NativeVec::with_capacity(0, factory_memory.clone())?;
                 let WriteState::HostReady { produce, .. } = mem::replace(
                     &mut transmit.write,
                     WriteState::HostReady {
@@ -3479,7 +3538,7 @@ impl<T> StoreContextMut<'_, T> {
 
                 transmit.read = ReadState::HostToHost {
                     accept,
-                    buffer: Vec::new(),
+                    buffer: host_buffer,
                     limit: 0,
                 };
 

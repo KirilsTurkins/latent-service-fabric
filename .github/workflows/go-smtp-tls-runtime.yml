@@ -19,6 +19,10 @@ on:
         description: With v7 and published, exercise the packaged client on the standalone node
         type: boolean
         default: false
+      qualify-provider-rotation:
+        description: With the installed published v7 client, rotate a live provider generation
+        type: boolean
+        default: false
   push:
     branches: ['feat/go-smtp-starttls-20261020', 'feat/go-smtp-v7-20261110', 'feat/go-published-smtp-v7-20261110', 'fix/go-smtp-reference-pin-20261110', 'test/go-smtp-lost-reply-20261110']
 
@@ -111,6 +115,13 @@ jobs:
             --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
             --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
+      - name: Rotate the installed provider during the original published SMTP connection
+        if: inputs.qualify-installed-smtp && inputs.qualify-provider-rotation
+        run: |
+          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
+            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
+            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
+            --output "$RUNNER_TEMP/go-smtp-tls-runtime/rotation" --rotate-provider
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,6 +130,7 @@ jobs:
           path: |
             ${{ runner.temp }}/go-smtp-tls-runtime/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/*.log
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json

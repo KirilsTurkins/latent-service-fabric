@@ -147,19 +147,23 @@ reports `EIO`. The table reuses a closed slot with its peer information cleared.
 unconnected activation and the refusal after revocation.
 
 Selected C source can use `getaddrinfo` and `freeaddrinfo` for strictly dotted
-decimal IPv4 addresses and a decimal port from 0 through 65535. A missing
-service selects port 0; a missing node or nonnumeric hostname returns
-`EAI_NONAME` without contacting a resolver. Named services return `EAI_SERVICE`
-(or `EAI_NONAME` with `AI_NUMERICSERV`), and ports beyond the five-digit,
-65535 bound return `EAI_SERVICE`. The supported flags are `AI_NUMERICHOST`,
-`AI_NUMERICSERV` and `AI_CANONNAME`. The last returns an owned canonical
-numeric literal derived from the parsed address, not a hostname or a grant.
-Flags such as `AI_ADDRCONFIG` and `AI_PASSIVE` return `EAI_BADFLAGS`. IPv6 returns
-`EAI_FAMILY`, and datagram or non-TCP requests return `EAI_SOCKTYPE`. Each
-successful call owns a separate result in the original bounded guest memory;
-`freeaddrinfo` releases it. The result is not an endpoint grant, and legacy
-hostname lookup functions remain unavailable. `gai_strerror` provides static
-C-locale messages for resolver error codes without consulting a host resolver.
+decimal IPv4 addresses and decimal ports from 0 through 65535. With a service
+and a null node, `getaddrinfo` returns the IPv4 loopback address `127.0.0.1`,
+or the wildcard address `0.0.0.0` with `AI_PASSIVE`. An explicit IPv4 literal
+selects the same address with either flag setting. Connecting still requires
+authority for the resolved address and port. The client profile refuses
+`bind` and `listen`. [RFC 3493, section 6.1](https://www.rfc-editor.org/rfc/rfc3493.html#section-6.1)
+
+A missing service selects port 0. Two missing inputs or a nonnumeric host
+return `EAI_NONAME`. Named services return `EAI_SERVICE` (or `EAI_NONAME`
+with `AI_NUMERICSERV`). Out-of-range ports return `EAI_SERVICE`. The available
+flags are `AI_NUMERICHOST`, `AI_NUMERICSERV`, `AI_PASSIVE` and `AI_CANONNAME`.
+The last flag returns an owned canonical spelling for an explicit numeric
+literal and a null canonical-name pointer for an omitted node. Other flags,
+including `AI_ADDRCONFIG`, return `EAI_BADFLAGS`. IPv6 returns `EAI_FAMILY`.
+Datagram and non-TCP requests return `EAI_SOCKTYPE`. Each successful call
+allocates a separate result in the bounded guest memory. `freeaddrinfo`
+releases it. `gai_strerror` provides static C-locale diagnostics.
 `getnameinfo` renders a supplied IPv4 address or port only when the requested
 output has `NI_NUMERICHOST` or `NI_NUMERICSERV`, respectively; it performs no
 reverse lookup or service-name lookup and creates no endpoint grant. A requested
