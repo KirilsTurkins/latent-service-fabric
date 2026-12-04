@@ -44,6 +44,11 @@
             "description": "With v7 and published, exercise the packaged client on the standalone node",
             "type": "boolean"
           },
+          "qualify-outside-smtp": {
+            "default": false,
+            "description": "With v7 and published, capture and invoke a private client at two distinct Go module coordinates",
+            "type": "boolean"
+          },
           "qualify-provider-rotation": {
             "default": false,
             "description": "With the installed published v7 client, rotate a live provider generation",
@@ -59,7 +64,7 @@
   "requiredJobs": [
     "runtime"
   ],
-  "reviewReason": "Exercise an explicit protected generation change while an installed published SMTP client holds its original connection.",
+  "reviewReason": "Qualify the published v7 Go client with the existing signed reference and an explicitly selected standalone node using the same packaged component.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
