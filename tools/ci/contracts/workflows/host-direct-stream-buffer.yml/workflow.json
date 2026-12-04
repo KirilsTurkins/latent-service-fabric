@@ -1,0 +1,42 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "host-direct-stream-buffer-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Host direct stream buffer ownership",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "crates/vendor/wasmtime/src/runtime/component/concurrent/futures_and_streams.rs",
+          "crates/vendor/wasmtime/src/runtime/component/concurrent/futures_and_streams/buffers.rs",
+          "crates/vendor/wasmtime/src/runtime/native_memory.rs",
+          "crates/latent-wasmtime/src/host/native_stream_outer_tests.rs",
+          "crates/latent-wasmtime/src/host/native_stream_outer_tests/**",
+          "crates/latent-wasmtime/src/host/native-stream-outers.wat",
+          ".github/workflows/host-direct-stream-buffer.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "ownership"
+  ],
+  "reviewReason": "Run the direct stream buffer controls with a compiled canonical stream fixture and the selected Wasmtime source.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/host-direct-stream-buffer.yml"
+}

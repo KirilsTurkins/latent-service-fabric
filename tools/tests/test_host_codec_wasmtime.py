@@ -52,6 +52,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
                          'src/runtime/component/concurrent/host_futures/LICENSE-MIT',
                          'src/runtime/component/concurrent/host_futures/LICENSE-APACHE',
                          'src/runtime/component/concurrent/futures_and_streams.rs',
+                         'src/runtime/component/concurrent/futures_and_streams/buffers.rs',
                          'src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs',
                          'src/runtime/component/concurrent/pending_future.rs',
                          'src/runtime/component/concurrent/inline_future_tests.rs',
@@ -186,7 +187,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
                       source.COHORT + '";', compiled)
 
     def test_actual_table_hook_sources_and_new_cohort_require_exact_postimages(self):
-        self.assertEqual(source.COHORT, 'wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42')
+        self.assertEqual(source.COHORT, 'wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
