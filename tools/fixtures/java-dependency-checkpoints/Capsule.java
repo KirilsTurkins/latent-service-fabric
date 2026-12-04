@@ -37,13 +37,17 @@ public final class Capsule {
         static final String VALUE = java.security.AccessController.doPrivileged(new InitialAction());
     }
 
+    private static final class ReleaseAction implements Runnable {
+        public void run() {
+            while (!actionStarted) { /* The managed callback publishes the volatile flag. */ }
+            actionReleased = true;
+        }
+    }
+
     @SuppressWarnings("removal")
     private static String actions() {
         String initial = InitialValue.VALUE;
-        Thread sibling = new Thread(() -> {
-            while (!actionStarted) { /* The managed callback publishes the volatile flag. */ }
-            actionReleased = true;
-        });
+        Thread sibling = new Thread(new ReleaseAction());
         sibling.start();
         String managed = java.security.AccessController.doPrivileged(new WaitingAction());
         try {
