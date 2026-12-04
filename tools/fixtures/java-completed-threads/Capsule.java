@@ -45,6 +45,9 @@ public final class Capsule {
         if (!mode.equals("gc")) return Result.err("unknown mode");
         try {
             WeakReference<?>[] observed = joined();
+            // The join notification may still be calling its resumed Fiber.
+            // Collect on a later timer turn, after that callback has returned.
+            Thread.sleep(1);
             WeakReference<Object> control = discarded();
             System.gc();
             if (control.get() != null) return Result.err("reference collection did not occur");
