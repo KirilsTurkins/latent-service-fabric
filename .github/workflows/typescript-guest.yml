@@ -777,6 +777,20 @@ jobs:
           path: |
             ${{ runner.temp }}/result/*.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json
+            ${{ runner.temp }}/artifact/build-observation.json
+            ${{ runner.temp }}/artifact/source-inputs.json
+            ${{ runner.temp }}/artifact/package-source.json
+            ${{ runner.temp }}/artifact/package-inputs.json
+            ${{ runner.temp }}/artifact/capsule.json
+            ${{ runner.temp }}/artifact/deployment.json
+            ${{ runner.temp }}/artifact/contracts.json
+            ${{ runner.temp }}/artifact/wit-lock.json
+            ${{ runner.temp }}/artifact/compatibility-report.json
+            ${{ runner.temp }}/artifact/typescript-runtime-selection.json
+            ${{ runner.temp }}/artifact/typescript-entropy-selection.json
+            ${{ runner.temp }}/artifact/typescript-buffer-selection.json
+            ${{ runner.temp }}/artifact/typescript-net-selection.json
+            ${{ runner.temp }}/artifact/wit/**/*.wit
             ${{ runner.temp }}/artifact/bundle-selected-inputs.json
             ${{ runner.temp }}/artifact/component.wasm
           if-no-files-found: warn
