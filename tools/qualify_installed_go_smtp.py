@@ -243,7 +243,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, obse
             from tools import installed_smtp_current_generation as current
             for action in ('unchanged-reload', 'publish-current'):
                 observe(action, allowed.port, ['published-smtp-plain'], None, [1, 0],
-                        on_accept=partial(current.observe, action, client, node, target, allowed))
+                        on_accept=partial(current.observe, action, client, node, target, allowed,
+                                          partial(step_peers, selector, peers)))
                 current.verify(report['cases'][-1])
         if guest_starttls:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
