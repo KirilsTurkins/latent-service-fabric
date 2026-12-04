@@ -35,7 +35,7 @@ def relocated_python(executable: Path, prefix: Path) -> tuple[str, list[str]]:
 
 def configure(output: Path, project: Path, kit: Path, expected: str, zig: Path, cmake: Path,
               label: str, *, present: bool, wrong_compiler: bool = False,
-              omit_socket: bool = False, sdk_root: Path = ROOT):
+              omit_socket: bool = False, nonblocking: bool = False, sdk_root: Path = ROOT):
     sandbox = shutil.which('bwrap')
     if sys.platform != 'linux' or not sandbox or not cmake.is_relative_to('/usr'):
         raise ValueError('c-feature-control-requires-linux-system-cmake-and-bubblewrap')
@@ -70,11 +70,37 @@ def configure(output: Path, project: Path, kit: Path, expected: str, zig: Path, 
                 '-DLSF_C_FEATURE_EXPECT=' + expected, '-DLSF_C_FEATURE_PYTHON=' + python,
                 '-DLSF_EXPECT_FEATURE=' + ('ON' if present else 'OFF'),
                 '-DLSF_EXPECT_SOCKET=' + ('OFF' if omit_socket else 'ON'),
-                '-DLSF_OMIT_SOCKET_SOURCE=' + ('ON' if omit_socket else 'OFF')]
+                '-DLSF_OMIT_SOCKET_SOURCE=' + ('ON' if omit_socket else 'OFF'),
+                '-DLSF_EXPECT_NONBLOCKING=' + ('ON' if nonblocking else 'OFF')]
     result = run_bounded_result(command, output, {'PATH': os.defpath}, 120, 4 * 1024 * 1024)
     (output / (label + '.stdout.txt')).write_bytes(result.stdout)
     (output / (label + '.stderr.txt')).write_bytes(result.stderr)
     return result
+
+
+def companion_controls(output, installed, zig, cmake):
+    project = c_capsule_project.create(output / 'nonblocking project', 'greeting',
+        threading_profile=threading.PROFILE, runtime_profile=standard_facilities.NONBLOCKING_STDIO_PROFILE)
+    kit = feature_detection.prepare(project, output / 'nonblocking kit', installed=installed)
+    expected = digest(read_file(kit / 'feature-probes.json'))
+    result = configure(output / 'nonblocking-configure', project, kit, expected, zig, cmake,
+                       'nonblocking', present=True, nonblocking=True)
+    if result.returncode or read_file(output / 'nonblocking-configure/feature-result.txt') != b'passed\n':
+        raise ValueError('c-feature-control-nonblocking-cmake')
+    copied = output / 'changed-nonblocking-objects'
+    shutil.copytree(kit, copied)
+    for name in feature_detection.COMPANION_OBJECTS:
+        path = copied / name
+        original = read_file(path, 1024 * 1024)
+        path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        try:
+            feature_detection.verify(project, copied, expected, zig)
+        except ValueError as error:
+            if str(error) != 'c-feature-probe-socket-object-changed':
+                raise
+        else:
+            raise ValueError('c-feature-control-accepted-changed-socket-object')
+        path.write_bytes(original)
 
 
 def run(output: Path, zig: Path, wit: Path, wasm: Path, cmake: Path) -> dict:
@@ -198,10 +224,11 @@ def run(output: Path, zig: Path, wit: Path, wasm: Path, cmake: Path) -> dict:
             raise ValueError('c-feature-control-path-not-refused')
     if snapshot(project) != before or snapshot(old) != old_before:
         raise ValueError('c-feature-control-project-mutated')
+    companion_controls(output, installed, zig, cmake)
     result = {'status': 'passed', 'featureReceiptDigest': expected,
               'resolverDigest': value['source']['digest'], 'objectDigest': value['object']['digest'],
               'cases': ['paths-with-spaces', 'old-capture', 'old-compiler-tamper', 'object-tamper', 'source-tamper',
-                        'socket-link', 'missing-socket-source', 'socket-binding-tamper', 'socket-declaration-tamper',
+                        'nonblocking-link', 'nonblocking-object-tamper', 'socket-link', 'missing-socket-source', 'socket-binding-tamper', 'socket-declaration-tamper',
                         'socket-source-tamper', 'socket-wit-tamper',
                         'unexpected-include', 'changed-sdk-loader',
                         'wrong-compiler', 'unsafe-path-refusal'],

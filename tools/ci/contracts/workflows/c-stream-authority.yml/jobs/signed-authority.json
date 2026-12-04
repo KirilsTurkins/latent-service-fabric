@@ -74,13 +74,18 @@
         "shell": "bash"
       },
       {
+        "name": "Run the opt-in ordinary C nonblocking client against a controlled TCP peer",
+        "run": "set -euo pipefail\npython3 -B tools/qualify_c_stream_authority.py --nonblocking --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" \\\n  --output \"$RUNNER_TEMP/c-nonblocking-stream-authority\"\n",
+        "shell": "bash"
+      },
+      {
         "if": "always()",
         "name": "Retain the C package and signed policy observations",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "c-stream-authority-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/c-stream-authority/qualification.json\n${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-stream-authority/controls/authority-*.json\n",
+          "path": "${{ runner.temp }}/c-stream-authority/qualification.json\n${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-stream-authority/controls/authority-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/qualification.json\n${{ runner.temp }}/c-nonblocking-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/controls/authority-*.json\n",
           "retention-days": 7
         }
       }
@@ -89,7 +94,7 @@
   },
   "jobId": "signed-authority",
   "kind": "job",
-  "reviewReason": "Record the existing Bubblewrap namespace preflight and executable-scoped AppArmor prerequisite repair; retain the second mandatory probe, pinned tools, signed C authority controls and all original job gates.",
+  "reviewReason": "Record the existing Bubblewrap namespace preflight and executable-scoped AppArmor prerequisite repair; retain the second mandatory probe, pinned tools, signed C authority controls and all original job gates. Exercise and retain the optional nonblocking C stream programme on the same installed node build.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

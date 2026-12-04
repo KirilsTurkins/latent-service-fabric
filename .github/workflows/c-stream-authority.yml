@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'sdk/c-guest/src/standard-streams.c'
+      - 'sdk/c-guest/src/standard-stream-poll.h'
       - 'sdk/c-guest/src/standard-resolver.c'
       - 'sdk/c-guest/include/lsf/standard-streams.h'
       - 'tools/outbound_stream_operator.py'
@@ -95,6 +96,13 @@ jobs:
           python3 -B tools/qualify_c_stream_authority.py --native "$RUNNER_TEMP/c-stream-native" \
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-stream-authority"
+      - name: Run the opt-in ordinary C nonblocking client against a controlled TCP peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B tools/qualify_c_stream_authority.py --nonblocking --native "$RUNNER_TEMP/c-stream-native" \
+            --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
+            --output "$RUNNER_TEMP/c-nonblocking-stream-authority"
       - name: Retain the C package and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,3 +114,6 @@ jobs:
             ${{ runner.temp }}/c-stream-authority/qualification.json
             ${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json
             ${{ runner.temp }}/c-stream-authority/controls/authority-*.json
+            ${{ runner.temp }}/c-nonblocking-stream-authority/qualification.json
+            ${{ runner.temp }}/c-nonblocking-stream-authority/authoring/BUILD-*.json
+            ${{ runner.temp }}/c-nonblocking-stream-authority/controls/authority-*.json

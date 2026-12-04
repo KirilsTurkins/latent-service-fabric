@@ -1,6 +1,8 @@
 /* Compare the maintained POSIX port and the public canonical stream import. */
 #include "probe.h"
 #include <errno.h>
+#include <netinet/in.h>
+#include <stdio.h>
 #include <netdb.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -52,6 +54,82 @@ static bool passive_address(const char *service) {
     return ok;
 }
 
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+static bool nonblocking_exchange(uint16_t port, bool denied, char *diagnostic, size_t capacity) {
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(port),
+                                 .sin_addr.s_addr = htonl(0x7f000001u)};
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return false;
+    bool ok = false;
+    const char *stage = "descriptor-flags";
+    int observed = 0;
+    short first = 0, second = 0;
+    if (fcntl(fd, F_GETFL) != (O_RDWR | O_NONBLOCK) || fcntl(fd, F_GETFD) != FD_CLOEXEC)
+        goto done;
+    stage = "connect";
+    int connected = connect(fd, (const struct sockaddr *)&address, sizeof(address));
+    if (denied) {
+        ok = connected == -1 && errno == EACCES;
+        goto done;
+    }
+    if (connected < 0 && errno != EINPROGRESS) goto done;
+    struct pollfd completion[2] = {{.fd = fd, .events = POLLOUT}, {.fd = fd, .events = POLLIN}};
+    stage = "completion-poll";
+    observed = poll(completion, 2, 2000);
+    first = completion[0].revents;
+    second = completion[1].revents;
+    if (observed != 1 || first != POLLOUT || second)
+        goto done;
+    stage = "socket-error";
+    int error = -1;
+    socklen_t size = sizeof(error);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) || error || size != sizeof(error))
+        goto done;
+    stage = "empty-poll";
+    struct pollfd idle = {.fd = fd, .events = POLLIN | POLLPRI};
+    if (poll(&idle, 1, 0) != 0 || idle.revents) goto done;
+    stage = "would-block";
+    char data[4];
+    if (recv(fd, data, sizeof(data), 0) != -1 || errno != EAGAIN) goto done;
+    stage = "per-call-would-block";
+    if (fcntl(fd, F_SETFL, 0) || fcntl(fd, F_GETFL) != O_RDWR ||
+        recv(fd, data, sizeof(data), MSG_DONTWAIT) != -1 || errno != EAGAIN ||
+        fcntl(fd, F_SETFL, O_NONBLOCK)) goto done;
+    stage = "send";
+    if (send(fd, "PING", 4, MSG_NOSIGNAL) != 4) goto done;
+    stage = "duplicate-read-poll";
+    struct pollfd watches[3] = {{.fd = fd, .events = POLLIN}, {.fd = -1, .events = POLLOUT},
+                                {.fd = fd, .events = POLLIN | POLLPRI}};
+    if (poll(watches, 3, 2000) != 2 || !(watches[0].revents & POLLIN) || watches[1].revents ||
+        !(watches[2].revents & POLLIN) || (watches[2].revents & POLLPRI)) goto done;
+    stage = "read";
+    size_t used = 0;
+    while (used < sizeof(data)) {
+        ssize_t n = recv(fd, data + used, sizeof(data) - used, 0);
+        if (n <= 0) goto done;
+        used += (size_t)n;
+    }
+    stage = "peer-bytes";
+    if (memcmp(data, "PONG", 4)) goto done;
+    stage = "eof";
+    idle.events = POLLIN;
+    if (poll(&idle, 1, 2000) != 1 || !(idle.revents & (POLLIN | POLLHUP)) ||
+        recv(fd, data, sizeof(data), 0) != 0) goto done;
+    stage = "invalid-poll";
+    struct pollfd invalid[2] = {{.fd = 100, .events = 0}, {.fd = -1, .events = POLLIN}};
+    ok = poll(invalid, 2, 0) == 1 && invalid[0].revents == POLLNVAL && !invalid[1].revents;
+done:
+    if (!ok) {
+        int failure = errno;
+        struct lsf_stream_error original;
+        int code = lsf_stream_last_error(fd, &original) == 0 ? (int)original.code : -1;
+        snprintf(diagnostic, capacity, "%s errno=%d stream=%d poll=%d/%d/%d",
+                 stage, failure, code, observed, (int)first, (int)second);
+    }
+    return close(fd) == 0 && ok;
+}
+#endif
+
 static bool canonical_denied(uint16_t port) {
     static uint8_t host[] = "127.0.0.1";
     latent_network_streams_connect_request_t request = {
@@ -74,6 +152,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
                                         probe_string_t *error) {
     /* The first byte selects the public call; the remainder is a numeric service. */
     const char *result = NULL;
+    char diagnostic[96] = "unexpected-stream-outcome";
     if (input->len >= 2 && input->len <= 6) {
         char service[6] = {0};
         unsigned port = 0;
@@ -106,6 +185,14 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
             case 'z':
                 if (standard_connect(NULL, service, AI_PASSIVE, true)) result = "standard-permission-denied";
                 break;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+            case 'n':
+                if (nonblocking_exchange((uint16_t)port, false, diagnostic, sizeof(diagnostic))) result = "nonblocking-pong-and-eof";
+                break;
+            case 'e':
+                if (nonblocking_exchange((uint16_t)port, true, diagnostic, sizeof(diagnostic))) result = "nonblocking-denied";
+                break;
+#endif
             case 'w':
                 if (canonical_denied((uint16_t)port)) result = "canonical-denied-zero-prefix";
                 break;
@@ -114,7 +201,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     probe_string_free(input);
     if (!result) {
-        probe_string_dup(error, "unexpected-stream-outcome");
+        probe_string_dup(error, diagnostic);
         return false;
     }
     probe_string_dup(value, result);

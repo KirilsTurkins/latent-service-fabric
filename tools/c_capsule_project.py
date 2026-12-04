@@ -134,7 +134,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if (not isinstance(project, dict) or set(project) - {"runtimeProfile", "languageStandard", "threadingProfile", "headerProfile"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
-    from tools.c_guest.standard_facilities import selected_profile, STREAM_PROFILES, STREAM_STDIO_PROFILE
+    from tools.c_guest.standard_facilities import selected_profile, STREAM_PROFILES, STREAM_STDIO_PROFILES, NONBLOCKING_PROFILES
     runtime = selected_profile(project)
     if runtime in STREAM_PROFILES:
         if project.get('threadingProfile', 'single-threaded') != 'c-context144-sync-cooperative-v1':
@@ -144,7 +144,11 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
                     'vendor/lsf/wit/platform/network/package.wit')
         if not all(path in files for path in required):
             raise ValueError('c-stream-network-requires-captured-runtime')
-        if runtime == STREAM_STDIO_PROFILE and not all(path in files for path in (
+        if runtime in NONBLOCKING_PROFILES and not all(path in files for path in (
+                'vendor/lsf/wit/platform/network-nonblocking/package.wit',
+                'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h')):
+            raise ValueError('c-nonblocking-streams-require-captured-companion')
+        if runtime in STREAM_STDIO_PROFILES and not all(path in files for path in (
                 'vendor/lsf/sdk/c-guest/src/standard-stdio.c',
                 'vendor/lsf/wit/platform/log/package.wit')):
             raise ValueError('c-stream-stdio-requires-captured-runtime')
