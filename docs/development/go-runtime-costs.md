@@ -8,6 +8,35 @@ consumer's exact historical-source guard, with no host rebuild or normal27
 repeat. The exact f54b862fa9ad592832909c28e337223698222e9c lane passed all six
 real signed cases; its scope and measurements are recorded below.
 
+## TCP read buffers in exported functions and goroutines
+
+The signed Go v7 client keeps the same 8 MiB Go allocation alive while calling
+ordinary `net.Conn.Read`. Its 256-byte and 16 KiB reads held 512 and 32,768
+bytes in two host buffers, respectively. The peer sends its single byte after
+the node reports the pending read and both buffers. The exported function and
+a goroutine used the same accounting.
+
+The native provider control kept one byte available on a real socket and left
+the original activation one byte short of the full 16 KiB read reservation.
+The provider refused that read, admitted a 256-byte preparation, and returned
+the original peer byte once the reservation was released. The fixed-size read
+metadata canceled out when comparing the two charges. Both the receive buffer
+and its canonical copy accounted for the remaining 32,256-byte difference.
+
+The [three-node result](../testing/evidence/go-stream-read-buffers-2026-12-04.json)
+records 60 signed invocations. Each successful read received one byte.
+A catchable Go read refusal reported zero bytes with no possible side effect.
+When the activation exhausted its budget earlier, the node reported that
+separate outcome directly. Missing and revoked grants stopped before guest
+execution. All sampled counters returned to zero after each call.
+
+Select `v7` and `qualify-read-buffers` in the existing **Execute the declared Go
+TCP component** workflow to run the signed cases and native boundary control.
+The workflow measures a successful read on its own runner, then varies the
+original activation memory limit until the exported function and the goroutine
+each return a catchable zero-byte read refusal. It records every attempted
+limit, the returned error and the peer's observed byte count.
+
 ## Running the current reference
 
 The `Actual Go live stack and GC reference` workflow accepts an optional
