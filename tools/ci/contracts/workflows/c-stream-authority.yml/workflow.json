@@ -13,6 +13,8 @@
         ],
         "paths": [
           "sdk/c-guest/src/standard-streams.c",
+          "sdk/c-guest/src/standard-resolver.c",
+          "sdk/c-guest/include/lsf/standard-streams.h",
           "tools/outbound_stream_operator.py",
           "tools/c_guest/standard_facilities.py",
           "tools/fixtures/c-stream-authority/**",

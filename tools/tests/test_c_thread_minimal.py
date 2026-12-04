@@ -395,7 +395,7 @@ class CThreadMinimal(unittest.TestCase):
    capture_addendum = {
     'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
     'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
-    'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '1bb41612e2a9c33a8dd374d7573995bb1d9ef82ac9f65eab4a0bca99f42e3f0b',
+    'vendor/lsf/sdk/c-guest/src/standard-resolver.c': 'e9d760b8212a6e81730cef93ccf297c0b58378892903b96b5166182f60040511',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }
    for path, expected in capture_addendum.items():
