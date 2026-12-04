@@ -22,9 +22,9 @@ from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
-from tools.installed_smtp_rotation import adopt_generation, control_result, pending_rotation, signal_control
+from tools.installed_smtp_rotation import adopt_generation, control_result, original_stream_operations, pending_rotation, signal_control
 from tools.outbound_stream_fixture import SmtpPeer
-from tools.phase2_operator_process import read_json, require, stopped_record, write_json
+from tools.phase2_operator_process import WorkflowError, read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.qualify_go_published_smtp import LIBRARIES, SMTP_VERSION
 from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, finish_call, start_call
@@ -228,15 +228,27 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
 
         def observe(label, port, expected_value, error, contacts, mode=0, tls=None):
+            started = time.time_ns() // 1_000_000
             row = invoke(client, target, selector, peers, port, label, mode, tls=tls)
+            finished = time.time_ns() // 1_000_000
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
-            require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
-                        for peer in row['peerOwnership']), 'installed-smtp-peer-ownership-' + label)
-            require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
-                    and row['value'] == expected_value and row['peerContacts'] == contacts
-                    and row['consumption'].get('outboundRequests') == sum(contacts),
-                    'installed-smtp-result-' + label)
+            try:
+                require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
+                            for peer in row['peerOwnership']), 'installed-smtp-peer-ownership-' + label)
+                require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
+                        and row['value'] == expected_value and row['peerContacts'] == contacts
+                        and row['consumption'].get('outboundRequests') == sum(contacts),
+                        'installed-smtp-result-' + label)
+            except WorkflowError:
+                # The original row is already durable. A failed diagnostic must
+                # preserve that failure and must never cause a second invocation.
+                try:
+                    journal = original_stream_operations(client, 'smtp-' + label, started, finished)
+                except (WorkflowError, OSError, ValueError, KeyError):
+                    journal = {'status': 'unavailable'}
+                write_json(output / (label + '-audit.json'), journal)
+                raise
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
         stream_grant = operator('grant', *arguments)
