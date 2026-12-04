@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from tools.rust_capsule_project import digest, read_file, write_json
 
-RECIPE = ('tools/rust_owned_thread_component.py',
+RECIPE = ('tools/rust_owned_thread_component.py', 'tools/rust_owned_direct_async.py',
+          'tools/rust_single_root_std.py',
           'tools/rust_thread_object_graph.py', 'tools/rust_thread_callback_paths.py',
           'crates/latent-component-threading/src/rust_catalogue/original-wit-metadata.bin',
           'crates/latent-component-threading/src/rust_catalogue/adapted-wit-metadata.bin')
