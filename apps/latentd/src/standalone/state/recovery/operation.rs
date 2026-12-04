@@ -164,6 +164,7 @@ async fn prepare(
         Action::InspectNamespace {}
             | Action::InspectResultMaintenance {}
             | Action::ExpireResultBody { .. }
+            | Action::InspectPublicationEffects { .. }
     ) {
         bootstrap
             .local_payload_selection
@@ -182,6 +183,7 @@ async fn prepare(
                 | Action::SweepResultBodies { .. }
                 | Action::InspectResultMaintenance {}
                 | Action::ExpireResultBody { .. }
+                | Action::InspectPublicationEffects { .. }
                 | Action::Snapshot { .. }
                 | Action::InspectRestore { .. }
                 | Action::Restore { .. }

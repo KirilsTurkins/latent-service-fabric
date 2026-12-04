@@ -219,12 +219,19 @@ pub(super) fn install(
         binding.configuration_epoch,
     )?;
     binding.deployment.validate(INTENT_CONTRACT)?;
-    let rule = rule(
+    let mut rule = rule(
         asset,
         operation,
         &requirements,
         adapter,
         generation.persisted_generation(),
+    )?;
+    rule.enabled = super::policy::dispatch_enabled(
+        policy,
+        &operation.tenant.0,
+        &config.dispatch_policies,
+        &config.dispatch_binding,
+        deadline,
     )?;
     let service = ServiceId(asset.metadata().manifest().metadata.name.clone());
     let principal = InvocationPrincipal {
@@ -256,11 +263,13 @@ pub(super) fn install(
         reference,
         _metadata: metadata,
     };
-    dispatch.authorize(
-        &adapter.profile().destination,
-        requirements.ceiling.maximum_payload_bytes,
-        deadline,
-    )?;
+    if rule.enabled {
+        dispatch.authorize(
+            &adapter.profile().destination,
+            requirements.ceiling.maximum_payload_bytes,
+            deadline,
+        )?;
+    }
     if let Some(selected) = selected {
         let fresh = registry.register(dispatch)?;
         let mut pending = Some(rule);

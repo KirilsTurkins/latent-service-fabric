@@ -8,6 +8,7 @@ public final class OutsideLines {
     private OutsideLines() {}
 
     public static String check(String mode) throws Exception {
+        if (mode.startsWith("resource-")) return OutsideProviders.check(mode);
         byte[] bytes = {0, (byte) 128, (byte) 255};
         if (mode.equals("table")) {
             var original = System.getProperties();

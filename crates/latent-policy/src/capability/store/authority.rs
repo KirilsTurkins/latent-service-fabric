@@ -247,13 +247,40 @@ impl PolicyStore {
             CapabilityCeiling,
         ) -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
+        let _policy = self.current_dependency_snapshot(decision, dependencies)?;
+        decision.publication.with_current(&mut |checker| {
+            checker.check_eligibility(decision.publication)?;
+            for dependency in dependencies {
+                checker.check_eligibility(dependency)?;
+            }
+            decision.snapshot.check()?;
+            action(&decision.input, decision.ceiling)
+        })
+    }
+
+    /// Inspect the pinned decision and its dependencies during idle maintenance.
+    /// A positive observation cannot admit an operation or publish a result.
+    pub fn observe_current_dependencies(
+        &self,
+        decision: &SealedPolicyDecision<'_>,
+        dependencies: &[ReleaseUseEligibility],
+    ) -> Result<(), PlatformError> {
+        self.current_dependency_snapshot(decision, dependencies)
+            .map(drop)
+    }
+
+    fn current_dependency_snapshot(
+        &self,
+        decision: &SealedPolicyDecision<'_>,
+        dependencies: &[ReleaseUseEligibility],
+    ) -> Result<std::sync::RwLockReadGuard<'_, ()>, PlatformError> {
         if dependencies.len() > 11 {
             return Err(capacity());
         }
         if !Arc::ptr_eq(&self.owner, &decision.snapshot.owner) {
             return Err(denied());
         }
-        let _fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
+        let fence = self.owner.fence.try_read().map_err(|_| unavailable())?;
         decision.snapshot.check()?;
         decision.publication.check_for_catalog(&self.catalog)?;
         for dependency in dependencies {
@@ -269,14 +296,7 @@ impl PolicyStore {
                 dependency.authorize_tenant(&decision.snapshot.tenant)?;
             }
         }
-        decision.publication.with_current(&mut |checker| {
-            checker.check_eligibility(decision.publication)?;
-            for dependency in dependencies {
-                checker.check_eligibility(dependency)?;
-            }
-            decision.snapshot.check()?;
-            action(&decision.input, decision.ceiling)
-        })
+        Ok(fence)
     }
 }
 impl PolicySnapshot {
