@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -117,16 +118,19 @@ def step_peers(selector, peers, timeout):
         peer.check()
 
 
-def invoke(client, target, selector, peers, destination, label, mode, *, tls=None):
+def invoke(client, target, selector, peers, destination, label, mode, *, tls=None, on_accept=None):
     address = json.dumps({'address': '127.0.0.1:' + str(destination), **(tls or {})})
     process = start_call(client, target, 'go-standard-network', 'run', [mode, address], 'smtp-' + label)
     before = [peer.attempts for peer in peers]
+    control = None
     try:
         until = min(client.deadline, time.monotonic() + 120)
         while not process.owner.exited():
             process.drain()
             require(time.monotonic() < until, 'installed-smtp-invocation-deadline')
             step_peers(selector, peers, 0.01)
+            if on_accept is not None and control is None and peers[0].attempts == before[0] + 1:
+                control = on_accept(process)
         result = finish_call(client, process)
     finally:
         process.close()
@@ -143,12 +147,16 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
            'errorCode': (response.get('error') or {}).get('code'), 'peerOwnership': ownership,
            'consumption': response['data'].get('consumption', {}),
            'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+    if on_accept is not None:
+        require(control is not None, 'installed-smtp-original-peer-accepted')
+        row['providerControl'] = control
     if tls is not None and row['peerContacts'][0] == 1 and peers[0].sessions:
         row['peerSession'] = dict(peers[0].sessions[-1])
     return row
 
 
-def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
+def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, observe_current_provider=False):
+    require(not (guest_starttls and observe_current_provider), 'installed-smtp-select-one-peer')
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
     artifact = fixture.resolve(strict=True) / 'authoring'
@@ -206,8 +214,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
         state.mkdir(mode=0o700)
         arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
 
-        def observe(label, port, expected_value, error, contacts, mode=0, tls=None):
-            row = invoke(client, target, selector, peers, port, label, mode, tls=tls)
+        def observe(label, port, expected_value, error, contacts, mode=0, tls=None, on_accept=None):
+            row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
             require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
@@ -231,6 +239,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False):
         observe('allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
         observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
+        if observe_current_provider:
+            from tools import installed_smtp_current_generation as current
+            for action in ('unchanged-reload', 'publish-current'):
+                observe(action, allowed.port, ['published-smtp-plain'], None, [1, 0],
+                        on_accept=partial(current.observe, action, client, node, target, allowed))
+                current.verify(report['cases'][-1])
         if guest_starttls:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
             for label, mode, value, version in (
@@ -268,5 +282,7 @@ if __name__ == '__main__':
     for name in ('fixture', 'cli', 'node', 'signer', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--guest-starttls', action='store_true')
+    parser.add_argument('--observe-current-provider', action='store_true')
     args = parser.parse_args()
-    print(run(args.fixture, args.cli, args.node, args.signer, args.output, guest_starttls=args.guest_starttls)['status'])
+    print(run(args.fixture, args.cli, args.node, args.signer, args.output, guest_starttls=args.guest_starttls,
+              observe_current_provider=args.observe_current_provider)['status'])
