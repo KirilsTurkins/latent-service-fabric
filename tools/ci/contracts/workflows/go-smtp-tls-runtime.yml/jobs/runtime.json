@@ -79,13 +79,18 @@
         "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\" --guest-starttls\n"
       },
       {
+        "if": "inputs.qualify-installed-smtp && inputs.qualify-provider-rotation",
+        "name": "Rotate the installed provider during the original published SMTP connection",
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/rotation\" --rotate-provider\n"
+      },
+      {
         "if": "always()",
         "name": "Retain bounded compiler and owner evidence including failures",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "go-smtp-tls-runtime-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
+          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
           "retention-days": 7
         }
       }
@@ -94,7 +99,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Exercise certificate verification and both guest STARTTLS versions using the installed published v7 client.",
+  "reviewReason": "Exercise verified guest STARTTLS on the installed v7 client and a separate protected generation change while an original SMTP connection is active.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }

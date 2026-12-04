@@ -61,7 +61,10 @@ def audit_cleanup_ready(client, *, expected_unknown_outcomes: int = 0):
                 and row.get('kind') == 'store' and row.get('ownership') == 'node-fixed']
         require(len(rows) == 1 and isinstance(rows[0].get('attributes'), dict), 'standard-go-audit-owner-missing')
         attributes = rows[0]['attributes']
-        require(all(attributes.get(key) == expected for key, expected in healthy.items()), 'standard-go-audit-owner-uncertain')
+        for key, expected in healthy.items():
+            value = attributes.get(key)
+            observed = value if isinstance(value, str) and len(value) <= 20 and value.isascii() and value.isdecimal() else 'invalid'
+            require(value == expected, 'standard-go-audit-owner-uncertain-' + key + '-observed-' + observed)
         require(all(isinstance(attributes.get(key), str) and attributes[key].isascii()
                     and attributes[key].isdecimal() for key in pending), 'standard-go-audit-observation-invalid')
         stable = stable + 1 if all(attributes[key] == '0' for key in pending) else 0
