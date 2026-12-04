@@ -394,13 +394,13 @@ impl ProviderCall {
     async fn audit_before_dispatch(&mut self) -> Result<(), PlatformError> {
         let work = self.work.as_mut().expect("affine call");
         if let Some(audit) = &mut work.audit {
-            audit.begin(&work.session, work.deadline).await?;
-            audit.arm()?;
+            audit.begin(&work.session, work.deadline).await.inspect_err(|_| eprintln!("SDK_REFUSAL stage audit-start"))?;
+            audit.arm().inspect_err(|_| eprintln!("SDK_REFUSAL stage audit-arm"))?;
         }
         if work.required_audit {
             #[cfg(test)]
             super::audit::after_begin();
-            work.recheck_dispatch()?;
+            work.recheck_dispatch().inspect_err(|_| eprintln!("SDK_REFUSAL stage dispatch-current"))?;
         }
         if let Some(audit) = &mut work.audit {
             audit.dispatched();

@@ -67,8 +67,14 @@ impl From<PlatformError> for StreamError {
             let category = match value.message.as_str() {
                 "capability-busy" => "broker-busy",
                 "capability-capacity" => "broker-capacity",
+                "audit-busy" => "audit-busy",
+                "audit-capacity" => "audit-capacity",
+                "capability-policy-capacity" => "capability-policy-capacity",
+                "capability-audit-unavailable" => "audit-unavailable",
                 _ => "other",
             };
+            let reason_id = value.message.bytes().fold(2166136261_u32, |v, b| (v ^ u32::from(b)).wrapping_mul(16777619));
+            eprintln!("SDK_REFUSAL reason-id={reason_id:08x}");
             eprintln!("SDK_REFUSAL conversion {:?} {} {}:{}", value.code, category,
                 std::panic::Location::caller().file(), std::panic::Location::caller().line());
         }

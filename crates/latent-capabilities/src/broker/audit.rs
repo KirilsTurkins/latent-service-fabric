@@ -312,7 +312,7 @@ impl CallAudit {
         }
         let ticket = self
             .handle
-            .try_reserve_critical_with_memory(&self.record, &self.memory)?
+            .try_reserve_critical_with_memory(&self.record, &self.memory).inspect_err(|_| eprintln!("SDK_REFUSAL stage reserve-original-audit"))?
             .begin()
             .wait();
         tokio::pin!(ticket);

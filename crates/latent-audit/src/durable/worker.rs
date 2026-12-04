@@ -438,12 +438,11 @@ impl Shared {
         self.state.lock().map_err(|_| unavailable())
     }
 
+    #[track_caller]
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, State>> {
+        let source = std::panic::Location::caller();
         self.state.try_lock().map_err(|e| match e {
-            std::sync::TryLockError::WouldBlock => error(
-                latent_core::PlatformErrorCode::ResourceExhausted,
-                "audit-busy",
-            ),
+            std::sync::TryLockError::WouldBlock => { eprintln!("SDK_REFUSAL journal mutex {}:{}",source.file(),source.line()); error(latent_core::PlatformErrorCode::ResourceExhausted, "audit-busy") },
             std::sync::TryLockError::Poisoned(_) => unavailable(),
         })
     }
