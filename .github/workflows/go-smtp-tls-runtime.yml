@@ -19,6 +19,10 @@ on:
         description: With v7 and published, exercise the packaged client on the standalone node
         type: boolean
         default: false
+      qualify-provider-rotation:
+        description: With the installed published v7 client, rotate a live provider generation
+        type: boolean
+        default: false
       qualify-outside-smtp:
         description: With v7 and published, capture and invoke a private client at two distinct Go module coordinates
         type: boolean
@@ -115,6 +119,13 @@ jobs:
             --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
             --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
+      - name: Rotate the installed provider during the original published SMTP connection
+        if: inputs.qualify-installed-smtp && inputs.qualify-provider-rotation
+        run: |
+          python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
+            --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
+            --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
+            --output "$RUNNER_TEMP/go-smtp-tls-runtime/rotation" --rotate-provider
       - name: Capture the private Go SMTP client at two coordinates and build after source removal
         if: inputs.qualify-outside-smtp
         run: >-
@@ -128,6 +139,7 @@ jobs:
           path: |
             ${{ runner.temp }}/go-smtp-tls-runtime/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json

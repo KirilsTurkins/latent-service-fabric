@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import selectors
+import signal
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,8 @@ from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
+from tools.outbound_stream_adversarial import GatedSmtpPeer
+from tools.installed_smtp_rotation import adopt_generation, control_result, pending_rotation, signal_control
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
@@ -148,7 +151,9 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
     return row
 
 
-def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, outside_module=None):
+def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
+        outside_module=None):
+    require(not (guest_starttls and rotate_provider), 'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
     artifact = fixture.resolve(strict=True) / 'authoring'
@@ -185,7 +190,12 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, outs
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign', signed, artifact], check=True, capture_output=True, timeout=90)
         selector = owners.enter_context(selectors.DefaultSelector())
-        allowed = StartTlsPeer(work / 'smtp-certificates') if guest_starttls else SmtpPeer(selector)
+        if rotate_provider:
+            allowed = GatedSmtpPeer(selector, scenario='mutation')
+        elif guest_starttls:
+            allowed = StartTlsPeer(work / 'smtp-certificates')
+        else:
+            allowed = SmtpPeer(selector)
         owners.callback(allowed.close)
         alternate = SmtpPeer(selector)
         owners.callback(alternate.close)
@@ -261,9 +271,26 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, outs
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
+        expected_unknown = 0
+        if rotate_provider:
+            audit_cleanup_ready(client)
+            descriptor, report['rotation'] = pending_rotation(
+                client, node, config, node_binary, target, selector, peers, step_peers, output)
+            expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
+            observe('stale-generation', allowed.port, None, 'permission-denied', [0, 0])
+            adopt_generation(operator, arguments, specification, descriptor)
+            observe('adopted-without-grant', allowed.port, None, 'permission-denied', [0, 0])
+            require(operator('grant', *arguments) == stream_grant, 'installed-rotation-same-publication-grant')
+            signal_control(node, signal.SIGUSR1)
+            published = control_result(node, client, 'publish-bindings', output)
+            require(published['provider'] == descriptor, 'installed-rotation-published-original-descriptor')
+            observe('new-generation', allowed.port, ['published-smtp-plain'], None, [1, 0])
+            after = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
+            require(not after['unavailable'] and int(after['counters']['stream_owners']) == 0
+                    and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
-        audit_cleanup_ready(client)
+        report['finalAudit'] = audit_cleanup_ready(client, expected_unknown_outcomes=expected_unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'installed-smtp-clean-stop')
@@ -278,8 +305,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('fixture', 'cli', 'node', 'signer', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
-    parser.add_argument('--guest-starttls', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--guest-starttls', action='store_true')
+    modes.add_argument('--rotate-provider', action='store_true')
     parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
     args = parser.parse_args()
-    print(run(args.fixture, args.cli, args.node, args.signer, args.output, guest_starttls=args.guest_starttls,
+    print(run(args.fixture, args.cli, args.node, args.signer, args.output,
+              guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
               outside_module=args.outside_module)['status'])
