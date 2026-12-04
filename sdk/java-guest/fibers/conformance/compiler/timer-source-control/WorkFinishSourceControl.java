@@ -133,6 +133,7 @@ public final class WorkFinishSourceControl {
                 }
                 retire(); clean();
                 need(state(work, "token") == null && (boolean)state(work, "complete") && !hostOwns(token), "work-not-settled");
+                if (!rootSettlement) need(!threads.containsKey(target), "healthy-finished-thread-still-rooted");
                 int attempts = LatentRuntimeActivation.settlementAttempts;
                 need(thrown(WorkFinishSourceControl::retire) instanceof IllegalStateException, "completed-work-retried");
                 need(attempts == LatentRuntimeActivation.settlementAttempts, "completed-work-host-call");
