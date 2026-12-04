@@ -965,6 +965,38 @@ while(queued.length)queued.shift()();
 assert.equal(calls,15); transport.assertEmpty();
 """)
 
+    def test_active_empty_write_keeps_its_record_when_queue_admission_throws(self):
+        self.javascript(r"""
+const t = target(), refused = new Error('queue admission failed');
+const original = t.queueMicrotask.bind(t);
+let refuse = false, retained, deliveries = 0, writes = 0;
+t.queueMicrotask = job => {
+  if (!refuse) return original(job);
+  refuse = false;
+  retained = job;
+  throw refused;
+};
+const transport = createNodeNetTransport({
+  connect: () => settled({}),
+  write: (_, bytes) => { ++writes; return settled(bytes.length); },
+}, t, () => ({}));
+const net = createNodeNetModule(transport, Buffer, () => false, t);
+const open = net.createConnection(12345, '127.0.0.1');
+await new Promise(resolve => open.once('connect', resolve));
+refuse = true;
+assert.throws(() => open.write('', () => ++deliveries), error => error === refused);
+assert.equal(typeof retained, 'function');
+retained();
+assert.equal(deliveries, 0);
+assert.equal(writes, 0);
+const other = new net.Socket();
+other.on('error', () => {});
+for (let i = 0; i < 15; ++i) other.write('x', () => ++deliveries);
+assert.throws(() => other.write('x'), error => error.code === 'ERR_LSF_RESOURCE_EXHAUSTED');
+await turn();
+assert.equal(deliveries, 15);
+""")
+
     def test_shared_queue_reserves_actual_bytes_before_either_socket_copies(self):
         self.javascript(r"""
 const gate=deferred(),doneA=deferred(),doneB=deferred(),chunks=[];

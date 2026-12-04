@@ -84,7 +84,9 @@ operations per Socket, 16 shared queued write and pending end-callback records
 transfer. End callbacks hold their original record through callback return;
 throws or uncertain scheduling retain it with the quarantined socket. Queued
 empty-write callback records remain reserved until their actual callback job
-returns. Original runtime budgets can refuse earlier than these port ceilings.
+returns. If scheduling an empty or failed write callback throws after retaining
+its job, later delivery of that job releases its socket tail. The user callback
+stays inactive and the original write record stays charged. Original runtime budgets can refuse earlier than these port ceilings.
 If the built-in resume job is refused and that same refusal escapes listener
 registration without a later successful resume, the new data listener is
 removed. Overridden resume methods that replace the exception retain the
