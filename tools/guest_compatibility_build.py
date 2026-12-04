@@ -18,6 +18,7 @@ HOST_MANIFESTS = {
     "lsf-host-abi-phase3-v5": "wit/host-abi-phase3-v5.json",
     "lsf-host-abi-phase3-v6": "wit/host-abi-phase3-v6.json",
     "lsf-host-abi-phase3-v7": "wit/host-abi-phase3-v7.json",
+    "lsf-host-abi-phase3-v8": "wit/host-abi-phase3-v8.json",
     "lsf-host-abi-phase4-v1": "wit/host-abi-phase4-v1.json",
 }
 V5_INTERFACES = frozenset({
@@ -96,6 +97,12 @@ def declared_host_abi(surface: dict, *, authenticated_native_threads: bool = Fal
                 "compatibility-authenticated-native-thread-imports-required")
         require(not TRANSACTION_INTERFACES.intersection(imports),
                 "compatibility-native-thread-transaction-profile-unsupported")
+    if "latent:network-nonblocking/streams@0.2.0" in imports:
+        require("latent:network/streams@0.1.0" in imports,
+                "compatibility-nonblocking-original-stream-import-required")
+        require(not TRANSACTION_INTERFACES.intersection(imports),
+                "compatibility-nonblocking-transaction-profile-unsupported")
+        return "lsf-host-abi-phase3-v8"
     if "latent:http/phase-timing@0.4.0" in imports:
         require(not TRANSACTION_INTERFACES.intersection(imports), "compatibility-http-phase-transaction-profile-unsupported")
         return "lsf-host-abi-phase3-v7"

@@ -653,7 +653,7 @@ fn ordinary_append_intent_must_recover_before_a_pending_attempt_can_be_sealed() 
     .is_err());
     assert!(!fixture.custody.exists());
     let mut store = Store::open(&fixture.root, small()).unwrap();
-    assert_eq!(store.pending.as_ref().unwrap().sequence, 1);
+    assert_eq!(store.pending_sequences().next().unwrap(), 1);
     let mut c = conclusion();
     c.result = AuditOperationResult::Unknown;
     c.reason = AuditReason::MutationUncertain;

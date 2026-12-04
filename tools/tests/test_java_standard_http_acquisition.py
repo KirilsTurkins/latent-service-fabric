@@ -81,6 +81,14 @@ class PublicFixtureAcquisitionTests(unittest.TestCase):
         self.assertEqual(self.process.call_count, 1)
         self.assertEqual(self.commands.records[0]['stage'], 'default-client-native-resolve')
 
+    def test_mirror_fixture_retries_exact_public_rate_limit_and_preserves_input(self):
+        self.declaration['repositories'] = [{'id': 'central-mirror', 'url': owner.CENTRAL_MIRROR}]
+        self.declare()
+        before = owner.snapshot(self.app)
+        self.outcomes(self.failure(), None)
+        self.assertEqual(self.resolve().name, 'candidate-attempt-2.json')
+        self.assertEqual(owner.snapshot(self.app), before)
+
     def test_throttle_uses_fresh_candidates_and_retains_all_failure_evidence(self):
         self.outcomes(self.failure(), self.failure(), None)
         deadline = self.commands.deadline

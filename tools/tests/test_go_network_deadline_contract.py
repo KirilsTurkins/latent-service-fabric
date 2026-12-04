@@ -159,6 +159,18 @@ class PendingDeadlineGuardTests(unittest.TestCase):
 
 
 class RepositoryPendingDeadlineTests(unittest.TestCase):
+    def test_shared_io_keeps_the_original_timeout_and_direction_for_blocking_calls(self):
+        source = (ROOT / 'crates/latent-streams/src/connection.rs').read_bytes()
+        for original, changed in (
+                (b'self.read_with(maximum, timeout,', b'self.read_with(maximum, None,'),
+                (b'self.write_with(maximum, timeout, produce,', b'self.write_with(maximum, None, produce,'),
+                (b'self.connection.pending(0, timeout)?', b'self.connection.pending(2, timeout)?'),
+                (b'self.connection.pending(1, timeout)?', b'self.connection.pending(2, timeout)?')):
+            with self.subTest(original=original):
+                self.assertEqual(source.count(original), 1)
+                with self.assertRaisesRegex(ValueError, 'go-network-deadline-pending-directions'):
+                    pending_deadline_contract(source.replace(original, changed))
+
     def test_current_provider_keeps_the_selected_deadline_contract(self):
         pending_deadline_contract((ROOT / 'crates/latent-streams/src/connection.rs').read_bytes())
 

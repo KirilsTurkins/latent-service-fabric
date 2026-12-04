@@ -1,0 +1,32 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "name": "Qualify the optional nonblocking stream companion",
+    "on": {
+      "pull_request": {
+        "paths": [
+          ".github/workflows/nonblocking-streams.yml",
+          "wit/platform/network*/**",
+          "wit/host-abi-phase3-v8.json",
+          "crates/latent-streams/**",
+          "crates/latent-capabilities/src/broker/network*",
+          "crates/latent-capabilities/src/broker/network/**",
+          "crates/latent-wasmtime/src/host/networking*",
+          "crates/latent-wasmtime/src/host/networking/**",
+          "crates/latent-wasmtime/tests/outbound_streams*",
+          "crates/latent-wasmtime/tests/outbound_streams/**"
+        ]
+      },
+      "workflow_dispatch": null
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-companion"
+  ],
+  "reviewReason": "Verify the physical stream provider, exact v2 resource contract and signed mixed-version client on one original socket.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/nonblocking-streams.yml"
+}

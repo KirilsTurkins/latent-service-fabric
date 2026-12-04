@@ -328,13 +328,23 @@ call at 50 ms and checks fresh state after both interruptions. Both the default
 guest profile and the source-built `rust-standard-closed-v1` library pass all
 seven invocations on a daemon built with support for logical workers.
 
-A build of the same direct export with `rust-standard-owned-thread-v1` reaches
-activation and scheduler operations. Its current worker verifier reports
-`rust-thread-private-executor-and-canonical-graph-unqualified` at component
-link. Progress on that combination is tracked in
-[issue #743](https://github.com/KirilsTurkins/latent-service-fabric/issues/743).
+An owned standard library prepared with `tools/rust_standard_sysroot_build.py
+--threads` includes a single-root member for worlds whose exports are all async
+and which have no imports. The ordinary SDK selects it from the resolved WIT.
+`rust-single-root-member.json` records the library actually linked, including
+its compiler, source and prepared build identities. Each signed activation can
+retain ordinary scalar thread-local state across canonical callbacks.
+
+Thread creation, blocking waits and thread-local values that need a destructor
+require the worker runtime. If the compiled direct export or a dependency
+reaches one of those operations, the SDK records the original core digest and
+the `rust-owned-direct-async-requires-worker` refusal before packaging.
+The `rust-direct-async-required-operations.json` receipt lists every worker
+operation retained in that core, including `thread-spawn` for an ordinary
+`std::thread::spawn` call. The signed default
+ThreadPool programme uses the worker member and its catalogue.
 
 The [qualification record](../testing/evidence/rust-direct-canonical-async-2026-12-03.json)
-includes both signed components, the prepared standard-library identity, the
-emitted callback, and measured root budgets and retirement. It also records
-the linked worker core and its compatibility finding.
+from the earlier two-profile run includes the signed components, emitted
+callback and measured root budgets. The current [signed workflow](../../.github/workflows/rust-direct-async.yml)
+retains the three build results and the compiler evidence for each refused worker operation.

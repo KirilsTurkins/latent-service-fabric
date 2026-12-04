@@ -309,6 +309,20 @@ fn call_raw_identifier() { r#unsafe(); }
                 self.write(boundary.RANDOM_RESULT, source.replace(before, after))
                 self.assertTrue(boundary.validate(self.root))
 
+    def test_stream_events_keep_the_checked_prefix_and_the_original_memory_owner(self) -> None:
+        source = (Path(__file__).resolve().parents[2] / boundary.STREAM_EVENTS).read_text(encoding="utf-8")
+        self.write(boundary.STREAM_EVENTS, source)
+        self.assertEqual(boundary.validate(self.root), [])
+        for before, after in (
+            ("&self.values[..self.count]", "&self.values"),
+            ("_memory: memory,", "_memory: drop(memory),"),
+            ("type Lower = <[abi::Events] as ComponentType>::Lower;", "type Lower = u32;"),
+        ):
+            with self.subTest(change=before):
+                self.assertIn(before, source)
+                self.write(boundary.STREAM_EVENTS, source.replace(before, after))
+                self.assertTrue(any("audited stream event lowering changed" in error for error in boundary.validate(self.root)))
+
     def test_child_admission_and_retirement_notification_cannot_be_bypassed(self) -> None:
         source = (Path(__file__).resolve().parents[2] / boundary.NATIVE_STACK_CHILD).read_text(encoding="utf-8")
         self.write(boundary.NATIVE_STACK_CHILD, source)

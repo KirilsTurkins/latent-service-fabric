@@ -59,6 +59,10 @@ OWNER_STORAGE_SHA256 = "33d20f43db13f08d7d456cc55c673d80390d873f75780fda63ad86de
 # its affine ProviderCall drops. No host pointer, resource or raw access is added.
 RANDOM_RESULT = f"{CRATE}/src/host/random/completion.rs"
 RANDOM_RESULT_SHA256 = "4490c7099ef74dd0c5cb0ae0c7a280904f71f8f97f2b5c91a752b1c681443802"
+# The fixed event array owns its original host reservation through canonical
+# lowering. Only the checked event prefix is passed to the pinned slice ABI.
+STREAM_EVENTS = f"{CRATE}/src/host/networking/nonblocking/watch/events.rs"
+STREAM_EVENTS_SHA256 = "15e95fe879f2ffb260ea34e7acaf6d2bed880ecfefb98ce122386ab9c01dfad7"
 # Exact paid-copy wrapper only: both audited unsafe trait implementations
 # delegate the unchanged pinned list<u8> ABI while the original copy stays live.
 # Whole-file identity and the two item allowances/sites must all remain exact.
@@ -332,6 +336,11 @@ def validate(root: Path) -> list[str]:
         elif relative == RANDOM_RESULT:
             if hashlib.sha256(source.encode("utf-8")).hexdigest() != RANDOM_RESULT_SHA256:
                 errors.append("audited random-result lowering changed; review pinned ABI, zeroization and physical output ownership")
+            else:
+                source = ""
+        elif relative == STREAM_EVENTS:
+            if hashlib.sha256(source.encode("utf-8")).hexdigest() != STREAM_EVENTS_SHA256:
+                errors.append("audited stream event lowering changed; review the checked event slice and its memory owner")
             else:
                 source = ""
         elif relative == STREAM_COPY_RESULT:

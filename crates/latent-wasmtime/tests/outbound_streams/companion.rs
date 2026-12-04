@@ -405,7 +405,8 @@ pub async fn publish(
     let upload = signers.upload(package, &observation);
     let mut config = super::support::config();
     config.nonblocking_outbound_streams = true;
-    let catalog = super::signing::catalog_with_runtime(root, signers.policy, config);
+    let profile = config.detected_runtime_profile().unwrap();
+    let catalog = super::signing::catalog_with_profile(root, signers.policy, profile);
     let receipt = catalog
         .publish_managed(
             ReleaseMutationContext {

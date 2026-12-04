@@ -3,8 +3,10 @@ from pathlib import Path
 import json
 import stat
 import subprocess
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from tools import stream_operator_frontend_products as products
 from tools import qualify_stream_operator_node as programme
@@ -12,6 +14,126 @@ from tools.dev_workflow.common import DevError, encode
 from tools.phase2_operator_process import WorkflowError
 
 FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.json'
+
+
+class DrainAuditCursor(unittest.TestCase):
+    def test_freezes_the_held_call_before_following_its_original_audit_cursor(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held',
+                                  owner=SimpleNamespace(exited=lambda: False))
+        usage = {'unavailable': [], 'streamQuarantinedConnections': '0',
+                 'counters': {'stream_owners': '1', 'stream_connections': '1',
+                              'stream_pending_operations': '1', 'stream_stopped': '0'}}
+        coverage = {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '2', 'scanned': '1'}
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        first = {'records': [], 'page': {'nextPageToken': 'held-page'},
+                 'coverage': {**coverage, 'stop': 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}
+        last = {'records': [{'sequence': '2', 'data': {'attempt': {'identities': {'capability': identity}}}}],
+                'page': {'nextPageToken': None}, 'coverage': {**coverage, 'stop': 'AUDIT_PAGE_STOP_END'}}
+        calls = []
+
+        def before_signal(*args):
+            if args[:2] == ('capability', 'list'):
+                return {'data': {'nodeUsage': usage}}
+            self.assertEqual(args[:2], ('audit', 'query'))
+            self.assertNotIn('--page-token', args)
+            self.assertNotIn('--from-unix-millis', args)
+            self.assertNotIn('--to-unix-millis', args)
+            calls.append(args)
+            return {'data': first}
+
+        client = SimpleNamespace(call=before_signal)
+        snapshot, observed = drain.snapshot_pending_stream(client, {'name': 'guest'}, process, float('inf'))
+        self.assertEqual(observed, usage)
+        self.assertEqual(len(calls), 1)
+
+        def after_signal(*args):
+            self.assertEqual(args, (*calls[0], '--page-token', 'held-page'))
+            return {'data': last}
+
+        client.call = after_signal
+        self.assertEqual(drain.read_journal(client, process, 2, float('inf'), first_page=snapshot), (['2'], []))
+        last['coverage']['highWatermark'] = '3'
+        with self.assertRaisesRegex(WorkflowError, 'stream-drain-audit-coverage'):
+            drain.read_journal(client, process, 3, float('inf'), first_page=snapshot)
+
+    def test_scans_every_page_of_the_original_snapshot_before_returning_its_read(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held')
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        pages = []
+        for sequence in range(1, 28):
+            records = []
+            if sequence == 26:
+                records.append({'sequence': '26', 'data': {'attempt': {'identities': {'capability': identity}}}})
+            if sequence == 27:
+                records.append({'sequence': '27', 'data': {'outcome': {'identities': {'capability': identity},
+                    'attemptSequence': '26', 'result': 'AUDIT_OPERATION_RESULT_UNKNOWN', 'reason': 'mutation-uncertain'}}})
+            final = sequence == 27
+            pages.append({'data': {'records': records, 'page': {'nextPageToken': None if final else str(sequence)},
+                           'coverage': {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '27', 'scanned': '1',
+                                        'stop': 'AUDIT_PAGE_STOP_END' if final else 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}})
+        calls = []
+
+        def page(*args):
+            calls.append(args)
+            return pages[len(calls) - 1]
+
+        attempts, outcomes = drain.read_journal(SimpleNamespace(call=page), process, 27, float('inf'))
+        self.assertEqual((attempts, outcomes), (['26'], [('26', 'AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain')]))
+        self.assertEqual(calls[1:], [(*calls[0], '--page-token', str(seq)) for seq in range(1, 27)])
+
+    def test_refuses_a_stalled_or_incomplete_audit_snapshot(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held')
+        for scanned, token, reason, error in (
+                ('0', 'same-page', 'AUDIT_PAGE_STOP_SCAN_LIMIT', 'cursor'),
+                ('1', 'next', 'AUDIT_PAGE_STOP_END', 'cursor'),
+                ('1', None, 'AUDIT_PAGE_STOP_END', 'incomplete')):
+            data = {'records': [], 'page': {'nextPageToken': token},
+                    'coverage': {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '2', 'scanned': scanned,
+                                 'stop': reason}}
+            with self.subTest(scanned=scanned, token=token), self.assertRaisesRegex(WorkflowError, 'stream-drain-audit-' + error):
+                drain.read_journal(SimpleNamespace(call=lambda *args: {'data': data}), process, 2, float('inf'))
+
+    def test_waits_for_the_original_terminal_record_and_preserves_a_definitive_mismatch(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_activation='held')
+        client = SimpleNamespace(deadline=float('inf'), cancellation=SimpleNamespace(check=lambda: None))
+        expected = ('26', 'AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain')
+        committed = ('26', 'AUDIT_OPERATION_RESULT_COMMITTED', 'committed')
+        for attempts, outcome, error in ((['26'], expected, None),
+                                         (['26'], committed, 'stream-drain-original-read-outcome'),
+                                         (['27'], expected, 'stream-drain-original-read-attempt')):
+            snapshots = [(['26'], []), (attempts, [outcome])]
+            with self.subTest(outcome=outcome, attempts=attempts), TemporaryDirectory() as tmp, \
+                    patch.object(drain, 'read_journal', side_effect=snapshots) as read, patch.object(drain.time, 'sleep'):
+                if error:
+                    with self.assertRaisesRegex(WorkflowError, error):
+                        drain.settled_read(client, process, 128, '26', Path(tmp))
+                else:
+                    self.assertEqual(drain.settled_read(client, process, 128, '26', Path(tmp)), expected)
+                self.assertEqual(read.call_count, 2)
+                receipt = json.loads((Path(tmp) / 'operator-drain-audit.json').read_bytes())
+                self.assertEqual(receipt, {'activation': 'held', 'expectedReadAttempt': '26', 'completeSnapshots': 2,
+                    'readAttempts': attempts, 'readOutcomes': [{'attempt': outcome[0], 'result': outcome[1],
+                                                               'reason': outcome[2]}]})
+
+    def test_an_unpublished_read_outcome_expires_under_the_original_deadline(self):
+        from tools import stream_reachability_drain as drain
+
+        client = SimpleNamespace(deadline=1, cancellation=SimpleNamespace(check=lambda: None))
+        with TemporaryDirectory() as tmp, patch.object(drain.time, 'monotonic', side_effect=[0, 0, 1]), \
+                patch.object(drain.time, 'sleep'), patch.object(drain, 'read_journal', return_value=(['26'], [])):
+            with self.assertRaisesRegex(ValueError, 'stream-drain-read-outcome-deadline'):
+                drain.settled_read(client, SimpleNamespace(authoring_activation='held'), 128, '26', Path(tmp))
+            receipt = json.loads((Path(tmp) / 'operator-drain-audit.json').read_bytes())
+            self.assertEqual((receipt['completeSnapshots'], receipt['readAttempts'], receipt['readOutcomes']),
+                             (1, ['26'], []))
 
 
 class ArchiveMetadata:

@@ -42,25 +42,37 @@ class StartTlsPeer:
 
     async def exchange(self, reader, writer):
         state = {'transport': 'tcp', 'upgraded': False, 'version': None,
-                 'handshakeRefused': False, 'noop': False, 'quit': False}
+                 'handshakeRefused': False, 'noop': False, 'quit': False,
+                 'phase': 'greeting', 'failure': None}
         self.sessions.append(state)
 
         async def send(reply):
             writer.write(reply)
             await writer.drain()
 
-        async def expect(line):
-            if await reader.readline() != line:
+        async def command(phase):
+            state['phase'] = phase
+            line = await reader.readline()
+            if not line:
+                raise EOFError
+            return line
+
+        async def expect(phase, line):
+            if await command(phase) != line:
                 raise ValueError('installed-smtp-unexpected-command')
 
         try:
             async with asyncio.timeout(10):
                 await send(b'220 mail.stream.test\r\n')
-                await expect(b'EHLO localhost\r\n')
+                await expect('plain-ehlo', b'EHLO localhost\r\n')
                 await send(b'250-mail.stream.test\r\n250 STARTTLS\r\n')
-                command = await reader.readline()
-                if command == b'STARTTLS\r\n':
+                line = await command('plain-command')
+                if line == b'STARTTLS\r\n':
                     state['upgraded'] = True
+                    state['phase'] = 'tls-handshake'
+                    # A client can send ClientHello as soon as it sees 220, even while
+                    # drain yields. The TLS transport resumes the original socket.
+                    writer.transport.pause_reading()
                     await send(b'220 Begin TLS\r\n')
                     try:
                         await writer.start_tls(self.context, ssl_handshake_timeout=3)
@@ -68,19 +80,30 @@ class StartTlsPeer:
                         state['handshakeRefused'] = True
                         return
                     state['version'] = writer.get_extra_info('ssl_object').version()
-                    await expect(b'EHLO localhost\r\n')
+                    await expect('tls-ehlo', b'EHLO localhost\r\n')
                     await send(b'250 mail.stream.test\r\n')
-                    command = await reader.readline()
-                if command != b'NOOP\r\n':
+                    line = await command('tls-command')
+                if line != b'NOOP\r\n':
                     raise ValueError('installed-smtp-expected-noop')
                 state['noop'] = True
                 await send(b'250 OK\r\n')
-                await expect(b'QUIT\r\n')
+                await expect('quit', b'QUIT\r\n')
                 state['quit'] = True
                 await send(b'221 Bye\r\n')
+                state['phase'] = 'complete'
         except TimeoutError:
+            state['failure'] = 'deadline'
             self.expired += 1
-        except (OSError, ValueError):
+        except EOFError:
+            state['failure'] = 'peer-eof'
+            self.rejected += 1
+        except (OSError, ValueError) as error:
+            if isinstance(error, ssl.SSLError):
+                state['failure'] = 'tls-error'
+            elif isinstance(error, OSError):
+                state['failure'] = 'transport-error'
+            else:
+                state['failure'] = 'invalid-command'
             self.rejected += 1
         finally:
             transport = writer.transport

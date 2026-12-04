@@ -42,17 +42,19 @@ def read_control(seen, client, node, target, until):
     require(event['schemaVersion'] == 'latent.standalone.status.v1' and event['event'] == 'stream-control',
             'installed-current-provider-control-event')
     control = event['control']
-    seen.update(operationResult=event['operationResult'], failureCode=event['failureCode'], after=usage(client, target),
+    seen.update(operationResult=event['operationResult'], failureCode=event['failureCode'],
                 control={name: control[name] for name in ('operation', 'outcome', 'configuredGeneration',
                          'installedBindingGeneration', 'bindingPublicationPending', 'executionPermission', 'failureCode')})
+    seen['after'] = usage(client, target)
 
 
 def complete(row, client, node, target):
     seen = row['providerControl']
+    until = min(client.deadline, time.monotonic() + 35)
     if seen['action'] == 'publish-current':
         # The existing publication may wait for active work. The original SMTP
         # invocation has finished on its own socket before we collect its status.
-        read_control(seen, client, node, target, min(client.deadline, time.monotonic() + 35))
+        read_control(seen, client, node, target, until)
     control = seen['control']
     require(control['configuredGeneration'] == control['installedBindingGeneration'] == 1
             and not control['bindingPublicationPending'] and not control['executionPermission']
@@ -64,5 +66,14 @@ def complete(row, client, node, target):
     else:
         require(seen['operationResult'] == 'observed' and seen['failureCode'] is None
                 and control['operation'] == 'publish-bindings' and control['failureCode'] is None
-                and control['outcome'] == 'installed-generation-bindings-published'
-                and not any(seen['after'].values()), 'installed-current-provider-publication')
+                and control['outcome'] == 'installed-generation-bindings-published',
+                'installed-current-provider-publication')
+        # A confirmed binding publication and physical socket retirement have separate owners.
+        latest = seen['after']
+        while any(latest.values()):
+            remaining = until - time.monotonic()
+            require(remaining > 0, 'installed-current-provider-retirement')
+            time.sleep(min(0.01, remaining))
+            latest = usage(client, target)
+            seen['lastUsage'] = latest
+        require(time.monotonic() <= until, 'installed-current-provider-retirement')

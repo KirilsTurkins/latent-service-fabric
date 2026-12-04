@@ -52,6 +52,20 @@ int __lsf_c_net_setsockopt(int, int, int, const void *, socklen_t);
 #error incompatible MSG_NOSIGNAL value for the C stream profile
 #endif
 
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+/* WASI preview1 omits these names; values match the pinned musl socket ABI. */
+#ifndef SO_ERROR
+#define SO_ERROR 4
+#elif SO_ERROR != 4
+#error incompatible SO_ERROR value for the nonblocking C stream profile
+#endif
+#ifndef MSG_DONTWAIT
+#define MSG_DONTWAIT 0x0040
+#elif MSG_DONTWAIT != 0x0040
+#error incompatible MSG_DONTWAIT value for the nonblocking C stream profile
+#endif
+#endif
+
 /* These absent WASI declarations can be named but are never silently served. */
 #ifndef POLLPRI
 #define POLLPRI 0x0004

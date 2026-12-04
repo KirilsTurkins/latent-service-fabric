@@ -38,6 +38,16 @@ installation and its consumer bindings in a private `installation.json`:
 }
 ```
 
+Set `nonblocking` to `true` on the installation to select the optional guest
+companion. A connect may then remain in flight while the guest observes its
+readiness. The durable journal reserves an attempt and a terminal record for
+each operation before admitting it. It permits up to four concurrent stream
+operations, including at most one monotonic clock read for a poll deadline,
+within the configured queue, disk and original memory limits. Other critical
+operations retain exclusive admission. After a restart, each unfinished
+sequence must be reconciled before the node admits a new critical attempt.
+The journal can read this history with either installation setting.
+
 Use an existing protected base node configuration with the Phase 3 budget,
 durable audit and capability-policy owners described in the
 [standalone reference](../reference/standalone-streams.md). Its credentials and

@@ -1,5 +1,6 @@
 use super::*;
-use latent_core::HostMemoryReservation;
+mod events;
+use events::EventList;
 use wasmtime::component::{ComponentType, Lower};
 
 #[derive(Clone, Copy)]
@@ -15,12 +16,6 @@ enum Observation {
     Ready(EventList),
     #[component(name = "elapsed")]
     Elapsed,
-}
-
-struct EventList {
-    values: [abi::Events; native::MAX_WATCHES],
-    count: usize,
-    _memory: HostMemoryReservation,
 }
 
 pub(super) fn install(
@@ -106,11 +101,9 @@ pub(super) fn install(
                         native::Observation::Ready {
                             events,
                             count: actual,
-                        } if actual == count => Ok(Observation::Ready(EventList {
-                            values: events.map(flags),
-                            count,
-                            _memory: memory,
-                        })),
+                        } if actual == count => {
+                            EventList::new(events.map(flags), count, memory).map(Observation::Ready)
+                        }
                         native::Observation::Ready { .. } => {
                             Err(StreamError::new(StreamErrorCode::InvalidState))
                         }
@@ -141,50 +134,4 @@ fn flags(events: native::Events) -> abi::Events {
         }
     }
     flags
-}
-
-use std::mem::MaybeUninit;
-use wasmtime::component::__internal::{
-    CanonicalAbiInfo, InstanceType, InterfaceType, LowerContext,
-};
-
-#[allow(
-    unsafe_code,
-    reason = "the paid fixed array delegates the canonical list of event flags to the existing slice ABI"
-)]
-// SAFETY: the retained reservation does not enter the component representation.
-unsafe impl ComponentType for EventList {
-    type Lower = <[abi::Events] as ComponentType>::Lower;
-    const ABI: CanonicalAbiInfo = <[abi::Events] as ComponentType>::ABI;
-    const IS_RUST_UNIT_TYPE: bool = <[abi::Events] as ComponentType>::IS_RUST_UNIT_TYPE;
-    const MAY_REQUIRE_REALLOC: bool = <[abi::Events] as ComponentType>::MAY_REQUIRE_REALLOC;
-
-    fn typecheck(ty: &InterfaceType, types: &InstanceType<'_>) -> wasmtime::Result<()> {
-        <[abi::Events] as ComponentType>::typecheck(ty, types)
-    }
-}
-
-#[allow(
-    unsafe_code,
-    reason = "both lowering paths use the bounded slice of the original paid flags"
-)]
-// SAFETY: both paths delegate to the slice Lower implementation with the original count.
-unsafe impl Lower for EventList {
-    fn linear_lower_to_flat<T>(
-        &self,
-        cx: &mut LowerContext<'_, T>,
-        ty: InterfaceType,
-        dst: &mut MaybeUninit<Self::Lower>,
-    ) -> wasmtime::Result<()> {
-        self.values[..self.count].linear_lower_to_flat(cx, ty, dst)
-    }
-
-    fn linear_lower_to_memory<T>(
-        &self,
-        cx: &mut LowerContext<'_, T>,
-        ty: InterfaceType,
-        offset: usize,
-    ) -> wasmtime::Result<()> {
-        self.values[..self.count].linear_lower_to_memory(cx, ty, offset)
-    }
 }

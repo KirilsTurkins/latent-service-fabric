@@ -22,4 +22,16 @@ else()
     message(FATAL_ERROR "old capture unexpectedly acquired a resolver")
   endif()
 endif()
+if(LSF_EXPECT_NONBLOCKING)
+  include(CheckCSourceCompiles)
+  check_c_source_compiles("#include <fcntl.h>
+#include <poll.h>
+int main(void) {
+  struct pollfd fd = { .fd = 3, .events = POLLOUT };
+  return fcntl(fd.fd, F_SETFL, O_NONBLOCK) + poll(&fd, 1, 0);
+}" LSF_TEST_NONBLOCKING)
+  if(NOT LSF_TEST_NONBLOCKING)
+    message(FATAL_ERROR "captured fcntl and poll implementations were not linked")
+  endif()
+endif()
 file(WRITE "${CMAKE_BINARY_DIR}/feature-result.txt" "passed\n")

@@ -696,6 +696,49 @@ async fn connect_dropped_during_audit_retires_original_socket() {
     connect_audit_interrupted(ConnectAuditInterruption::Abandoned).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connect_hands_off_the_original_socket_after_registry_contention() {
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let registry = fixture.provider.inner.connections.clone();
+    let (reached, resume) = registry.pause_next_registration();
+    let (held, wait) = tokio::sync::oneshot::channel();
+    let before_open = registry.clone();
+    let snapshot = tokio::task::spawn_blocking(move || {
+        let _snapshot = before_open.lock_for_test();
+        held.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+    });
+    wait.await.unwrap();
+    let opening = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .expect("opening after snapshot");
+    snapshot.await.unwrap();
+    let connecting = tokio::spawn(opening);
+    let (mut peer, _) = tokio::time::timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        reached.recv_timeout(Duration::from_secs(2)).unwrap();
+        let _snapshot = registry.lock_for_test();
+        resume.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+    })
+    .await
+    .unwrap();
+
+    let handle = connecting.await.unwrap().expect("handoff after snapshot");
+    peer.write_all(b"K").await.unwrap();
+    let chunk = handle.read(1, None).unwrap().await.unwrap().unwrap();
+    assert_eq!(chunk.bytes(), b"K");
+    drop((chunk, handle, peer, session));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 async fn connect_registration_interrupted(interruption: ConnectAuditInterruption) {
     let (fixture, listener) = fixture().await;
     let (session, control) = fixture.session(5000);

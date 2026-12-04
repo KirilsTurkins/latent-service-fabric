@@ -53,7 +53,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin 6d834e502beea33fbae9347fbaf23ff8c37223b3
           git fetch --no-tags --depth=1 origin 77bf0e3f3b68e17342b6146abd6f2de34a3efa00
-          git fetch --no-tags --depth=1 origin 95b8d8b16c29d94755262345a305401ee99a801f
+          git fetch --no-tags --depth=1 origin 95b8d8b16c29d94755262345a305401ee99a801f 570ab481ad0d802704cf3c553f520eb1be20af04 53d7752544408a9ce8344b8fbf3846f84a3027c1
       - name: Install normal pinned tools and compiler isolation within the aggregate
         run: |
           python3 - <<'PY'

@@ -191,18 +191,23 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       catch (cause) { if (held) transport.poison(this.#token, cause); throw cause; }
       finally { if (held) transport.leaveTail(this.#token); }
     }
-    #queuedUser(callback, args, writeRecord) {
+    #queuedUser(callback, args, writeRecord = false) {
       const held = this.#token && !this.#notificationDone;
       if (held) transport.enterTail(this.#token);
+      let admitted = false;
       try {
         queue(() => {
-          try { this.#user(callback, args); }
-          catch (cause) { if (held) transport.poison(this.#token, cause); throw cause; }
+          try {
+            // The queue may retain the closure and still report an error.
+            // Only confirmed scheduling can deliver the callback or refund its record.
+            if (admitted) this.#user(callback, args);
+          } catch (cause) { if (held) transport.poison(this.#token, cause); throw cause; }
           finally {
-            if (writeRecord) --queuedRecords;
+            if (admitted && writeRecord) --queuedRecords;
             if (held) transport.leaveTail(this.#token);
           }
         });
+        admitted = true;
       } catch (cause) { if (held) transport.poison(this.#token, cause); throw cause; }
     }
     #retainEndCallback(callback, invalid) {
@@ -253,9 +258,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       const cause = this.#error ?? error('ERR_STREAM_DESTROYED', 'write');
       // A single job retains the original socket tail through every callback.
       // If scheduling is uncertain, leave both the list and tail quarantined.
-      let admitted = false;
-      this.#queuedUser(() => { if (admitted && !this.#stopUncertain) this.#deliverEndCallbacks(cause); }, [], false);
-      admitted = true;
+      this.#queuedUser(() => { if (!this.#stopUncertain) this.#deliverEndCallbacks(cause); }, []);
     }
     #deliverInvalidEndCallbacks() {
       const callbacks = this.#invalidEndCallbacks;
@@ -481,19 +484,12 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'write');
       if (!this.#token || this.#destroyed || this.#ending) {
         const cause = error(this.#ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_SOCKET_CLOSED', 'write');
-        let admitted = false;
         const notify = () => {
-          if (!admitted) return;
-          try {
-            if (callback) callback(cause);
-            this.destroy(cause);
-          } finally { --queuedRecords; }
+          if (callback) callback(cause);
+          this.destroy(cause);
         };
-        // A scheduler that throws after enqueue cannot prove that the queued
-        // closure was discarded. Keep its slot and suppress later delivery.
         ++queuedRecords;
-        this.#queuedUser(notify, [], false);
-        admitted = true;
+        this.#queuedUser(notify, [], true);
         return false;
       }
       const length = writeSize(data, encoding);
@@ -653,13 +649,12 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         if (callback) this.#retainEndCallback(callback, true);
         this.#invalidEndError = failure;
         if (!this.#invalidEndQueued) {
-          let admitted = false;
-          const fail = () => { if (admitted) this.destroy(this.#invalidEndError); }, args = [];
+          const fail = () => this.destroy(this.#invalidEndError), args = [];
           this.#invalidEndQueued = true;
           // Keep the original socket alive until this error job returns.
           // There is no network write or replay for an already-ended socket.
-          this.#queuedUser(fail, args, false);
-          admitted = true; this.#invalidEndAdmitted = true;
+          this.#queuedUser(fail, args);
+          this.#invalidEndAdmitted = true;
         }
         return this;
       }
@@ -667,13 +662,12 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         if (callback) {
           if (queuedRecords >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'end');
           const failure = error('ERR_STREAM_ALREADY_FINISHED', 'end'), args = [failure];
-          let admitted = false;
           const notify = value => {
-            if (admitted) { Reflect.apply(callback, undefined, [value]); --queuedRecords; }
+            Reflect.apply(callback, undefined, [value]);
+            --queuedRecords;
           };
           ++queuedRecords;
-          this.#queuedUser(notify, args, false);
-          admitted = true;
+          this.#queuedUser(notify, args);
         }
         return this;
       }

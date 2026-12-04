@@ -280,12 +280,17 @@ impl Catalogs {
             Stage::ExecutionProfile,
             settings.persist_execution_profile(),
         )?;
-        let audit = super::audit::AuditRuntime::open(
+        let audit = super::audit::AuditRuntime::open_for_streams(
             settings.data_directory.join("audit"),
             settings.audit,
             runtime
                 .cloned()
                 .unwrap_or_else(tokio::runtime::Handle::current),
+            settings
+                .providers
+                .as_ref()
+                .and_then(|providers| providers.outbound_streams.as_ref())
+                .is_some_and(|installation| installation.nonblocking),
         )
         .await
         .inspect_err(|error| record_platform(Stage::AuditCatalog, error))?;

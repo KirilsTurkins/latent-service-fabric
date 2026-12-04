@@ -237,11 +237,12 @@ and grants alongside the HTTP and cooperative-runtime grants. Selecting the
 HTTP-only profile still grants no clocks or entropy. No ambient WASI or socket
 authority is introduced.
 
-The selected C proof limits are 1 MiB for the original core, 384 original
-functions and 408 after transformation (including imports), 65,536 aggregate
-operators per original or derived core and 8,192 per function under the unchanged
-48 MiB verification-work reservation; larger shapes refuse. These are compiler
-compatibility bounds, not universal C support.
+The cooperative C verifier accepts original cores up to 1 MiB, with up to
+1,152 original functions and 1,176 after transformation, including imports.
+Each core may contain up to 163,840 operators, with at most 8,192 in any
+function. Additional functions and branch-table labels consume part of the
+same call-graph budget. See the [verification limits](../development/c-thread-preparation.md)
+for how these costs fit within the 48 MiB reservation.
 
 The ordinary call can suspend its cooperative logical pthread while another
 logical pthread progresses. This does not turn the 32 MiB fixture memory limit

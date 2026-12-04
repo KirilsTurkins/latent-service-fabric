@@ -443,13 +443,13 @@ pub fn catalog(
         // ordinary SDK packages retain their original 128 MiB profile.
         runtime.maximum_memory_bytes = memory_ceiling;
     }
-    catalog_with_runtime(root, policy, runtime)
+    catalog_with_profile(root, policy, runtime.detected_runtime_profile().unwrap())
 }
 
-pub fn catalog_with_runtime(
+pub fn catalog_with_profile(
     root: &Path,
     policy: SupplyChainPolicy,
-    runtime: latent_wasmtime::WasmtimeConfig,
+    profile: latent_manifest::RuntimeCompatibilityProfile,
 ) -> Arc<DirectoryArtifactRepository> {
     let clock = Arc::new(FixtureClock(SystemSupplyChainClock.now().unwrap()));
     let authority = Arc::new(
@@ -458,7 +458,7 @@ pub fn catalog_with_runtime(
             policy,
             clock,
             5,
-            Arc::new(runtime.detected_runtime_profile().unwrap()),
+            Arc::new(profile),
         )
         .unwrap(),
     );

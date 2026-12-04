@@ -235,16 +235,37 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         state.mkdir(mode=0o700)
         arguments = ('--cli', cli, '--client-config', client.config, '--state-dir', state, '--specification', specification)
 
+        intervals = []
+
+        def preserve_journal(label, started, finished):
+            try:
+                journal = original_stream_operations(client, 'smtp-' + label, started, finished)
+            except (WorkflowError, OSError, ValueError, KeyError):
+                journal = {'status': 'unavailable'}
+            write_json(output / (label + '-audit.json'), journal)
+
+        def check_cleanup(expected_unknown=0):
+            try:
+                return audit_cleanup_ready(client, expected_unknown_outcomes=expected_unknown)
+            except (WorkflowError, ValueError):
+                # Query the original activation intervals while this node still owns its journal.
+                for interval in intervals:
+                    preserve_journal(*interval)
+                raise
+
         def observe(label, port, expected_value, error, contacts, mode=0, tls=None, on_accept=None):
             started = time.time_ns() // 1_000_000
             row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
             finished = time.time_ns() // 1_000_000
+            intervals.append((label, started, finished))
             report['cases'].append(row)
-            write_json(output / (label + '.json'), row)
+            # Preserve the invocation before collecting the later signal observation.
+            if on_accept is not None:
+                write_json(output / (label + '-invocation.json'), row)
             try:
                 if on_accept is not None:
                     installed_smtp_current_generation.complete(row, client, node, target)
-                    write_json(output / (label + '.json'), row)
+                write_json(output / (label + '.json'), row)
                 require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
                             for peer in row['peerOwnership']), 'installed-smtp-peer-ownership-' + label)
                 require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
@@ -254,11 +275,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             except WorkflowError:
                 # The original row is already durable. A failed diagnostic must
                 # preserve that failure and must never cause a second invocation.
-                try:
-                    journal = original_stream_operations(client, 'smtp-' + label, started, finished)
-                except (WorkflowError, OSError, ValueError, KeyError):
-                    journal = {'status': 'unavailable'}
-                write_json(output / (label + '-audit.json'), journal)
+                if on_accept is not None:
+                    write_json(output / (label + '-control.json'), row['providerControl'])
+                preserve_journal(label, started, finished)
                 raise
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])
@@ -300,7 +319,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
         expected_unknown = 0
         if rotate_provider:
-            audit_cleanup_ready(client)
+            check_cleanup()
             descriptor, report['rotation'] = pending_rotation(
                 client, node, config, node_binary, target, selector, peers, step_peers, output)
             expected_unknown = report['rotation']['readAudit']['unknownOutcomes']
@@ -317,7 +336,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                     and int(after['streamQuarantinedConnections']) == 0, 'installed-rotation-retirement')
         operator('revoke', *arguments)
         observe('revoked', allowed.port, None, 'permission-denied', [0, 0])
-        report['finalAudit'] = audit_cleanup_ready(client, expected_unknown_outcomes=expected_unknown)
+        report['finalAudit'] = check_cleanup(expected_unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'installed-smtp-clean-stop')

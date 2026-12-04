@@ -44,6 +44,7 @@
           "tools/tests/test_typescript_record_retirement.py",
           "tools/tests/fixtures/typescript_record_retirement/**",
           "tools/tests/test_typescript_event_ownership.py",
+          "tools/tests/test_typescript_buffer_globals*.py",
           "tools/tests/fixtures/typescript_abort_failure.cpp",
           "tools/tests/fixtures/typescript_event_publication.cpp",
           "tools/tests/fixtures/typescript_event_clone_ownership.cpp",
@@ -189,6 +190,7 @@
           "tools/tests/test_typescript_record_retirement.py",
           "tools/tests/fixtures/typescript_record_retirement/**",
           "tools/tests/test_typescript_event_ownership.py",
+          "tools/tests/test_typescript_buffer_globals*.py",
           "tools/tests/fixtures/typescript_abort_failure.cpp",
           "tools/tests/fixtures/typescript_event_publication.cpp",
           "tools/tests/fixtures/typescript_event_clone_ownership.cpp",
@@ -380,7 +382,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Resolve and sign the published reachability client with this run's compiler products and verify the authenticated grant, denial and cleanup.",
+  "reviewReason": "Run the pinned Buffer selection comparisons when their sources or controls change, alongside signed TypeScript stream qualification.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

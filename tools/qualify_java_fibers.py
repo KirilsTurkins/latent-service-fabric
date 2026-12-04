@@ -1961,7 +1961,7 @@ def future_queue_source_control(compiler: Compiler, output: Path) -> dict:
 def recipe_inputs() -> dict[str, str]:
     from tools.java_capsule_build import RECIPE
     paths = [Path(__file__), *sorted((ROOT / "tools/java_guest").glob("*.py")),
-             ROOT / "tools/java_fiber_library_inputs.py",
+             ROOT / "tools/java_fiber_library_inputs.py", ROOT / "tools/java_public_maven_fixture.py",
              ROOT / "tools/data/java-public-wineh/e782-baseline.json",
              ROOT / "tools/data/java-llvm-private-stores/supplement.json",
              ROOT / "tools/stage_runtime_wit.py", ROOT / "tools/rust_capsule_project.py",

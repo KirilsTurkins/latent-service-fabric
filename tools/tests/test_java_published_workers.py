@@ -15,6 +15,23 @@ from tools.java_guest import compiler as compiler_module, compiler_profile_distr
 
 
 class PublishedJavaWorkerOwnership(unittest.TestCase):
+    def test_native_capture_selects_the_public_mirror_for_both_pinned_worker_libraries(self):
+        class ReachedResolver(Exception):
+            pass
+
+        def verify(project, candidate, *, gradle):
+            config = java_dependency_authoring.configuration(project)
+            self.assertEqual(config['repositories'], [{'id': 'central-mirror', 'url': resolution.CENTRAL_MIRROR}])
+            coordinates = {':'.join(row[key] for key in ('group', 'name', 'version')) for row in config['dependencies']}
+            self.assertEqual(coordinates, set(capture.LIBRARIES))
+            self.assertFalse(candidate.exists())
+            self.assertEqual(gradle, 'gradle')
+            raise ReachedResolver
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(capture, 'resolve', side_effect=verify):
+            with self.assertRaises(ReachedResolver):
+                capture.capture(Path(temporary) / 'capture', gradle='gradle')
+
     def test_expired_parent_refuses_before_capture_transaction_trust_or_sdk_io(self):
         with patch('time.monotonic', return_value=100), \
                 patch.object(capture, 'fresh', side_effect=AssertionError('capture opened')), \

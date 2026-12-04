@@ -59,8 +59,8 @@
         "shell": "bash"
       },
       {
-        "name": "Build both Rust standard-library selections and run their signed async calls",
-        "run": "set -euo pipefail\nrust_bin=\"$(dirname \"$(rustup which rustc --toolchain 1.97.1)\")\"\npython3 -c 'from pathlib import Path; import sys; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(sys.argv[1]))' \"$RUNNER_TEMP/rust-src.tar.xz\"\npython3 -B tools/rust_standard_sysroot_build.py --source-archive \"$RUNNER_TEMP/rust-src.tar.xz\" \\\n  --rust-bin \"$rust_bin\" --output \"$RUNNER_TEMP/rust-direct-std\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/default\" --rust-bin \"$rust_bin\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/closed\" --rust-bin \"$rust_bin\" --standard-runtime \"$RUNNER_TEMP/rust-direct-std\"\n",
+        "name": "Run signed async calls with the default, closed and owned-thread standard libraries",
+        "run": "set -euo pipefail\nrust_bin=\"$(dirname \"$(rustup which rustc --toolchain 1.97.1)\")\"\npython3 -c 'from pathlib import Path; import sys; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(sys.argv[1]))' \"$RUNNER_TEMP/rust-src.tar.xz\"\npython3 -B tools/rust_standard_sysroot_build.py --source-archive \"$RUNNER_TEMP/rust-src.tar.xz\" \\\n  --rust-bin \"$rust_bin\" --output \"$RUNNER_TEMP/rust-direct-std\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/default\" --rust-bin \"$rust_bin\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/closed\" --rust-bin \"$rust_bin\" --standard-runtime \"$RUNNER_TEMP/rust-direct-std\"\npython3 -B tools/rust_standard_sysroot_build.py --source-archive \"$RUNNER_TEMP/rust-src.tar.xz\" \\\n  --rust-bin \"$rust_bin\" --threads --output \"$RUNNER_TEMP/rust-thread-std\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/owned-thread\" --rust-bin \"$rust_bin\" --standard-runtime \"$RUNNER_TEMP/rust-thread-std\"\n",
         "shell": "bash"
       },
       {
@@ -70,7 +70,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "rust-direct-async-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/rust-direct-async/*/signed.json\n${{ runner.temp }}/rust-direct-async/*/package/BUILD-*.json\n${{ runner.temp }}/rust-direct-async/*/package/build-observation.json\n${{ runner.temp }}/rust-direct-async/*/package/standard-runtime-selection.json\n${{ runner.temp }}/rust-direct-async/*/inspection/logs/*emitted-wit.stdout.txt\n",
+          "path": "${{ runner.temp }}/rust-direct-async/*/signed.json\n${{ runner.temp }}/rust-direct-async/*/package/BUILD-*.json\n${{ runner.temp }}/rust-direct-async/*/package/build-observation.json\n${{ runner.temp }}/rust-direct-async/*/package/standard-runtime-selection.json\n${{ runner.temp }}/rust-direct-async/owned-thread/package/rust-single-root-member.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/BUILD-FAILED.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/raw-core-observation.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/rust-direct-async-required-operations.json\n${{ runner.temp }}/rust-direct-async/*/inspection/logs/*emitted-wit.stdout.txt\n",
           "retention-days": 7
         }
       }
@@ -79,7 +79,7 @@
   },
   "jobId": "signed-async",
   "kind": "job",
-  "reviewReason": "Compile a direct Rust async export and test its canonical callback, signed cancellation, original deadline and fresh activation state.",
+  "reviewReason": "Compile direct Rust async exports with each standard-library selection, verify original worker refusals, and exercise signed cancellation, deadlines and fresh activation state.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-direct-async.yml"
 }
