@@ -30,10 +30,10 @@ SOURCE = '''
         case "monitor-pulse-all": {
             object condition = new();
             int entered = 0, finished = 0;
-            Task second;
+            Task secondWaiter;
             Task? signal = null;
             lock (condition) {
-                second = Task.Run(() => {
+                secondWaiter = Task.Run(() => {
                     if (Monitor.IsEntered(condition)) throw new Exception("first waiter kept the lock");
                     lock (condition) {
                         if (entered++ != 1) throw new Exception("second waiter entered out of order");
@@ -54,7 +54,7 @@ SOURCE = '''
                     throw new Exception("first waiter missed PulseAll");
                 finished++;
             }
-            second.GetAwaiter().GetResult();
+            secondWaiter.GetAwaiter().GetResult();
             signal!.GetAwaiter().GetResult();
             if (finished != 2 || Monitor.IsEntered(condition)) throw new Exception("pulse-all ownership");
             break;
