@@ -16,6 +16,8 @@ use wasmtime::component::{
 };
 use wasmtime::{Config, Engine, Module, Store, StoreContextMut};
 
+mod direct_buffer;
+
 const FUEL: u64 = 1_000_000_000;
 const FAILURE: &str = "original-public-stream-poll-error";
 

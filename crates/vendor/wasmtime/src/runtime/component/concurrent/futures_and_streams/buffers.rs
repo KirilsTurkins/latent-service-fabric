@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use crate::runtime::native_memory::NativeVec;
 #[cfg(feature = "component-model-bytes")]
 use bytes::{Bytes, BytesMut};
 use core::mem::{self, MaybeUninit};
@@ -215,15 +216,24 @@ impl<T: Send + Sync + 'static> ReadBuffer<T> for Option<T> {
     }
 }
 
-/// A `WriteBuffer` implementation, backed by a `Vec<u8>`, a position, and a limit.
+/// A byte buffer that retains the original Store allocation while a consumer reads it.
 pub struct SliceBuffer {
-    buffer: Vec<u8>,
+    buffer: NativeVec<u8>,
     offset: usize,
     limit: usize,
 }
 
 impl SliceBuffer {
-    pub fn new(buffer: Vec<u8>, offset: usize, limit: usize) -> Self {
+    #[cfg(test)]
+    pub(super) fn from_test_bytes(bytes: &[u8]) -> Self {
+        let mut buffer = NativeVec::with_capacity(bytes.len(), None).unwrap();
+        for &byte in bytes {
+            buffer.push(byte).unwrap();
+        }
+        Self::new(buffer, 0, bytes.len())
+    }
+
+    pub fn new(buffer: NativeVec<u8>, offset: usize, limit: usize) -> Self {
         assert!(offset <= limit);
         assert!(limit <= buffer.len());
         Self {
@@ -233,7 +243,7 @@ impl SliceBuffer {
         }
     }
 
-    pub fn into_parts(self) -> (Vec<u8>, usize, usize) {
+    pub fn into_parts(self) -> (NativeVec<u8>, usize, usize) {
         (self.buffer, self.offset, self.limit)
     }
 }
@@ -459,7 +469,7 @@ mod tests {
 
     #[test]
     fn test_slice_buffer_take() {
-        let mut buf = SliceBuffer::new(vec![1, 2, 3], 0, 3);
+        let mut buf = SliceBuffer::from_test_bytes(&[1, 2, 3]);
         let mut dst = Vec::new();
         dst.reserve(1);
         dst.move_from(&mut buf, 1);
