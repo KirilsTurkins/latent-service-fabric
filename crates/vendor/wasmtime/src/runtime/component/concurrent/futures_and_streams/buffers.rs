@@ -224,6 +224,15 @@ pub struct SliceBuffer {
 }
 
 impl SliceBuffer {
+    #[cfg(test)]
+    pub(super) fn from_test_bytes(bytes: &[u8]) -> Self {
+        let mut buffer = NativeVec::with_capacity(bytes.len(), None).unwrap();
+        for &byte in bytes {
+            buffer.push(byte).unwrap();
+        }
+        Self::new(buffer, 0, bytes.len())
+    }
+
     pub fn new(buffer: NativeVec<u8>, offset: usize, limit: usize) -> Self {
         assert!(offset <= limit);
         assert!(limit <= buffer.len());
@@ -460,7 +469,7 @@ mod tests {
 
     #[test]
     fn test_slice_buffer_take() {
-        let mut buf = SliceBuffer::new(vec![1, 2, 3], 0, 3);
+        let mut buf = SliceBuffer::from_test_bytes(&[1, 2, 3]);
         let mut dst = Vec::new();
         dst.reserve(1);
         dst.move_from(&mut buf, 1);

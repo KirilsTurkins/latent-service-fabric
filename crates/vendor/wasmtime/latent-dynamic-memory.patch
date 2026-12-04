@@ -7178,16 +7178,30 @@
 -    buffer: Vec<u8>,
 +    buffer: NativeVec<u8>,
      offset: usize,
-@@ -225,3 +226,3 @@
+@@ -225,3 +226,12 @@
  impl SliceBuffer {
 -    pub fn new(buffer: Vec<u8>, offset: usize, limit: usize) -> Self {
++    #[cfg(test)]
++    pub(super) fn from_test_bytes(bytes: &[u8]) -> Self {
++        let mut buffer = NativeVec::with_capacity(bytes.len(), None).unwrap();
++        for &byte in bytes {
++            buffer.push(byte).unwrap();
++        }
++        Self::new(buffer, 0, bytes.len())
++    }
++
 +    pub fn new(buffer: NativeVec<u8>, offset: usize, limit: usize) -> Self {
          assert!(offset <= limit);
-@@ -235,3 +236,3 @@
+@@ -235,3 +245,3 @@
  
 -    pub fn into_parts(self) -> (Vec<u8>, usize, usize) {
 +    pub fn into_parts(self) -> (NativeVec<u8>, usize, usize) {
          (self.buffer, self.offset, self.limit)
+@@ -461,3 +471,3 @@
+     fn test_slice_buffer_take() {
+-        let mut buf = SliceBuffer::new(vec![1, 2, 3], 0, 3);
++        let mut buf = SliceBuffer::from_test_bytes(&[1, 2, 3]);
+         let mut dst = Vec::new();
 --- /dev/null
 +++ b/src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs
 @@ -0,0 +1,2366 @@
@@ -9127,7 +9141,7 @@
 +            let factory = result.unwrap();
 +            assert_eq!(probe.confirmations.load(SeqCst), 1);
 +            assert_eq!(probe.live.load(SeqCst), expected);
-+            let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++            let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +            let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +            let future = factory.invoke_accept(&mut untyped);
 +            assert_eq!(probe.live.load(SeqCst), expected);
@@ -9184,7 +9198,7 @@
 +        &probe, &trace, "legacy", false, false,
 +    ));
 +    let factory = own_host_accept_factory(&None, function).unwrap();
-+    let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++    let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +    let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +    drop(factory.invoke_accept(&mut untyped));
 +    drop(factory);
@@ -9290,7 +9304,7 @@
 +        let factory_bytes = probe.live.load(SeqCst);
 +        assert!(factory_bytes > 0);
 +        probe.refuse.store(2, SeqCst);
-+        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +        {
 +            let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +            assert!(factory.invoke_accept(&mut untyped).is_err());
@@ -9346,7 +9360,7 @@
 +        let factory =
 +            own_typed_host_accept_factory(&consumer_cell_memory(&probe), function).unwrap();
 +        let factory_bytes = probe.live.load(SeqCst);
-+        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +        probe.check_value_drop.store(confirmation_unwinds, SeqCst);
 +        if confirmation_unwinds {
 +            probe.panic_confirmation.store(2, SeqCst);
