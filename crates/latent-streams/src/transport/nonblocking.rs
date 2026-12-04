@@ -23,6 +23,55 @@ impl Transport {
     }
 
     #[cfg(target_os = "linux")]
+    pub(crate) fn poll_now(
+        &self,
+        interest: latent_capabilities::broker::network::nonblocking::Interest,
+    ) -> Result<latent_capabilities::broker::network::nonblocking::Events, StreamError> {
+        use latent_capabilities::broker::network::nonblocking::Events;
+        use rustix::event::{poll, PollFd, PollFlags, Timespec};
+
+        let mut flags = PollFlags::empty();
+        if interest.readable {
+            flags |= PollFlags::IN;
+        }
+        if interest.writable {
+            flags |= PollFlags::OUT;
+        }
+        if interest.priority {
+            flags |= PollFlags::PRI;
+        }
+        let mut sockets = [PollFd::new(self.plain_tcp()?, flags)];
+        poll(
+            &mut sockets,
+            Some(&Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            }),
+        )
+        .map_err(|_| error(StreamErrorCode::IoFailed))?;
+        let actual = sockets[0].revents();
+        if actual.contains(PollFlags::NVAL) {
+            return Err(error(StreamErrorCode::IoFailed));
+        }
+        Ok(Events {
+            readable: actual.contains(PollFlags::IN),
+            writable: actual.contains(PollFlags::OUT),
+            priority: actual.contains(PollFlags::PRI),
+            hangup: actual.contains(PollFlags::HUP),
+            error: actual.contains(PollFlags::ERR),
+            connect_complete: false,
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn poll_now(
+        &self,
+        _interest: latent_capabilities::broker::network::nonblocking::Interest,
+    ) -> Result<latent_capabilities::broker::network::nonblocking::Events, StreamError> {
+        Err(error(StreamErrorCode::Unsupported))
+    }
+
+    #[cfg(target_os = "linux")]
     pub(crate) fn read_now(&self, bytes: &mut [u8]) -> Result<Option<usize>, StreamError> {
         let result = rustix::net::recv(self.plain_tcp()?, bytes, rustix::net::RecvFlags::DONTWAIT);
         immediate(result.map(|(count, _)| count))

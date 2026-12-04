@@ -1,5 +1,7 @@
 //! Socket ownership is affine even when its readiness handle is shared. The
 //! pool connection survives every pending Arc<TcpStream> and is never parked.
+pub(crate) mod observation;
+
 use crate::{
     connection_registry::{ConnectionOwner, RetirementCustody},
     error,
@@ -1777,10 +1779,14 @@ impl ConnectionOwner {
         pending: &Pending,
         call: &mut ProviderCall,
     ) -> Result<(), StreamError> {
-        self.audit_ref(call, true).await?;
-        self.original_call_current_wait(pending, call)
-            .await
-            .map_err(|failure| self.terminal_error(failure))
+        let outcome = match self.audit_ref(call, true).await {
+            Ok(()) => self.original_call_current_wait(pending, call).await,
+            Err(failure) => Err(failure),
+        };
+        outcome.map_err(|failure| {
+            self.abort(failure.code);
+            self.terminal_error(failure)
+        })
     }
 
     async fn complete_readiness_observation(

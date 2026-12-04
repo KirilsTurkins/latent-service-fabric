@@ -815,6 +815,21 @@ impl StreamProvider {
     }
 }
 impl OutboundStreamInvoker for StreamProvider {
+    fn observe(
+        &self,
+        session: &CapabilitySession,
+        watches: &[latent_capabilities::broker::network::nonblocking::Watch<'_>],
+        started: Instant,
+        timeout: Option<u32>,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        latent_capabilities::broker::network::nonblocking::Observation,
+    > {
+        if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
+            return Err(error(StreamErrorCode::Denied));
+        }
+        connection::observation::start(session, watches, started, timeout)
+    }
+
     fn inspect_node_usage(
         &self,
     ) -> Result<

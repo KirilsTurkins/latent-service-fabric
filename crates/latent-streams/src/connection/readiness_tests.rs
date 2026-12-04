@@ -126,6 +126,151 @@ async fn immediate_transfers_share_the_original_stream_without_late_io() {
     control.assert_native_settled();
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn companion_observes_two_real_sockets_with_ordered_duplicate_interests() {
+    use latent_capabilities::broker::network::nonblocking::{
+        Events, Interest, Observation, Target, Watch,
+    };
+    use std::time::Instant;
+    use tokio::io::AsyncWriteExt;
+
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let first = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut original, _) = listener.accept().await.unwrap();
+    let second = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut other, _) = listener.accept().await.unwrap();
+    let read = Interest {
+        readable: true,
+        ..Default::default()
+    };
+    let write = Interest {
+        writable: true,
+        ..Default::default()
+    };
+    let priority = Interest {
+        priority: true,
+        ..Default::default()
+    };
+    let a = Target::Established(first.as_ref());
+    let b = Target::Established(second.as_ref());
+    let empty = [
+        Watch {
+            target: a,
+            interest: read,
+        },
+        Watch {
+            target: a,
+            interest: priority,
+        },
+    ];
+    let sample = fixture
+        .provider
+        .observe(&session, &empty, Instant::now(), Some(0))
+        .unwrap();
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
+    assert!(first.ready(StreamInterest::Readable, Some(0)).is_err());
+    assert_eq!(sample.await.unwrap(), Observation::Elapsed);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
+    let started = Instant::now();
+    assert_eq!(
+        fixture
+            .provider
+            .observe(&session, &empty, started, Some(15))
+            .unwrap()
+            .await
+            .unwrap(),
+        Observation::Elapsed
+    );
+    assert!(started.elapsed() >= Duration::from_millis(15));
+
+    // The test peer supplies TCP urgent data. The guest only observes its priority indication.
+    assert_eq!(
+        rustix::net::send(&original, b"!", rustix::net::SendFlags::OOB).unwrap(),
+        1
+    );
+    other.write_all(b"b").await.unwrap();
+    let watches = [
+        Watch {
+            target: b,
+            interest: read,
+        },
+        Watch {
+            target: a,
+            interest: priority,
+        },
+        Watch {
+            target: b,
+            interest: write,
+        },
+        Watch {
+            target: b,
+            interest: priority,
+        },
+    ];
+    let observed = fixture
+        .provider
+        .observe(&session, &watches, Instant::now(), Some(100))
+        .unwrap();
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 2);
+    let Observation::Ready { events, count } = observed.await.unwrap() else {
+        panic!("no physical events");
+    };
+    assert_eq!(count, watches.len());
+    assert_eq!(
+        events[0],
+        Events {
+            readable: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        events[1],
+        Events {
+            priority: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        events[2],
+        Events {
+            writable: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(events[3], Events::default());
+    assert_eq!(second.inspect().delivered_read_bytes, 0);
+    assert_eq!(
+        second
+            .read(1, None)
+            .unwrap()
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes(),
+        b"b"
+    );
+    first.close().await.unwrap();
+    second.close().await.unwrap();
+    closed(&mut original).await;
+    closed(&mut other).await;
+    drop((session, original, other, listener));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Completion {
     Current,
