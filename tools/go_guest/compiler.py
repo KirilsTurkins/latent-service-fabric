@@ -98,7 +98,7 @@ class Compiler:
         return self.commands.run(label, *command).decode("utf-8")
 
     def compile(self, source: Path, wit: Path, world: str, output: Path,
-                *, runtime_profile: str = 'go-component-async-v1') -> tuple[Path, dict]:
+                *, runtime_profile: str = 'go-component-async-v1', managed_stack_bytes: int | None = None) -> tuple[Path, dict]:
         from tools.go_guest.activation import PROFILES, CHECKPOINT_PROFILES, TIMER_PROFILES, INITIALIZER_PROFILE, exports
         if runtime_profile not in {'go-component-async-v1', *PROFILES}:
             raise ValueError('go-runtime-profile-not-installed')
@@ -241,7 +241,8 @@ class Compiler:
                                    generated / "vendor/go.bytecodealliance.org/pkg", sdk=self.sdk,
                                    activation=activation, checkpoints=checkpoints, timers=timers, initializers=initializers,
                                    http_context=http_context, standard_log=standard_log, managed_idle=managed_idle,
-                                   network_context=network_context, queued_work=queued_work, bounded_stacks=bounded_stacks)
+                                   network_context=network_context, queued_work=queued_work, bounded_stacks=bounded_stacks,
+                                   managed_stack_bytes=managed_stack_bytes)
             self.commands.environment["GOFLAGS"] = "-mod=vendor -overlay=" + str(overlay_path)
             if selected_module is not None and selected_module["tags"]:
                 self.commands.environment["GOFLAGS"] += " -tags=" + ",".join(selected_module["tags"])
