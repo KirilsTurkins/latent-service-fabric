@@ -98,6 +98,34 @@ fn closed_route_scope_rejects_unknown_keys_missing_links_and_noncanonical_incarn
 }
 
 #[test]
+fn delegated_result_owner_is_fixed_to_the_installed_user_pair() {
+    let mut fields = configuration("result");
+    fields.insert("resultOwner".into(), json!("owner"));
+    assert!(TransactionRoute::from_configuration(&fields).is_err());
+    fields.insert("resultDelegate".into(), json!("delegate"));
+    let route = TransactionRoute::from_configuration(&fields).unwrap();
+    let mut actor = context().principal().clone();
+    actor.kind = latent_core::PrincipalKind::User;
+    actor.subject = "delegate".into();
+    assert_eq!(route.delegated_result_owner(&actor).unwrap(), Some("owner"));
+    actor.subject = "someone-else".into();
+    assert!(matches!(
+        route.delegated_result_owner(&actor),
+        Err(HttpError::Forbidden)
+    ));
+    actor.subject = "delegate".into();
+    actor.kind = latent_core::PrincipalKind::Service;
+    assert!(matches!(
+        route.delegated_result_owner(&actor),
+        Err(HttpError::Forbidden)
+    ));
+    for mode in ["command", "query"] {
+        fields.insert("transactionMode".into(), json!(mode));
+        assert!(TransactionRoute::from_configuration(&fields).is_err());
+    }
+}
+
+#[test]
 fn command_mapping_retains_original_key_path_precondition_with_credential_rotation() {
     let version = token(b"SV\x02");
     let expected = format!("\"{}\"", STANDARD.encode(&version));

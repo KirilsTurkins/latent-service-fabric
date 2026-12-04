@@ -206,6 +206,7 @@ fn operation(contract: &str, name: &str) -> bool {
             // these labels do not add guest WIT functions or constructors.
             "commit",
             "read-result",
+            "read-delegated-result",
             "inspect-effect",
             "cancel-command",
             "namespace-create",

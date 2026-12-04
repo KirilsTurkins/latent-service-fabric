@@ -298,6 +298,16 @@ impl WeakCancellationOwner {
             .is_some_and(|original| &original.activation_id == activation)
     }
 
+    pub(crate) fn is_registered(&self) -> bool {
+        let (Some(inner), Some(original)) = (self.registry.upgrade(), self.state.upgrade()) else {
+            return false;
+        };
+        ActivationCancellationRegistry { inner }
+            .lock_registrations()
+            .get(&original.activation_id)
+            .is_some_and(|current| Arc::ptr_eq(current, &original))
+    }
+
     pub(crate) fn cancel(
         &self,
         reason: &str,

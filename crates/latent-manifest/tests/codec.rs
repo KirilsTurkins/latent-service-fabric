@@ -407,6 +407,28 @@ fn transaction_http_conditions_enforce_each_mode_and_precondition_conjunction() 
 }
 
 #[test]
+fn transaction_http_delegation_requires_both_users_on_a_result_route() {
+    let codec = JsonManifestCodec::default();
+    for (mode, method) in [("command", "POST"), ("query", "GET"), ("result", "GET")] {
+        for (owner, delegate) in [(true, false), (false, true), (true, true)] {
+            let mut trigger = transaction_http_trigger(mode, method);
+            if owner {
+                trigger["spec"]["configuration"]["resultOwner"] = json!("alice");
+            }
+            if delegate {
+                trigger["spec"]["configuration"]["resultDelegate"] = json!("bob");
+            }
+            let parsed = codec.decode_trigger(&serde_json::to_vec(&trigger).unwrap());
+            assert_eq!(
+                parsed.is_ok(),
+                mode == "result" && owner && delegate,
+                "{parsed:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn transaction_http_identity_digest_incarnation_and_path_boundaries_are_closed() {
     let codec = JsonManifestCodec::default();
     let original = transaction_http_trigger("command", "POST");

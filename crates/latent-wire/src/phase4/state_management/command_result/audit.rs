@@ -11,9 +11,14 @@ pub(super) async fn begin(
     context: &AuthenticatedInvocationContext,
     binding: &StateManagementBinding,
     request: &contract::Request,
+    delegated_scope: Option<&str>,
 ) -> Result<super::super::audit::Pending, PlatformError> {
     let mut hash = Sha256::new();
     hash.update(b"lsf-command-result-read-v1\0");
+    if let Some(scope) = delegated_scope {
+        hash.update(b"delegated-original-scope\0");
+        hash.update(scope.as_bytes());
+    }
     match request {
         contract::Request::LookupCommand(value) => {
             hash.update(b"command\0");
@@ -55,6 +60,8 @@ pub(super) async fn begin(
             operation_id: super::super::audit::read_operation_id(
                 if matches!(request, contract::Request::CancelCommand(_)) {
                     "command-cancel"
+                } else if delegated_scope.is_some() {
+                    "command-result-delegated"
                 } else {
                     "command-result"
                 },
