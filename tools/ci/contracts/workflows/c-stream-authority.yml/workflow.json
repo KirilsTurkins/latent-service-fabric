@@ -19,6 +19,11 @@
           "tools/outbound_stream_operator.py",
           "tools/c_guest/standard_facilities.py",
           "tools/fixtures/c-stream-authority/**",
+          "tools/c_guest/cooperative*.cmake",
+          "tools/c_libcurl_configure.py",
+          "tools/c_libcurl_fixture.py",
+          "tools/qualify_c_libcurl.py",
+          "tools/fixtures/c-libcurl/**",
           "tools/qualify_c_stream_authority.py",
           ".github/workflows/c-stream-authority.yml"
         ],
@@ -38,7 +43,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Compile a normal C project and compare the standard socket API and the canonical stream import under distinct HTTP and TCP authority. Exercise and retain the optional nonblocking C stream programme on the same installed node build.",
+  "reviewReason": "Qualify signed C stream authority, ordinary POSIX nonblocking sockets, and the published libcurl easy and multi clients.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }
