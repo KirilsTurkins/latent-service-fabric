@@ -16,8 +16,8 @@ def current_port():
     port = json.loads((ROOT / 'sdk/dotnet-guest/tests/fixtures/aggregate-task-wait-v2-controlled.json').read_bytes())
     port.update(profile=task_wait.PROFILE,
         managedAcceptedWork=copy.deepcopy(managed_work.FAULT_HOLDER_REWRITE_RECEIPT),
-        aggregateTaskWait=copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
-        generatedHelperCount=116, unchangedOriginalMethods=44702,
+        aggregateTaskWait=copy.deepcopy(aggregate_task_wait.MONITOR_WAIT_EXPECTED),
+        generatedHelperCount=118, unchangedOriginalMethods=44698,
         finiteWaitObservation=task_wait.FINITE_OBSERVATION,
         selection={'requiredDeclarations': sorted((runtime.CLOCK, runtime.ACTIVATION, runtime.WALL, runtime.RANDOM))},
         nativeAotReferenceBinding={'responseFiles': [{'controlled': 'no-native-execution'}]})
@@ -33,7 +33,18 @@ class TaskRuntimeFinalBindingTests(unittest.TestCase):
         from tools.qualify_dotnet_task_runtime import require_current_task_wait_binding
         current = current_port()
         before = copy.deepcopy(current)
-        require_current_task_wait_binding(current)
+        require_current_task_wait_binding(current, require_monitor=True)
+        previous = copy.deepcopy(current)
+        previous.update(aggregateTaskWait=copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
+                        generatedHelperCount=116, unchangedOriginalMethods=44702)
+        require_current_task_wait_binding(previous)
+        with self.assertRaisesRegex(WorkflowError, 'final-corelib-binding'):
+            require_current_task_wait_binding(previous, require_monitor=True)
+        for field in ('waitBody', 'dispatchBody'):
+            wrong = copy.deepcopy(current)
+            wrong['aggregateTaskWait']['monitorWait'][field] = '0' * 64
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                require_current_task_wait_binding(wrong, require_monitor=True)
         for mutation in ('v6', 'body', 'helpers', 'profile', 'authority', 'selection-type',
                          'missing-native', 'response-type', 'missing-response', 'duplicate-response'):
             wrong = copy.deepcopy(current)

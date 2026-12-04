@@ -220,25 +220,43 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         from tools import dotnet_task_runtime_fixture as fixture
         from tools.phase2_operator_process import WorkflowError
         legacy, legacy_cases = fixture.selected_fixture()
+        from tools.dotnet_monitor_cancel_fixture import MONITOR_CASE
         source, cases = fixture.selected_fixture(reset_notification=True)
         self.assertEqual(legacy_cases, fixture.CASES)
         self.assertEqual(cases, legacy_cases + (fixture.EVENT_WAIT_MODE,)
                          + fixture.event_context.CASES + fixture.TIMER_CHANGE_CASES
-                         + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES + fixture.WAIT_ANY_CASES)
+                         + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES + fixture.WAIT_ANY_CASES
+                         + fixture.monitor_wait.CASES)
         self.assertEqual(source.count(fixture.RESET_NOTIFICATION_CASE), 1)
         self.assertEqual(source.count(fixture.EVENT_WAIT_CASE), 1)
         self.assertEqual(source.replace(fixture.RESET_NOTIFICATION_CASE, '').replace(fixture.EVENT_WAIT_CASE, '')
                          .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, '')
                          .replace(fixture.FAULT_SOURCE, '').replace(fixture.WAIT_ANY_SOURCE, '')
+                         .replace(MONITOR_CASE, '').replace(fixture.monitor_wait.SOURCE, '')
                          .replace(fixture.WAIT_ANY_HELPER, ''), legacy)
         self.assertNotIn('case "reset-notification-refusal"', legacy)
         self.assertNotIn('case "manual-reset-sibling"', legacy)
-        for mode in fixture.TIMER_CHANGE_CASES + fixture.WAIT_ANY_CASES:
+        for mode in fixture.TIMER_CHANGE_CASES + fixture.WAIT_ANY_CASES + fixture.monitor_wait.CASES:
+            self.assertEqual(source.count(f'case "{mode}"'), 1)
             self.assertNotIn(f'case "{mode}"', legacy)
         with self.assertRaises(WorkflowError):
             fixture.selected_fixture(reset_notification=1)
         with self.assertRaises(WorkflowError):
             fixture.selected_fixture(True, reset_notification=True)
+
+    def test_managed_programme_retains_full_records_under_its_bounded_writer(self):
+        from tools.phase2_operator_process import WorkflowError
+        from tools.run_rust_capsule_workflow import MANAGED_TASK_RECEIPT_BYTES, WORKFLOW_RECEIPT_BYTES, write_workflow_receipt
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'workflow.json'
+            record = {'sample': 'x' * WORKFLOW_RECEIPT_BYTES}
+            with self.assertRaisesRegex(WorkflowError, 'authoring-workflow-receipt-bound'):
+                write_workflow_receipt(path, record)
+            write_workflow_receipt(path, record, maximum_bytes=MANAGED_TASK_RECEIPT_BYTES)
+            self.assertEqual(json.loads(path.read_bytes()), record)
+            record['sample'] = 'x' * MANAGED_TASK_RECEIPT_BYTES
+            with self.assertRaisesRegex(WorkflowError, 'authoring-workflow-receipt-bound'):
+                write_workflow_receipt(path.with_name('FAILED.json'), record, maximum_bytes=MANAGED_TASK_RECEIPT_BYTES)
 
     def test_runtime_selector_adds_the_selected_bounded_probes(self):
         from tools import dotnet_task_runtime_fixture as fixture, dotnet_task_runtime_probe as probe
@@ -269,7 +287,9 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(values.call_args_list[fixture.QUALIFICATION_CASES.index(fixture.EVENT_WAIT_MODE)].args[2],
                          [{'ok': fixture.expected(fixture.EVENT_WAIT_MODE)}])
         self.assertEqual(result['samples'][-1]['phase'],
-                         'dotnet-ordinary-tasks-wait-any-cancel-detach-retired')
+                         'dotnet-ordinary-tasks-monitor-validation-retired')
+        self.assertTrue(result['dotnetTaskRuntime']['monitorWaitQualified'])
+        self.assertEqual(result['dotnetTaskRuntime']['monitorWaitCases'], list(fixture.monitor_wait.CASES))
 
     def test_reset_receipt_requires_the_exact_observed_case_and_result(self):
         from tools import dotnet_task_runtime_fixture as fixture
