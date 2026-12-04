@@ -845,7 +845,7 @@ fn stream_wake_panic_does_not_skip_node_pool_retirement() {
         .and_then(|p| p.downcast_ref::<&str>())
         .copied();
     let woke = probe.woke.load(Ordering::Acquire);
-    let pool_closed = pools.snapshot().unwrap().closed;
+    let pool_closed = physical::closed_pool_after_retirement(&pools, &invocation);
     let retained_bytes = execution.budget.host_memory_bytes();
     let stream_status = lifecycle.status().unwrap();
     // Cleanup on both baseline and candidate before checking the regression.
@@ -971,7 +971,7 @@ fn provider_retirement_panic_still_stops_node_admission() {
         .and_then(|p| p.downcast_ref::<&str>())
         .copied();
     let woke = probe.woke.load(Ordering::Acquire);
-    let pool_closed = pools.snapshot().unwrap().closed;
+    let pool_closed = physical::closed_pool_after_retirement(&pools, &invocation);
     let retained_bytes = execution.budget.host_memory_bytes();
     let load_accepting = load.snapshot().unwrap().accepting;
     let transport_accepting = transport.snapshot().accepting;
