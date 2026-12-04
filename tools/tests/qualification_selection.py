@@ -11,8 +11,10 @@ SUFFIX = ") }}"
 
 def restore_pre_managed_task_receipts(test, tree, runner):
     """Verify the two bounds and both result paths before recovering their original AST."""
-    limits = ast.parse("WORKFLOW_RECEIPT_BYTES = 1024 * 1024\\n"
-                       "MANAGED_TASK_RECEIPT_BYTES = 1152 * 1024").body
+    limits = [ast.parse(definition).body[0] for definition in (
+        "WORKFLOW_RECEIPT_BYTES = 1024 * 1024",
+        "MANAGED_TASK_RECEIPT_BYTES = 1152 * 1024",
+    )]
     for limit in limits:
         matches = [node for node in tree.body if ast.dump(node) == ast.dump(limit)]
         test.assertEqual(len(matches), 1)
