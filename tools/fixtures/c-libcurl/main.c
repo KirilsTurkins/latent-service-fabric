@@ -9,6 +9,7 @@
 struct body {
     char bytes[32];
     size_t length;
+    bool reject_body;
 };
 
 static size_t receive_body(char *data, size_t size, size_t count, void *owner) {
@@ -18,6 +19,7 @@ static size_t receive_body(char *data, size_t size, size_t count, void *owner) {
     size_t length = size * count;
     memcpy(body->bytes + body->length, data, length);
     body->length += length;
+    if (body->reject_body && body->length >= 4) return CURL_WRITEFUNC_ERROR;
     return length;
 }
 
@@ -59,13 +61,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         }
     }
     probe_string_free(input);
-    if ((mode != 'e' && mode != 'm') || !port || port > 65535) {
+    if ((!mode || !strchr("emhfpat", mode)) || !port || port > 65535) {
         probe_string_dup(error, "invalid-request");
         return false;
     }
     char url[64];
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/status", port);
-    struct body body = {{0}, 0};
+    struct body body = {.reject_body = mode == 'a'};
     CURLcode result = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (result != CURLE_OK) {
         probe_string_dup(error, curl_easy_strerror(result));
@@ -77,15 +79,29 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     if (easy) {
         result = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-        if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, 2500L);
+        if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, mode == 't' ? 350L : 2500L);
+        if (result == CURLE_OK && mode == 'f') result = curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, receive_body);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEDATA, &body);
         if (result == CURLE_OK)
-            result = mode == 'e' ? curl_easy_perform(easy) : multi_transfer(easy);
-        if (result == CURLE_OK) result = curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+            result = mode == 'm' || mode == 'p' ? multi_transfer(easy) : curl_easy_perform(easy);
+        CURLcode info = curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+        if (result == CURLE_OK) result = info;
         curl_easy_cleanup(easy);
     }
     curl_global_cleanup();
+    if (mode != 'e' && mode != 'm') {
+        char observation[96];
+        if (result == CURLE_OK) {
+            snprintf(observation, sizeof(observation), "http-%ld/%.*s", status, (int)body.length, body.bytes);
+            probe_string_dup(value, observation);
+            return true;
+        }
+        snprintf(observation, sizeof(observation), "curl-error-%d/http-%ld/%.*s",
+                 (int)result, status, (int)body.length, body.bytes);
+        probe_string_dup(error, observation);
+        return false;
+    }
     if (result != CURLE_OK) {
         char diagnostic[32];
         snprintf(diagnostic, sizeof(diagnostic), "curl-error-%d", (int)result);

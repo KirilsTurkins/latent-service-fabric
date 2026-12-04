@@ -31,7 +31,8 @@ BODY = b'qualified-body'
 SOURCE = 'https://github.com/KirilsTurkins/latent-service-fabric'
 
 
-def http_exchange(peers: list[socket.socket]) -> dict:
+def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: bytes = BODY,
+                  declared_length: int | None = None, await_timeout: bool = False) -> dict:
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == [peers[0]], 'c-libcurl-expected-peer')
     connection, _ = peers[0].accept()
@@ -47,13 +48,21 @@ def http_exchange(peers: list[socket.socket]) -> dict:
         host = b'host: 127.0.0.1:' + str(peers[0].getsockname()[1]).encode('ascii')
         require(lines[0] == b'GET /status HTTP/1.1' and host in [v.lower() for v in lines[1:]]
                 and not body, 'c-libcurl-request')
-        connection.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: ' + str(len(BODY)).encode('ascii')
-                           + b'\r\nConnection: close\r\n\r\n' + BODY[:4])
-        connection.sendall(BODY[4:])
-        connection.shutdown(socket.SHUT_WR)
+        received_at = time.monotonic()
+        length = len(payload) if declared_length is None else declared_length
+        if not await_timeout:
+            status_line = {200: b'200 OK', 404: b'404 Not Found'}[status]
+            connection.sendall(b'HTTP/1.1 ' + status_line + b'\r\nContent-Length: ' + str(length).encode('ascii')
+                               + b'\r\nConnection: close\r\n\r\n' + payload[:4])
+            if payload[4:]:
+                connection.sendall(payload[4:])
+            connection.shutdown(socket.SHUT_WR)
         require(connection.recv(1) == b'', 'c-libcurl-client-closed')
     require(not select.select(peers, [], [], 0)[0], 'c-libcurl-extra-peer-contact')
-    return {'requestLine': lines[0].decode('ascii'), 'status': 200, 'responseBody': BODY.decode('ascii')}
+    return {'requestLine': lines[0].decode('ascii'), 'status': None if await_timeout else status,
+            'responseBody': None if await_timeout else payload.decode('ascii'),
+            'declaredLength': None if await_timeout else length,
+            'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
 
 def stream_operator(client, native, work, descriptor, publication, endpoint):
@@ -111,8 +120,7 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                 require_denied_before_guest(row)
             else:
                 revision = selected_revision(client, target)
-                variant = 'ok' if peer is not None else 'err'
-                require(row['exitCode'] == (0 if peer is not None else 3) and row['decoded'] == [{variant: expected}]
+                require(row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256']
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-libcurl-original-client-result-' + label)
@@ -131,14 +139,23 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         tcp = operator.grant()
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}])
-        observe('http-only', 'e', allowed, 'curl-error-7')
+        observe('http-only', 'e', allowed, {'err': 'curl-error-7'})
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
-        observe('alternate', 'm', alternate, 'curl-error-7')
+        observe('alternate', 'm', alternate, {'err': 'curl-error-7'})
         with ThreadPoolExecutor(max_workers=1) as peer:
-            for label, mode, expected in (('easy', 'e', 'easy-qualified-body'), ('multi', 'm', 'multi-qualified-body'),
-                                          ('fresh-easy', 'e', 'easy-qualified-body')):
-                observe(label, mode, allowed, expected, peer.submit(http_exchange, peers))
+            transfers = (
+                ('easy', 'e', {'ok': 'easy-qualified-body'}, {}),
+                ('multi', 'm', {'ok': 'multi-qualified-body'}, {}),
+                ('http-error-response', 'h', {'ok': 'http-404/missing'}, {'status': 404, 'payload': b'missing'}),
+                ('fail-on-http-error', 'f', {'err': 'curl-error-22/http-404/'}, {'status': 404, 'payload': b''}),
+                ('partial-response', 'p', {'err': 'curl-error-18/http-200/first'}, {'payload': b'first', 'declared_length': 14}),
+                ('callback-abort', 'a', {'err': 'curl-error-23/http-200/stop'}, {'payload': b'stop'}),
+                ('requested-timeout', 't', {'err': 'curl-error-28/http-0/'}, {'await_timeout': True}),
+                ('fresh-easy', 'e', {'ok': 'easy-qualified-body'}, {}),
+            )
+            for label, mode, expected, response in transfers:
+                observe(label, mode, allowed, expected, peer.submit(http_exchange, peers, **response))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
         audit_cleanup_ready(client)

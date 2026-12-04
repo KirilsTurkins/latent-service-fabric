@@ -175,6 +175,10 @@ generated configuration, reviewed dependency lock, signed component and
 per-invocation observations. The peer receives `GET /status` at the numeric
 endpoint granted to the component. The typed HTTP policy is exercised
 separately as a denial control for the same socket-based client.
+The same signed program observes the status and response body for HTTP 404,
+the original error with `CURLOPT_FAILONERROR`, the confirmed prefix of a
+truncated response, a rejected write callback and the client's request
+timeout. Each case records how many TCP connections reached the peer.
 
 ## Derived WIT source handling
 
