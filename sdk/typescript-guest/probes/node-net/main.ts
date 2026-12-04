@@ -105,6 +105,40 @@ function nestedTimeoutListeners(socket: Socket): void {
   socket.removeAllListeners('timeout');
 }
 
+function terminalWriteBudget(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const active = new Socket(), closed = new Socket();
+    let callbacks = 0, closures = 0, refused = false;
+    const finish = () => {
+      if (++closures !== 2) return;
+      if (!refused || callbacks !== 1 || active.bytesWritten !== 0 || closed.bytesWritten !== 0) {
+        reject(new Error('node-net:terminal-write-state')); return;
+      }
+      resolve('node-net:terminal-write-budget:pass');
+    };
+    active.on('error', reject);
+    active.once('connect', () => active.destroy());
+    active.once('close', hadError => { if (hadError) reject(new Error('node-net:active-close')); else finish(); });
+    closed.on('error', error => {
+      if ((error as Error & {code?: string}).code !== 'ERR_SOCKET_CLOSED' || callbacks !== 1)
+        reject(new Error('node-net:terminal-write-order'));
+    });
+    closed.once('close', hadError => { if (!hadError) reject(new Error('node-net:closed-error')); else finish(); });
+    active.connect(port, '127.0.0.1');
+    // These records stay queued until the original asynchronous connect settles.
+    for (let index = 0; index < 15; ++index) active.write('');
+    const accepted = closed.write('x', error => {
+      if (!error || (error as Error & {code?: string}).code !== 'ERR_SOCKET_CLOSED')
+        reject(new Error('node-net:terminal-write-callback'));
+      ++callbacks;
+    });
+    if (accepted) { reject(new Error('node-net:closed-write-accepted')); return; }
+    try { closed.write('x', () => reject(new Error('node-net:refused-callback-ran'))); }
+    catch (error) { refused = (error as Error & {code?: string}).code === 'ERR_LSF_RESOURCE_EXHAUSTED'; }
+    if (!refused) reject(new Error('node-net:terminal-write-limit'));
+  });
+}
+
 function classifyAddressLiterals(): string {
   const cases: [string, number][] = [
     ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
@@ -124,6 +158,7 @@ export const api = {
     if (mode === 7) return heldPausedPayload(port);
     if (mode === 8) return sharedWriteBudget(port);
     if (mode === 9) return Promise.resolve(classifyAddressLiterals());
+    if (mode === 10) return terminalWriteBudget(port);
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)

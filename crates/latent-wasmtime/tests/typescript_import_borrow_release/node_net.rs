@@ -476,6 +476,9 @@ pub(super) async fn run() {
     let addresses = address_literals(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 11);
     println!("TYPESCRIPT_NODE_NET_ADDRESS_LITERALS {addresses}");
+    let terminal = terminal_write_budget(&f, &listener, &budget).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 12);
+    println!("TYPESCRIPT_NODE_NET_TERMINAL_WRITE {terminal}");
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
     println!(
@@ -666,6 +669,53 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
         _ => unreachable!(),
     }
     json!({"code":code,"kind":kind.wire_name(),"phase":phase,"message":error.message})
+}
+
+async fn terminal_write_budget(
+    f: &Fixture,
+    listener: &TcpListener,
+    budget: &latent_core::ResourceBudget,
+) -> Value {
+    let mut request = f.request("node-net-terminal-write-budget", 10);
+    request.target.contract = ContractId(CONTRACT.into());
+    request.input =
+        serde_json::to_vec(&json!([10, listener.local_addr().unwrap().port()])).unwrap();
+    request.budget = budget.clone();
+    let invocation = f.manager.start(request).unwrap();
+    let peer = async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        eof(&mut socket).await;
+    };
+    let (receipt, ()) = tokio::time::timeout(
+        Duration::from_millis(budget.wall_time_limit_millis.unwrap()),
+        async { tokio::join!(invocation, peer) },
+    )
+    .await
+    .expect("terminal write callbacks exceeded the original deadline");
+    let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+        panic!("terminal write callbacks failed: {:?}", receipt.outcome);
+    };
+    assert_eq!(
+        serde_json::from_slice::<Vec<String>>(&success.output).unwrap(),
+        ["node-net:terminal-write-budget:pass"]
+    );
+    let used = success.consumption;
+    assert_eq!(used.outbound_requests, 1);
+    assert!(used.cpu_fuel > 0 && used.cpu_fuel <= budget.cpu_fuel);
+    assert!(used.peak_memory_bytes > 0 && used.peak_memory_bytes <= budget.memory_bytes);
+    assert_eq!(
+        (used.child_calls, used.log_bytes, used.effect_count),
+        (0, 0, 0)
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+    idle(f, "terminal-write-idle").await;
+    json!({"case":"node-net-terminal-write-budget","guestResult":"node-net:terminal-write-budget:pass",
+        "outboundRequests":used.outbound_requests,"peerConnections":1,"peerBytes":0,"cpuFuel":used.cpu_fuel,
+        "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,"terminal-write-post-root")})
 }
 
 async fn address_literals(
