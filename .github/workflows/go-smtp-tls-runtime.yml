@@ -19,6 +19,10 @@ on:
         description: With v7 and published, exercise the packaged client on the standalone node
         type: boolean
         default: false
+      qualify-outside-smtp:
+        description: With v7 and published, capture and invoke a private client at two distinct Go module coordinates
+        type: boolean
+        default: false
   push:
     branches: ['feat/go-smtp-starttls-20261020', 'feat/go-smtp-v7-20261110', 'feat/go-published-smtp-v7-20261110', 'fix/go-smtp-reference-pin-20261110', 'test/go-smtp-lost-reply-20261110']
 
@@ -79,7 +83,7 @@ jobs:
           echo "$out/bin" >> "$GITHUB_PATH"
           echo "$out/go-async/bin" >> "$GITHUB_PATH"
       - name: Build the selected standalone node and package tools
-        if: inputs.qualify-installed-smtp
+        if: inputs.qualify-installed-smtp || inputs.qualify-outside-smtp
         env:
           REQUESTED_PROFILE: ${{ inputs.profile }}
           REQUESTED_PROGRAM: ${{ inputs.program }}
@@ -90,9 +94,9 @@ jobs:
           test "$REQUESTED_PROFILE" = v7
           test "$REQUESTED_PROGRAM" = published
           cargo build --locked -p latentd --features development-outbound-streams --bin latentd
-          cargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package
+          cargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package --example capsule_contracts
           install -d -m 700 "$RUNNER_TEMP/go-smtp-installed-tools"
-          install -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package} "$RUNNER_TEMP/go-smtp-installed-tools/"
+          install -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package,capsule_contracts} "$RUNNER_TEMP/go-smtp-installed-tools/"
       - name: Compile ordinary SMTP guest TLS then execute one targeted signed harness
         env:
           LSF_GO_SMTP_TLS_DISPATCH_PROFILE: ${{ inputs.profile }}
@@ -111,6 +115,11 @@ jobs:
             --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
             --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
             --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
+      - name: Capture the private Go SMTP client at two coordinates and build after source removal
+        if: inputs.qualify-outside-smtp
+        run: >-
+          python3 -B tools/qualify_go_outside_smtp.py --native "$RUNNER_TEMP/go-smtp-installed-tools"
+          --output "$RUNNER_TEMP/go-smtp-tls-runtime/outside"
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -119,6 +128,11 @@ jobs:
           path: |
             ${{ runner.temp }}/go-smtp-tls-runtime/*.json
             ${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/PUBLISHED-FAILED.json
+            ${{ runner.temp }}/go-smtp-tls-runtime/outside/*/build/component.wasm
             ${{ runner.temp }}/go-smtp-tls-runtime/*.log
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json
             ${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json

@@ -44,7 +44,9 @@ def graph_evidence(declaration: dict, native: dict, artifacts: list[dict], *, lo
                    outside_module: str | None = None) -> dict:
     if type(lost_reply) is not bool:
         raise ValueError('Go-published-smtp-scenario-selection')
-    required = {outside_module: ('v0.0.0', 'Run')} if outside_module else LOST_REPLY_LIBRARIES if lost_reply else LIBRARIES
+    required = LOST_REPLY_LIBRARIES if lost_reply else LIBRARIES
+    if outside_module is not None:
+        required = {outside_module: ('v0.0.0', 'Run')}
     direct = direct_libraries(declaration, native, artifacts, required)
     nodes = {row['path']: row for row in native['nodes']}
     edges = []
@@ -130,6 +132,8 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         else:
             captured, outside = go_outside_smtp.capture(project, candidate, outside_module, original, go)
             source['main.go'] = read_file(project / 'src/main.go')
+            for name in ('go.mod', 'go.sum'):
+                source[name] = read_file(project / name, 16 * 1024 * 1024)
         native_bytes = read_file(project / 'go-resolved.lock.json', 16 * 1024 * 1024)
         native = json.loads(native_bytes)
         environment = output / 'declaration-env'
