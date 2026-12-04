@@ -263,6 +263,13 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                 except (WorkflowError, OSError, ValueError, KeyError):
                     journal = {'status': 'unavailable'}
                 write_json(output / (label + '-audit.json'), journal)
+                node.drain()
+                prefix = b'SDK_REFUSAL '
+                observation = [line[:220].decode('ascii', errors='replace')
+                               for line in bytes(node.buffers[1]).splitlines() if line.startswith(prefix)]
+                write_json(output / (label + '-resource-observations.json'), observation[-96:])
+                for event in observation[-32:]:
+                    print(event, flush=True)
                 raise
 
         observe('missing-grant', allowed.port, None, 'permission-denied', [0, 0])

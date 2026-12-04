@@ -428,6 +428,10 @@ fn convert_observation(value: StreamObservation) -> wit::Observation {
     }
 }
 fn convert_error(value: StreamError) -> wit::StreamError {
+    if value.code == StreamErrorCode::Exhausted {
+        eprintln!("SDK_REFUSAL guest {:?} prefix={} possible={}", value.code,
+            value.accepted_prefix_bytes, value.may_have_applied);
+    }
     wit::StreamError {
         code: match value.code {
             StreamErrorCode::InvalidInput => wit::ErrorCode::InvalidInput,

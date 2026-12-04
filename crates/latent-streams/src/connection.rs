@@ -1954,6 +1954,7 @@ impl Handle {
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     state.read_eof |= count == 0;
                     state.delivered_read += count as u64;
+                    eprintln!("SDK_REFUSAL read requested={} delivered={} total={}", maximum, count, state.delivered_read);
                     if count != 0 {
                         state.last_progress = Instant::now();
                     }

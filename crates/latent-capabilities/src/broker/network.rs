@@ -61,7 +61,17 @@ impl StreamError {
 }
 
 impl From<PlatformError> for StreamError {
+    #[track_caller]
     fn from(value: PlatformError) -> Self {
+        if matches!(value.code, PlatformErrorCode::ResourceExhausted | PlatformErrorCode::AdmissionRejected) {
+            let category = match value.message.as_str() {
+                "capability-busy" => "broker-busy",
+                "capability-capacity" => "broker-capacity",
+                _ => "other",
+            };
+            eprintln!("SDK_REFUSAL conversion {:?} {} {}:{}", value.code, category,
+                std::panic::Location::caller().file(), std::panic::Location::caller().line());
+        }
         Self::new(match value.code {
             PlatformErrorCode::PermissionDenied | PlatformErrorCode::Unauthenticated => {
                 StreamErrorCode::Denied

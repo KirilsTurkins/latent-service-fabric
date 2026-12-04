@@ -180,10 +180,14 @@ fn denied() -> PlatformError {
         "capability-denied",
     ))
 }
+#[track_caller]
 fn busy() -> PlatformError {
+    eprintln!("SDK_REFUSAL busy {}:{}", std::panic::Location::caller().file(), std::panic::Location::caller().line());
     error(PlatformErrorCode::ResourceExhausted, "capability-busy")
 }
+#[track_caller]
 fn capacity() -> PlatformError {
+    eprintln!("SDK_REFUSAL capacity {}:{}", std::panic::Location::caller().file(), std::panic::Location::caller().line());
     error(PlatformErrorCode::ResourceExhausted, "capability-capacity")
 }
 fn stopped() -> PlatformError {
