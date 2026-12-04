@@ -12,26 +12,28 @@ from tools.rust_capsule_project import ROOT, read_file
 PROVIDER = "crates/vendor/wasmtime"
 NAME = "wasmtime"
 VERSION = "48.0.10"
-COHORT = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42"
-RECORD_SHA256 = "9decb1896edf8384372ee42a4889cad9762f34a5594d80b398839fe9aa43d39c"
+COHORT = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43"
+RECORD_SHA256 = "8d916a8713a3b6244872571d60b9d02d9b3d1523ff09ad01a5b5c4ceb73e08f5"
 # Explicit reviewed postimages; the remaining original files use the immutable
 # registry inventory. Changing a claimed record or patch cannot authorize bytes.
 POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e6053f837539055683bba433015d2550aa9144a033e'},
  'Cargo.toml': {'bytes': 11155, 'sha256': '72dbc00a738ba8fb07a109ca3a0a0c0ea5b91c280d17a5badeeb841e887d61a1'},
- 'latent-dynamic-memory.patch': {'bytes': 805148,
-                                 'sha256': 'e95e049d6108cbba87913b743733ec4b2e037ca7c0ab18409fbf5d853842de49'},
- 'README.latent.md': {'bytes': 62462,
-                      'sha256': 'e9cf4ef38805a7c4203a790f8d44629d8b0f98af261f65fa43b2f94124620ddf'},
+ 'latent-dynamic-memory.patch': {'bytes': 811357,
+                                 'sha256': '718716dbbe13161555ebab365b841a17f1f46bc95beae010097c0c55a0c26d3b'},
+ 'README.latent.md': {'bytes': 63247,
+                      'sha256': '522d35c9cf7bbb4b1b67b0e6b717dcbda5281f81fe40cfe62fee194716f467ee'},
  'src/runtime/component/concurrent/abort.rs': {'bytes': 27109,
                                                'sha256': '3e15b4c7493da1e268efdc3979cda4d8db628a7a1bfef308f8d04250d53600ef'},
  'src/runtime/component/concurrent/call_future.rs': {'bytes': 9465,
                                                      'sha256': '555032577499fb6827ff9e79c44aed89d98edb94f6a5a4772caa4cb369be15b0'},
  'src/runtime/component/concurrent/func.rs': {'bytes': 21595,
                                               'sha256': 'f702bfbbc9b1dae7511eea811bb38b70536e297a23ffbeac2f372f6e0dd224e3'},
+ 'src/runtime/component/concurrent/futures_and_streams/buffers.rs': {'bytes': 16706,
+     'sha256': 'a0a1b6fa7c3b8c6eeaa2c6d021b98afbc793e8c767d137bd0d162399565db22d'},
  'src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs': {'bytes': 90052,
                                                                                 'sha256': '1b7f5c53096e299ea357f11257886cbe6c5bcc05a067b7a011757a7d92552b2f'},
- 'src/runtime/component/concurrent/futures_and_streams.rs': {'bytes': 259302,
-                                                             'sha256': 'e5b5b448fd6f952abd8206e2eac065d2657d44dd5a4a43f39ed6487d6d90a903'},
+ 'src/runtime/component/concurrent/futures_and_streams.rs': {'bytes': 261456,
+                                                             'sha256': '8d23cab9af841cbd68e785a25c46b24c5598d47e0f46e6dce6c2a42c7a62629d'},
  'src/runtime/component/concurrent/host_futures/abort.rs': {'bytes': 251,
                                                             'sha256': 'bdfece9f91accafd5122be36d628c37c5b219ac0eecec181267840fbb1e95a45'},
  'src/runtime/component/concurrent/host_futures/call_result_channel.rs': {'bytes': 15691,
@@ -82,8 +84,8 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                                      'sha256': '64cfd587747010f281df5192cd50ac8f052ee256e7df9ec100840f8d791f8e75'},
  'src/runtime/component/matching.rs': {'bytes': 9471,
                                        'sha256': '6f7a6165a8efe819f49de8e6f95d8b6b28dba5c4eaee400f0af70d74a3017f4f'},
- 'src/runtime/component/mod.rs': {'bytes': 33580,
-                                  'sha256': '903cfbca75e42498118a3ea48b85d88c8cacf88ec9b1e638726ab234c6bd1801'},
+ 'src/runtime/component/mod.rs': {'bytes': 33610,
+                                  'sha256': 'ea5147719f12689bc5f64079a205f4bb7393220b31c9f1981affc646dab4fb7e'},
  'src/runtime/component/resource_table.rs': {'bytes': 35816,
                                              'sha256': '488174f61d1af70d63012f28cafa305a2558e5d383d947a4abc5420dcc15cc74'},
  'src/runtime/component/resource_types.rs': {'bytes': 5025,
@@ -110,8 +112,8 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                                     'sha256': 'b489ce99448623ba6c1208076791dae8fe24177359e4d445cde0cd13e8141f9d'},
  'src/runtime/module.rs': {'bytes': 50980,
                            'sha256': '7fff202d7ccf20d683f6b8e6a646c6aeae2216a4ca28abdef98c2e6d1d509e14'},
- 'src/runtime/native_memory.rs': {'bytes': 11864,
-                                  'sha256': '0670c370bb25265f7236329c0aa91eb7ff357cd2a53b84c052a7487c6b27bdd2'},
+ 'src/runtime/native_memory.rs': {'bytes': 12206,
+                                  'sha256': 'eb8b91530036a6b106b13ba251cc5761c5bf208254267e074cfd0dc0e2d46e61'},
  'src/runtime/store/data.rs': {'bytes': 8766,
                                'sha256': '2203688a431803aebf3c227ec5e663e2a7bb42695455ce51920ea9f9240d3b32'},
  'src/runtime/store/func_refs/native.rs': {'bytes': 3903,
