@@ -49,7 +49,8 @@ RECIPE += guest_resources.RECIPE
 RECIPE += ("tools/c_generator_authoring.py",)
 RECIPE += standard_facilities.RECIPE
 RECIPE += language.RECIPE + c_resource_inputs.RECIPE + closed_headers.RECIPE
-RECIPE += ('tools/c_guest/feature_detection.py', 'tools/c_guest/feature_loader.cmake')
+RECIPE += ('tools/c_guest/feature_detection.py', 'tools/c_guest/feature_loader.cmake',
+           'tools/c_guest/cooperative_toolchain.cmake', 'tools/c_guest/cooperative_feature_compile.cmake')
 
 
 def observed_compiler_materials(compiler: Compiler, *, threaded: bool) -> list[dict]:

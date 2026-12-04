@@ -158,6 +158,24 @@ Missing and revoked grants stopped before guest execution. The [eight signed
 observations](../testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
 include both policy decisions, peer counts, and the five native product digests.
 
+## Configuring a published CMake dependency
+
+For cooperative C sources, pass the installed
+`tools/c_guest/cooperative_toolchain.cmake` as `CMAKE_TOOLCHAIN_FILE` and the
+absolute path of the captured validator as `LSF_C_FEATURE_WASM_TOOLS`.
+Together with the feature loader, this compiles each upstream configure probe
+with the selected target flags, validates the probe object against the
+cooperative instruction set, and links it with the captured SDK objects.
+Published libcurl 8.23.0 then selects its POSIX mutex implementation, socket
+and numeric address lookup. Its poll check links the declared `poll.h` ABI.
+
+`tools/qualify_c_libcurl.py` builds the HTTP-only easy and multi client from
+the authenticated release archive. It retains the upstream translation units,
+generated configuration, reviewed dependency lock, signed component and
+per-invocation observations. The peer receives `GET /status` at the numeric
+endpoint granted to the component. The typed HTTP policy is exercised
+separately as a denial control for the same socket-based client.
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

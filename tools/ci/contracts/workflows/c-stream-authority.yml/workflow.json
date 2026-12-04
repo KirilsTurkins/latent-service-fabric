@@ -18,6 +18,11 @@
           "tools/outbound_stream_operator.py",
           "tools/c_guest/standard_facilities.py",
           "tools/fixtures/c-stream-authority/**",
+          "tools/c_guest/cooperative*.cmake",
+          "tools/c_libcurl_configure.py",
+          "tools/c_libcurl_fixture.py",
+          "tools/qualify_c_libcurl.py",
+          "tools/fixtures/c-libcurl/**",
           "tools/qualify_c_stream_authority.py",
           ".github/workflows/c-stream-authority.yml"
         ],
@@ -37,7 +42,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Compile a normal C project and compare the standard socket API and the canonical stream import under distinct HTTP and TCP authority.",
+  "reviewReason": "Configure the authenticated upstream libcurl release against its captured C socket port and execute the real easy and multi clients with the installed node.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }
