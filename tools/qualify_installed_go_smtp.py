@@ -240,11 +240,13 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
             row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
             finished = time.time_ns() // 1_000_000
             report['cases'].append(row)
-            write_json(output / (label + '.json'), row)
+            # Preserve the invocation before collecting the later signal observation.
+            if on_accept is not None:
+                write_json(output / (label + '-invocation.json'), row)
             try:
                 if on_accept is not None:
                     installed_smtp_current_generation.complete(row, client, node, target)
-                    write_json(output / (label + '.json'), row)
+                write_json(output / (label + '.json'), row)
                 require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
                             for peer in row['peerOwnership']), 'installed-smtp-peer-ownership-' + label)
                 require(row['exitCode'] == (4 if error else 0) and row['errorCode'] == error
