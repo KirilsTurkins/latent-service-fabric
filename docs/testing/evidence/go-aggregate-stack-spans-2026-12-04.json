@@ -1,0 +1,446 @@
+{
+  "compilerRecipe": {
+    "tools/go_capsule_build.py": {
+      "bytes": 14164,
+      "sha256": "sha256:80128824e1d29c6612d1bcd04cc72449b70f2ece9d417fc7576ede32c97c9dd0"
+    },
+    "tools/go_capsule_project.py": {
+      "bytes": 10430,
+      "sha256": "sha256:a9b7a7954dce562a29029adf91852ca5185cea0562399945b79f7fb835cd9873"
+    },
+    "tools/go_guest/compiler.py": {
+      "bytes": 24580,
+      "sha256": "sha256:6e661dee7988bc7630e7df700eec7d10f12d297c6eff0f360db0b55b93569e86"
+    },
+    "tools/go_guest/runtime.py": {
+      "bytes": 15067,
+      "sha256": "sha256:6c5b456af57ddd94ed4af720a5d60cbcff5d5d8a081806115c5844e5fc9fcd06"
+    },
+    "tools/go_guest/stacks.py": {
+      "bytes": 4319,
+      "sha256": "sha256:c42249794a33e1a0720c85b1df604100c7fb79b939b43a89fdca28105ef123f4"
+    }
+  },
+  "guestFixture": {
+    "bytes": 2252,
+    "sha256": "sha256:0443d25b09373dd75f5e99d0248e04360892b3c82893ef3cee21dbb294434906"
+  },
+  "node": {
+    "bytes": 213543544,
+    "sha256": "sha256:b5f1f1bbd9b29d259c22d10028a8b0a529f32d998dc7373af985a2bb0ed4b78c"
+  },
+  "origin": "local signed standalone components",
+  "preExecutionDenials": 4,
+  "profile": "go-component-activation-v7",
+  "runtime": "Go 1.27.4",
+  "signedCalls": 15,
+  "signer": {
+    "bytes": 29297744,
+    "sha256": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa"
+  },
+  "sourceBase": "c6cba9a4e130c5015bcbb49c13693896655a1604",
+  "sourceMappedRefusals": {
+    "limited": {
+      "component": "sha256:bbf990f92ad3589ad749a861046abc98a2a2dcf070db2afa791bd9b7c44c6859",
+      "diagnosticNode": "sha256:ea48b34be2badec90de9cdd63af4303dd444905c337ce37514661d06e855aab3",
+      "frames": [
+        {
+          "function": 1393,
+          "functionOffset": 7,
+          "moduleOffset": 1296743,
+          "ordinal": 0
+        },
+        {
+          "function": 967,
+          "functionOffset": 45,
+          "moduleOffset": 972624,
+          "ordinal": 1
+        },
+        {
+          "function": 965,
+          "functionOffset": 175,
+          "moduleOffset": 972018,
+          "ordinal": 2
+        }
+      ],
+      "symbols": {
+        "$runtime.abort": {
+          "endBefore": 1296747,
+          "function": 1393,
+          "name": "$runtime.abort",
+          "start": 1296736
+        },
+        "$runtime.lsfAllocStackSpan": {
+          "endBefore": 972228,
+          "function": 965,
+          "name": "$runtime.lsfAllocStackSpan",
+          "start": 971843
+        },
+        "$runtime.lsfStackSpanLimitExceeded": {
+          "endBefore": 972654,
+          "function": 967,
+          "name": "$runtime.lsfStackSpanLimitExceeded",
+          "start": 972579
+        }
+      }
+    },
+    "limited-initializer": {
+      "component": "sha256:ccad94ac94082995e7035ea87b3bd9b784840d73f9d8cb37b4600930f27cbc3f",
+      "diagnosticNode": "sha256:ea48b34be2badec90de9cdd63af4303dd444905c337ce37514661d06e855aab3",
+      "frames": [
+        {
+          "function": 1393,
+          "functionOffset": 7,
+          "moduleOffset": 1296746,
+          "ordinal": 0
+        },
+        {
+          "function": 967,
+          "functionOffset": 45,
+          "moduleOffset": 972627,
+          "ordinal": 1
+        },
+        {
+          "function": 965,
+          "functionOffset": 175,
+          "moduleOffset": 972021,
+          "ordinal": 2
+        }
+      ],
+      "symbols": {
+        "$runtime.abort": {
+          "endBefore": 1296750,
+          "function": 1393,
+          "name": "$runtime.abort",
+          "start": 1296739
+        },
+        "$runtime.lsfAllocStackSpan": {
+          "endBefore": 972231,
+          "function": 965,
+          "name": "$runtime.lsfAllocStackSpan",
+          "start": 971846
+        },
+        "$runtime.lsfStackSpanLimitExceeded": {
+          "endBefore": 972657,
+          "function": 967,
+          "name": "$runtime.lsfStackSpanLimitExceeded",
+          "start": 972582
+        }
+      }
+    }
+  },
+  "upstreamStackSource": "0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d",
+  "variants": {
+    "limited": {
+      "budget": {
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "childCalls": 0,
+        "cpuFuel": 1000000000,
+        "effectCount": 0,
+        "logBytes": 0,
+        "memoryBytes": 67108864,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "wallTimeLimitMillis": 120000
+      },
+      "cases": [
+        {
+          "category": "success",
+          "cpuFuel": 1171810,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 9443868,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/1"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 5359625,
+          "error": null,
+          "mode": "one",
+          "peakMemoryBytes": 7160268,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "one/163840/425984/163840/18304"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 9593965,
+          "error": null,
+          "mode": "reuse",
+          "peakMemoryBytes": 8682038,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "reuse/163840/425984/163840/18304/163840/425984/163840/18304"
+            }
+          ]
+        },
+        {
+          "category": "platform-failure",
+          "cpuFuel": 2228605,
+          "error": "guest-trap",
+          "mode": "aggregate",
+          "peakMemoryBytes": 5349440,
+          "physicalOwnersAfter": 0,
+          "result": null
+        },
+        {
+          "category": "success",
+          "cpuFuel": 1171020,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 4405596,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/1"
+            }
+          ]
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "bytes": 2625440,
+        "sha256": "sha256:bbf990f92ad3589ad749a861046abc98a2a2dcf070db2afa791bd9b7c44c6859"
+      },
+      "initialWorkers": 0,
+      "managedStackBytes": 786432,
+      "peerRequestsInSeparateRun": 0,
+      "sourceSnapshot": "sha256:e79c72c38092b39a153c00c125fdf39d9616774afcae6b6adf69a8b689e3ab01",
+      "stackTransform": {
+        "adaptedDigest": "sha256:cde5585ff16bf2b971911a34d6380475066a883c35ff1c01c5267947899718c8",
+        "name": "go-runtime-overlay/runtime_stack.go",
+        "profile": "go-component-activation-v7",
+        "upstreamDigest": "sha256:0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d"
+      }
+    },
+    "limited-initializer": {
+      "budget": {
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "childCalls": 0,
+        "cpuFuel": 1000000000,
+        "effectCount": 0,
+        "logBytes": 0,
+        "memoryBytes": 67108864,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "wallTimeLimitMillis": 120000
+      },
+      "cases": [
+        {
+          "category": "platform-failure",
+          "cpuFuel": 2217846,
+          "error": "guest-trap",
+          "mode": "plain",
+          "peakMemoryBytes": 9967856,
+          "physicalOwnersAfter": 0,
+          "result": null
+        },
+        {
+          "category": "platform-failure",
+          "cpuFuel": 2218661,
+          "error": "guest-trap",
+          "mode": "plain",
+          "peakMemoryBytes": 5769296,
+          "physicalOwnersAfter": 0,
+          "result": null
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "bytes": 2625972,
+        "sha256": "sha256:ccad94ac94082995e7035ea87b3bd9b784840d73f9d8cb37b4600930f27cbc3f"
+      },
+      "initialWorkers": 4,
+      "managedStackBytes": 786432,
+      "peerRequestsInSeparateRun": 0,
+      "sourceSnapshot": "sha256:78b625dffcc33517e065992acad1a3b60cbb8d14dbfabf074fb2b2fcd453bd54",
+      "stackTransform": {
+        "adaptedDigest": "sha256:cde5585ff16bf2b971911a34d6380475066a883c35ff1c01c5267947899718c8",
+        "name": "go-runtime-overlay/runtime_stack.go",
+        "profile": "go-component-activation-v7",
+        "upstreamDigest": "sha256:0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d"
+      }
+    },
+    "wider": {
+      "budget": {
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "childCalls": 0,
+        "cpuFuel": 1000000000,
+        "effectCount": 0,
+        "logBytes": 0,
+        "memoryBytes": 67108864,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "wallTimeLimitMillis": 120000
+      },
+      "cases": [
+        {
+          "category": "success",
+          "cpuFuel": 1171810,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 9443868,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/1"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 5355532,
+          "error": null,
+          "mode": "one",
+          "peakMemoryBytes": 7160268,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "one/163840/425984/163840/18304"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 7754840,
+          "error": null,
+          "mode": "aggregate",
+          "peakMemoryBytes": 9048570,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "aggregate/163840/1212416/163840/73216"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 9572215,
+          "error": null,
+          "mode": "reuse",
+          "peakMemoryBytes": 8682038,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "reuse/163840/425984/163840/18304/163840/425984/163840/18304"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 1173954,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 5245308,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/1"
+            }
+          ]
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "bytes": 2625442,
+        "sha256": "sha256:7c004afa8c06ef78fe863993c56374ded0880d65420781fadc093a1201b28f44"
+      },
+      "initialWorkers": 0,
+      "managedStackBytes": 4194304,
+      "peerRequestsInSeparateRun": 0,
+      "sourceSnapshot": "sha256:b3815af74383fd81df431e0706a006da227ab08110d616289cc5c0b77c083df4",
+      "stackTransform": {
+        "adaptedDigest": "sha256:6e083f6abe59d23bb0e4abf4ad45a25729309310b56d1802992099e894f4ff2d",
+        "name": "go-runtime-overlay/runtime_stack.go",
+        "profile": "go-component-activation-v7",
+        "upstreamDigest": "sha256:0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d"
+      }
+    },
+    "wider-initializer": {
+      "budget": {
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "childCalls": 0,
+        "cpuFuel": 1000000000,
+        "effectCount": 0,
+        "logBytes": 0,
+        "memoryBytes": 67108864,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "wallTimeLimitMillis": 120000
+      },
+      "cases": [
+        {
+          "category": "success",
+          "cpuFuel": 7828592,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 11409956,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/73216"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 12036288,
+          "error": null,
+          "mode": "one",
+          "peakMemoryBytes": 10150412,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "one/163840/425984/163840/18304"
+            }
+          ]
+        },
+        {
+          "category": "success",
+          "cpuFuel": 7822798,
+          "error": null,
+          "mode": "plain",
+          "peakMemoryBytes": 9310676,
+          "physicalOwnersAfter": 0,
+          "result": [
+            {
+              "ok": "plain/163840/73216"
+            }
+          ]
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "bytes": 2625974,
+        "sha256": "sha256:b6c1ff57bf58899f2e88a56fdeab9861b2d8a7ca4f1171f02691f7ba702fd0fd"
+      },
+      "initialWorkers": 4,
+      "managedStackBytes": 4194304,
+      "peerRequestsInSeparateRun": 0,
+      "sourceSnapshot": "sha256:672174daa17b650d632c31a9bc99b85f94a16157b51faafc81c755ced3ea7ce6",
+      "stackTransform": {
+        "adaptedDigest": "sha256:6e083f6abe59d23bb0e4abf4ad45a25729309310b56d1802992099e894f4ff2d",
+        "name": "go-runtime-overlay/runtime_stack.go",
+        "profile": "go-component-activation-v7",
+        "upstreamDigest": "sha256:0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d"
+      }
+    }
+  }
+}
