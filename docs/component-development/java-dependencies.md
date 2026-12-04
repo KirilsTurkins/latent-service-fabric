@@ -108,6 +108,14 @@ initialization. Processor and source-ownership receipts enter build provenance;
 generated classes also enter the selected activation profile's source-origin
 and checkpoint classification.
 
+For the Java activation profile, a class initializer can pass a newly constructed
+`PrivilegedAction` to the pinned class library's `AccessController.doPrivileged`.
+The compiler checks that the wrapper only calls `run()` and returns its value.
+It then follows that specific action when checking the initializer for suspension.
+Other actions of the same interface can still yield to sibling workers in
+ordinary managed code. A reachable checkpoint inside the initializer's own
+action still fails the build.
+
 `tools/qualify_java_annotation_processors.py` rebuilds an unlisted developer
 processor and helper, checks actual contained execution and source-ownership
 negatives, then signs/admit/invokes the generated component on supplied exact
