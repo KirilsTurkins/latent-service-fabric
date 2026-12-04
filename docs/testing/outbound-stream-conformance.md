@@ -33,7 +33,23 @@ workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
 and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
 selects no substitute runtime or version.
 
-All six entries for the normal provider installation remain **pending**.
+The configured standalone TCP provider has run the published Go SMTP client.
+The ordinary outside module owns the unchanged mail source and the application
+calls its exported function. The resolver captured `go-smtp` v0.26.0,
+RxGo v2.5.0 and backoff v4.3.0 through that module. The build used the
+reviewed input store after the module's original directory was removed. A
+second application used a different module coordinate. In each signed
+component, the RxGo stage exercised its worker and timer before dialing.
+Six calls produced two permitted connections and zero contacts on the
+alternate endpoint. The missing-grant, HTTP-only, alternate-port and revoked
+cases each consumed zero outbound requests. All observed stream owners
+retired and both nodes shut down cleanly.
+[Captured sources, components and per-case observations](evidence/go-published-smtp-outside-module-2026-12-04.json)
+
+The standalone TypeScript port ran the published `is-port-reachable` client.
+The approved Nodemailer workload still needs its own signed result.
+[Installed TypeScript client](evidence/stream-operator-standard-client-2026-12-03.json)
+
 Two Go programmes have exercised the unchanged `go-smtp` v0.25.0 client on the
 reference provider. The Go 1.27.4 component completed seven calls using the
 ordinary factories, with a separate RxGo/backoff worker before connection. Its

@@ -45,6 +45,60 @@ pub fn physical_owner_count(
         .transpose()
 }
 
+/// Inspect one bounded page against the durable generation of a physical object.
+/// A continuation from a changed head is refused even when the owner count is
+/// unchanged. The caller must enforce tenant and namespace authorization.
+pub fn review_physical_owner_page(
+    view: &ReadView,
+    payload: &LocalPayloadIdentity,
+    continuation: Option<(u64, &[u8])>,
+) -> Result<(super::PayloadReferencePage, Option<u64>), StoreError> {
+    let key = head_key(payload)?;
+    let head = view
+        .get_bounded(&key, MAX_REFERENCE_BYTES)?
+        .map(|bytes| decode(&bytes))
+        .transpose()?;
+    if let Some(head) = &head {
+        if head_key(&head.payload)? != key {
+            return Err(StoreError::Corrupt);
+        }
+    }
+    let generation = head.as_ref().map(|head| head.generation);
+    if let Some((expected, after)) = continuation {
+        let prefix = physical_prefix(payload)?;
+        if Some(expected) != generation
+            || after.len() != prefix.len() + 32
+            || !after.starts_with(&prefix)
+        {
+            return Err(StoreError::Conflict);
+        }
+        let anchor = RowKey {
+            family: Family::PayloadReference,
+            key: after.to_vec(),
+        };
+        let row = view
+            .get_bounded(&anchor, MAX_REFERENCE_BYTES)?
+            .ok_or(StoreError::Conflict)?;
+        super::validate_row(view, &anchor, &row)?;
+    }
+    let page = super::required_physical_page(
+        view,
+        payload,
+        continuation.map(|(_, after)| after),
+        super::MAX_REFERENCE_UPDATES,
+        super::MAX_REFERENCE_UPDATES * MAX_REFERENCE_BYTES,
+    )?;
+    let owners = head.as_ref().map_or(0, |head| head.owners);
+    if page.references.len() as u64 > owners
+        || (continuation.is_none()
+            && page.resume.is_none()
+            && page.references.len() as u64 != owners)
+    {
+        return Err(StoreError::Corrupt);
+    }
+    Ok((page, generation))
+}
+
 /// Validate one declared head and all its reciprocal indexes in bounded pages.
 /// `false` means this key belongs to another catalogue row type. The supplied
 /// view must be the same view used for the surrounding startup inventory.

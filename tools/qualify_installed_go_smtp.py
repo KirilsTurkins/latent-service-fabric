@@ -17,7 +17,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import guest_runtime_grants, installed_smtp_current_generation
+from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import StartTlsPeer
@@ -159,7 +159,7 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        observe_current_provider=False):
+        observe_current_provider=False, outside_module=None):
     require(sum((guest_starttls, rotate_provider, observe_current_provider)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
@@ -170,10 +170,21 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
     component = file_digest(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
+    expected_source = file_digest(ROOT / 'sdk/go-guest/runtime/published-smtp-conformance/main.go')
+    if outside_module is not None:
+        outside = graph['outsideLibrary']
+        require(outside['module'] == outside_module and outside['sourceDigest'] == expected_source
+                and outside['originalDirectoryRemovedBeforeBuild'] and len(graph['applicationLibraries']) == 1
+                and graph['applicationLibraries'][0]['artifact'] == outside['artifact']
+                and graph['applicationLibraries'][0]['module'] == outside_module,
+                'installed-smtp-captured-outside-library')
+        expected_source = 'sha256:' + hashlib.sha256(go_outside_smtp.entry_source(outside_module)).hexdigest()
+        require(outside['entrySourceDigest'] == expected_source, 'installed-smtp-original-user-entry')
+
     require(service == 'examples/my-greeting' and manifest['spec']['resources']['outboundRequests'] == 1
             and compile_record['authoringPackageAssembled'] and compile_record['componentDigest'] == component
             and compile_record['profile'] == 'go-component-activation-v7'
-            and compile_record['sourceDigest'] == file_digest(ROOT / 'sdk/go-guest/runtime/published-smtp-conformance/main.go')
+            and compile_record['sourceDigest'] == expected_source
             and {row['module']: row['version'] for row in graph['moduleSources']}.get('github.com/emersion/go-smtp') == SMTP_VERSION
             and set(LIBRARIES) <= {row['module'] for row in graph['moduleSources']}
             and graph['workerTimer'] == 'separate RxGo/backoff stage before network',
@@ -312,7 +323,8 @@ if __name__ == '__main__':
     modes.add_argument('--guest-starttls', action='store_true')
     modes.add_argument('--rotate-provider', action='store_true')
     modes.add_argument('--observe-current-provider', action='store_true')
+    parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
     args = parser.parse_args()
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
-              observe_current_provider=args.observe_current_provider)['status'])
+              observe_current_provider=args.observe_current_provider, outside_module=args.outside_module)['status'])

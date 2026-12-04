@@ -44,6 +44,11 @@
             "description": "With v7 and published, exercise the packaged client on the standalone node",
             "type": "boolean"
           },
+          "qualify-outside-smtp": {
+            "default": false,
+            "description": "With v7 and published, capture and invoke a private client at two distinct Go module coordinates",
+            "type": "boolean"
+          },
           "qualify-provider-rotation": {
             "default": false,
             "description": "With the installed published v7 client, rotate a live provider generation",

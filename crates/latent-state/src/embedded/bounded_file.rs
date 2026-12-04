@@ -9,17 +9,6 @@ use super::StoreError;
 mod compaction;
 use compaction::{IoKind, IoState};
 
-#[derive(Debug)]
-pub(super) struct FileCapacityExceeded;
-
-impl std::fmt::Display for FileCapacityExceeded {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("transaction store physical byte limit")
-    }
-}
-
-impl std::error::Error for FileCapacityExceeded {}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreFileCapacity {
     pub observed_bytes: u64,
@@ -36,11 +25,13 @@ pub struct StoreFileStatus {
     #[cfg(test)]
     fail_sync: Arc<std::sync::atomic::AtomicBool>,
     #[cfg(test)]
+    fail_growth: Arc<Mutex<Option<io::ErrorKind>>>,
+    #[cfg(test)]
     delay_sync_millis: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl StoreFileStatus {
-    pub(super) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
+    pub(crate) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
         let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
         if self.close_observed() {
             return Err(StoreError::Unavailable);
@@ -74,6 +65,11 @@ impl StoreFileStatus {
     #[cfg(test)]
     pub(crate) fn fail_next_compaction_sync(&self) {
         self.fail_sync.store(true, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_next_growth(&self, kind: io::ErrorKind) {
+        *self.fail_growth.lock().unwrap() = Some(kind);
     }
 
     #[cfg(test)]
@@ -111,6 +107,8 @@ impl BoundedFile {
             #[cfg(test)]
             fail_sync: Arc::default(),
             #[cfg(test)]
+            fail_growth: Arc::default(),
+            #[cfg(test)]
             delay_sync_millis: Arc::default(),
         };
         Ok((
@@ -127,7 +125,7 @@ impl BoundedFile {
         if end.is_none_or(|end| end > self.maximum) {
             Err(io::Error::new(
                 io::ErrorKind::StorageFull,
-                FileCapacityExceeded,
+                "transaction store physical byte limit",
             ))
         } else {
             Ok(())
@@ -161,6 +159,12 @@ impl StorageBackend for BoundedFile {
     fn set_len(&self, len: u64) -> Result<(), BackendError> {
         self.check(Some(len))?;
         self.status.charge(IoKind::Other, 0, Some(len))?;
+        #[cfg(test)]
+        if len > self.status.io.lock().unwrap().file_bytes {
+            if let Some(kind) = self.status.fail_growth.lock().unwrap().take() {
+                return Err(io::Error::from(kind).into());
+            }
+        }
         let result = self.inner.set_len(len);
         self.status.observed(Some((len, true)), result.is_ok())?;
         result

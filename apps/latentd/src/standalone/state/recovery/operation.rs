@@ -159,26 +159,17 @@ async fn prepare(
     original: &Arc<NativeReservation>,
 ) -> Result<Arc<Codecs>, PlatformError> {
     require_installed_marker(store, state, original).await?;
-    let payloads = if matches!(
-        &request.request,
-        Action::InspectNamespace {}
-            | Action::InspectResultMaintenance {}
-            | Action::ExpireResultBody { .. }
-            | Action::InspectPublicationEffects { .. }
-    ) {
-        bootstrap
-            .local_payload_selection
-            .as_deref()
-            .and_then(super::super::store::LocalPayloadSelection::inventory_payloads)
-    } else {
-        None
-    };
+    let payloads = bootstrap
+        .local_payload_selection
+        .as_deref()
+        .and_then(super::super::store::LocalPayloadSelection::inventory_payloads);
     let (checkpoint, floor) =
         inspect_checkpoint_with_payloads(store, state, original, payloads.as_ref()).await?;
     if floor.inbox_custody().is_some()
         && !matches!(
             &request.request,
             Action::InspectNamespace {}
+                | Action::InspectPayloadOwners { .. }
                 | Action::CompactNamespace { .. }
                 | Action::SweepResultBodies { .. }
                 | Action::InspectResultMaintenance {}
@@ -329,6 +320,8 @@ async fn prepare(
                         identity: configuration.store_identity.clone(),
                         quotas: super::super::validation::quotas(&configuration),
                         payloads,
+                        #[cfg(target_os = "linux")]
+                        restored_payloads: super::restore::RestoredPayloads::default(),
                         checkpoint: floor,
                         original,
                         _metadata: metadata,
@@ -345,6 +338,7 @@ async fn prepare(
         .map_err(|_| super::super::unavailable())?
 }
 
+#[cfg(test)]
 pub(in crate::standalone::state) async fn inspect_checkpoint(
     store: &ProtectedStoreOwner,
     state: &StateSettings,
@@ -353,7 +347,7 @@ pub(in crate::standalone::state) async fn inspect_checkpoint(
     inspect_checkpoint_with_payloads(store, state, original, None).await
 }
 
-async fn inspect_checkpoint_with_payloads(
+pub(super) async fn inspect_checkpoint_with_payloads(
     store: &ProtectedStoreOwner,
     state: &StateSettings,
     original: &Arc<NativeReservation>,

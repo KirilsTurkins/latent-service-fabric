@@ -383,8 +383,16 @@ static bool conditional_date(time_t when, char value[30]) {
                     tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec) == 29;
 }
 
-static FILE *request(struct url *url, struct url_stat *stat, const char *flags,
-                     const char *method, const char *content_type, const char *body) {
+#ifdef LSF_C_LIBFETCH_RELATIVE_REDIRECT
+#include "relative-redirect.h"
+#endif
+
+static FILE *request_once(struct url *url, struct url_stat *stat, const char *flags,
+                          const char *method, const char *content_type, const char *body,
+                          char **redirect_document) {
+#ifndef LSF_C_LIBFETCH_RELATIVE_REDIRECT
+    (void)redirect_document;
+#endif
     const off_t requested_offset = url ? url->offset : 0;
     if ((stat && strcmp(method, "GET") && strcmp(method, "HEAD")) ||
         fetchAuthMethod || fetchDebug || fetchTimeout < 0 ||
@@ -474,6 +482,19 @@ static FILE *request(struct url *url, struct url_stat *stat, const char *flags,
     if (completed.is_err) { http_failure(completed.val.err.tag); goto fail_file; }
     lsf_body_adopt(&stream->body, completed.val.ok.body);
     const uint16_t status = completed.val.ok.status;
+#ifdef LSF_C_LIBFETCH_RELATIVE_REDIRECT
+    if (redirect_document && !body &&
+        (operation == LATENT_HTTP_STREAMING_METHOD_GET || operation == LATENT_HTTP_STREAMING_METHOD_HEAD) &&
+        followable_status(status, flags)) {
+        char *next = relative_redirect_document(&completed.val.ok.headers);
+        lsf_streaming_metadata_close(&completed.val.ok);
+        if (!next) goto fail_file;
+        /* The first body and FILE must retire before the next request can start. */
+        if (fclose(file) != 0) { free(next); return NULL; }
+        *redirect_document = next;
+        return NULL;
+    }
+#endif
     size_t length;
     bool known_length;
     off_t representation_size;
@@ -539,6 +560,30 @@ fail_file:
         fetchLastErrCode = code; memcpy(fetchLastErrString, message, sizeof(message)); errno = error;
         return NULL;
     }
+}
+
+static FILE *request(struct url *url, struct url_stat *stat, const char *flags,
+                     const char *method, const char *content_type, const char *body) {
+#ifdef LSF_C_LIBFETCH_RELATIVE_REDIRECT
+    char *document = NULL;
+    FILE *file = request_once(url, stat, flags, method, content_type, body, &document);
+    if (!document) return file;
+    /* Preserve the caller's original URL. The second open repeats policy and
+     * request-budget checks on this same scheme, host and port. */
+    struct url next = *url;
+    next.doc = document;
+    file = request_once(&next, stat, flags, method, NULL, NULL, NULL);
+    const int error = errno;
+    if (file) {
+        url->offset = next.offset;
+        url->length = next.length;
+    }
+    free(document);
+    errno = error;
+    return file;
+#else
+    return request_once(url, stat, flags, method, content_type, body, NULL);
+#endif
 }
 
 FILE *fetchXGetHTTP(struct url *url, struct url_stat *stat, const char *flags) { return request(url, stat, flags, "GET", NULL, NULL); }

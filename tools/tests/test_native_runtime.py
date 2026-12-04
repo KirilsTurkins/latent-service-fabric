@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.native_runtime import archive, checks, configuration, files, lifecycle, verify
+from tools.native_runtime import archive, checks, cli, configuration, files, lifecycle, verify
 from tools.native_runtime.common import InstallError, document, encode, execute
 from tools.native_runtime.layout import Layout
 from tools.native_runtime_build import assemble, bootstrap, dependency_inventory, shared_license
@@ -759,7 +759,7 @@ class LifecycleTests(unittest.TestCase):
             def preflight(*_, retained_state=False, **__):
                 self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
                 if retained_state:
-                    raise InstallError("retained-transaction-state-check-failed")
+                    raise InstallError(lifecycle.RETAINED_PREFLIGHT_REFUSED)
                 return {"syntheticCheck": True}
 
             self.probe.side_effect = preflight
@@ -768,7 +768,39 @@ class LifecycleTests(unittest.TestCase):
                     self.install(candidate, upgrade=True)
             self.assertEqual(self.layout.state.read_bytes(), original)
             self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
-            self.assertTrue(self.layout.transaction.exists())
+            pending = self.layout.transaction.read_bytes()
+            run = ["run-local", "--directory", str(self.layout.prefix)]
+            with self.assertRaisesRegex(InstallError, "finish-interrupted-installation-before-running"):
+                cli.dispatch(cli.parser().parse_args(run))
+            recover = cli.parser().parse_args([*run, "--original-after-refused-upgrade"])
+            original_executable = self.layout.prefix / "releases" / first.metadata["version"] / "bin" / "latentd"
+            with patch.object(checks, "preflight"), patch.object(cli.os, "chdir"), \
+                    patch.object(cli.os, "execve", side_effect=SystemExit(0)) as launch:
+                with self.assertRaises(SystemExit) as exited:
+                    cli.dispatch(recover)
+                self.assertEqual(exited.exception.code, 0)
+                self.assertEqual(launch.call_args.args[0], str(original_executable))
+                original_bytes = original_executable.read_bytes()
+                original_executable.write_bytes(b"unexpected runtime content")
+                with self.assertRaises(InstallError):
+                    cli.dispatch(recover)
+                original_executable.write_bytes(original_bytes)
+                self.assertEqual(launch.call_count, 1)
+            self.assertEqual(self.layout.transaction.read_bytes(), pending)
+            self.probe.side_effect = None
+            with selected(self.root, "0.1.0-test.2", first.metadata) as candidate:
+                # The resumed candidate passed preflight, but stopped before
+                # selection while the old symlink was still in place.
+                with patch.object(lifecycle, "approve_compiler",
+                                  side_effect=InstallError("interrupted-activation")):
+                    with self.assertRaisesRegex(InstallError, "interrupted-activation"):
+                        self.install(candidate, upgrade=True, resume=True)
+                self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
+                with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
+                    cli.dispatch(recover)
+                self.install(candidate, upgrade=True, resume=True)
+            with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
+                cli.dispatch(recover)
 
     def test_first_state_provisioning_creates_private_roots_and_preserves_existing_data(self):
         with selected(self.root) as release:

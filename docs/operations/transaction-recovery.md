@@ -16,6 +16,17 @@ complete terminal/pending native and packaged qualification. The
 describes native action inputs, original source identities, destination custody
 and retained acceptance limits.
 
+## Observe state store pressure
+
+Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
+read the fixed `state-store-` entries in `data.inventory.topology.entries`.
+Phase 4 reports the backing-file length and configured cap, storage workers,
+and ordinary and recovery queue, accepted-job and retained-byte occupancy.
+The file length is an engine observation. Underlying filesystem space is a
+separate constraint. Ordinary retained bytes include the resident engine
+allocation. Accepted jobs keep their charge until their physical owners
+retire, even after a client disconnects.
+
 ## Run a command once
 
 Install the signed aggregate's `query` and `update` operations with their
@@ -115,6 +126,61 @@ still requires current result-read authority as well as command admission;
 permission to submit does not imply permission to receive a retained result.
 This bounded lookup neither starts another guest nor retries uncertain storage
 I/O. Keep the original command, abort fence, retry request and fingerprint.
+
+## Recover an original inbox delivery
+
+Install the transactional [JetStream trigger profile](../runtime/nats-triggers.md)
+with an input stream and protected input credentials separate from the outgoing
+effect publisher. [Enroll the original logical source](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+before accepting deliveries. Keep its stream incarnation, logical processing
+scope and enrolled namespace identity across compatible deployments.
+
+After an uncertain broker acknowledgement, stop the node and use the protected
+configuration for the same binding and publication. Put the following request
+in a private JSON file, substituting the original publication and binding IDs.
+
+```json
+{
+  "publication": "original-signed-publication",
+  "request": {"action": "inspect-inbox-broker", "binding": "original-input"}
+}
+```
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OperatorCredentialFile" --tenant "$Tenant" \
+  --request-file "$InboxInspection"
+```
+
+Compare `deliveredStreamSequence` with `acknowledgementFloorStreamSequence`
+and `latestDeliveryHistory`. A retained commit or business rejection confirms
+the node's original disposition. The broker progress confirms settlement
+separately. If the broker redelivers that sequence, the authorized input route
+can recover the same disposition and settle it without another business edit.
+
+To inspect an earlier delivery after the broker has advanced, include its
+original `streamSequence` as a positive decimal string in the same request.
+The response includes the current `brokerProgress` and the selected sequence
+and disposition under `selectedDelivery`. An unconfirmed disposition requires
+review under the original identity.
+
+When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
+and sequence. It reads the enrolled source's retained disposition from the node
+store. Read broker settlement separately when the broker is available.
+
+For a protected restart during review, set `transactionalTriggers.startPaused`
+to true. On a running native node that uses transactional inputs and has no
+development outbound-stream controls, the local service operator can send
+`SIGUSR2` to pause intake and `SIGUSR1` to resume it. Check the
+`inbox-control` record for `accepting` and `activeDeliveries`. A pause
+stops new pulls between poll steps while the current delivery finishes
+with its original owners.
+
+An unconfirmed or pending outcome requires resolution under the original
+identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+only when inspection returns the original durable technical-abort selector.
+After restoring older history, complete its separate inbox reconciliation
+before resuming delivery.
 
 ## Inspect the commit and effect separately
 

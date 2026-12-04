@@ -5,7 +5,7 @@ use super::{
     Acknowledgement, NatsTriggers, TriggerStep, TriggerTerminal,
 };
 use crate::{network, provider::tick, EventError, Result};
-use latent_node::LocalActivationManager;
+use latent_node::{transaction_runtime::TransactionCompletionResult, LocalActivationManager};
 use std::{
     future::Future,
     sync::{atomic::Ordering, Arc},
@@ -52,9 +52,7 @@ impl NatsTriggers {
         // of how many dormant bindings are configured.
         let result = Box::pin(self.delivery(manager, stop, tenant, index)).await;
         if let Err(error) = result {
-            tick(&self.monitor.0.rejected);
-            self.retry_after[index] =
-                Some(Instant::now() + Duration::from_millis(self.config.redelivery_delay_millis));
+            self.backoff_rejection(index);
             if error == EventError::Cancelled {
                 return Err(error);
             }
@@ -65,6 +63,7 @@ impl NatsTriggers {
                 delivery_count: 0,
                 route_generation: 0,
                 terminal: TriggerTerminal::Rejected,
+                recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
                 error: Some(error),
             };
@@ -75,6 +74,11 @@ impl NatsTriggers {
             self.monitor.record(report);
         }
         result
+    }
+    fn backoff_rejection(&mut self, index: usize) {
+        tick(&self.monitor.0.rejected);
+        self.retry_after[index] =
+            Some(Instant::now() + Duration::from_millis(self.config.redelivery_delay_millis));
     }
     fn next_binding(&mut self) -> Option<(usize, usize)> {
         for _ in 0..self.tenants.len() {
@@ -112,7 +116,7 @@ impl NatsTriggers {
         } = self.open(tenant, index, deadline.monotonic(), stop).await?;
         let binding = &self.config.bindings[index];
         let credential = &self.credentials[self.tenants[tenant].credential];
-        interruptible(
+        let consumer_created = interruptible(
             stop,
             consumer::check(
                 connection.resource(),
@@ -152,28 +156,53 @@ impl NatsTriggers {
             let _ = connection.park();
             return Ok(None);
         };
-        if qualified.is_some() {
-            // A history observation before pull cannot identify a stream that
-            // was replaced while the broker delivered these physical bytes.
+        let route_generation = reservation.revision().route_generation.0;
+        let captured = async {
+            let Some(qualified) = qualified else {
+                return Ok(None);
+            };
+            let original_consumer = consumer_created
+                .as_deref()
+                .ok_or(EventError::PermissionDenied)?;
+            // A pre-pull observation cannot detect replacement of the stream
+            // or consumer during delivery.
             interruptible(
                 stop,
-                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
+                super::inbox::requalify_delivery(
+                    connection.resource(),
+                    &request,
+                    binding,
+                    &self.config,
+                    &inbox,
+                    original_consumer,
+                ),
             )
             .await?;
             network::check_current(credential, &auth.stamp)?;
             reservation.publication_eligibility()?;
-        }
-        let route_generation = reservation.revision().route_generation.0;
-        let delivery = if let Some(qualified) = qualified {
-            Some(super::InboxDelivery::capture(
+            if message.payload().len() > self.config.maximum_payload_bytes {
+                return Err(EventError::InvalidEvent);
+            }
+            super::InboxDelivery::capture(
                 &self.installed,
                 binding,
                 qualified,
                 identity.sequence,
                 message.payload(),
-            )?)
-        } else {
-            None
+            )
+            .map(Some)
+        }
+        .await;
+        let delivery = match captured {
+            Ok(delivery) => delivery,
+            Err(error) => {
+                return Ok(Some(self.held_after_pull(
+                    index,
+                    &identity,
+                    route_generation,
+                    error,
+                )));
+            }
         };
         let (mut terminal, mut ack, shutdown, completion) =
             if identity.delivery > self.config.maximum_deliveries {
@@ -184,16 +213,28 @@ impl NatsTriggers {
                     (TriggerTerminal::Exhausted, Ack::Terminate, false, None)
                 }
             } else {
-                let transaction = if let Some(delivery) = &delivery {
+                let transaction = (|| -> Result<_> {
+                    let Some(delivery) = &delivery else {
+                        return Ok(None);
+                    };
                     let factory = self
                         .transaction_admission
                         .as_ref()
                         .ok_or(EventError::PermissionDenied)?;
                     let admission = factory.admission(&reservation, delivery)?;
                     reservation.bind_transaction(admission.clone())?;
-                    Some((delivery, admission))
-                } else {
-                    None
+                    Ok(Some((delivery, admission)))
+                })();
+                let transaction = match transaction {
+                    Ok(transaction) => transaction,
+                    Err(error) => {
+                        return Ok(Some(self.held_after_pull(
+                            index,
+                            &identity,
+                            route_generation,
+                            error,
+                        )));
+                    }
                 };
                 tick(&self.monitor.0.executions);
                 execute(reservation, message.payload(), stop, transaction).await
@@ -206,6 +247,7 @@ impl NatsTriggers {
                 delivery_count: identity.delivery,
                 route_generation,
                 terminal,
+                recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
                 error: Some(EventError::Cancelled),
             }));
@@ -222,18 +264,35 @@ impl NatsTriggers {
         if terminal == TriggerTerminal::Exhausted {
             tick(&self.monitor.0.exhausted);
         }
-        if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
-            // Check the original stream again before settling a durable outcome.
-            // A visibly recreated stream leaves the original disposition held.
-            if interruptible(
+        let recovered_terminal = completion.as_ref().is_some_and(|owned| {
+            matches!(owned.result, TransactionCompletionResult::Existing { .. })
+        });
+        if recovered_terminal {
+            tick(&self.monitor.0.recovered_terminal);
+        }
+        let mut hold_error = None;
+        if let Some(original_consumer) = consumer_created
+            .as_deref()
+            .filter(|_| matches!(ack, Ack::Success | Ack::Terminate))
+        {
+            // Settle only a delivery whose original broker owners remain current.
+            if let Err(error) = interruptible(
                 stop,
-                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
+                super::inbox::requalify_delivery(
+                    connection.resource(),
+                    &request,
+                    binding,
+                    &self.config,
+                    &inbox,
+                    original_consumer,
+                ),
             )
             .await
-            .is_err()
             {
-                terminal = TriggerTerminal::RecoveryRequired;
+                // Broker authority can fail after a durable result is known.
+                // Report that result independently of the withheld acknowledgement.
                 ack = Ack::Hold;
+                hold_error = Some(error);
             }
         }
         let (acknowledgement, error) = super::acknowledgement::finish(
@@ -259,10 +318,37 @@ impl NatsTriggers {
             delivery_count: identity.delivery,
             route_generation,
             terminal,
+            recovered_terminal,
             acknowledgement,
-            error,
+            error: error.or(hold_error),
         }))
     }
+
+    fn held_after_pull(
+        &mut self,
+        index: usize,
+        identity: &super::wire::DeliveryIdentity,
+        route_generation: u64,
+        error: EventError,
+    ) -> TriggerStep {
+        // The authenticated connection yielded a physical broker delivery. Its
+        // observed position is useful even when processing authority fails.
+        if error != EventError::Cancelled {
+            self.backoff_rejection(index);
+        }
+        TriggerStep {
+            configuration_epoch: self.monitor.0.epoch,
+            trigger_index: index,
+            stream_sequence: identity.sequence,
+            delivery_count: identity.delivery,
+            route_generation,
+            terminal: TriggerTerminal::RecoveryRequired,
+            recovered_terminal: false,
+            acknowledgement: Acknowledgement::NotSent,
+            error: Some(error),
+        }
+    }
+
     /// One caller-owned task and timer, independent of the trigger count.
     pub async fn run(
         &mut self,

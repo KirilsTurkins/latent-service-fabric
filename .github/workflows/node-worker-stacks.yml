@@ -128,9 +128,16 @@ jobs:
         run: |
           set -o pipefail
           cargo test --locked -p latentd --lib standalone::observations::topology::tests:: -- --show-output --test-threads=1 2>&1 | tee "$RUNNER_TEMP/standalone-topology.log"
-          grep -F 'test result: ok. 5 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/standalone-topology.log"
-          grep -F 'test standalone::observations::topology::tests::standalone_capacity_covers_every_optional_topology_row ... ok' "$RUNNER_TEMP/standalone-topology.log"
-          grep -F 'test standalone::observations::topology::tests::standalone_topology_precharges_exact_selected_vec_capacity ... ok' "$RUNNER_TEMP/standalone-topology.log"
+          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/standalone-topology.log"
+          for test_name in \
+            fixed_topology_distinguishes_measurements_unknowns_and_architectural_zeros \
+            phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate \
+            retired_compiler_workers_report_observed_zero_with_configuration_retained \
+            short_topology_selection_is_bounded_and_explicitly_incomplete \
+            standalone_capacity_covers_every_optional_topology_row \
+            standalone_topology_precharges_exact_selected_vec_capacity; do
+            grep -Fx "test standalone::observations::topology::tests::$test_name ... ok" "$RUNNER_TEMP/standalone-topology.log"
+          done
       - name: Verify standalone derivation retains generic and snapshot byte limits
         run: |
           set -o pipefail

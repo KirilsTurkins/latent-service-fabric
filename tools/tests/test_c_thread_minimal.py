@@ -30,8 +30,37 @@ BODY_EXTENT_SHA256 = 'af11c94ff925b6f932e254d0d832eb570efecfa8c9b5f4f27dab898215
 FILE_TIME_SHA256 = 'ca0fbc99f0d45dc36a66e29dbfc6f58e0778b3c2d1fc6c6f937c3954604c6618'
 
 
+def before_relative_redirect(filename, raw):
+ import hashlib
+ # Replay the frozen fixture only from the reviewed opt-in backend or manifest.
+ inverses = {
+  'http.c': ('efe5e61a8446c1e61500b07fcf07706e274d9fbf3262d8ca4a5c3fcad2a9f171',
+               'cbeca0d93c7eb205a2b20a88c350343d0b489a81392f1a8459d18feff696dfe7', (
+      (564, 588, b''),
+      (484, 497, b''),
+      (385, 395, b'static FILE *request(struct url *url, struct url_stat *stat, const char *flags,\n                     const char *method, const char *content_type, const char *body) {\n'),
+  )),
+  'UPSTREAM.json': ('50f37c87fc4bff8576bb20d17ba9f9acdbbdfd6317af93e6e1d5ee6835b9011d',
+               '06af1b0ebb2166115cd675cebddd45bc9871db48635b5e1212a1b01f25ae3233', (
+      (182, 184, b'    "c-libfetch-clock-entropy-v1"\n'),
+      (29, 30, b''),
+  )),
+ }
+ current, previous, edits = inverses[filename]
+ if hashlib.sha256(raw).hexdigest() != current:
+  return raw
+ lines = raw.splitlines(keepends=True)
+ for start, end, original in edits:
+  lines[start:end] = original.splitlines(keepends=True)
+ restored = b''.join(lines)
+ if hashlib.sha256(restored).hexdigest() != previous:
+  raise AssertionError('libfetch-relative-redirect-prior-source')
+ return restored
+
+
 def before_conditional_requests(raw):
  import hashlib
+ raw = before_relative_redirect('http.c', raw)
  if hashlib.sha256(raw).hexdigest() != 'cbeca0d93c7eb205a2b20a88c350343d0b489a81392f1a8459d18feff696dfe7':
   return raw
  # Restore the previous authenticated backend only when replaying a frozen receipt.
@@ -142,6 +171,7 @@ def before_head_metadata(path, raw):
  import hashlib
  if path.rsplit('/', 1)[-1] == 'http.c': raw = before_body_media(raw)
  elif path.rsplit('/', 1)[-1] == 'UPSTREAM.json':
+  raw = before_relative_redirect('UPSTREAM.json', raw)
   if hashlib.sha256(raw).hexdigest() != '06af1b0ebb2166115cd675cebddd45bc9871db48635b5e1212a1b01f25ae3233':
    raise AssertionError('libfetch-head-metadata-exact-source')
   raw = raw.replace(b'    "atimeAndMtime": "A single Last-Modified IMF-fixdate supplies both UTC timestamps. UTC is also accepted in place of GMT. Missing, repeated or invalid dates yield 0.",',
@@ -393,6 +423,7 @@ class CThreadMinimal(unittest.TestCase):
    # timed-symbol response file. Authenticate the same additions in both
    # projects before comparing the unchanged historical fixture inventory.
    capture_addendum = {
+    'vendor/lsf/sdk/c-guest/src/libfetch/relative-redirect.h': 'f2aa61b40317a239e2efda0583ae6d2961bd107c77821196a7acf15a1df574bd',
     'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'f331bf99b5b0bc6dc00e8cd354383fdd915d5957c258857c1ad42dd9e71d633a',
     'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'b059a7e24418fb0d5fdd8fe1438c8c72545b4299e80b2594f528a4efe109419d',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': 'e9d760b8212a6e81730cef93ccf297c0b58378892903b96b5166182f60040511',

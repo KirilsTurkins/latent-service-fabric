@@ -13,13 +13,14 @@ import time
 
 from . import archive, cgroups, files
 from .checks import current
-from .common import document, encode, execute, require
+from .common import InstallError, document, encode, execute, require
 from .configuration import LOCAL, approve_compiler, load, provision, validate_layout
 from .layout import Layout, node_identity
 from .verify import VerifiedRelease, development_publisher, manifest, publisher_id, publisher_policy, transaction_engine, version
 
 UNIT = Path("/etc/systemd/system/lsf.service")
 MAX_STATE = 4_194_304
+RETAINED_PREFLIGHT_REFUSED = "retained-transaction-state-check-failed-original-release-still-selected"
 
 
 def systemctl(*arguments: str, timeout: float = 100) -> tuple[int, bytes]:
@@ -90,6 +91,27 @@ def validate_roots(layout: Layout, state: dict, identity: tuple[int, int]) -> No
                 "installation-root-substitution")
 
 
+def release_identity(metadata: dict) -> dict:
+    return {"version": metadata["version"], "sourceCommit": metadata["sourceCommit"],
+            "archiveSha256": metadata["archive"]["sha256"]}
+
+
+def require_refused_upgrade_predecessor(layout: Layout, state: dict, identity: tuple[int, int]) -> None:
+    require(not layout.system and os.path.lexists(layout.transaction), "no-refused-rootless-upgrade")
+    pending = document(files.read(layout.transaction, MAX_STATE, owners={0, os.geteuid()}), MAX_STATE)
+    metadata = state["releases"][state["currentVersion"]]["metadata"]
+    require(pending.get("schemaVersion") == "latent.native-transaction.v1"
+            and pending.get("installationId") == state["installationId"]
+            and pending.get("profile") == state["profile"]
+            and pending.get("initial") is False
+            and pending.get("refusedUpgradePredecessor") == release_identity(metadata),
+            "no-refused-rootless-upgrade")
+    original = layout.prefix / "releases" / state["currentVersion"]
+    require(current(layout) == original, "refused-upgrade-original-release-is-no-longer-selected")
+    validate_roots(layout, state, identity)
+    archive.check_tree(original, metadata["files"])
+
+
 def compatible(state: dict, selected: VerifiedRelease, upgrade: bool, profile: str) -> None:
     require(state["profile"] == profile, "existing-security-profile-is-not-overwritten")
     previous = state["releases"][state["currentVersion"]]
@@ -99,7 +121,7 @@ def compatible(state: dict, selected: VerifiedRelease, upgrade: bool, profile: s
         require(old == new, "same-version-different-content")
         return
     require(upgrade, "different-version-requires-explicit-upgrade")
-    expected = {"version": old["version"], "sourceCommit": old["sourceCommit"], "archiveSha256": old["archive"]["sha256"]}
+    expected = release_identity(old)
     require(expected in new["compatibility"]["upgradeFrom"]
             and all(new["engine"][name] == old["engine"][name]
                     for name in ("wasmtimeVersion", "hostAbiProfile", "dynamicDependencies")),
@@ -144,7 +166,7 @@ def child_check(layout: Layout, identity: tuple[int, int], command: str, candida
         location.append("--retained-state")
     status, output = execute(["/usr/bin/python3", "-I", str(root / "lsf-install.pyz"), command, *location],
                              identity=identity, timeout=75, maximum=262144, cwd=str(layout.data))
-    reason = ("retained-transaction-state-check-failed-original-release-still-selected" if retained_state
+    reason = (RETAINED_PREFLIGHT_REFUSED if retained_state
               else "service-identity-" + command + "-failed-installation-unactivated")
     require(status == 0, reason)
     return document(output, 262144)
@@ -234,7 +256,19 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
                 # Preserve the stopped node's existing admission lease interval.
                 time.sleep(6)
         if state and state["currentVersion"] != selected and node.get("state") is not None:
-            preflight = child_check(layout, identity, "preflight", candidate=selected, retained_state=True)
+            try:
+                preflight = child_check(layout, identity, "preflight", candidate=selected, retained_state=True)
+            except InstallError as error:
+                if not layout.system and state["status"] == "installed" and str(error) == RETAINED_PREFLIGHT_REFUSED:
+                    original = state["releases"][state["currentVersion"]]["metadata"]
+                    pending["refusedUpgradePredecessor"] = release_identity(original)
+                    files.replace(layout.transaction, encode(pending), 0o600)
+                raise
+        # A resumed preflight can succeed and then stop during activation.
+        # Retire the earlier refusal before changing configuration or selection.
+        if "refusedUpgradePredecessor" in pending:
+            del pending["refusedUpgradePredecessor"]
+            files.replace(layout.transaction, encode(pending), 0o600)
         approve_compiler(layout, identity, node, release.metadata, approved_compiler)
         select_current(layout, selected, permitted)
         unit = files.read(destination / "systemd" / "lsf.service", 16384)

@@ -263,6 +263,28 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 published.graph_evidence(declaration, changed_native, changed_assets)
 
+        # An application can instead require one local module. All three original
+        # library versions must then be selected through that owner.
+        private = 'outside.invalid/ordinary'
+        local_id = 'captured-local'
+        declaration = {'Module': {'Path': 'wit_component'}, 'Require': [{'Path': private, 'Version': 'v0.0.0'}]}
+        native['nodes'].append({'id': local_id, 'path': private, 'version': 'v0.0.0', 'indirect': False})
+        for row in native['nodes']:
+            if row['path'] in published.LIBRARIES:
+                row['indirect'] = True
+        native['edges'] = [row for row in native['edges'] if row['owner'] != 'wit_component']
+        native['edges'].append({'owner': 'wit_component', 'selected': local_id})
+        native['edges'].extend({'owner': private + '@v0.0.0', 'dependency': name + '@' + version,
+                                'selected': ids[name]} for name, (version, _) in published.LIBRARIES.items())
+        assets.append({'id': local_id, 'role': 'application', 'metadata': {
+            'assetType': 'local-module', 'module': private, 'version': 'v0.0.0'}})
+        captured = published.graph_evidence(declaration, native, assets, outside_module=private)
+        self.assertEqual([row['artifact'] for row in captured['applicationLibraries']], [local_id])
+        self.assertEqual(len(captured['transitiveEdges']), 5)
+        native['edges'].pop()
+        with self.assertRaisesRegex(ValueError, 'transitive-edge-missing'):
+            published.graph_evidence(declaration, native, assets, outside_module=private)
+
     def test_published_client_uses_original_factories_and_separate_pre_network_timer(self):
         root = ROOT / 'sdk/go-guest/runtime/published-smtp-conformance'
         source = (root / 'main.go').read_text()

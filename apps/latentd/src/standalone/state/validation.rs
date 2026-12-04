@@ -75,7 +75,7 @@ pub(super) fn validate_inventory(
 
 /// Describes a single addition only after the same complete producer and quota
 /// validation. The caller must separately establish approval and exclusion.
-#[cfg(any(test, all(target_os = "linux", target_arch = "x86_64")))]
+#[cfg(test)]
 pub(super) fn validate_inventory_addition(
     view: &ReadView,
     identity: &StoreIdentity,
@@ -178,19 +178,58 @@ pub(super) fn validate_offline_inventory(
     original: &NativeReservation,
     payloads: Option<&super::store::InventoryPayloads>,
 ) -> Result<Option<latent_state::store_identity::InboxCustodyWatermark>, StoreError> {
+    validate_offline_inventory_inner(view, identity, quotas, original, None, payloads)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(super) fn validate_offline_inventory_addition(
+    view: &ReadView,
+    identity: &StoreIdentity,
+    quotas: &[TenantQuota],
+    original: &NativeReservation,
+    source: &latent_state::inbox_scope::InboxScope,
+    expected_before: Option<latent_state::store_identity::InboxCustodyWatermark>,
+    payloads: Option<&super::store::InventoryPayloads>,
+) -> Result<latent_state::store_identity::InboxCustodyWatermark, StoreError> {
+    validate_offline_inventory_inner(
+        view,
+        identity,
+        quotas,
+        original,
+        Some((source, expected_before)),
+        payloads,
+    )?
+    .ok_or(StoreError::Conflict)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn validate_offline_inventory_inner(
+    view: &ReadView,
+    identity: &StoreIdentity,
+    quotas: &[TenantQuota],
+    original: &NativeReservation,
+    addition: Option<(
+        &latent_state::inbox_scope::InboxScope,
+        Option<latent_state::store_identity::InboxCustodyWatermark>,
+    )>,
+    payloads: Option<&super::store::InventoryPayloads>,
+) -> Result<Option<latent_state::store_identity::InboxCustodyWatermark>, StoreError> {
     match payloads {
-        Some((store, provider)) => validate_inventory_with_local_payloads(
+        Some((store, provider)) => validate_inventory_inner(
             view,
             identity,
             quotas,
             original,
+            addition,
             &LocalPayloadVerifier {
                 store,
                 provider,
                 original,
             },
         ),
-        None => validate_inventory(view, identity, quotas, original),
+        None => {
+            validate_inventory_inner(view, identity, quotas, original, addition, &RejectPayloads)
+        }
     }
 }
 
@@ -242,6 +281,81 @@ impl PayloadVerifier for LocalPayloadVerifier<'_> {
                 _ => StoreError::Unavailable,
             })?;
         live(self.original)
+    }
+}
+
+/// Bind dispatch to the exact local immutable provider that passed protected
+/// startup. The original attempt checks its capacity and deadline during I/O.
+#[cfg(target_os = "linux")]
+pub(super) fn dispatch_payload_verifier(
+    store: std::sync::Arc<latent_blobs::local::LocalBlobStore>,
+    provider: crate::config::ProviderIdentity,
+) -> std::sync::Arc<latent_effects::runtime::DispatchPayloadVerifier> {
+    std::sync::Arc::new(move |view, key, bytes, checkpoint| {
+        pin_installed_payload(&store, &provider, view, key, bytes, &|| {
+            checkpoint().map_err(latent_effects::dispatch_store::DispatchStoreError::from)
+        })
+        .map(|reader| Box::new(reader) as latent_effects::runtime::DispatchPayloadPin)
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn result_payload_verifier(
+    store: std::sync::Arc<latent_blobs::local::LocalBlobStore>,
+    provider: crate::config::ProviderIdentity,
+) -> std::sync::Arc<latent_commit::atomic::ResultPayloadVerifier> {
+    std::sync::Arc::new(move |view, key, bytes, checkpoint| {
+        // Result delivery uses the already retained inline bytes; its original
+        // physical reader only performs verification on this worker.
+        pin_installed_payload(&store, &provider, view, key, bytes, checkpoint).map(drop)
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn state_payload_verifier(
+    store: std::sync::Arc<latent_blobs::local::LocalBlobStore>,
+    provider: crate::config::ProviderIdentity,
+) -> std::sync::Arc<latent_node::transaction_runtime::StatePayloadVerifier> {
+    std::sync::Arc::new(move |view, key, bytes, checkpoint| {
+        pin_installed_payload(&store, &provider, view, key, bytes, checkpoint).map(drop)
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn pin_installed_payload<E: From<StoreError>>(
+    store: &latent_blobs::local::LocalBlobStore,
+    provider: &crate::config::ProviderIdentity,
+    view: &ReadView,
+    key: &RowKey,
+    bytes: &[u8],
+    checkpoint: &dyn Fn() -> Result<(), E>,
+) -> Result<latent_blobs::local::LocalBlobReader, E> {
+    use latent_blobs::local::LocalBlobError;
+    let reference = latent_state::payload_references::owner_reference(key, bytes)?
+        .ok_or(StoreError::Corrupt)?;
+    if reference.payload.tenant != provider.tenant
+        || reference.payload.provider != provider.id
+        || reference.payload.provider_epoch != provider.epoch
+    {
+        return Err(StoreError::UnsupportedFormat.into());
+    }
+    match store.pin_required_reference(view, key, bytes, &|| {
+        checkpoint().map_err(|_| LocalBlobError::Cancelled)
+    }) {
+        Ok(reader) => Ok(reader),
+        Err(LocalBlobError::Cancelled) => {
+            checkpoint()?;
+            Err(StoreError::Unavailable.into())
+        }
+        Err(error) => Err(match error {
+            LocalBlobError::Corrupt | LocalBlobError::NotFound | LocalBlobError::Invalid => {
+                StoreError::Corrupt
+            }
+            LocalBlobError::PermissionDenied => StoreError::UnsupportedFormat,
+            LocalBlobError::Capacity | LocalBlobError::Busy => StoreError::Capacity,
+            _ => StoreError::Unavailable,
+        }
+        .into()),
     }
 }
 

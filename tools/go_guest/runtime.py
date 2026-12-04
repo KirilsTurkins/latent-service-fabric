@@ -231,6 +231,8 @@ def overlay(goroot: Path, destination: Path, go_package: Path | None = None,
     if bounded_stacks:
         from tools.go_guest.stacks import runtime_sources as stack_sources
         stack_sources(goroot, sources, sdk, managed_stack_bytes=managed_stack_bytes)
+        from tools.go_guest.activation import pending_export_results
+        sources['runtime/os_wasip1.go'] = pending_export_results(sources['runtime/os_wasip1.go'])
     if managed_heap_bytes is not None:
         if not bounded_stacks:
             raise ValueError("Go-managed-heap-requires-activation-v7")
