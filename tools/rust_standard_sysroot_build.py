@@ -31,6 +31,7 @@ LOGGING_PROFILE = 'lsf-rust-std-clock-logging-built-source-v1'
 ENTROPY_PROFILE = 'lsf-rust-std-clock-entropy-built-source-v1'
 LOGGING_ENTROPY_PROFILE = 'lsf-rust-std-clock-logging-entropy-built-source-v1'
 THREAD_PROFILE = 'lsf-rust-std-owned-thread-built-source-v1'
+SINGLE_ROOT_PROFILE = 'lsf-rust-std-single-root-async-built-source-v1'
 FLAGS = '-Cpanic=abort -Cembed-bitcode=yes -Zforce-unstable-if-unmarked'
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
 RECIPE = ('tools/rust_standard_sysroot_build.py', *source.RECIPE,
@@ -39,8 +40,11 @@ RECIPE = ('tools/rust_standard_sysroot_build.py', *source.RECIPE,
           'tools/captured_compiler_isolation.py')
 
 
-def recipe(*, threads=False):
-    require(type(threads) is bool, 'rust-thread-selection-invalid')
+def recipe(*, threads=False, single_root=False):
+    require(type(threads) is bool and type(single_root) is bool and not (threads and single_root),
+            'rust-thread-selection-invalid')
+    if single_root:
+        return (*RECIPE, 'tools/rust_single_root_std.py', 'tools/rust_thread_path_remap.py')
     if not threads:
         return RECIPE
     # Existing isolated standard-profile recipes do not carry thread sources.
@@ -93,15 +97,20 @@ def emitted_libraries(data: bytes, target: Path) -> dict[str, dict]:
     return result
 
 
-def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy=False, threads=False):
+def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy=False, threads=False,
+          single_root=False):
+    require(type(single_root) is bool and not (single_root and (logging or entropy or threads)),
+            'rust-single-root-standard-selection')
     require(type(logging) is bool, 'rust-stdio-selection-invalid')
     require(type(entropy) is bool, 'rust-entropy-selection-invalid')
     require(type(threads) is bool and not (threads and (logging or entropy)),
             'rust-thread-first-profile-closed-facilities-only')
     profile = THREAD_PROFILE if threads else ((LOGGING_ENTROPY_PROFILE if logging else ENTROPY_PROFILE) if entropy else (LOGGING_PROFILE if logging else PROFILE))
+    if single_root:
+        profile = SINGLE_ROOT_PROFILE
     archive, rust_bin = checked_path(archive), checked_path(rust_bin)
     original, modes = source.library(archive)
-    inputs = {n: read_file(ROOT / n) for n in dict.fromkeys(recipe(threads=threads))}
+    inputs = {n: read_file(ROOT / n) for n in dict.fromkeys(recipe(threads=threads, single_root=single_root))}
     selected = dict(original)
     selected.update(clock.overlay({n: original[n] for n in clock.ORIGINALS},
                                   inputs['sdk/rust-standard-runtime/clock.rs']))
@@ -112,6 +121,9 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
         from tools import rust_standard_thread_profile as thread_profile
         source.tls.tool_pins(inputs)
         selected.update(thread_profile.complete_overlay(original, inputs))
+    if single_root:
+        from tools import rust_single_root_std
+        selected.update(rust_single_root_std.overlay(original))
     output = fresh(output)
     try:
         with tempfile.TemporaryDirectory(prefix='lsf-rust-clock-std-') as directory:
@@ -128,7 +140,7 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
                 CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', RUSTC=str(tools['rustc']),
                 CARGO_TARGET_DIR=str(target), CARGO_INCREMENTAL='0', RUSTC_BOOTSTRAP='1',
                 RUSTFLAGS=FLAGS)
-            if threads:
+            if threads or single_root:
                 from tools.rust_thread_path_remap import standard_flags
                 encoded_flags, path_remap = standard_flags(library, FLAGS)
                 # Preserve each actual argument even if the source has spaces.
@@ -171,13 +183,19 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
                 'remainingGates': ['isolated tool trust and immutable distribution provisioning',
                     'ordinary signed guest clock qualification and default builder integration',
                     'logical thread/TLS/sync/timer/default-reactor/checkpoint and native retirement qualification']}
-            if threads:
-                # This is an owned compiler input, never runtime qualification.
+            if threads or single_root:
                 value['threadSourcePathRemap'] = path_remap
                 value['rustEncodedFlags'] = encoded_flags
+            if threads:
+                # This is an owned compiler input, never runtime qualification.
                 value['standardThreads'] = thread_profile.PROFILE
                 value['standardThreadSourceSelected'] = True
                 value['standardThreadRuntimeQualified'] = False
+            if single_root:
+                value['unsupportedWorkerImports'] = rust_single_root_std.MARKER
+            if threads:
+                member = build(archive, output / 'direct-async', rust_bin, single_root=True)
+                value['directAsyncMember'] = member['identity']
             value['identity'] = digest(encode(value))
             write_json(output / 'std-sysroot-build.json', value)
             return value

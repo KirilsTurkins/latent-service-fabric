@@ -38,19 +38,35 @@ CASES = (
 )
 
 
-def compile_project(output, native, *, standard_runtime=None, rust_bin=None):
+WORKER_CONTROLS = {
+    'spawn': ('thread-spawn', 'return std::thread::spawn(|| Ok(String::from("joined"))).join().unwrap();'),
+    'park': ('thread-park-timeout', 'std::thread::park_timeout(std::time::Duration::from_millis(1));'),
+    'lazy-tls-drop': ('tls-destructor', 'std::thread_local! { static TLS: Vec<u8> = Vec::new(); } return Ok(TLS.with(|v| v.len()).to_string());'),
+    'eager-tls-drop': ('tls-destructor', 'std::thread_local! { static TLS: Vec<u8> = const { Vec::new() }; } return Ok(TLS.with(|v| v.len()).to_string());'),
+}
+
+
+def compile_project(output, native, *, standard_runtime=None, rust_bin=None, worker_control=None):
     project = create(output / 'project', 'greeting')
     config = project / 'capsule-project.json'
     profile = {**read_json(config), 'target': COMPONENT_TARGET}
     if standard_runtime is not None:
-        from tools.rust_standard_logging_inputs import CLOSED
-        profile['runtimeProfile'] = CLOSED
+        from tools.rust_standard_logging_inputs import CLOSED, THREAD
+        from tools.rust_standard_sysroot_build import THREAD_PROFILE
+        receipt = read_json(standard_runtime / 'std-sysroot-build.json')
+        profile['runtimeProfile'] = THREAD if receipt['profile'] == THREAD_PROFILE else CLOSED
     config.write_bytes(canonical(profile) + b'\n')
     wit = project / 'wit/world.wit'
     original = wit.read_bytes()
     require(original.count(b'greet: func') == 1, 'direct-async-template-function')
     wit.write_bytes(original.replace(b'greet: func', b'greet: async func'))
-    shutil.copyfile(ROOT / 'tools/fixtures/rust-direct-async/lib.rs', project / 'src/lib.rs')
+    source = (ROOT / 'tools/fixtures/rust-direct-async/lib.rs').read_bytes()
+    if worker_control is not None:
+        original = b'            let mut letters:'
+        require(source.count(original) == 1, 'direct-async-thread-control-source')
+        code = WORKER_CONTROLS[worker_control][1]
+        source = source.replace(original, f'            if name == "worker-control" {{ {code} }}\n'.encode() + original)
+    (project / 'src/lib.rs').write_bytes(source)
     package = output / 'package'
     build(project, package, native / 'capsule_contracts', native / 'package', REPOSITORY,
           standard_runtime=standard_runtime, rust_bin=rust_bin)
@@ -164,6 +180,30 @@ def qualify(native, output, *, standard_runtime=None, rust_bin=None):
                 and material['profile'] == evidence['runtimeProfile'], 'direct-async-prepared-sysroot')
         evidence['preparedRuntime'] = {key: material[key] for key in
             ('preparedBuildIdentity', 'compiler', 'originalInputsDigest', 'selectedInputsDigest')}
+    if evidence['runtimeProfile'] == 'rust-standard-owned-thread-v1':
+        member = read_json(package / 'rust-single-root-member.json')
+        require(member['preparedBuildIdentity'] == read_json(standard_runtime / 'std-sysroot-build.json')['directAsyncMember'],
+                'direct-async-original-member-identity')
+        evidence['linkedStandardMember'] = {key: member[key] for key in
+            ('profile', 'preparedBuildIdentity', 'compiler', 'originalInputsDigest', 'selectedInputsDigest')}
+        evidence['refusedWorkerOperations'] = {}
+        for case, (operation, _) in WORKER_CONTROLS.items():
+            control = fresh(output / ('undeclared-' + case))
+            try:
+                compile_project(control, native, standard_runtime=standard_runtime, rust_bin=rust_bin, worker_control=case)
+            except ValueError as error:
+                require(str(error) == 'rust-owned-direct-async-requires-worker', 'direct-async-wrong-thread-refusal')
+            else:
+                raise RuntimeError('direct-async-undeclared-thread-was-admitted')
+            failed = read_json(control / 'package/BUILD-FAILED.json')
+            raw = read_json(control / 'package/raw-core-observation.json')
+            reached = read_json(control / 'package/rust-direct-async-required-operations.json')
+            require(operation in reached['operations'] and reached['originalCore'] == raw['coreDigest'],
+                    'direct-async-original-required-operation')
+            require(failed['stage'] == 'component' and not (control / 'package/BUILD-COMPLETE.json').exists()
+                    and raw['coreDigest'] == file_identity(control / 'package/raw-core.wasm')['sha256'],
+                    'direct-async-thread-control-stage')
+            evidence['refusedWorkerOperations'][case] = {'reason': failed['reason'], **reached}
     with tempfile.TemporaryDirectory(prefix='rust-direct-async-') as name, owned_cancellation() as cancellation, ExitStack() as owners:
         work = Path(name)
         for directory in ('client', 'peer', 'node', 'signer'):
@@ -205,7 +245,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--native', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--standard-runtime', type=Path, help='Use the maintained closed standard library for the same direct async contract')
+    parser.add_argument('--standard-runtime', type=Path, help='Use a prepared closed standard library or an owned-thread build with its direct async member')
     parser.add_argument('--rust-bin', type=Path)
     args = parser.parse_args()
     qualify(args.native, args.output, standard_runtime=args.standard_runtime, rust_bin=args.rust_bin)

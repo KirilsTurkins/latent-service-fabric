@@ -574,6 +574,18 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     raise ValueError('compiler-setup-consumed-parent-cleanup-reserve')
                 commands.deadline = min(commands.deadline, _deadline - 5)
             stage = "application-dependencies"
+            direct_exports = None
+            linked_runtime = prepared_runtime
+            if (standard.has_threads(runtime_profile) and prepared_http is None
+                    and 'directAsyncMember' in prepared_runtime.value):
+                from tools import rust_owned_direct_async
+                original_contracts = temporary / 'original-contracts'
+                original_surface = compile_contracts(commands, paths['contracts-tool'], files,
+                                                     project['world'], original_contracts)
+                direct_exports = rust_owned_direct_async.exported_functions(
+                    original_surface, read_json(original_contracts / 'contracts.json'))
+                if direct_exports is not None:
+                    linked_runtime = prepared_runtime.single_root_member()
             verified = verify_inputs(observed.dependency_root, "rust")
             closure, approval, output_guard = None, None, None
             isolation, adapted_manifest, environment_guard = None, None, None
@@ -600,7 +612,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 selected_tools.update(zig=zig, shell=shell, linker=linker)
                 distributions = {"rust-compiler-and-sysroot": sysroot, "zig-host-linker-and-sysroot": zig.parent}
                 if prepared_runtime is not None:
-                    distributions['rust-standard-stdio-sysroot'] = prepared_runtime.root
+                    distributions['rust-standard-stdio-sysroot'] = linked_runtime.root
                 isolation = Isolation(temporary, selected_tools, distributions, **probe_deadline)
                 environment_guard = RustEnvironment(environment, isolation)
                 write_json(output / "rust-compiler-inputs.json", isolation.receipt)
@@ -633,8 +645,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             mir_output = temporary / 'compiler-edge.mir'
             if prepared_runtime is not None:
                 prepared_runtime.check()
-                compile_arguments.extend(prepared_runtime.arguments(source_root=work)
-                    if standard.has_threads(runtime_profile) else prepared_runtime.arguments())
+                if direct_exports is not None:
+                    linked_runtime.check()
+                compile_arguments.extend(linked_runtime.arguments(source_root=work)
+                    if standard.has_threads(runtime_profile) else linked_runtime.arguments())
             if closure is not None:
                 selection = closure.lock["selection"]
                 if selection.get("features"):
@@ -661,7 +675,19 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 prepared_runtime.check()
             module = temporary / "target" / COMPONENT_TARGET / "release" / (project["name"].replace("-", "_") + ".wasm")
             stage = "component"
-            if standard.has_threads(runtime_profile):
+            if direct_exports is not None:
+                try:
+                    rust_owned_direct_async.verify_core(module, direct_exports)
+                except ValueError as failure:
+                    try:
+                        raw = retain_raw_core(module, output, digest(source_inputs))
+                        if isinstance(failure, rust_owned_direct_async.WorkerRequired):
+                            write_json(output / 'rust-direct-async-required-operations.json',
+                                       {'originalCore': digest(raw), 'operations': failure.operations})
+                    except (OSError, ValueError):
+                        pass  # The original compiler refusal takes precedence.
+                    raise
+            elif standard.has_threads(runtime_profile):
                 from tools import rust_owned_thread_component
                 thread_component = rust_owned_thread_component.select_linked(
                     prepared_runtime, paths['rustc'], module, output, digest(source_inputs),
@@ -677,10 +703,15 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             commands.run("validate", paths["wasm-tools"], "validate", output / "component.wasm", "--features", features)
             component = read_file(output / "component.wasm", 64 * 1024 * 1024)
             stage = "contracts"
+            if direct_exports is not None:
+                rust_owned_direct_async.verify_component(commands, paths['wasm-tools'], output / 'component.wasm', direct_exports)
             packaged_files = (thread_component.project_wit(commands, paths['wasm-tools'], work, files, project['world'])
                               if thread_component is not None and not thread_component.worker_http else files)
-            packaged_surface = temporary / 'packaged-contracts'
-            surface = compile_contracts(commands, paths['contracts-tool'], packaged_files, project['world'], packaged_surface)
+            if direct_exports is not None:
+                packaged_surface, surface = original_contracts, original_surface
+            else:
+                packaged_surface = temporary / 'packaged-contracts'
+                surface = compile_contracts(commands, paths['contracts-tool'], packaged_files, project['world'], packaged_surface)
             if prepared_http is not None:
                 from tools.rust_wasi_http_compose import compose as compose_http
                 stage = 'standard-http-runtime-composition'
@@ -740,6 +771,12 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 prepared_runtime.check()
                 if thread_component is not None:
                     thread_component.check()
+                if direct_exports is not None:
+                    linked_runtime.check()
+                    member_inputs = linked_runtime.material()
+                    (output / 'rust-single-root-member.json').write_bytes(member_inputs)
+                    materials.append({'name': 'rust-single-root-member', 'digest': digest(member_inputs),
+                                      'size': len(member_inputs)})
                 standard_inputs = prepared_runtime.material()
                 (output / 'rust-standard-runtime.json').write_bytes(standard_inputs)
                 materials.append({'name': 'rust-standard-runtime', 'digest': digest(standard_inputs), 'size': len(standard_inputs)})

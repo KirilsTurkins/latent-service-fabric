@@ -6,6 +6,13 @@ on:
     paths:
       - 'tools/rust_capsule_project.py'
       - 'tools/rust_capsule_build.py'
+      - 'tools/rust_owned_direct_async.py'
+      - 'tools/rust_owned_thread_component.py'
+      - 'tools/rust_single_root_std.py'
+      - 'tools/rust_standard_logging_inputs.py'
+      - 'tools/rust_standard_sysroot_build.py'
+      - 'tools/rust_standard_thread_profile.py'
+      - 'sdk/rust-standard-runtime/**'
       - 'tools/rust_application_dependencies.py'
       - 'tools/fixtures/rust-direct-async/**'
       - 'tools/qualify_rust_direct_async.py'
@@ -72,7 +79,7 @@ jobs:
             --features latent-component-threading/rust-thread-worker-u64-catalogue
           mkdir "$RUNNER_TEMP/rust-direct-native"
           cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/rust-direct-native/"
-      - name: Build both Rust standard-library selections and run their signed async calls
+      - name: Run signed async calls with the default, closed and owned-thread standard libraries
         shell: bash
         run: |
           set -euo pipefail
@@ -84,6 +91,10 @@ jobs:
             --output "$RUNNER_TEMP/rust-direct-async/default" --rust-bin "$rust_bin"
           python3 -B tools/qualify_rust_direct_async.py --native "$RUNNER_TEMP/rust-direct-native" \
             --output "$RUNNER_TEMP/rust-direct-async/closed" --rust-bin "$rust_bin" --standard-runtime "$RUNNER_TEMP/rust-direct-std"
+          python3 -B tools/rust_standard_sysroot_build.py --source-archive "$RUNNER_TEMP/rust-src.tar.xz" \
+            --rust-bin "$rust_bin" --threads --output "$RUNNER_TEMP/rust-thread-std"
+          python3 -B tools/qualify_rust_direct_async.py --native "$RUNNER_TEMP/rust-direct-native" \
+            --output "$RUNNER_TEMP/rust-direct-async/owned-thread" --rust-bin "$rust_bin" --standard-runtime "$RUNNER_TEMP/rust-thread-std"
       - name: Retain the canonical ABI, original budgets and signed outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -96,4 +107,8 @@ jobs:
             ${{ runner.temp }}/rust-direct-async/*/package/BUILD-*.json
             ${{ runner.temp }}/rust-direct-async/*/package/build-observation.json
             ${{ runner.temp }}/rust-direct-async/*/package/standard-runtime-selection.json
+            ${{ runner.temp }}/rust-direct-async/owned-thread/package/rust-single-root-member.json
+            ${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/raw-core-observation.json
+            ${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/rust-direct-async-required-operations.json
             ${{ runner.temp }}/rust-direct-async/*/inspection/logs/*emitted-wit.stdout.txt
