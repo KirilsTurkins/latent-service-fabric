@@ -28,6 +28,7 @@ on:
       - 'tools/tests/test_typescript_record_retirement.py'
       - 'tools/tests/fixtures/typescript_record_retirement/**'
       - 'tools/tests/test_typescript_event_ownership.py'
+      - 'tools/tests/test_typescript_buffer_globals*.py'
       - 'tools/tests/fixtures/typescript_abort_failure.cpp'
       - 'tools/tests/fixtures/typescript_event_publication.cpp'
       - 'tools/tests/fixtures/typescript_event_clone_ownership.cpp'
@@ -169,6 +170,7 @@ on:
       - 'tools/tests/test_typescript_record_retirement.py'
       - 'tools/tests/fixtures/typescript_record_retirement/**'
       - 'tools/tests/test_typescript_event_ownership.py'
+      - 'tools/tests/test_typescript_buffer_globals*.py'
       - 'tools/tests/fixtures/typescript_abort_failure.cpp'
       - 'tools/tests/fixtures/typescript_event_publication.cpp'
       - 'tools/tests/fixtures/typescript_event_clone_ownership.cpp'
@@ -368,6 +370,15 @@ jobs:
         run: python3 -m unittest tools.tests.test_typescript_splicer_build tools.tests.test_typescript_splicer_input tools.tests.test_typescript_import_source -v
       - name: Install the original locked compiler namespace
         run: python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/typescript-splicer-tools"
+      - name: Verify unselected global Buffer bundles with the pinned compiler
+        env:
+          LSF_TYPESCRIPT_FRONTEND: ${{ runner.temp }}/typescript-splicer-tools
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            95b8d8b16c29d94755262345a305401ee99a801f \
+            570ab481ad0d802704cf3c553f520eb1be20af04 \
+            53d7752544408a9ce8344b8fbf3846f84a3027c1
+          python3 -m unittest -v tools.tests.test_typescript_buffer_globals tools.tests.test_typescript_buffer_globals_qualification
       - name: Compile and transpile the actual derived source splicer
         run: python3 tools/build_typescript_source_splicer.py --tools "$RUNNER_TEMP/typescript-splicer-tools" --output "$RUNNER_TEMP/typescript-source-splicer"
       - name: Freeze reusable source compiler products
