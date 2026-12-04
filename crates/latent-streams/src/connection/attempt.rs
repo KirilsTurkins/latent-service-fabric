@@ -29,8 +29,8 @@ use std::{
 };
 
 pub(crate) struct Opening {
-    pub(super) ticket: OpeningTicket,
-    pub(super) notice: Option<Notice>,
+    pub(crate) ticket: OpeningTicket,
+    pub(crate) notice: Option<Notice>,
 }
 struct Admission {
     authority: StreamConnectAuthority,
