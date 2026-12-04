@@ -413,6 +413,158 @@ async fn refused_connect_keeps_the_original_failure_until_consumed() {
     control.assert_native_settled();
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn connecting_watches_report_only_terminal_connect_completion() {
+    use latent_capabilities::broker::network::nonblocking::{
+        Events, Interest, Observation, Target, Watch,
+    };
+    use std::time::Instant;
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut established, _) = listener.accept().await.unwrap();
+    let (entered, reached) = tokio::sync::oneshot::channel();
+    let (release, resume) = tokio::sync::oneshot::channel();
+    *fixture.provider.inner.connect_audit_gate.lock().unwrap() = Some((entered, resume));
+    let attempt = fixture
+        .provider
+        .begin_connect(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut connecting, _) = listener.accept().await.unwrap();
+    let writable = Interest {
+        writable: true,
+        ..Default::default()
+    };
+    let pending = Watch {
+        target: Target::Connecting(attempt.as_ref()),
+        interest: writable,
+    };
+    let watches = [
+        pending,
+        Watch {
+            target: Target::Established(stream.as_ref()),
+            interest: writable,
+        },
+        pending,
+    ];
+    let operation = fixture
+        .provider
+        .observe(&session, &watches, Instant::now(), Some(0))
+        .unwrap();
+    assert!(attempt.status().is_err());
+    let Observation::Ready { events, count } = operation.await.unwrap() else {
+        panic!("established stream was writable");
+    };
+    assert_eq!(count, 3);
+    assert_eq!(events[0], Events::default());
+    assert_eq!(
+        events[1],
+        Events {
+            writable: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(events[2], Events::default());
+    reached.await.unwrap();
+    release.send(()).unwrap();
+    let Observation::Ready { events, count } = fixture
+        .provider
+        .observe(&session, &[pending, pending], Instant::now(), Some(250))
+        .unwrap()
+        .await
+        .unwrap()
+    else {
+        panic!("completed connect was not observed");
+    };
+    assert_eq!(count, 2);
+    assert_eq!(
+        events[0],
+        Events {
+            connect_complete: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(events[1], events[0]);
+    let second = attempt.finish().unwrap().await.unwrap();
+    second.close().await.unwrap();
+    stream.close().await.unwrap();
+    closed(&mut established).await;
+    closed(&mut connecting).await;
+    drop((session, established, connecting, listener));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn backpressure_returns_the_accepted_prefix_without_a_late_write() {
+    use latent_capabilities::broker::network::StreamWriteResult;
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(9000);
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    socket2::SockRef::from(&peer)
+        .set_recv_buffer_size(16 * 1024)
+        .unwrap();
+    let mut expected = Vec::new();
+    let mut blocked = false;
+    for marker in 1..64 {
+        const WINDOW: usize = 16 * 1024;
+        let result = stream
+            .try_write_from(WINDOW, &mut || Ok(vec![marker; WINDOW]))
+            .unwrap()
+            .await
+            .unwrap();
+        match result {
+            StreamWriteResult::Written(count) => {
+                let count = count as usize;
+                assert!((1..=WINDOW).contains(&count));
+                expected.extend(std::iter::repeat_n(marker, count));
+            }
+            StreamWriteResult::WouldBlock => {
+                blocked = true;
+                break;
+            }
+        }
+    }
+    assert!(blocked && !expected.is_empty());
+    assert_eq!(stream.inspect().accepted_write_bytes, expected.len() as u64);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
+    let mut observed = vec![0; expected.len()];
+    tokio::time::timeout(Duration::from_secs(2), peer.read_exact(&mut observed))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(observed, expected);
+    assert_eq!(
+        stream.write(b"next".to_vec(), None).unwrap().await.unwrap(),
+        4
+    );
+    let mut next = [0; 4];
+    peer.read_exact(&mut next).await.unwrap();
+    assert_eq!(&next, b"next");
+    stream.close().await.unwrap();
+    closed(&mut peer).await;
+    drop((session, peer, listener));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Completion {
     Current,

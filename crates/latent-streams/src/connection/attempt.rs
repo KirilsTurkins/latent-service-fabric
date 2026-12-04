@@ -167,8 +167,9 @@ impl Phase {
         }
     }
 }
-struct Shared {
+pub(super) struct Shared {
     phase: Mutex<Phase>,
+    observing: std::sync::atomic::AtomicBool,
     notice: Notice,
 }
 impl Shared {
@@ -196,6 +197,95 @@ impl Shared {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         std::mem::replace(&mut *phase, Phase::Consumed)
     }
+}
+pub(super) struct Waiter {
+    shared: StrongOwner<Shared>,
+}
+impl Waiter {
+    pub(super) fn acquire(shared: &StrongOwner<Shared>) -> Result<Self, StreamError> {
+        shared
+            .observing
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .map_err(|_| error(StreamErrorCode::InvalidState))?;
+        Ok(Self {
+            shared: shared.clone(),
+        })
+    }
+    pub(super) fn deadline(&self) -> Instant {
+        self.shared.notice.admission().deadline
+    }
+    pub(super) async fn authorize(&self) -> Result<ProviderCall, StreamError> {
+        self.shared.notice.authorize("ready").await
+    }
+    pub(super) fn sample(&self, cx: &mut Context<'_>) -> Result<bool, StreamError> {
+        Ok(!matches!(self.shared.advance(cx)?, ConnectStatus::Pending))
+    }
+    pub(super) async fn audit(
+        &self,
+        call: &mut ProviderCall,
+        success: bool,
+    ) -> Result<(), StreamError> {
+        self.shared.notice.audit(call, success).await
+    }
+    pub(super) async fn guarded(&self, call: &mut ProviderCall) -> Result<(), StreamError> {
+        self.shared.notice.guarded(call).await?;
+        self.shared
+            .phase
+            .lock()
+            .map_err(|_| error(StreamErrorCode::Uncertain))?
+            .status()?;
+        Ok(())
+    }
+    pub(super) fn current(&self, call: &mut ProviderCall) -> Result<(), StreamError> {
+        let binding = self.shared.notice.admission();
+        if Instant::now() >= binding.deadline.min(call.deadline()) {
+            return Err(error(StreamErrorCode::Timeout));
+        }
+        binding.authority.recheck()?;
+        call.recheck_authority()?;
+        self.shared
+            .phase
+            .lock()
+            .map_err(|_| error(StreamErrorCode::Uncertain))?
+            .status()?;
+        if Instant::now() >= binding.deadline.min(call.deadline()) {
+            return Err(error(StreamErrorCode::Timeout));
+        }
+        Ok(())
+    }
+    pub(super) fn abort(&self) {
+        drop(self.shared.take());
+    }
+}
+impl Drop for Waiter {
+    fn drop(&mut self) {
+        self.shared
+            .observing
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+pub(super) fn owner(
+    attempt: &dyn ConnectAttempt,
+    session: &CapabilitySession,
+) -> Result<StrongOwner<Shared>, StreamError> {
+    let owned = (attempt as &dyn std::any::Any)
+        .downcast_ref::<Attempt>()
+        .ok_or_else(|| error(StreamErrorCode::Unsupported))?;
+    if !owned
+        .shared
+        .notice
+        .admission()
+        .scope
+        .with_session(|s| s.is_same_session(session))
+    {
+        return Err(error(StreamErrorCode::Denied));
+    }
+    Ok(owned.shared.clone())
 }
 pub(super) struct Attempt {
     shared: StrongOwner<Shared>,
@@ -249,6 +339,7 @@ pub(crate) fn begin(
             Ok(Box::new(Attempt {
                 shared: StrongOwner::new(Shared {
                     phase: Mutex::new(phase),
+                    observing: std::sync::atomic::AtomicBool::new(false),
                     notice,
                 }),
             }) as Box<dyn ConnectAttempt>)
@@ -272,22 +363,16 @@ pub(crate) fn begin(
 
 impl ConnectAttempt for Attempt {
     fn status(&self) -> StreamOperation<ConnectStatus> {
-        let shared = self.shared.clone();
         let prepared = self.shared.notice.admission().scope.with_session(|s| {
-            s.prepare_io_future(move || async move {
-                let mut call = shared.notice.authorize("ready").await?;
-                let result = poll_fn(|cx| Poll::Ready(shared.advance(cx))).await;
-                shared.notice.audit(&mut call, result.is_ok()).await?;
-                shared.notice.guarded(&mut call).await?;
-                shared
-                    .phase
-                    .lock()
-                    .map_err(|_| error(StreamErrorCode::Uncertain))?
-                    .status()?;
+            s.prepare_io_future_with(|waiter: Waiter| async move {
+                let mut call = waiter.authorize().await?;
+                let result = poll_fn(|cx| Poll::Ready(waiter.shared.advance(cx))).await;
+                waiter.audit(&mut call, result.is_ok()).await?;
+                waiter.guarded(&mut call).await?;
                 result
             })
         })?;
-        Ok(prepared.finish())
+        Ok(prepared.finish(Waiter::acquire(&self.shared)?))
     }
 
     fn finish(self: Box<Self>) -> StreamOperation<Box<dyn OutboundStream>> {
@@ -295,6 +380,9 @@ impl ConnectAttempt for Attempt {
         let prepared = notice.admission().scope.with_session(|s| {
             s.prepare_io_future(move || async move {
                 let shared = &self.shared;
+                if shared.observing.load(std::sync::atomic::Ordering::Acquire) {
+                    return Err(error(StreamErrorCode::InvalidState));
+                }
                 shared.notice.current().await?;
                 poll_fn(|cx| Poll::Ready(shared.advance(cx))).await?;
                 match shared.take() {

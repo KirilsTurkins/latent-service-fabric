@@ -61,6 +61,7 @@ impl Events {
 #[derive(Clone, Copy)]
 pub enum Target<'a> {
     Established(&'a dyn OutboundStream),
+    Connecting(&'a dyn ConnectAttempt),
 }
 
 #[derive(Clone, Copy)]
