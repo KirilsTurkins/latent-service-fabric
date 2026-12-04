@@ -3,6 +3,7 @@ package dev.latent.guest.runtime.compiler;
 import org.teavm.model.AccessLevel;
 import org.teavm.model.ClassHierarchy;
 import org.teavm.model.ClassHolder;
+import org.teavm.model.ClassHolderTransformerContext;
 import org.teavm.model.ElementModifier;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodReference;
@@ -27,9 +28,9 @@ final class InitializerActions {
 
     private InitializerActions() {}
 
-    static void specialize(ClassHolder cls, ClassHierarchy hierarchy) {
+    static void specialize(ClassHolder cls, ClassHolderTransformerContext context) {
         var initializer = cls.getMethod(INITIALIZE);
-        if (initializer == null || initializer.getProgram() == null) return;
+        if (initializer == null || initializer.getProgram() == null || context == null) return;
         for (var block : initializer.getProgram().getBasicBlocks()) {
             for (var instruction : block) {
                 if (!(instruction instanceof ConstructInstruction allocation)) continue;
@@ -41,6 +42,7 @@ final class InitializerActions {
                         || call.getType() != InvocationType.SPECIAL || call.getInstance() != null
                         || call.getArguments().size() != 1 || call.getArguments().get(0) != allocation.getReceiver()) continue;
 
+                var hierarchy = context.getHierarchy();
                 var source = hierarchy.getClassSource();
                 var target = source.resolveImplementation(allocation.getType(), RUN);
                 if (target == null || target.getLevel() != AccessLevel.PUBLIC || target.hasModifier(ElementModifier.STATIC)
@@ -67,7 +69,8 @@ final class InitializerActions {
         if (original == null || original.basicBlockCount() != 2 || original.variableCount() != 3
                 || original.basicBlockAt(0).instructionCount() != 1 || original.basicBlockAt(1).instructionCount() != 3)
             return false;
-        for (var block : original.getBasicBlocks()) {
+        for (int index = 0; index < original.basicBlockCount(); index++) {
+            var block = original.basicBlockAt(index);
             if (!block.readTryCatchBlocks().isEmpty() || !block.readPhis().isEmpty()
                     || block.getExceptionVariable() != null) return false;
         }
