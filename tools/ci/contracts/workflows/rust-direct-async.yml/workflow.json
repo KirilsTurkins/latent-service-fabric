@@ -1,0 +1,42 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-direct-async-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed direct Rust async bindings",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "tools/rust_capsule_project.py",
+          "tools/rust_capsule_build.py",
+          "tools/rust_application_dependencies.py",
+          "tools/fixtures/rust-direct-async/**",
+          "tools/qualify_rust_direct_async.py",
+          "tools/tests/test_rust_component_target.py",
+          ".github/workflows/rust-direct-async.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-async"
+  ],
+  "reviewReason": "Compile a direct Rust async export and test its canonical callback, signed cancellation, original deadline and fresh activation state.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-direct-async.yml"
+}

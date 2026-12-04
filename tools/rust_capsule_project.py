@@ -13,6 +13,7 @@ import stat
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+COMPONENT_TARGET = "wasm32-unknown-unknown"
 TUTORIALS = ("greeting", "word-count", "shipping")
 TEMPLATES = (*TUTORIALS, "http-status", "recovery")
 AUTHORING_TEMPLATES = (*TEMPLATES, "transactional-aggregate")
@@ -341,6 +342,8 @@ panic = "abort"
                "limits": limits}
     if selected_runtime != standard.DEFAULT:
         project['runtimeProfile'] = selected_runtime
+    if standard.has_threads(selected_runtime):
+        project['target'] = COMPONENT_TARGET
     if standard.has_logging(selected_runtime):
         # Explicit creator selection declares a dependency; it grants nothing.
         marker = b'world service {'

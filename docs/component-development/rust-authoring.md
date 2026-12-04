@@ -309,3 +309,32 @@ One worker waits on a standard channel. The other sends 41. The first worker
 allocates a vector containing 41, 42 and 43, returns their sum and drops the
 vector. The host Rust reference returns the same 126. Cold, warm and fresh
 signed calls use the original activation budgets.
+
+## Direct Rust async exports
+
+A standalone Rust component can declare an async WIT export and implement it
+with an ordinary Rust `async fn`. The pinned `wit_bindgen::generate!` macro
+generates the callback for the component model. Local variables can live across
+an await. A caller cancels an invocation through its original activation ID.
+
+The maintained target is `wasm32-unknown-unknown`. The owned-thread template
+records it in the `target` field of `capsule-project.json`. Older projects can
+omit the field. Cargo resolution and compilation both reject an unsupported
+target. The build observation records the actual target and component digest.
+
+The signed example reverses Unicode scalar values across two yields. It also
+returns a declared error, cancels an observed running call, expires a separate
+call at 50 ms and checks fresh state after both interruptions. Both the default
+guest profile and the source-built `rust-standard-closed-v1` library pass all
+seven invocations on a daemon built with support for logical workers.
+
+A build of the same direct export with `rust-standard-owned-thread-v1` reaches
+activation and scheduler operations. Its current worker verifier reports
+`rust-thread-private-executor-and-canonical-graph-unqualified` at component
+link. Progress on that combination is tracked in
+[issue #743](https://github.com/KirilsTurkins/latent-service-fabric/issues/743).
+
+The [qualification record](../testing/evidence/rust-direct-canonical-async-2026-12-03.json)
+includes both signed components, the prepared standard-library identity, the
+emitted callback, and measured root budgets and retirement. It also records
+the linked worker core and its compatibility finding.
