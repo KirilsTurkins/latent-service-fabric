@@ -46,6 +46,20 @@ The receipt identifies the released compiler inventories, source revisions,
 scenario payload digests, exact component outputs and the separate Go candidate.
 [Outside-library qualification record](../testing/evidence/packaged-language-library-workflows-2026-12-03.json)
 
+On December 4, the Windows x64 controller and all three matching development
+packages at `2186165dc710` built the reviewed Go application in a fresh WSL2
+workspace. The original local `widthlabel` directory was absent. Five signed
+calls checked ASCII, German text, a wide character, a combining mark and the
+declared blank-input error. Each resolved to the deployed component, and the
+node shut down with its provider counters at zero.
+
+Windows bundle acquisition now publishes a verified cache entry after the last
+file has been written. On a host with traditional Windows path limits enabled,
+the source controller acquired and reopened all 1,605 files in the signed Go
+bundle. The longest absolute path was 341 characters. Initializing a greeting
+from that cache reproduced all 136 files in the template snapshot.
+[Windows Go package and application results](../testing/evidence/packaged-windows-go-library-2026-12-04.json)
+
 The WSL image and packaged Linux qualification image install Ubuntu packages
 from checked-in SHA-256 locks. If Ubuntu's live archive, security mirror and
 dated snapshot cannot return a package, the installer requests the original

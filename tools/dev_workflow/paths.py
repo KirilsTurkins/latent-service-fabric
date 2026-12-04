@@ -51,6 +51,15 @@ def absolute(path: Path) -> Path:
     return path
 
 
+def filesystem_path(path: Path) -> Path:
+    """Spell an already selected local path for Win32 filesystem operations."""
+    if os.name != "nt":
+        return path
+    name = str(absolute(path))
+    require(not name.startswith("\\\\"), "network-state-path-unsupported")
+    return Path("\\\\?\\" + name)
+
+
 @contextmanager
 def directory(path: Path):
     """Anchor ancestors for the lifetime of a read, including Windows renames."""
@@ -140,12 +149,12 @@ def new_directory(path: Path) -> None:
     absolute(path)
     with directory(path.parent):
         # Python 3.13 maps 0700 to a private DACL on Windows, including at creation.
-        path.mkdir(mode=0o700)
+        filesystem_path(path).mkdir(mode=0o700)
 
 
 def write_new(path: Path, raw: bytes) -> None:
     with directory(absolute(path).parent):
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(filesystem_path(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             stream.write(raw)
             stream.flush()

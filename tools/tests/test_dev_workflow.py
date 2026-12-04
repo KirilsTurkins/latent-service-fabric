@@ -77,6 +77,49 @@ class Documents(unittest.TestCase):
         self.assertTrue(result.exception.uncertain)
 
 
+class BundleCachePublication(unittest.TestCase):
+    def test_interrupted_deep_template_retries_as_one_complete_bundle(self):
+        import zipfile
+        from tools.dev_workflow import bundle
+
+        parent = Path(tempfile.gettempdir()).resolve()
+        with tempfile.TemporaryDirectory(dir=paths.filesystem_path(parent)) as temporary:
+            work = parent / Path(temporary).name
+            cache = work / "bundles"
+            paths.new_directory(cache)
+            nested = "/".join(["templates", "go", "greeting", *["generated-sources" * 3] * 4, "greeting.go"])
+            files = {"licenses/terms.txt": b"license", "sbom.json": b"{}", nested: b"package greeting"}
+            archive = work / "go.zip"
+            with zipfile.ZipFile(archive, "x") as zipped:
+                for name, payload in files.items():
+                    zipped.writestr(name, payload)
+            raw = archive.read_bytes()
+            selected = {
+                "schemaVersion": "latent.dev.bundle.v1", "version": "0.1.0-alpha.5",
+                "sourceCommit": "a" * 40, "target": "linux-x86_64", "hostAbi": common.HOST_ABI,
+                "protocol": common.PROTOCOL, "licenses": ["licenses/terms.txt"], "sbom": "sbom.json",
+                "archive": {"name": archive.name, "size": len(raw), "sha256": common.digest(raw)},
+                "files": [{"path": name, "size": len(data), "sha256": common.digest(data), "executable": False}
+                          for name, data in files.items()]}
+            destination = cache / selected["archive"]["sha256"][7:]
+            self.assertGreater(len(str(destination / nested)), 260)
+            extract = bundle.extract
+
+            def interrupt(source, manifest, staged):
+                def check():
+                    if paths.filesystem_path(staged / "licenses/terms.txt").is_file():
+                        raise InterruptedError("copy interrupted")
+                extract(source, manifest, staged, check=check)
+
+            with patch.object(bundle, "extract", interrupt), self.assertRaises(InterruptedError):
+                bundle.publish_cache(work, selected, destination)
+            self.assertEqual(list(cache.iterdir()), [])
+            bundle.publish_cache(work, selected, destination)
+            bundle.verify_cache(destination, selected)
+            self.assertEqual(paths.read(destination, nested), files[nested])
+            self.assertEqual(list(cache.iterdir()), [destination])
+
+
 class SourceSnapshots(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
