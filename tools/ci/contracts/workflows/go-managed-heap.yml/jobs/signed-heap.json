@@ -1,0 +1,87 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Signed Go heap, initializer and GC reclamation",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Install build tools and check Go profile boundaries",
+        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get -o Acquire::Retries=3 update\nsudo apt-get -o Acquire::Retries=3 install --yes protobuf-compiler pkg-config libssl-dev\npython3 -B -m unittest tools.tests.test_go_managed_heap tools.tests.test_go_stack_ceiling\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Authenticate the maintained compiler and official generator",
+        "run": "set -euo pipefail\nout=\"$RUNNER_TEMP/go-managed-heap-tools\"\ntest ! -e \"$out\"\nmkdir \"$out\"\ncurl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output \"$out/go.tar.gz\" \"$(python3 -c 'from tools.dev_go_distribution import SOURCES; print(SOURCES[\"go\"][\"url\"])')\"\necho \"7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $out/go.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$out/go.tar.gz\" -C \"$out\"\ncurl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output \"$out/componentize-go.tar.gz\" \"$(python3 -c 'from tools.dev_go_distribution import SOURCES; print(SOURCES[\"componentize-go\"][\"url\"])')\"\necho \"51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486  $out/componentize-go.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$out/componentize-go.tar.gz\" -C \"$out\" componentize-go\necho \"caf5d44c57623c295488cfb880fe7f550f22cd4263de8497a18cf6536115076c  $out/componentize-go\" | sha256sum --check --strict\nchmod 755 \"$out/componentize-go\"\ntest \"$(\"$out/componentize-go\" --version)\" = 'componentize-go 0.5.4'\ntest \"$(wasm-tools --version | cut -d ' ' -f 1,2)\" = 'wasm-tools 1.256.0'\npython3 tools/go_guest/runtime.py --prepare-compiler \"$out/go\" --output \"$out/go-async\"\necho \"$out\" >> \"$GITHUB_PATH\"\necho \"$out/go-async/bin\" >> \"$GITHUB_PATH\"\n"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd --features development-outbound-streams\nmkdir -m 700 \"$RUNNER_TEMP/go-heap-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/go-heap-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Resolve the pinned Go SDK modules once and exercise the offline compiler",
+        "run": "set -euo pipefail\nmodules=\"$RUNNER_TEMP/go-heap-module-inputs\"\nmkdir \"$modules\"\ncp sdk/go-guest/runtime-deps/{go.mod,go.sum} \"$modules\"\n(cd \"$modules\" && GOTOOLCHAIN=local GOWORK=off GOMODCACHE=\"$RUNNER_TEMP/go-heap-cache\" go mod download all)\ncmp sdk/go-guest/runtime-deps/go.mod \"$modules/go.mod\"\ncmp sdk/go-guest/runtime-deps/go.sum \"$modules/go.sum\"\npython3 -B tools/qualify_go_managed_heap.py --native \"$RUNNER_TEMP/go-heap-native\" \\\n  --offline-cache \"$RUNNER_TEMP/go-heap-cache/cache/download\" --output \"$RUNNER_TEMP/go-managed-heap\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain signed outcomes, source identities and compiler selection",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "go-managed-heap-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/go-managed-heap/*/signed.json\n${{ runner.temp }}/go-managed-heap/*/package/BUILD-*.json\n${{ runner.temp }}/go-managed-heap/*/package/go-runtime-transformations.json\n${{ runner.temp }}/go-managed-heap/*/package/standard-runtime-selection.json\n${{ runner.temp }}/go-managed-heap/*/project/capsule-project.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 65
+  },
+  "jobId": "signed-heap",
+  "kind": "job",
+  "reviewReason": "Build three ordinary Go projects on the pull request revision and verify their signed heap, initializer and GC outcomes.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/go-managed-heap.yml"
+}
