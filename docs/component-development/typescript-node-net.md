@@ -103,6 +103,13 @@ base64 inputs use their actual decoded length. When a copy fails before the
 record enters the queue, the next caller can use the reservation. A failure
 with an uncertain queue insertion keeps the charge through close.
 
+A write attempted on a closed socket or after end reserves one of the same
+16 records before scheduling its error notification. A full queue reports
+`ERR_LSF_RESOURCE_EXHAUSTED` immediately. An admitted notification holds the
+record while the callback runs, including reentrant writes. If the scheduler
+throws after retaining a job, its callback stays inactive and the original
+slot stays charged for the activation.
+
 A signed guest filled the shared queue with 65,535 bytes on one stream and
 one decoded byte on its sibling. With one byte free, the sibling refused a
 four-byte UTF-8 write. The two peers received the original bytes after the

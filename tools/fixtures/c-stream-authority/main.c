@@ -6,10 +6,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int standard_connect(const char *service, bool expect_denial) {
-    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
+static bool standard_connect(const char *node, const char *service, int flags, bool expect_denial) {
+    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_flags = flags};
     struct addrinfo *address = NULL;
-    if (getaddrinfo("127.0.0.1", service, &hints, &address) != 0 || !address)
+    if (getaddrinfo(node, service, &hints, &address) != 0 || !address)
         return 0;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
@@ -29,6 +29,27 @@ static int standard_connect(const char *service, bool expect_denial) {
         ok = connected == 0 && send(fd, "xyz", 3, 0) == 3;
     }
     return close(fd) == 0 && ok;
+}
+
+static bool passive_address(const char *service) {
+    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM,
+                             .ai_flags = AI_PASSIVE | AI_NUMERICHOST | AI_NUMERICSERV | AI_CANONNAME};
+    struct addrinfo *address = NULL;
+    if (getaddrinfo(NULL, service, &hints, &address) || !address) return false;
+    char host[16], port[6];
+    bool ok = !address->ai_next && !address->ai_canonname
+        && getnameinfo(address->ai_addr, address->ai_addrlen, host, sizeof(host), port, sizeof(port),
+                       NI_NUMERICHOST | NI_NUMERICSERV) == 0
+        && strcmp(host, "0.0.0.0") == 0 && strcmp(port, service) == 0;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd >= 0) {
+        ok = ok && bind(fd, address->ai_addr, address->ai_addrlen) == -1 && errno == ENOTSUP;
+        ok = close(fd) == 0 && ok;
+    } else {
+        ok = false;
+    }
+    freeaddrinfo(address);
+    return ok;
 }
 
 static bool canonical_denied(uint16_t port) {
@@ -65,10 +86,25 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         if (port > 0 && port <= UINT16_MAX) {
             switch (input->ptr[0]) {
             case 'a':
-                if (standard_connect(service, false)) result = "wrote-three";
+                if (standard_connect("127.0.0.1", service, 0, false)) result = "wrote-three";
                 break;
             case 'd':
-                if (standard_connect(service, true)) result = "standard-permission-denied";
+                if (standard_connect("127.0.0.1", service, 0, true)) result = "standard-permission-denied";
+                break;
+            case 'l':
+                if (standard_connect(NULL, service, AI_NUMERICHOST | AI_NUMERICSERV, false)) result = "wrote-three";
+                break;
+            case 'h':
+                if (standard_connect(NULL, service, 0, true)) result = "standard-permission-denied";
+                break;
+            case 'p':
+                if (standard_connect("127.0.0.1", service, AI_PASSIVE, false)) result = "wrote-three";
+                break;
+            case 'r':
+                if (passive_address(service)) result = "wildcard-bind-unsupported";
+                break;
+            case 'z':
+                if (standard_connect(NULL, service, AI_PASSIVE, true)) result = "standard-permission-denied";
                 break;
             case 'w':
                 if (canonical_denied((uint16_t)port)) result = "canonical-denied-zero-prefix";
