@@ -24,6 +24,7 @@ from tools.phase2_operator_process import read_json, require, stopped_record, wr
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy
 from tools.rust_capsule_project import ROOT, fresh
+from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
 from tools.typescript_net_client_fixture import SOURCE_FILES
 
 TEMPLATE = "stream-reachability"
@@ -136,7 +137,7 @@ def no_contact(listener):
     raise ValueError("stream-example-unexpected-peer-contact")
 
 
-def run(artifact, cli, node_binary, signer, output):
+def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
     output = fresh(output)
     manifest = read_json(artifact / "deployment.json")
     service = manifest["spec"]["service"]
@@ -180,9 +181,11 @@ def run(artifact, cli, node_binary, signer, output):
             "ceiling": {"operations": 4, "inputBytes": 16384, "outputBytes": 32768, "wallTimeMillis": 5000}})
         state = work / "grant-state"
         state.mkdir(mode=0o700)
-        arguments = ("--cli", cli, "--client-config", client.config, "--state-dir", state,
-                     "--specification", specification)
-        grants.append(operator("grant", *arguments))
+        def policy(command, *extra):
+            return operator(command, "--cli", cli, "--client-config", client.config, "--state-dir", state,
+                            "--specification", specification, *extra)
+
+        grants.append(policy("grant"))
         target = deploy(client, artifact / "deployment.json", publication, grants=grants)
         peer_worker = owners.enter_context(ThreadPoolExecutor(max_workers=1))
         granted_peer = peer_worker.submit(serve_one_eof, allowed)
@@ -209,10 +212,32 @@ def run(artifact, cli, node_binary, signer, output):
             no_contact(allowed)
             no_contact(alternate)
             observed.append({"case": label, "reachable": expected, "peerContacts": int(expected)})
-        usage = operator("inspect", *arguments, "--deployment", target["name"])["nodeUsage"]
+        usage = policy("inspect", "--deployment", target["name"])["nodeUsage"]
         require(not usage["unavailable"] and int(usage["counters"]["stream_owners"]) == 0 and
                 int(usage["streamQuarantinedConnections"]) == 0, "stream-example-stream-retirement")
-        operator("revoke", *arguments)
+        if drain_provider:
+            report["drain"] = drain_pending_read(client, node, settings, provider, target, TEMPLATE, allowed, output)
+            no_contact(allowed)
+            no_contact(alternate)
+            stop(client, node)
+            require(stopped_record(node)["record"]["clean"] is True, "stream-drain-clean-original-stop")
+            wait_after_stop(client, settings)
+            node = connect(client, node_binary, node_dir, settings, "examples", 1)
+            owners.callback(node.close)
+            peer = peer_worker.submit(serve_one_eof, allowed)
+            resumed = call(client, target, TEMPLATE, "reachable", [port], "stream-drain-restarted")
+            data = resumed["response"]["data"]
+            require(resumed["processReaped"] and resumed["exitCode"] == 0 and resumed["response"]["outcomeKnown"]
+                    and resumed["decoded"] == [True] and resumed["decoded"][0] is True
+                    and int(data["consumption"]["outboundRequests"]) == 1
+                    and data["resolvedRevision"] == read_json(output / "granted.json")["resolvedRevision"],
+                    "stream-drain-restarted-original-publication")
+            peer.result(timeout=5)
+            no_contact(allowed)
+            no_contact(alternate)
+            report["drain"]["restarted"] = {"reachable": True, "peerContacts": 1,
+                                             "resolvedRevision": data["resolvedRevision"], "consumption": data["consumption"]}
+        policy("revoke")
         denied = call(client, target, TEMPLATE, "reachable", [port], "stream-example-revoked")
         require(denied["exitCode"] == 4 and denied["response"]["error"]["code"] == "permission-denied",
                 "stream-example-revocation")
@@ -231,5 +256,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("artifact", "cli", "node", "signer", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--drain-provider", action="store_true", help="Drain the installed provider during a signed read and restart the node")
     args = parser.parse_args()
-    print(json.dumps(run(*(p.absolute() for p in (args.artifact, args.cli, args.node, args.signer, args.output)))))
+    paths = (args.artifact, args.cli, args.node, args.signer, args.output)
+    print(json.dumps(run(*(p.absolute() for p in paths), drain_provider=args.drain_provider)))
