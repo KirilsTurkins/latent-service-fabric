@@ -16,7 +16,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import guest_runtime_grants
+from tools import guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.installed_smtp_tls_peer import StartTlsPeer
@@ -216,6 +216,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, obse
 
         def observe(label, port, expected_value, error, contacts, mode=0, tls=None, on_accept=None):
             row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
+            if on_accept is not None:
+                installed_smtp_current_generation.complete(row, client, node, target)
             report['cases'].append(row)
             write_json(output / (label + '.json'), row)
             require(all(peer['listening'] and not (peer['expired'] or peer['rejected'] or peer['openClients'])
@@ -240,12 +242,9 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, obse
         observe('alternate', alternate.port, ['published-smtp-stream-denied'], None, [0, 0], mode=7)
         observe('fresh-allowed', allowed.port, ['published-smtp-plain'], None, [1, 0])
         if observe_current_provider:
-            from tools import installed_smtp_current_generation as current
             for action in ('unchanged-reload', 'publish-current'):
                 observe(action, allowed.port, ['published-smtp-plain'], None, [1, 0],
-                        on_accept=partial(current.observe, action, client, node, target, allowed,
-                                          partial(step_peers, selector, peers)))
-                current.verify(report['cases'][-1])
+                        on_accept=partial(installed_smtp_current_generation.observe, action, client, node, target, allowed))
         if guest_starttls:
             tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
             for label, mode, value, version in (
