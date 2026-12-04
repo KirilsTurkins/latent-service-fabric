@@ -14,6 +14,49 @@ from tools.phase2_operator_process import WorkflowError
 FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.json'
 
 
+class DrainAuditCursor(unittest.TestCase):
+    def test_scans_every_page_of_the_original_snapshot_before_returning_its_read(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held')
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        pages = []
+        for sequence in range(1, 28):
+            records = []
+            if sequence == 26:
+                records.append({'sequence': '26', 'data': {'attempt': {'identities': {'capability': identity}}}})
+            if sequence == 27:
+                records.append({'sequence': '27', 'data': {'outcome': {'identities': {'capability': identity},
+                    'attemptSequence': '26', 'result': 'AUDIT_OPERATION_RESULT_UNKNOWN', 'reason': 'mutation-uncertain'}}})
+            final = sequence == 27
+            pages.append({'data': {'records': records, 'page': {'nextPageToken': None if final else str(sequence)},
+                           'coverage': {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '27', 'scanned': '1',
+                                        'stop': 'AUDIT_PAGE_STOP_END' if final else 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}})
+        calls = []
+
+        def page(*args):
+            calls.append(args)
+            return pages[len(calls) - 1]
+
+        attempts, outcomes = drain.read_journal(SimpleNamespace(call=page), process, 27, float('inf'))
+        self.assertEqual((attempts, outcomes), (['26'], [('26', 'AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain')]))
+        self.assertEqual(calls[1:], [(*calls[0], '--page-token', str(seq)) for seq in range(1, 27)])
+
+    def test_refuses_a_stalled_or_incomplete_audit_snapshot(self):
+        from tools import stream_reachability_drain as drain
+
+        process = SimpleNamespace(authoring_started_unix_millis=1, authoring_activation='held')
+        for scanned, token, reason, error in (
+                ('0', 'same-page', 'AUDIT_PAGE_STOP_SCAN_LIMIT', 'cursor'),
+                ('1', 'next', 'AUDIT_PAGE_STOP_END', 'cursor'),
+                ('1', None, 'AUDIT_PAGE_STOP_END', 'incomplete')):
+            data = {'records': [], 'page': {'nextPageToken': token},
+                    'coverage': {'epoch': 'initial', 'retainedFloor': '1', 'highWatermark': '2', 'scanned': scanned,
+                                 'stop': reason}}
+            with self.subTest(scanned=scanned, token=token), self.assertRaisesRegex(WorkflowError, 'stream-drain-audit-' + error):
+                drain.read_journal(SimpleNamespace(call=lambda *args: {'data': data}), process, 2, float('inf'))
+
+
 class ArchiveMetadata:
     """Explicit metadata double carrying the authentic retained build receipt."""
     def __init__(self):

@@ -8,7 +8,9 @@ mod node_memory_tests;
 mod run;
 use super::memory::{AuditArc, AuditCallMemory, AuditOwned, Heap};
 use super::{
-    capacity, closed, codec, error, invalid, store,
+    capacity, closed, codec, error, invalid,
+    overlap::{Operation, MAX_PENDING},
+    store,
     store::Store,
     ticket::{self, Reply},
     unavailable, AuditAppendTicket, AuditBeginTicket, AuditCursor, AuditLimits, AuditObservation,
@@ -61,6 +63,7 @@ pub struct AuditWorker {
     thread_memory: Option<NodeMetadataLease>,
 }
 struct Shared {
+    stream_observations: bool,
     limits: AuditLimits,
     state: Mutex<State>,
     wake: Condvar,
@@ -80,11 +83,21 @@ struct State {
     reserved_bytes: usize,
     summary: AuditSnapshot,
     closed: bool,
+    slots: [CriticalSlot; MAX_PENDING],
+}
+#[derive(Default)]
+struct CriticalSlot {
     pending: Option<AuditArc<Pending>>,
     finish: Option<Finish>,
     begin: Option<(AuditArc<Pending>, Reply<AuditAttempt>)>,
 }
+impl State {
+    fn pending(&self) -> impl Iterator<Item = &AuditArc<Pending>> {
+        self.slots.iter().filter_map(|slot| slot.pending.as_ref())
+    }
+}
 struct Pending {
+    slot: usize,
     shared: SharedWeak<Shared>,
     attempt: AuditOperationAttempt,
     sequence: AtomicU64,
@@ -226,7 +239,7 @@ impl AuditPage {
 impl DirectoryPhase2AuditJournal {
     /// Blocking startup; unsupported filesystem profiles reject before mutation.
     pub fn open(path: impl AsRef<Path>, limits: AuditLimits) -> Result<(AuditHandle, AuditWorker)> {
-        Self::open_inner(path.as_ref(), limits, None)
+        Self::open_inner(path.as_ref(), limits, None, false)
     }
     /// Funded standalone path: original node heap capacity is admitted before
     /// filesystem ownership, record reload, queue or shared-Arc allocation.
@@ -250,12 +263,25 @@ impl DirectoryPhase2AuditJournal {
         limits: AuditLimits,
         metadata: NodeMetadataOwner,
     ) -> Result<(AuditHandle, AuditWorker)> {
-        Self::open_inner(path.as_ref(), limits, Some(metadata))
+        Self::open_inner(path.as_ref(), limits, Some(metadata), false)
     }
+
+    /// The protected nonblocking stream installation can admit two connects and
+    /// their readiness calls. Every attempt retains its original memory, durable
+    /// sequence and independent terminal reservation. Other mutations stay exclusive.
+    pub fn open_with_stream_observations(
+        path: impl AsRef<Path>,
+        limits: AuditLimits,
+        metadata: NodeMetadataOwner,
+    ) -> Result<(AuditHandle, AuditWorker)> {
+        Self::open_inner(path.as_ref(), limits, Some(metadata), true)
+    }
+
     fn open_inner(
         path: &Path,
         limits: AuditLimits,
         metadata: Option<NodeMetadataOwner>,
+        stream_observations: bool,
     ) -> Result<(AuditHandle, AuditWorker)> {
         let limits = limits.validate()?;
         let prepared = metadata
@@ -268,33 +294,12 @@ impl DirectoryPhase2AuditJournal {
         let lease = prepared
             .as_ref()
             .map_or_else(NodeMetadataLease::default, |p| p.lease());
-        let store = Store::open_with_metadata(path, limits, lease, prepared.is_some())?;
+        let mut store = Store::open_with_metadata(path, limits, lease, prepared.is_some())?;
         let limits = store.limits;
         let (records, bytes, next) = store.summary();
-        let recovered_memory = if store.pending.is_some() {
-            Some(if let Some(owner) = &metadata {
-                AuditCallMemory::node(
-                    owner,
-                    AuditCallMemory::envelope_bytes(limits.maximum_record_bytes)?,
-                )?
-            } else {
-                AuditCallMemory::default()
-            })
-        } else {
-            None
-        };
-        let recovered_prepared = recovered_memory
-            .as_ref()
-            .map(|memory| {
-                memory.prepare_arc::<Pending>(AuditCallMemory::owned_heap_bound(
-                    limits.maximum_record_bytes,
-                )?)
-            })
-            .transpose()?;
-        let pending_record = store.pending.clone();
-        if pending_record.is_some()
-            && (records >= limits.maximum_records
-                || bytes + limits.maximum_record_bytes > limits.maximum_disk_bytes)
+        let pending_count = store.pending_count();
+        if pending_count > limits.maximum_records - records
+            || pending_count * limits.maximum_record_bytes > limits.maximum_disk_bytes - bytes
         {
             return Err(capacity());
         }
@@ -311,6 +316,7 @@ impl DirectoryPhase2AuditJournal {
             SharedOwner::unaccounted(pages)
         };
         let value = Shared {
+            stream_observations,
             limits,
             state: Mutex::new(State {
                 #[cfg(any(test, feature = "test-support"))]
@@ -321,8 +327,8 @@ impl DirectoryPhase2AuditJournal {
                     VecDeque::new()
                 },
                 queued_bytes: 0,
-                reserved_records: usize::from(pending_record.is_some()),
-                reserved_bytes: usize::from(pending_record.is_some()) * limits.maximum_record_bytes,
+                reserved_records: pending_count,
+                reserved_bytes: pending_count * limits.maximum_record_bytes,
                 summary: AuditSnapshot {
                     retained_records: records,
                     retained_bytes: bytes,
@@ -332,9 +338,7 @@ impl DirectoryPhase2AuditJournal {
                     ..Default::default()
                 },
                 closed: false,
-                pending: None,
-                finish: None,
-                begin: None,
+                slots: Default::default(),
             }),
             wake: Condvar::new(),
             pages,
@@ -349,18 +353,36 @@ impl DirectoryPhase2AuditJournal {
         } else {
             SharedOwner::unaccounted(value)
         };
-        if let Some(p) = pending_record {
+        let mut sequences = [0; MAX_PENDING];
+        for (slot, sequence) in store.pending_sequences().enumerate() {
+            sequences[slot] = sequence;
+        }
+        for (slot, sequence) in sequences[..pending_count].iter().copied().enumerate() {
+            let memory = shared.metadata.as_ref().map_or_else(
+                || Ok(AuditCallMemory::default()),
+                |owner| {
+                    AuditCallMemory::node(
+                        owner,
+                        AuditCallMemory::envelope_bytes(limits.maximum_record_bytes)?,
+                    )
+                },
+            )?;
+            let prepared = memory.prepare_arc::<Pending>(AuditCallMemory::owned_heap_bound(
+                limits.maximum_record_bytes,
+            )?)?;
+            let p = store.load_attempt(sequence)?;
             let heap = p.attempt.heap_bytes()?;
-            shared.state.lock().map_err(|_| unavailable())?.pending =
-                Some(recovered_prepared.expect("recovered admission").allocate(
+            shared.state.lock().map_err(|_| unavailable())?.slots[slot].pending =
+                Some(prepared.allocate(
                     Pending {
+                        slot,
                         shared: shared.downgrade(),
                         attempt: p.attempt,
-                        sequence: AtomicU64::new(p.sequence),
+                        sequence: AtomicU64::new(sequence),
                         started: AtomicBool::new(true),
                         abandoned: AtomicBool::new(false),
                         finishing: AtomicBool::new(false),
-                        memory: recovered_memory.expect("recovered memory"),
+                        memory,
                         recovered: true,
                         begun: AtomicBool::new(true),
                     },
@@ -383,14 +405,15 @@ impl DirectoryPhase2AuditJournal {
                 s.closed = true;
                 s.summary.recovery_pending |= failed;
                 let queued = std::mem::take(&mut s.queue);
-                let begin = s.begin.take();
-                let finish = s.finish.take();
+                // Keep pending rows for the final recovery snapshot, but retire
+                // waiters outside the mutex (their destructors may reenter it).
+                let requests: [_; MAX_PENDING] =
+                    std::array::from_fn(|i| (s.slots[i].begin.take(), s.slots[i].finish.take()));
                 owned.finished.store(true, Ordering::Release);
                 drop(s);
                 owned.wake.notify_all();
                 drop(queued);
-                drop(begin);
-                drop(finish);
+                drop(requests);
                 if let Err(panic) = result {
                     std::panic::resume_unwind(panic);
                 }
@@ -433,11 +456,9 @@ impl Shared {
         }
         if s.queue.len()
             + entries
-            + usize::from(
-                s.pending
-                    .as_ref()
-                    .is_some_and(|p| p.sequence.load(Ordering::Acquire) == 0),
-            )
+            + s.pending()
+                .filter(|p| p.sequence.load(Ordering::Acquire) == 0)
+                .count()
             > self.limits.maximum_queued_operations
             || cost > self.limits.maximum_queued_bytes - s.queued_bytes
         {
@@ -466,9 +487,7 @@ impl AuditHandle {
                 return Err(closed());
             }
             if state.waiting
-                && state.pending.is_none()
-                && state.begin.is_none()
-                && state.finish.is_none()
+                && state.pending().next().is_none()
                 && state.queue.is_empty()
                 && state.reserved_records == 0
                 && state.queued_bytes == 0
@@ -673,11 +692,11 @@ impl AuditHandle {
         self.shared.wake.notify_one();
         Ok(AuditQueryTicket(ticket))
     }
-    /// Borrow the actual at-most-one pending record through an owning paid view.
+    /// Borrow each durable pending record through an owning paid view.
     /// No independently allocated Vec or cloned record escapes this fence.
     pub fn pending_attempts(&self) -> Result<AuditPendingAttempts> {
         let s = self.shared.control_lock()?;
-        Ok(AuditPendingAttempts::from_pending(s.pending.as_ref()))
+        Ok(AuditPendingAttempts::from_slots(&s.slots))
     }
     pub fn note_unavailable(&self) {
         increment(&self.shared.unavailable);
@@ -714,7 +733,7 @@ impl AuditHandle {
             queued_bytes: s.queued_bytes,
             query_owners: pages.0,
             query_bytes: pages.1,
-            pending_attempts: usize::from(s.pending.is_some()),
+            pending_attempts: s.pending().count(),
             closed: s.closed,
             dropped_observations: self.shared.dropped.load(Ordering::Relaxed),
             unavailable_events: self.shared.unavailable.load(Ordering::Relaxed),
