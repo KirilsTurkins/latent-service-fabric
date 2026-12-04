@@ -556,7 +556,7 @@ class SdkGraphTests(unittest.TestCase):
             "sdk/dotnet-guest/probes/http-errors/HttpErrorsProbe.csproj":
                 "766809881ad0b7ff2ce3a59edf7a24de0a86d4869b455e27d3f3e9368fde1546",
             "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj":
-                "3c17ef53bfdf5525340e1e0e0e33fe72dab97e5327621e37b10fdd01866a2ff7",
+                "aece2967bedd46e2540c797f977db18bf2383a1dbe198004f46d546e310800f7",
             "sdk/dotnet-guest/tests/fixtures/managed-work-state-control/Control.csproj":
                 "e6a82918ae0965ae9267a2e167fd90001fdc02195874d76b6cbf94046d6e0ffd",
             "sdk/dotnet-guest/tests/fixtures/http-abort-control/Control.csproj":

@@ -220,6 +220,7 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         from tools import dotnet_task_runtime_fixture as fixture
         from tools.phase2_operator_process import WorkflowError
         legacy, legacy_cases = fixture.selected_fixture()
+        from tools.dotnet_monitor_cancel_fixture import MONITOR_CASE
         source, cases = fixture.selected_fixture(reset_notification=True)
         self.assertEqual(legacy_cases, fixture.CASES)
         self.assertEqual(cases, legacy_cases + (fixture.EVENT_WAIT_MODE,)
@@ -231,6 +232,7 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(source.replace(fixture.RESET_NOTIFICATION_CASE, '').replace(fixture.EVENT_WAIT_CASE, '')
                          .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, '')
                          .replace(fixture.FAULT_SOURCE, '').replace(fixture.WAIT_ANY_SOURCE, '')
+                         .replace(MONITOR_CASE, '').replace(fixture.monitor_wait.SOURCE, '')
                          .replace(fixture.WAIT_ANY_HELPER, ''), legacy)
         self.assertNotIn('case "reset-notification-refusal"', legacy)
         self.assertNotIn('case "manual-reset-sibling"', legacy)
