@@ -473,7 +473,21 @@ async fn connecting_watches_report_only_terminal_connect_completion() {
         }
     );
     assert_eq!(events[2], Events::default());
-    reached.await.unwrap();
+    // The writable established socket may return the mixed observation before
+    // the connecting socket reaches its separate, deliberately held audit.
+    assert_eq!(
+        fixture
+            .provider
+            .observe(&session, &[pending], Instant::now(), Some(25))
+            .unwrap()
+            .await
+            .unwrap(),
+        Observation::Elapsed
+    );
+    tokio::time::timeout(Duration::from_secs(1), reached)
+        .await
+        .unwrap()
+        .unwrap();
     release.send(()).unwrap();
     let Observation::Ready { events, count } = fixture
         .provider
