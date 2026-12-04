@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import ssl
+import sys
 import tempfile
 import tomllib
 from urllib.parse import parse_qs, urlsplit
@@ -501,6 +502,27 @@ def registry_policy(owner: Path, project: Path, registry_config: Path | None):
     return registries, registry_bytes, trust_name, trust_raw
 
 
+def resolver_path(cargo: Path | None, working_directory: Path, channel: str) -> Path:
+    if cargo is None:
+        sdk = ROOT.parent / 'sdk'
+        # An installed recipe runs under the Python from the same tool bundle.
+        # Source checkouts keep their pinned rustup selection.
+        if ROOT.name == 'recipe' and Path(sys.executable).resolve() == sdk / 'python/bin/python3.13':
+            cargo = sdk / 'rust/bin/cargo'
+            if not os.path.lexists(cargo):
+                raise DependencyError('cargo-resolver-not-installed')
+        else:
+            rustup = shutil.which('rustup')
+            if not rustup:
+                raise DependencyError('cargo-resolver-not-installed')
+            located = run_bounded([rustup, 'which', '--toolchain', channel, 'cargo'],
+                                  working_directory, build_environment(working_directory), 30, 16384).stdout.decode().strip()
+            if not located:
+                raise DependencyError('cargo-resolver-not-installed')
+            cargo = Path(located)
+    return regular_path(cargo).resolve(strict=True)
+
+
 def fetch_environment(temporary: Path, pins: dict, cargo: Path, registries: dict, trust_raw: bytes | None):
     """Fresh Cargo home and explicit credentials; never discover project config."""
     from tools.dev_workflow import paths
@@ -579,13 +601,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
         raise DependencyError('cargo-feature-selection-invalid')
     selected.update(target='wasm32-unknown-unknown', features=sorted(set(features)),
                     runtimeProfile=runtime_profile)
-    located = cargo
-    if located is None and (rustup := shutil.which('rustup')):
-        located = run_bounded([rustup, 'which', '--toolchain', pins['toolchain']['channel'], 'cargo'],
-                              project, build_environment(project), 30, 16384).stdout.decode().strip()
-    if not located:
-        raise DependencyError('cargo-resolver-not-installed')
-    cargo = regular_path(Path(located)).resolve(strict=True)
+    cargo = resolver_path(cargo, project, pins['toolchain']['channel'])
     registries, registry_bytes, trust_name, trust_raw = registry_policy(owner, project, registry_config)
     with tempfile.TemporaryDirectory(prefix='lsf-cargo-resolve-') as temporary:
         temporary = Path(temporary)

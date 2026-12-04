@@ -30,6 +30,10 @@ Install the separate staging and dispatch policies for the
 [HTTPS recipient](../development/deferred-http-installation.md) and
 [JetStream publisher](../development/deferred-jetstream.md).
 
+For Java, set `engine.javaGuest` to `true` in the protected node configuration
+before starting the node and preparing the backend. Apply the scoped runtime
+clock grants in the [Java authoring guide](../component-development/java-authoring.md#4-start-a-node-with-enforced-admission).
+
 Prepare each admitted backend before opening the browser. Set `Publication`
 to its admitted publication ID. Read the lifecycle generation and use the
 returned value for `GuestGeneration` in the preparation request. Repeat for

@@ -135,3 +135,18 @@ excluding its timestamp and line ending, is
 `3bd9ffd11c799bfca638506008bcf284535d127b688dbb844e70d76d1814070c`.
 [Retained receipt](../testing/evidence/go-published-smtp-lost-reply-2026-11-10.json)
 and [original job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42785338745/job/129725019256).
+
+## Installed published client
+
+The Go SMTP workflow accepts the published v7 client with installed SMTP
+and guest STARTTLS enabled. The ordinary client negotiates TLS 1.2 and 1.3,
+checks the configured root and hostname, and sends NOOP and QUIT over the
+original TCP grant. A wrong hostname and an untrusted root each end the
+handshake. The receipt includes per-invocation peer connections, the observed
+TLS version, shutdown and the final provider owners.
+
+Idle stream maintenance inspects the active connection's original policy,
+publication and provider generation for revocation. A revoked idle connection
+closes without another guest request. New calls and physical I/O continue to
+use the final admission fence. This lets a guest handshake obtain system
+entropy while a separate idle connection check is running.

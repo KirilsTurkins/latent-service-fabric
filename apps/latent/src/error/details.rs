@@ -1,5 +1,8 @@
 //! Client-side public diagnostic vocabulary. A peer is not a trusted producer.
-use latent_core::{ErrorDetail, PlatformErrorCode};
+use latent_core::{
+    diagnostic::{ActivationDiagnostic, DiagnosticStage},
+    ErrorDetail, PlatformErrorCode,
+};
 use serde_json::{json, Map, Value as JsonValue};
 
 const SCOPES: &[&str] = &[
@@ -250,6 +253,17 @@ pub(super) fn sanitize(details: &[ErrorDetail]) -> Vec<JsonValue> {
                     .any(|(key, value)| key.len() > 128 || value.len() > 1024)
             {
                 return None;
+            }
+            if detail.kind == ActivationDiagnostic::DETAIL_KIND {
+                let diagnostic = ActivationDiagnostic::from_detail(detail)?;
+                if !matches!(
+                    diagnostic.stage,
+                    DiagnosticStage::Preparation | DiagnosticStage::Binding
+                ) {
+                    return None;
+                }
+                let detail = diagnostic.detail();
+                return Some(json!({"kind":detail.kind, "fields":detail.fields}));
             }
             if detail.kind == "deployment-catalog" {
                 let reason = detail.fields.get("reason")?;

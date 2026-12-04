@@ -94,6 +94,13 @@ class RustFaultFuelBudgetTests(unittest.TestCase):
 
 
 class RustProjectTests(unittest.TestCase):
+    def test_published_project_keeps_its_binding_generator_pin_after_the_cli_split(self):
+        toolchain = {"contracts": {}, "rust": {"dependencies": {"wit-bindgen": "0.62.0"}}}
+        self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
+        toolchain["contracts"]["wit-bindgen-cli"] = "0.62.0"
+        toolchain["rust"]["dependencies"]["wit-bindgen"] = "0.63.0"
+        self.assertEqual(build.binding_generator_version(toolchain), "0.62.0")
+
     @classmethod
     def setUpClass(cls):
         cls.workspace = tempfile.TemporaryDirectory(prefix="rust-authoring-tests-")

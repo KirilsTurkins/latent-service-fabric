@@ -114,7 +114,7 @@ jobs:
           python3 -B tools/qualify_installed_go_smtp.py --fixture "$RUNNER_TEMP/go-smtp-tls-runtime/fixture" \
             --cli "$RUNNER_TEMP/go-smtp-installed-tools/latent" --node "$RUNNER_TEMP/go-smtp-installed-tools/latentd" \
             --signer "$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring" \
-            --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone"
+            --output "$RUNNER_TEMP/go-smtp-tls-runtime/standalone" --guest-starttls
       - name: Rotate the installed provider during the original published SMTP connection
         if: inputs.qualify-installed-smtp && inputs.qualify-provider-rotation
         run: |

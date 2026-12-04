@@ -76,7 +76,7 @@
       {
         "if": "inputs.qualify-installed-smtp",
         "name": "Run the published client against a configured standalone provider",
-        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\"\n"
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\" --guest-starttls\n"
       },
       {
         "if": "inputs.qualify-installed-smtp && inputs.qualify-provider-rotation",
@@ -99,7 +99,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Exercise an explicit protected generation change while an installed published SMTP client holds its original connection.",
+  "reviewReason": "Exercise verified guest STARTTLS on the installed v7 client and a separate protected generation change while an original SMTP connection is active.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
