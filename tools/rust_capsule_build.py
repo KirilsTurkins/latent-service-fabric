@@ -367,6 +367,11 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
     return project, pins
 
 
+def binding_generator_version(toolchain: dict) -> str:
+    # Published projects before the CLI pin split used the Rust dependency pin for both.
+    return toolchain["contracts"].get("wit-bindgen-cli", toolchain["rust"]["dependencies"]["wit-bindgen"])
+
+
 def binding_check(work: Path, pins: dict, command: Commands, bindgen: Path) -> str:
     platform = work / "vendor/lsf/wit/platform"
     source = platform / "runtime-phase3-blobs"
@@ -615,7 +620,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 write_json(output / "cargo-inputs.json", cargo_inputs)
             stage = "bindings"
             version = commands.run("bindgen-version", paths["wit-bindgen"], "--version").decode().strip().split()
-            if version != ["wit-bindgen-cli", pins["toolchain"]["contracts"]["wit-bindgen-cli"]]:
+            if version != ["wit-bindgen-cli", binding_generator_version(pins["toolchain"])]:
                 raise ValueError("wit-bindgen CLI does not match the project pin")
             binding_digest = binding_check(work, pins, commands, paths["wit-bindgen"])
             stage = "compile"

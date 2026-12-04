@@ -31,6 +31,43 @@ python tools/rust_capsule.py dependencies ./my-rust
 python tools/rust_capsule.py build ./my-rust --offline --output ./my-rust/target/build-1 --repository https://github.com/example/application
 ```
 
+## Use the installed Rust dependency commands on Linux
+
+The development Rust tool bundle includes the dependency recipe, Python and
+Cargo. Set `$TOOLS` to the payload directory returned by `dev install-tools`.
+Run the following commands on the Linux compiler host, with your application
+and the outside crate accessible to the same user. The example uses a crate
+named `outside-fiscal-label` at version `0.2.0`. Set `CANDIDATE` to a fresh path
+outside the application input directories.
+
+```bash
+rust_deps() {
+    "$TOOLS/sdk/bin/python" -I -B "$TOOLS/recipe/tools/rust_capsule.py" "$@"
+}
+rust_deps add "$PROJECT" outside-fiscal-label --version 0.2.0 --path "$PRIVATE_CRATE"
+rust_deps resolve "$PROJECT" --candidate "$CANDIDATE"
+```
+
+Review the new candidate and its receipt before accepting it. After review,
+capture the exact digest and inspect the accepted selection.
+
+```bash
+digest=$(sha256sum -- "$CANDIDATE" | cut -d ' ' -f 1)
+rust_deps review-lock "$PROJECT" --candidate "$CANDIDATE" --expect "sha256:$digest"
+rust_deps dependencies "$PROJECT"
+```
+
+Native edits and resolution use Cargo from that bundle when running its
+packaged Python. An explicit `--cargo` selects the supplied executable and
+the recipe checks its version against the project's toolchain pin. Source
+checkouts continue to select the pinned toolchain through rustup.
+
+The developer image includes Bubblewrap for isolated, offline Cargo builds.
+Projects created with the published alpha.5 toolkit retain their original
+binding-generator version. The clean-host example moved the outside crate
+after capture and invoked the signed component with its embedded label.
+[Clean-host build and signed results](../testing/evidence/packaged-rust-outside-library-2026-12-03.json)
+
 ## Ship a JSON resource with an HTTP client
 
 Place `price-card.json` next to the outside crate's `src/lib.rs`. The Rust
