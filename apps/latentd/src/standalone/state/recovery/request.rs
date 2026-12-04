@@ -58,6 +58,13 @@ pub(super) enum Action {
     },
     InspectInboxBroker {
         binding: String,
+        #[serde(default, deserialize_with = "optional_inbox_stream_sequence")]
+        stream_sequence: Option<u64>,
+    },
+    InspectInboxDelivery {
+        binding: String,
+        #[serde(deserialize_with = "inbox_stream_sequence")]
+        stream_sequence: u64,
     },
     EnrollInboxSource {
         binding: String,
@@ -166,13 +173,33 @@ where
 {
     Option::<String>::deserialize(deserializer)?
         .map(|value| {
-            value
-                .parse::<u64>()
-                .ok()
-                .filter(|generation| *generation != 0 && generation.to_string() == value)
+            positive_decimal(&value)
                 .ok_or_else(|| serde::de::Error::custom("invalid maintenance generation"))
         })
         .transpose()
+}
+
+fn optional_inbox_stream_sequence<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    inbox_stream_sequence(deserializer).map(Some)
+}
+
+fn inbox_stream_sequence<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    positive_decimal(&value)
+        .ok_or_else(|| serde::de::Error::custom("invalid inbox stream sequence"))
+}
+
+fn positive_decimal(value: &str) -> Option<u64> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|number| *number != 0 && number.to_string() == value)
 }
 
 impl NativeRecoveryRequest {
@@ -237,7 +264,8 @@ impl Action {
     pub(super) fn inbox_binding(&self) -> Option<&str> {
         match self {
             Self::InspectInboxSource { binding }
-            | Self::InspectInboxBroker { binding }
+            | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. }
             | Self::EnrollInboxSource { binding, .. } => Some(binding),
             _ => None,
         }
@@ -268,6 +296,7 @@ impl Action {
             Self::InspectNamespace {}
             | Self::InspectPublicationEffects { .. }
             | Self::InspectInboxSource { .. }
+            | Self::InspectInboxDelivery { .. }
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
@@ -365,9 +394,9 @@ impl Action {
                 super::assets::digest_bytes(window_acknowledgement)?;
                 Ok(())
             }
-            Self::InspectInboxSource { binding } | Self::InspectInboxBroker { binding } => {
-                identity(binding)
-            }
+            Self::InspectInboxSource { binding }
+            | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. } => identity(binding),
             Self::EnrollInboxSource {
                 binding,
                 expected_scope,
@@ -544,6 +573,62 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn inbox_inspection_selects_one_exact_positive_sequence() {
+        let publication = format!("publication:sha256:{}", "1".repeat(64));
+        let decode = |request| {
+            NativeRecoveryRequest::decode(
+                &serde_json::to_vec(
+                    &serde_json::json!({"publication":publication,"request":request}),
+                )
+                .unwrap(),
+            )
+        };
+        let mut request =
+            serde_json::json!({"action":"inspect-inbox-broker","binding":"original-input"});
+        assert!(matches!(
+            decode(request.clone()).unwrap().request,
+            Action::InspectInboxBroker {
+                stream_sequence: None,
+                ..
+            }
+        ));
+        request["streamSequence"] = u64::MAX.to_string().into();
+        let selected = decode(request.clone()).unwrap();
+        assert!(matches!(
+            selected.request,
+            Action::InspectInboxBroker {
+                stream_sequence: Some(u64::MAX),
+                ..
+            }
+        ));
+        assert_eq!(selected.request.purposes(), &["namespace-inspect"]);
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!(17),
+            serde_json::json!("0"),
+            serde_json::json!("01"),
+            serde_json::json!("18446744073709551616"),
+        ] {
+            request["streamSequence"] = invalid;
+            assert!(decode(request.clone()).is_err());
+        }
+        request["action"] = "inspect-inbox-delivery".into();
+        request["streamSequence"] = u64::MAX.to_string().into();
+        let inspection = decode(request.clone()).unwrap();
+        assert_eq!(inspection.request.inbox_binding(), Some("original-input"));
+        assert_eq!(inspection.request.purposes(), &["namespace-inspect"]);
+        assert!(matches!(
+            inspection.request,
+            Action::InspectInboxDelivery {
+                stream_sequence: u64::MAX,
+                ..
+            }
+        ));
+        request.as_object_mut().unwrap().remove("streamSequence");
+        assert!(decode(request).is_err());
     }
 
     #[test]

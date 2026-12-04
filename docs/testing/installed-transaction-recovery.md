@@ -38,7 +38,8 @@ Current action fields are:
 | `inspect-result-maintenance` | none |
 | `expire-result-body` | `commandId`, exact `expectedView` and `expectedGeneration` from `inspect-result-maintenance` |
 | `inspect-inbox-source` | `binding` |
-| `inspect-inbox-broker` | `binding` |
+| `inspect-inbox-broker` | `binding`, optional `streamSequence` |
+| `inspect-inbox-delivery` | `binding`, `streamSequence` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -194,6 +195,13 @@ command and current attempt agree. An unconfirmed sequence requires review of
 the recovery window. Pending, abort and unconfirmed observations give no
 permission to acknowledge or retry. This inspection performs no pull or
 acknowledgement. Resume remains a separate authorized operation.
+Supply a positive decimal string as `streamSequence` to look up that original
+delivery instead of the latest broker position. The result uses
+`selectedDelivery.history` and includes `selectedDelivery.abort` only when
+the selected sequence has a retained technical-abort selector.
+Use `inspect-inbox-delivery` with the same protected scope and sequence during
+a broker outage. This operation reports `selectedDelivery` from retained node
+history, even when broker progress is unavailable.
 At startup, the protected input owner qualifies each configured stream and
 consumer before the node accepts traffic. Unavailable or changed broker
 bindings cause startup to fail within the configured deadline.
@@ -250,6 +258,23 @@ input credential reference, username, credential path or credential bytes.
 A stale inspection requires a fresh read. If an interrupted write leaves a
 checkpoint mismatch, startup and offline enrollment hold the source for
 reconciliation. Keep both the original database and external checkpoint.
+
+The local shutdown report counts deliveries submitted to activation admission
+in `executions`, including duplicates. `recoveredTerminalDeliveries` counts
+deliveries that recovered a current-authorized retained commit or rejection.
+The last delivery includes `recoveredTerminal` and an independent
+`acknowledgement` status. A recovered disposition can remain unsettled at the
+broker. The node reports `not-sent` if cancellation or refusal stops settlement
+before the acknowledgement publication begins. An interrupted publication or
+an unconfirmed broker reply reports `uncertain`. If shutdown interrupts source
+qualification after a pull, the report preserves the original broker sequence
+and delivery count. If source qualification fails after a durable commit or
+rejection, the report keeps the durable disposition and shows the broker error
+alongside the withheld acknowledgement.
+The poller checks the original consumer's creation identity after each pull
+and before settling a durable result. A changed identity holds the delivery.
+A replacement consumer on a later poll still uses the original logical
+processing scope and its retained dispositions.
 
 ## Finite current ownership
 

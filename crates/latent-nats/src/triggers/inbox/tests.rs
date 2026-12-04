@@ -47,6 +47,34 @@ fn delivery(
 }
 
 #[test]
+fn transactional_consumer_observation_requires_an_exact_creation_identity() {
+    let config = config();
+    let binding = &config.bindings[0];
+    let mut info = super::super::tests::consumer_info();
+    info["type"] = json!("io.nats.jetstream.api.v1.consumer_info_response");
+    for (created, expected) in [
+        (
+            json!("2026-10-06T00:00:00.1Z"),
+            Some("2026-10-06T00:00:00.1Z"),
+        ),
+        (
+            json!("2026-10-06T00:00:00.2Z"),
+            Some("2026-10-06T00:00:00.2Z"),
+        ),
+        (json!("2026-10-06T00:00:00.0000000000Z"), None),
+        (serde_json::Value::Null, None),
+    ] {
+        info["created"] = created;
+        let bytes = serde_json::to_vec(&info).unwrap();
+        let observed = consumer::validate(&bytes, binding, &config);
+        assert_eq!(
+            observed,
+            expected.map_or(Err(EventError::PermissionDenied), |value| Ok(Some(value)))
+        );
+    }
+}
+
+#[test]
 fn input_identity_survives_consumer_and_binding_display_changes_but_refuses_payload_drift() {
     let mut config = config();
     let original = delivery("input-broker", &config.bindings[0], 42, b"input");

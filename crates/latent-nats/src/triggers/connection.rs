@@ -33,7 +33,9 @@ impl NatsTriggers {
             &self.config.bindings[index].tenant,
             deadline,
             if self.config.bindings[index].transaction.is_some() {
-                6
+                // Pull and acknowledgement plus two source checks at each
+                // of the pre-pull, post-pull and pre-settlement boundaries.
+                8
             } else {
                 3
             },
