@@ -9,6 +9,38 @@ SUFFIX = ") }}"
 
 
 
+def restore_pre_managed_task_receipts(test, tree, runner):
+    """Verify the two bounds and both result paths before recovering their original AST."""
+    limits = ast.parse("WORKFLOW_RECEIPT_BYTES = 1024 * 1024\\n"
+                       "MANAGED_TASK_RECEIPT_BYTES = 1152 * 1024").body
+    for limit in limits:
+        matches = [node for node in tree.body if ast.dump(node) == ast.dump(limit)]
+        test.assertEqual(len(matches), 1)
+        tree.body.remove(matches[0])
+
+    writer, = [node for node in tree.body
+               if isinstance(node, ast.FunctionDef) and node.name == 'write_workflow_receipt']
+    signature = ast.parse("def write_workflow_receipt(path, value, *, maximum_bytes=WORKFLOW_RECEIPT_BYTES): pass")
+    test.assertEqual(ast.dump(writer.args), ast.dump(signature.body[0].args))
+    writer.args.kwonlyargs.clear()
+    writer.args.kw_defaults.clear()
+    bound = ast.parse("require(len(encoded) <= maximum_bytes, 'authoring-workflow-receipt-bound')").body[0]
+    test.assertEqual(ast.dump(writer.body[1]), ast.dump(bound))
+    writer.body[1].value.args[0].comparators[0] = limits[0].value
+
+    selection = ast.parse("receipt_bytes = MANAGED_TASK_RECEIPT_BYTES if dotnet_task_reset_witness "
+                          "else WORKFLOW_RECEIPT_BYTES").body[0]
+    test.assertEqual(ast.dump(runner.body[1]), ast.dump(selection))
+    runner.body.pop(1)
+    calls = [node for node in ast.walk(runner) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == 'write_workflow_receipt']
+    expected = [ast.parse(f"write_workflow_receipt(evidence / {name!r}, result, maximum_bytes=receipt_bytes)",
+                          mode="eval").body for name in ('workflow.json', 'FAILED.json')]
+    test.assertCountEqual([ast.dump(call) for call in calls], [ast.dump(call) for call in expected])
+    for call in calls:
+        call.keywords.clear()
+
+
 def restore_pre_dotnet_reset(test, tree):
     """Authenticate the #1795 reset selector before historical projections."""
     functions = [node for node in tree.body
@@ -37,6 +69,7 @@ def restore_pre_dotnet_reset(test, tree):
     test.assertEqual(call.keywords[0].arg, 'reset_notification')
     test.assertIsInstance(call.keywords[0].value, ast.Name)
     test.assertEqual(call.keywords[0].value.id, name)
+    restore_pre_managed_task_receipts(test, tree, function)
     function.args.kwonlyargs.pop()
     function.args.kw_defaults.pop()
     function.body.pop(0)
