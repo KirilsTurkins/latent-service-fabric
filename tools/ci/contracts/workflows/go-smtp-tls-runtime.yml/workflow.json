@@ -43,6 +43,11 @@
             "default": false,
             "description": "With v7 and published, exercise the packaged client on the standalone node",
             "type": "boolean"
+          },
+          "qualify-provider-rotation": {
+            "default": false,
+            "description": "With the installed published v7 client, rotate a live provider generation",
+            "type": "boolean"
           }
         }
       }
