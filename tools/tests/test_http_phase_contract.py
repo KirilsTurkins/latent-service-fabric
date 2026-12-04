@@ -116,8 +116,10 @@ class HttpPhaseContract(unittest.TestCase):
             if name == 'capability-provider-binding':
                 properties = properties['restriction']['properties']
             operations = properties['operations']['items']['enum']
-            self.assertEqual(operations.count('namespace-enroll-inbox-source'), 1)
-            operations.remove('namespace-enroll-inbox-source')
+            # Independently added state operations do not alter the frozen baseline.
+            for operation in ('namespace-enroll-inbox-source', 'read-delegated-result'):
+                self.assertEqual(operations.count(operation), 1)
+                operations.remove(operation)
             canonical=json.dumps(value,sort_keys=True,separators=(',',':')).encode()
             self.assertEqual(hashlib.sha256(canonical).hexdigest(),identity)
 

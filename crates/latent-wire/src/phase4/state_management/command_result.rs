@@ -354,12 +354,14 @@ fn lookup(
         )?,
         _ => (record, result),
     };
-    let payload = matches!(request, contract::Request::LookupCommand(_));
     // Only the command whose actual record matched the original result policy
     // and current namespace access can distinguish expiry from absence.
-    if payload && time.unix_millis >= record.identity_expires() {
+    if matches!(request, contract::Request::LookupCommand(_))
+        && time.unix_millis >= record.identity_expires()
+    {
         return Err(identity_error(IDENTITY_EXPIRED).into());
     }
+    let payload = matches!(request, contract::Request::LookupCommand(_));
     let window = ResultWindow::capture(&record, result.as_ref().filter(|_| payload));
     let owner = Arc::new(ResponseOwner {
         namespace: Arc::new(namespace),
