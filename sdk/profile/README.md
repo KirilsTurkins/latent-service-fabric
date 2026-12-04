@@ -95,9 +95,9 @@ node-operator claim. `CapabilityResourceUsage.stream_quarantined_connections`
 is an optional, node-only sampled count already included in stream owners and
 connections. A missing field means the server or retained observation did not
 supply it; clients must preserve that absence rather than manufacture zero.
-The existing three-argument Java and .NET constructors remain available and
-leave this optional observation absent. The .NET three-value `Deconstruct`
-remains available alongside the new four-value form.
+The optional `stream_waiting_reads` field counts authorized blocking reads
+waiting for socket readiness. The Java and .NET models retain the three- and
+four-argument constructors, and .NET retains both earlier deconstruction forms.
 
 This additive wire field changes generated alpha SDK models. Rust exhaustive
 struct literals must include the new field or `..Default::default()`; exhaustive

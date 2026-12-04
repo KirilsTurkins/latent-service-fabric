@@ -32,7 +32,10 @@ use latent_policy::capability::{ResourceTarget, StreamEndpoint};
 use std::{
     future::Future,
     net::SocketAddr,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 use tokio::{io::Interest, net::TcpSocket, sync::Notify};
@@ -457,6 +460,7 @@ impl State {
 }
 pub(crate) struct Connection {
     state: Mutex<State>,
+    waiting_for_readable: AtomicBool,
     changed: Notify,
     endpoint: StreamEndpoint,
     deadline: Instant,
@@ -819,6 +823,7 @@ pub(crate) async fn connect(
                 last_progress: Instant::now(),
             }),
             changed: Notify::new(),
+            waiting_for_readable: AtomicBool::new(false),
             endpoint: destination.endpoint.clone(),
             deadline: deadline.min(validity),
             idle: Duration::from_millis(u64::from(inner.config.limits.idle_timeout_millis)),
@@ -1560,6 +1565,10 @@ impl ConnectionOwner {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.pending -= 1;
             state.busy[direction] = false;
+            if direction == 0 {
+                // A cancelled future can drop while the socket wait is suspended.
+                self.waiting_for_readable.store(false, Ordering::Relaxed);
+            }
             #[cfg(feature = "development-read-witness")]
             if direction == 0 {
                 // This guard belongs to the original connection and retires
@@ -1653,6 +1662,7 @@ impl ConnectionOwner {
             owners: 1,
             connections: usize::from(state.has_physical_socket()),
             pending_operations: state.pending,
+            waiting_reads: usize::from(self.waiting_for_readable.load(Ordering::Relaxed)),
             retained_chunks: self.transfer.outstanding_chunks(),
             #[cfg(any(test, feature = "development-outbound"))]
             input_budget_bytes: self.transfer.accepted_input_bytes(),
@@ -1921,11 +1931,16 @@ impl Handle {
                                 };
                                 match result {
                                     Ok(None) if would_block.is_some() => break Ok(None),
-                                    Ok(None) => pending
-                                        .socket
-                                        .readable()
-                                        .await
-                                        .map_err(|_| error(StreamErrorCode::IoFailed))?,
+                                    Ok(None) => {
+                                        connection
+                                            .waiting_for_readable
+                                            .store(true, Ordering::Relaxed);
+                                        let ready = pending.socket.readable().await;
+                                        connection
+                                            .waiting_for_readable
+                                            .store(false, Ordering::Relaxed);
+                                        ready.map_err(|_| error(StreamErrorCode::IoFailed))?;
+                                    }
                                     Ok(Some(count)) => {
                                         // wait() performs another authority check after
                                         // this return. Record consumption before it can

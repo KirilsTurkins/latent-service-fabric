@@ -415,6 +415,7 @@ impl StreamLifecycle {
             usage.owners += u.owners;
             usage.connections += u.connections;
             usage.pending_operations += u.pending_operations;
+            usage.waiting_reads += u.waiting_reads;
             usage.retained_chunks += u.retained_chunks;
             usage.accepted_write_bytes += u.accepted_write_bytes;
             #[cfg(any(test, feature = "development-outbound"))]
@@ -566,6 +567,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 connections: status.usage.connections,
                 quarantined_connections: Some(status.quarantined_connections),
                 pending_operations: status.usage.pending_operations,
+                waiting_reads: Some(status.usage.waiting_reads),
                 retained_chunks: status.usage.retained_chunks,
                 maintenance_owners: status.maintenance_owners,
                 live_accepted_write_bytes: status.usage.accepted_write_bytes,

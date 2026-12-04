@@ -765,6 +765,7 @@ impl StreamProvider {
                 result.owners += usage.owners;
                 result.connections += usage.connections;
                 result.pending_operations += usage.pending_operations;
+                result.waiting_reads += usage.waiting_reads;
                 result.retained_chunks += usage.retained_chunks;
                 result.accepted_write_bytes += usage.accepted_write_bytes;
                 #[cfg(any(test, feature = "development-outbound"))]
@@ -858,6 +859,7 @@ impl OutboundStreamInvoker for StreamProvider {
                 connections: usage.connections,
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
+                waiting_reads: Some(usage.waiting_reads),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,
                 live_delivered_read_bytes: usage.delivered_read_bytes,

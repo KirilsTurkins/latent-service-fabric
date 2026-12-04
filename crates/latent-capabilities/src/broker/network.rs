@@ -132,6 +132,8 @@ pub struct StreamNodeUsage {
     /// `None` means this invoker cannot observe them, not a zero count.
     pub quarantined_connections: Option<usize>,
     pub pending_operations: usize,
+    /// Blocking reads inside the original transport readiness wait, when observable.
+    pub waiting_reads: Option<usize>,
     pub retained_chunks: usize,
     pub maintenance_owners: usize,
     pub live_accepted_write_bytes: u64,

@@ -386,7 +386,8 @@ class HttpLibraryCapture(unittest.TestCase):
         shared = next(step for step in steps if step.get('name') ==
             'Qualify ordinary net/http contexts and disposal on the signed node')
         self.assertEqual(normal['run'],
-            'python3 tools/qualify_go_capsules.py --output "$RUNNER_TEMP/go-capsule-authoring"\n')
+            'python3 tools/qualify_go_capsules.py --output "$RUNNER_TEMP/go-capsule-authoring" '
+            '--sdk-downloads-from "$RUNNER_TEMP/go-published-runtime/project"\n')
         self.assertNotIn('if',normal)
         self.assertEqual(boundaries['run'],'python3 -m unittest tools.tests.test_go_http_libraries -v')
         self.assertEqual(boundaries['if'],

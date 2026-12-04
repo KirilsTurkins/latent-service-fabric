@@ -438,6 +438,7 @@ pub struct CapabilityResourceUsage {
     pub counters: BTreeMap<String, u64>,
     pub unavailable: Vec<String>,
     pub stream_quarantined_connections: Option<u64>,
+    pub stream_waiting_reads: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

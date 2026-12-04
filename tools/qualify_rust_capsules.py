@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -125,7 +126,9 @@ def guide(output: Path, environment: dict[str, str], language="rust"):
 
 def qualify(output: Path, *, offline=False, language="rust", typescript_tools=None, dotnet_tools=None,
             application_dependencies=False, static_application_dependencies=False, approved_generator=False,
-            standard_typescript_console=False):
+            standard_typescript_console=False, go_sdk_proxy=None):
+    if go_sdk_proxy is not None and (language != "go" or application_dependencies):
+        raise ValueError("Go SDK module proxy requires standalone Go qualification")
     if type(standard_typescript_console) is not bool or standard_typescript_console and (language != 'typescript' or application_dependencies):
         raise ValueError('standard console qualification requires standalone TypeScript')
     if language not in {"rust", "c", "go", "typescript", "dotnet"}:
@@ -143,6 +146,8 @@ def qualify(output: Path, *, offline=False, language="rust", typescript_tools=No
     elif language == "go":
         from tools.go_capsule_project import create as creator
         from tools.go_capsule_build import build as builder
+        if go_sdk_proxy is not None:
+            builder = partial(builder, sdk_module_proxy=go_sdk_proxy)
     elif language == "typescript":
         from tools.typescript_guest.project import create as creator
         from tools.typescript_guest.build import build as builder
@@ -380,6 +385,8 @@ def qualify(output: Path, *, offline=False, language="rust", typescript_tools=No
         sdk_builder = f"build_{language}_guest_capsules.py" if language in {"go", "typescript", "dotnet"} else "build_guest_capsules.py"
         sdk_tools = (["--contracts-tool", binaries["examples/capsule_contracts"], "--packager", binaries["examples/package"]]
                      if language == "go" else [])
+        if go_sdk_proxy is not None:
+            sdk_tools.extend(["--sdk-module-proxy", go_sdk_proxy])
         commands.run("build-sdk-guests", sys.executable, ROOT / "tools" / sdk_builder, "--output", output / "sdk-guests",
                      *sdk_tools,
                      *(["--tools", typescript_tools] if language == "typescript" else
@@ -467,6 +474,8 @@ def qualify(output: Path, *, offline=False, language="rust", typescript_tools=No
             static_node = node_workflow(binaries["latent"], binaries["latentd"], output / "releases-static", output / "node-static", language="c")
             result["staticNode"] = {"status": static_node["status"], "receiptDigest": file_identity(output / "node-static/workflow.json")["sha256"]}
         stage = "printed-guide"
+        if go_sdk_proxy is not None:
+            environment["LSF_GO_SDK_MODULE_PROXY"] = str(go_sdk_proxy)
         result["guide"] = guide(output / "guide", environment, language)
         stage = "final-integrity"
         after = inputs(language)

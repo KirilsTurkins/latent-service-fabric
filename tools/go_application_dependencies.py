@@ -239,16 +239,22 @@ def fetch_environment(owner: Path, owned: Path, proxy_config: Path | None = None
     return environment, policy, proxy_bytes
 
 
-def use_reviewed_downloads(verified: VerifiedInputs, owned: Path, environment: dict, proxy_config: Path | None) -> dict:
-    if proxy_config is not None or verified.lock['language'] != 'go':
+def materialize_reviewed_downloads(verified: VerifiedInputs, proxy: Path) -> None:
+    if verified.lock['language'] != 'go':
         raise DependencyError('go-reviewed-downloads-require-one-source')
     caches = [row for row in verified.lock['artifacts'] if row['metadata'].get('assetType') == 'selected-module-downloads']
     if len(caches) != 1:
         raise DependencyError('go-selected-root-or-download-closure-missing')
     # Go populates a fresh module cache from just the files selected for this graph.
     # Superseded manifests in the prior capture stay outside that new cache.
-    proxy = owned / 'reviewed-downloads'
     materialize(caches[0]['files'], proxy, verified.store)
+
+
+def use_reviewed_downloads(verified: VerifiedInputs, owned: Path, environment: dict, proxy_config: Path | None) -> dict:
+    if proxy_config is not None:
+        raise DependencyError('go-reviewed-downloads-require-one-source')
+    proxy = owned / 'reviewed-downloads'
+    materialize_reviewed_downloads(verified, proxy)
     environment.update(GOPROXY=proxy.as_uri(), GOSUMDB='off')
     return {'source': 'reviewed-module-downloads', 'inputIdentity': verified.identity}
 

@@ -17,6 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_process_signals import owned_cancellation
+from tools.build_snapshot import canonical, digest
 from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
@@ -42,6 +43,20 @@ RUNTIME_LIMITS = {"tasks": 32, "executors": 2, "queuedWork": 32, "waits": 8,
 # for a send half-close, one bounded EOF read, then physical close.
 STREAM_OPERATIONS = ["connect", "read", "shutdown", "close"]
 PRINCIPAL = {"kind": "administrator", "subject": "workflow-operator"}
+
+
+class ReachabilityClient(RecordingClient):
+    def _record_control_result(self, arguments, value):
+        if arguments[:4] == ("audit", "query", "--scope", "tenant") and value["category"] == "success":
+            # The reader receives and checks the full page. Its receipt binds
+            # those bytes without retaining unrelated tenant history twice.
+            page = value["data"]
+            value = {
+                "schemaVersion": "latent.stream-reachability.audit-page.v1", "responseDigest": digest(canonical(value)),
+                "coverage": page["coverage"], "returnedRecords": len(page["records"]),
+                "hasNextPage": page["page"]["nextPageToken"] is not None,
+            }
+        super()._record_control_result(arguments, value)
 
 
 def identity(path):
@@ -169,7 +184,7 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
                 management_port = management.getsockname()[1]
             node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port,
                                                                management_port=management_port)
-        client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / "controls",
+        client = ReachabilityClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / "controls",
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, settings, "examples", 0)
         owners.callback(node.close)
