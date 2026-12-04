@@ -364,6 +364,8 @@ impl Fixture {
             identity,
             quotas: Vec::new(),
             payloads: None,
+            #[cfg(target_os = "linux")]
+            restored_payloads: super::super::super::restore::RestoredPayloads::default(),
             checkpoint,
             original,
             _metadata: metadata,
