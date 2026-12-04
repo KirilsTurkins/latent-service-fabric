@@ -18,9 +18,9 @@ from tools.c_guest import standard_facilities, threading
 from tools.rust_capsule_project import ROOT, fresh, read_file, write_json
 
 
-def prepare(project: Path, source: Path) -> Path:
+def prepare(project: Path, source: Path, *, runtime_profile=standard_facilities.STREAM_STDIO_PROFILE) -> Path:
     created = c_capsule_project.create(project, 'greeting', threading_profile=threading.PROFILE,
-        runtime_profile=standard_facilities.STREAM_STDIO_PROFILE)
+        runtime_profile=runtime_profile)
     configuration = json.loads((created / 'capsule-project.json').read_bytes())
     configuration['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
                                    cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=1)

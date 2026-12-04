@@ -158,6 +158,29 @@ Missing and revoked grants stopped before guest execution. The [eight signed
 observations](../testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
 include both policy decisions, peer counts, and the five native product digests.
 
+### Optional nonblocking streams
+
+Select `c-stream-nonblocking-v2` or `c-stream-nonblocking-stdio-v2` with the
+cooperative threading profile. The signed component imports both the original
+stream interface and its nonblocking companion. Enable `nonblocking` in the
+protected stream installation and grant the `ready` operation alongside the
+stream operations the application actually uses.
+
+`SOCK_NONBLOCK` and `fcntl(fd, F_SETFL, O_NONBLOCK)` select descriptor-local
+nonblocking I/O. A pending connect returns `EINPROGRESS`. Use `poll` to observe
+the connection and `getsockopt(fd, SOL_SOCKET, SO_ERROR, ...)` to consume its
+terminal error. `MSG_DONTWAIT` selects immediate I/O for one send or receive.
+An empty read on an open connection returns `EAGAIN`. A receive after the peer
+has closed its write side returns zero after the available bytes are drained.
+
+One `poll` can watch eight entries on two distinct stream descriptors. Negative
+descriptors are ignored and duplicate entries receive their own requested events.
+Positive timeouts share one monotonic deadline across connection handoff and
+socket readiness. The component retains the original stream grant and
+connection limits throughout. The signed qualification exchanges `PING` and
+`PONG` on two fresh activations and checks denial under an HTTP-only grant and
+on an undeclared port.
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
