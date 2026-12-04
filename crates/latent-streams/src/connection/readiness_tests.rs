@@ -50,6 +50,82 @@ async fn closed(peer: &mut tokio::net::TcpStream) {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn immediate_transfers_share_the_original_stream_without_late_io() {
+    use latent_capabilities::broker::network::{StreamReadResult, StreamWriteResult};
+    use tokio::io::AsyncWriteExt;
+
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let owner = owner(&fixture);
+    let idle = owner.state.lock().unwrap().last_progress;
+    assert!(matches!(
+        stream.try_read(3).unwrap().await.unwrap(),
+        StreamReadResult::WouldBlock
+    ));
+    assert_eq!(owner.state.lock().unwrap().last_progress, idle);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
+    assert_eq!(stream.inspect().delivered_read_bytes, 0);
+
+    peer.write_all(b"one").await.unwrap();
+    let chunk = stream.read(3, None).unwrap().await.unwrap().unwrap();
+    assert_eq!(chunk.bytes(), b"one");
+    drop(chunk);
+    peer.write_all(b"two").await.unwrap();
+    assert!(
+        stream
+            .ready(StreamInterest::Readable, None)
+            .unwrap()
+            .await
+            .unwrap()
+            .readable
+    );
+    let StreamReadResult::Bytes(chunk) = stream.try_read(3).unwrap().await.unwrap() else {
+        panic!("ready TCP bytes were not handed to the paid stream chunk");
+    };
+    assert_eq!(chunk.bytes(), b"two");
+    drop(chunk);
+
+    let written = stream
+        .try_write_from(4, &mut || Ok(b"sent".to_vec()))
+        .unwrap()
+        .await
+        .unwrap();
+    assert!(matches!(written, StreamWriteResult::Written(4)));
+    let mut buffer = [0; 4];
+    peer.read_exact(&mut buffer).await.unwrap();
+    assert_eq!(&buffer, b"sent");
+    peer.shutdown().await.unwrap();
+    assert!(
+        stream
+            .ready(StreamInterest::Readable, None)
+            .unwrap()
+            .await
+            .unwrap()
+            .readable
+    );
+    assert!(matches!(
+        stream.try_read(1).unwrap().await.unwrap(),
+        StreamReadResult::Eof
+    ));
+    assert_eq!(stream.inspect().accepted_write_bytes, 4);
+    assert_eq!(stream.inspect().delivered_read_bytes, 6);
+    stream.close().await.unwrap();
+    closed(&mut peer).await;
+    drop((owner, peer, session, listener));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Completion {
     Current,

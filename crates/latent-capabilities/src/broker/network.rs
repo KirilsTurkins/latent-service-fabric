@@ -150,9 +150,36 @@ pub trait OutboundStreamInvoker: Send + Sync {
     }
 }
 
+pub enum StreamReadResult {
+    Bytes(IoOutputChunk),
+    Eof,
+    WouldBlock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamWriteResult {
+    Written(u32),
+    WouldBlock,
+}
+
+pub type StreamOperation<T> = Result<IoFuture<'static, Result<T, StreamError>>, StreamError>;
+
 /// Each operation owns its future independently of a guest facade/Store borrow.
 /// Drop requests local abort; actual pending owners keep all charges until gone.
 pub trait OutboundStream: Send + Sync {
+    /// A single physical read with no waiter left behind on WouldBlock.
+    fn try_read(&self, _maximum: usize) -> StreamOperation<StreamReadResult> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+    /// Materialize the input only after its original window and memory are reserved.
+    fn try_write_from(
+        &self,
+        _maximum: usize,
+        _produce: &mut dyn FnMut() -> Result<Vec<u8>, PlatformError>,
+    ) -> StreamOperation<StreamWriteResult> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+
     fn read(
         &self,
         maximum: usize,

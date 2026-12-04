@@ -12,8 +12,9 @@ use latent_capabilities::broker::{
         IoTransfer, IoTransferBuffer, IoTransferOptions,
     },
     network::{
-        OutboundStream, SharedStreamScope, StreamInterest, StreamObservation, StreamReadiness,
-        StreamScope, StreamShutdown, StreamState, MAXIMUM_CHUNK_BYTES, STREAM_CAPABILITY,
+        OutboundStream, SharedStreamScope, StreamInterest, StreamObservation, StreamOperation,
+        StreamReadResult, StreamReadiness, StreamScope, StreamShutdown, StreamState,
+        StreamWriteResult, MAXIMUM_CHUNK_BYTES, STREAM_CAPABILITY,
     },
     pools::{
         ConnectionReservation, PoolAdmission, PoolCall, PooledConnection, ProviderClient,
@@ -1771,6 +1772,17 @@ impl ConnectionOwner {
         Ok(())
     }
 
+    async fn confirm_no_progress(
+        &self,
+        pending: &Pending,
+        call: &mut ProviderCall,
+    ) -> Result<(), StreamError> {
+        self.audit_ref(call, true).await?;
+        self.original_call_current_wait(pending, call)
+            .await
+            .map_err(|failure| self.terminal_error(failure))
+    }
+
     async fn complete_readiness_observation(
         &self,
         pending: Pending,
@@ -1824,12 +1836,14 @@ impl ConnectionOwner {
     }
 }
 
-impl OutboundStream for Handle {
-    fn read(
+impl Handle {
+    fn read_with<T: Send + 'static>(
         &self,
         maximum: usize,
         timeout: Option<u32>,
-    ) -> Result<IoFuture<'static, Result<Option<IoOutputChunk>, StreamError>>, StreamError> {
+        received: fn(Option<IoOutputChunk>) -> T,
+        would_block: Option<fn() -> T>,
+    ) -> StreamOperation<T> {
         if maximum == 0 || maximum > MAXIMUM_CHUNK_BYTES {
             return Err(error(StreamErrorCode::InvalidInput));
         }
@@ -1859,7 +1873,14 @@ impl OutboundStream for Handle {
                         .wait(pending, deadline, async {
                             loop {
                                 recheck_provider(call).await?;
-                                match pending.socket.try_read(buffer.spare_mut()?) {
+                                let destination = buffer.spare_mut()?;
+                                let result = if would_block.is_some() {
+                                    pending.socket.read_now(destination)
+                                } else {
+                                    pending.socket.try_read(destination)
+                                };
+                                match result {
+                                    Ok(None) if would_block.is_some() => break Ok(None),
                                     Ok(None) => pending
                                         .socket
                                         .readable()
@@ -1874,7 +1895,7 @@ impl OutboundStream for Handle {
                                         connection
                                             .test_wait_write_gate(TestWritePoint::ReadConsumed)
                                             .await;
-                                        break Ok(count);
+                                        break Ok(Some(count));
                                     }
                                     Err(error) => break Err(error),
                                 }
@@ -1884,7 +1905,13 @@ impl OutboundStream for Handle {
                         .and_then(|value| value)
                 };
                 let count = match result {
-                    Ok(count) => count,
+                    Ok(Some(count)) => count,
+                    Ok(None) => {
+                        connection
+                            .confirm_no_progress(&flight.pending, &mut flight.call)
+                            .await?;
+                        return Ok(would_block.expect("immediate read result")());
+                    }
                     Err(failure) => {
                         connection.abort(failure.code);
                         flight.consumed = false;
@@ -1940,10 +1967,13 @@ impl OutboundStream for Handle {
                 }
                 flight.consumed = false;
                 flight.handoff_pending = false;
-                Ok(flight.output.take())
+                Ok(received(flight.output.take()))
             },
         )?;
         let pending = self.connection.pending(0, timeout)?;
+        if would_block.is_some() {
+            pending.socket.require_immediate_tcp()?;
+        }
         let window = self.connection.scope.reserve_bound_chunk(maximum * 2)?;
         let mut buffer = self.connection.transfer.output_buffer(maximum)?;
         buffer.retain_stream_owner(
@@ -1969,23 +1999,14 @@ impl OutboundStream for Handle {
         }
         Ok(future)
     }
-    fn write(
-        &self,
-        bytes: Vec<u8>,
-        timeout: Option<u32>,
-    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
-        let maximum = bytes.capacity();
-        let mut bytes = Some(bytes);
-        self.write_from(maximum, timeout, &mut || {
-            Ok(bytes.take().expect("single producer"))
-        })
-    }
-    fn write_from(
+    fn write_with<T: Send + 'static>(
         &self,
         maximum: usize,
         timeout: Option<u32>,
         produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
-    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
+        written: fn(u32) -> T,
+        would_block: Option<fn() -> T>,
+    ) -> StreamOperation<T> {
         if maximum == 0 || maximum > MAXIMUM_CHUNK_BYTES {
             return Err(error(StreamErrorCode::InvalidInput));
         }
@@ -2028,6 +2049,13 @@ impl OutboundStream for Handle {
                                 // From this point a panic or dropped future cannot
                                 // prove that the original write had no effect.
                                 *possible = true;
+                                let transfer = || {
+                                    if would_block.is_some() {
+                                        pending.socket.write_now(input.as_ref())
+                                    } else {
+                                        pending.socket.try_write(input.as_ref())
+                                    }
+                                };
                                 #[cfg(test)]
                                 let result = if connection
                                     .write_none_once
@@ -2035,10 +2063,10 @@ impl OutboundStream for Handle {
                                 {
                                     Ok(None) // Synthetic definite-no-dispatch port.
                                 } else {
-                                    pending.socket.try_write(input.as_ref())
+                                    transfer()
                                 };
                                 #[cfg(not(test))]
-                                let result = pending.socket.try_write(input.as_ref());
+                                let result = transfer();
                                 match result {
                                     Ok(None) => {
                                         // Each supported transport returns None only
@@ -2048,6 +2076,9 @@ impl OutboundStream for Handle {
                                         connection
                                             .test_wait_write_gate(TestWritePoint::NoProgress)
                                             .await;
+                                        if would_block.is_some() {
+                                            break Ok(None);
+                                        }
                                         pending
                                             .socket
                                             .writable()
@@ -2073,7 +2104,7 @@ impl OutboundStream for Handle {
                                                 .await
                                                 .map_err(|_| error(StreamErrorCode::IoFailed))?;
                                         }
-                                        break Ok(count);
+                                        break Ok(Some(count));
                                     }
                                     Err(error) => {
                                         *accepted = error.accepted_prefix_bytes;
@@ -2086,8 +2117,14 @@ impl OutboundStream for Handle {
                         .and_then(|value| value)
                 };
                 let count = match result {
-                    Ok(count) if count != 0 => count,
-                    Ok(_) => {
+                    Ok(None) => {
+                        connection
+                            .confirm_no_progress(&flight.pending, &mut flight.call)
+                            .await?;
+                        return Ok(would_block.expect("immediate write result")());
+                    }
+                    Ok(Some(count)) if count != 0 => count,
+                    Ok(Some(_)) => {
                         connection.abort(StreamErrorCode::IoFailed);
                         connection.audit_ref(&mut flight.call, false).await?;
                         return Err(error(StreamErrorCode::IoFailed).uncertain(true));
@@ -2126,10 +2163,13 @@ impl OutboundStream for Handle {
                     return Err(connection.terminal_error(failure).uncertain(true));
                 }
                 flight.possible = false;
-                Ok(u32::try_from(count).expect("bounded chunk"))
+                Ok(written(u32::try_from(count).expect("bounded chunk")))
             },
         )?;
         let pending = self.connection.pending(1, timeout)?;
+        if would_block.is_some() {
+            pending.socket.require_immediate_tcp()?;
+        }
         let window = self.connection.scope.reserve_chunk(maximum)?;
         let input = WriteInput {
             input: self.connection.transfer.input_with(maximum, produce)?,
@@ -2138,12 +2178,61 @@ impl OutboundStream for Handle {
             _window: window,
             _connection: self.connection.clone(),
         };
+        if would_block.is_some() && input.input.as_ref().is_empty() {
+            return Err(error(StreamErrorCode::InvalidInput));
+        }
         let cost = CapabilityCallCost::new(0)
             .with_typed_input_bytes(input.input.as_ref().len())
             .with_typed_request_digest(CapabilityRequestDigest::from_parts(&[input
                 .input
                 .as_ref()])?);
         Ok(prepared.finish((pending, input, cost)))
+    }
+}
+
+impl OutboundStream for Handle {
+    fn read(&self, maximum: usize, timeout: Option<u32>) -> StreamOperation<Option<IoOutputChunk>> {
+        self.read_with(maximum, timeout, std::convert::identity, None)
+    }
+    fn try_read(&self, maximum: usize) -> StreamOperation<StreamReadResult> {
+        self.read_with(
+            maximum,
+            None,
+            |chunk| chunk.map_or(StreamReadResult::Eof, StreamReadResult::Bytes),
+            Some(|| StreamReadResult::WouldBlock),
+        )
+    }
+    fn try_write_from(
+        &self,
+        maximum: usize,
+        produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
+    ) -> StreamOperation<StreamWriteResult> {
+        self.write_with(
+            maximum,
+            None,
+            produce,
+            StreamWriteResult::Written,
+            Some(|| StreamWriteResult::WouldBlock),
+        )
+    }
+    fn write_from(
+        &self,
+        maximum: usize,
+        timeout: Option<u32>,
+        produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
+    ) -> StreamOperation<u32> {
+        self.write_with(maximum, timeout, produce, std::convert::identity, None)
+    }
+    fn write(
+        &self,
+        bytes: Vec<u8>,
+        timeout: Option<u32>,
+    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
+        let maximum = bytes.capacity();
+        let mut bytes = Some(bytes);
+        self.write_from(maximum, timeout, &mut || {
+            Ok(bytes.take().expect("single producer"))
+        })
     }
     fn ready(
         &self,
