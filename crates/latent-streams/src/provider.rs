@@ -815,6 +815,17 @@ impl StreamProvider {
     }
 }
 impl OutboundStreamInvoker for StreamProvider {
+    fn supports_nonblocking(&self) -> bool {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        {
+            self.inner.native_bank.is_none()
+        }
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        {
+            false
+        }
+    }
+
     fn observe(
         &self,
         session: &CapabilitySession,

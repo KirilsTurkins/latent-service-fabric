@@ -154,14 +154,23 @@ impl WasmtimeConfig {
                 "execution-isolation-profile".into(),
                 self.execution_isolation_profile.name().into(),
             );
-            let abi = if self.http_phase_timing {
+            let abi = if self.nonblocking_outbound_streams {
+                fields.insert(
+                    "http-phase-timing".into(),
+                    self.http_phase_timing.to_string(),
+                );
+                latent_core::PHASE3_HOST_ABI_V8
+            } else if self.http_phase_timing {
                 latent_core::PHASE3_HOST_ABI_V7
             } else if self.owned_native_threads {
                 latent_core::PHASE3_HOST_ABI_V6
             } else {
                 latent_core::PHASE3_HOST_ABI_CURRENT
             };
-            let abi_digest = if self.http_phase_timing || self.owned_native_threads {
+            let abi_digest = if self.nonblocking_outbound_streams
+                || self.http_phase_timing
+                || self.owned_native_threads
+            {
                 crate::bindings::host_abi_digest_for(abi)
             } else {
                 crate::bindings::host_abi_digest()

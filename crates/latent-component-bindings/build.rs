@@ -42,6 +42,7 @@ fn main() -> io::Result<()> {
     write_activation_bindings(&output, &platform_wit)?;
     write_native_bindings(&output, &platform_wit)?;
     write_http_phase_bindings(&output, &platform_wit)?;
+    write_network_nonblocking_bindings(&output, &platform_wit)?;
 
     println!(
         "cargo:rerun-if-changed={}",
@@ -411,6 +412,29 @@ fn write_http_phase_bindings(output: &Path, platform: &Path) -> io::Result<()> {
             path: {path}, world: "latent:http-phase-host/profile@0.1.0",
             imports: {{ default: async | trappable }}, exports: {{ default: async }},
             with: {{ "latent:http/streaming@0.3.0": crate::host::streaming::latent::http0_3_0::streaming }},
+        }});"#
+        ),
+    )
+}
+
+fn write_network_nonblocking_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("network-nonblocking-wit");
+    recreate(&wit)?;
+    for package in ["network", "network-nonblocking"] {
+        copy_wit_tree(&platform.join(package), &wit.join("deps").join(package))?;
+    }
+    fs::write(
+        wit.join("world.wit"),
+        "package latent:network-nonblocking-host@0.2.0; world profile { import latent:network/streams@0.1.0; import latent:network-nonblocking/streams@0.2.0; }\n",
+    )?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("network_nonblocking_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+            path: {path}, world: "latent:network-nonblocking-host/profile@0.2.0",
+            imports: {{ default: async | trappable }}, exports: {{ default: async }},
+            with: {{ "latent:network/streams@0.1.0": crate::host::activation::latent::network::streams }},
         }});"#
         ),
     )

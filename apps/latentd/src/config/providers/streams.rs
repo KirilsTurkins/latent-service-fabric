@@ -10,6 +10,8 @@ use std::path::{Component, Path};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StreamInstallation {
     pub identity: ProviderIdentity,
+    #[serde(default)]
+    pub nonblocking: bool,
     pub configuration: latent_streams::StreamProviderConfig,
 }
 impl StreamInstallation {
@@ -43,6 +45,9 @@ impl StreamInstallation {
     ) -> Result<(), PlatformError> {
         if !cfg!(feature = "development-outbound-streams") {
             return Err(invalid("providers.outboundStreams.profile-disabled"));
+        }
+        if self.nonblocking && !cfg!(target_os = "linux") {
+            return Err(invalid("providers.outboundStreams.nonblocking"));
         }
         self.identity.validate()?;
         self.configuration

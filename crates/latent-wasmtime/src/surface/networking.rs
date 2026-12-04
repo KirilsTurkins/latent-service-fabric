@@ -78,6 +78,46 @@ pub(crate) fn validate(
         return Err(mismatch());
     };
     let valid = match name {
+        "begin-connect" => handle(result.ok(), "connect-attempt", true),
+        "get-connect-status" => handle(first, "connect-attempt", false),
+        "finish-connect" => {
+            handle(first, "connect-attempt", true) && handle(result.ok(), "connection", true)
+        }
+        "cancel-connect" => handle(first, "connect-attempt", true),
+        "try-read" => {
+            let bytes = match result.ok() {
+                Some(Type::Variant(outcome)) => outcome
+                    .cases()
+                    .find(|case| case.name == "bytes")
+                    .and_then(|case| case.ty),
+                _ => None,
+            };
+            handle(first, "connection", false) && handle(bytes, "chunk", true)
+        }
+        "try-write" => handle(first, "connection", false),
+        "observe" => {
+            let target = match first {
+                Some(Type::List(list)) => match list.ty() {
+                    Type::Record(watch) => watch
+                        .fields()
+                        .find(|field| field.name == "target")
+                        .map(|field| field.ty),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(Type::Variant(target)) = target else {
+                return Err(mismatch());
+            };
+            let actual = |name| {
+                target
+                    .cases()
+                    .find(|case| case.name == name)
+                    .and_then(|case| case.ty)
+            };
+            handle(actual("established"), "connection", false)
+                && handle(actual("connecting"), "connect-attempt", false)
+        }
         "connect" => handle(result.ok(), "connection", true),
         "read" => {
             let chunk = match result.ok() {
@@ -96,4 +136,43 @@ pub(crate) fn validate(
     } else {
         Err(mismatch())
     }
+}
+
+/// Every retained v1 handle in the companion must alias the original nominal
+/// resource. Compilers may remove an unused type from the component import.
+pub(crate) fn validate_companion_aliases(
+    component: &wasmtime::component::types::Component,
+    engine: &Engine,
+) -> Result<(), PlatformError> {
+    use latent_capabilities::broker::network::{nonblocking::INTERFACE, STREAM_CAPABILITY};
+    let instance = |selected| {
+        component
+            .imports(engine)
+            .find_map(|(name, item)| match item.ty {
+                ComponentItem::ComponentInstance(instance) if name == selected => Some(instance),
+                _ => None,
+            })
+    };
+    let Some(companion) = instance(INTERFACE) else {
+        return Ok(());
+    };
+    let original = instance(STREAM_CAPABILITY);
+    for alias in ["connection", "chunk"] {
+        let resource = |interface: &ComponentInstance| {
+            interface
+                .exports(engine)
+                .find_map(|(name, item)| match item.ty {
+                    ComponentItem::Resource(value) if name == alias => Some(value),
+                    _ => None,
+                })
+        };
+        if let Some(value) = resource(&companion) {
+            if original.as_ref().and_then(resource) != Some(value) {
+                return Err(incompatible(
+                    "nonblocking stream handle differs from its original resource",
+                ));
+            }
+        }
+    }
+    Ok(())
 }

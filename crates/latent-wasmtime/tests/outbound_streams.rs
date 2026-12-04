@@ -1,12 +1,19 @@
 //! Executed canonical resource guests and real TCP peers. These tests qualify
 //! the shared transport ABI; they do not claim a standard-language library port.
 #![cfg(target_os = "linux")]
+#[path = "outbound_streams/companion.rs"]
+mod companion;
 #[path = "outbound_streams/component.rs"]
 mod component;
 #[path = "outbound_streams/fixture.rs"]
 mod fixture;
 #[path = "outbound_streams/packages.rs"]
 mod packages;
+#[path = "../../latent-signing/tests/build_provenance/support.rs"]
+#[allow(dead_code)]
+mod provenance;
+#[path = "guest_sdk/package.rs"]
+mod signing;
 #[path = "generic_backend/support.rs"]
 #[allow(dead_code)]
 mod support;
@@ -288,4 +295,68 @@ async fn non_utf8_canonical_stream_encoding_is_rejected_before_any_store() {
         .await
         .unwrap()
         .is_clean());
+}
+
+#[tokio::test]
+async fn signed_nonblocking_companion_uses_one_original_connection_and_retires_every_owner() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let package = packages::probe(companion::bytes(port), companion::WORLD, true);
+    let grants: Vec<_> = package.surface().unwrap().capability_imports().collect();
+    assert_eq!(grants, [component::CAP]);
+    let directory = tempfile::tempdir().unwrap();
+    let publication = companion::publish(directory.path(), &package).await;
+    let fixture = Fixture::configured(port, Some(publication), true).await;
+    let peer = tokio::spawn(async move {
+        let (mut original, _) = listener.accept().await.unwrap();
+        let mut ping = [0; 4];
+        original.read_exact(&mut ping).await.unwrap();
+        assert_eq!(&ping, b"PING");
+        original.write_all(b"PONG").await.unwrap();
+        closure(&mut original).await;
+        let (mut cancelled, _) = listener.accept().await.unwrap();
+        closure(&mut cancelled).await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), listener.accept())
+                .await
+                .is_err()
+        );
+    });
+    for (mode, expected, outbound) in [(0, 4, 1), (1, 1, 1), (2, 2, 0)] {
+        let (request, control) = fixture.request("mixed-version-original-stream", mode);
+        let report = fixture.backend.invoke_contained(request, &control).await;
+        let GuestOutcome::Returned {
+            output,
+            consumption,
+            ..
+        } = report.outcome.unwrap()
+        else {
+            panic!("companion mode {mode} trapped");
+        };
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&output).unwrap(),
+            serde_json::json!([expected]),
+            "mode {mode}"
+        );
+        let final_budget = control
+            .budget
+            .finalize_at(Some(&consumption), Instant::now());
+        assert!(final_budget.violation().is_none(), "{final_budget:?}");
+        assert_eq!(final_budget.consumption().outbound_requests, outbound);
+        assert_eq!(report.cleanup, ExecutionCleanup::Reusable);
+        drop(output);
+        fixture.idle();
+        assert_eq!(control.budget.outstanding_reservations(), 0);
+        assert_eq!(control.budget.host_memory_bytes(), 0);
+        assert_eq!(fixture.io.snapshot(), IoSnapshot::default());
+        assert_eq!(fixture.pools.snapshot().unwrap().connections, 0);
+        println!("NONBLOCKING_STREAM_CASE {}", serde_json::json!({
+            "scenario": mode, "value": expected, "outboundRequests": final_budget.consumption().outbound_requests,
+            "hostMemoryBytesAfterCleanup": control.budget.host_memory_bytes(), "liveConnections": fixture.pools.snapshot().unwrap().connections,
+        }));
+    }
+    tokio::time::timeout(Duration::from_secs(3), peer)
+        .await
+        .unwrap()
+        .unwrap();
 }

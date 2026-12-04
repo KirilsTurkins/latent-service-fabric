@@ -522,6 +522,11 @@ impl StreamLifecycle {
 }
 
 impl OutboundStreamInvoker for StreamLifecycle {
+    fn supports_nonblocking(&self) -> bool {
+        self.accepting_provider()
+            .is_ok_and(|provider| provider.supports_nonblocking())
+    }
+
     fn begin_connect(
         &self,
         session: &CapabilitySession,

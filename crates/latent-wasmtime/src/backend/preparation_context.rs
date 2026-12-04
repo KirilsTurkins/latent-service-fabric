@@ -195,6 +195,16 @@ impl PreparationContext {
             })?;
         }
         if let Some(invoker) = self.outbound_streams() {
+            if self.config.nonblocking_outbound_streams && invoker.supports_nonblocking() {
+                crate::host::networking::nonblocking::install(&mut linker, Arc::clone(&invoker))
+                    .map_err(|_| {
+                        platform_error(
+                            PlatformErrorCode::Internal,
+                            "failed to bind nonblocking outbound streams",
+                            false,
+                        )
+                    })?;
+            }
             crate::host::networking::install(&mut linker, invoker).map_err(|_| {
                 platform_error(
                     PlatformErrorCode::Internal,
