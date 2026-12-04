@@ -350,10 +350,13 @@ async fn signed_nonblocking_companion_uses_one_original_connection_and_retires_e
         assert_eq!(control.budget.host_memory_bytes(), 0);
         assert_eq!(fixture.io.snapshot(), IoSnapshot::default());
         assert_eq!(fixture.pools.snapshot().unwrap().connections, 0);
-        println!("NONBLOCKING_STREAM_CASE {}", serde_json::json!({
-            "scenario": mode, "value": expected, "outboundRequests": final_budget.consumption().outbound_requests,
-            "hostMemoryBytesAfterCleanup": control.budget.host_memory_bytes(), "liveConnections": fixture.pools.snapshot().unwrap().connections,
-        }));
+        println!(
+            "NONBLOCKING_STREAM_CASE {}",
+            serde_json::json!({
+                "scenario": mode, "value": expected, "outboundRequests": final_budget.consumption().outbound_requests,
+                "hostMemoryBytesAfterCleanup": control.budget.host_memory_bytes(), "liveConnections": fixture.pools.snapshot().unwrap().connections,
+            })
+        );
     }
     tokio::time::timeout(Duration::from_secs(3), peer)
         .await
