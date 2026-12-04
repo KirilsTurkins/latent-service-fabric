@@ -1,0 +1,245 @@
+{
+  "issue": 739,
+  "controllerRevision": "cee7dace2e4066ff89340470d0b467fa2545599a",
+  "nativeSourceRevision": "58c11f86b1423936209c6cd38c872df9874d18c7",
+  "client": "github.com/emersion/go-smtp@v0.26.0",
+  "profileFeature": "development-outbound-streams",
+  "componentDigest": "sha256:1467ea0dc16150735a53f22496c4a69ce9ea6f3c31bf8393a0eee6f07f967327",
+  "componentBytes": 10479943,
+  "applicationSourceDigest": "sha256:bde007ec0648a211572047814c404117b860c4f57499e6b1850edcc439ecbf8e",
+  "nativeBinaries": {
+    "latent": "sha256:43f3629139af3d28e0e20341c6b2039928a119b7c99803262ca59ff539405625",
+    "latentd": "sha256:bff769bea80601c8d75bf591d8e1143e8e84f9c7e5cdd70dd1c270df8c17f40a",
+    "capsule_authoring": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa"
+  },
+  "compilerInputsDigest": "sha256:6d4711a3682839224f84284f78c05e670b8f22f5443e950c1535136b9cf09f8a",
+  "profile": "go-component-activation-v7",
+  "caseNames": [
+    "missing-grant",
+    "http-get-only",
+    "allowed",
+    "alternate",
+    "fresh-allowed",
+    "unchanged-reload",
+    "publish-current",
+    "revoked"
+  ],
+  "independentNodes": [
+    {
+      "reportDigest": "sha256:39631136d69aedc5d15233523cecd743c930c5e12a05d1cfecac0bc0c2862641",
+      "publication": "publication:sha256:3340dcd9317949f891ff0985848326a375f561b8c33ef74010f92aab592335f2",
+      "actions": [
+        {
+          "action": "unchanged-reload",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 3,
+          "operationResult": "rejected-or-unconfirmed",
+          "failureCode": "StateConflict",
+          "after": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "control": {
+            "operation": "observe",
+            "outcome": "sampled-not-authority",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        },
+        {
+          "action": "publish-current",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 4,
+          "operationResult": "observed",
+          "failureCode": null,
+          "after": {
+            "connections": 0,
+            "pending_operations": 0,
+            "owners": 0
+          },
+          "control": {
+            "operation": "publish-bindings",
+            "outcome": "installed-generation-bindings-published",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        }
+      ],
+      "acceptedConnections": 4,
+      "alternateConnections": 0,
+      "streamOwners": 0,
+      "quarantinedConnections": 0,
+      "deploymentDeleted": true,
+      "cleanShutdown": true
+    },
+    {
+      "reportDigest": "sha256:25e57738cbbf109dc40c6baeddab5e2bd2a903c410bae7388878bdec3b56ecd4",
+      "publication": "publication:sha256:3340dcd9317949f891ff0985848326a375f561b8c33ef74010f92aab592335f2",
+      "actions": [
+        {
+          "action": "unchanged-reload",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 3,
+          "operationResult": "rejected-or-unconfirmed",
+          "failureCode": "StateConflict",
+          "after": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "control": {
+            "operation": "observe",
+            "outcome": "sampled-not-authority",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        },
+        {
+          "action": "publish-current",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 4,
+          "operationResult": "observed",
+          "failureCode": null,
+          "after": {
+            "connections": 0,
+            "pending_operations": 0,
+            "owners": 0
+          },
+          "control": {
+            "operation": "publish-bindings",
+            "outcome": "installed-generation-bindings-published",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        }
+      ],
+      "acceptedConnections": 4,
+      "alternateConnections": 0,
+      "streamOwners": 0,
+      "quarantinedConnections": 0,
+      "deploymentDeleted": true,
+      "cleanShutdown": true
+    },
+    {
+      "reportDigest": "sha256:b25df8c31d264a3021830d6d0695b43edb6fc531c0fab6cc18bd362ce588f0b5",
+      "publication": "publication:sha256:3340dcd9317949f891ff0985848326a375f561b8c33ef74010f92aab592335f2",
+      "actions": [
+        {
+          "action": "unchanged-reload",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 3,
+          "operationResult": "rejected-or-unconfirmed",
+          "failureCode": "StateConflict",
+          "after": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "control": {
+            "operation": "observe",
+            "outcome": "sampled-not-authority",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        },
+        {
+          "action": "publish-current",
+          "before": {
+            "connections": 1,
+            "pending_operations": 1,
+            "owners": 1
+          },
+          "greetingBytesSentBeforeSignal": 0,
+          "peerAttempt": 4,
+          "operationResult": "observed",
+          "failureCode": null,
+          "after": {
+            "connections": 0,
+            "pending_operations": 0,
+            "owners": 0
+          },
+          "control": {
+            "operation": "publish-bindings",
+            "outcome": "installed-generation-bindings-published",
+            "configuredGeneration": 1,
+            "installedBindingGeneration": 1,
+            "bindingPublicationPending": false,
+            "executionPermission": false,
+            "failureCode": null
+          },
+          "value": "published-smtp-plain",
+          "permittedPeerContacts": 1,
+          "alternatePeerContacts": 0,
+          "chargedOutboundRequests": 1
+        }
+      ],
+      "acceptedConnections": 4,
+      "alternateConnections": 0,
+      "streamOwners": 0,
+      "quarantinedConnections": 0,
+      "deploymentDeleted": true,
+      "cleanShutdown": true
+    }
+  ]
+}
