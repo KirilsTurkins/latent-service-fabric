@@ -1,0 +1,126 @@
+"""Observe a protected drain on the published client while its original TCP read is pending."""
+import os
+import signal
+import time
+
+from tools.outbound_stream_operator import CAPABILITY, PROFILE
+from tools.phase2_operator_process import read_json, require, write_json
+from tools.phase2_operator_scenario import NODE_ID
+from tools.rust_capsule_node import call, finish_call, start_call
+
+
+def wait_after_stop(client, config):
+    # The enforced authority persists this upper bound on its next valid startup.
+    authority = read_json(config)["supplyChain"]
+    seconds = authority["clockLeaseSeconds"]
+    require(authority["mode"] == "enforced" and type(seconds) is int and 1 <= seconds <= 5,
+            "stream-drain-restart-clock-lease")
+    ready = time.monotonic() + seconds
+    require(ready < client.deadline, "stream-drain-restart-deadline")
+    while (remaining := ready - time.monotonic()) > 0:
+        client.cancellation.check()
+        time.sleep(min(0.025, remaining))
+
+
+def node_usage(client, target):
+    return client.call("capability", "list", "--deployment", target["name"], "--provider", PROFILE,
+                       "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1")["data"]["nodeUsage"]
+
+
+def read_journal(client, process):
+    args = ("audit", "query", "--scope", "tenant", "--from-unix-millis", str(process.authoring_started_unix_millis),
+            "--to-unix-millis", str(time.time_ns() // 1_000_000), "--page-size", "32")
+    attempts, outcomes, token = [], [], None
+    for _ in range(24):
+        extra = ("--page-token", token) if token is not None else ()
+        page = client.call(*args, *extra)["data"]
+        for record in page["records"]:
+            payload = record["data"]
+            value = payload.get("attempt") or payload.get("outcome") or {}
+            identity = (value.get("identities") or {}).get("capability") or {}
+            if (identity.get("rootActivation"), identity.get("capability"), identity.get("operation")) != (
+                    process.authoring_activation, CAPABILITY, "read"):
+                continue
+            if "attempt" in payload:
+                attempts.append(record["sequence"])
+            if "outcome" in payload:
+                outcomes.append((value["attemptSequence"], value["result"], value["reason"]))
+        token = page["page"]["nextPageToken"]
+        if token is None:
+            return attempts, outcomes
+    raise ValueError("stream-drain-audit-page-limit")
+
+
+def pending_read(client, target, process, until):
+    while time.monotonic() < until and not process.owner.exited():
+        attempts, outcomes = read_journal(client, process)
+        require(len(attempts) <= 1 and not outcomes, "stream-drain-read-already-finished")
+        if attempts:
+            usage = node_usage(client, target)
+            counters = usage["counters"]
+            if not usage["unavailable"] and all(int(counters["stream_" + key]) == 1
+                                               for key in ("owners", "connections", "pending_operations")):
+                require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
+                        and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
+                return attempts[0], usage
+        time.sleep(0.005)
+    raise ValueError("stream-drain-pending-read-deadline")
+
+
+def drain_pending_read(client, node, config, provider, target, template, listener, output):
+    port = listener.getsockname()[1]
+    idle = read_json(config)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
+    process = start_call(client, target, template, "reachable", [port], "stream-example-drain-held")
+    try:
+        listener.settimeout(min(60, client.deadline - time.monotonic()))
+        with listener.accept()[0] as connection:
+            connection.settimeout(idle)
+            require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
+            opened = time.monotonic()
+            sequence, before = pending_read(client, target, process, min(client.deadline, opened + idle))
+            require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
+            os.kill(node.owner.process.pid, signal.SIGUSR2)
+            elapsed = time.monotonic() - opened
+            require(elapsed < idle, "stream-drain-signal-before-timeout")
+            event = node.line(min(client.deadline, time.monotonic() + 35))
+            held = finish_call(client, process)
+    finally:
+        process.close()
+    require(event["schemaVersion"] == "latent.standalone.status.v1" and event["event"] == "stream-control"
+            and event["nodeId"] == NODE_ID and event["operationResult"] == "observed" and event["failureCode"] is None,
+            "stream-drain-control-event")
+    control = event["control"]
+    stream = control["stream"]
+    epoch = int(provider["configurationEpoch"])
+    require(control["operation"] == "drain" and control["outcome"] == "retirement-unconfirmed"
+            and control["configuredGeneration"] == control["installedBindingGeneration"] == epoch
+            and control["executionPermission"] is False and control["bindingPublicationPending"] is False
+            and control["failureCode"] is None and stream["configurationEpoch"] == epoch
+            and stream["configurationDigest"] == provider["configurationDigest"] and stream["stopped"]
+            and stream["currentGenerationRetired"] and stream["usage"]["owners"] == 0, "stream-drain-status")
+    attempts, outcomes = read_journal(client, process)
+    require(attempts == [sequence] and outcomes == [(sequence, "AUDIT_OPERATION_RESULT_UNKNOWN", "mutation-uncertain")],
+            "stream-drain-original-read-outcome")
+    charged = held["response"]["data"]["consumption"]
+    require(held["processReaped"] and held["response"]["outcomeKnown"] and held["exitCode"] == 4
+            and held["decoded"] is None and held["response"]["error"]["code"] == "guest-trap"
+            and int(charged["outboundRequests"]) == 1 and int(charged["cpuFuel"]) > 0, "stream-drain-original-activation")
+    stopped = call(client, target, template, "reachable", [port], "stream-example-drain-stopped")
+    denied = stopped["response"]["data"]["consumption"]
+    require(stopped["processReaped"] and stopped["response"]["outcomeKnown"] and stopped["exitCode"] == 4
+            and stopped["response"]["error"]["code"] == "permission-denied"
+            and all(int(denied[key]) == 0 for key in ("outboundRequests", "cpuFuel", "peakMemoryBytes")),
+            "stream-drain-refused-before-entry")
+    after = node_usage(client, target)
+    counters = after["counters"]
+    require(not after["unavailable"] and int(counters["stream_configuration_epoch"]) == epoch
+            and int(counters["stream_stopped"]) == 1 and int(after["streamQuarantinedConnections"]) == 0
+            and all(int(counters["stream_" + key]) == 0 for key in
+                    ("owners", "connections", "pending_operations", "retained_chunks", "maintenance_owners")),
+            "stream-drain-physical-retirement")
+    row = {"readAttempt": sequence, "readOutcome": outcomes[0][1], "readReason": outcomes[0][2],
+           "held": {"activation": held["activation"], "error": "guest-trap", "consumption": charged},
+           "stopped": {"activation": stopped["activation"], "error": "permission-denied", "consumption": denied},
+           "usageBefore": before, "control": event, "usageAfter": after, "signalMillisAfterHalfClose": round(elapsed * 1000, 2)}
+    write_json(output / "operator-drain.json", row)
+    return row

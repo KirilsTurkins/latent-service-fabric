@@ -419,6 +419,17 @@ revocation, the driver checks the original destination again, deletes the
 deployment and verifies clean shutdown. The run writes its measured outcomes
 and component digest to `$work/result/result.json`.
 
+Pass `--drain-provider` to the same command to hold the peer open after the
+client's send half-close. The driver waits for the signed invocation's read
+attempt in the tenant audit and for a live pending operation in node usage
+before it sends `SIGUSR2`. It records the interrupted read, the original
+invocation's charge, the drain status and the refusal of a fresh invocation
+while the provider is stopped. It then stops the node, waits for its configured
+clock lease and reopens the same protected configuration. The original signed
+publication must reach the peer again under its existing grant before revocation.
+The per-read observations are in `operator-drain.json` and the successful
+restart is recorded in `result.json`.
+
 The [standalone run](../testing/evidence/stream-operator-standard-client-2026-12-03.json)
 records the selected npm source, signed publication and native executable
 digests. The granted peer received one connection. The alternate peer and
