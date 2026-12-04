@@ -244,6 +244,20 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         with self.assertRaises(WorkflowError):
             fixture.selected_fixture(True, reset_notification=True)
 
+    def test_managed_programme_retains_full_records_under_its_bounded_writer(self):
+        from tools.phase2_operator_process import WorkflowError
+        from tools.run_rust_capsule_workflow import MANAGED_TASK_RECEIPT_BYTES, WORKFLOW_RECEIPT_BYTES, write_workflow_receipt
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'workflow.json'
+            record = {'sample': 'x' * WORKFLOW_RECEIPT_BYTES}
+            with self.assertRaisesRegex(WorkflowError, 'authoring-workflow-receipt-bound'):
+                write_workflow_receipt(path, record)
+            write_workflow_receipt(path, record, maximum_bytes=MANAGED_TASK_RECEIPT_BYTES)
+            self.assertEqual(json.loads(path.read_bytes()), record)
+            record['sample'] = 'x' * MANAGED_TASK_RECEIPT_BYTES
+            with self.assertRaisesRegex(WorkflowError, 'authoring-workflow-receipt-bound'):
+                write_workflow_receipt(path.with_name('FAILED.json'), record, maximum_bytes=MANAGED_TASK_RECEIPT_BYTES)
+
     def test_runtime_selector_adds_the_selected_bounded_probes(self):
         from tools import dotnet_task_runtime_fixture as fixture, dotnet_task_runtime_probe as probe
         from tools.phase2_operator_process import WorkflowError
