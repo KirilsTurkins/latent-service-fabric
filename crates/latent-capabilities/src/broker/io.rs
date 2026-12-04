@@ -726,7 +726,21 @@ impl IoCall {
         self.operation
             .with_session(|session| session.prepare_io_future_with(make))
     }
+    /// Revalidate the original accepted call immediately before physical work.
     pub fn recheck_authority(&self) -> Result<(), PlatformError> {
+        self.with_running_call(ProviderCall::recheck_authority)
+    }
+
+    /// Inspect an existing outbound connection for revocation from the idle
+    /// maintenance tick. Success grants no permission to touch the transport.
+    pub fn observe_idle_stream(&self) -> Result<(), PlatformError> {
+        self.with_running_call(ProviderCall::observe_idle_stream)
+    }
+
+    fn with_running_call(
+        &self,
+        check: fn(&mut ProviderCall) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
         self.checkpoint()?;
         let mut state = self
             .operation
@@ -736,7 +750,7 @@ impl IoCall {
         let Authority::Running(call) = &mut state.authority else {
             return Err(denied());
         };
-        call.recheck_authority()
+        check(call)
     }
     #[must_use]
     pub fn job_waiter(&self) -> IoJobWaiter {

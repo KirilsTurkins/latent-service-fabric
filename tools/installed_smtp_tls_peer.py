@@ -1,0 +1,105 @@
+"""A finite SMTP and STARTTLS peer for the installed Go client qualification."""
+import asyncio
+import ssl
+
+from tools.outbound_stream_fixture import MAX_ATTEMPTS, MAX_CONNECTIONS
+from tools.run_oci_registry_tests import tls_certificates
+
+
+class StartTlsPeer:
+    """The controller advances the peer during each original invocation."""
+
+    def __init__(self, directory):
+        directory.mkdir(mode=0o700)
+        self.server_name = 'mail.stream.test'
+        tls_certificates(directory, dns_names=(self.server_name,))
+        self.root_pem = (directory / 'ca.pem').read_text(encoding='ascii')
+        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.context.maximum_version = ssl.TLSVersion.TLSv1_3
+        self.context.options |= ssl.OP_NO_TICKET | ssl.OP_NO_RENEGOTIATION
+        self.context.load_cert_chain(directory / 'server.pem', directory / 'server.key')
+        self.loop = asyncio.new_event_loop()
+        self.clients, self.sessions = set(), []
+        self.attempts = self.expired = self.rejected = 0
+        try:
+            self.listener = self.loop.run_until_complete(asyncio.start_server(
+                self.accept, '127.0.0.1', 0, limit=512, backlog=MAX_CONNECTIONS))
+            self.port = self.listener.sockets[0].getsockname()[1]
+        except BaseException:
+            self.loop.close()
+            raise
+
+    def accept(self, reader, writer):
+        self.attempts += 1
+        if self.attempts > MAX_ATTEMPTS or len(self.clients) >= MAX_CONNECTIONS:
+            self.rejected += 1
+            writer.close()
+            return
+        task = self.loop.create_task(self.exchange(reader, writer))
+        self.clients.add(task)
+        task.add_done_callback(self.clients.discard)
+
+    async def exchange(self, reader, writer):
+        state = {'transport': 'tcp', 'upgraded': False, 'version': None,
+                 'handshakeRefused': False, 'noop': False, 'quit': False}
+        self.sessions.append(state)
+
+        async def send(reply):
+            writer.write(reply)
+            await writer.drain()
+
+        async def expect(line):
+            if await reader.readline() != line:
+                raise ValueError('installed-smtp-unexpected-command')
+
+        try:
+            async with asyncio.timeout(10):
+                await send(b'220 mail.stream.test\r\n')
+                await expect(b'EHLO localhost\r\n')
+                await send(b'250-mail.stream.test\r\n250 STARTTLS\r\n')
+                command = await reader.readline()
+                if command == b'STARTTLS\r\n':
+                    state['upgraded'] = True
+                    await send(b'220 Begin TLS\r\n')
+                    try:
+                        await writer.start_tls(self.context, ssl_handshake_timeout=3)
+                    except (ssl.SSLError, ConnectionResetError):
+                        state['handshakeRefused'] = True
+                        return
+                    state['version'] = writer.get_extra_info('ssl_object').version()
+                    await expect(b'EHLO localhost\r\n')
+                    await send(b'250 mail.stream.test\r\n')
+                    command = await reader.readline()
+                if command != b'NOOP\r\n':
+                    raise ValueError('installed-smtp-expected-noop')
+                state['noop'] = True
+                await send(b'250 OK\r\n')
+                await expect(b'QUIT\r\n')
+                state['quit'] = True
+                await send(b'221 Bye\r\n')
+        except TimeoutError:
+            self.expired += 1
+        except (OSError, ValueError):
+            self.rejected += 1
+        finally:
+            transport = writer.transport
+            if transport is not None:
+                writer.close()
+                try:
+                    await asyncio.wait_for(writer.wait_closed(), timeout=0.5)
+                except (OSError, TimeoutError):
+                    transport.abort()
+
+    def check(self):
+        self.loop.run_until_complete(asyncio.sleep(0))
+
+    def close(self):
+        self.listener.close()
+        for task in tuple(self.clients):
+            task.cancel()
+        if self.clients:
+            self.loop.run_until_complete(asyncio.gather(*self.clients, return_exceptions=True))
+        self.loop.run_until_complete(self.listener.wait_closed())
+        self.listener = None
+        self.loop.close()

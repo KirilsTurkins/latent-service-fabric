@@ -148,7 +148,8 @@ def overlay(goroot: Path, destination: Path, go_package: Path | None = None,
             *, sdk: Path | None = None, activation: bool = False, checkpoints: bool = False, timers: bool = False,
             initializers: bool = False, http_context: bool = False, standard_log: bool = False,
             managed_idle: bool = False, network_context: bool = False, queued_work: bool = False,
-            bounded_stacks: bool = False, managed_heap_bytes: int | None = None) -> Path:
+            bounded_stacks: bool = False, managed_heap_bytes: int | None = None,
+            managed_stack_bytes: int | None = None) -> Path:
     goroot, destination = checked_roots(goroot, destination)
     sources = checked_sources(goroot, PREIMAGES)
     if type(standard_log) is not bool:
@@ -225,9 +226,11 @@ def overlay(goroot: Path, destination: Path, go_package: Path | None = None,
     if queued_work:
         from tools.go_guest.queues import runtime_sources as queue_sources
         queue_sources(sources, sdk)
+    if managed_stack_bytes is not None and not bounded_stacks:
+        raise ValueError('Go-managed-stacks-require-activation-v7')
     if bounded_stacks:
         from tools.go_guest.stacks import runtime_sources as stack_sources
-        stack_sources(goroot, sources, sdk)
+        stack_sources(goroot, sources, sdk, managed_stack_bytes=managed_stack_bytes)
     if managed_heap_bytes is not None:
         if not bounded_stacks:
             raise ValueError("Go-managed-heap-requires-activation-v7")

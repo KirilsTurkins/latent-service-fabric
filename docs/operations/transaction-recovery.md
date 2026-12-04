@@ -161,6 +161,35 @@ the effect ID, disposition and dispatch attempt under current `inspect-effect`
 permission. An unavailable result or a query that failed to return a view is
 insufficient grounds for another edit. [Transaction HTTP](../development/transaction-http-v1.md#original-request-facts)
 
+## Inspect unresolved effects before retiring a publication
+
+With the node stopped, use the protected **transaction-recovery** command and
+the original signed publication's current namespace-inspect grant. Set the outer
+request's `publication` to that installed publication. The first request uses
+this action.
+
+```json
+{"action":"inspect-publication-effects"}
+```
+
+Save the complete request to `Request` with your publication and use the
+credential file provisioned for this offline operator.
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OfflineCredential" --tenant "$Tenant" \
+  --request-file "$Request"
+```
+
+
+Each result lists at most 16 unresolved effects with their original command,
+attempt, commit, binding, disposition and decoder profile. When `nextCursor`
+is present, send it as `cursor` in the next request for the same publication.
+A changed view, checkpoint generation or reviewed selection returns a
+conflict. Start again at the current view before drawing a retirement decision.
+Use each original effect's current status and separately authorized recovery
+plan for any disposition change.
+
 ## Choose operator actions deliberately
 
 To stop new dispatch while investigating an outage, use the authorized

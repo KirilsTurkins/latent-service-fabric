@@ -97,6 +97,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 runtime_profile = selected
             from tools.go_guest import heap
             heap_bytes = heap.budget(project, runtime_profile)
+            from tools.go_guest.stacks import span_budget
+            stack_limit = span_budget(project, runtime_profile)
             compiler = Compiler(temporary / "compiler", work / "vendor/lsf/sdk/go-guest", commands,
                                 offline_cache=offline_cache, source_root=project_path / "src", application_closure=closure,
                                 runtime_profile=runtime_profile)
@@ -110,7 +112,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             stage = "compile"
             component_path, generated = compiler.compile(work / "src", work / "wit", project["world"], temporary / "compiled",
                                                        runtime_profile=runtime_profile,
-                                                       **({"managed_heap_bytes": heap_bytes} if heap_bytes is not None else {}))
+                                                       **({"managed_heap_bytes": heap_bytes} if heap_bytes is not None else {}),
+                                                       **({"managed_stack_bytes": stack_limit} if stack_limit is not None else {}))
             binding_digest = digest(json.dumps(generated, sort_keys=True, separators=(",", ":")).encode())
             component = read_file(component_path, 64 * 1024 * 1024)
             (output / "component.wasm").write_bytes(component)
@@ -169,6 +172,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 source_inputs, component, materials, graph=closure.lock if closure is not None else None,
                 binding_digest=binding_digest, configuration={"profile": runtime_profile, "world": project['world'],
                     "target": "wasip1/wasm", "selection": closure.lock['selection'] if closure is not None else {},
+                    **({"managedStackBytes": stack_limit} if stack_limit is not None else {}),
                     **({"managedHeapBytes": heap_bytes} if heap_bytes is not None else {})}))
             finished = int(time.time())
             if finished < started or finished - started > 900 or time.monotonic() - start > 900:
