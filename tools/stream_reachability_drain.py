@@ -27,11 +27,10 @@ def node_usage(client, target):
                        "--contract-prefix", CAPABILITY, "--include-node-usage", "--page-size", "1")["data"]["nodeUsage"]
 
 
-def start_journal(client, process):
-    # The node freezes the high watermark when it accepts the first query.
-    # A client wall-clock cutoff can precede a read already in that snapshot.
-    args = ("audit", "query", "--scope", "tenant", "--from-unix-millis", str(process.authoring_started_unix_millis),
-            "--page-size", "128")
+def start_journal(client):
+    # Identify the read by its activation in the node's retained sequence range.
+    # The caller's wall clock does not determine which records belong to it.
+    args = ("audit", "query", "--scope", "tenant", "--page-size", "128")
     return args, client.call(*args)["data"]
 
 
@@ -42,7 +41,7 @@ def read_journal(client, process, record_limit, deadline, *, first_page=None):
     scanned = 0
     while time.monotonic() < deadline:
         if token is None:
-            args, page = first_page if first_page is not None else start_journal(client, process)
+            args, page = first_page if first_page is not None else start_journal(client)
         else:
             page = client.call(*args, "--page-token", token)["data"]
         coverage = page["coverage"]
@@ -82,6 +81,32 @@ def read_journal(client, process, record_limit, deadline, *, first_page=None):
     raise ValueError("stream-drain-audit-deadline")
 
 
+def settled_read(client, process, record_limit, sequence, output):
+    attempts, outcomes = [], []
+    snapshots = 0
+    try:
+        while time.monotonic() < client.deadline:
+            client.cancellation.check()
+            attempts, outcomes = read_journal(client, process, record_limit, client.deadline)
+            snapshots += 1
+            require(attempts == [sequence], "stream-drain-original-read-attempt")
+            if outcomes:
+                require(outcomes == [(sequence, "AUDIT_OPERATION_RESULT_UNKNOWN", "mutation-uncertain")],
+                        "stream-drain-original-read-outcome")
+                return outcomes[0]
+            # Dropping the call can enqueue its terminal audit record. A frozen
+            # snapshot cannot acquire that record after the writer appends it.
+            time.sleep(min(0.05, max(0, client.deadline - time.monotonic())))
+        raise ValueError("stream-drain-read-outcome-deadline")
+    finally:
+        write_json(output / "operator-drain-audit.json", {
+            "activation": process.authoring_activation, "expectedReadAttempt": sequence,
+            "completeSnapshots": snapshots, "readAttempts": attempts,
+            "readOutcomes": [{"attempt": attempt, "result": result, "reason": reason}
+                             for attempt, result, reason in outcomes],
+        })
+
+
 def snapshot_pending_stream(client, target, process, until):
     while time.monotonic() < until and not process.owner.exited():
         usage = node_usage(client, target)
@@ -90,7 +115,7 @@ def snapshot_pending_stream(client, target, process, until):
                                             for key in ("owners", "connections", "pending_operations")):
             # The first page freezes the journal before the signal. Reading its
             # remaining pages must not consume the held socket's idle timeout.
-            first = start_journal(client, process)
+            first = start_journal(client)
             require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
                     and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
             return first, usage
@@ -134,9 +159,7 @@ def drain_pending_read(client, node, config, provider, target, template, listene
     pending, prior_outcomes = read_journal(client, process, record_limit, client.deadline, first_page=first)
     require(len(pending) == 1 and not prior_outcomes, "stream-drain-original-read-not-pending")
     sequence = pending[0]
-    attempts, outcomes = read_journal(client, process, record_limit, client.deadline)
-    require(attempts == [sequence] and outcomes == [(sequence, "AUDIT_OPERATION_RESULT_UNKNOWN", "mutation-uncertain")],
-            "stream-drain-original-read-outcome")
+    _, read_result, read_reason = settled_read(client, process, record_limit, sequence, output)
     charged = held["response"]["data"]["consumption"]
     require(held["processReaped"] and held["response"]["outcomeKnown"] and held["exitCode"] == 4
             and held["decoded"] is None and held["response"]["error"]["code"] == "guest-trap"
@@ -154,7 +177,7 @@ def drain_pending_read(client, node, config, provider, target, template, listene
             and all(int(counters["stream_" + key]) == 0 for key in
                     ("owners", "connections", "pending_operations", "retained_chunks", "maintenance_owners")),
             "stream-drain-physical-retirement")
-    row = {"readAttempt": sequence, "readOutcome": outcomes[0][1], "readReason": outcomes[0][2],
+    row = {"readAttempt": sequence, "readOutcome": read_result, "readReason": read_reason,
            "held": {"activation": held["activation"], "error": "guest-trap", "consumption": charged},
            "stopped": {"activation": stopped["activation"], "error": "permission-denied", "consumption": denied},
            "usageBefore": before, "control": event, "usageAfter": after, "signalMillisAfterHalfClose": round(elapsed * 1000, 2)}
