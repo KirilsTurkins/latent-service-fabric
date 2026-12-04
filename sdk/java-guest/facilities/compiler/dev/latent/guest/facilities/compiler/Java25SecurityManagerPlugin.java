@@ -62,7 +62,7 @@ public final class Java25SecurityManagerPlugin implements TeaVMPlugin, ClassHold
         if (template == null) throw changed();
         var method = template.getMethod(descriptor);
         if (method == null || method.getProgram() == null
-                || !method.getModifiers().contains(ElementModifier.STATIC)) throw changed();
+                || !method.hasModifier(ElementModifier.STATIC)) throw changed();
         var copy = ModelUtils.copyMethod(method);
         copy.setLevel(AccessLevel.PUBLIC);
         return copy;
