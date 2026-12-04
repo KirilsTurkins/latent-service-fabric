@@ -38,7 +38,7 @@ class AuditCleanupReadiness(unittest.TestCase):
         self.assertEqual(client.call.call_count, 3)
         uncertain = SimpleNamespace(deadline=time.monotonic() + 10,
             call=Mock(return_value=observation({**idle, 'audit_unknown_outcomes': '1'})))
-        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain'):
+        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain-audit_unknown_outcomes-observed-1'):
             audit_cleanup_ready(uncertain)
         self.assertEqual(uncertain.call.call_count, 1)
         with patch('tools.go_standard_http_node.time.sleep'):

@@ -92,7 +92,8 @@ def operator_arguments(client, work, node, endpoint, publication, service):
 def invoke(client, target, component, allowed, alternate, case, port, expected, events, output):
     start = len(allowed.events)
     revision = selected_revision(client, target)
-    argument = ('timeout/' if case == 'timeout' else '') + str(port)
+    tagged = case in ('timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect')
+    argument = (case + '/' if tagged else '') + str(port)
     row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
     response = row['response']
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
@@ -101,13 +102,14 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     if case in ('missing', 'revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case == 'alternate' else 0)
+        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case in ('alternate', 'denied-connect') else 0)
                    and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
                    and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
         if not matches:
             write_json(output / (case + '-failed.json'), {
                 'case': case, 'component': component, 'exitCode': row['exitCode'],
-                'category': response['category'], 'expectedResultMatched': row['decoded'] == expected,
+                'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
+                'expectedResultMatched': row['decoded'] == expected,
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
         require(matches, 'java-socket-outcome-' + case)
     end = time.monotonic() + 2
@@ -180,6 +182,10 @@ def execute(artifact, native, output):
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
+        observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
+        observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+        observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+        observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
         observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
         observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)

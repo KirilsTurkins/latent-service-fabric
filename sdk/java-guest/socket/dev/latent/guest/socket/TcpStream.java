@@ -25,30 +25,64 @@ public final class TcpStream {
     private LatentNetworkStreamsConnection connection;
     private Activation.Lease owner;
     private int timeoutMillis;
-    private boolean closed, active, eof, inputShutdown, outputShutdown;
+    private boolean connecting, connected, closed, active, eof, inputShutdown, outputShutdown;
+    private int remotePort;
     private InputStream input;
     private OutputStream output;
 
-    private TcpStream() { }
+    public TcpStream() { }
 
-    public static TcpStream connect(String host, int port) throws IOException {
+    public synchronized void checkConnectable() throws SocketException {
+        open();
+        if (connected) throw new SocketException("Already connected");
+        if (connecting) throw new SocketException("Connection already in progress");
+    }
+
+    public void connect(String host, int port, int timeout) throws IOException {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
+        if (timeout < 0) throw new IllegalArgumentException("negative connect timeout");
         String destination = host == null ? "127.0.0.1" : host;
         var request = new LatentNetworkStreamsConnectRequest(destination, port,
-            LatentNetworkStreamsTransport.Tcp, Option.none());
-        var stream = new TcpStream();
-        stream.owner = Activation.owner(LatentRuntimeActivationOwnerKind.Native);
+            LatentNetworkStreamsTransport.Tcp, timeout == 0 ? Option.none() : Option.some((long)timeout));
+        synchronized (this) {
+            checkConnectable();
+            connecting = true;
+        }
         try {
+            var reservation = Activation.owner(LatentRuntimeActivationOwnerKind.Native);
             var result = LatentNetworkStreams.connect(request);
             if (result.isError()) {
-                stream.owner.close();
+                reservation.close();
                 throw error("connect", result.error(), 0);
             }
-            stream.connection = result.value();
-            return stream;
+            var opened = result.value();
+            synchronized (this) {
+                if (!closed) {
+                    owner = reservation;
+                    connection = opened;
+                    remotePort = port;
+                    connected = true;
+                    return;
+                }
+            }
+            // A sibling closed the Java socket while the original connect was pending.
+            try {
+                value("close", LatentNetworkStreams.close(opened), 0);
+                reservation.close();
+            } catch (IOException uncertain) {
+                Activation.fenceUncertainCompletion();
+                throw uncertain;
+            }
+            throw new SocketException("Socket is closed");
+        } catch (IOException failure) {
+            synchronized (this) { closed = true; }
+            throw failure;
         } catch (RuntimeException | Error uncertain) {
+            synchronized (this) { closed = true; }
             Activation.fenceUncertainCompletion();
             throw uncertain;
+        } finally {
+            synchronized (this) { connecting = false; }
         }
     }
 
@@ -74,8 +108,13 @@ public final class TcpStream {
         if (closed) throw new SocketException("Socket is closed");
     }
 
-    private synchronized void enter() throws SocketException {
+    private void requireConnected() throws SocketException {
         open();
+        if (!connected) throw new SocketException("Socket is not connected");
+    }
+
+    private synchronized void enter() throws SocketException {
+        requireConnected();
         if (active) throw new SocketException("Concurrent use of the same Java socket is unsupported");
         active = true;
     }
@@ -88,11 +127,13 @@ public final class TcpStream {
     }
     public synchronized int timeout() throws SocketException { open(); return timeoutMillis; }
     public synchronized boolean isClosed() { return closed; }
+    public synchronized boolean isConnected() { return connected; }
+    public synchronized int port() { return remotePort; }
     public synchronized boolean isInputShutdown() { return inputShutdown; }
     public synchronized boolean isOutputShutdown() { return outputShutdown; }
 
     public synchronized InputStream input() throws IOException {
-        open();
+        requireConnected();
         if (inputShutdown) throw new SocketException("Socket input is shut down");
         if (input == null) input = new InputStream() {
             @Override public int read() throws IOException {
@@ -108,7 +149,7 @@ public final class TcpStream {
     }
 
     public synchronized OutputStream output() throws IOException {
-        open();
+        requireConnected();
         if (outputShutdown) throw new SocketException("Socket output is shut down");
         if (output == null) output = new OutputStream() {
             @Override public void write(int byteValue) throws IOException {
@@ -178,6 +219,7 @@ public final class TcpStream {
     public void close() throws IOException {
         synchronized (this) {
             if (closed) return;
+            if (!connected) { closed = true; return; }
             enter();
             closed = true;
         }

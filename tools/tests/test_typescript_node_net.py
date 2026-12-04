@@ -919,6 +919,52 @@ for(const retained of [false,true]) {
 }
 """)
 
+    def test_closed_and_ending_write_errors_share_the_original_record_allowance(self):
+        self.javascript(r"""
+const f=fixture(), sockets=[new f.net.Socket(),new f.net.Socket()], callbacks=[];
+for (const socket of sockets) socket.on('error', cause=>assert.equal(cause.code,'ERR_SOCKET_CLOSED'));
+for (let index=0;index<16;++index) {
+  assert.equal(sockets[index%2].write('x', cause=>{
+    assert.equal(cause.code,'ERR_SOCKET_CLOSED'); callbacks.push(index);
+    if (!index) assert.throws(()=>sockets[1].write('x'), /RESOURCE_EXHAUSTED/);
+  }),false);
+}
+assert.throws(()=>sockets[0].write('x'), /RESOURCE_EXHAUSTED/);
+assert.deepEqual(callbacks,[]); await turn();
+assert.deepEqual(callbacks,Array.from({length:16},(_,i)=>i));
+assert.equal(sockets[0].write('x', cause=>callbacks.push(cause.code)),false);
+await turn(); assert.equal(callbacks.at(-1),'ERR_SOCKET_CLOSED'); assert.deepEqual(f.calls,[]);
+
+const trace=[], finished=deferred();
+const active=fixture({write(){assert.fail('write after end must not reach the peer')}});
+const live=active.net.connect(12345,'127.0.0.1');
+live.on('error',cause=>{assert.equal(cause.code,'ERR_STREAM_WRITE_AFTER_END');trace.push('error')});
+live.once('close',hadError=>{assert.equal(hadError,true);trace.push('close');finished.resolve()});
+live.once('connect',()=>{
+  live.end(); assert.equal(live.write('x',cause=>{
+    assert.equal(cause.code,'ERR_STREAM_WRITE_AFTER_END');trace.push('callback');
+  }),false);
+});
+await finished.promise; assert.deepEqual(trace,['callback','error','close']); active.transport.assertEmpty();
+""")
+
+    def test_uncertain_closed_write_scheduling_retains_its_single_shared_slot(self):
+        self.javascript(r"""
+const t=target(), queued=[], fault=new Error('original scheduling refusal');
+let refuse=true, calls=0;
+t.queueMicrotask=action=>{queued.push(action);if(refuse){refuse=false;throw fault}};
+const transport=createNodeNetTransport({},t,()=>({}));
+const net=createNodeNetModule(transport,Buffer,()=>false,t), first=new net.Socket(), other=new net.Socket();
+assert.throws(()=>first.write('x',()=>++calls), cause=>cause===fault);
+queued.shift()();
+assert.equal(calls,0); assert.equal(first.destroyed,false);
+other.on('error',()=>{});
+for(let i=0;i<15;++i)assert.equal(other.write('x',()=>++calls),false);
+assert.throws(()=>other.write('x'), /RESOURCE_EXHAUSTED/);
+while(queued.length)queued.shift()();
+assert.equal(calls,15); transport.assertEmpty();
+""")
+
     def test_shared_queue_reserves_actual_bytes_before_either_socket_copies(self):
         self.javascript(r"""
 const gate=deferred(),doneA=deferred(),doneB=deferred(),chunks=[];
