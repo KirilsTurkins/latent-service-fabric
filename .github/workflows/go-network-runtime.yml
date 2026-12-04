@@ -110,6 +110,7 @@ jobs:
             ${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm
             ${{ runner.temp }}/go-network-runtime/fixture/build/component.wit
             ${{ runner.temp }}/go-network-runtime/read-buffers/signed/result.json
+            ${{ runner.temp }}/go-network-runtime/read-buffers/signed/controls/*-peer.json
             ${{ runner.temp }}/go-network-runtime/read-buffers/package/standard-runtime-selection.json
           if-no-files-found: warn
           retention-days: 7

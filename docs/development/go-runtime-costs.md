@@ -32,6 +32,10 @@ execution. All sampled counters returned to zero after each call.
 
 Select `v7` and `qualify-read-buffers` in the existing **Execute the declared Go
 TCP component** workflow to run the signed cases and native boundary control.
+The workflow measures a successful read on its own runner, then varies the
+original activation memory limit until the exported function and the goroutine
+each return a catchable zero-byte read refusal. It records every attempted
+limit, the returned error and the peer's observed byte count.
 
 ## Running the current reference
 

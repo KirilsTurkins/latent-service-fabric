@@ -72,7 +72,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "go-network-runtime-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-network-runtime/*.json\n${{ runner.temp }}/go-network-runtime/*.log\n${{ runner.temp }}/go-network-runtime/fixture/GO-NETWORK-COMPILE.json\n${{ runner.temp }}/go-network-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-network-runtime/fixture/logs/**\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wit\n${{ runner.temp }}/go-network-runtime/read-buffers/signed/result.json\n${{ runner.temp }}/go-network-runtime/read-buffers/package/standard-runtime-selection.json\n",
+          "path": "${{ runner.temp }}/go-network-runtime/*.json\n${{ runner.temp }}/go-network-runtime/*.log\n${{ runner.temp }}/go-network-runtime/fixture/GO-NETWORK-COMPILE.json\n${{ runner.temp }}/go-network-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-network-runtime/fixture/logs/**\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-network-runtime/fixture/build/component.wit\n${{ runner.temp }}/go-network-runtime/read-buffers/signed/result.json\n${{ runner.temp }}/go-network-runtime/read-buffers/signed/controls/*-peer.json\n${{ runner.temp }}/go-network-runtime/read-buffers/package/standard-runtime-selection.json\n",
           "retention-days": 7
         }
       }

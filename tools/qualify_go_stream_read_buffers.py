@@ -148,11 +148,37 @@ def exercise(client, target, listener, mode, label, expected, *, memory=None):
         case['result'] = 'read-refused'
     else:
         require(expected == 'bounded' and row['exitCode'] == 4 and case['error'] == 'resource-exhausted'
-                and delivered == 0 and int(case['usage']['cpuFuel']) > 0 and connected == closed,
+                and delivered == 0 and connected == closed and (not connected or int(case['usage']['cpuFuel']) > 0),
                 'go-window-original-activation-budget-' + label)
         case['result'] = 'activation-refused'
     write_json(client.evidence / (label + '-peer.json'), case)
     return case
+
+
+def probe_read_memory(client, target, listener, mode, baseline):
+    # The same compiled guest can have a different memory peak on another kernel.
+    # Start at the successful read's measured peak and stay within the original grant.
+    upper = target['budget']['memoryBytes']
+    lower = 0
+    limit = min(int(baseline['usage']['peakMemoryBytes']), upper)
+    require(limit > 0, 'go-window-measured-memory-' + mode)
+    cases = []
+    for index in range(16):
+        case = exercise(client, target, listener, mode, f'{mode}-probe-{index}-{limit}',
+                        'bounded', memory=limit)
+        cases.append(case)
+        if case['result'] == 'read-refused':
+            return cases
+        if case['result'] == 'read':
+            upper = limit
+        else:
+            lower = limit
+        # A read that succeeds leaves room to approach the boundary from above.
+        # Once the activation itself has failed, bisect the observed interval.
+        limit = (lower + upper) // 2 if lower else upper - max(1, upper // 16)
+        if not lower < limit < upper:
+            break
+    require(False, 'go-window-catchable-zero-byte-refusal-' + mode)
 
 
 def signed(package, native, output):
@@ -207,11 +233,7 @@ def signed(package, native, output):
                 mode = owner + '-' + width
                 cases.append(exercise(client, target, listener, mode, mode + '-original', 'read'))
             mode = owner + '-large'
-            bounded = [exercise(client, target, listener, mode, f'{mode}-{kib}k', 'bounded', memory=kib * 1024)
-                       for kib in (15552, 15616, 15872, 16128, 16384, 16640)]
-            require(any(case['result'] == 'read-refused' for case in bounded),
-                    'go-window-catchable-zero-byte-refusal-' + owner)
-            cases.extend(bounded)
+            cases.extend(probe_read_memory(client, target, listener, mode, cases[-1]))
             cases.append(exercise(client, target, listener, mode, mode + '-fresh', 'read'))
         operator('revoke', *arguments)
         revoked = exercise(client, target, listener, 'work-large', 'revoked', 'no-grant')
