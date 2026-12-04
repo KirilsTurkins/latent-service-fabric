@@ -815,6 +815,21 @@ impl StreamProvider {
     }
 }
 impl OutboundStreamInvoker for StreamProvider {
+    fn observe(
+        &self,
+        session: &CapabilitySession,
+        watches: &[latent_capabilities::broker::network::nonblocking::Watch<'_>],
+        started: Instant,
+        timeout: Option<u32>,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        latent_capabilities::broker::network::nonblocking::Observation,
+    > {
+        if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
+            return Err(error(StreamErrorCode::Denied));
+        }
+        connection::observation::start(session, watches, started, timeout)
+    }
+
     fn inspect_node_usage(
         &self,
     ) -> Result<
@@ -844,6 +859,26 @@ impl OutboundStreamInvoker for StreamProvider {
         &self,
         session: &CapabilitySession,
         request: StreamConnectRequest,
+    ) -> Result<StreamInvocation, StreamError> {
+        self.start_opening(session, request, None)
+    }
+
+    fn begin_connect(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
+    > {
+        connection::attempt::begin(self, session, request)
+    }
+}
+impl StreamProvider {
+    pub(crate) fn start_opening(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+        notice: Option<connection::attempt::Notice>,
     ) -> Result<StreamInvocation, StreamError> {
         request.endpoint.validate()?;
         if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
@@ -888,7 +923,16 @@ impl OutboundStreamInvoker for StreamProvider {
                 (
                     OpeningFuture {
                         future: connection::connect(
-                            inner, scope, index, client, admission, deadline, opening,
+                            inner,
+                            scope,
+                            index,
+                            client,
+                            admission,
+                            deadline,
+                            connection::attempt::Opening {
+                                ticket: opening,
+                                notice,
+                            },
                         ),
                         custody,
                     },

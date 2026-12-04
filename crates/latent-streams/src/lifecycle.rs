@@ -511,7 +511,40 @@ impl StreamLifecycle {
         }
     }
 }
+impl StreamLifecycle {
+    fn accepting_provider(&self) -> Result<StreamProvider, StreamError> {
+        let state = self.state.lock().map_err(|_| unavailable())?;
+        if state.stopped {
+            return Err(unavailable());
+        }
+        Ok(state.current.clone())
+    }
+}
+
 impl OutboundStreamInvoker for StreamLifecycle {
+    fn begin_connect(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
+    > {
+        self.accepting_provider()?.begin_connect(session, request)
+    }
+
+    fn observe(
+        &self,
+        session: &CapabilitySession,
+        watches: &[latent_capabilities::broker::network::nonblocking::Watch<'_>],
+        started: Instant,
+        timeout: Option<u32>,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        latent_capabilities::broker::network::nonblocking::Observation,
+    > {
+        self.accepting_provider()?
+            .observe(session, watches, started, timeout)
+    }
+
     fn inspect_node_usage(
         &self,
     ) -> Result<
@@ -541,14 +574,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
         session: &CapabilitySession,
         request: StreamConnectRequest,
     ) -> Result<StreamInvocation, StreamError> {
-        let provider = {
-            let state = self.state.lock().map_err(|_| unavailable())?;
-            if state.stopped {
-                return Err(unavailable());
-            }
-            state.current.clone()
-        };
-        provider.start(session, request)
+        self.accepting_provider()?.start(session, request)
     }
 }
 impl Drop for StreamLifecycle {

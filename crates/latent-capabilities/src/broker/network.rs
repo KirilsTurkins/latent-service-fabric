@@ -14,6 +14,8 @@ use std::{
     },
 };
 
+pub mod nonblocking;
+
 pub const STREAM_CAPABILITY: &str = "latent:network/streams@0.1.0";
 pub const STREAM_PROFILE: &str = "lsf-outbound-streams-v1";
 pub const MAXIMUM_CHUNK_BYTES: usize = 16 * 1024;
@@ -143,6 +145,24 @@ pub trait OutboundStreamInvoker: Send + Sync {
         request: StreamConnectRequest,
     ) -> Result<StreamInvocation, StreamError>;
 
+    fn begin_connect(
+        &self,
+        _session: &CapabilitySession,
+        _request: StreamConnectRequest,
+    ) -> StreamOperation<Box<dyn nonblocking::ConnectAttempt>> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+
+    fn observe(
+        &self,
+        _session: &CapabilitySession,
+        _watches: &[nonblocking::Watch<'_>],
+        _started: std::time::Instant,
+        _timeout_millis: Option<u32>,
+    ) -> StreamOperation<nonblocking::Observation> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+
     /// Implementations use bounded nonblocking reads of their actual owners.
     /// An unavailable observation must never be replaced by a zero count.
     fn inspect_node_usage(&self) -> Result<Option<StreamNodeUsage>, PlatformError> {
@@ -150,9 +170,36 @@ pub trait OutboundStreamInvoker: Send + Sync {
     }
 }
 
+pub enum StreamReadResult {
+    Bytes(IoOutputChunk),
+    Eof,
+    WouldBlock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamWriteResult {
+    Written(u32),
+    WouldBlock,
+}
+
+pub type StreamOperation<T> = Result<IoFuture<'static, Result<T, StreamError>>, StreamError>;
+
 /// Each operation owns its future independently of a guest facade/Store borrow.
 /// Drop requests local abort; actual pending owners keep all charges until gone.
-pub trait OutboundStream: Send + Sync {
+pub trait OutboundStream: std::any::Any + Send + Sync {
+    /// A single physical read with no waiter left behind on WouldBlock.
+    fn try_read(&self, _maximum: usize) -> StreamOperation<StreamReadResult> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+    /// Materialize the input only after its original window and memory are reserved.
+    fn try_write_from(
+        &self,
+        _maximum: usize,
+        _produce: &mut dyn FnMut() -> Result<Vec<u8>, PlatformError>,
+    ) -> StreamOperation<StreamWriteResult> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
+    }
+
     fn read(
         &self,
         maximum: usize,
