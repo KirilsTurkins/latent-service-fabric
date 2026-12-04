@@ -31,18 +31,18 @@ jobs:
       CARGO_BUILD_JOBS: '2'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: 3.13.17
-    - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5
+    - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       with:
         targets: wasm32-unknown-unknown
     - name: Restore compiled Rust dependencies
-      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         prefix-key: lsf-ci-dependencies-v2
         shared-key: host-correctness
@@ -72,10 +72,10 @@ jobs:
         chmod 755 "$bindir/wasm-tools"
         test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
         printf '%s\n' "$bindir" >> "$GITHUB_PATH"
-    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
         version: 0.16.0
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24.22.3
     - name: Prepare pinned bindings and existing compiler containment
@@ -103,7 +103,7 @@ jobs:
         python3 -B tools/c_libfetch_redirect_qualification.py --native "$RUNNER_TEMP/redirect-native" --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/c-libfetch-redirect"
     - name: Retain signed results and per-call public observations
       if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: signed-c-libfetch-redirect-${{ github.run_id }}
         path: |-
