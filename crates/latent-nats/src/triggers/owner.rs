@@ -1,4 +1,7 @@
-use super::{monitor::Counters, TriggerConfig, TriggerMonitor};
+use super::{
+    monitor::{Counters, Observations},
+    TriggerConfig, TriggerMonitor, TriggerStep,
+};
 use crate::{
     network::{self, Connection},
     EventError, NatsCredential, Result,
@@ -123,6 +126,7 @@ impl NatsTriggers {
         let metadata = pools.reserve_protocol_metadata(
             65536
                 + config.bindings.len() * 2048
+                + config.bindings.len() * std::mem::size_of::<Option<TriggerStep>>()
                 + retry_metadata
                 + 6 * config.extra_roots.iter().map(Vec::capacity).sum::<usize>(),
         )?;
@@ -189,7 +193,7 @@ impl NatsTriggers {
             rejected: AtomicU64::new(0),
             attempts: AtomicU64::new(0),
             reuses: AtomicU64::new(0),
-            last: Mutex::new(None),
+            observations: Mutex::new(Observations::new(config.bindings.len())),
             _metadata: metadata,
         }));
         let installed = pools.install(

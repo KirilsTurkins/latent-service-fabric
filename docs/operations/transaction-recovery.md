@@ -184,6 +184,14 @@ development outbound-stream controls, the local service operator can send
 stops new pulls between poll steps while the current delivery finishes
 with its original owners.
 
+`inboxHoldCount` counts bindings with an observed unsettled delivery in the
+current configuration epoch. `inboxHolds` includes the most recent hold for up
+to the first 16 of those bindings in configuration order. Successful delivery
+on another binding leaves the observation available. Confirmed settlement of
+the same stream sequence clears it. These observations are local to the current
+node process. Use the inspection commands to check durable disposition and
+current broker progress, including after an `acknowledgement-unconfirmed` hold.
+
 An unconfirmed or pending outcome requires resolution under the original
 identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
 only when inspection returns the original durable technical-abort selector.

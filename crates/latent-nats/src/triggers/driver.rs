@@ -327,11 +327,12 @@ impl NatsTriggers {
             stop,
         )
         .await;
-        if delivery.is_some()
-            && matches!(ack, Ack::Success | Ack::Terminate)
-            && acknowledgement == Acknowledgement::NotSent
-        {
-            hold_reason = Some(InboxHoldReason::SettlementRefused);
+        if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
+            hold_reason = match acknowledgement {
+                Acknowledgement::NotSent => Some(InboxHoldReason::SettlementRefused),
+                Acknowledgement::Uncertain => Some(InboxHoldReason::AcknowledgementUnconfirmed),
+                _ => hold_reason,
+            };
         }
         Ok(Some(TriggerStep {
             configuration_epoch: self.monitor.0.epoch,
