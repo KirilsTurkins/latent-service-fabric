@@ -36,12 +36,12 @@ Create an application outside the checkout through the existing captured SDK
 creators:
 
 ```sh
-python tools/stateful_reference_project.py --language rust --draft-id alice --output ../order-draft-rust
-python tools/stateful_reference_project.py --language c --draft-id alice --output ../order-draft-c
-python tools/stateful_reference_project.py --language typescript --draft-id alice --output ../order-draft-typescript
-python tools/stateful_reference_project.py --language go --draft-id alice --output ../order-draft-go
-python tools/stateful_reference_project.py --language java --draft-id alice --output ../order-draft-java
-python tools/stateful_reference_project.py --language dotnet --draft-id alice --output ../order-draft-dotnet
+python tools/stateful_reference_project.py --language rust --draft-id alice --name order-draft-rust-alice --output ../order-draft-rust
+python tools/stateful_reference_project.py --language c --draft-id alice --name order-draft-c-alice --output ../order-draft-c
+python tools/stateful_reference_project.py --language typescript --draft-id alice --name order-draft-typescript-alice --output ../order-draft-typescript
+python tools/stateful_reference_project.py --language go --draft-id alice --name order-draft-go-alice --output ../order-draft-go
+python tools/stateful_reference_project.py --language java --draft-id alice --name order-draft-java-alice --output ../order-draft-java
+python tools/stateful_reference_project.py --language dotnet --draft-id alice --name order-draft-dotnet-alice --output ../order-draft-dotnet
 ```
 
 These commands create editable sources without selecting an HTTP provider.
@@ -53,7 +53,8 @@ companion. The node's strict edit operation installs `deferredHttp` and
 `deferredEvent` with their own current staging and dispatch policies. Fresh
 query operations need neither provider setting.
 
-For a disposable node with separate Alice and Bob publications, sign both
+For the paired browser run, create Bob's project with `--draft-id bob` and a separate name such as
+`--name order-draft-c-bob`. Then sign both
 completed builds together with
 `capsule_authoring demo-sign-transaction <private-output> <alice-build> <bob-build>`.
 For the browser workflow, build `angular` with `tools/build_angular_package.py`
@@ -61,14 +62,18 @@ and include its assembled output with
 `capsule_authoring demo-sign-stateful-reference <private-output> <angular-build> <alice-build> <bob-build>`.
 Use the resulting short-lived policy on the disposable node and publish each
 package using its own evidence directory. The Angular frontend uses
-`latent web publish` and the two guests use `latent release publish-package`.
+`latent web publish`. Use `latent --phase4 release publish-package` for the
+two guests and `latent --phase4 deployment apply` for their deployments.
 
 The captured SDK and original template lock remain unchanged. The ordinary
 language build captures the edited application source and binding inputs.
 `order-draft-source.json` identifies the selected source/WIT/schema; the
 transaction companion declares only strict `edit` and fresh read-only `query`.
 The app budgets 1 MiB for the host's bounded value reads, 64 KiB of write and
-intent accounting, and two intents.
+intent accounting, and two intents. The node also reserves up to 1 MiB plus
+record metadata from the namespace's result quota before admitting an edit.
+The example can use an 8 MiB result quota per draft to accommodate several
+original command results. The tenant quota must cover both drafts.
 The selected language keeps its existing compiler, runtime and watchdog limits.
 
 The shared browser client uses the existing `transaction-http-v1` routes,
@@ -105,12 +110,19 @@ The shared trigger schema describes commands, queries and original-result
 lookup, retaining both existing buffered and static profiles. These declarations
 confer no namespace, result-read or effect grants. Their policy identities,
 provider installations and current-user access must be applied independently
-through the maintained operator workflow.
+through the maintained operator workflow. Bind each query or edit grant to
+the exact draft ID in the installed operation's `entity` field. Namespace
+administration uses its own namespace-level scope.
 
 Deploy the signed frontend as `stateful-reference` with the approved Angular
 renderer limits and one outbound request. Use the ordinary two control workers
 so the covered clock can renew during package verification. Keep two execution
 cells available so a renderer can fetch a fresh query through the same listener.
+Set the renderer's scoped HTTP GET output ceiling to cover the provider's
+response reservation. The provider reserves the configured maximum body bytes,
+twice the maximum header bytes, 64 bytes per allowed header and 1,024 bytes of
+overhead before sending the request. The reservation applies even when the
+draft response is smaller.
 Pass `--renderer-selection ../renderer-selection.json` to the deployment helper
 with the frontend's current `publication`, `revision` and `deploymentGeneration`.
 Apply the emitted exact GET and HEAD document triggers alongside the draft API
@@ -147,9 +159,12 @@ six-backend scope, the actual `latent` executable, protected operator/Alice clie
 configurations, the pinned Node executable, and the browser inputs above. Each
 backend entry has its language and two `entities` entries, `alice` and `bob`;
 each supplies the ordinary assembled build directory, its actual admitted
-publication, result/state policy identities and explicit deployment grants.
-The conductor preserves the browser's 240-second deadline and records real
-deployment/trigger CAS receipts and current original-command/effect inspections.
+publication, result/state policy identities and exact installed deployment grants.
+Apply those deployments and configure their state operations before starting the
+node. The conductor verifies each selected deployment and switches its HTTP
+triggers while the node retains the deployments captured at startup. It keeps
+the 240-second browser deadline and records trigger CAS receipts and original
+command and effect inspections.
 It writes private inputs and evidence outside the checkout. Its receipt describes
 the common browser boundary separately from inbox, provider recovery, schema,
 retention, dormancy and packaged-workflow qualification.

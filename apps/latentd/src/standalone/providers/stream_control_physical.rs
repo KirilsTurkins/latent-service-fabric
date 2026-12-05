@@ -41,6 +41,33 @@ const OPERATIONS: [&str; 8] = [
     "chunk-bytes",
 ];
 
+pub(super) fn closed_pool_after_retirement(
+    pools: &latent_capabilities::broker::pools::ProviderPools,
+    runtime: &Runtime,
+) -> bool {
+    runtime.block_on(async {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match pools.snapshot() {
+                Ok(snapshot) => return snapshot.closed,
+                Err(error)
+                    if error.code == latent_core::PlatformErrorCode::ResourceExhausted
+                        && error.message == "capability-busy"
+                        && Instant::now() < deadline =>
+                {
+                    tokio::time::sleep_until(
+                        deadline
+                            .min(Instant::now() + Duration::from_millis(1))
+                            .into(),
+                    )
+                    .await;
+                }
+                Err(error) => panic!("failed to observe the retired provider pool: {error:?}"),
+            }
+        }
+    })
+}
+
 pub(super) fn wait_for_audit_retirement(
     budget: &ActivationBudget,
     session_bytes: u64,

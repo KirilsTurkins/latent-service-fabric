@@ -64,6 +64,77 @@ pub(super) fn http_rows(s: crate::standalone::http::HttpSnapshot) -> [Row; capac
     ]
 }
 
+pub(super) fn state_storage_rows(
+    limits: &latent_state::store_io::StoreIoLimits,
+    observed: Option<latent_state::store_io::StoreIoSnapshot>,
+    maximum_file_bytes: u64,
+    file_bytes: Option<u64>,
+) -> [Row; capacity::STATE_STORAGE_ROWS] {
+    let recovery_queued = count(limits.recovery.map_or(0, |limit| limit.queued_jobs));
+    let recovery_accepted = count(limits.recovery.map_or(0, |limit| limit.accepted_jobs));
+    let recovery_bytes = limits.recovery.map_or(0, |limit| limit.retained_bytes);
+    let ordinary_bytes = limits.retained_bytes - recovery_bytes;
+    let owner = ResourceOwnership::NodeFixed;
+    [
+        row(
+            "state-store-backing-file",
+            "byte",
+            owner,
+            maximum_file_bytes,
+            file_bytes,
+        ),
+        row(
+            "state-store-workers",
+            "worker",
+            owner,
+            count(limits.workers),
+            observed.map(|s| count(s.live_workers)),
+        ),
+        row(
+            "state-store-ordinary-queue",
+            "job",
+            owner,
+            count(limits.queued_jobs),
+            observed.map(|s| count(s.queued - s.recovery_queued)),
+        ),
+        row(
+            "state-store-recovery-queue",
+            "job",
+            owner,
+            recovery_queued,
+            observed.map(|s| count(s.recovery_queued)),
+        ),
+        row(
+            "state-store-ordinary-accepted",
+            "job",
+            owner,
+            count(limits.accepted_jobs),
+            observed.map(|s| count(s.accepted - s.recovery_accepted)),
+        ),
+        row(
+            "state-store-recovery-accepted",
+            "job",
+            owner,
+            recovery_accepted,
+            observed.map(|s| count(s.recovery_accepted)),
+        ),
+        row(
+            "state-store-ordinary-retained-bytes",
+            "byte",
+            owner,
+            ordinary_bytes,
+            observed.map(|s| s.retained_bytes - s.recovery_retained_bytes),
+        ),
+        row(
+            "state-store-recovery-retained-bytes",
+            "byte",
+            owner,
+            recovery_bytes,
+            observed.map(|s| s.recovery_retained_bytes),
+        ),
+    ]
+}
+
 pub(super) fn rollout_rows(
     maximum_queued_commands: usize,
     snapshot: latent_rollout::CoordinatorSnapshot,

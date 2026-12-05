@@ -11,6 +11,7 @@ from tools.java_application_dependencies import classpath
 from tools.java_capsule_project import create
 from tools.java_dependency_authoring import edit, review
 from tools.java_dependency_resolution import resolve
+from tools.java_public_maven_fixture import select_public_fixture_repository
 from tools.rust_capsule_project import fresh, inventory, read_file, snapshot, write_json
 
 
@@ -36,6 +37,7 @@ def capture(output: Path, *, gradle: str, _deadline=None) -> tuple[tuple[Path, .
     root = fresh(output)
     application = create(root / 'application', 'greeting')
     sdk = read_file(application / 'sdk-lock.json')
+    select_public_fixture_repository(application)
     for coordinate in LIBRARIES:
         edit(application, 'add', coordinate=coordinate)
     candidate = root / 'candidate.json'

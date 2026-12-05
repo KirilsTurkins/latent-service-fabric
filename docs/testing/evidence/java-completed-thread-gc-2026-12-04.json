@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "latent.java.completed-thread-gc.v1",
+  "environment": "Linux x86_64, TeaVM 0.15.0 C component, Temurin 25.0.5.1+2 reference, local demo signing",
+  "applicationSource": "eb2856df2a92acff58b2fb627f1b45e95834d56a",
+  "application": {
+    "sha256": "sha256:251602b5cc2d3a270c4155051eb64ee0c1eaacf93c35698e243f2a2c9eed08f2",
+    "bytes": 2572
+  },
+  "originalRuntimeSource": "5226733933367eeff4f561fdc42aef6be64f43e4",
+  "originalFixtureController": "fb2ccdf1f428deccd3ca180df3038530ae0b918a",
+  "correctedRuntimeAndController": "eb2856df2a92acff58b2fb627f1b45e95834d56a",
+  "nativeProducts": {
+    "latent": {
+      "sha256": "sha256:43f3629139af3d28e0e20341c6b2039928a119b7c99803262ca59ff539405625",
+      "bytes": 79373376
+    },
+    "latentd": {
+      "sha256": "sha256:d39986651f700ec35bbff0c68fb6f8db91560897146ca352f89f4aad0bff2ab4",
+      "bytes": 213537336
+    },
+    "package": {
+      "sha256": "sha256:d1b3bd15f027782234e8129316093c49b4121f84aea0dfcfb443e25b1285817e",
+      "bytes": 22286824
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5aa34b2ac69e06925c2ac2c5cec601986ba27cb3e2778ee54d1fe080886dc22",
+      "bytes": 18300056
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa",
+      "bytes": 29297744
+    }
+  },
+  "nativeSource": "58c11f86b1423936209c6cd38c872df9874d18c7",
+  "classlib": "sha256:7d805be4670a892a34c89d9d750a8afd65e2f8201b7b3a10343634ea19d1c410",
+  "workerPayloadBytes": 65536,
+  "heapLimitBytes": 4194304,
+  "jdk": {
+    "gc": "threads|runs=1|restart=rejected|worker=released|payload=released",
+    "fresh": "threads|fresh=1"
+  },
+  "original": {
+    "component": {
+      "sha256": "sha256:29748948c8b2f0a30335a0b843ebfc46df4cbaf5d29f655b4dabdca9fd717a50",
+      "bytes": 1181907
+    },
+    "build": {
+      "sha256": "sha256:dfc790d8bc98f7e53553cf951892078cd4e7e7c561aec8136daf86afd74e729a",
+      "bytes": 11773
+    },
+    "signedNode": {
+      "sha256": "sha256:7a3ceb95782f86e386bcecafd440eedd2d7d967381ac40d1131939e5c4a9857a",
+      "bytes": 69520
+    },
+    "cases": [
+      {
+        "tenant": "examples",
+        "mode": "gc",
+        "return": "threads|runs=1|restart=rejected|worker=retained|payload=retained",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5650084",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726368",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "18501"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "foreign",
+        "mode": "gc",
+        "return": "threads|runs=1|restart=rejected|worker=retained|payload=retained",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5650084",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726368",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "19281"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "examples",
+        "mode": "fresh",
+        "return": "threads|fresh=1",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "4977065",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726270",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "9074"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "foreign",
+        "mode": "fresh",
+        "return": "threads|fresh=1",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "4977065",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726270",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "7966"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      }
+    ],
+    "grantDenials": 2,
+    "nodeReapedCleanly": true,
+    "peerRequests": 0
+  },
+  "corrected": {
+    "component": {
+      "sha256": "sha256:e30d8f378768da4876f44dc02766634785aefdc7ca049c3341a53cdc67b6399e",
+      "bytes": 1185873
+    },
+    "build": {
+      "sha256": "sha256:a3fd5420327a2074e09ee31ca4e21741b3654f6377ca716df804d07d0cad2c6d",
+      "bytes": 11772
+    },
+    "signedNode": {
+      "sha256": "sha256:db7399d5f74a729656cddf1e75b66896ddf4811c9655af14d94c644a6b84c45c",
+      "bytes": 69508
+    },
+    "cases": [
+      {
+        "tenant": "examples",
+        "mode": "gc",
+        "return": "threads|runs=1|restart=rejected|worker=released|payload=released",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5570877",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726368",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "19008"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "foreign",
+        "mode": "gc",
+        "return": "threads|runs=1|restart=rejected|worker=released|payload=released",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5570877",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726368",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "17385"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "examples",
+        "mode": "fresh",
+        "return": "threads|fresh=1",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "4977513",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726270",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "8301"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      },
+      {
+        "tenant": "foreign",
+        "mode": "fresh",
+        "return": "threads|fresh=1",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "4977513",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "9726270",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "7842"
+        },
+        "retirement": {
+          "activeCells": 0,
+          "quarantinedCells": 0,
+          "queueDepth": 0,
+          "reservedQuota": {
+            "activeActivations": 0,
+            "queuedActivations": 0,
+            "reservedCpuFuel": 0,
+            "reservedMemoryBytes": 0
+          }
+        }
+      }
+    ],
+    "grantDenials": 2,
+    "nodeReapedCleanly": true,
+    "peerRequests": 0
+  },
+  "sampleBeforeJoinCallbackReturned": {
+    "applicationAndFixSource": "7f708b35eed07ffa41976ba59479f8bde7b880ca",
+    "originalResults": [
+      [
+        "examples",
+        "gc",
+        [
+          {
+            "ok": "threads|runs=1|restart=rejected|worker=retained|payload=retained"
+          }
+        ]
+      ],
+      [
+        "foreign",
+        "gc",
+        [
+          {
+            "ok": "threads|runs=1|restart=rejected|worker=retained|payload=retained"
+          }
+        ]
+      ],
+      [
+        "examples",
+        "fresh",
+        [
+          {
+            "ok": "threads|fresh=1"
+          }
+        ]
+      ],
+      [
+        "foreign",
+        "fresh",
+        [
+          {
+            "ok": "threads|fresh=1"
+          }
+        ]
+      ]
+    ],
+    "correctedFirstCall": [
+      {
+        "ok": "threads|runs=1|restart=rejected|worker=retained|payload=retained"
+      }
+    ],
+    "correctedNodeResult": "failed",
+    "correctedComponent": {
+      "sha256": "sha256:394a4873f5b2f4ff0a00481be1146aeee7d198bbf28ac184022329115a538209",
+      "bytes": 1140967
+    },
+    "originalComponent": {
+      "sha256": "sha256:a0c9f50af19949f1bf3a627369898e2e8d8704b3cd9ab2af2cbcd03887eb7317",
+      "bytes": 1136953
+    }
+  }
+}

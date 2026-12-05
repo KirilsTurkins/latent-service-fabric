@@ -376,7 +376,7 @@ class Compiler:
                     raise ValueError("Java standard Socket requires the exact outbound-stream contract")
                 standard_socket = {"profile": "java-net-socket-tcp-v1", "transport": "tcp",
                     "interface": "latent:network/streams@0.1.0", "maximumTransferBytes": 16384,
-                    "simultaneousOperationsPerSocket": 1, "implicitGrant": False}
+                    "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False}
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)
@@ -462,6 +462,8 @@ class Compiler:
         if http_client_profile:
             for folder in ("client/dev", "client/compiler/dev"):
                 for relative, data in snapshot(self.sdk / folder).items():
+                    if standard_socket is not None and relative == "latent/guest/client/net/InetSocketAddress.java":
+                        continue  # The selected TCP module supplies the shared address value.
                     target = java_root / "dev" / relative
                     if target.exists(): raise ValueError("standard HTTP SDK overrides runtime source")
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -485,15 +487,18 @@ class Compiler:
             policy = "META-INF/services/org.teavm.extension.spi.substitution.SubstitutionPolicy"
             providers = read_file(self.sdk / "socket/services" / policy)
             if not http_client_profile:
-                # The HTTP profile already owns this same JDK timeout exception.
-                timeout = Path("dev/latent/guest/client/net/SocketTimeoutException.java")
-                target = java_root / timeout
-                data = read_file(self.sdk / "client" / timeout)
-                if target.exists(): raise ValueError("Java socket timeout source collision")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(data)
+                # The HTTP client and raw TCP profiles share these JDK identities.
+                for name in ("SocketTimeoutException", "SocketAddress"):
+                    relative = Path("dev/latent/guest/client/net") / (name + ".java")
+                    target = java_root / relative
+                    data = read_file(self.sdk / "client" / relative)
+                    if target.exists(): raise ValueError("Java socket source collision")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+                    socket_sources[relative.as_posix()] = data
                 providers += b"dev.latent.guest.socket.compiler.SocketTimeoutSubstitution\n"
-                socket_sources[timeout.as_posix()] = data
+                if not server_profile:
+                    providers += b"dev.latent.guest.socket.compiler.SocketAddressSubstitution\n"
             stage_sdk_service(project / "src/main/resources" / policy, policy, providers)
             standard_socket["sourceDigest"] = digest(inventory(socket_sources))
             standard_socket["substitutionDigest"] = digest(providers)

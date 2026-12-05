@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Rust 1.97.1 std platform implementation for the explicit numeric TCP profile.
+use crate::any::Any;
+use crate::sync::atomic::{AtomicU32, Ordering};
+
+// The pinned SDK bridge and this sysroot use the same Rust compiler and ABI.
+// Only the bridge constructs or downcasts this connection owner.
+type Owner = dyn Any + Send + Sync;
+unsafe extern "Rust" {
+    safe fn __lsf_std_tcp_connect_v1(
+        addr: SocketAddr,
+        timeout: Option<u32>,
+    ) -> io::Result<Box<Owner>>;
+    safe fn __lsf_std_tcp_read_v1(
+        owner: &Owner,
+        bytes: &mut [u8],
+        timeout: Option<u32>,
+    ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_write_v1(
+        owner: &Owner,
+        bytes: &[u8],
+        timeout: Option<u32>,
+    ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
+}
+
+pub struct TcpStream {
+    owner: Box<Owner>,
+    remote: SocketAddr,
+    read_millis: AtomicU32,
+    write_millis: AtomicU32,
+}
+
+fn millis(timeout: Duration) -> io::Result<u32> {
+    let count = timeout.as_nanos().div_ceil(1_000_000);
+    u32::try_from(count)
+        .ok()
+        .filter(|v| *v != 0)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "TCP timeout outside the supported millisecond range",
+            )
+        })
+}
+
+fn timeout_value(value: &AtomicU32) -> Option<u32> {
+    let ms = value.load(Ordering::Relaxed);
+    (ms != 0).then_some(ms)
+}
+
+impl TcpStream {
+    fn open(remote: &SocketAddr, timeout: Option<u32>) -> io::Result<Self> {
+        if !remote.is_ipv4() {
+            return unsupported();
+        }
+        let owner = __lsf_std_tcp_connect_v1(*remote, timeout)?;
+        Ok(Self {
+            owner,
+            remote: *remote,
+            read_millis: AtomicU32::new(0),
+            write_millis: AtomicU32::new(0),
+        })
+    }
+
+    pub fn connect<A: ToSocketAddrs>(addr: A) -> io::Result<Self> {
+        super::each_addr(addr, |remote| Self::open(remote, None))
+    }
+
+    pub fn connect_timeout(addr: &SocketAddr, timeout: Duration) -> io::Result<Self> {
+        Self::open(addr, Some(millis(timeout)?))
+    }
+
+    pub fn set_read_timeout(&self, value: Option<Duration>) -> io::Result<()> {
+        self.read_millis.store(
+            value.map(millis).transpose()?.unwrap_or(0),
+            Ordering::Relaxed,
+        );
+        Ok(())
+    }
+
+    pub fn set_write_timeout(&self, value: Option<Duration>) -> io::Result<()> {
+        self.write_millis.store(
+            value.map(millis).transpose()?.unwrap_or(0),
+            Ordering::Relaxed,
+        );
+        Ok(())
+    }
+
+    pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
+        Ok(timeout_value(&self.read_millis).map(|ms| Duration::from_millis(u64::from(ms))))
+    }
+
+    pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
+        Ok(timeout_value(&self.write_millis).map(|ms| Duration::from_millis(u64::from(ms))))
+    }
+
+    pub fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        __lsf_std_tcp_read_v1(&*self.owner, buf, timeout_value(&self.read_millis))
+    }
+
+    pub fn read_buf(&self, buf: BorrowedCursor<'_>) -> io::Result<()> {
+        io::default_read_buf(|bytes| self.read(bytes), buf)
+    }
+
+    pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+        io::default_read_vectored(|bytes| self.read(bytes), bufs)
+    }
+
+    pub fn is_read_vectored(&self) -> bool {
+        false
+    }
+
+    pub fn write(&self, buf: &[u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        __lsf_std_tcp_write_v1(&*self.owner, buf, timeout_value(&self.write_millis))
+    }
+
+    pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
+        io::default_write_vectored(|bytes| self.write(bytes), bufs)
+    }
+
+    pub fn is_write_vectored(&self) -> bool {
+        false
+    }
+    pub fn peer_addr(&self) -> io::Result<SocketAddr> {
+        Ok(self.remote)
+    }
+
+    pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
+        match how {
+            Shutdown::Write => __lsf_std_tcp_shutdown_send_v1(&*self.owner),
+            _ => unsupported(),
+        }
+    }
+
+    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        if nonblocking { unsupported() } else { Ok(()) }
+    }
+
+    pub fn socket_addr(&self) -> io::Result<SocketAddr> {
+        unsupported()
+    }
+    pub fn peek(&self, _: &mut [u8]) -> io::Result<usize> {
+        unsupported()
+    }
+    pub fn duplicate(&self) -> io::Result<Self> {
+        unsupported()
+    }
+    pub fn set_linger(&self, _: Option<Duration>) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn linger(&self) -> io::Result<Option<Duration>> {
+        unsupported()
+    }
+    pub fn set_keepalive(&self, _: bool) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn keepalive(&self) -> io::Result<bool> {
+        unsupported()
+    }
+    pub fn set_nodelay(&self, _: bool) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn nodelay(&self) -> io::Result<bool> {
+        unsupported()
+    }
+    pub fn set_ttl(&self, _: u32) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn ttl(&self) -> io::Result<u32> {
+        unsupported()
+    }
+    pub fn take_error(&self) -> io::Result<Option<io::Error>> {
+        unsupported()
+    }
+}
+
+impl fmt::Debug for TcpStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TcpStream")
+            .field("peer", &self.remote)
+            .finish_non_exhaustive()
+    }
+}

@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "latent.c.libcurl-smtp-observation.v1",
+  "observedOn": "2026-12-05",
+  "environment": "x86_64 Linux, ephemeral signed component, development outbound stream provider",
+  "library": "libcurl 8.23.0",
+  "profile": "c-stream-named-ipv4-stdio-v1",
+  "component": {
+    "sha256": "sha256:220b73b59a48498b83c3fa091a2f999d6077366e7fbe3e2ad834384f39692c0b",
+    "bytes": 864621
+  },
+  "release": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:bc47e1d2af55d1498aa217b8b533b4c0ffc778c4f8c7735bbadce821b625fc4c",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:e0d663da7c35cd356009e6071dfd888972234b66e0d0afaa4fec88851eaad88a",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:2e61682d10406e32e797044302b765c908db44ff465221c53f88fcd68e1699e2",
+    "compileCommandsDigest": "sha256:191ecea24c06d551fcaa5981059aee8d584acffefd5216d87dca50444adaee1c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:6c48c42bb1e40740cef4fc1b9c7206f44c9b3d156e99fcc27392863a2ff7f4c9"
+  },
+  "compilerObservation": {
+    "sha256": "sha256:2bf3ed553fbc750d0322eda2f1b13e4ed62997b039c8fd3a70ee2faee7be64de",
+    "bytes": 10842
+  },
+  "packagingObservation": {
+    "sha256": "sha256:199132fa87c5ae2738fcfbddc99502d46d1fdb8c451056c350d8380b5844a3d8",
+    "bytes": 8898
+  },
+  "nativeReference": {
+    "library": {
+      "sha256": "sha256:baaec19f00c8669bab057ab090fcfe9ffe75b5d00b7c9f9cc7d1f56bfaedbf54",
+      "bytes": 1779956
+    },
+    "application": {
+      "sha256": "sha256:9c5bf06862f6b914c444b86d39b520b7e5016fb87b86c938b575c5e284169f87",
+      "bytes": 2263
+    },
+    "cases": [
+      {
+        "result": "curl-0/smtp-250/upload-42",
+        "peer": {
+          "case": "accepted",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": true
+        }
+      },
+      {
+        "result": "curl-55/smtp-550/upload-0",
+        "peer": {
+          "case": "rejected",
+          "contacts": 1,
+          "recipientAccepted": false,
+          "dataCommitted": false,
+          "messageBytes": 0,
+          "replyAfterCommit": false
+        }
+      },
+      {
+        "result": "curl-56/smtp-354/upload-42",
+        "peer": {
+          "case": "response-lost",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": false
+        }
+      }
+    ]
+  },
+  "signedCases": 18,
+  "allowedContacts": 7,
+  "alternateContacts": 0,
+  "cleanShutdown": true,
+  "numericPollQualification": {
+    "component": {
+      "sha256": "sha256:709cd41063725a3112d912d5e71d390efbfb5386bf8c742b5731fe86cee02850",
+      "bytes": 135029
+    },
+    "cases": 19,
+    "cleanShutdown": true
+  },
+  "smtp": [
+    {
+      "case": "smtp-denied-before-dns",
+      "value": [
+        {
+          "err": "curl-6/smtp-0/upload-0"
+        }
+      ],
+      "peer": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0
+    },
+    {
+      "case": "smtps-unavailable",
+      "value": [
+        {
+          "err": "curl-1/smtp-0/upload-0"
+        }
+      ],
+      "peer": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0
+    },
+    {
+      "case": "smtp-accepted",
+      "value": [
+        {
+          "ok": "curl-0/smtp-250/upload-42"
+        }
+      ],
+      "peer": {
+        "case": "accepted",
+        "contacts": 1,
+        "recipientAccepted": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": true
+      },
+      "outboundRequestBudget": 4,
+      "dnsQueries": 2,
+      "contacts": 1,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 2
+    },
+    {
+      "case": "smtp-rejected",
+      "value": [
+        {
+          "err": "curl-55/smtp-550/upload-0"
+        }
+      ],
+      "peer": {
+        "case": "rejected",
+        "contacts": 1,
+        "recipientAccepted": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      },
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 1,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 2
+    },
+    {
+      "case": "smtp-response-lost",
+      "value": [
+        {
+          "err": "curl-56/smtp-354/upload-42"
+        }
+      ],
+      "peer": {
+        "case": "response-lost",
+        "contacts": 1,
+        "recipientAccepted": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": false
+      },
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 1,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 2
+    }
+  ]
+}

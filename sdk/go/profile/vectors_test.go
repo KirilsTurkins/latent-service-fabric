@@ -2035,6 +2035,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		if !(!((*value.TenantUsage).StreamQuarantinedConnections != nil)) {
 			tester.Fatal("redacted-capability-provider-inspection.tenant_usage.stream_quarantined_connections.presence")
 		}
+		if !(!((*value.TenantUsage).StreamWaitingReads != nil)) {
+			tester.Fatal("redacted-capability-provider-inspection.tenant_usage.stream_waiting_reads.presence")
+		}
 		if !(!(value.NodeUsage != nil)) {
 			tester.Fatal("redacted-capability-provider-inspection.node_usage.presence")
 		}
@@ -2076,6 +2079,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		}
 		if !(!((*value.NodeUsage).StreamQuarantinedConnections != nil)) {
 			tester.Fatal("missing-provider-plan-not-zero-usage.node_usage.stream_quarantined_connections.presence")
+		}
+		if !(!((*value.NodeUsage).StreamWaitingReads != nil)) {
+			tester.Fatal("missing-provider-plan-not-zero-usage.node_usage.stream_waiting_reads.presence")
 		}
 		if !(value.State == "binding-plan-unavailable") {
 			tester.Fatal("missing-provider-plan-not-zero-usage.state")
@@ -2119,6 +2125,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		if !((*(*value.NodeUsage).StreamQuarantinedConnections) == uint64(0)) {
 			tester.Fatal("observed-stream-quarantine-zero.node_usage.stream_quarantined_connections")
 		}
+		if !(!((*value.NodeUsage).StreamWaitingReads != nil)) {
+			tester.Fatal("observed-stream-quarantine-zero.node_usage.stream_waiting_reads.presence")
+		}
 		if !(value.State == "binding-plan-unavailable") {
 			tester.Fatal("observed-stream-quarantine-zero.state")
 		}
@@ -2161,8 +2170,56 @@ func TestSharedProfileVectors(tester *testing.T) {
 		if !((*(*value.NodeUsage).StreamQuarantinedConnections) == uint64(1)) {
 			tester.Fatal("observed-stream-quarantine-retained.node_usage.stream_quarantined_connections")
 		}
+		if !(!((*value.NodeUsage).StreamWaitingReads != nil)) {
+			tester.Fatal("observed-stream-quarantine-retained.node_usage.stream_waiting_reads.presence")
+		}
 		if !(value.State == "binding-plan-unavailable") {
 			tester.Fatal("observed-stream-quarantine-retained.state")
+		}
+	}
+	{
+		value := ListCapabilitiesResponse{Capabilities: []CapabilityDescriptor{}, NodeUsage: fixturePointer(CapabilityResourceUsage{Scope: "node", Counters: map[string]uint64{"stream_connections": uint64(1), "stream_pending_operations": uint64(1)}, Unavailable: []string{}, StreamWaitingReads: fixturePointer(uint64(1))}), State: "binding-plan-unavailable"}
+		if !(len(value.Capabilities) == 0) {
+			tester.Fatal("observed-stream-waiting-read.capabilities.count")
+		}
+		if !(!(value.Page != nil)) {
+			tester.Fatal("observed-stream-waiting-read.page.presence")
+		}
+		if !(!(value.Revision != nil)) {
+			tester.Fatal("observed-stream-waiting-read.revision.presence")
+		}
+		if !(!(value.TenantUsage != nil)) {
+			tester.Fatal("observed-stream-waiting-read.tenant_usage.presence")
+		}
+		if !(value.NodeUsage != nil) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.presence")
+		}
+		if !((*value.NodeUsage).Scope == "node") {
+			tester.Fatal("observed-stream-waiting-read.node_usage.scope")
+		}
+		if !(len((*value.NodeUsage).Counters) == 2) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.counters.count")
+		}
+		if !((*value.NodeUsage).Counters["stream_connections"] == uint64(1)) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.counters.0")
+		}
+		if !((*value.NodeUsage).Counters["stream_pending_operations"] == uint64(1)) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.counters.1")
+		}
+		if !(len((*value.NodeUsage).Unavailable) == 0) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.unavailable.count")
+		}
+		if !(!((*value.NodeUsage).StreamQuarantinedConnections != nil)) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.stream_quarantined_connections.presence")
+		}
+		if !((*value.NodeUsage).StreamWaitingReads != nil) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.stream_waiting_reads.presence")
+		}
+		if !((*(*value.NodeUsage).StreamWaitingReads) == uint64(1)) {
+			tester.Fatal("observed-stream-waiting-read.node_usage.stream_waiting_reads")
+		}
+		if !(value.State == "binding-plan-unavailable") {
+			tester.Fatal("observed-stream-waiting-read.state")
 		}
 	}
 	{

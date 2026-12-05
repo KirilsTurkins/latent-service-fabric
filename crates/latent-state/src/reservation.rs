@@ -81,73 +81,53 @@ pub fn reservation_key(owner: &[u8]) -> Result<RowKey, StoreError> {
     })
 }
 
-/// Physical key includes the closed family byte. No allocations are needed to
-/// charge a reservation while scanning the bounded writer table.
-pub(crate) fn reserved_bytes(physical_key: &[u8], value: &[u8]) -> Result<usize, StoreError> {
+#[derive(Default)]
+pub(crate) struct ReservationCharge {
+    pub(crate) reserved: usize,
+    pub(crate) promised: usize,
+    pub(crate) covered: usize,
+}
+
+/// Compute the logical bytes and coverage of one physical row. The key
+/// includes the closed family byte.
+pub(crate) fn reservation_charge(
+    physical_key: &[u8],
+    value: &[u8],
+) -> Result<ReservationCharge, StoreError> {
     if physical_key.first() != Some(&(Family::Maintenance as u8)) {
-        return Ok(0);
+        return Ok(ReservationCharge::default());
     }
     let key = &physical_key[1..];
     if key.starts_with(QUOTA_PREFIX) && value.starts_with(QUOTA_MAGIC) {
-        NamespaceLedger::decode(value)?;
-        let amount = u64::from_le_bytes(value[45..53].try_into().map_err(|_| StoreError::Corrupt)?);
+        let amount = NamespaceLedger::decode(value)?.reserved_bytes();
         if amount > MAXIMUM_BYTES {
             return Err(StoreError::Capacity);
         }
-        return usize::try_from(amount).map_err(|_| StoreError::Capacity);
+        let bytes = usize::try_from(amount).map_err(|_| StoreError::Capacity)?;
+        return Ok(ReservationCharge {
+            reserved: bytes,
+            covered: bytes,
+            promised: 0,
+        });
     }
     if !key.starts_with(KEY_PREFIX) {
-        return Ok(0);
+        return Ok(ReservationCharge::default());
     }
     let owner_length = physical_key.len() - 1 - KEY_PREFIX.len();
     if owner_length == 0 || owner_length > 128 {
         return Err(StoreError::Corrupt);
     }
-    let reservation = LogicalReservation::decode(value)?;
+    let bytes = usize::try_from(LogicalReservation::decode(value)?.bytes)
+        .map_err(|_| StoreError::Capacity)?;
     if value.starts_with(ACCOUNTED_MAGIC) {
-        return Ok(0);
-    }
-    usize::try_from(reservation.bytes).map_err(|_| StoreError::Capacity)
-}
-
-/// Single-pass physical coverage check. An accounted ownership marker is valid
-/// only when the same writer's aggregate rows cover every promised byte. Domain
-/// startup additionally validates each command's exact namespace and marker.
-#[derive(Default)]
-pub(crate) struct ReservationCoverage {
-    promised: usize,
-    covered: usize,
-}
-impl ReservationCoverage {
-    pub(crate) fn observe(
-        &mut self,
-        physical_key: &[u8],
-        value: &[u8],
-        reserved: usize,
-    ) -> Result<(), StoreError> {
-        if physical_key.first() != Some(&(Family::Maintenance as u8)) {
-            return Ok(());
-        }
-        let key = &physical_key[1..];
-        if key.starts_with(KEY_PREFIX) && value.starts_with(ACCOUNTED_MAGIC) {
-            let bytes = usize::try_from(LogicalReservation::decode(value)?.bytes)
-                .map_err(|_| StoreError::Capacity)?;
-            self.promised = self
-                .promised
-                .checked_add(bytes)
-                .ok_or(StoreError::Capacity)?;
-        } else if key.starts_with(QUOTA_PREFIX) && value.starts_with(QUOTA_MAGIC) {
-            self.covered = self
-                .covered
-                .checked_add(reserved)
-                .ok_or(StoreError::Capacity)?;
-        }
-        Ok(())
-    }
-    pub(crate) fn verify(&self) -> Result<(), StoreError> {
-        if self.promised > self.covered {
-            return Err(StoreError::UnsupportedFormat);
-        }
-        Ok(())
+        Ok(ReservationCharge {
+            promised: bytes,
+            ..ReservationCharge::default()
+        })
+    } else {
+        Ok(ReservationCharge {
+            reserved: bytes,
+            ..ReservationCharge::default()
+        })
     }
 }

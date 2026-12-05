@@ -31,6 +31,7 @@ from tools.java_capsule_project import create, validate_sdk_inputs
 from tools.java_dependency_authoring import edit, review, status
 from tools.java_dependency_resolution import resolve
 from tools.java_dependency_recovery import recover
+from tools.java_public_maven_fixture import select_public_fixture_repository
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import configure_node, connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -99,6 +100,7 @@ public final class Arithmetic {
         originals[name] = {'path': str(jar), **file_identity(jar)}
     app = create(root / 'application', 'greeting')
     sdk = (app / 'sdk-lock.json').read_bytes()
+    select_public_fixture_repository(app)
     for coordinate in COORDINATES:
         edit(app, 'add', coordinate=coordinate)
     edit(app, 'add-local', local_id='outside-owner-child/2026.10.15', jar=library / 'child.jar')

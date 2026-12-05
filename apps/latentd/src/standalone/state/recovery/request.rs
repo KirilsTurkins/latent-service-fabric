@@ -1,7 +1,7 @@
 //! Bounded operation data. Neither an operation ID nor a digest is authority.
 use latent_core::{PlatformError, PublicationId};
 use latent_state::store_identity::StoreIdentity;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -34,6 +34,13 @@ pub(super) enum Action {
         file: File,
     },
     InspectNamespace {},
+    InspectPayloadOwners {
+        digest: String,
+        size_bytes: u64,
+        media_type: String,
+        #[serde(default)]
+        cursor: Option<PayloadOwnerCursor>,
+    },
     CompactNamespace {
         expected_view: Vec<u8>,
     },
@@ -49,11 +56,22 @@ pub(super) enum Action {
         #[serde(default, deserialize_with = "maintenance_generation")]
         expected_generation: Option<u64>,
     },
+    InspectPublicationEffects {
+        #[serde(default)]
+        cursor: Option<PublicationEffectCursor>,
+    },
     InspectInboxSource {
         binding: String,
     },
     InspectInboxBroker {
         binding: String,
+        #[serde(default, deserialize_with = "optional_inbox_stream_sequence")]
+        stream_sequence: Option<u64>,
+    },
+    InspectInboxDelivery {
+        binding: String,
+        #[serde(deserialize_with = "inbox_stream_sequence")]
+        stream_sequence: u64,
     },
     EnrollInboxSource {
         binding: String,
@@ -141,6 +159,15 @@ pub(super) struct File {
     pub name: String,
 }
 
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PayloadOwnerCursor {
+    pub view: Vec<u8>,
+    pub review_digest: String,
+    pub generation: String,
+    pub after_owner: Vec<u8>,
+}
+
 fn validated_restore_identity(
     identity: Option<String>,
 ) -> Result<Option<StoreIdentity>, latent_state::embedded::StoreError> {
@@ -162,13 +189,33 @@ where
 {
     Option::<String>::deserialize(deserializer)?
         .map(|value| {
-            value
-                .parse::<u64>()
-                .ok()
-                .filter(|generation| *generation != 0 && generation.to_string() == value)
+            positive_decimal(&value)
                 .ok_or_else(|| serde::de::Error::custom("invalid maintenance generation"))
         })
         .transpose()
+}
+
+fn optional_inbox_stream_sequence<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    inbox_stream_sequence(deserializer).map(Some)
+}
+
+fn inbox_stream_sequence<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    positive_decimal(&value)
+        .ok_or_else(|| serde::de::Error::custom("invalid inbox stream sequence"))
+}
+
+fn positive_decimal(value: &str) -> Option<u64> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|number| *number != 0 && number.to_string() == value)
 }
 
 impl NativeRecoveryRequest {
@@ -203,13 +250,38 @@ impl NativeRecoveryRequest {
     }
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PublicationEffectCursor {
+    pub after_effect: String,
+    pub publication: String,
+    pub view: Vec<u8>,
+    pub checkpoint_generation: u64,
+    pub review_digest: String,
+}
+
+impl PublicationEffectCursor {
+    fn validate(&self) -> Result<(), PlatformError> {
+        self.publication
+            .parse::<PublicationId>()
+            .map_err(|_| super::denied())?;
+        if self.after_effect.len() != 64 || self.checkpoint_generation == 0 {
+            return Err(super::denied());
+        }
+        super::assets::digest_bytes(&format!("sha256:{}", self.after_effect))?;
+        super::assets::digest_bytes(&self.review_digest)?;
+        view(&self.view)
+    }
+}
+
 #[cfg(test)]
 mod restore_target_tests;
 impl Action {
     pub(super) fn inbox_binding(&self) -> Option<&str> {
         match self {
             Self::InspectInboxSource { binding }
-            | Self::InspectInboxBroker { binding }
+            | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. }
             | Self::EnrollInboxSource { binding, .. } => Some(binding),
             _ => None,
         }
@@ -238,7 +310,10 @@ impl Action {
         match self {
             Self::Snapshot { .. } => &["namespace-snapshot"],
             Self::InspectNamespace {}
+            | Self::InspectPayloadOwners { .. }
+            | Self::InspectPublicationEffects { .. }
             | Self::InspectInboxSource { .. }
+            | Self::InspectInboxDelivery { .. }
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
@@ -310,6 +385,33 @@ impl Action {
                 super::assets::digest_bytes(checkpoint_manifest_digest)?;
                 Ok(())
             }
+            Self::InspectPayloadOwners {
+                digest,
+                size_bytes,
+                media_type,
+                cursor,
+            } => {
+                super::assets::digest_bytes(digest)?;
+                if *size_bytes > 1024 * 1024 * 1024
+                    || media_type.is_empty()
+                    || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
+                    || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
+                {
+                    return Err(super::denied());
+                }
+                if let Some(cursor) = cursor {
+                    view(&cursor.view)?;
+                    super::assets::digest_bytes(&cursor.review_digest)?;
+                    if cursor.generation.len() > 20
+                        || !matches!(cursor.generation.parse::<u64>(), Ok(1..))
+                        || cursor.after_owner.is_empty()
+                        || cursor.after_owner.len() > 128
+                    {
+                        return Err(super::denied());
+                    }
+                }
+                Ok(())
+            }
             Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
             Self::ExpireResultBody {
                 command_id,
@@ -323,6 +425,9 @@ impl Action {
             }
             Self::CompactNamespace { expected_view }
             | Self::SweepResultBodies { expected_view, .. } => view(expected_view),
+            Self::InspectPublicationEffects { cursor } => cursor
+                .as_ref()
+                .map_or(Ok(()), PublicationEffectCursor::validate),
             Self::Review {
                 expected_view,
                 snapshot_digest,
@@ -333,9 +438,9 @@ impl Action {
                 super::assets::digest_bytes(window_acknowledgement)?;
                 Ok(())
             }
-            Self::InspectInboxSource { binding } | Self::InspectInboxBroker { binding } => {
-                identity(binding)
-            }
+            Self::InspectInboxSource { binding }
+            | Self::InspectInboxBroker { binding, .. }
+            | Self::InspectInboxDelivery { binding, .. } => identity(binding),
             Self::EnrollInboxSource {
                 binding,
                 expected_scope,
@@ -512,6 +617,62 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn inbox_inspection_selects_one_exact_positive_sequence() {
+        let publication = format!("publication:sha256:{}", "1".repeat(64));
+        let decode = |request| {
+            NativeRecoveryRequest::decode(
+                &serde_json::to_vec(
+                    &serde_json::json!({"publication":publication,"request":request}),
+                )
+                .unwrap(),
+            )
+        };
+        let mut request =
+            serde_json::json!({"action":"inspect-inbox-broker","binding":"original-input"});
+        assert!(matches!(
+            decode(request.clone()).unwrap().request,
+            Action::InspectInboxBroker {
+                stream_sequence: None,
+                ..
+            }
+        ));
+        request["streamSequence"] = u64::MAX.to_string().into();
+        let selected = decode(request.clone()).unwrap();
+        assert!(matches!(
+            selected.request,
+            Action::InspectInboxBroker {
+                stream_sequence: Some(u64::MAX),
+                ..
+            }
+        ));
+        assert_eq!(selected.request.purposes(), &["namespace-inspect"]);
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!(17),
+            serde_json::json!("0"),
+            serde_json::json!("01"),
+            serde_json::json!("18446744073709551616"),
+        ] {
+            request["streamSequence"] = invalid;
+            assert!(decode(request.clone()).is_err());
+        }
+        request["action"] = "inspect-inbox-delivery".into();
+        request["streamSequence"] = u64::MAX.to_string().into();
+        let inspection = decode(request.clone()).unwrap();
+        assert_eq!(inspection.request.inbox_binding(), Some("original-input"));
+        assert_eq!(inspection.request.purposes(), &["namespace-inspect"]);
+        assert!(matches!(
+            inspection.request,
+            Action::InspectInboxDelivery {
+                stream_sequence: u64::MAX,
+                ..
+            }
+        ));
+        request.as_object_mut().unwrap().remove("streamSequence");
+        assert!(decode(request).is_err());
     }
 
     #[test]

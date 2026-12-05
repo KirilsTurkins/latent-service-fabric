@@ -137,6 +137,14 @@ jobs:
           python3 -B tools/qualify_java_checkpoint_gc.py --build-native
           --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
           --output "$RUNNER_TEMP/java-gc-roots"
+      - name: Check joined worker collection and single-start behavior in two signed tenants
+        if: inputs.programme == 'current'
+        run: >-
+          python3 -B tools/qualify_java_completed_threads.py
+          --native "$RUNNER_TEMP/java-gc-roots/native"
+          --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
+          --read-only-cache "$RUNNER_TEMP/java-gc-roots/compiler/compiler-acquisition/gradle-home/caches/modules-2"
+          --output "$RUNNER_TEMP/java-completed-threads"
       - name: Retain bounded source compiler and actual runtime evidence without keys
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -148,6 +156,12 @@ jobs:
             ${{ runner.temp }}/java-gc-native/*.json
             ${{ runner.temp }}/java-gc-roots/*.json
             ${{ runner.temp }}/java-gc-roots/native/native-tuple.json
+            ${{ runner.temp }}/java-completed-threads/qualified.json
+            ${{ runner.temp }}/java-completed-threads/authoring/BUILD-*.json
+            ${{ runner.temp }}/java-completed-threads/authoring/component.wasm
+            ${{ runner.temp }}/java-completed-threads/node/qualified.json
+            ${{ runner.temp }}/java-completed-threads/node/FAILED.json
+            ${{ runner.temp }}/java-completed-threads/node/*-controls/checkpoint-*.json
             ${{ runner.temp }}/java-gc-roots/commands/logs/**
             ${{ runner.temp }}/java-gc-roots/controls/controls.json
             ${{ runner.temp }}/java-gc-roots/controls/reference-commands.json

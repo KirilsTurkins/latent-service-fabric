@@ -160,6 +160,50 @@ def async_source(dependency: Path, sdk: Path, *, checkpoints=False, timers=False
     return path, text + '\n' + (sdk / 'runtime/activation_async.go.in').read_text()
 
 
+def pending_export_results(source: str) -> str:
+    """Hold a deferred v7 export result from its first park to the root goroutine's exit."""
+    # The canonical task.return runs only after Finish drains accepted work.
+    # A synchronous export has no retained completion and uses no result slot.
+    source = replace_once(source, '\t\tlsfActivationDrain = getg()\n',
+        '\t\tlsfHoldExportResult(getg())\n\t\tlsfActivationDrain = getg()\n')
+    source = replace_once(source, '\tlsfReleaseQueue(gp.lsfQueue)\n',
+        '\tif gp.lsfOwner == lsfPendingExport.task { lsfReleaseExportResult() }\n'
+        '\tlsfReleaseQueue(gp.lsfQueue)\n')
+    return source + """
+// Single-Store, single-root Go dispatcher. Numeric tokens do not retain a GC pointer.
+var lsfPendingExport struct { task, result [2]uint64 }
+
+//go:nosplit
+func lsfHoldExportResult(gp *g) {
+    if gp.lsfOwner[1] == 0 || lsfPendingExport.result[1] != 0 {
+        lsfFail("LSF pending export result owner conflict")
+    }
+    var owner lsfTokenResult
+    // Owner kind 6 is result. The already accepted root remains its parent during closing.
+    lsfRegister(6, 1, int64(gp.lsfOwner[0]), int64(gp.lsfOwner[1]), unsafe.Pointer(&owner))
+    if owner.tag != 0 || owner.id == 0 {
+        lsfPendingExportResultDenied()
+    }
+    lsfPendingExport.task = gp.lsfOwner
+    lsfPendingExport.result = [2]uint64{owner.generation, owner.id}
+}
+
+//go:noinline
+//go:nosplit
+func lsfPendingExportResultDenied() { lsfFail("LSF pending Go export result admission denied") }
+
+//go:nosplit
+func lsfReleaseExportResult() {
+    owner := lsfPendingExport.result
+    var settled lsfUnitResult
+    lsfSettle(int64(owner[0]), int64(owner[1]), unsafe.Pointer(&settled))
+    if settled.tag != 0 { lsfFail("LSF pending export result settlement unconfirmed") }
+    lsfPendingExport.task = [2]uint64{}
+    lsfPendingExport.result = [2]uint64{}
+}
+"""
+
+
 def exports(directory: Path):
     path = directory / 'wit_exports.go'
     text = path.read_text()

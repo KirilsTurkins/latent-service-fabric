@@ -1,0 +1,51 @@
+{
+  "entry": "main.ts",
+  "upstream": {
+    "repository": "uuidjs/uuid",
+    "revision": "3d1eba06be81fb3a02e16d06ef6fe959c9bb5c5c"
+  },
+  "files": {
+    "src/parse.ts": {
+      "target": "third_party/uuid/parse.ts",
+      "sha256": "eb4a305fb647d40f0902716bc60a4d26a8b3db143f08a4cba08b28f6744228ee"
+    },
+    "src/regex.ts": {
+      "target": "third_party/uuid/regex.ts",
+      "sha256": "774bc4bc767a58458dfdd252430d96b71b3d380ac241b50df6cb757aaa1b4783"
+    },
+    "src/stringify.ts": {
+      "target": "third_party/uuid/stringify.ts",
+      "sha256": "46558e9638ec00e90e4ce214f2265fb48c3039ecf31a63f9e14dcbcd1eddd785"
+    },
+    "src/validate.ts": {
+      "target": "third_party/uuid/validate.ts",
+      "sha256": "b9c1591ebb6763e42c00d994619823c0719faa94a58dd0170919269f8d00d11d"
+    }
+  },
+  "payloads": {
+    "tests/0-input.json": [
+      "123E4567-E89B-42D3-A456-426614174000"
+    ],
+    "tests/0-expected.json": [
+      {
+        "ok": "123e4567-e89b-42d3-a456-426614174000"
+      }
+    ],
+    "tests/1-input.json": [
+      "00000000-0000-0000-0000-000000000000"
+    ],
+    "tests/1-expected.json": [
+      {
+        "ok": "00000000-0000-0000-0000-000000000000"
+      }
+    ],
+    "tests/2-input.json": [
+      "not-a-uuid"
+    ],
+    "tests/2-expected.json": [
+      {
+        "err": "Invalid UUID."
+      }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ use latent_effects::{
 use latent_state::{
     embedded::{Family, ReadView, RowKey, StoreError},
     namespace::{catalog::NamespaceCatalog, NamespaceRecord},
+    payload_references,
     recovery::{
         namespace_resume::NamespaceRecoveryView,
         snapshot::{RequiredArtifact, SnapshotClosure},
@@ -28,12 +29,39 @@ pub(super) struct Codecs {
     pub identity: StoreIdentity,
     pub quotas: Vec<TenantQuota>,
     pub payloads: Option<super::super::store::InventoryPayloads>,
+    #[cfg(target_os = "linux")]
+    pub restored_payloads: super::restore::RestoredPayloads,
     pub checkpoint: ExternalCheckpoint,
     pub original: Arc<NativeReservation>,
     pub _metadata: NativeBufferPermit,
 }
 
 impl Codecs {
+    #[cfg(target_os = "linux")]
+    pub fn payload_destination(&self) -> Result<std::path::PathBuf, StoreError> {
+        let (Action::InspectRestore {
+            destination_root: destination,
+            ..
+        }
+        | Action::Restore {
+            destination_root: destination,
+            ..
+        }) = &self.action
+        else {
+            return Err(StoreError::Invalid);
+        };
+        let (_, provider) = self
+            .payloads
+            .as_ref()
+            .ok_or(StoreError::UnsupportedFormat)?;
+        let parent = destination.parent().ok_or(StoreError::Invalid)?;
+        let root = parent.join(format!("provider-blobs-{}", provider.id));
+        if root == *destination || root.as_os_str().len() > 4096 {
+            return Err(StoreError::Conflict);
+        }
+        Ok(root)
+    }
+
     pub fn identities(catalog: &Catalog, actor: &str) -> Result<([u8; 32], [u8; 32]), StoreError> {
         let mut runtime = Sha256::new();
         runtime.update(b"latent.current.installed-offline-review.v2\0");
@@ -148,7 +176,17 @@ impl Codecs {
             .action
             .restore_destination_identity(&self.identity)
             .map_err(|_| StoreError::Invalid)?;
-        super::super::validation::validate(view, &identity, &self.quotas, &self.original)?;
+        #[cfg(target_os = "linux")]
+        let payloads = self.restored_payloads.for_view(self, view)?;
+        #[cfg(not(target_os = "linux"))]
+        let payloads = None;
+        super::super::validation::validate_offline_inventory(
+            view,
+            &identity,
+            &self.quotas,
+            &self.original,
+            payloads.as_ref(),
+        )?;
         let owner = DispatchCatalog::checkpoint(view)?.ok_or(StoreError::Corrupt)?;
         if owner.0 < self.checkpoint.dispatch_owner_epoch()
             || owner.1 < self.checkpoint.clock_floor_millis()
@@ -170,9 +208,16 @@ impl Codecs {
     }
     pub fn row(&self, key: &RowKey, bytes: &[u8]) -> Result<(), StoreError> {
         self.check()?;
-        // This codec checks portable archive rows. The archive format carries
-        // logical rows but has no protected stream for provider-owned bytes.
-        super::super::validation::reject_unverified_payload(key, bytes)?;
+        if payload_references::owns_row(key) {
+            if self.payloads.is_none() {
+                super::super::validation::reject_unverified_payload(key, bytes)?;
+            }
+            return if payload_references::row_tenant(key, bytes)? == self.namespace.tenant.0 {
+                Ok(())
+            } else {
+                Err(StoreError::Conflict)
+            };
+        }
         match latent_state::inbox_scope::retained_scope(key, bytes) {
             Ok(scope) => {
                 return if scope.tenant == self.namespace.tenant.0

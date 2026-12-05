@@ -70,6 +70,14 @@ pub(super) fn stopped<T: Serialize>(report: &T) -> Result<(), Failure> {
     })
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn inbox_control(
+    node_id: &str,
+    result: Result<&crate::standalone::TriggerStatus, &latent_core::PlatformError>,
+) -> Result<(), Failure> {
+    control("inbox-control", node_id, result, None)
+}
+
 #[cfg(all(
     target_os = "linux",
     target_arch = "x86_64",
@@ -80,15 +88,25 @@ pub(super) fn stream_control(
     result: Result<&crate::standalone::StreamControlStatus, &latent_core::PlatformError>,
     observed: Option<&crate::standalone::StreamControlStatus>,
 ) -> Result<(), Failure> {
+    control("stream-control", node_id, result, observed)
+}
+
+#[cfg(target_os = "linux")]
+fn control<T: Serialize>(
+    event: &'static str,
+    node_id: &str,
+    result: Result<&T, &latent_core::PlatformError>,
+    observed: Option<&T>,
+) -> Result<(), Failure> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
-    struct Record<'a> {
+    struct Record<'a, T> {
         schema_version: &'static str,
         event: &'static str,
         node_id: &'a str,
         operation_result: &'static str,
         failure_code: Option<String>,
-        control: Option<&'a crate::standalone::StreamControlStatus>,
+        control: Option<&'a T>,
     }
     let (operation_result, failure_code, control) = match result {
         Ok(control) => ("observed", None, Some(control)),
@@ -100,7 +118,7 @@ pub(super) fn stream_control(
     };
     output(&Record {
         schema_version: SCHEMA,
-        event: "stream-control",
+        event,
         node_id,
         operation_result,
         failure_code,

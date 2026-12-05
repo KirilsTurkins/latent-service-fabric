@@ -1,4 +1,6 @@
 //! One physical TCP/TLS owner. Locks never span an external readiness await.
+mod nonblocking;
+
 use crate::{error, StreamError, StreamErrorCode};
 use std::{
     io::{self, Read, Write},

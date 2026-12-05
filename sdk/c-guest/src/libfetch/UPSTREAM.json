@@ -27,6 +27,7 @@
     "include/fetch.h",
     "src/libfetch/common.h",
     "src/libfetch/http.c",
+    "src/libfetch/relative-redirect.h",
     "src/closed-file-abi.c"
   ],
   "headerDerivation": "Only the ASCII portability prefix before the original include guard is inserted; remove it to reconstruct upstream fetch.h exactly.",
@@ -179,7 +180,8 @@
   },
   "runtimeProfiles": [
     "c-libfetch-http-v1",
-    "c-libfetch-clock-entropy-v1"
+    "c-libfetch-clock-entropy-v1",
+    "c-libfetch-relative-redirect-v1"
   ],
   "clockEntropyBackend": {
     "profile": "c-libfetch-clock-entropy-v1",

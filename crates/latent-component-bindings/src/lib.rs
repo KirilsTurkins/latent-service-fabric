@@ -42,6 +42,11 @@ pub mod host {
         include!(concat!(env!("OUT_DIR"), "/streaming_host.rs"));
     }
 
+    /// Optional nonblocking TCP operations over the original stream resources.
+    pub mod network_nonblocking {
+        include!(concat!(env!("OUT_DIR"), "/network_nonblocking_host.rs"));
+    }
+
     /// Explicit phase operations over the original affine HTTP resources.
     pub mod http_phases {
         include!(concat!(env!("OUT_DIR"), "/http_phase_host.rs"));

@@ -11,9 +11,9 @@ import shutil
 import tempfile
 from urllib.parse import urlsplit
 
-from tools.application_dependencies import LOCK, MANIFEST, capture, validate_manifest
+from tools.application_dependencies import LOCK, MANIFEST, VerifiedInputs, capture, validate_manifest
 from tools.application_dependency_store import (DependencyError, Store, archive_files, directory_files,
-                                               read_bytes, regular_path, tree_identity)
+                                               materialize, read_bytes, regular_path, tree_identity)
 from tools.build_observation import build_environment, file_identity
 from tools.build_process import run_bounded
 from tools.build_snapshot import canonical, digest
@@ -239,15 +239,36 @@ def fetch_environment(owner: Path, owned: Path, proxy_config: Path | None = None
     return environment, policy, proxy_bytes
 
 
+def materialize_reviewed_downloads(verified: VerifiedInputs, proxy: Path) -> None:
+    if verified.lock['language'] != 'go':
+        raise DependencyError('go-reviewed-downloads-require-one-source')
+    caches = [row for row in verified.lock['artifacts'] if row['metadata'].get('assetType') == 'selected-module-downloads']
+    if len(caches) != 1:
+        raise DependencyError('go-selected-root-or-download-closure-missing')
+    # Go populates a fresh module cache from just the files selected for this graph.
+    # Superseded manifests in the prior capture stay outside that new cache.
+    materialize(caches[0]['files'], proxy, verified.store)
+
+
+def use_reviewed_downloads(verified: VerifiedInputs, owned: Path, environment: dict, proxy_config: Path | None) -> dict:
+    if proxy_config is not None:
+        raise DependencyError('go-reviewed-downloads-require-one-source')
+    proxy = owned / 'reviewed-downloads'
+    materialize_reviewed_downloads(verified, proxy)
+    environment.update(GOPROXY=proxy.as_uri(), GOSUMDB='off')
+    return {'source': 'reviewed-module-downloads', 'inputIdentity': verified.identity}
+
+
 def resolve(project: Path, candidate: Path, *, go: Path | None = None, selected: dict | None = None,
-            proxy_config: Path | None = None) -> dict:
+            proxy_config: Path | None = None, reviewed_downloads: VerifiedInputs | None = None) -> dict:
     from tools.go_dependency_authoring import transaction
     with transaction(project) as (owner, app, private, sdk):
-        return _resolve(owner, app, private, sdk, candidate, go=go, selected=selected, proxy_config=proxy_config)
+        return _resolve(owner, app, private, sdk, candidate, go=go, selected=selected, proxy_config=proxy_config,
+                        reviewed_downloads=reviewed_downloads)
 
 
 def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *, go: Path | None,
-             selected: dict | None, proxy_config: Path | None) -> dict:
+             selected: dict | None, proxy_config: Path | None, reviewed_downloads: VerifiedInputs | None = None) -> dict:
     from tools.go_dependency_authoring import candidate_location, optional, replace, source_files, unchanged
     from tools.dev_workflow import paths
     candidate = candidate_location(owner, candidate)
@@ -279,6 +300,8 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     with tempfile.TemporaryDirectory(prefix='lsf-go-module-resolve-') as temporary:
         owned = Path(temporary)
         environment, policy, proxy_bytes = fetch_environment(owner, owned, proxy_config, project=project)
+        if reviewed_downloads is not None:
+            policy = use_reviewed_downloads(reviewed_downloads, owned, environment, proxy_config)
         version = run_bounded([str(go), 'version'], owned, environment, 10, 16384).stdout.decode().strip()
         if version.split()[2:3] != [pins['go']['version']]:
             raise DependencyError('go-module-resolver-version-not-pinned')

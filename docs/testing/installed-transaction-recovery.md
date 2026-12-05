@@ -33,12 +33,14 @@ Current action fields are:
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
 | `inspect-namespace` | none |
+| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` |
 | `compact-namespace` | exact `expectedView` byte array from `inspect-namespace` |
 | `sweep-result-bodies` | exact `expectedView` and `expectedGeneration` from `inspect-namespace` |
 | `inspect-result-maintenance` | none |
 | `expire-result-body` | `commandId`, exact `expectedView` and `expectedGeneration` from `inspect-result-maintenance` |
 | `inspect-inbox-source` | `binding` |
-| `inspect-inbox-broker` | `binding` |
+| `inspect-inbox-broker` | `binding`, optional `streamSequence` |
+| `inspect-inbox-delivery` | `binding`, `streamSequence` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -102,6 +104,22 @@ after all required work is reconciled. Resending the identical review after a
 lost response recovers its original approval while that exact view remains
 current. Start a separate explicit resume after reviewing the receipt.
 
+The same response includes the namespace incarnation's retained local payload
+owners by state, result, effect and snapshot. The decimal bytes field sums the
+size for each independent owner. When owners share a payload, every owner still
+needs that content through its own retention window.
+
+Use `inspect-payload-owners` with the exact digest, size and media type of a
+local retained payload. The action uses the configured local durable provider
+and the selected publication's `namespace-inspect` permission. It returns the
+selected namespace incarnation's owner identities, generations, formats and
+provider identities. Keep the same payload identity and pass the returned
+`nextCursor` as `cursor` until it is null, including after a short or empty page.
+A change to the namespace view, operator selection or physical owner
+generation makes the continuation fail with `state-conflict`. Start again from
+the first page after inspecting the new view. An empty inventory does not
+grant authority to release the provider's original blob reference.
+
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
 window digest. Review requires the same paused namespace and current authority
@@ -119,7 +137,33 @@ Namespace inspection also checks required local payloads when the protected
 configuration selects the original durable blob installation. Recovery reopens
 the existing store and blob owner with the configured mode and verifies the
 retained references and bytes. Missing, corrupt or foreign payloads refuse the
-inspection. Snapshot, restore and migration still require an inline-only store.
+inspection.
+
+Live point reads and returned prefix-scan entries verify any linked local
+payload on the same protected view. The installed provider opens the immutable
+bytes under the original read deadline and budget. A missing or corrupt link
+fails the read. A staged replacement uses its own inline value until commit.
+
+Snapshot export carries linked local payloads in a protected v3 archive.
+`manifest.payloads` counts the independently retained owners and the bytes
+exported for them. The archive places each byte stream after its exact owner
+row, and readback checks its length and digest. The configured snapshot file
+limit includes these bytes. Inline-only snapshots retain the v2 format.
+To restore a linked archive, choose a fresh state root inside a separate
+destination data directory on ext4. Restore stages the local blob provider as
+the sibling `provider-blobs-PROVIDER_ID`. Both restore actions report that path
+as `destinationPayloadRoot`. The original provider must still be configured
+for the source review. The destination uses its own directory identity and
+keeps the archived content and owner identities. An interrupted restore leaves
+the destination paused and requires fresh destination roots for another
+attempt. Adopt the verified destination state, data directory and checkpoint
+together, then review before enabling ingress.
+
+The fixed aggregate migration accepts a checkpoint with verified linked work
+when its original provider and decoder profiles remain installed. It leaves
+those owners and their historical records in place. Drain unresolved work
+before migration. The count value transformed by this recipe must have no
+durable payload attachment.
 
 When the archive contains anchored inbox sources, restore inspection and
 staging report `inboxReplay` with the exact source inventory generation and
@@ -194,6 +238,13 @@ command and current attempt agree. An unconfirmed sequence requires review of
 the recovery window. Pending, abort and unconfirmed observations give no
 permission to acknowledge or retry. This inspection performs no pull or
 acknowledgement. Resume remains a separate authorized operation.
+Supply a positive decimal string as `streamSequence` to look up that original
+delivery instead of the latest broker position. The result uses
+`selectedDelivery.history` and includes `selectedDelivery.abort` only when
+the selected sequence has a retained technical-abort selector.
+Use `inspect-inbox-delivery` with the same protected scope and sequence during
+a broker outage. This operation reports `selectedDelivery` from retained node
+history, even when broker progress is unavailable.
 At startup, the protected input owner qualifies each configured stream and
 consumer before the node accepts traffic. Unavailable or changed broker
 bindings cause startup to fail within the configured deadline.
@@ -250,6 +301,23 @@ input credential reference, username, credential path or credential bytes.
 A stale inspection requires a fresh read. If an interrupted write leaves a
 checkpoint mismatch, startup and offline enrollment hold the source for
 reconciliation. Keep both the original database and external checkpoint.
+
+The local shutdown report counts deliveries submitted to activation admission
+in `executions`, including duplicates. `recoveredTerminalDeliveries` counts
+deliveries that recovered a current-authorized retained commit or rejection.
+The last delivery includes `recoveredTerminal` and an independent
+`acknowledgement` status. A recovered disposition can remain unsettled at the
+broker. The node reports `not-sent` if cancellation or refusal stops settlement
+before the acknowledgement publication begins. An interrupted publication or
+an unconfirmed broker reply reports `uncertain`. If shutdown interrupts source
+qualification after a pull, the report preserves the original broker sequence
+and delivery count. If source qualification fails after a durable commit or
+rejection, the report keeps the durable disposition and shows the broker error
+alongside the withheld acknowledgement.
+The poller checks the original consumer's creation identity after each pull
+and before settling a durable result. A changed identity holds the delivery.
+A replacement consumer on a later poll still uses the original logical
+processing scope and its retained dispositions.
 
 ## Finite current ownership
 

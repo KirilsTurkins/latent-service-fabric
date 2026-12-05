@@ -87,6 +87,7 @@ class JavaResourceRuntime(unittest.TestCase):
         self.assertEqual(receipt['resourceInputs'], json.loads(inventory(resources.source_inputs(self.data))))
         self.assertEqual(receipt['classlibPreimage'], resources.CLASSLIB)
         self.assertEqual(receipt['method'], resources.METHOD)
+        self.assertEqual(receipt['resourceEnumeration'], 'immutable-system-loader-local-url-v1')
         self.assertEqual(receipt['identity'], digest(canonical({k: v for k, v in receipt.items() if k != 'identity'})))
         sources = resources.generated_sources(resources.source_inputs(self.data))
         for name, data in sources.items():
@@ -220,7 +221,8 @@ class JavaResourceRuntime(unittest.TestCase):
                                       b'dev.latent.guest.facilities.compiler.LoggingPlugin',
                               b'dev.latent.guest.facilities.compiler.HighByteStringPlugin',
                               b'dev.latent.guest.facilities.compiler.ClosedFilesystemPlugin',
-                              b'dev.latent.guest.facilities.compiler.ReachabilityPlugin'])
+                              b'dev.latent.guest.facilities.compiler.ReachabilityPlugin',
+                              b'dev.latent.guest.facilities.compiler.Java25SecurityManagerPlugin'])
                 expected = (self.sdk / 'resources/services' / name).read_bytes().splitlines() + expected
             else:
                 self.assertEqual(facilities, [b'dev.latent.guest.facilities.compiler.EntropySubstitution'])

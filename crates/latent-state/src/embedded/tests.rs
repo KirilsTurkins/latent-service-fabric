@@ -9,10 +9,20 @@ mod writers;
 
 #[test]
 fn exhausted_backing_file_refuses_before_acceptance_and_keeps_preceding_commits() {
+    check_backing_file_pressure(4 * 1024 * 1024, None);
+}
+
+#[test]
+fn filesystem_full_or_over_quota_refuses_before_acceptance_and_requires_reopen() {
+    for kind in [ErrorKind::StorageFull, ErrorKind::QuotaExceeded] {
+        check_backing_file_pressure(32 * 1024 * 1024, Some(kind));
+    }
+}
+
+fn check_backing_file_pressure(maximum: u64, failing_growth: Option<ErrorKind>) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("capacity.redb");
-    let maximum = 4 * 1024 * 1024;
-    let (store, _) =
+    let (store, file_status) =
         EmbeddedStore::open_bounded_file(file(&path), StoreLimits::default(), maximum).unwrap();
     let value = vec![7; 256 * 1024];
     let history = key(Family::State, "fill/history");
@@ -38,6 +48,9 @@ fn exhausted_backing_file_refuses_before_acceptance_and_keeps_preceding_commits(
             ],
         };
         let mut accepted = false;
+        if let Some(kind) = failing_growth.filter(|_| sequence == 1) {
+            file_status.fail_next_growth(kind);
+        }
         match store.apply_fenced(batch, || {
             accepted = true;
             Ok::<_, std::convert::Infallible>(())
@@ -51,9 +64,10 @@ fn exhausted_backing_file_refuses_before_acceptance_and_keeps_preceding_commits(
             Err(error) => panic!("unexpected write failure: {error:?}"),
         }
     }
-    let (sequence, data) = refused.expect("backing file reached its fixed cap");
+    let (sequence, data) = refused.expect("backing file growth was refused");
     assert!(sequence > 0);
     assert!(std::fs::metadata(&path).unwrap().len() <= maximum);
+    assert!(matches!(store.snapshot(), Err(StoreError::Unavailable)));
     drop(store);
     let (store, _) =
         EmbeddedStore::open_bounded_file(file(&path), StoreLimits::default(), maximum).unwrap();

@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use latent_artifacts::CapsuleArtifact;
-use latent_core::{PlatformError, PlatformErrorCode};
+use latent_core::{
+    diagnostic::{ActivationDiagnostic, DiagnosticReason, DiagnosticStage},
+    PlatformError, PlatformErrorCode,
+};
 use latent_executor::PreparationKey;
 use wasmtime::component::Component;
 
@@ -39,6 +42,20 @@ impl CompiledCode {
             Self::Native(value) => Some(value.retire_component()),
         }
     }
+}
+
+fn with_preparation_profile(key: &PreparationKey, mut failure: PlatformError) -> PlatformError {
+    for detail in &mut failure.details {
+        if let Some(mut observation) = ActivationDiagnostic::from_detail(detail) {
+            observation.profile_digest = key
+                .engine_configuration_digest
+                .strip_prefix("blake3:")
+                .and_then(|value| blake3::Hash::from_hex(value).ok())
+                .map(|value| *value.as_bytes());
+            *detail = observation.detail();
+        }
+    }
+    failure
 }
 
 impl super::super::PreparationContext {
@@ -137,10 +154,17 @@ impl super::super::PreparationContext {
             drop(compilation);
         }
         let component = component.map_err(|error| {
-            platform_error(
-                PlatformErrorCode::CorruptArtifact,
-                &format!("component validation failed: {}", bounded_error(&error)),
-                false,
+            with_preparation_profile(
+                key,
+                ActivationDiagnostic::new(
+                    DiagnosticStage::Preparation,
+                    DiagnosticReason::ComponentValidationFailed,
+                )
+                .attach(platform_error(
+                    PlatformErrorCode::CorruptArtifact,
+                    &format!("component validation failed: {}", bounded_error(&error)),
+                    false,
+                )),
             )
         })?;
         self.link_runtime(
@@ -232,6 +256,14 @@ impl super::super::PreparationContext {
                 streaming_http: self.streaming_http().is_some(),
                 phase_http: self.phase_http().is_some(),
                 outbound_streams: self.outbound_streams().is_some(),
+                named_outbound_ipv4: self.config.named_outbound_ipv4
+                    && self
+                        .outbound_streams()
+                        .is_some_and(|p| p.supports_named_ipv4()),
+                nonblocking_outbound_streams: self.config.nonblocking_outbound_streams
+                    && self
+                        .outbound_streams()
+                        .is_some_and(|provider| provider.supports_nonblocking()),
                 blobs: self.blobs().is_some(),
                 secrets: self.secrets().is_some(),
                 events: self.events().is_some(),
@@ -239,25 +271,7 @@ impl super::super::PreparationContext {
                 metrics: self.metrics().is_some(),
             },
         )
-        .map_err(|mut error| {
-            // Bind the selected surface observation to the original trusted
-            // engine/cache profile, including both finite transfer policies.
-            for detail in &mut error.details {
-                if let Some(mut observation) =
-                    latent_core::diagnostic::ActivationDiagnostic::from_detail(detail)
-                {
-                    observation.profile_digest = self
-                        .profile
-                        .configuration
-                        .get("configuration-digest")
-                        .and_then(|value| value.strip_prefix("blake3:"))
-                        .and_then(|value| blake3::Hash::from_hex(value).ok())
-                        .map(|value| *value.as_bytes());
-                    *detail = observation.detail();
-                }
-            }
-            error
-        })?;
+        .map_err(|error| with_preparation_profile(key, error))?;
         let metadata_bytes = input
             .metadata_bytes
             .checked_add(surface.retained_bytes)
@@ -290,9 +304,13 @@ impl super::super::PreparationContext {
             .imports
             .iter()
             .filter(|import| {
-                !surface.phase_type_owner
+                !matches!(
+                    import.contract.0.as_str(),
+                    latent_capabilities::broker::network::nonblocking::INTERFACE
+                        | latent_capabilities::broker::network::named_ipv4::INTERFACE
+                ) && (!surface.phase_type_owner
                     || import.contract.0
-                        != latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY
+                        != latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY)
             })
             .map(|import| import.contract.clone())
             .collect();

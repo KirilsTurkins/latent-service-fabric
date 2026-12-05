@@ -44,6 +44,12 @@ EXPECTED = {
     'bounds': 'ranges=4;null-first=true',
     'table': 'live=true;replacement=true;reset=true',
     'properties': 'temp=/tmp;home=/;missing=default',
+    'resource-providers': '214/480034241/35',
+    'resource-service': '255/1000222757/111',
+    'resource-stream': '46/-1087648187/111',
+    'resource-missing': 'empty',
+    'resource-null': 'null-pointer',
+    'manager': 'absent/installs-refused=2/checks-denied=3',
 }
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 
@@ -51,7 +57,7 @@ CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 def capture_and_compare(output, commands):
     app = create(output / 'application', 'greeting')
     source = ROOT / 'tools/fixtures/java-angus-reader'
-    for name in ('Capsule.java', 'OutsideLines.java'):
+    for name in ('Capsule.java', 'OutsideLines.java', 'OutsideProviders.java'):
         (app / 'src/dev/latent/app' / name).write_bytes(read_file(source / name))
     edit(app, 'add', coordinate=COORDINATE)
     candidate = output / 'candidate.json'
@@ -70,8 +76,10 @@ def capture_and_compare(output, commands):
         jars.append(str(jar))
     cp = os.pathsep.join(jars)
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', cp, '-d', reference,
-                 source / 'OutsideLines.java')
-    for mode in ('reader', 'slice', 'bounds', 'table'):
+                 source / 'OutsideLines.java', source / 'OutsideProviders.java')
+    for mode in EXPECTED:
+        if mode == 'properties':
+            continue  # These two directory values describe the guest SDK.
         data = commands.run('reference-' + mode, 'java', '-cp', str(reference) + os.pathsep + cp,
                             'dev.latent.app.OutsideLines', mode)
         require(data.decode().strip() == EXPECTED[mode], 'angus-stock-jdk-' + mode)
@@ -172,7 +180,7 @@ def main():
     result = signed_cases(artifact, args.native, output, commands)
     write_json(output / 'qualification.json', {'status': 'passed', 'profile': 'ordinary-synchronous-java',
                'component': file_identity(artifact / 'component.wasm'), 'jars': jars, **result})
-    print('Passed ten signed Java cases and two missing-grant controls.')
+    print(f"Passed {len(result['cases'])} signed Java cases and {len(result['denials'])} missing-grant controls.")
 
 
 if __name__ == '__main__':

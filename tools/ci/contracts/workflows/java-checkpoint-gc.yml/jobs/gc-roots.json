@@ -84,13 +84,18 @@
         "run": "python3 -B tools/qualify_java_checkpoint_gc.py --build-native --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" --output \"$RUNNER_TEMP/java-gc-roots\""
       },
       {
+        "if": "inputs.programme == 'current'",
+        "name": "Check joined worker collection and single-start behavior in two signed tenants",
+        "run": "python3 -B tools/qualify_java_completed_threads.py --native \"$RUNNER_TEMP/java-gc-roots/native\" --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\" --read-only-cache \"$RUNNER_TEMP/java-gc-roots/compiler/compiler-acquisition/gradle-home/caches/modules-2\" --output \"$RUNNER_TEMP/java-completed-threads\""
+      },
+      {
         "if": "always()",
         "name": "Retain bounded source compiler and actual runtime evidence without keys",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "java-checkpoint-gc-${{ github.sha }}",
-          "path": "${{ runner.temp }}/java-gc-native/*.json\n${{ runner.temp }}/java-gc-roots/*.json\n${{ runner.temp }}/java-gc-roots/native/native-tuple.json\n${{ runner.temp }}/java-gc-roots/commands/logs/**\n${{ runner.temp }}/java-gc-roots/controls/controls.json\n${{ runner.temp }}/java-gc-roots/controls/reference-commands.json\n${{ runner.temp }}/java-gc-roots/controls/reference-commands/logs/**\n${{ runner.temp }}/java-gc-roots/project/candidate.json\n${{ runner.temp }}/java-gc-roots/project/receipts/*.json\n${{ runner.temp }}/java-gc-roots/project/application/java-dependencies.json\n${{ runner.temp }}/java-gc-roots/project/application/latent.dependencies*.json\n${{ runner.temp }}/java-gc-roots/compiler/compiler-cache-selection.json\n${{ runner.temp }}/java-gc-roots/compiler/compiler-acquisition/*.json\n${{ runner.temp }}/java-gc-roots/build/*.json\n${{ runner.temp }}/java-gc-roots/build/component.wasm\n${{ runner.temp }}/java-gc-roots/build/gc-root-generated/**\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-java-to-c.log\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-java-coroutine-*.log\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-c-to-wasm.log\n${{ runner.temp }}/java-gc-roots/node/*.json\n${{ runner.temp }}/java-gc-roots/node/commands/logs/**\n${{ runner.temp }}/java-gc-roots/node/examples-controls/**\n${{ runner.temp }}/java-gc-roots/node/foreign-controls/**\n",
+          "path": "${{ runner.temp }}/java-gc-native/*.json\n${{ runner.temp }}/java-gc-roots/*.json\n${{ runner.temp }}/java-gc-roots/native/native-tuple.json\n${{ runner.temp }}/java-completed-threads/qualified.json\n${{ runner.temp }}/java-completed-threads/authoring/BUILD-*.json\n${{ runner.temp }}/java-completed-threads/authoring/component.wasm\n${{ runner.temp }}/java-completed-threads/node/qualified.json\n${{ runner.temp }}/java-completed-threads/node/FAILED.json\n${{ runner.temp }}/java-completed-threads/node/*-controls/checkpoint-*.json\n${{ runner.temp }}/java-gc-roots/commands/logs/**\n${{ runner.temp }}/java-gc-roots/controls/controls.json\n${{ runner.temp }}/java-gc-roots/controls/reference-commands.json\n${{ runner.temp }}/java-gc-roots/controls/reference-commands/logs/**\n${{ runner.temp }}/java-gc-roots/project/candidate.json\n${{ runner.temp }}/java-gc-roots/project/receipts/*.json\n${{ runner.temp }}/java-gc-roots/project/application/java-dependencies.json\n${{ runner.temp }}/java-gc-roots/project/application/latent.dependencies*.json\n${{ runner.temp }}/java-gc-roots/compiler/compiler-cache-selection.json\n${{ runner.temp }}/java-gc-roots/compiler/compiler-acquisition/*.json\n${{ runner.temp }}/java-gc-roots/build/*.json\n${{ runner.temp }}/java-gc-roots/build/component.wasm\n${{ runner.temp }}/java-gc-roots/build/gc-root-generated/**\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-java-to-c.log\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-java-coroutine-*.log\n${{ runner.temp }}/java-gc-roots/build/compiler-logs/*-c-to-wasm.log\n${{ runner.temp }}/java-gc-roots/node/*.json\n${{ runner.temp }}/java-gc-roots/node/commands/logs/**\n${{ runner.temp }}/java-gc-roots/node/examples-controls/**\n${{ runner.temp }}/java-gc-roots/node/foreign-controls/**\n",
           "retention-days": 3
         }
       }
@@ -99,7 +104,7 @@
   },
   "jobId": "gc-roots",
   "kind": "job",
-  "reviewReason": "Make the frozen producer source available to the existing GC controller checks on shallow same-checkout runners.",
+  "reviewReason": "Reuse the same default host and offline compiler to run the joined-thread and weak-reference cases across two tenants after the current parked-GC programme.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-checkpoint-gc.yml"
 }

@@ -112,6 +112,16 @@ impl ProviderRuntime {
                     unavailable()
                 }
             })?;
+        self.stream_control_report(stream, operation, outcome, failure)
+    }
+
+    fn stream_control_report(
+        &self,
+        stream: latent_streams::StreamStatus,
+        operation: &'static str,
+        outcome: &'static str,
+        failure: Option<PlatformErrorCode>,
+    ) -> Result<StreamControlStatus, PlatformError> {
         let reference = self
             .stream_binding_reference
             .as_ref()
@@ -268,15 +278,19 @@ impl ProviderRuntime {
             .drain(Instant::now() + Duration::from_secs(30))
             .await
             .map_err(|_| unavailable())?;
+        self.drain_report(status)
+    }
+
+    fn drain_report(
+        &self,
+        status: latent_streams::StreamStatus,
+    ) -> Result<StreamControlStatus, PlatformError> {
         let outcome = if status.usage.owners == 0 {
-            // The usage snapshot includes registered and quarantined owners,
-            // but not an admitted connect that has not registered its socket.
-            // Zero therefore cannot establish physical retirement.
+            // Zero tracked owners cannot establish physical kernel retirement.
             "retirement-unconfirmed"
         } else {
             "retained-owners-not-refunded"
         };
-        self.stream_control_status_after_mutation("drain", outcome, None)
-            .await
+        self.stream_control_report(status, "drain", outcome, None)
     }
 }

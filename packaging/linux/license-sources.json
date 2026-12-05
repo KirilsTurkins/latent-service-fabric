@@ -114,6 +114,34 @@
         "wasmtime-internal-versioned-export-macros": "48.0.10",
         "wasmtime-internal-wit-bindgen": "48.0.10"
       }
+    },
+    {
+      "repository": "https://github.com/bytecodealliance/wasmtime",
+      "sourceCommit": "4a166e807614dfd4fd21a7deff9b53983e1b7651",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "sourceUrl": "https://github.com/bytecodealliance/wasmtime/blob/4a166e807614dfd4fd21a7deff9b53983e1b7651/LICENSE",
+      "donor": {
+        "name": "wasmtime",
+        "version": "48.0.11",
+        "file": "LICENSE"
+      },
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "packages": {
+        "cranelift-assembler-x64": "0.135.11",
+        "cranelift-assembler-x64-meta": "0.135.11",
+        "cranelift-bitset": "0.135.11",
+        "cranelift-isle": "0.135.11",
+        "cranelift-srcgen": "0.135.11",
+        "pulley-interpreter": "48.0.11",
+        "pulley-macros": "48.0.11",
+        "wasmtime-internal-component-macro": "48.0.11",
+        "wasmtime-internal-component-util": "48.0.11",
+        "wasmtime-internal-core": "48.0.11",
+        "wasmtime-internal-jit-debug": "48.0.11",
+        "wasmtime-internal-jit-icache-coherence": "48.0.11",
+        "wasmtime-internal-versioned-export-macros": "48.0.11",
+        "wasmtime-internal-wit-bindgen": "48.0.11"
+      }
     }
   ]
 }

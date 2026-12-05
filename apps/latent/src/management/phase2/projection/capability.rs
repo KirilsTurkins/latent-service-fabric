@@ -169,7 +169,11 @@ impl Project for proto::CapabilityResourceUsage {
                 return Err(invalid_response());
             }
         }
-        if let Some(quarantined) = self.stream_quarantined_connections {
+        for (observed, limit) in [
+            (self.stream_quarantined_connections, "stream_owners"),
+            (self.stream_waiting_reads, "stream_pending_operations"),
+        ] {
+            let Some(count) = observed else { continue };
             if self.scope != "node"
                 || self
                     .unavailable
@@ -177,12 +181,12 @@ impl Project for proto::CapabilityResourceUsage {
                     .any(|value| value == "outbound-streams-no-retained-observation")
                 || self
                     .counters
-                    .get("stream_owners")
-                    .is_none_or(|owners| quarantined > *owners)
+                    .get(limit)
+                    .is_none_or(|maximum| count > *maximum)
                 || self
                     .counters
                     .get("stream_connections")
-                    .is_none_or(|connections| quarantined > *connections)
+                    .is_none_or(|connections| count > *connections)
             {
                 return Err(invalid_response());
             }
@@ -202,6 +206,9 @@ impl Project for proto::CapabilityResourceUsage {
             "unavailable":self.unavailable});
         if let Some(count) = self.stream_quarantined_connections {
             result["streamQuarantinedConnections"] = json!(count.to_string());
+        }
+        if let Some(count) = self.stream_waiting_reads {
+            result["streamWaitingReads"] = json!(count.to_string());
         }
         result
     }

@@ -672,6 +672,6 @@ pub fn current_profile() -> TransactionProfile {
         host_abi_digest: "sha256:3b85f790f85ab23d36e492d7bd4a04a1b8aab87fc6f67dd7d7498bcf28129d35"
             .into(),
         preparation_profile_digest:
-            "sha256:c02f76892266cabaadfab04e8c0a3801ead135d2b41f7909d4887343e1cdf088".into(),
+            "sha256:d0fceebe9557033bf43538cb7cc3642d11bbcd89ffc92547a0f6473d6f386557".into(),
     }
 }

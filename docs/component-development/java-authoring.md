@@ -450,13 +450,20 @@ requires checking the deployment grant, provider binding and allowed destination
 <!-- Immutable resource compiler and bounded signed application qualification. -->
 
 Captured JAR lookup bytes and declared `capsule-resources.json` bytes select the
-SDK's `java-immutable-classloader-v1` compiler port. It changes the maintained
-`ClassLoader.getResourceAsStream(String)` method and preserves the standard
-class identity, fields and other methods. `Class.getResourceAsStream` keeps the
-class library's package-relative, leading-slash and array-class rules. The
-generated lookup index contains exactly the reviewed bytes, with no directory,
-repository or host-filesystem fallback. Names are case sensitive. A missing name
-returns `null`; a null name follows the standard null-argument failure.
+SDK's `java-immutable-classloader-v2` compiler port. Standard
+`ClassLoader.getResourceAsStream(String)` and `Class.getResourceAsStream` open
+the captured bytes. Class-relative names, leading slashes and array classes
+follow the class library's lookup rules. A missing stream lookup returns
+`null`. A null name raises `NullPointerException`.
+
+Use `ClassLoader.getSystemResources(name)` or call `getResources(name)` on the
+application's system class loader to enumerate captured entries. Names are case
+sensitive. A present name yields one URL and a missing name yields an empty
+enumeration. Each `openStream()` or `openConnection().getInputStream()` reads
+the original bytes from the beginning. The URL handler reads the captured
+entry from guest memory. Enumerating an inherited lookup on a different
+loader raises `UnsupportedOperationException`. A custom loader can override
+the method.
 
 JAR manifests, `META-INF/INDEX.LIST`, module descriptors, signatures and legal
 metadata retain their own JAR identity. The
@@ -580,6 +587,22 @@ The receipt also preserves 36 earlier thread/I/O/JDK-timer calls as separate v11
 evidence from the failed normal authoring run. Neither those observations nor the
 new twelve are retagged as later native cohorts. Full Java-profile and cost-model
 qualification and whole #741 closure remain open.
+
+## Completed logical threads
+
+After a healthy worker finishes on the TeaVM activation profile, the runtime releases
+its thread registry entry once host settlement, pool cleanup and join notification
+have all completed. A caller that retains the Thread can still join it again.
+Starting it again throws `IllegalThreadStateException`. A failed or uncertain
+settlement keeps its original owner through cleanup.
+
+The signed Java application joined one worker twice and observed both the worker
+and its 64 KiB payload through weak references. While the join callback was still
+on the stack, both remained reachable. On a later timer turn the collector cleared
+both references on each of two tenants. The original component retained both
+objects at that same point. Both builds rejected restart and a fresh invocation
+on each tenant saw no previous worker state. The [signed observations and per-call costs](../testing/evidence/java-completed-thread-gc-2026-12-04.json)
+include both components, the ordinary JDK reference and the original guest limits.
 
 ## Ordinary scheduled executors and published timers
 

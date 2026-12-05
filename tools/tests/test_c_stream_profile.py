@@ -137,6 +137,34 @@ class CStreamProfile(unittest.TestCase):
             generate.assert_not_called()
             self.assertFalse(output.exists())
 
+    def test_companion_requires_opt_in_and_the_original_import(self):
+        from tools import guest_compatibility_build
+        v2 = 'latent:network-nonblocking/streams@0.2.0'
+        v1 = 'latent:network/streams@0.1.0'
+        for profile in standard_facilities.NONBLOCKING_PROFILES:
+            imports = standard_facilities.PROFILE_IMPORTS[profile]
+            self.assertIn(v1, imports)
+            self.assertIn(v2, imports)
+            self.assertIn('LSF_C_STREAM_NONBLOCKING=1', standard_facilities.compiler_defines(profile, ()))
+            named = profile == standard_facilities.NAMED_IPV4_PROFILE
+            self.assertEqual(standard_facilities.NAMED_IPV4_IMPORT in imports, named)
+            self.assertEqual('LSF_C_NAMED_IPV4=1' in standard_facilities.compiler_defines(profile, ()), named)
+            self.assertEqual(guest_compatibility_build.declared_host_abi({'imports': list(imports)}),
+                             'lsf-host-abi-phase3-v9' if named else 'lsf-host-abi-phase3-v8')
+        with self.assertRaisesRegex(ValueError, 'named-ipv4-nonblocking-import-required'):
+            guest_compatibility_build.declared_host_abi({'imports': [v1, standard_facilities.NAMED_IPV4_IMPORT]})
+        for profile in standard_facilities.STREAM_PROFILES:
+            with self.assertRaisesRegex(ValueError, 'compiler-owned-symbol'):
+                standard_facilities.compiler_defines(profile, ('LSF_C_STREAM_NONBLOCKING=1',))
+        for profile in (standard_facilities.STREAM_PROFILE, standard_facilities.STREAM_STDIO_PROFILE):
+            self.assertNotIn(v2, standard_facilities.PROFILE_IMPORTS[profile])
+            self.assertNotIn('LSF_C_STREAM_NONBLOCKING=1', standard_facilities.compiler_defines(profile, ()))
+        from tools.dev_workflow.common import DevError
+        with self.assertRaisesRegex(DevError, 'original-stream-import-required'):
+            guest_compatibility_build.declared_host_abi({'imports': [v2]})
+        with self.assertRaisesRegex(DevError, 'transaction-profile-unsupported'):
+            guest_compatibility_build.declared_host_abi({'imports': [v1, v2, 'latent:state/key-value@0.2.0']})
+
     def test_derived_world_imports_only_existing_network_and_standard_ports(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

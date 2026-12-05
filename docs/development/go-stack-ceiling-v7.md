@@ -1,14 +1,34 @@
-# Go v7 single-stack ceiling
+# Go v7 stack limits
 
-The explicitly selected `go-component-activation-v7` adds a fixed 1,048,576-byte
-ceiling to each dynamic logical Go stack, including initial/adaptive stacks,
-growth and direct GC-forced copies. It inherits v6 Task/QueuedWork and managed
-maintenance ownership. The normal default remains `go-component-async-v1`;
-v1 through v6 derive their original runtime overlays. No new owner, reservation, native
-worker, byte counter, result queue, allocation or refund is introduced.
+The `go-component-activation-v7` profile sets a 1,048,576-byte ceiling on each
+dynamic Go stack. It also bounds the physical pages Go reserves for all goroutine
+stacks in the current Wasm Store. Set `managedStackBytes` in `capsule-project.json`
+to a positive integer up to `limits.memoryBytes`. Omitting it uses the original
+invocation memory limit. The setting follows the runtime profile selected by the
+project or its captured Go module graph. Project and dependency selections must
+agree. The project default is `go-component-async-v1`. V1 through v6 keep their
+existing stack behavior.
 
-The compiler authenticates the complete original Go1.27.3
-[`runtime/stack.go`](https://github.com/golang/go/blob/go1.27.3/src/runtime/stack.go)
+Go charges pages when it acquires a small-stack pool span or a dedicated larger
+span. A cached span continues to count. The original Go free and GC paths
+release the charge once the allocator returns those pages. Growing a stack can
+temporarily charge both allocations during the copy. A refusal traps the current
+invocation before allocation. The original Store also limits total guest memory.
+
+In the signed standalone qualification, a 768 KiB budget admitted one worker
+with 22 live recursive frames. Go reported 425,984 stack bytes while parked
+and 163,840 after collection, then repeated the work in the same invocation.
+Four simultaneous workers exceeded that budget. They succeeded with 4 MiB,
+reached 1,212,416 live stack bytes and returned the expected checksum. The same
+four workers ran as package initializers under both limits. The four programs
+shared a 64 MiB Store budget, one billion fuel and a 120-second deadline.
+The sixteen-task runtime envelope also applied to their initializer work.
+[Signed stack-span observations](../testing/evidence/go-aggregate-stack-spans-2026-12-04.json).
+
+## Individual stack ceiling
+
+The compiler authenticates the complete original Go 1.27.4
+[`runtime/stack.go`](https://github.com/golang/go/blob/go1.27.4/src/runtime/stack.go)
 (46,093B, SHA256 `0225942ade2eed1e4ec5a0e813c66b3ed06c142c33c987b2fd9e031a0b871d3d`),
 then derives exactly three guards. The checked-in source fixture and adjacent
 upstream BSD license retain that original. `stackalloc` rejects oversized
@@ -28,7 +48,7 @@ copied. Cached spans and metadata remain in the original Store until its actual
 retirement; the ceiling neither refunds nor replaces aggregate memory charging.
 Normal projects still default to the original 64MiB activation memory budget,
 and source-bound custom finite project limits retain their existing meaning.
-This is no independent aggregate stack/heap/GC/native-byte ledger.
+The aggregate physical stack limit above applies throughout this per-stack check.
 
 The no-concurrency path adds no dynamic structure or per-activation owner beyond
 v6. This is still the finite maintained single-threaded Wasm runtime, not native

@@ -14,7 +14,10 @@ CHECKPOINT_CLASSES = ('c/d/l/a/Capsule', 'c/j/l/Object', 'c/j/l/Thread', 'c/o/t/
     'c/d/l/g/r/Activation', 'c/o/a/c/l/c/AtomicSafeInitializer', 'c/o/t/r/EventQueue',
     'c/d/l/g/r/Monitors')
 CHECKPOINT_SOURCES = tuple(name + suffix for name in CHECKPOINT_CLASSES for suffix in ('.c', '.h'))
-CHECKPOINT_JAVA = 'sha256:2fe6c39a15d8e230838ae709599055cdba156bd8d9058f472c1dc5be469a88e8'
+CHECKPOINT_FIXTURES = frozenset((
+    'sha256:2fe6c39a15d8e230838ae709599055cdba156bd8d9058f472c1dc5be469a88e8',
+    'sha256:fa87d6dcc201cf6ea113e7a00ce39e93f9384c0561127b5592a91dce8eca203d',
+))
 GC_ROOT_CLASSES = (*CHECKPOINT_CLASSES, 'c/d/l/a/Capsule@d1', 'c/o/t/r/GC',
     'c/j/l/r/WeakReference', 'c/j/l/System')
 GC_ROOT_SOURCES = (*tuple(name + suffix for name in GC_ROOT_CLASSES for suffix in ('.c', '.h')),
@@ -176,7 +179,8 @@ def retain_component_inputs(compiler, source: Path, output: Path, selected: tupl
             if compiler is None or not any(row.get('stage') == 'c-to-wasm' for row in compiler.records):
                 raise ValueError('checkpoint-generated-before-adapt')
             fixture = paths.read(source, 'project/src/main/java/dev/latent/app/Capsule.java', CHECKPOINT_MAX_FILE)
-            if digest(fixture) != CHECKPOINT_JAVA:
+            fixture_digest = digest(fixture)
+            if fixture_digest not in CHECKPOINT_FIXTURES:
                 raise ValueError('checkpoint-generated-fixture-mismatch')
             generated = source / 'project/build/teavm-c/c'
             payloads, total = {}, 0
@@ -197,7 +201,7 @@ def retain_component_inputs(compiler, source: Path, output: Path, selected: tupl
             paths.write_new(output / 'checkpoint-generated.json', encoded({
                 'schemaVersion': 'latent.java.checkpoint-generated-c.v1', 'status': 'retained',
                 'qualification': False, 'publicFixtureOnly': True, 'afterPlatformAdapt': True,
-                'fixtureDigest': CHECKPOINT_JAVA, 'capture': 'after-original-clang-attempt-before-temporary-cleanup',
+                'fixtureDigest': fixture_digest, 'capture': 'after-original-clang-attempt-before-temporary-cleanup',
                 'files': {name: {'sha256': digest(raw), 'bytes': len(raw)} for name, raw in payloads.items()},
                 'fileLimitBytes': CHECKPOINT_MAX_FILE, 'totalLimitBytes': CHECKPOINT_MAX_BYTES,
                 'bytes': total, 'compilerAcceptanceChanged': False, 'logLimitBytesUnchanged': 16*1024*1024}))

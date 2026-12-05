@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,38 @@ from unittest.mock import patch
 from tools import cargo_native_authoring as locking, rust_dependency_authoring as authoring, rust_capsule
 from tools.application_dependency_store import DependencyError
 from tools.tests import test_rust_dependency_authoring as fixture
+
+
+class CargoResolverSelection(unittest.TestCase):
+    def test_installed_recipe_uses_its_own_cargo_without_rustup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            payload = Path(temporary).resolve() / 'Rust tools'
+            interpreter = payload / 'sdk/python/bin/python3.13'
+            bundled = payload / 'sdk/rust/bin/cargo'
+            explicit = payload / 'explicit-cargo'
+            for path in (interpreter, bundled, explicit):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            with (patch.object(locking.native, 'ROOT', payload / 'recipe'),
+                  patch.object(locking.native.sys, 'executable', str(interpreter)),
+                  patch.object(locking.native.shutil, 'which', side_effect=AssertionError('unexpected host lookup'))):
+                self.assertEqual(locking.native.resolver_path(None, payload, '1.97.1'), bundled)
+                self.assertEqual(locking.native.resolver_path(explicit, payload, '1.97.1'), explicit)
+                bundled.unlink()
+                with self.assertRaisesRegex(DependencyError, 'cargo-resolver-not-installed'):
+                    locking.native.resolver_path(None, payload, '1.97.1')
+
+    def test_external_python_keeps_the_checkout_toolchain_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            cargo = root / 'selected-cargo'
+            cargo.touch()
+            result = subprocess.CompletedProcess([], 0, (str(cargo) + '\n').encode())
+            with (patch.object(locking.native, 'ROOT', root / 'recipe'),
+                  patch.object(locking.native.shutil, 'which', return_value='rustup'),
+                  patch.object(locking.native, 'run_bounded', return_value=result) as lookup):
+                self.assertEqual(locking.native.resolver_path(None, root, '1.97.1'), cargo)
+                self.assertEqual(lookup.call_args.args[0], ['rustup', 'which', '--toolchain', '1.97.1', 'cargo'])
 
 
 class CargoNativeAuthoring(unittest.TestCase):

@@ -381,6 +381,60 @@ fn standalone_capacity_covers_every_optional_topology_row() {
 }
 
 #[test]
+fn phase4_storage_rows_keep_ordinary_and_recovery_pressure_separate() {
+    use latent_state::store_io::{StoreIoLimits, StoreIoRecoveryLimits, StoreIoSnapshot};
+    let limits = StoreIoLimits {
+        recovery: Some(StoreIoRecoveryLimits {
+            workers: 1,
+            queued_jobs: 2,
+            accepted_jobs: 3,
+            retained_bytes: 4096,
+            job_bytes: 2048,
+        }),
+        workers: 3,
+        queued_jobs: 4,
+        accepted_jobs: 8,
+        active_reads: 1,
+        active_writes: 1,
+        retained_bytes: 16384,
+        job_bytes: 4096,
+        resident_bytes: 512,
+    };
+    let observed = StoreIoSnapshot {
+        live_workers: 3,
+        queued: 5,
+        recovery_queued: 2,
+        accepted: 9,
+        recovery_accepted: 3,
+        retained_bytes: 9216,
+        recovery_retained_bytes: 2048,
+        ..StoreIoSnapshot::default()
+    };
+    let rows = optional::state_storage_rows(&limits, Some(observed), 100_000, Some(40_960))
+        .map(|row| (row.name, row.configured, row.active));
+    assert_eq!(
+        rows,
+        [
+            ("state-store-backing-file", 100_000, Some(40_960)),
+            ("state-store-workers", 3, Some(3)),
+            ("state-store-ordinary-queue", 4, Some(3)),
+            ("state-store-recovery-queue", 2, Some(2)),
+            ("state-store-ordinary-accepted", 8, Some(6)),
+            ("state-store-recovery-accepted", 3, Some(3)),
+            ("state-store-ordinary-retained-bytes", 12288, Some(7168)),
+            ("state-store-recovery-retained-bytes", 4096, Some(2048)),
+        ]
+    );
+    assert!(optional::state_storage_rows(&limits, None, 100_000, None)
+        .iter()
+        .all(|row| row.active.is_none()));
+    assert_eq!(
+        capacity::PHASE4_MAXIMUM_ENTRIES,
+        capacity::MAXIMUM_ENTRIES + rows.len()
+    );
+}
+
+#[test]
 fn standalone_topology_precharges_exact_selected_vec_capacity() {
     let snapshot = |maximum_rows| {
         reporter(

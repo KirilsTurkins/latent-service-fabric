@@ -92,7 +92,9 @@
       "matrix": {
         "project": [
           "original",
-          "outside"
+          "outside",
+          "alloc",
+          "waits"
         ]
       }
     },
@@ -100,7 +102,7 @@
   },
   "jobId": "normal-sdk-package",
   "kind": "job",
-  "reviewReason": "Keep the immutable forensic replay selectable and qualify both original and outside projects with fresh current compiler and host products.",
+  "reviewReason": "Keep all existing signed default ThreadPool workloads and run the external timed-wait library against native Rust and the owned-thread SDK.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

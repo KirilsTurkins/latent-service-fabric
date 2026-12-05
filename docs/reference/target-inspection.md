@@ -84,6 +84,13 @@ optional exact numeric requirements and the trusted profile digest; no arbitrary
 error strings are returned. Unknown enum numbers are preserved descriptively and
 do not establish eligibility.
 
+An authenticated `latent release prepare` or `latent web prepare` failure can
+also return an `activation.diagnostic.v1` item under `error.details`. The item
+is tied to the exact selected publication and current lifecycle generation.
+For example, stage `4` and reason `5` indicate a required runtime provider was
+unavailable during binding. Supported fields are decimal strings, with the
+optional profile digest encoded as 64 lowercase hexadecimal characters.
+
 A ready report includes the actual selected profile, declared manifest budget,
 engine version/configuration digest, target triple/CPU feature set, codec limits
 and actual export contract/function tuples. `imports` lists actual callable

@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import shutil
 import tempfile
 import tomllib
 from urllib.parse import parse_qs, urlsplit
@@ -258,13 +257,7 @@ def author(project: Path, operation: str, *, identity: str | None = None, versio
         recipes = recipe_identity()
         with tempfile.TemporaryDirectory(prefix='lsf-cargo-native-authoring-') as temporary:
             owned = Path(temporary)
-            located = cargo
-            if located is None and (rustup := shutil.which('rustup')):
-                located = run_bounded([rustup, 'which', '--toolchain', pins['toolchain']['channel'], 'cargo'],
-                                      owned, build_environment(owned), 30, 16384).stdout.decode().strip()
-            if not located:
-                raise DependencyError('cargo-resolver-not-installed')
-            cargo = regular_path(Path(located)).resolve(strict=True)
+            cargo = native.resolver_path(cargo, owned, pins['toolchain']['channel'])
             tools = {'cargo': cargo, 'rustc': regular_path(cargo.parent / ('rustc.exe' if os.name == 'nt' else 'rustc'))}
             tool_before = {name: file_identity(path, name) for name, path in tools.items()}
             environment, certificate = native.fetch_environment(owned, pins, cargo, registries, trust_raw)

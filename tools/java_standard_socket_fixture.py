@@ -46,6 +46,8 @@ class Peer(AbstractContextManager):
         self.events = []
         self.failure = None
         self.stopping = threading.Event()
+        self.duplex_written = threading.Event()
+        self.duplex_release = threading.Event()
         self.listener = socket.socket()
         self.listener.bind(('127.0.0.1', 0))
         self.listener.listen(4)
@@ -62,11 +64,20 @@ class Peer(AbstractContextManager):
                     require(len(self.events) < 24, 'java-socket-peer-event-bound')
                     self.events.append('connected')
                     connection.settimeout(4)
-                    command = connection.recv(2)
+                    command = connection.recv(1)
                     if command == bytes([44]):
                         self.events.append('held-response')
                         require(connection.recv(1) == b'', 'java-socket-timeout-close')
                         self.events.append('timeout-peer-eof')
+                    elif command == bytes([45]):
+                        require(connection.recv(1) == bytes([46]), 'java-socket-duplex-writer')
+                        self.events.append('duplex-writer-46')
+                        self.duplex_written.set()
+                        require(self.duplex_release.wait(4), 'java-socket-duplex-read-observation')
+                        connection.sendall(bytes([47]))
+                        self.events.append('duplex-reply-47')
+                        require(connection.recv(1) == b'', 'java-socket-duplex-close')
+                        self.events.append('duplex-peer-eof')
                     else:
                         require(command == bytes([42]) and connection.recv(1) == b'', 'java-socket-request-and-fin')
                         self.events.append('request-42-fin')

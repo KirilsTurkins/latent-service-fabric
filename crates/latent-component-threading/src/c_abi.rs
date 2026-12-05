@@ -2,6 +2,7 @@
 //! transform does not enable an engine profile or change the ordinary C ABI.
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use wasm_encoder::{ConstExpr, ExportSection, GlobalSection, GlobalType};
 
 const INITIALIZE: &str = "_initialize";
@@ -9,7 +10,7 @@ const INITIALIZE_BODY: &str = "__lsf_c_canonical_initialize_body";
 const REALLOC: &str = "cabi_realloc";
 const GUARD: i32 = c_root::SYSTEM_STACK_LOW as i32;
 const HIGH: i32 = c_root::SYSTEM_STACK_HIGH as i32;
-const MAX_EDGES: usize = 65_536;
+pub(super) const MAX_EDGES: usize = 65_536;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CCanonicalAbiReceipt {
@@ -34,7 +35,7 @@ struct Signature {
 
 struct Abi {
     base: Plan,
-    signatures: Vec<Signature>,
+    signatures: Vec<Rc<Signature>>,
     init: u32,
     realloc: u32,
     post: u32,
@@ -177,13 +178,21 @@ impl Abi {
         {
             return Err("c-abi-global-or-function-bound");
         }
-        let mut signatures = Vec::new();
+        // The same declared type can describe hundreds of compiled functions.
+        // Validate its scalar signature once and retain only a reference per function.
+        let mut by_type = vec![None; types.len()];
+        let mut signatures = Vec::with_capacity(functions.len());
         for ty in functions {
-            let (params, results) = types.get(ty as usize).ok_or("c-abi-type-index")?;
+            let slot = by_type.get_mut(ty as usize).ok_or("c-abi-type-index")?;
+            if let Some(signature) = slot {
+                signatures.push(Rc::clone(signature));
+                continue;
+            }
+            let (params, results) = &types[ty as usize];
             if params.len() > 16 || results.len() > 16 {
                 return Err("c-abi-flat-signature-bound");
             }
-            signatures.push(Signature {
+            let signature = Rc::new(Signature {
                 ty,
                 params: params.iter().copied().map(flat).collect::<Result<_, _>>()?,
                 results: results
@@ -192,6 +201,8 @@ impl Abi {
                     .map(flat)
                     .collect::<Result<_, _>>()?,
             });
+            *slot = Some(Rc::clone(&signature));
+            signatures.push(signature);
         }
         let function = |name: &str| -> Result<u32, &'static str> {
             let (kind, index) = *exports.get(name).ok_or("c-abi-required-export-missing")?;

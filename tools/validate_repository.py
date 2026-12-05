@@ -537,8 +537,8 @@ UPSTREAM_WASMTIME_PLACEHOLDERS = {
 
 # This one file now contains maintained allocation notifications. Its sole
 # placeholder remains the complete unchanged upstream shared/pooling branch.
-# The 48.0.10 original was recovered by reversing the authenticated local patch
-# with zero fuzz and matched upstream commit 0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d
+# The 48.0.11 original matches the authenticated registry archive and upstream
+# commit 4a166e807614dfd4fd21a7deff9b53983e1b7651
 # (Git blob 0419a76839f0a22ea0c4c2975a44035fc46040d5). The block is unchanged;
 # the complete maintained tree is still authenticated before this allowance.
 UPSTREAM_WASMTIME_MEMORY_IDENTITY = {

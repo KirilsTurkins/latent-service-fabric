@@ -48,6 +48,28 @@ impl PolicyStore {
             lease,
         })
     }
+    /// Inspect a selected record without copying its policy document. A known
+    /// revocation differs from an identity that has never been installed.
+    pub fn record_revoked(
+        &self,
+        tenant: &str,
+        kind: RecordKind,
+        id: &str,
+        deadline: Instant,
+    ) -> Result<Option<bool>, PlatformError> {
+        bounds(tenant, id, 4096, deadline)?;
+        let _lease = self.owner.lease()?;
+        let state = self.lock()?;
+        let revoked = state
+            .image
+            .records
+            .iter()
+            .find(|row| row.matches(tenant, kind, id))
+            .map(|row| row.document.is_none());
+        check_deadline(deadline)?;
+        Ok(revoked)
+    }
+
     pub fn outcome(
         &self,
         tenant: &str,

@@ -16,6 +16,8 @@ mod kernel;
 mod lifecycle;
 #[cfg(unix)]
 mod maintenance;
+#[cfg(target_os = "linux")]
+mod named_ipv4;
 #[cfg(all(unix, feature = "development-read-witness"))]
 mod read_progress;
 #[cfg(unix)]
@@ -30,6 +32,7 @@ mod uncertainty;
 pub(crate) fn config() -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
+        named_ipv4: false,
         profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
         destinations: vec![StreamDestination {
             tls: None,
