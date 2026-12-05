@@ -79,6 +79,29 @@ pub(super) fn bind(
 }
 
 impl LocalActivationJournal {
+    /// Observe the exact pending attempt under its still-registered local owner.
+    /// The caller must separately hold current permission to read the record.
+    /// Absence or an ambiguous association supplies no proof of non-commit.
+    #[must_use]
+    pub fn owns_original_command(
+        &self,
+        command: &CommandRecord,
+        store: &ProtectedStoreOwner,
+    ) -> bool {
+        let state = self.inner.lock();
+        let mut matches = state.records.values().filter_map(|record| {
+            let bound = record.command_cancellation.as_ref()?;
+            (record.status.terminal_state.is_none()
+                && record.serial == bound.serial
+                && record.tenant.0 == command.key().tenant
+                && bound.identity.matches_record(command, store))
+            .then_some(bound)
+        });
+        matches
+            .next()
+            .is_some_and(|original| matches.next().is_none() && original.owner.is_registered())
+    }
+
     #[cfg(test)]
     pub(crate) fn command_association_boundary_for_test(&self, original: &ActivationId) -> usize {
         self.inner.lock().records.get(original).unwrap().bytes
