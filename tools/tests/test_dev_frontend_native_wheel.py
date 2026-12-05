@@ -1,4 +1,4 @@
-"""Pinned native-wheel attribution controls; metadata records are explicit doubles."""
+"""Exact distro and pinned-wheel attribution controls."""
 import base64
 import hashlib
 from importlib.metadata import PackagePath
@@ -65,6 +65,34 @@ class NativeWheelOwner(unittest.TestCase):
         self.packages.append(dict(self.packages[0]))
         with self.assertRaisesRegex(DevError, 'ambiguous-wheel-library-owner'):
             self.owner()
+
+
+class DistroPackageOwner(unittest.TestCase):
+    def test_collection_queries_unique_paths_once_and_keeps_exact_partial_matches(self):
+        alias = Path('/lib/example.so')
+        resolved = Path('/usr/lib/example.so')
+        other = Path('/usr/lib/other.so')
+        receipt = SimpleNamespace(returncode=1, stdout=(
+            f'libexample:amd64: {resolved}\nlibother: {other}\n'
+            f'libunrelated: {alias}.backup\n').encode())
+        with patch.object(frontend.subprocess, 'run', return_value=receipt) as query:
+            index = frontend.package_owners([alias, resolved, other, resolved])
+        query.assert_called_once_with(
+            ['dpkg-query', '-S', '--', str(alias), str(resolved), str(other)],
+            capture_output=True, timeout=30)
+        self.assertEqual(frontend.package_owner(alias, resolved, index), 'libexample:amd64')
+        self.assertEqual(frontend.package_owner(other, other, index), 'libother')
+        self.assertNotIn(str(alias), index)
+
+    def test_ambiguous_alias_is_refused_even_when_resolved_path_has_one_owner(self):
+        alias = Path('/lib/example.so')
+        resolved = Path('/usr/lib/example.so')
+        receipt = SimpleNamespace(returncode=0, stdout=(
+            f'libfirst, libsecond: {alias}\nlibexample: {resolved}\n').encode())
+        with patch.object(frontend.subprocess, 'run', return_value=receipt):
+            index = frontend.package_owners([alias, resolved])
+        with self.assertRaisesRegex(DevError, 'ambiguous-library-owner'):
+            frontend.package_owner(alias, resolved, index)
 
 
 if __name__ == '__main__':
