@@ -126,6 +126,14 @@ the exact signed publication selected for the consumer:
 }
 ```
 
+For a publication that needs several destinations, replace `destination` with
+`destinations`, an array of one to eight distinct host, port and transport
+objects in the same format. The operator binds the complete set to its private
+state and uses it for both grant and revoke. Reordering the entries reopens the
+same owner. A one-entry array also reopens an existing single-destination owner.
+The installed provider still checks each requested connection against its
+configuration.
+
 The example limits the application to receiving data. It may open the
 connection, wait for readiness, read and inspect chunks, and close. Both
 the provider binding and the publication policy carry the same operations.

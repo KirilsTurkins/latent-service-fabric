@@ -1,7 +1,7 @@
 """Protected stream policy administration through the existing public RPCs.
 
 Installation and live provider rotation remain node-owner operations. These
-helpers grant/revoke one exact installed TCP destination and retain uncertain
+helpers grant/revoke explicitly selected TCP destinations and retain uncertain
 policy requests for explicit receipt lookup. They never retry a mutation.
 """
 from __future__ import annotations
@@ -27,6 +27,7 @@ from tools.dev_workflow.common import MAX_DOCUMENT, DevError, decode, digest, en
 CAPABILITY = "latent:network/streams@0.1.0"
 PROFILE = "lsf-outbound-streams-v1"
 OPERATIONS = ["connect", "read", "write", "ready", "inspect", "shutdown", "close", "chunk-bytes"]
+MAXIMUM_DESTINATIONS = 8
 MAXIMUM_RECORDS = 32
 # Same bound as latent_policy::capability::MAX_DOCUMENT_BYTES.
 MAXIMUM_POLICY_BYTES = 64 * 1024
@@ -134,7 +135,7 @@ def configure(settings, installation, bindings, *, development_profile=False):
     providers["outboundStreams"] = selected
     configuration = selected["configuration"]
     require(isinstance(configuration, dict) and isinstance(configuration.get("destinations"), list)
-            and 0 < len(configuration["destinations"]) <= 8, "stream-operator-destination-bound")
+            and 0 < len(configuration["destinations"]) <= MAXIMUM_DESTINATIONS, "stream-operator-destination-bound")
     for destination in configuration["destinations"]:
         require(isinstance(destination, dict) and "endpoint" in destination, "stream-operator-destination-shape")
         endpoint(destination["endpoint"])
@@ -311,6 +312,19 @@ def endpoint(value):
     return dict(value)
 
 
+def _selected_endpoints(destination, destinations):
+    require((destination is None) != (destinations is None), "stream-operator-select-destinations")
+    if destinations is None:
+        return [endpoint(destination)]
+    require(isinstance(destinations, list) and 1 <= len(destinations) <= MAXIMUM_DESTINATIONS,
+            "stream-operator-destination-bound")
+    selected = sorted((endpoint(value) for value in destinations),
+                      key=lambda item: (item["host"], item["port"], item["transport"]))
+    require(all(left != right for left, right in zip(selected, selected[1:])),
+            "stream-operator-duplicate-destination")
+    return selected
+
+
 def _canonical_publication(value):
     # Exact latent_core::PublicationId grammar; this is identity, not authority.
     return isinstance(value, str) and re.fullmatch(r"publication:sha256:[0-9a-f]{64}", value) is not None
@@ -374,10 +388,11 @@ def _client_adoption_document(raw, tenant):
 
 
 class StreamOperator:
-    """One private owner, exact publication/destination, and a durable journal."""
+    """One private owner, an exact publication and endpoint set, and a durable journal."""
 
     def __init__(self, root: Path, client, *, node: str, tenant: str, provider: dict,
-                 consumer: str, publication: str, principal: dict, destination: dict,
+                 consumer: str, publication: str, principal: dict, destination: dict | None = None,
+                 destinations: list[dict] | None = None,
                  binding_id: str, policy_id: str, operations: list[str] | tuple[str, ...] = tuple(OPERATIONS),
                  ceiling: Mapping[str, int] = MappingProxyType(CEILING)):
         paths.private_root(root)
@@ -395,15 +410,20 @@ class StreamOperator:
         require(isinstance(ceiling, Mapping) and ceiling.keys() == CEILING.keys()
                 and all(type(ceiling[key]) is int and 0 <= ceiling[key] <= maximum
                         for key, maximum in CEILING.items()), "stream-operator-invalid-ceiling")
+        endpoints = _selected_endpoints(destination, destinations)
         config = Path(client.config).absolute()
         config_digest = digest(_private_read(config))
         self.root, self.client = root, client
         self.owner = {
             "schemaVersion": "latent.outbound-stream.operator.v1", "node": node, "tenant": tenant,
             "provider": descriptor(provider, tenant), "consumer": consumer, "publication": publication,
-            "principal": dict(principal), "endpoint": endpoint(destination),
+            "principal": dict(principal),
             "bindingId": binding_id, "policyId": policy_id, "clientConfigurationDigest": config_digest,
         }
+        if len(endpoints) == 1:
+            self.owner["endpoint"] = endpoints[0]
+        else:
+            self.owner["endpoints"] = endpoints
         # Full-surface owners predate operation selection. Preserve their exact
         # identity so a pending mutation is still recoverable after an upgrade.
         if selected != OPERATIONS:
@@ -493,11 +513,12 @@ class StreamOperator:
         return record_id
 
     def _policy(self, effect):
+        endpoints = self.owner["endpoints"] if "endpoints" in self.owner else [self.owner["endpoint"]]
         return {"formatVersion": 1, "tenant": self.owner["tenant"], "rules": [{
             "id": "stream", "effect": effect, "principals": [copy.deepcopy(self.owner["principal"])],
             "services": [self.owner["consumer"]], "publications": [self.owner["publication"]],
             "capability": CAPABILITY, "operations": list(self.owner.get("operations", OPERATIONS)),
-            "resources": {"kind": "stream", "endpoints": [copy.deepcopy(self.owner["endpoint"])]},
+            "resources": {"kind": "stream", "endpoints": copy.deepcopy(endpoints)},
             "requireAudit": True, "ceiling": dict(self.owner.get("ceiling", CEILING))}]}
 
     def _binding(self):
@@ -840,7 +861,9 @@ def main(argv=None):
         source = args.specification.absolute()
         specification = decode(_private_read(source), 65536)
         members(specification, {"node", "tenant", "provider", "consumer", "publication", "principal",
-                                "destination", "bindingId", "policyId"}, {"operations", "ceiling"})
+                                "bindingId", "policyId"}, {"destination", "destinations", "operations", "ceiling"})
+        require(("destination" in specification) != ("destinations" in specification),
+                "stream-operator-select-destinations")
         root = args.state_dir.absolute()
         paths.private_root(root)
         require((args.command == "inspect") == (args.deployment is not None),
