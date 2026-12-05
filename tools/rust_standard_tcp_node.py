@@ -77,26 +77,49 @@ def reference(work, rust_bin, library):
     return results
 
 
-def installed(directory, signed, native, endpoints, service):
+def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False):
     directory.mkdir(mode=0o700)
-    _, settings = configure(directory, signed, endpoints[0]['port'], language='rust')
+    _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
+    if language == 'dotnet':
+        from tools.guest_runtime_grants import configure as configure_runtime
+        from tools.dotnet_guest.entropy_grants import configure as configure_entropy
+        configure_runtime(settings, ['greeting'], language)
+        configure_entropy(settings, service=service)
+        for binding in settings['providers']['bindings']:
+            if binding['name'] == 'clockMonotonic-greeting':
+                binding['consumerService'] = service
     settings['audit']['queuedOperations'] = 64
     base = directory / 'base.json'
     write_json(base, settings)
     installation = directory / 'stream-installation.json'
     write_json(installation, {
         'installation': {
+            **({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
             'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
                 'destinations': [{'endpoint': endpoint,
                     'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                     'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
                 'limits': {'maximumTransferBytes': 24576, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
-        'bindings': [{'name': 'rust-tcp', 'tenant': 'examples', 'consumerService': service,
+        'bindings': [{'name': language + '-tcp', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
     stream.prepare_configuration(base, installation, prepared, native / 'latentd', development_profile=True)
     return prepared
+
+
+def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False):
+    descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
+    provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
+                                           'configurationDigest', 'configurationEpoch')}
+    state = work / 'stream-state'
+    state.mkdir(mode=0o700)
+    return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state,
+        deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
+        publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoint,
+        binding_id='stream-installed', policy_id=policy_id,
+        operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else []),
+        ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
 
 
 def run(artifact, native, output):
@@ -122,17 +145,7 @@ def run(artifact, native, output):
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'rust-tcp-signed-original')
-        descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
-        provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
-                                               'configurationDigest', 'configurationEpoch')}
-        state = work / 'stream-state'
-        state.mkdir(mode=0o700)
-        operator = stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state,
-            deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
-            publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoints[0],
-            binding_id='stream-installed', policy_id='rust-tcp-destination',
-            operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'],
-            ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+        operator = stream_operator(work, client, node, native, service, publication, endpoints[0], 'rust-tcp-destination')
         target = deploy(client, artifact / 'deployment.json', publication, grants=[])
 
         def observe(label, mode, endpoint, expected, executor=None):

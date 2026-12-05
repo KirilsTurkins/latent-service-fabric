@@ -86,6 +86,25 @@ no network access.
 
 Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers nullable options, `ulong`, disposable view/page owners and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
+### Use a standard IPv4 TCP client
+
+Add `--runtime-profile dotnet-standard-tcp-v1` to the project creation command in step 1.
+
+An external NuGet assembly can use `TcpClient(AddressFamily.InterNetwork)`,
+`Connect(IPAddress, port)`, `GetStream()`, and synchronous span reads and writes.
+The application can send a TCP half-close and continue reading until EOF. Set
+`limits.outboundRequests` in `capsule-project.json` for the expected number of
+connections. The operator binds the publication to its exact TCP destination
+and grants the monotonic clock and noncryptographic entropy used by the runtime.
+The latter supplies the framework hash seed, including during error formatting.
+
+The profile covers numeric IPv4 TCP. DNS, TLS and UDP require additional
+runtime support. The build records the selected framework methods and the
+public and private assembly inputs in `standard-socket-framework.json`.
+The signed qualification includes a split reply held until the original read
+waits for more data, a subsequent fresh connection and grant revocation.
+[Two NuGet assemblies, compiler identities and seven signed cases per component](../testing/evidence/dotnet-standard-tcp-2026-12-05.json)
+
 ## 2. Build and package the project
 
 ```bash
