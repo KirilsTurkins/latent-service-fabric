@@ -31,6 +31,7 @@ use std::{
 pub(crate) struct Opening {
     pub(crate) ticket: OpeningTicket,
     pub(crate) notice: Option<Notice>,
+    pub(crate) pinned: Option<super::named_ipv4::Pinned>,
 }
 struct Admission {
     authority: StreamConnectAuthority,
@@ -299,6 +300,7 @@ pub(crate) fn begin(
     provider: &StreamProvider,
     session: &CapabilitySession,
     request: StreamConnectRequest,
+    pinned: Option<super::named_ipv4::Pinned>,
 ) -> StreamOperation<Box<dyn ConnectAttempt>> {
     if !cfg!(all(
         target_os = "linux",
@@ -357,7 +359,7 @@ pub(crate) fn begin(
         _memory: memory,
         _metadata: metadata,
     }));
-    let future = provider.start_opening(session, request, Some(notice.clone()))?;
+    let future = provider.start_opening(session, request, Some(notice.clone()), pinned)?;
     Ok(prepared.finish((future, notice)))
 }
 

@@ -58,6 +58,16 @@ A positive accepted prefix conservatively sets the public possible-effect flag;
 the original native prefix and flag remain available separately. `bytesWritten`
 counts WIT-confirmed accepted bytes rather than promising Node's intermediate
 queued/dispatched counter implementation.
+A new socket reports `readableFlowing === null` and `isPaused() === false`.
+Explicit `pause()` keeps the socket paused when another data listener is
+registered. `readableLength` exposes the bytes held for the consumer.
+The signed paused-read case observed one buffered byte until `resume()` and
+zero bytes as the listener received that byte. `writableNeedDrain` reports
+pressure on the socket whose outgoing queue reached its high-water mark.
+The signed pair sent 65,535 bytes and one byte on separate sockets and
+observed the pressure clear before the first socket's write callback.
+[Component identity and observed socket states](../testing/evidence/typescript-socket-flow-state-2026-12-05.json)
+
 When backpressure clears, `drain` precedes the callback for the final write that
 emptied the buffer. Calling `end()` while that write is pending suppresses the
 late `drain`; neither event order releases the original operation or borrow early.

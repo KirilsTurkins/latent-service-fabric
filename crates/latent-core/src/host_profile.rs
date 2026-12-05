@@ -50,6 +50,7 @@ impl HostInterfaceSpec {
             }
             "latent:blob/blob@0.2.0" => &["chunk"],
             "latent:network/streams@0.1.0" => &["connection", "chunk"],
+            "latent:network-named-ipv4/addresses@0.1.0" => &["connection", "connect-attempt"],
             "latent:network-nonblocking/streams@0.2.0" => {
                 &["connection", "chunk", "connect-attempt"]
             }
@@ -398,6 +399,39 @@ const PHASE3_V8_INTERFACES: [HostInterfaceSpec; 18] = [
 pub const PHASE3_HOST_ABI_V8: HostAbiProfile = HostAbiProfile {
     id: "lsf-host-abi-phase3-v8",
     interfaces: &PHASE3_V8_INTERFACES,
+};
+
+const PHASE3_V9_INTERFACES: [HostInterfaceSpec; 19] = [
+    PHASE3_V8_INTERFACES[0],
+    PHASE3_V8_INTERFACES[1],
+    PHASE3_V8_INTERFACES[2],
+    PHASE3_V8_INTERFACES[3],
+    PHASE3_V8_INTERFACES[4],
+    PHASE3_V8_INTERFACES[5],
+    PHASE3_V8_INTERFACES[6],
+    PHASE3_V8_INTERFACES[7],
+    PHASE3_V8_INTERFACES[8],
+    PHASE3_V8_INTERFACES[9],
+    PHASE3_V8_INTERFACES[10],
+    PHASE3_V8_INTERFACES[11],
+    PHASE3_V8_INTERFACES[12],
+    PHASE3_V8_INTERFACES[13],
+    PHASE3_V8_INTERFACES[14],
+    PHASE3_V8_INTERFACES[15],
+    PHASE3_V8_INTERFACES[16],
+    PHASE3_V8_INTERFACES[17],
+    HostInterfaceSpec {
+        interface: "latent:network-named-ipv4/addresses@0.1.0",
+        package: "latent:network-named-ipv4",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/network-named-ipv4/package.wit"),
+        asynchronous: true,
+    },
+];
+/// Explicit IPv4 lookup and pinned connect over the installed stream provider.
+pub const PHASE3_HOST_ABI_V9: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase3-v9",
+    interfaces: &PHASE3_V9_INTERFACES,
 };
 
 /// Explicit transaction definition profile. Selection requires a separately

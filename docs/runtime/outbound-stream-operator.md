@@ -40,8 +40,23 @@ installation and its consumer bindings in a private `installation.json`:
 
 Set `nonblocking` to `true` on the installation to select the optional guest
 companion. A connect may then remain in flight while the guest observes its
-readiness. The durable journal reserves an attempt and a terminal record for
-each operation before admitting it. It permits up to four concurrent stream
+readiness.
+
+For opted-in C clients using named IPv4 endpoints, set
+`installation.configuration.namedIpv4` and `installation.nonblocking` to
+`true`. Give the publication an explicit canonical TCP name and port and
+include `resolve-ipv4` and `connect` in its stream operations. Each successful
+lookup and each admitted connection consumes its own outbound request. DNS
+uses the configured resolver, validates the answer set, and retains the
+selected IPv4 address through the shorter of its TTL and the provider deadline.
+The connection revalidates the original publication grant and provider generation
+before using that address. The development installation supports this profile.
+[Named IPv4 workload and authority checks](../testing/evidence/c-named-ipv4-2026-12-05.json)
+
+Installing the v1 TCP provider enables bounded journal overlap for ordinary
+simultaneous reads and writes. The optional nonblocking companion uses the
+same journal owner. The journal reserves an attempt and a terminal record
+for each operation before admitting it. It permits up to four concurrent stream
 operations, including at most one monotonic clock read for a poll deadline,
 within the configured queue, disk and original memory limits. Other critical
 operations retain exclusive admission. After a restart, each unfinished
@@ -125,6 +140,14 @@ the exact signed publication selected for the consumer:
   "policyId": "stream-allow"
 }
 ```
+
+For a publication that needs several destinations, replace `destination` with
+`destinations`, an array of one to eight distinct host, port and transport
+objects in the same format. The operator binds the complete set to its private
+state and uses it for both grant and revoke. Reordering the entries reopens the
+same owner. A one-entry array also reopens an existing single-destination owner.
+The installed provider still checks each requested connection against its
+configuration.
 
 The example limits the application to receiving data. It may open the
 connection, wait for readiness, read and inspect chunks, and close. Both

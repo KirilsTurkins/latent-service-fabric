@@ -1,5 +1,5 @@
 """Explicit activation authority and ordinary managed-queue retirement controls."""
-from tools import dotnet_monitor_wait_fixture as monitor_wait
+from tools import dotnet_monitor_wait_fixture as monitor_wait, dotnet_task_runtime_periodic as periodic
 from tools.dotnet_guest import entropy_grants
 from tools.dotnet_guest.runtime import ACTIVATION, CLOCK, RANDOM, WALL
 from tools.dotnet_task_runtime_fixture import CASES, QUALIFICATION_CASES, expected
@@ -134,4 +134,5 @@ def probe(client, target, accounting, result, population, *, reset_notification=
         'applicationSchedulerReplacement': False, 'httpAuthorityAdded': False,
         'cpuPreemptionQualified': False, 'monitorWaitQualified': reset_notification,
         'monitorWaitCases': list(monitor_wait.CASES) if reset_notification else [],
+        'periodicTimerCases': list(periodic.CASES) if reset_notification else [],
         'threadLocalLogicalIsolationQualified': False, 'fullRuntimeQualification': False}

@@ -121,6 +121,8 @@ pub struct WasmtimeConfig {
     pub http_phase_timing: bool,
     /// Enable the V8 companion on the installed development TCP provider.
     pub nonblocking_outbound_streams: bool,
+    /// Enable the separately versioned named IPv4 companion for outbound TCP.
+    pub named_outbound_ipv4: bool,
     pub target_triple: String,
     pub cpu_feature_set: String,
     pub maximum_component_bytes: usize,
@@ -214,6 +216,7 @@ impl Default for WasmtimeConfig {
             transactional_state: false,
             http_phase_timing: false,
             nonblocking_outbound_streams: false,
+            named_outbound_ipv4: false,
             activation_runtime: None,
             owned_native_stacks: false,
             owned_native_threads: false,
@@ -334,6 +337,9 @@ impl WasmtimeConfig {
         if self.nonblocking_outbound_streams
             && (!cfg!(target_os = "linux") || self.transactional_state)
         {
+            return Err(invalid_config());
+        }
+        if self.named_outbound_ipv4 && !self.nonblocking_outbound_streams {
             return Err(invalid_config());
         }
         if self.http_phase_timing && self.transactional_state {

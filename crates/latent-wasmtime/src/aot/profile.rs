@@ -228,6 +228,9 @@ fn declared_digest(
 }
 
 fn capabilities(config: &WasmtimeConfig) -> [u8; 32] {
+    if config.named_outbound_ipv4 {
+        return crate::bindings::host_abi_digest_for(latent_core::PHASE3_HOST_ABI_V9);
+    }
     if config.nonblocking_outbound_streams {
         return crate::bindings::host_abi_digest_for(latent_core::PHASE3_HOST_ABI_V8);
     }

@@ -14,6 +14,7 @@ use std::{
     },
 };
 
+pub mod named_ipv4;
 pub mod nonblocking;
 
 pub const STREAM_CAPABILITY: &str = "latent:network/streams@0.1.0";
@@ -144,6 +145,18 @@ pub trait OutboundStreamInvoker: Send + Sync {
     /// Physical companion support is independent of endpoint authorization.
     fn supports_nonblocking(&self) -> bool {
         false
+    }
+
+    fn supports_named_ipv4(&self) -> bool {
+        false
+    }
+
+    fn resolve_ipv4(
+        &self,
+        _session: &CapabilitySession,
+        _endpoint: &StreamEndpoint,
+    ) -> StreamOperation<Box<dyn named_ipv4::ResolvedAddress>> {
+        Err(StreamError::new(StreamErrorCode::Unsupported))
     }
 
     fn start(

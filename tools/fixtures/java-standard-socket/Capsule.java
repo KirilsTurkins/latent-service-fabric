@@ -3,6 +3,7 @@ package dev.latent.app;
 import dev.latent.generated.Bindings;
 import dev.latent.guest.Result;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
@@ -44,6 +45,7 @@ public final class Capsule implements Bindings.Exports {
                 if (!socket.isConnected() || socket.isClosed() || socket.getSoTimeout() != 1000)
                     return Result.err("unexpected socket state");
                 var output = socket.getOutputStream();
+                if (mode.equals("duplex")) return duplex(socket);
                 if (delayed) {
                     socket.setSoTimeout(100);
                     output.write(44);
@@ -71,6 +73,39 @@ public final class Capsule implements Bindings.Exports {
         } catch (IOException error) {
             return Result.err("I/O " + error.getMessage());
         }
+    }
+
+    private static final class Reader implements Runnable {
+        final InputStream input;
+        volatile boolean started;
+        int value;
+        IOException failure;
+
+        Reader(InputStream input) { this.input = input; }
+
+        @Override public void run() {
+            started = true;
+            try { value = input.read(); }
+            catch (IOException error) { failure = error; }
+        }
+    }
+
+    private static Result<String, String> duplex(Socket socket) throws IOException {
+        var output = socket.getOutputStream();
+        output.write(45);
+        var reader = new Reader(socket.getInputStream());
+        Thread thread = new Thread(reader);
+        thread.start();
+        try {
+            while (!reader.started) Thread.yield();
+            output.write(46);
+            thread.join();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted during socket exchange", interrupted);
+        }
+        if (reader.failure != null) throw reader.failure;
+        return reader.value == 47 ? Result.ok("concurrent read 47 and sibling write 46") : Result.err("duplex reply");
     }
 
     private static Result<String, String> unopened(int port) throws IOException {

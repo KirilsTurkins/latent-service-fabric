@@ -118,6 +118,9 @@ pub(crate) fn validate(
             handle(actual("established"), "connection", false)
                 && handle(actual("connecting"), "connect-attempt", false)
         }
+        "resolve" => {
+            matches!(first, Some(Type::String)) && matches!(result.ok(), Some(Type::Record(_)))
+        }
         "connect" => handle(result.ok(), "connection", true),
         "read" => {
             let chunk = match result.ok() {
@@ -144,7 +147,9 @@ pub(crate) fn validate_companion_aliases(
     component: &wasmtime::component::types::Component,
     engine: &Engine,
 ) -> Result<(), PlatformError> {
-    use latent_capabilities::broker::network::{nonblocking::INTERFACE, STREAM_CAPABILITY};
+    use latent_capabilities::broker::network::{
+        named_ipv4, nonblocking::INTERFACE, STREAM_CAPABILITY,
+    };
     let instance = |selected| {
         component
             .imports(engine)
@@ -153,11 +158,15 @@ pub(crate) fn validate_companion_aliases(
                 _ => None,
             })
     };
-    let Some(companion) = instance(INTERFACE) else {
-        return Ok(());
-    };
+    let companion = instance(INTERFACE);
     let original = instance(STREAM_CAPABILITY);
-    for alias in ["connection", "chunk"] {
+    let named = instance(named_ipv4::INTERFACE);
+    for (consumer, owner, alias) in [
+        (&companion, &original, "connection"),
+        (&companion, &original, "chunk"),
+        (&named, &original, "connection"),
+        (&named, &companion, "connect-attempt"),
+    ] {
         let resource = |interface: &ComponentInstance| {
             interface
                 .exports(engine)
@@ -166,8 +175,8 @@ pub(crate) fn validate_companion_aliases(
                     _ => None,
                 })
         };
-        if let Some(value) = resource(&companion) {
-            if original.as_ref().and_then(resource) != Some(value) {
+        if let Some(value) = consumer.as_ref().and_then(resource) {
+            if owner.as_ref().and_then(resource) != Some(value) {
                 return Err(incompatible(
                     "nonblocking stream handle differs from its original resource",
                 ));

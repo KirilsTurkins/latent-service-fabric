@@ -36,15 +36,24 @@ def control_result(node, client, operation, output):
     return status
 
 
-def original_stream_operations(client, activation, start_millis, end_millis):
-    """Retain the typed stream events for one activation within its invocation interval."""
-    args = ('audit', 'query', '--scope', 'tenant', '--from-unix-millis', str(start_millis),
-            '--to-unix-millis', str(end_millis), '--page-size', '32')
+def original_stream_operations(client, activation, start_millis=None, end_millis=None):
+    """Read one activation from a frozen tenant journal, optionally by wall-clock interval."""
+    require((start_millis is None) == (end_millis is None), 'stream-journal-interval')
+    args = ('audit', 'query', '--scope', 'tenant', '--page-size', '32')
+    if start_millis is not None:
+        args += ('--from-unix-millis', str(start_millis), '--to-unix-millis', str(end_millis))
     token = None
+    snapshot = None
+    seen = set()
     events = []
     for _ in range(24):
         extra = ('--page-token', token) if token is not None else ()
         page = client.call(*args, *extra)['data']
+        coverage = page['coverage']
+        current = (coverage['epoch'], coverage['retainedFloor'], coverage['highWatermark'])
+        if snapshot is None:
+            snapshot = current
+        require(current == snapshot, 'stream-journal-cursor-snapshot')
         for record in page['records']:
             payload = record['data']
             value = payload.get('attempt') or payload.get('outcome') or {}
@@ -64,7 +73,10 @@ def original_stream_operations(client, activation, start_millis, end_millis):
             events.append(event)
         token = page['page']['nextPageToken']
         if token is None:
-            return {'events': events, 'scopeUnknownOutcomes': int(page['coverage']['unknownOutcomes'])}
+            require(coverage['stop'] == 'AUDIT_PAGE_STOP_END', 'stream-journal-incomplete')
+            return {'events': events, 'scopeUnknownOutcomes': int(coverage['unknownOutcomes'])}
+        require(token not in seen and len(token) <= 256, 'stream-journal-repeated-cursor')
+        seen.add(token)
     require(False, 'installed-smtp-original-operation-page-limit')
 
 

@@ -16,13 +16,13 @@
     },
     "host-recognition": {
       "path": "crates/latent-core/src/host_profile.rs",
-      "digest": "sha256:5f7f36890642a4f1e25df9ff72754324d0887a48d4baeed6ffd002758531e012",
-      "commit": "363759d733ee6cee05ddd1a6a28525566fa4e92b"
+      "digest": "sha256:6e193ecac87e3c613a1d4a4ef2c6d2ec9a0de8dd72dd3c83fefc123c489bf141",
+      "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "native-surface": {
       "path": "crates/latent-wasmtime/src/surface.rs",
-      "digest": "sha256:97ea0fb1e2569ee96b27b9238a1c1d6590992f11aee9371b983a511fb4bbcd3d",
-      "commit": "363759d733ee6cee05ddd1a6a28525566fa4e92b"
+      "digest": "sha256:6ee216088ad03cc406a85d16aefd872243b86274ec50e3c3f43658cc9c2c5e60",
+      "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "provider-configuration": {
       "path": "apps/latentd/src/config/providers.rs",
@@ -31,8 +31,8 @@
     },
     "node-composition": {
       "path": "apps/latentd/src/config/runtime.rs",
-      "digest": "sha256:a184630bf6da14ba4e63ca13facd58edac36cde1c1543caafc5a9e9bcc293028",
-      "commit": "363759d733ee6cee05ddd1a6a28525566fa4e92b"
+      "digest": "sha256:7f0e4e8452e5d7ca09ef58b65f1c0344dede50bba73707d510965e09ffb76c00",
+      "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "sealed-web-projection": {
       "path": "crates/latent-artifacts/src/local_repository/web/projection/metadata.rs",
@@ -86,13 +86,13 @@
     },
     "structural-packaging": {
       "path": "crates/latent-packaging/src/semantics/host.rs",
-      "digest": "sha256:0545aa2a197706475e2acd440ad48b730c6871d61e52e3c10f53096e30f95f51",
-      "commit": "363759d733ee6cee05ddd1a6a28525566fa4e92b"
+      "digest": "sha256:55781b4ca3cfb3cd8d429835939ec18853601ff0a41b348d5431f6ec28abba86",
+      "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "structural-engine-profile": {
       "path": "crates/latent-wasmtime/src/config/profile.rs",
-      "digest": "sha256:9fbad5146ac9933a4ea0ddfaf523f1f77b682baf5706543bc6bbcb990cfea0f2",
-      "commit": "363759d733ee6cee05ddd1a6a28525566fa4e92b"
+      "digest": "sha256:baa25eefb31b02b693d827a0be928f91b249cbed111bd10a401da959a4ebb705",
+      "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "ready-inspection": {
       "path": "crates/latent-wasmtime/src/backend/readiness/ownership.rs",

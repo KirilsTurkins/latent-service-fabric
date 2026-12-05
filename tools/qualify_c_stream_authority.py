@@ -37,7 +37,8 @@ PRINCIPAL = {'kind': 'administrator', 'subject': 'workflow-operator'}
 SERVICE = 'examples/my-greeting'
 
 
-def configuration(directory, signed, binary, endpoint, *, nonblocking=False):
+def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=()):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -55,35 +56,42 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False):
         providers['bindings'].append({'name': name, 'tenant': 'examples', 'consumerService': SERVICE,
             'providerService': 'c-runtime-host', 'contract': capability, 'providerBinding': name + '-installed'})
     base, record, prepared = (directory / name for name in ('base.json', 'installation.json', 'prepared.json'))
+    for binding in providers['bindings']:
+        if binding['consumerService'] == SERVICE:
+            binding['consumerService'] = consumer_service
+    settings['credentials'].extend(extra_credentials)
     write_json(base, settings)
     write_json(record, {
         'installation': {**({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
-            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE, 'destinations': [{
-                'endpoint': endpoint, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
-                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}],
+            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
+                **({'namedIpv4': True} if named_resolvers is not None else {}), 'destinations': [{
+                'endpoint': destination, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                'resolution': (named_resolvers or {}).get(destination['host'],
+                    {'kind': 'static', 'addresses': ['127.0.0.1']})}
+                for destination in (endpoint, *additional_endpoints)],
                 'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
-        'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': SERVICE,
+        'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': consumer_service,
             'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     stream.prepare_configuration(base, record, prepared, binary, development_profile=True)
     return prepared
 
 
-def install_policy(client, descriptor, binding, name, publication, resources, operations, ceiling):
+def install_policy(client, descriptor, binding, name, publication, resources, operations, ceiling, *, service=SERVICE):
     capability = descriptor['capability']
     policy(client, 'provider-binding', binding, {'formatVersion': 1, 'tenant': 'examples',
         'capability': capability, 'providerProfile': descriptor['profile'],
         'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': int(descriptor['configurationEpoch']),
         'restriction': {'operations': operations}})
     policy(client, 'policy', name, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
-        'id': 'scoped', 'effect': 'allow', 'principals': [PRINCIPAL], 'services': [SERVICE],
+        'id': 'scoped', 'effect': 'allow', 'principals': [PRINCIPAL], 'services': [service],
         'publications': [publication], 'capability': capability, 'operations': operations,
         'resources': resources, 'ceiling': ceiling}]})
     return {'capability': capability, 'policy': name}
 
 
-def runtime_grants(client, node, descriptors, publication):
-    grants = c_thread_runtime_node.install(client, node, {'service': SERVICE, 'publication': publication})
+def runtime_grants(client, node, descriptors, publication, *, service=SERVICE):
+    grants = c_thread_runtime_node.install(client, node, {'service': service, 'publication': publication})
     facilities = {**profiles('c'), 'log': ('latent:log/log@0.1.0', 'activation-log-v1', 'write', 'log')}
     for name, (capability, profile, operation, kind) in facilities.items():
         descriptor = descriptors[capability]
@@ -93,7 +101,7 @@ def runtime_grants(client, node, descriptors, publication):
             resources['levels'] = ['info', 'error']
         grants.append(install_policy(client, descriptor, name + '-installed', name + '-allow', publication,
             resources, [operation], {'operations': 64, 'inputBytes': 16384 if kind == 'log' else 128 if kind == 'random' else 0,
-                                     'outputBytes': 0 if kind == 'log' else 65536, 'wallTimeMillis': 5000}))
+                                     'outputBytes': 0 if kind == 'log' else 65536, 'wallTimeMillis': 5000}, service=service))
     return grants
 
 

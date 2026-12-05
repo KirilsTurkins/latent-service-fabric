@@ -235,7 +235,33 @@ int __lsf_c_net_setsockopt(int fd, int level, int option, const void *value, soc
     return fail(ENOTSUP);
 }
 
-/* Format actual sockaddr bytes, never a synthetic address for a hostname. */
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+#include <netdb.h>
+
+int __lsf_c_resolve_named_ipv4(const char *host, size_t length, uint16_t port, uint8_t bytes[4],
+                              struct __lsf_ipv4_reference *reference) {
+    probe_string_t name = { .ptr = (uint8_t *)host, .len = length };
+    latent_network_named_ipv4_addresses_resolved_ipv4_t resolved;
+    latent_network_streams_stream_error_t fault;
+    if (!latent_network_named_ipv4_addresses_resolve(&name, port, &resolved, &fault)) {
+        if (fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_TIMEOUT ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_EXHAUSTED) return EAI_AGAIN;
+        if (fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_INVALID_INPUT ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_DENIED ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_DNS_FAILED) return EAI_NONAME;
+        errno = error_number(fault.code);
+        return EAI_SYSTEM;
+    }
+    if (!resolved.reference.high || !resolved.reference.low) return EAI_FAIL;
+    for (unsigned index = 0; index < 4; ++index)
+        bytes[index] = (uint8_t)(resolved.address >> (24u - 8u * index));
+    reference->high = resolved.reference.high;
+    reference->low = resolved.reference.low;
+    return 0;
+}
+#endif
+
+/* Format the actual address for independently authorized numeric connections. */
 static size_t decimal_octet(char *out, uint8_t value) {
     size_t length = 0;
     if (value >= 100) out[length++] = (char)('0' + value / 100);
@@ -269,6 +295,15 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     memcpy(port_bytes, &input.sin_port, sizeof(port_bytes));
     uint16_t port = (uint16_t)((uint16_t)port_bytes[0] * 256u + port_bytes[1]);
     if (!port) return fail(EINVAL);
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+    bool named = input.__lsf_reference.high || input.__lsf_reference.low;
+    if (named && (!input.__lsf_reference.high || !input.__lsf_reference.low)) return fail(EINVAL);
+    latent_network_named_ipv4_addresses_resolved_ipv4_t resolved = {
+        .address = ((uint32_t)octets[0] << 24) | ((uint32_t)octets[1] << 16) |
+                   ((uint32_t)octets[2] << 8) | octets[3],
+        .reference = { .high = input.__lsf_reference.high, .low = input.__lsf_reference.low },
+    };
+#endif
     char host[15]; size_t used = 0;
     for (unsigned index = 0; index < 4; ++index) {
         if (index) host[used++] = '.';
@@ -284,8 +319,12 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     slot->busy = true;
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
     if (slot->nonblocking) {
-        if (!latent_network_nonblocking_streams_begin_connect(&request, &slot->attempt, &error))
-            return failed_call(slot, error);
+        bool started =
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+            named ? latent_network_named_ipv4_addresses_begin_connect(&resolved, port, &slot->attempt, &error) :
+#endif
+            latent_network_nonblocking_streams_begin_connect(&request, &slot->attempt, &error);
+        if (!started) return failed_call(slot, error);
         slot->connecting = true;
         slot->peer_address = input.sin_addr;
         slot->peer_port = input.sin_port;
@@ -296,7 +335,12 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
         return state == ATTEMPT_READY ? 0 : -1;
     }
 #endif
-    if (!latent_network_streams_connect(&request, &connection, &error)) return failed_call(slot, error);
+    bool connected =
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+        named ? latent_network_named_ipv4_addresses_connect(&resolved, port, &connection, &error) :
+#endif
+        latent_network_streams_connect(&request, &connection, &error);
+    if (!connected) return failed_call(slot, error);
     slot->connection = connection;
     slot->peer_address = input.sin_addr;
     slot->peer_port = input.sin_port;

@@ -49,6 +49,9 @@ impl StreamInstallation {
         if self.nonblocking && !cfg!(target_os = "linux") {
             return Err(invalid("providers.outboundStreams.nonblocking"));
         }
+        if self.configuration.named_ipv4 && !self.nonblocking {
+            return Err(invalid("providers.outboundStreams.configuration.namedIpv4"));
+        }
         self.identity.validate()?;
         self.configuration
             .validate()

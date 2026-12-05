@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef LSF_C_NAMED_IPV4
+#include "named-ipv4-cases.h"
+#endif
+
 struct body {
     char bytes[32];
     size_t length;
@@ -53,20 +57,50 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
                                         probe_string_t *error) {
     unsigned port = 0;
     char mode = input->len ? (char)input->ptr[0] : 0;
-    if (input->len >= 2 && input->len <= 6) {
-        for (size_t i = 1; i < input->len; ++i) {
+    size_t start = 1;
+#ifdef LSF_C_NAMED_IPV4
+    struct __lsf_ipv4_reference previous = {0};
+    if (mode == 'F') {
+        start = 33;
+        if (input->len <= start || !decode_reference_word(input->ptr + 1, &previous.high) ||
+            !decode_reference_word(input->ptr + 17, &previous.low) || !previous.high || !previous.low)
+            mode = 0;
+    }
+#endif
+    if (input->len > start && input->len - start <= 5) {
+        for (size_t i = start; i < input->len; ++i) {
             unsigned char digit = input->ptr[i];
             if (digit < '0' || digit > '9') { port = 0; break; }
             port = 10u * port + (unsigned)(digit - '0');
         }
     }
     probe_string_free(input);
-    if ((!mode || !strchr("emhfpat", mode)) || !port || port > 65535) {
+#ifdef LSF_C_NAMED_IPV4
+    if (port && port <= 65535 && (mode == 'R' || mode == 'F'))
+        return stored_reference_case(mode, port, previous, value, error);
+    if (port && port <= 65535 && mode && strchr("ICL", mode)) {
+        const char *reason = named_copy_case(mode, port);
+        probe_string_dup(reason ? error : value, reason ? reason : "named-copy-checked");
+        return reason == NULL;
+    }
+    const char *modes = "emhfpatdrnqx";
+#else
+    const char *modes = "emhfpatdruk";
+#endif
+    if ((!mode || !strchr(modes, mode)) || !port || port > 65535) {
         probe_string_dup(error, "invalid-request");
         return false;
     }
     char url[64];
-    snprintf(url, sizeof(url), "http://127.0.0.1:%u/status", port);
+#ifdef LSF_C_NAMED_IPV4
+    const char *hostname = mode == 'n' ? "harbor.test" : mode == 'q' ? "second.test" :
+                           mode == 'x' ? "denied.test" : "127.0.0.1";
+    snprintf(url, sizeof(url), "http://%s:%u/status", hostname, port);
+#else
+    bool posting = mode == 'u' || mode == 'k';
+    char post[] = {'A', '\0', 'B', (char)0xff};
+    snprintf(url, sizeof(url), "http://127.0.0.1:%u/%s", port, posting ? "submit" : "status");
+#endif
     struct body body = {.reject_body = mode == 'a'};
     CURLcode result = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (result != CURLE_OK) {
@@ -74,21 +108,45 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         return false;
     }
     CURL *easy = curl_easy_init();
+    struct curl_slist *headers = NULL;
     long status = 0;
     result = CURLE_FAILED_INIT;
     if (easy) {
         result = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, mode == 't' ? 350L : 2500L);
+        if (result == CURLE_OK && (mode == 'd' || mode == 'r')) {
+            headers = curl_slist_append(NULL, "Authorization: SDK-Fixture");
+            result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;
+        }
+#ifndef LSF_C_NAMED_IPV4
+        if (result == CURLE_OK && posting) {
+            headers = curl_slist_append(NULL, "Content-Type: application/octet-stream");
+            result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;
+            if (result == CURLE_OK)
+                result = curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)sizeof(post));
+            if (result == CURLE_OK)
+                result = mode == 'u' ? curl_easy_setopt(easy, CURLOPT_POSTFIELDS, post)
+                                     : curl_easy_setopt(easy, CURLOPT_COPYPOSTFIELDS, post);
+            post[0] = 'Z';
+        }
+#endif
+        if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
+        if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 1L);
         if (result == CURLE_OK && mode == 'f') result = curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, receive_body);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEDATA, &body);
         if (result == CURLE_OK)
-            result = mode == 'm' || mode == 'p' ? multi_transfer(easy) : curl_easy_perform(easy);
+            result = (mode == 'm' || mode == 'p'
+#ifdef LSF_C_NAMED_IPV4
+                      || mode == 'q'
+#endif
+                     ) ? multi_transfer(easy) : curl_easy_perform(easy);
         CURLcode info = curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
         if (result == CURLE_OK) result = info;
         curl_easy_cleanup(easy);
     }
+    curl_slist_free_all(headers);
     curl_global_cleanup();
     if (mode != 'e' && mode != 'm') {
         char observation[96];

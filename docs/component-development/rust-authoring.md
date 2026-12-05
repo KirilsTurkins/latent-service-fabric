@@ -348,3 +348,12 @@ The [qualification record](../testing/evidence/rust-direct-canonical-async-2026-
 from the earlier two-profile run includes the signed components, emitted
 callback and measured root budgets. The current [signed workflow](../../.github/workflows/rust-direct-async.yml)
 retains the three build results and the compiler evidence for each refused worker operation.
+
+The worker profile also runs a captured application-owned Cargo library on two
+ordinary `futures_executor::ThreadPool` instances. One worker releases a mutex
+through `Condvar::wait_timeout_while` and the other acquires it, publishes a
+value, and signals the first. A second wait times out and `std::thread::sleep`
+uses a monotonic lower bound. The workers observe distinct thread IDs and
+independent scalar thread-local values across the waits. Cold, warm and
+post-error invocations returned the same result and physically retired.
+[Signed worker and native-library results](../testing/evidence/rust-timed-workers-2026-12-05.json)
