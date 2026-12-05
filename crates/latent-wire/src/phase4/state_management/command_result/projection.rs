@@ -9,6 +9,7 @@ pub(super) fn response(
     request: &contract::Request,
     record: &CommandRecord,
     result: Option<&DurableResult>,
+    original_running: bool,
 ) -> Result<contract::Response, PlatformError> {
     let payload = matches!(request, contract::Request::LookupCommand(_));
     let mut command = crate::phase4::local_transaction::projection::inspection(
@@ -16,7 +17,7 @@ pub(super) fn response(
         result.filter(|_| payload),
         None,
     );
-    if record.outcome() == Outcome::Pending {
+    if record.outcome() == Outcome::Pending && !original_running {
         command.outcome = t::CommandOutcome::RecoveryRequired as i32;
     }
     match request {

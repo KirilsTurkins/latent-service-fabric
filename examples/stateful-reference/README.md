@@ -144,8 +144,9 @@ of the same stream sequence resolves the original command.
 
 `tools/check_stateful_reference.mjs` drives one frontend against the selected
 actual node backend. It checks SSR DOM reuse, the captured immutable client
-asset, submit/query freshness, stale-edit rejection, original lost-result
-recovery, stable-subject token rotation and same-tenant result refusal. Its
+asset, submit/query freshness, a stale storage precondition, recovery of the
+original committed and business-rejected replies, stable-subject token rotation
+and same-tenant result refusal. Its
 response-loss schedule obtains the node's actual terminal response and then
 aborts delivery; it creates no substitute browser response. The node conductor
 must attest each selected guest's admitted component/compiler/ABI identities
