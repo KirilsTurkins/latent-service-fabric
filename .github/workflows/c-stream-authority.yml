@@ -45,6 +45,7 @@ on:
       - 'tools/harbor_registry/dns.py'
       - 'tools/c_libcurl_post.py'
       - 'tools/c_libcurl_upload.py'
+      - 'tools/c_libcurl_select.py'
       - 'tools/installed_smtp_rotation.py'
       - 'tools/qualify_c_libcurl.py'
       - 'tools/fixtures/c-libcurl/**'
