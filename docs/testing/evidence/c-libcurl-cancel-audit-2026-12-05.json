@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "latent.c.libcurl-cancel-audit.v1",
+  "observedOn": "2026-12-05",
+  "environment": "Linux x86_64, ephemeral signed component, development outbound stream provider",
+  "library": "libcurl 8.23.0",
+  "component": {
+    "sha256": "sha256:dc2e64ff8ed6ba8d2626fa7bedec59e644280665c1a17001b5679b34ed077922",
+    "bytes": 793836
+  },
+  "observations": [
+    {
+      "cases": 23,
+      "allowedContacts": 21,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "queuedCall": {
+        "contacts": 0,
+        "outboundRequests": 0,
+        "cpuFuel": "0"
+      },
+      "dispatchedCall": {
+        "peer": {
+          "requestLine": "POST /submit HTTP/1.1",
+          "contentType": "application/octet-stream",
+          "committedBodyHex": "5a0042ff",
+          "responseStatus": null,
+          "peerObservedClientClose": true,
+          "contacts": 1
+        },
+        "outboundRequests": 1,
+        "audit": {
+          "committedWriteSequences": [
+            68
+          ],
+          "unknown": [],
+          "unknownOutcomes": 0
+        }
+      }
+    },
+    {
+      "cases": 23,
+      "allowedContacts": 21,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "queuedCall": {
+        "contacts": 0,
+        "outboundRequests": 0,
+        "cpuFuel": "0"
+      },
+      "dispatchedCall": {
+        "peer": {
+          "requestLine": "POST /submit HTTP/1.1",
+          "contentType": "application/octet-stream",
+          "committedBodyHex": "5a0042ff",
+          "responseStatus": null,
+          "peerObservedClientClose": true,
+          "contacts": 1
+        },
+        "outboundRequests": 1,
+        "audit": {
+          "committedWriteSequences": [
+            68
+          ],
+          "unknown": [
+            {
+              "sequence": "77",
+              "operation": "ready",
+              "kind": "outcome",
+              "attemptSequence": "74",
+              "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+              "reason": "mutation-uncertain"
+            }
+          ],
+          "unknownOutcomes": 1
+        }
+      }
+    }
+  ],
+  "timing": "The second run delayed the cancellation request by 60 ms after the controlled peer recorded the complete upload. The peer withheld the response in both runs."
+}

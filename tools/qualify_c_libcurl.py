@@ -161,6 +161,8 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
         observe('alternate', 'm', alternate, {'err': 'curl-error-7'})
+        cancelled = cancellation_cases(client, target, peers, work / 'committed-before-cancel')
+        cases.extend(cancelled)
         with ThreadPoolExecutor(max_workers=1) as peer:
             transfers = (
                 ('easy', 'e', {'ok': 'easy-qualified-body'}, {}),
@@ -191,11 +193,10 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             ):
                 response = peer.submit(post_exchange, peers, work / label, body, reply)
                 observe(label, mode, allowed, expected, response, requests=2)
-            cases.extend(cancellation_cases(client, target, peers, work / 'committed-before-cancel'))
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
-        audit_cleanup_ready(client)
+        audit_cleanup_ready(client, expected_unknown_outcomes=cancelled[-1]['audit']['unknownOutcomes'])
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-libcurl-clean-shutdown')

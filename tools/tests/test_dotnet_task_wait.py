@@ -226,17 +226,17 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
         self.assertEqual(cases, legacy_cases + (fixture.EVENT_WAIT_MODE,)
                          + fixture.event_context.CASES + fixture.TIMER_CHANGE_CASES
                          + (fixture.RESET_NOTIFICATION_MODE,) + fixture.FAULT_CASES + fixture.WAIT_ANY_CASES
-                         + fixture.monitor_wait.CASES)
+                         + fixture.monitor_wait.CASES + fixture.periodic.CASES)
         self.assertEqual(source.count(fixture.RESET_NOTIFICATION_CASE), 1)
         self.assertEqual(source.count(fixture.EVENT_WAIT_CASE), 1)
         self.assertEqual(source.replace(fixture.RESET_NOTIFICATION_CASE, '').replace(fixture.EVENT_WAIT_CASE, '')
                          .replace(fixture.event_context.SOURCE, '').replace(fixture.TIMER_CHANGE_SOURCE, '')
                          .replace(fixture.FAULT_SOURCE, '').replace(fixture.WAIT_ANY_SOURCE, '')
-                         .replace(MONITOR_CASE, '').replace(fixture.monitor_wait.SOURCE, '')
+                         .replace(MONITOR_CASE, '').replace(fixture.monitor_wait.SOURCE, '').replace(fixture.periodic.SOURCE, '')
                          .replace(fixture.WAIT_ANY_HELPER, ''), legacy)
         self.assertNotIn('case "reset-notification-refusal"', legacy)
         self.assertNotIn('case "manual-reset-sibling"', legacy)
-        for mode in fixture.TIMER_CHANGE_CASES + fixture.WAIT_ANY_CASES + fixture.monitor_wait.CASES:
+        for mode in fixture.TIMER_CHANGE_CASES + fixture.WAIT_ANY_CASES + fixture.monitor_wait.CASES + fixture.periodic.CASES:
             self.assertEqual(source.count(f'case "{mode}"'), 1)
             self.assertNotIn(f'case "{mode}"', legacy)
         with self.assertRaises(WorkflowError):
@@ -286,8 +286,10 @@ class TaskRuntimeResetWitnessTests(unittest.TestCase):
                          [{'ok': fixture.expected(fixture.RESET_NOTIFICATION_MODE)}])
         self.assertEqual(values.call_args_list[fixture.QUALIFICATION_CASES.index(fixture.EVENT_WAIT_MODE)].args[2],
                          [{'ok': fixture.expected(fixture.EVENT_WAIT_MODE)}])
-        self.assertEqual(result['samples'][-1]['phase'],
-                         'dotnet-ordinary-tasks-monitor-validation-retired')
+        self.assertIn('dotnet-ordinary-tasks-monitor-validation-retired', [sample['phase'] for sample in result['samples']])
+        self.assertEqual([sample['phase'] for sample in result['samples'][-3:]],
+                         ['dotnet-ordinary-tasks-' + case + '-retired' for case in fixture.periodic.CASES])
+        self.assertEqual(result['dotnetTaskRuntime']['periodicTimerCases'], list(fixture.periodic.CASES))
         self.assertTrue(result['dotnetTaskRuntime']['monitorWaitQualified'])
         self.assertEqual(result['dotnetTaskRuntime']['monitorWaitCases'], list(fixture.monitor_wait.CASES))
 

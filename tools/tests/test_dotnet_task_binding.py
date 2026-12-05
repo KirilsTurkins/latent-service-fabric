@@ -109,7 +109,9 @@ class TaskRuntimeFinalBindingTests(unittest.TestCase):
                         patch.object(qualification, 'runtime_inputs', return_value=b'controlled-runtime'), \
                         patch.object(qualification, 'Commands', return_value=commands), \
                         patch.object(qualification, 'inherited', return_value=(binaries, companions, {})), \
-                        patch.object(qualification, 'prepare', return_value=(application, {'originalLibraryAndFeedRemoved': True})), \
+                        patch.object(qualification.periodic, 'reference', return_value={'librarySource': 'captured-digest'}), \
+                        patch.object(qualification, 'prepare', return_value=(application, {
+                            'originalLibraryAndFeedRemoved': True, 'originalFiles': {'Library.cs': 'captured-digest'}})), \
                         patch.object(qualification, 'build', side_effect=built), \
                         patch.object(qualification, 'run') as node:
                     with self.assertRaises(BeforeSigning if accepted else WorkflowError):

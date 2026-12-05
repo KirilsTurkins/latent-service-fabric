@@ -8,7 +8,9 @@ from threading import Event
 import time
 
 from tools.c_thread_runtime_node import usage
-from tools.phase2_operator_process import require
+from tools.go_standard_http_node import audit_cleanup_ready
+from tools.installed_smtp_rotation import original_stream_operations
+from tools.phase2_operator_process import require, write_json
 from tools.phase2_operator_scenario import NODE_ID
 from tools.rust_capsule_node import finish_call, selected_revision, start_call
 
@@ -73,8 +75,47 @@ def cancelled_result(client, process, revision):
     return response['data']['consumption']
 
 
+def settled_post_audit(journal):
+    """Match the original request's peer-confirmed write and each subsequent terminal."""
+    events = journal['events']
+    require(len({event['sequence'] for event in events}) == len(events), 'c-libcurl-duplicate-journal-sequence')
+    attempts = {event['sequence']: event['operation'] for event in events if event['kind'] == 'attempt'}
+    outcomes = [event for event in events if event['kind'] == 'outcome']
+    settled = {event['attemptSequence'] for event in outcomes}
+    require(len(settled) == len(outcomes) and all(
+        attempts.get(event['attemptSequence']) == event['operation']
+        and int(event['attemptSequence']) < int(event['sequence']) for event in outcomes),
+        'c-libcurl-cancel-audit-pairing')
+    if not attempts or settled != attempts.keys():
+        return None
+    writes = [int(event['sequence']) for event in outcomes if event['operation'] == 'write'
+              and event['result'] == 'AUDIT_OPERATION_RESULT_COMMITTED']
+    unknown = [event for event in outcomes if event['result'] == 'AUDIT_OPERATION_RESULT_UNKNOWN']
+    require(writes and len(unknown) <= 1 and all(
+        event['operation'] in ('read', 'ready') and event['reason'] == 'mutation-uncertain'
+        and int(event['attemptSequence']) > max(writes) for event in unknown),
+        'c-libcurl-cancel-audit-after-confirmed-write')
+    require(journal['scopeUnknownOutcomes'] == len(unknown), 'c-libcurl-unrelated-unknown-audit-outcome')
+    return {'committedWriteSequences': writes, 'unknown': unknown, 'unknownOutcomes': len(unknown)}
+
+
+def cancelled_post_audit(client, activation):
+    # The broker can observe cancellation on either side of read/readiness dispatch.
+    until = min(client.deadline, time.monotonic() + 5)
+    while time.monotonic() < until:
+        journal = original_stream_operations(client, activation)
+        write_json(client.evidence / 'curl-post-cancel-audit.json', journal)
+        result = settled_post_audit(journal)
+        if result is not None:
+            audit_cleanup_ready(client, expected_unknown_outcomes=result['unknownOutcomes'])
+            return result
+        time.sleep(0.01)
+    raise ValueError('c-libcurl-cancel-audit-retirement-deadline')
+
+
 def cancellation_cases(client, target, peers, journal):
     """Hold one committed POST, observe the queued caller, then cancel each by ID."""
+    audit_cleanup_ready(client)
     held_id = 'curl-post-cancel-dispatched'
     queued_id = 'curl-post-cancel-queued'
     argument = ['u' + str(peers[0].getsockname()[1])]
@@ -116,4 +157,5 @@ def cancellation_cases(client, target, peers, journal):
     return [{'case': 'post-cancel-before-dispatch', 'error': 'cancelled', 'cancellation': queued_ack,
              'observedQueueDepth': 1, 'consumption': queued_use, 'contacts': 0},
             {'case': 'post-cancel-after-dispatch', 'error': 'cancelled', 'cancellation': held_ack,
-             'peer': observation, 'consumption': held_use, 'contacts': 1}]
+             'peer': observation, 'consumption': held_use, 'contacts': 1,
+             'audit': cancelled_post_audit(client, held_id)}]
