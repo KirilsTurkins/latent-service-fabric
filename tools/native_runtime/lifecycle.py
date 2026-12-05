@@ -96,6 +96,15 @@ def release_identity(metadata: dict) -> dict:
             "archiveSha256": metadata["archive"]["sha256"]}
 
 
+def require_local_start(layout: Layout, identity: tuple[int, int], *, original_after_refused_upgrade: bool = False) -> None:
+    if not original_after_refused_upgrade:
+        require(not os.path.lexists(layout.transaction), "finish-interrupted-installation-before-running")
+    state = read_state(layout)
+    require(state is not None and state["status"] == "installed", "installed-runtime-required")
+    if original_after_refused_upgrade:
+        require_refused_upgrade_predecessor(layout, state, identity)
+
+
 def require_refused_upgrade_predecessor(layout: Layout, state: dict, identity: tuple[int, int]) -> None:
     require(not layout.system and os.path.lexists(layout.transaction), "no-refused-rootless-upgrade")
     pending = document(files.read(layout.transaction, MAX_STATE, owners={0, os.geteuid()}), MAX_STATE)

@@ -231,10 +231,13 @@ def dispatch(request: dict) -> dict:
         return result
     if operation in {"status", "logs", "down", "up"}:
         from . import service
-        members(arguments, set())
         if operation == "up":
+            members(arguments, set(), {"originalAfterRefusedUpgrade"})
+            original = arguments.get("originalAfterRefusedUpgrade", False)
+            require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
-                return service.start(root, Path(sys.argv[0]).absolute())
+                return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
+        members(arguments, set())
         if operation == "down":
             build_control.stop(root)
             from .local_service_fixture import CHILD
@@ -355,7 +358,9 @@ def main() -> int:
     from tools.native_runtime.common import InstallError
     if len(sys.argv) >= 2 and sys.argv[1] == "supervise":
         from .service import supervise
-        return supervise(Path(sys.argv[2]))
+        options = sys.argv[3:]
+        require(len(sys.argv) >= 3 and options in ([], ["--original-after-refused-upgrade"]), "supervisor-arguments-invalid")
+        return supervise(Path(sys.argv[2]), original_after_refused_upgrade=bool(options))
     if len(sys.argv) == 2 and sys.argv[1] in {"create-user", "user-status", "remove-user"}:
         from .guest_users import main as users
         return users(sys.argv[1])

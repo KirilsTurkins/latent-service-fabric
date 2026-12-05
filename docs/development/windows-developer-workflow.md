@@ -81,6 +81,11 @@ requirements are described below.
   version. For an interrupted upgrade, use the same input document with
   `resume` set to `true`. Start the existing workspace after installation
   and verify the current publication and namespace before issuing a new command.
+  If retained-state preflight refuses the candidate, use `dev up --workspace NAME
+  --original-after-refused-upgrade` to start the verified original runtime for
+  recovery. Run this as a startup-only command. Stop the workspace before
+  resuming the candidate install. Ordinary startup requires the install journal
+  to be settled.
 - `dev install-tools --workspace NAME --tool-inputs PATH` transfers a selected
   compiler bundle and authenticates it inside the workspace before extraction.
   The JSON input has `schemaVersion: "latent.dev.tool-inputs.v1"`, the explicit

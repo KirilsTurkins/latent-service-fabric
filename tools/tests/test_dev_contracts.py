@@ -306,7 +306,9 @@ class SupervisorCompilerInventory(unittest.TestCase):
                 archive.writestr("__main__.py",
                     "import json,sys\nprint(json.dumps([sys.flags.isolated,sys.dont_write_bytecode,sys.argv[1:]]))\n")
             ready = {"state": "ready"}
-            with patch.object(service.checks, "preflight"), \
+            with patch.object(service, "node_identity", return_value=(1000, 1000)), \
+                    patch.object(service.lifecycle, "require_local_start"), \
+                    patch.object(service.checks, "preflight"), \
                     patch.object(service, "request", side_effect=[FileNotFoundError(), ready]), \
                     patch.object(service, "disconnected"), \
                     patch.object(service, "wait_for_restart_lease"), \
@@ -325,6 +327,33 @@ class SupervisorCompilerInventory(unittest.TestCase):
                      "PYTHONPYCACHEPREFIX": str(cache)})
             self.assertEqual(json.loads(completed.stdout), [1, True, ["supervise", str(root)]])
             self.assertFalse(cache.exists())
+
+    def test_explicit_recovery_validates_the_predecessor_and_selects_the_owned_supervisor(self):
+        from tools.dev_workflow import service
+        from tools.native_runtime.common import InstallError
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            helper = root / "helper.pyz"
+            ready = {"state": "ready", "originalAfterRefusedUpgrade": True}
+            with (patch.object(service, "node_identity", return_value=(1000, 1000)),
+                  patch.object(service.lifecycle, "require_local_start") as validate,
+                  patch.object(service.checks, "preflight") as preflight,
+                  patch.object(service, "request", side_effect=[FileNotFoundError(), ready]),
+                  patch.object(service, "disconnected"), patch.object(service, "wait_for_restart_lease"),
+                  patch.object(service, "guest_instance", return_value={"bootId": "control"}),
+                  patch.object(service.paths, "read", return_value=b'{"securityProfile":"local-experimental-v1"}'),
+                  patch.object(service.state, "atomic"), patch.object(service.subprocess, "Popen") as spawn):
+                validate.side_effect = InstallError("no-refused-rootless-upgrade")
+                with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                    service.start(root, helper, original_after_refused_upgrade=True)
+                preflight.assert_not_called()
+                spawn.assert_not_called()
+                validate.side_effect = None
+                spawn.return_value.poll.return_value = None
+                self.assertEqual(service.start(root, helper, original_after_refused_upgrade=True), ready)
+            self.assertTrue(validate.call_args.kwargs["original_after_refused_upgrade"])
+            self.assertEqual(spawn.call_args.args[0][-2:], [str(root), "--original-after-refused-upgrade"])
 
 
 class OfflineInputs(unittest.TestCase):
