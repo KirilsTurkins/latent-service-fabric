@@ -16,6 +16,9 @@
           "tools/java_guest/compiler.py",
           "tools/java_capsule_build.py",
           "tools/java_standard_socket_fixture.py",
+          "tools/installed_smtp_rotation.py",
+          "wit/platform/network-named-ipv4/**",
+          "wit/platform/network-nonblocking/**",
           "tools/fixtures/java-standard-socket/**",
           "tools/qualify_java_standard_socket.py",
           ".github/workflows/java-standard-socket.yml"

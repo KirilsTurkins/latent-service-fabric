@@ -1,0 +1,494 @@
+{
+  "schemaVersion": "latent.java.standard-socket-hostnames.v1",
+  "date": "2026-12-05",
+  "nativeBase": "83b4521ed8157bd09a5a8b1cd7e92635c61d08d1",
+  "native": {
+    "latent": "sha256:1cf5fce11bc600fdf955baf822d215707bcb7855c26cc2cac0847acd6e36514a",
+    "latentd": "sha256:8bdd1d8a4eff7d09a725f18bb7923ba65466b01bfc0645f15d7f757b0f151c55",
+    "capsule_authoring": "sha256:873ec3e8faf8d77aec261fb7cc9ffa981cae2739d96d29136a14d0c4d1a22215"
+  },
+  "sources": {
+    "sdk/java-guest/socket/named/HostnameLookup.java": "sha256:66438fb54072f5c301ff7a2ff5b859fed140dcbdf36bd98b6b327bfbcc32db7a",
+    "sdk/java-guest/socket/dev/latent/guest/client/net/InetSocketAddress.java": "sha256:383bcb243744cdfc392686b2ef8da7898fc910e75cf1c0f14d8e5177de8ecf2e",
+    "sdk/java-guest/socket/dev/latent/guest/socket/net/Socket.java": "sha256:9a76916bcbf6ac3bc1174d2e3cdbea7d989aeea10d85df54dc89a66f5d0a40ad",
+    "tools/fixtures/java-standard-socket/HostnameClient.java": "sha256:0c5b80eaac10077d5bab47ef8bc5c6c7cd0ed17c7f4b537a2f77776c4b683b4e"
+  },
+  "stockJdk": "openjdk version \"25.0.5.1\" 2026-11-17 LTS",
+  "stockHostnames": {
+    "source": "sha256:0c5b80eaac10077d5bab47ef8bc5c6c7cd0ed17c7f4b537a2f77776c4b683b4e",
+    "outcomes": [
+      {
+        "host": "peer.sdk.test",
+        "arguments": [],
+        "reply": 43
+      },
+      {
+        "host": "alias.sdk.test",
+        "arguments": [],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "0"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "750"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "alias.sdk.test",
+        "arguments": [
+          "750"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "0",
+          "unresolved"
+        ],
+        "reply": -1
+      }
+    ],
+    "peerEvents": [
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin"
+    ]
+  },
+  "named": {
+    "profile": {
+      "profile": "java-net-socket-tcp-v1",
+      "transport": "tcp",
+      "interface": "latent:network/streams@0.1.0",
+      "maximumTransferBytes": 16384,
+      "simultaneousOperationsPerSocket": 2,
+      "operationsPerDirection": 1,
+      "implicitGrant": false,
+      "stringHostConstructor": "publication-scoped-endpoint",
+      "resolvedSocketAddress": "publication-scoped-named-ipv4",
+      "sourceDigest": "sha256:a089855b11d16b3b90eb3ece4e906cbe2f846409803ba8e52430334a713e6e30",
+      "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+    },
+    "component": "sha256:2b28aafc6c2a8c36386e1cc8ad39f9bbe93f9618b6dc5e739c4e478427a8f8f6",
+    "componentBytes": 10483295,
+    "permittedContacts": 5,
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "cases": [
+      {
+        "case": "named-missing",
+        "exitCode": 4,
+        "result": null,
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "named",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 1
+      },
+      {
+        "case": "numeric-alias",
+        "exitCode": 3,
+        "result": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "named-alias",
+        "exitCode": 3,
+        "result": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "address-untimed",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "committedStreamOperations": [
+          "resolve-ipv4",
+          "connect",
+          "write",
+          "shutdown",
+          "read",
+          "read",
+          "close"
+        ],
+        "outboundRequests": 2
+      },
+      {
+        "case": "address-timed",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "committedStreamOperations": [
+          "resolve-ipv4",
+          "connect",
+          "ready",
+          "write",
+          "shutdown",
+          "read",
+          "read",
+          "close"
+        ],
+        "outboundRequests": 2
+      },
+      {
+        "case": "address-scoped",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "committedStreamOperations": [
+          "resolve-ipv4",
+          "connect",
+          "write",
+          "shutdown",
+          "read",
+          "read",
+          "close"
+        ],
+        "outboundRequests": 2
+      },
+      {
+        "case": "address-alias",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "unresolved endpoint"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "committedStreamOperations": [],
+        "outboundRequests": 0
+      },
+      {
+        "case": "address-unresolved",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "unresolved endpoint"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "committedStreamOperations": [],
+        "outboundRequests": 0
+      },
+      {
+        "case": "named-fresh",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 1
+      },
+      {
+        "case": "named-revoked",
+        "exitCode": 4,
+        "result": null,
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      }
+    ],
+    "idleCountersAfterEveryCase": [
+      "broker_buffer_bytes",
+      "broker_calls",
+      "broker_handles",
+      "broker_results",
+      "broker_sessions",
+      "io_buffers",
+      "io_calls",
+      "io_occupied_running_slots",
+      "io_queued_calls",
+      "io_result_bytes",
+      "io_staged_bytes",
+      "io_streams",
+      "pool_active_connections",
+      "pool_cleanup_jobs",
+      "pool_connecting_connections",
+      "pool_pending_requests",
+      "pool_running_requests",
+      "pool_workers"
+    ],
+    "maximumResidualCounter": 0,
+    "quarantinedConnections": 0
+  },
+  "numeric": {
+    "profile": {
+      "profile": "java-net-socket-tcp-v1",
+      "transport": "tcp",
+      "interface": "latent:network/streams@0.1.0",
+      "maximumTransferBytes": 16384,
+      "simultaneousOperationsPerSocket": 2,
+      "operationsPerDirection": 1,
+      "implicitGrant": false,
+      "stringHostConstructor": "publication-scoped-endpoint",
+      "resolvedSocketAddress": "numeric-ipv4",
+      "sourceDigest": "sha256:eb957b2df9d7d7c2cfd31cb63f4d15731c1709c370aadefff46c67a72ab8c6a3",
+      "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+    },
+    "component": "sha256:c02ec9bd6524b1a0007f67014db966da68bc8d090fccfb3a160555910738b186",
+    "componentBytes": 8562011,
+    "permittedContacts": 6,
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "cases": [
+      {
+        "case": "missing",
+        "exitCode": 4,
+        "result": null,
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "allowed",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 1
+      },
+      {
+        "case": "alternate",
+        "exitCode": 3,
+        "result": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "unopened",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "unopened socket states"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "timed-connect",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 1
+      },
+      {
+        "case": "untimed-connect",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 1
+      },
+      {
+        "case": "denied-connect",
+        "exitCode": 3,
+        "result": [
+          {
+            "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "peerEvents": [],
+        "unknownAuditOutcomes": "0",
+        "outboundRequests": 0
+      },
+      {
+        "case": "duplex",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "concurrent read 47 and sibling write 46"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ],
+        "unknownAuditOutcomes": "0",
+        "duplex": {
+          "waitingReads": 1,
+          "connections": 1,
+          "writerByteReceived": 46
+        },
+        "outboundRequests": 1
+      },
+      {
+        "case": "timeout",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "read timed out with zero bytes"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "held-response",
+          "timeout-peer-eof"
+        ],
+        "unknownAuditOutcomes": "1",
+        "outboundRequests": 1
+      },
+      {
+        "case": "fresh",
+        "exitCode": 0,
+        "result": [
+          {
+            "ok": "socket reply 43"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "request-42-fin",
+          "response-43-fin"
+        ],
+        "unknownAuditOutcomes": "1",
+        "outboundRequests": 1
+      },
+      {
+        "case": "revoked",
+        "exitCode": 4,
+        "result": null,
+        "peerEvents": [],
+        "unknownAuditOutcomes": "1",
+        "outboundRequests": 0
+      }
+    ],
+    "idleCountersAfterEveryCase": [
+      "broker_buffer_bytes",
+      "broker_calls",
+      "broker_handles",
+      "broker_results",
+      "broker_sessions",
+      "io_buffers",
+      "io_calls",
+      "io_occupied_running_slots",
+      "io_queued_calls",
+      "io_result_bytes",
+      "io_staged_bytes",
+      "io_streams",
+      "pool_active_connections",
+      "pool_cleanup_jobs",
+      "pool_connecting_connections",
+      "pool_pending_requests",
+      "pool_running_requests",
+      "pool_workers"
+    ],
+    "maximumResidualCounter": 0,
+    "quarantinedConnections": 0
+  }
+}

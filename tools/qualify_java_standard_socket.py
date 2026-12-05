@@ -19,6 +19,7 @@ from tools import outbound_stream_operator as stream
 from tools import resource_tenant_node as tenants
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.installed_smtp_rotation import original_stream_operations
 from tools.java_capsule_build import FIBER_IO_PROFILE, build
 from tools.java_checkpoint_gc_fixture import ACTIVATION, CLOCKS
 from tools.java_checkpoint_gc_node import configuration
@@ -32,6 +33,7 @@ from tools.stream_reachability_drain import node_usage
 from tools.rust_capsule_project import ROOT, fresh
 
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
+COMPANIONS = {'latent:network-nonblocking/streams@0.2.0', 'latent:network-named-ipv4/addresses@0.1.0'}
 BUDGET = {'operations': 64, 'inputBytes': 65536, 'outputBytes': 262144, 'wallTimeMillis': 5000}
 EXCHANGE = ['connected', 'request-42-fin', 'response-43-fin']
 
@@ -41,14 +43,15 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='java')
     imports = capsule['imports']
-    require(len(imports) == 4 and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
-            and {row['contract'] for row in imports} == {*CLOCKS, ACTIVATION, stream.CAPABILITY},
-            'java-socket-explicit-required-imports')
-    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] != stream.CAPABILITY]})
+    network = {stream.CAPABILITY, *COMPANIONS} if hostname else {stream.CAPABILITY}
+    contracts = {*CLOCKS, ACTIVATION, *network}
+    require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
+            and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
+    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]})
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
@@ -56,10 +59,14 @@ def installed(directory, signed, node_binary, port, capsule, service):
     installation = directory / 'installation.json'
     write_json(installation, {
         'installation': {
+            **({'nonblocking': True} if hostname else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
-            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE, 'destinations': [{
-                'endpoint': endpoint, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
-                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}],
+            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
+                **({'namedIpv4': True} if hostname else {}), 'destinations': [{
+                'endpoint': {**endpoint, 'host': host},
+                'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
+                for host in ('127.0.0.1', 'peer.sdk.test', 'alias.sdk.test')],
                 'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
@@ -77,23 +84,27 @@ def operator(command, arguments, *extra):
     return response['result']
 
 
-def operator_arguments(client, work, node, endpoint, publication, service):
+def operator_arguments(client, work, node, endpoint, publication, service, *, hostname):
+    policy_id = 'java-socket-hostname' if hostname else 'java-socket-allow'
     provider = next(row for row in node.startup_record['providers'] if row['capability'] == stream.CAPABILITY)
     keys = ('id', 'tenant', 'service', 'capability', 'profile', 'configurationDigest', 'configurationEpoch')
-    spec = work / 'stream-grant.json'
+    spec = work / (policy_id + '-grant.json')
     write_json(spec, {'node': NODE_ID, 'tenant': 'examples', 'consumer': service,
         'provider': {key: provider[key] for key in keys}, 'publication': publication,
         'principal': {'kind': 'administrator', 'subject': 'workflow-operator'}, 'destination': endpoint,
-        'operations': STREAM_OPERATIONS, 'bindingId': 'stream-installed', 'policyId': 'java-socket-allow',
+        'operations': [*STREAM_OPERATIONS, 'resolve-ipv4', 'inspect'] if hostname else STREAM_OPERATIONS,
+        'bindingId': 'stream-installed', 'policyId': policy_id,
         'ceiling': BUDGET})
-    state = fresh(work / 'operator-state')
+    state = fresh(work / (policy_id + '-state'))
     return ('--cli', client.executable, '--client-config', client.config, '--state-dir', state, '--specification', spec)
 
 
 def invoke(client, target, component, allowed, alternate, case, port, expected, events, output):
     start = len(allowed.events)
+    start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
-    tagged = case in ('duplex', 'timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect')
+    tagged = (case.startswith(('named', 'address-')) or case in
+              ('duplex', 'timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
     argument = (case + '/' if tagged else '') + str(port)
     overlap = None
     if case == 'duplex':
@@ -118,17 +129,17 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
     consumption = response['data']['consumption']
-    if case in ('missing', 'revoked'):
+    if case in ('missing', 'revoked', 'named-missing', 'named-revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case in ('alternate', 'denied-connect') else 0)
+        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case in ('alternate', 'denied-connect', 'numeric-alias', 'named-alias') else 0)
                    and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
                    and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
         if not matches:
             write_json(output / (case + '-failed.json'), {
                 'case': case, 'component': component, 'exitCode': row['exitCode'],
                 'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
-                'expectedResultMatched': row['decoded'] == expected,
+                'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
         require(matches, 'java-socket-outcome-' + case)
         if case == 'duplex':
@@ -136,9 +147,10 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     end = time.monotonic() + 2
     while len(allowed.events) < start + len(events) and time.monotonic() < end:
         time.sleep(0.01)
+    expected_requests = int(bool(events)) + int(case in ('address-untimed', 'address-timed', 'address-scoped'))
     require(allowed.events[start:] == events and not alternate.events
             and allowed.failure is None and alternate.failure is None
-            and int(consumption['outboundRequests']) == int(bool(events)), 'java-socket-peer-' + case)
+            and int(consumption['outboundRequests']) == expected_requests, 'java-socket-peer-' + case)
     # The peer received the request before the timed-out read. The journal
     # retains that single unknown outcome across fresh and revoked invocations.
     count = int(case in ('timeout', 'fresh', 'revoked'))
@@ -150,18 +162,33 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
                    'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
+    if case.startswith('address-'):
+        journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
+                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS)
+        committed = [event['operation'] for event in journal['events']
+                     if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+        if case in ('address-untimed', 'address-timed', 'address-scoped'):
+            require(committed.count('resolve-ipv4') == 1 and committed.count('connect') == 1,
+                    'java-socket-original-named-connect-' + case)
+        if case == 'address-timed':
+            require('ready' in committed, 'java-socket-pending-named-attempt-observed')
+        if case == 'address-unresolved':
+            require(not journal['events'], 'java-socket-explicitly-unresolved-made-no-stream-calls')
+        observation['committedStreamOperations'] = committed
     if overlap is not None:
         observation['duplex'] = overlap
     write_json(output / (case + '.json'), observation)
     return observation
 
 
-def execute(artifact, native, output):
+def execute(artifact, native, output, *, hostname=False):
     output = fresh(output)
     component = identity(artifact / 'component.wasm')
     profile = read_json(artifact / 'java-socket-profile.json')
     require(profile['profile'] == fixture.PROFILE and profile['implicitGrant'] is False
             and profile['transport'] == 'tcp' and profile['maximumTransferBytes'] == 16384
+            and profile['stringHostConstructor'] == 'publication-scoped-endpoint'
+            and profile['resolvedSocketAddress'] == ('publication-scoped-named-ipv4' if hostname else 'numeric-ipv4')
             and profile['simultaneousOperationsPerSocket'] == 2 and profile['operationsPerDirection'] == 1
             and read_json(artifact / 'package/layers/java-socket-profile.json') == profile,
             'java-socket-source-profile-must-match-package')
@@ -174,12 +201,13 @@ def execute(artifact, native, output):
         package = signed / 'my-greeting'
         deployment = tenants.scoped_deployment(read_json(package / 'deployment.json'), 'examples')
         service = deployment['spec']['service']
-        require(deployment['spec']['resources']['outboundRequests'] == 1, 'java-socket-original-outbound-budget')
+        require(deployment['spec']['resources']['outboundRequests'] == (2 if hostname else 1),
+                'java-socket-original-outbound-budget')
         manifest = work / 'deployment.json'
         write_json(manifest, deployment)
         allowed, alternate = (owners.enter_context(fixture.Peer()) for _ in range(2))
         directory = work / 'node'
-        config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'), service)
+        config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'), service, hostname=hostname)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
@@ -195,26 +223,39 @@ def execute(artifact, native, output):
         target = _grant(client, node, manifest, publication, target, 'examples', capability=ACTIVATION,
                         name='activation', profile='activation-owned-v1', kind='clock', operations=OPERATIONS,
                         service='activation-host')
-        arguments = operator_arguments(client, work, node, endpoint, publication, service)
+        selected = {**endpoint, 'host': 'peer.sdk.test'} if hostname else endpoint
+        arguments = operator_arguments(client, work, node, selected, publication, service, hostname=hostname)
 
         def observe(case, port, expected=None, events=()):
             rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events), output))
 
-        observe('missing', allowed.port)
+        observe('named-missing' if hostname else 'missing', allowed.port)
         grant = operator('grant', arguments)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
-        observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
-        observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
-        observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
-        observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
-        observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
-        observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
-        observe('duplex', allowed.port, [{'ok': 'concurrent read 47 and sibling write 46'}],
-                ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof'])
-        observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
-        observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+        if hostname:
+            denied = [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}]
+            observe('named', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('numeric-alias', allowed.port, denied)
+            observe('named-alias', allowed.port, denied)
+            observe('address-untimed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('address-timed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('address-scoped', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('address-alias', allowed.port, [{'ok': 'unresolved endpoint'}])
+            observe('address-unresolved', allowed.port, [{'ok': 'unresolved endpoint'}])
+            observe('named-fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+        else:
+            observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
+            observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
+            observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
+            observe('duplex', allowed.port, [{'ok': 'concurrent read 47 and sibling write 46'}],
+                    ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof'])
+            observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
+            observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)
-        observe('revoked', allowed.port)
+        observe('named-revoked' if hostname else 'revoked', allowed.port)
         delete_all(client, [target['name']])
         stop(client, node)
         shutdown = stopped_record(node)
@@ -239,7 +280,15 @@ def main():
     artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                      'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
                      read_only_cache=args.read_only_cache, runtime_profile=FIBER_IO_PROFILE)
-    print(execute(artifact, args.native, output / 'node')['status'])
+    result = execute(artifact, args.native, output / 'node')
+    named_project = fixture.project(output / 'hostname-project', named=True)
+    named_artifact = build(named_project, output / 'hostname-authoring', args.native / 'capsule_contracts', args.native / 'package',
+                          'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
+                          read_only_cache=args.read_only_cache, runtime_profile=FIBER_IO_PROFILE)
+    named = execute(named_artifact, args.native, output / 'node/hostname', hostname=True)
+    write_json(output / 'node/hostname.json', named)
+    write_json(output / 'node/stock-hostnames.json', fixture.stock_hostnames())
+    print(result['status'])
 
 
 if __name__ == '__main__':
