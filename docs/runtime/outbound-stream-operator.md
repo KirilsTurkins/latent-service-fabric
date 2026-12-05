@@ -40,8 +40,12 @@ installation and its consumer bindings in a private `installation.json`:
 
 Set `nonblocking` to `true` on the installation to select the optional guest
 companion. A connect may then remain in flight while the guest observes its
-readiness. The durable journal reserves an attempt and a terminal record for
-each operation before admitting it. It permits up to four concurrent stream
+readiness.
+
+Installing the v1 TCP provider enables bounded journal overlap for ordinary
+simultaneous reads and writes. The optional nonblocking companion uses the
+same journal owner. The journal reserves an attempt and a terminal record
+for each operation before admitting it. It permits up to four concurrent stream
 operations, including at most one monotonic clock read for a poll deadline,
 within the configured queue, disk and original memory limits. Other critical
 operations retain exclusive admission. After a restart, each unfinished
