@@ -1568,6 +1568,12 @@ reentrant.transport.assertEmpty();
 const {Socket:NativeSocket}=await import('node:net');
 for(const make of [()=>new NativeSocket(),()=>new (fixture().net.Socket)()]) {
  const socket=make();assert.equal(socket.pending,true);assert.equal(socket.readyState,'open');
+ const state=()=>[socket.isPaused(),socket.readableFlowing,socket.readableLength,socket.writableNeedDrain];
+ assert.deepEqual(state(),[false,null,0,false]);
+ const listener=()=>{};socket.pause();assert.deepEqual(state(),[true,false,0,false]);
+ socket.on('data',listener);assert.deepEqual(state(),[true,false,0,false]);
+ socket.resume();assert.deepEqual(state(),[false,true,0,false]);
+ socket.removeListener('data',listener);assert.deepEqual(state(),[false,true,0,false]);
  assert.equal(socket.closed,false);assert.equal(socket.timeout,undefined);socket.setTimeout(0);assert.equal(socket.timeout,0);
  socket.destroy();assert.equal(socket.destroyed,true);assert.equal(socket.pending,true);assert.equal(socket.closed,true);
  assert.equal(socket.readyState,'closed');
