@@ -1482,6 +1482,49 @@ assert.equal(released,false);assert.equal(cancelAck,false);assert.equal(mutatorC
 ack.resolve();await release;await cancel;assert.equal(released,true);assert.equal(cancelAck,true);
 """, parser=True)
 
+    def test_nested_cork_preserves_the_original_partial_write_and_end_releases_queued_bytes(self):
+        self.javascript(r"""
+const first = deferred(), connected = deferred(), closed = deferred(), sent = [], callbacks = [];
+const f = fixture({write(_, bytes) {
+  sent.push(Buffer.from(bytes).toString());
+  return sent.length === 1 ? {...settled(0), promise: first.promise} : settled(bytes.length);
+}});
+const socket = new f.net.Socket({allowHalfOpen: true, highWaterMark: 2});
+socket.on('error', closed.reject).on('close', closed.resolve).on('finish', () => socket.destroy());
+socket.connect(12345, 'localhost', connected.resolve); await connected.promise;
+assert.equal(socket.cork(), undefined); socket.cork();
+assert.equal(socket.write('abc', () => callbacks.push('abc')), false);
+socket.write('d', () => callbacks.push('d')); assert.equal(socket.writableLength, 4);
+socket.uncork(); await turn(); assert.deepEqual(sent, []); assert.equal(socket.writableCorked, 1);
+socket.uncork(); await turn(); assert.deepEqual(sent, ['abc']);
+socket.cork(); first.resolve(1); await turn(); await turn();
+assert.deepEqual(sent, ['abc', 'bc']); assert.deepEqual(callbacks, ['abc']);
+assert.equal(socket.writableLength, 1); assert.equal(socket.writableNeedDrain, true);
+socket.cork(); socket.end('e', () => callbacks.push('end'));
+assert.equal(socket.writableCorked, 0); await closed.promise;
+assert.deepEqual(sent, ['abc', 'bc', 'd', 'e']); assert.deepEqual(callbacks, ['abc', 'd', 'end']);
+assert.equal(socket.bytesWritten, 5); f.transport.assertEmpty();
+""")
+
+    def test_destroy_of_corked_writes_retires_callbacks_without_contact(self):
+        self.javascript(r"""
+const connected = deferred(), closed = deferred(), sent = [], errors = [];
+const f = fixture({write(_, bytes) { sent.push(bytes); return settled(bytes.length); }});
+const socket = f.net.connect(12345, 'localhost', connected.resolve);
+socket.on('error', closed.reject).on('close', closed.resolve); await connected.promise;
+socket.cork(); socket.write('x', err => errors.push(err.code)); socket.write('', err => errors.push(err.code));
+socket.destroy(); await closed.promise; await turn();
+assert.deepEqual(sent, []); assert.deepEqual(errors, ['ERR_STREAM_DESTROYED', 'ERR_STREAM_DESTROYED']);
+assert.equal(socket.writableLength, 0); f.transport.assertEmpty();
+const reference = new (await import('node:net')).Socket();
+const mirror = new f.net.Socket();
+for (const name of ['uncork', 'cork', 'cork', 'uncork', 'destroy', 'cork', 'uncork']) {
+  const ordinary = reference[name](), actual = mirror[name]();
+  assert.equal(actual === undefined, ordinary === undefined);
+  assert.equal(mirror.writableCorked, reference.writableCorked);
+}
+""")
+
     def test_empty_write_callbacks_are_deferred_pump_restarts_and_record_limit_is_finite(self):
         self.javascript(r"""
 const connect=deferred(),events=[];let writes=0;

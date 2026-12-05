@@ -68,6 +68,20 @@ The signed pair sent 65,535 bytes and one byte on separate sockets and
 observed the pressure clear before the first socket's write callback.
 [Component identity and observed socket states](../testing/evidence/typescript-socket-flow-state-2026-12-05.json)
 
+Use `cork()` to hold outgoing writes and `uncork()` to release them.
+`writableCorked` counts outstanding cork calls. The final `uncork()` releases
+queued writes in order. `end()` releases every outstanding cork and sends the
+queued bytes before the send half-close. Corked bytes and callbacks consume
+the same activation limits as other pending writes. A write already in
+progress can finish its original suffix while later writes remain corked.
+[Node writable stream API](https://nodejs.org/api/stream.html#writablecork)
+
+On Node 24.22.3 a loopback peer received zero bytes with four queued under a
+nested cork. Calling `end()` released all four. The signed client also
+flushed corked writes under the shared write limit. Its two peers received
+65,535 and one byte respectively.
+[Stock and signed socket results](../testing/evidence/typescript-socket-cork-2026-12-05.json)
+
 When backpressure clears, `drain` precedes the callback for the final write that
 emptied the buffer. Calling `end()` while that write is pending suppresses the
 late `drain`; neither event order releases the original operation or borrow early.
