@@ -106,7 +106,7 @@ normalized file digest to one of two reviewed historical trees; adding transport
 code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
 
-The documentation package manager's `npm-12.2.3-lsf-bundle-v10` distribution and
+The documentation package manager's `npm-12.2.3-lsf-bundle-v8` distribution and
 the two application locks select explicit maintained source repairs for
 `http-cache-semantics` 4.3.0 and `braces` 3.0.3. The
 [repair policy](../../.github/security/npm-source-repairs.json) pins the upstream
@@ -115,13 +115,15 @@ deterministic archives. The [independent verifier](../../tools/security_npm_sour
 reads fresh authenticated registry archives as bounded data; it imports neither
 the source builder nor downloaded package code. It checks both complete library
 archives and the complete npm bundle against all three reviewed locks.
-The verifier reconstructs the published glob 14.0.7 and its private dependencies
-from their registry archives. All five npm consumers resolve that copy.
-The maintained minimatch 10.2.5 used by other consumers retains its authenticated
-CommonJS and ESM repairs. Only its reviewed advisory revisions receive source
-remediation receipts.
+For the two npm-bundle glob and minimatch source backports, the verifier checks
+the default and raw CommonJS and ESM entry points and the complete bundle against
+the exact toolchain lock. It records only the specifically reviewed advisory
+revisions as source-remediated; other versions and findings remain visible.
+The installed npm bundle refuses absolute glob ignores when the scan root or
+working directory contains literal braces. Use a brace-free directory for
+that combination.
 
-The v9 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
+The v8 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
 dependency. It also carries ip-address 10.7.7
 and undici 6.29.1. Current frontend locks pin tinypool 2.2.0, source-map-js 1.3.0,
 KaTeX 0.19.1, serialize-javascript 7.1.4, launch-editor 2.14.2 and

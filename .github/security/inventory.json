@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "3ce3d554c8b0003273e8a2015996ee9f639d3c2dd8baa425b242f6b113c00b6c",
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -90,7 +90,7 @@
           }
         },
         "lock_sha256": "94c523aa29220e2b7c9596bea197ce3a017d944b9be4482a726af11da9e790e2",
-        "source_sha256": "4ad1d49911a1d749f5bbd18f232df3f49d5f2a4eecf32060e1dba48d3f6b1b0d"
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "3ce3d554c8b0003273e8a2015996ee9f639d3c2dd8baa425b242f6b113c00b6c",
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -118,7 +118,7 @@
           }
         },
         "lock_sha256": "859d630366528440129bd08813f53529cfb815ae01c1e87c426b0976396d258a",
-        "source_sha256": "4ad1d49911a1d749f5bbd18f232df3f49d5f2a4eecf32060e1dba48d3f6b1b0d"
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "3ce3d554c8b0003273e8a2015996ee9f639d3c2dd8baa425b242f6b113c00b6c",
-        "integrity": "sha512-d4uKvHaGz3LXDwbuTz/Ntd1daDMKwKWGJ7U5j452E6KbcG0Ib/uuCoM+LNaN3UA8NwFxfTfvbE+q09ujGqWzaw==",
-        "lock_sha256": "23803ff1fc209dba2846b269e9eeb70a9738992a5a43c72f6c1bcc70a25ee363",
-        "source_sha256": "4ad1d49911a1d749f5bbd18f232df3f49d5f2a4eecf32060e1dba48d3f6b1b0d"
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
+        "integrity": "sha512-BHczGp74HoQYGKfWro6mc1V3zwx64ozlEwtmSV8cfYwgd+ONqirVvgp8syHaEDX5WXkxC0ePp9OyxtBnr12bPA==",
+        "lock_sha256": "28a6d39df9e972c50279fa3b6e90ade8ea04b765fd54b3443226c53f09e8eed4",
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",

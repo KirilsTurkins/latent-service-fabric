@@ -185,10 +185,6 @@ class NpmSourceRepairTests(unittest.TestCase):
             "dependencies": {"minimatch": "^10.2.2", "minipass": "^7.1.3", "path-scurry": "^2.0.2"}}).encode(), 0o644)
         base_files["package/node_modules/minimatch/package.json"] = (json.dumps({"name": "minimatch", "version": "10.2.5",
             "dependencies": {"brace-expansion": "^5.0.5"}}).encode(), 0o644)
-        for path, original in sources.GLOB_CONSUMERS.items():
-            value = json.loads(base_files.get(path, (b"{}", 0o644))[0])
-            value.setdefault("dependencies", {})["glob"] = original
-            base_files[path] = json.dumps(value).encode(), 0o644
         base_files.update({"package/" + path: (b"fixture original bytes", 0o644) for path in sources.BUNDLE_REPAIR_FILES})
         derived = base_files.copy()
         del derived["package/node_modules/cssesc/package.json"]
@@ -212,25 +208,10 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-glob-minimatch.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v10", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v8", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-glob-minimatch.json", "sha256": sources.digest(encoded_bundle)}}
-        source["globReleases"] = []
-        for name, (version, dependencies) in sources.GLOB_RELEASES.items():
-            release = {"package/package.json": (json.dumps({"name": name, "version": version,
-                                                             "dependencies": dependencies}).encode(), 0o644)}
-            if name == "glob":
-                for fmt in ("commonjs", "esm"):
-                    for entry in ("index.js", "index.min.js", "index.min.js.map"):
-                        release[f"package/dist/{fmt}/{entry}"] = b"fixture", 0o644
-            raw = tarball(release)
-            raw_inputs["release-" + name] = raw
-            source["globReleases"].append({"name": name, "version": version, "integrity": sources.integrity(raw)})
-        def fetch(pin):
-            key = "release-" + pin["name"] if pin in source["globReleases"] else pin["name"]
-            return raw_inputs[key]
-        derived = sources.upstream_glob(derived, source["globReleases"], fetch)
         source_path = root / "website/toolchain/source.json"
         source_path.write_text(json.dumps(source), encoding="utf-8")
         builder = root / "website/toolchain/prepare.py"
@@ -238,7 +219,10 @@ class NpmSourceRepairTests(unittest.TestCase):
         control = {"schema": 1, "source_sha256": sources.digest(source_path.read_bytes()),
                    "builder_sha256": sources.digest(builder.read_bytes()), "repairs": policy,
                    "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle),
-                       "advisories": {"minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
+                       "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"},
+                                               {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"},
+                                               {"id": "GHSA-c6wh-w8c3-cv3g", "modified": "reviewed-root"}],
+                                      "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
                                                     {"id": "GHSA-c859-jr93-m5j4", "modified": "reviewed-escape"}]}}}
         (root / "npm-source-repairs.json").write_text(json.dumps(control), encoding="utf-8")
         entries, packages = [], []
@@ -248,11 +232,8 @@ class NpmSourceRepairTests(unittest.TestCase):
             if directory.endswith("toolchain"):
                 selected = {"integrity": sources.integrity(sources.distribution(derived))}
                 lock["packages"]["node_modules/npm"] = {"integrity": selected["integrity"]}
-                prefix = "node_modules/npm/node_modules/glob"
-                for name, (version, dependencies) in sources.GLOB_RELEASES.items():
-                    key = prefix if name == "glob" else prefix + "/node_modules/" + name
-                    lock["packages"][key] = {"version": version, "dependencies": dependencies, "inBundle": True}
-                lock["packages"]["node_modules/npm/node_modules/minimatch"] = {"version": "10.2.5", "inBundle": True}
+                for name, version in (("glob", "13.0.6"), ("minimatch", "10.2.5")):
+                    lock["packages"]["node_modules/npm/node_modules/" + name] = {"version": version, "inBundle": True}
                 kind = "derived_bundle"
             else:
                 selected = {"libraries": {name: {"integrity": row["integrity"]} for name, row in policy.items()}}
@@ -264,7 +245,7 @@ class NpmSourceRepairTests(unittest.TestCase):
             selected["lock_sha256"] = sources.digest(file.read_bytes())
             entries.append({"path": directory + "/package.json", "lock": path, kind: selected})
             packages.append(Package("npm", "fixture", "1.0.0", path))
-        return packages, {"manifests": entries}, fetch
+        return packages, {"manifests": entries}, lambda pin: raw_inputs[pin["name"]]
 
     def test_independent_reconstruction_checks_both_libraries_and_complete_bundle(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -272,9 +253,9 @@ class NpmSourceRepairTests(unittest.TestCase):
             packages, config, fetch = self.verification_fixture(root)
             with patch.object(sources, "POLICY", root):
                 result = sources.verify_sources(root, packages, config, fetch)
-            self.assertEqual({row["name"] for row in result}, {"braces", "http-cache-semantics", "deepmerge", "minimatch"})
+            self.assertEqual({row["name"] for row in result}, {"braces", "http-cache-semantics", "deepmerge", "glob", "minimatch"})
             self.assertEqual({row["name"]: len(row["locks"]) for row in result},
-                             {"braces": 2, "http-cache-semantics": 3, "deepmerge": 2, "minimatch": 1})
+                             {"braces": 2, "http-cache-semantics": 3, "deepmerge": 2, "glob": 1, "minimatch": 1})
 
     def test_independent_reconstruction_rejects_upstream_source_lock_and_patch_drift(self):
         for change in ("upstream", "source", "lock", "repair", "bundle-repair", "builder"):
@@ -298,13 +279,12 @@ class NpmSourceRepairTests(unittest.TestCase):
             packages, config, fetch = self.verification_fixture(root)
             with patch.object(sources, "POLICY", root):
                 receipts = sources.verify_sources(root, packages, config, fetch)
-            selected = [row for row in receipts if row["name"] == "minimatch"]
-            row, = selected
-            known = [finding("osv", advisory["id"], row["locks"][0],
-                             f'npm:{row["name"]}@{row["version"]}') for advisory in row["advisories"]]
+            selected = [row for row in receipts if row["name"] in {"glob", "minimatch"}]
+            known = [finding("osv", row["advisories"][0]["id"], row["locks"][0],
+                             f'npm:{row["name"]}@{row["version"]}') for row in selected]
             future = finding("osv", "GHSA-future-test", known[0].path, known[0].package)
             observations = [{"advisories": [{"package": {"name": row["name"], "version": row["version"],
-                              "path": row["locks"][0]}, **advisory} for advisory in row["advisories"]]}]
+                              "path": row["locks"][0]}, **row["advisories"][0]} for row in selected]}]
             self.assertEqual(sources.resolve_findings(known + [future], observations, selected), ([future], known))
             observations[0]["advisories"][0]["modified"] = "changed-revision"
             remaining, fixed = sources.resolve_findings(known, observations, selected)

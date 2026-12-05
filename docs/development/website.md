@@ -34,19 +34,19 @@ Angular qualification profiles. [The private package](../../website/package.json
 root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-The explicit `npm-12.2.3-lsf-bundle-v10` derivation replaces npm's bundled
+The explicit `npm-12.2.3-lsf-bundle-v8` derivation replaces npm's bundled
 `ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
 with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 and adapts npm and its consumers to tar 8.0.5 before executing the package manager.
-Preparation authenticates thirteen registry archives and four SHA-bound source repair
+Preparation authenticates nine registry archives and four SHA-bound source repair
 documents, executes no package code and writes deterministic TARs under ignored
 `target/`. The npm bundle includes the maintained HTTP cache repair; website and
 framework locks select the same repaired cache and bounded braces distribution.
 Their exact archive integrities are checked before use. All bundled packages
 remain in advisory scanning.
-Five npm consumers use the published glob 14.0.7. Its private dependencies are
-minimatch 11.0.10, path-scurry 3.0.3 and @isaacs/nonrecursive-glob-match 1.1.0.
-The other npm consumers use the maintained minimatch 10.2.5. The lockfile and
-independent scanner check both dependency locations.
+The npm bundle also retains glob 13.0.6 and minimatch 10.2.5 with reviewed
+source backports for glob cancellation and minimatch pattern-expansion bounds.
+The repair covers default and raw CommonJS and ESM entry points, including
+minimatch inlined in glob; its upstream package versions remain in the inventory.
 The brace-expansion replacement retains only its reviewed `balanced-match` requirement
 and the exact 4.0.4 package already present in the authenticated npm archive;
 new dependencies or nested shadow copies are rejected.
@@ -58,9 +58,6 @@ follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distrib
 own the exact graph; older build receipts keep their v4 identity.
 This is not an upstream npm release. The [toolchain instructions](../../website/README.md)
 describe offline inputs and the explicit maintainer-only refresh path.
-Both public glob entrypoints load the authenticated unbundled implementation
-and its private dependencies in this archive. Glob rejects an expansion above
-its configured pattern limit before traversing the filesystem.
 
 From the repository checkout in a POSIX shell:
 
