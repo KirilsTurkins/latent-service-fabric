@@ -1,0 +1,201 @@
+"""Run the same ordinary Rust TCP library on the stock runtime and a signed one-cell node."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+import select
+import socket
+import subprocess
+import tempfile
+from threading import Event
+import time
+
+from tools import c_thread_runtime_node, outbound_stream_operator as stream
+from tools.build_process_signals import owned_cancellation
+from tools.dev_workflow.client import Client as ProtectedClient
+from tools.go_standard_http_node import audit_cleanup_ready
+from tools.installed_smtp_rotation import original_stream_operations
+from tools.phase2_operator_process import require, stopped_record, write_json
+from tools.phase2_operator_scenario import NODE_ID, connect, stop
+from tools.phase3_resource_identity import file_identity
+from tools.resource_tenant_node import require_denied_before_guest
+from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, selected_revision
+from tools.rust_capsule_project import ROOT, digest, read_file, read_json
+
+
+def peer_reply(listeners, mode, finished):
+    require(select.select(listeners, [], [], 8)[0] == [listeners[0]], 'rust-tcp-original-peer')
+    conn, _ = listeners[0].accept()
+    with conn:
+        conn.settimeout(4)
+        expected = bytes(i % 251 for i in range(16_403)) if mode == 'windows' else b'ping'
+        body = bytearray()
+        while len(body) <= len(expected):
+            chunk = conn.recv(min(8192, len(expected) + 1 - len(body)))
+            if not chunk:
+                break
+            body.extend(chunk)
+        require(body == expected, 'rust-tcp-complete-request-and-send-eof')
+        if mode == 'windows':
+            conn.sendall(body)
+            conn.shutdown(socket.SHUT_WR)
+            return {'requestBytes': len(body), 'replyBytes': len(body), 'digest': digest(body), 'sendEof': True}
+        reply = b''
+        if mode == 'timeout':
+            require(finished.wait(7), 'rust-tcp-withhold-until-guest-terminal')
+        else:
+            conn.sendall(b'po')
+            conn.sendall(b'ng')
+            conn.shutdown(socket.SHUT_WR)
+            reply = b'pong'
+        return {'request': body.hex(), 'sendEof': True, 'reply': reply.hex()}
+
+
+def reference(work, rust_bin, library):
+    source = work / 'captured-library/src/lib.rs'
+    require(digest(read_file(source)) == library['source'], 'rust-tcp-native-original-source')
+    lib = work / 'libapplication_dependency.rlib'
+    binary = work / 'tcp-reference'
+    subprocess.run([rust_bin / 'rustc', '--edition=2021', '--crate-name=application_dependency',
+                    '--crate-type=rlib', source, '-o', lib], check=True, timeout=60, capture_output=True)
+    subprocess.run([rust_bin / 'rustc', '--edition=2021', ROOT / 'tools/fixtures/rust-standard-tcp/reference.rs',
+                    '--extern', 'application_dependency=' + str(lib), '-o', binary],
+                   check=True, timeout=60, capture_output=True)
+    results = []
+    with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
+        for mode in ('echo', 'timeout', 'windows'):
+            finished = Event()
+            observed = peer.submit(peer_reply, [listener], mode, finished)
+            try:
+                result = subprocess.check_output([binary, str(listener.getsockname()[1]), mode],
+                                                 text=True, timeout=6).strip()
+            finally:
+                finished.set()
+            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',)}
+            require(result in expected[mode],
+                    'rust-tcp-stock-result')
+            results.append({'mode': mode, 'value': result, 'peer': observed.result(timeout=8)})
+    return results
+
+
+def installed(directory, signed, native, endpoints, service):
+    directory.mkdir(mode=0o700)
+    _, settings = configure(directory, signed, endpoints[0]['port'], language='rust')
+    settings['audit']['queuedOperations'] = 64
+    base = directory / 'base.json'
+    write_json(base, settings)
+    installation = directory / 'stream-installation.json'
+    write_json(installation, {
+        'installation': {
+            'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
+            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
+                'destinations': [{'endpoint': endpoint,
+                    'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                    'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
+                'limits': {'maximumTransferBytes': 24576, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+        'bindings': [{'name': 'rust-tcp', 'tenant': 'examples', 'consumerService': service,
+                      'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
+    prepared = directory / 'prepared.json'
+    stream.prepare_configuration(base, installation, prepared, native / 'latentd', development_profile=True)
+    return prepared
+
+
+def run(artifact, native, output):
+    component = file_identity(artifact / 'component.wasm')
+    manifest = read_json(artifact / 'deployment.json')
+    service = manifest['spec']['service']
+    cases = []
+    with ExitStack() as owners:
+        work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='lsf-rust-tcp-node-')))
+        signed = work / 'signed'
+        subprocess.run([native / 'capsule_authoring', 'demo-sign', signed, artifact],
+                       check=True, capture_output=True, timeout=60)
+        peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
+        endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
+        config = installed(work / 'node', signed, native, endpoints, service)
+        client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
+                                 time.monotonic() + 180, evidence=output / 'controls', invocation_timeout_millis=120000)
+        node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
+        owners.callback(node.close)
+        package = signed / manifest['metadata']['name']
+        published = client.call('release', 'publish-package', package / 'package', '--evidence',
+            package / 'evidence/index.json', '--operation-id', 'rust-tcp-publish', '--expected-generation', '0')
+        publication = published['data']['operation']['publication']['id']
+        require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
+                'rust-tcp-signed-original')
+        descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
+        provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
+                                               'configurationDigest', 'configurationEpoch')}
+        state = work / 'stream-state'
+        state.mkdir(mode=0o700)
+        operator = stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state,
+            deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
+            publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoints[0],
+            binding_id='stream-installed', policy_id='rust-tcp-destination',
+            operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'],
+            ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+        target = deploy(client, artifact / 'deployment.json', publication, grants=[])
+
+        def observe(label, mode, endpoint, expected, executor=None):
+            finished = Event()
+            peer = executor.submit(peer_reply, peers, mode, finished) if executor else None
+            try:
+                row = call(client, target, 'greeting', 'greet', [mode + ':' + str(endpoint['port'])], 'rust-tcp-' + label)
+            finally:
+                finished.set()
+            result = row['response']
+            use = result['data']['consumption']
+            if expected is None:
+                require_denied_before_guest(row)
+            else:
+                require(row['processReaped'] and result['outcomeKnown'] and row['decoded'] == [expected]
+                        and row['exitCode'] == (0 if 'ok' in expected else 3)
+                        and result['data']['resolvedRevision'] == selected_revision(client, target)
+                        and 0 < int(use['cpuFuel']) <= target['budget']['cpuFuel']
+                        and 0 < int(use['peakMemoryBytes']) <= target['budget']['memoryBytes'],
+                        'rust-tcp-typed-result-' + label)
+            observed = peer.result(timeout=8) if peer else None
+            require(int(use['outboundRequests']) == int(peer is not None)
+                    and not select.select(peers, [], [], 0.1)[0], 'rust-tcp-contact-and-charge-' + label)
+            usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
+            require(int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0,
+                    'rust-tcp-actual-retirement-' + label)
+            cases.append({'case': label, 'value': row['decoded'], 'error': (result.get('error') or {}).get('code'),
+                          'consumption': use, 'peer': observed})
+
+        observe('missing', 'echo', endpoints[0], None)
+        target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
+                        grants=[operator.grant()])
+        observe('alternate', 'echo', endpoints[1], {'err': 'PermissionDenied'})
+        audit_cleanup_ready(client)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            observe('echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
+            observe('multi-window', 'windows', endpoints[0], {'ok': 'echoed 16403'}, executor)
+            transfer = original_stream_operations(client, 'rust-tcp-multi-window')
+            committed = [event['operation'] for event in transfer['events']
+                         if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+            require(committed.count('write') >= 2 and committed.count('read') >= 2
+                    and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
+            cases[-1]['committedReads'] = committed.count('read')
+            cases[-1]['committedWrites'] = committed.count('write')
+            observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
+            journal = original_stream_operations(client, 'rust-tcp-read-timeout')
+            write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)
+            reads = [event for event in journal['events'] if event['operation'] == 'read']
+            conclusions = {('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
+                           ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
+            require(len(reads) == 2 and reads[0]['kind'] == 'attempt' and reads[1]['kind'] == 'outcome'
+                    and reads[1]['attemptSequence'] == reads[0]['sequence']
+                    and int(reads[1]['sequence']) > int(reads[0]['sequence'])
+                    and conclusions.get((reads[1]['result'], reads[1]['reason'])) == journal['scopeUnknownOutcomes'],
+                    'rust-tcp-original-timeout-and-scope')
+            cases[-1]['readAudit'] = reads[1]
+            audit_cleanup_ready(client, expected_unknown_outcomes=journal['scopeUnknownOutcomes'])
+            observe('fresh-echo', 'echo', endpoints[0], {'ok': 'pong'}, executor)
+        operator.revoke()
+        observe('revoked', 'echo', endpoints[0], None)
+        audit_cleanup_ready(client, expected_unknown_outcomes=journal['scopeUnknownOutcomes'])
+        delete_all(client, [target['name']])
+        stop(client, node)
+        require(stopped_record(node)['record']['clean'], 'rust-tcp-clean-shutdown')
+    return {'status': 'passed', 'component': component, 'cases': cases, 'allowedContacts': sum(1 for case in cases if case['peer']),
+            'alternateContacts': 0, 'cleanShutdown': True}

@@ -26,6 +26,20 @@
           "crates/latent-wasmtime/src/host/networking/**",
           "schemas/outbound-stream-provider.schema.json",
           "apps/latentd/src/config/providers/streams.rs",
+          "Cargo.lock",
+          "Cargo.toml",
+          "sdk/rust-guest/**",
+          "sdk/rust-standard-network/**",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_capsule.lock",
+          "tools/rust_capsule_build.py",
+          "tools/rust_capsule_project.py",
+          "tools/rust_standard_tcp*.py",
+          "tools/qualify_rust_standard_tcp.py",
+          "tools/rust_standard_sysroot_build.py",
+          "tools/rust_standard_logging_inputs.py",
+          "tools/fixtures/rust-standard-tcp/**",
+          "wit/platform/network/**",
           "tools/c_guest/feature_detection.py",
           "tools/c_guest/feature_loader.cmake",
           "tools/outbound_stream_operator.py",
@@ -58,7 +72,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Keep the signed numeric socket controls and build unchanged libcurl again with the optional name-bound IPv4 ABI on two tenant publications.",
+  "reviewReason": "Run the original C authority cases and the ordinary Rust TCP client against the same source-built standalone stream provider.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

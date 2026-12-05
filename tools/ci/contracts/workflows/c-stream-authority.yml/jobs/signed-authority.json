@@ -84,13 +84,18 @@
         "shell": "bash"
       },
       {
+        "name": "Qualify ordinary Rust TCP through the same installed stream node",
+        "run": "set -euo pipefail\nrustup target add wasm32-unknown-unknown\ncargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml\npython3 -B tools/qualify_rust_standard_tcp.py --native \"$RUNNER_TEMP/c-stream-native\" \\\n  --rust-bin \"$(dirname \"$(rustup which rustc)\")\" --output \"$RUNNER_TEMP/rust-standard-tcp\"\n",
+        "shell": "bash"
+      },
+      {
         "if": "always()",
-        "name": "Retain the C package and signed policy observations",
+        "name": "Retain the stream packages and signed policy observations",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "c-stream-authority-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/c-libcurl-authority/release-selection.json\n${{ runner.temp }}/c-libcurl-authority/qualification.json\n${{ runner.temp }}/c-libcurl-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm\n${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json\n${{ runner.temp }}/c-libcurl-named-ipv4/qualification.json\n${{ runner.temp }}/c-libcurl-named-ipv4/authoring/BUILD-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/authoring/component.wasm\n${{ runner.temp }}/c-libcurl-named-ipv4/controls/named-curl-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/foreign-controls/named-curl-foreign-tenant.json\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/compile_commands.json\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/lib/curl_config.h\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/configure.stderr\n${{ runner.temp }}/c-stream-authority/qualification.json\n${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-stream-authority/controls/authority-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/qualification.json\n${{ runner.temp }}/c-nonblocking-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/controls/authority-*.json\n",
+          "path": "${{ runner.temp }}/rust-standard-tcp/qualified.json\n${{ runner.temp }}/rust-standard-tcp/std/std-sysroot-build.json\n${{ runner.temp }}/rust-standard-tcp/authoring/BUILD-*.json\n${{ runner.temp }}/rust-standard-tcp/authoring/standard-runtime-selection.json\n${{ runner.temp }}/rust-standard-tcp/authoring/component.wasm\n${{ runner.temp }}/rust-standard-tcp/controls/rust-tcp-*.json\n${{ runner.temp }}/c-libcurl-authority/release-selection.json\n${{ runner.temp }}/c-libcurl-authority/qualification.json\n${{ runner.temp }}/c-libcurl-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm\n${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json\n${{ runner.temp }}/c-libcurl-named-ipv4/qualification.json\n${{ runner.temp }}/c-libcurl-named-ipv4/authoring/BUILD-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/authoring/component.wasm\n${{ runner.temp }}/c-libcurl-named-ipv4/controls/named-curl-*.json\n${{ runner.temp }}/c-libcurl-named-ipv4/foreign-controls/named-curl-foreign-tenant.json\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/compile_commands.json\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/lib/curl_config.h\n${{ runner.temp }}/c-libcurl-authority/upstream-configure/configure.stderr\n${{ runner.temp }}/c-stream-authority/qualification.json\n${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-stream-authority/controls/authority-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/qualification.json\n${{ runner.temp }}/c-nonblocking-stream-authority/authoring/BUILD-*.json\n${{ runner.temp }}/c-nonblocking-stream-authority/controls/authority-*.json\n",
           "retention-days": 7
         }
       }
@@ -99,7 +104,7 @@
   },
   "jobId": "signed-authority",
   "kind": "job",
-  "reviewReason": "Keep the signed numeric socket controls and build unchanged libcurl again with the optional name-bound IPv4 ABI on two tenant publications.",
+  "reviewReason": "Run the original C authority cases and the ordinary Rust TCP client against the same source-built standalone stream provider.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

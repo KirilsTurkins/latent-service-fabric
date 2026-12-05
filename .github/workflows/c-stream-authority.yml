@@ -18,6 +18,20 @@ on:
       - 'crates/latent-wasmtime/src/host/networking/**'
       - 'schemas/outbound-stream-provider.schema.json'
       - 'apps/latentd/src/config/providers/streams.rs'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'sdk/rust-guest/**'
+      - 'sdk/rust-standard-network/**'
+      - 'sdk/rust-standard-runtime/**'
+      - 'tools/rust_capsule.lock'
+      - 'tools/rust_capsule_build.py'
+      - 'tools/rust_capsule_project.py'
+      - 'tools/rust_standard_tcp*.py'
+      - 'tools/qualify_rust_standard_tcp.py'
+      - 'tools/rust_standard_sysroot_build.py'
+      - 'tools/rust_standard_logging_inputs.py'
+      - 'tools/fixtures/rust-standard-tcp/**'
+      - 'wit/platform/network/**'
       - 'tools/c_guest/feature_detection.py'
       - 'tools/c_guest/feature_loader.cmake'
       - 'tools/outbound_stream_operator.py'
@@ -137,7 +151,15 @@ jobs:
           python3 -B tools/qualify_c_stream_authority.py --nonblocking --native "$RUNNER_TEMP/c-stream-native" \
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-nonblocking-stream-authority"
-      - name: Retain the C package and signed policy observations
+      - name: Qualify ordinary Rust TCP through the same installed stream node
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          cargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml
+          python3 -B tools/qualify_rust_standard_tcp.py --native "$RUNNER_TEMP/c-stream-native" \
+            --rust-bin "$(dirname "$(rustup which rustc)")" --output "$RUNNER_TEMP/rust-standard-tcp"
+      - name: Retain the stream packages and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -145,6 +167,12 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           path: |
+            ${{ runner.temp }}/rust-standard-tcp/qualified.json
+            ${{ runner.temp }}/rust-standard-tcp/std/std-sysroot-build.json
+            ${{ runner.temp }}/rust-standard-tcp/authoring/BUILD-*.json
+            ${{ runner.temp }}/rust-standard-tcp/authoring/standard-runtime-selection.json
+            ${{ runner.temp }}/rust-standard-tcp/authoring/component.wasm
+            ${{ runner.temp }}/rust-standard-tcp/controls/rust-tcp-*.json
             ${{ runner.temp }}/c-libcurl-authority/release-selection.json
             ${{ runner.temp }}/c-libcurl-authority/qualification.json
             ${{ runner.temp }}/c-libcurl-authority/authoring/BUILD-*.json
