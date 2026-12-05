@@ -602,6 +602,6 @@ func CurrentProfile() TransactionProfile {
 	return TransactionProfile{
 		Profile:                  "lsf-transaction-v1",
 		HostAbiDigest:            "sha256:3b85f790f85ab23d36e492d7bd4a04a1b8aab87fc6f67dd7d7498bcf28129d35",
-		PreparationProfileDigest: "sha256:c02f76892266cabaadfab04e8c0a3801ead135d2b41f7909d4887343e1cdf088",
+		PreparationProfileDigest: "sha256:d0fceebe9557033bf43538cb7cc3642d11bbcd89ffc92547a0f6473d6f386557",
 	}
 }

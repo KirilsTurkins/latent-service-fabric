@@ -22,8 +22,8 @@ ORIGINALS = {
     'std/src/rt.rs': 'f435576c645fb30eaca560e819c2a113b556452d79c0303f49ffd4487018c01f',
 }
 PINS = {
-    'wasmtime': ('48.0.10', '8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1'),
-    'wasmtime-environ': ('48.0.10', '956c03e93a68f39d8fb93b5b72885e327b38249272b14cac7a968804f5bad49f'),
+    'wasmtime': ('48.0.11', '3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8'),
+    'wasmtime-environ': ('48.0.11', 'f25844ee95522f697b1fa2c5ed6c4fd6962e35388de10c1267b29967a9b0f46e'),
     'wit-bindgen': ('0.63.0', 'b85a987ab61d365382d25c7d47e26edd48941b3bf6e3fbf76eff918bc71dab06'),
 }
 FORK_RECIPE = ('tools/host_codec_wasmtime.py',

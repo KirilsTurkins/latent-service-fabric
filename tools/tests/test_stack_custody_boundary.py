@@ -28,7 +28,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = "warn"
 [workspace.dependencies.wasmtime]
-version = "=48.0.10"
+version = "=48.0.11"
 default-features = false
 ''')
         self.write(f"{boundary.CRATE}/Cargo.toml", '''[lints.rust]

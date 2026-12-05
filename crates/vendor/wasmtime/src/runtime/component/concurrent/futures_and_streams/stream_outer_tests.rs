@@ -1153,10 +1153,22 @@ async fn producer_cell_real_future_adapter_default_err_restores_original_custody
     let mut store =
         Store::try_new_with_memory(&engine, (), Arc::new(Memory(probe.clone()))).unwrap();
     store.run_concurrent(async |_| ()).await.unwrap();
+    // A cold resource table allocates a value and an entry buffer for the
+    // transmit state and each of its two handles. Closing the reader retains
+    // the reusable entry capacity until the Store is dropped.
+    const PRODUCER_OWNERS: usize = 4;
+    const TRANSMIT_VALUES: usize = 3;
+    let cold = probe.requests.lock().unwrap().len();
+    let mut warmup = FutureReader::new(&mut store, async { crate::error::Ok(42u8) }).unwrap();
+    assert_eq!(
+        probe.requests.lock().unwrap().len(),
+        cold + PRODUCER_OWNERS + 2 * TRANSMIT_VALUES
+    );
+    warmup.close(&mut store).unwrap();
     let before = probe.requests.lock().unwrap().len();
     let initial = probe.live.load(SeqCst);
     let mut reader = FutureReader::new(&mut store, async { crate::error::Ok(42u8) }).unwrap();
-    assert_eq!(probe.requests.lock().unwrap().len(), before + 4);
+    assert_eq!(probe.requests.lock().unwrap().len(), before + PRODUCER_OWNERS + TRANSMIT_VALUES);
     let live = probe.live.load(SeqCst);
     assert!(live > initial);
     for _ in 0..32 {
@@ -1170,7 +1182,7 @@ async fn producer_cell_real_future_adapter_default_err_restores_original_custody
         };
         assert!(try_into.invoke_conversion(TypeId::of::<()>()).is_none());
         assert_eq!(probe.live.load(SeqCst), live);
-        assert_eq!(probe.requests.lock().unwrap().len(), before + 4);
+        assert_eq!(probe.requests.lock().unwrap().len(), before + PRODUCER_OWNERS + TRANSMIT_VALUES);
     }
     reader.close(&mut store).unwrap();
     assert_eq!(probe.live.load(SeqCst), initial);

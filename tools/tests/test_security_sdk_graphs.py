@@ -134,12 +134,12 @@ class SdkGraphTests(unittest.TestCase):
         covered, record = wasmtime_inventory(root, entry, paths)
         self.assertEqual(covered, {bounded.PROVIDER + "/Cargo.toml", bounded.PROVIDER + "/Cargo.lock"})
         self.assertEqual(record["name"], "wasmtime")
-        self.assertEqual(record["version"], "48.0.10")
-        self.assertEqual(record["upstreamArchiveSha256"], "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1")
+        self.assertEqual(record["version"], "48.0.11")
+        self.assertEqual(record["upstreamArchiveSha256"], "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8")
         self.assertEqual(record["buildLock"], "Cargo.lock")
         self.assertEqual(record["upstreamSourceLockSha256"], digest(read_file(root, entry["lock"])))
         packages, records = inventory(root)
-        self.assertIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
+        self.assertIn(Package("crates.io", "wasmtime", "48.0.11", entry["path"]), packages)
         self.assertIn(record, records)
         for altered in ({**entry, "lock": "Cargo.lock"}, {**entry, "kind": "cargo"}):
             with self.subTest(entry=altered), self.assertRaisesRegex(SecurityError, "unreviewed-bounded-wasmtime-inventory"):
@@ -160,7 +160,7 @@ class SdkGraphTests(unittest.TestCase):
         legacy = [path for path in paths if not path.startswith(bounded.PROVIDER + "/")]
         with patch("tools.security_inventory.tracked_paths", return_value=legacy):
             packages, records = inventory(root)
-        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
+        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.11", entry["path"]), packages)
         self.assertEqual(next(row for row in records if row["path"] == entry["path"])["coverage"], "not-shipped-at-source-revision")
         for orphan in ("Cargo.toml", "README.latent.md", "extra/Cargo.toml"):
             with self.subTest(orphan=orphan), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, bounded.PROVIDER + "/" + orphan]), \

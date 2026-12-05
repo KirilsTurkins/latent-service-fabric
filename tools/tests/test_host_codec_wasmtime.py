@@ -116,7 +116,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
                     [name for name in excluded if name != source.PROVIDER])).encode(), 1),
                 original.replace(b'path = "crates/vendor/wasmtime"', b'path = "foreign/wasmtime"', 1),
                 original.replace(b'[patch.crates-io]\n', b'[patch.crates-io]\nwasmtime = {path="foreign"}\n', 1),
-                original + b'\n[replace]\n"wasmtime:48.0.10" = {path="foreign"}\n')
+                original + b'\n[replace]\n"wasmtime:48.0.11" = {path="foreign"}\n')
             for raw in mutations:
                 self.assertNotEqual(original, raw)
                 target.write_bytes(raw)
@@ -125,7 +125,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
             target.write_bytes(original)
             lock = root / 'Cargo.lock'
             original = lock.read_bytes()
-            needle = b'name = "wasmtime"\nversion = "48.0.10"\n'
+            needle = b'name = "wasmtime"\nversion = "48.0.11"\n'
             self.assertEqual(original.count(needle), 1)
             lock.write_bytes(original.replace(needle, needle + b'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 1))
             with self.assertRaisesRegex(ValueError, 'lock-selection'):
@@ -138,7 +138,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
         metadata = {'packages': [package], 'resolve': {'nodes': [{'id': package['id'], 'deps': []}]}}
         lock = tomllib.loads((source.ROOT / 'Cargo.lock').read_text())
         sbom, licenses = dependency_inventory(metadata, lock, 'a' * 40, 0, {}, root_names=frozenset({source.NAME}))
-        self.assertEqual(licenses, {f'licenses/wasmtime-48.0.10/{Path(name).name}':
+        self.assertEqual(licenses, {f'licenses/wasmtime-48.0.11/{Path(name).name}':
             source.ROOT / source.PROVIDER / name for name in (
                 *source.verify()['licenseFiles'], *source.verify()['additionalLicenseFiles'])})
         self.assertEqual(len(licenses), 3)
@@ -159,7 +159,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
         lock = tomllib.loads((source.ROOT / source.CACHE_PROVIDER / 'Cargo.lock').read_text())
         sbom, licenses = dependency_inventory(metadata, lock, 'a' * 40, 0, {},
             root_names=frozenset({checked['package']}))
-        self.assertEqual(licenses, {'licenses/wasmtime-internal-cache-48.0.10/LICENSE':
+        self.assertEqual(licenses, {'licenses/wasmtime-internal-cache-48.0.11/LICENSE':
             source.ROOT / source.CACHE_PROVIDER / 'LICENSE'})
         self.assertIn(checked['upstreamSha256'], sbom['packages'][0]['comment'])
         self.assertIn(source.RECORD_SHA256, sbom['packages'][0]['comment'])
@@ -187,7 +187,7 @@ class PinnedWasmtimeSource(unittest.TestCase):
                       source.COHORT + '";', compiled)
 
     def test_actual_table_hook_sources_and_new_cohort_require_exact_postimages(self):
-        self.assertEqual(source.COHORT, 'wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43')
+        self.assertEqual(source.COHORT, 'wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)

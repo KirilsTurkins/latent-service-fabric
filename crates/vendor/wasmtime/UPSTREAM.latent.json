@@ -1,15 +1,15 @@
 {
   "schema": "latent.pinned-wasmtime.dynamic-memory-source.v1",
-  "upstreamVersion": "48.0.10",
-  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.10.crate",
-  "registrySha256": "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1",
+  "upstreamVersion": "48.0.11",
+  "registryArchive": "https://static.crates.io/crates/wasmtime/wasmtime-48.0.11.crate",
+  "registrySha256": "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8",
   "license": "Apache-2.0 WITH LLVM-exception",
-  "nativeCohort": "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43",
+  "nativeCohort": "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44",
   "originalFiles": [
     {
       "path": ".cargo_vcs_info.json",
       "bytes": 109,
-      "sha256": "a676767626a645e5882195f53a44430cc0a89f6c550d0f8666575b5c57a09c3a"
+      "sha256": "27e5bf29b216c29cef14dfb24171e241343136298b6fab19578225570d1a4e5f"
     },
     {
       "path": "build.rs",
@@ -19,12 +19,12 @@
     {
       "path": "Cargo.lock",
       "bytes": 60518,
-      "sha256": "178f711c913bd242cb106709a928036ba9bc66e75e8ab4de7bc1a72418869c6b"
+      "sha256": "c9cdf228a77fcf197bb8bd4335473e62891d36aaad3c3ece17cb5bcd9263375a"
     },
     {
       "path": "Cargo.toml",
       "bytes": 11128,
-      "sha256": "4df09f4392c3b91d0ca521be97d06bcaa56c6c95faf9a0552a078c8c258b4b99"
+      "sha256": "75119e5d00cb6f34969196c474080ff4bf9c5e978cc979f8bc6cb85b044feb4b"
     },
     {
       "path": "Cargo.toml.orig",
@@ -88,8 +88,8 @@
     },
     {
       "path": "src/engine.rs",
-      "bytes": 41233,
-      "sha256": "12f478d40fab0ef1703d388d2bd0d0fe6f499c16ec3202951139fec2ffad5fbe"
+      "bytes": 41294,
+      "sha256": "64454ec8c135e9785734fdde3830942679b17822d525b8be1bd72768e3b4423f"
     },
     {
       "path": "src/lib.rs",
@@ -203,8 +203,8 @@
     },
     {
       "path": "src/runtime/component/concurrent/func.rs",
-      "bytes": 19239,
-      "sha256": "6b181f63e73281ce4bc1365a9c1726579cc55e743cf4789db92ad2a325b18811"
+      "bytes": 19315,
+      "sha256": "202b94f8b33e6d94301c852f9bf37c551b9b304bc57e2ebb183e7d7f75b2d29f"
     },
     {
       "path": "src/runtime/component/concurrent/future_stream_any.rs",
@@ -218,8 +218,8 @@
     },
     {
       "path": "src/runtime/component/concurrent/futures_and_streams.rs",
-      "bytes": 189633,
-      "sha256": "10a41f4db8f830b8a1102006e12652a2c77e9d5935d6d2ddde5a23e9eb6b6d32"
+      "bytes": 190357,
+      "sha256": "a1f40eb9d0312e27637aa51fe85abb4d466c8ffe7b3bda49215da5f432db93bf"
     },
     {
       "path": "src/runtime/component/concurrent/table.rs",
@@ -233,8 +233,8 @@
     },
     {
       "path": "src/runtime/component/concurrent.rs",
-      "bytes": 232833,
-      "sha256": "3247651c36757d21ab1e5e5609bcdf0f11152fa724f3991d7b3ace6161c46b6e"
+      "bytes": 232443,
+      "sha256": "23df02de0226b4bf8b56c09226c2ac3c0629147b443d910d7394ecd8e516b5a9"
     },
     {
       "path": "src/runtime/component/concurrent_disabled.rs",
@@ -248,8 +248,8 @@
     },
     {
       "path": "src/runtime/component/func/options.rs",
-      "bytes": 20916,
-      "sha256": "4bbfb91872a197b96b5e90b2b8266c319b624bdb143dd36968f3ea7e8bfd50bc"
+      "bytes": 21245,
+      "sha256": "f34994dc9c9fb4a641ed03c04a0c010f4e5a16d4b3512b4eaf716cac4b081b4c"
     },
     {
       "path": "src/runtime/component/func/typed.rs",
@@ -278,8 +278,8 @@
     },
     {
       "path": "src/runtime/component/matching.rs",
-      "bytes": 9630,
-      "sha256": "9b19d21a9a2b1505bd1c24e08b3fd63085375dd6e9edb2751e8e15eb6d1a9f1c"
+      "bytes": 10014,
+      "sha256": "e047e10b079a556ac58a8748049e29f049d7016a99fcffda6c8b7043c1113103"
     },
     {
       "path": "src/runtime/component/mod.rs",
@@ -333,8 +333,8 @@
     },
     {
       "path": "src/runtime/component/store.rs",
-      "bytes": 23669,
-      "sha256": "74614737a1b465c1e7640038f3166ba92a18d180d4f7124300746a281de93616"
+      "bytes": 24287,
+      "sha256": "8e1140cd9af35d49382f6268ed0eda4227072194708ff9eaa7d6f178220825dc"
     },
     {
       "path": "src/runtime/component/types.rs",
@@ -368,8 +368,8 @@
     },
     {
       "path": "src/runtime/externals/table.rs",
-      "bytes": 26477,
-      "sha256": "27e7a76c9c76ec4ed9705e1c028f4cf1cfbcc3f75bad4c41aa9f0d93f0d411ce"
+      "bytes": 26734,
+      "sha256": "583b42790d38d1bc047546cb22ac6c9005f310c3f9cc4a11393e0e27f899e566"
     },
     {
       "path": "src/runtime/externals/tag.rs",
@@ -393,8 +393,8 @@
     },
     {
       "path": "src/runtime/func.rs",
-      "bytes": 113233,
-      "sha256": "3304f62918f051cbe16f0d85ee8cd518df6ddb9fa745c386ba5d0847b91836af"
+      "bytes": 113535,
+      "sha256": "0f4750c9239534f4708769ccdb351f3a683ea156ad28e3fff9dd959adc697d55"
     },
     {
       "path": "src/runtime/gc/disabled/anyref.rs",
@@ -443,8 +443,8 @@
     },
     {
       "path": "src/runtime/gc/enabled/anyref.rs",
-      "bytes": 26909,
-      "sha256": "d28ffc8b79768ff51c261afe0eb8b2c47fdf03726a4677d91dc21918068e19a3"
+      "bytes": 27543,
+      "sha256": "9fbec69dcff9ea15783bee0894291155c4cb99f6d8e9dea1133e9ed98b1b4a34"
     },
     {
       "path": "src/runtime/gc/enabled/arrayref.rs",
@@ -453,8 +453,8 @@
     },
     {
       "path": "src/runtime/gc/enabled/eqref.rs",
-      "bytes": 18695,
-      "sha256": "60e4808e2b473696a16065ed13022534d5c77f986dbb409a11bc4875ba002ef3"
+      "bytes": 19329,
+      "sha256": "aaddf9156df08b0c0253ae0a834f5bb46120a6670d7bde314fecbc90ffae65c9"
     },
     {
       "path": "src/runtime/gc/enabled/exnref.rs",
@@ -473,8 +473,8 @@
     },
     {
       "path": "src/runtime/gc/enabled/rooting.rs",
-      "bytes": 73084,
-      "sha256": "dad17b67a0e0e36b53c520006d385661fa4d097bf94d68b392b3763962aabc46"
+      "bytes": 74290,
+      "sha256": "efe0bea3bc5622af3565cd94edbb8ea149fff3b9b8114e3526e5ed3d299f131f"
     },
     {
       "path": "src/runtime/gc/enabled/structref.rs",
@@ -503,8 +503,8 @@
     },
     {
       "path": "src/runtime/instance.rs",
-      "bytes": 42649,
-      "sha256": "5d4ae0a66139ea8a22f6129fbfc69c31267ff52286339fc90fef6ca62ed0cca0"
+      "bytes": 43018,
+      "sha256": "877a6c77efc042ca9d340c09a1b37971fc1b51a90b70557f9d81f4f3ad2d649b"
     },
     {
       "path": "src/runtime/instantiate.rs",
@@ -688,8 +688,8 @@
     },
     {
       "path": "src/runtime/vm/component.rs",
-      "bytes": 44268,
-      "sha256": "45e311677d657d4a73ef85ff0f7162c52ddce3b59967484ad49937f7cb193ba5"
+      "bytes": 44687,
+      "sha256": "02fefb0ca6b94118bf9646a9c29b9c0c6322735fd79b042caddea4c76fb42777"
     },
     {
       "path": "src/runtime/vm/cow.rs",
@@ -868,8 +868,8 @@
     },
     {
       "path": "src/runtime/vm/instance.rs",
-      "bytes": 81664,
-      "sha256": "687af90e8496cc980f6509da320b6db0d5e8d4a593bebb0df486ddb4d2f4d8b8"
+      "bytes": 82487,
+      "sha256": "8ca31cb614c241a363be8073b607aab3f9a19e796ea3e436df6251816b055b98"
     },
     {
       "path": "src/runtime/vm/interpreter.rs",
@@ -883,8 +883,8 @@
     },
     {
       "path": "src/runtime/vm/libcalls.rs",
-      "bytes": 38824,
-      "sha256": "c9bf1bc200ff9a468cb49127a2e325044df597c3fc1e87abff808bca3a7f5752"
+      "bytes": 40924,
+      "sha256": "701634cb3a3ad5d6004fe493328a76ae40e171338de0cb105bc60899509a40ba"
     },
     {
       "path": "src/runtime/vm/memory/malloc.rs",
@@ -1078,8 +1078,8 @@
     },
     {
       "path": "src/runtime/vm/sys/unix/machports.rs",
-      "bytes": 21410,
-      "sha256": "0879e7b886b53c9698a7766bb549694b66436fae892d751d90537f1e44ecf075"
+      "bytes": 21389,
+      "sha256": "9fe84ea93bf85516fc45d1e7d1945b87c7e13f3e601f6d88d4480c258de9d654"
     },
     {
       "path": "src/runtime/vm/sys/unix/mmap.rs",
@@ -1093,8 +1093,8 @@
     },
     {
       "path": "src/runtime/vm/sys/unix/pagemap.rs",
-      "bytes": 38144,
-      "sha256": "914aee8494ef6684dd485d6cb99f55b576bcdd36c7761cb490135b2aed77db00"
+      "bytes": 45348,
+      "sha256": "bad9174fa19caeba57ad881854abe3ea347ee69d6a3d97dfc65c2a91eeae6a6d"
     },
     {
       "path": "src/runtime/vm/sys/unix/signals.rs",
@@ -1148,8 +1148,8 @@
     },
     {
       "path": "src/runtime/vm/table.rs",
-      "bytes": 35689,
-      "sha256": "bfbeb66db9914f56bbe48284ee2e59a74eea64ef3ad23da1ca85e5be50d6c6c3"
+      "bytes": 36496,
+      "sha256": "762bd98adf2d301cac3e2df3168f076f7b9e3e800816cafe017a6df4b616091f"
     },
     {
       "path": "src/runtime/vm/throw.rs",
@@ -1178,8 +1178,8 @@
     },
     {
       "path": "src/runtime/vm/traphandlers.rs",
-      "bytes": 59531,
-      "sha256": "04c6ee683575ad84f6b1eccf08be27561e5397d10db542e60a61dd6e363d1863"
+      "bytes": 62481,
+      "sha256": "806e2e77b8e134025cea503077681d7384f8ceb12f66d3f62dea95dd22269a54"
     },
     {
       "path": "src/runtime/vm/vmcontext/vm_host_func_context.rs",
@@ -1248,8 +1248,8 @@
     },
     {
       "path": "tests/pooling_alloc_near_oom.rs",
-      "bytes": 3715,
-      "sha256": "7cad87457e87e3099f9a408e574e4e29b1f707dcf8d8a52b84f78a6fbed9a999"
+      "bytes": 3767,
+      "sha256": "562a255e2062aff5a254cc447e3573c2337322964dfa92022b62a13fabc1672f"
     },
     {
       "path": "tests/unload-engine.rs",
@@ -1309,15 +1309,15 @@
   "cacheSecurityBackport": {
     "schema": "latent.wasmtime-cache-zstd-backport.v1",
     "name": "wasmtime-internal-cache",
-    "version": "48.0.10",
+    "version": "48.0.11",
     "provider": "crates/vendor/wasmtime-cache",
-    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.10.crate",
-    "registrySha256": "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b",
+    "registryArchive": "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.11.crate",
+    "registrySha256": "7e9f21d120dff5e8ad4adbdeebc6c71a9a51aa3db3d0ea30a95d4e101fe1c484",
     "originalFiles": [
       {
         "path": ".cargo_vcs_info.json",
         "bytes": 106,
-        "sha256": "c11e80e55d4286405c195bb7c0efedf3bc5be8c30309f81c32c036c1766c677b"
+        "sha256": "d817eac5711a1c362fe74328398140391f2d3509c1cd6af7622ea88086f7173f"
       },
       {
         "path": "build.rs",
@@ -1327,12 +1327,12 @@
       {
         "path": "Cargo.lock",
         "bytes": 28266,
-        "sha256": "b05f7005779154b9f4218f6d885b58c4ff1bc3d8f27d927e53fb24ed9c241af3"
+        "sha256": "f9b5b606b1c66872b18f67987347ce2020a58a3d3bbd52935568eae7d38c8338"
       },
       {
         "path": "Cargo.toml",
         "bytes": 3037,
-        "sha256": "638746fffdf18432a8753c650ffe9c789e729716ca0952c1d04c73eb321bbb9f"
+        "sha256": "217f5861029895003e025717715c0b15c792fe70b8c9247d7c7db389b1ea76b5"
       },
       {
         "path": "Cargo.toml.orig",
@@ -1388,11 +1388,11 @@
     "postimages": {
       "Cargo.lock": {
         "bytes": 29300,
-        "sha256": "26ed4dbad75b2d49a7bf5674c867ecdd2f2b8f8d3a307e1a4d241964b2c479be"
+        "sha256": "ef05e76e3bca67ba2cf97e17d23e816b4cefb3f1a481eaf5dd9b2ce35b76bf52"
       },
       "Cargo.toml": {
         "bytes": 3050,
-        "sha256": "ca79de4a00db5e242e2993e9d324d21e3cd921485b169a2e20c4262bcf20fee4"
+        "sha256": "c1b33bc48aefa2d50b97f9767b779c48e76d93db53b36fec225170a90b279e0d"
       }
     },
     "fixedRegistryPackages": {
