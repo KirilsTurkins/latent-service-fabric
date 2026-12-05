@@ -25,17 +25,22 @@ pub const C_VERIFICATION_WORK_BYTES: usize =
 // <=2MiB old backing during growth: <=6MiB transient, plus <=2MiB for
 // bounded numeric metadata/locals/control in the ORIGINAL8MiB envelope.
 // Other scalar/container limits and the separate65,536-edge bound remain.
-// Imported PLUS defined functions are bounded before downstream index vectors.
-// The +24 derivation allowance is unchanged. At408 functions the independent
-// 512 parser-payload ceiling still covers ordinary code bodies and sections.
-const MAX_ORIGINAL_FUNCTIONS: u32 = 384;
-const MAX_DERIVED_FUNCTIONS: u32 = MAX_ORIGINAL_FUNCTIONS + 24;
-// More small original bodies can use the existing64Ki derived work ceiling.
-// Per-body8Ki operators, aggregate4096 locals,32-value scalar signatures,
-// 65,536 direct edges and the original48MiB payer remain unchanged.
-const MAX_ORIGINAL_OPERATORS: u64 = 64 * 1024;
-const MAX_DERIVED_OPERATORS: u64 = 64 * 1024;
+// Each additional function occupies graph, signature-index and traversal records.
+// Charge 80 u32 edge slots (320 bytes) per function above the previous shape.
+// Type signatures are shared by all functions with the same declared type.
+const BASE_ORIGINAL_FUNCTIONS: u32 = 384;
+const DERIVED_FUNCTION_ALLOWANCE: u32 = 24;
+const EDGE_SLOTS_PER_EXTRA_FUNCTION: u32 = 80;
+const MAX_ORIGINAL_FUNCTIONS: u32 = 1152;
+const MAX_DERIVED_FUNCTIONS: u32 = MAX_ORIGINAL_FUNCTIONS + DERIVED_FUNCTION_ALLOWANCE;
+// Operators are streamed. The per-body operand/control/local limits bound the
+// validator's live state independently of the aggregate linear scan.
+const MAX_ORIGINAL_OPERATORS: u64 = 160 * 1024;
+const MAX_DERIVED_OPERATORS: u64 = 160 * 1024;
 const MAX_FUNCTION_OPERATORS: u64 = 8 * 1024;
+const BASE_BRANCH_TARGETS: u32 = 256;
+const MAX_BRANCH_TARGETS: u32 = 384;
+const MAX_EXTRA_BRANCH_TARGETS: u32 = 256;
 const MAGIC: &[u8; 8] = b"LSFCPR01";
 const HEADER_BYTES: usize = 20;
 const MAX_PUBLIC_BYTES: usize = 512;
@@ -56,17 +61,29 @@ fn finite_i32_offset(raw: &mut wasmparser::BinaryReader<'_>) -> Result<(), &'sta
     Ok(())
 }
 
+// Returns the number of operators which may grow during C derivation. Every
+// operator, including the byte-invariant subset, consumes the scan/body budgets.
 fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
     if input.len() > MAX_C_RECOMPUTED_IMAGE_BYTES {
         return Err("c-preimage-finite-core-byte-bound");
     }
+    let base_functions = BASE_ORIGINAL_FUNCTIONS
+        + if original {
+            0
+        } else {
+            DERIVED_FUNCTION_ALLOWANCE
+        };
     let mut functions = 0u32;
+    let mut direct_calls = 0u32;
+    let mut extra_branch_targets = 0u32;
     let mut operators = 0;
+    let mut invariant_operators = 0;
     let mut globals = 0u32;
     let mut imports = 0u32;
     let mut locals = 0u64;
     for (ordinal, payload) in Parser::new(0).parse_all(input).enumerate() {
-        if ordinal >= 512 {
+        // wasmparser emits one payload for every defined function body.
+        if ordinal >= 512 + functions.saturating_sub(base_functions) as usize {
             return Err("c-preimage-finite-core-section-bound");
         }
         match payload.map_err(|_| "c-preimage-finite-core-parse")? {
@@ -369,12 +386,17 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                     if opcode == 0x0e {
                         let mut raw = reader.get_binary_reader();
                         raw.read_u8().map_err(|_| "c-preimage-finite-opcode")?;
-                        if raw
+                        let count = raw
                             .read_var_u32()
-                            .map_err(|_| "c-preimage-finite-branch-table")?
-                            > 256
-                        {
+                            .map_err(|_| "c-preimage-finite-branch-table")?;
+                        if count > MAX_BRANCH_TARGETS {
                             return Err("c-preimage-finite-branch-table");
+                        }
+                        // A large C switch may use extra labels. Across the entire
+                        // core they can occupy at most 1 KiB of extra u32 entries.
+                        extra_branch_targets += count.saturating_sub(BASE_BRANCH_TARGETS);
+                        if extra_branch_targets > MAX_EXTRA_BRANCH_TARGETS {
+                            return Err("c-preimage-finite-branch-target-budget");
                         }
                     }
                     function_operators += 1;
@@ -392,6 +414,15 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                         return Err("c-preimage-finite-operator-count");
                     }
                     match reader.read().map_err(|_| "c-preimage-finite-operator")? {
+                        // The C passes retain existing local indices and literal
+                        // values. Canonicalizing their LEB can only shorten them.
+                        // Whole fixed helper replacements are covered separately.
+                        Operator::LocalGet { .. }
+                        | Operator::LocalSet { .. }
+                        | Operator::LocalTee { .. }
+                        | Operator::I32Const { .. }
+                        | Operator::I64Const { .. } => invariant_operators += 1,
+                        Operator::Call { .. } => direct_calls += 1,
                         Operator::Block { .. } | Operator::Loop { .. } | Operator::If { .. } => {
                             depth += 1;
                             if depth > 256 {
@@ -399,7 +430,7 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                             }
                         }
                         Operator::End => depth = depth.saturating_sub(1),
-                        Operator::BrTable { targets } if targets.len() > 256 => {
+                        Operator::BrTable { targets } if targets.len() > MAX_BRANCH_TARGETS => {
                             return Err("c-preimage-finite-branch-table");
                         }
                         _ => {}
@@ -419,7 +450,11 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
             return Err("c-preimage-finite-function-or-global-count");
         }
     }
-    Ok(operators)
+    let function_cost = functions.saturating_sub(base_functions) * EDGE_SLOTS_PER_EXTRA_FUNCTION;
+    if (function_cost + direct_calls + extra_branch_targets) as usize > c_abi::MAX_EDGES {
+        return Err("c-preimage-finite-call-graph-budget");
+    }
+    Ok(operators - invariant_operators)
 }
 
 // This is a conservative byte envelope, not a type decoder or a rewriting pass.
@@ -520,7 +555,7 @@ fn finite_component_leaves(component: &[u8]) -> Result<(), &'static str> {
 // expansive shapes before invoking any full Validator or recomputing a core.
 fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static str> {
     finite_component_leaves(component)?;
-    let accesses = bounded_core(original, true)?;
+    let potentially_wider = bounded_core(original, true)?;
     let mut modules = 0;
     let mut rows = 0;
     let mut depth = 0usize;
@@ -656,7 +691,7 @@ fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static st
         || original
             .len()
             .checked_add(extent as usize)
-            .and_then(|n| n.checked_add(accesses as usize * 16))
+            .and_then(|n| n.checked_add(potentially_wider as usize * 16))
             .and_then(|n| n.checked_add(128 * 1024))
             .is_none_or(|n| n > MAX_C_RECOMPUTED_IMAGE_BYTES)
     {
@@ -845,6 +880,69 @@ mod tests {
     }
 
     #[test]
+    fn c_growth_only_exempts_original_local_indices_and_integer_literals() {
+        let mut module = Module::new();
+        let mut types = TypeSection::new();
+        types.ty().function([], []);
+        module.section(&types);
+        let mut functions = FunctionSection::new();
+        functions.function(0);
+        module.section(&functions);
+        let mut body = Function::new([(1, ValType::I32)]);
+        body.instruction(&Instruction::I32Const(128))
+            .instruction(&Instruction::LocalSet(0))
+            .instruction(&Instruction::LocalGet(0))
+            .instruction(&Instruction::LocalTee(0))
+            .instruction(&Instruction::Drop)
+            .instruction(&Instruction::I64Const(-128))
+            .instruction(&Instruction::Drop)
+            .instruction(&Instruction::Call(0))
+            .instruction(&Instruction::End);
+        let mut code = CodeSection::new();
+        code.function(&body);
+        module.section(&code);
+        assert_eq!(bounded_core(&module.finish(), true), Ok(4));
+    }
+
+    #[test]
+    fn c_switch_tables_share_a_finite_extra_label_budget() {
+        fn switches(widths: &[u32]) -> Vec<u8> {
+            let mut module = Module::new();
+            let mut types = TypeSection::new();
+            types.ty().function([], []);
+            module.section(&types);
+            let mut functions = FunctionSection::new();
+            functions.function(0);
+            module.section(&functions);
+            let mut body = Function::new([]);
+            for &width in widths {
+                body.instruction(&Instruction::Block(wasm_encoder::BlockType::Empty))
+                    .instruction(&Instruction::I32Const(0))
+                    .instruction(&Instruction::BrTable(
+                        Cow::Owned(vec![0; width as usize]),
+                        0,
+                    ))
+                    .instruction(&Instruction::End);
+            }
+            body.instruction(&Instruction::End);
+            let mut code = CodeSection::new();
+            code.function(&body);
+            module.section(&code);
+            module.finish()
+        }
+
+        assert_eq!(bounded_core(&switches(&[384, 384, 256]), true), Ok(10));
+        assert_eq!(
+            bounded_core(&switches(&[385]), true),
+            Err("c-preimage-finite-branch-table")
+        );
+        assert_eq!(
+            bounded_core(&switches(&[384, 384, 257]), false),
+            Err("c-preimage-finite-branch-target-budget")
+        );
+    }
+
+    #[test]
     fn c_finite_preflight_refuses_expansive_signatures_locals_and_control_before_validator() {
         let mut module = Module::new();
         let mut types = TypeSection::new();
@@ -962,6 +1060,9 @@ mod tests {
         // Count imports and definitions together, including both old ceilings,
         // both new inclusive boundaries and their first refused neighbours.
         fn count_core(imported: u32, defined: u32, globals: u32) -> Vec<u8> {
+            graph_core(imported, defined, globals, 0)
+        }
+        fn graph_core(imported: u32, defined: u32, globals: u32, calls: u32) -> Vec<u8> {
             let mut module = Module::new();
             let mut types = TypeSection::new();
             types.ty().function([], []);
@@ -979,9 +1080,14 @@ mod tests {
             }
             let mut functions = FunctionSection::new();
             let mut code = CodeSection::new();
-            for _ in 0..defined {
+            for index in 0..defined {
                 functions.function(0);
                 let mut function = Function::new([]);
+                if index == 0 {
+                    for _ in 0..calls {
+                        function.instruction(&Instruction::Call(0));
+                    }
+                }
                 function.instruction(&Instruction::End);
                 code.function(&function);
             }
@@ -1022,6 +1128,22 @@ mod tests {
                     Err("c-preimage-finite-function-or-global-count")
                 );
             }
+        }
+        for (original, limit) in [
+            (true, MAX_ORIGINAL_FUNCTIONS),
+            (false, MAX_DERIVED_FUNCTIONS),
+        ] {
+            let available = c_abi::MAX_EDGES as u32
+                - (MAX_ORIGINAL_FUNCTIONS - BASE_ORIGINAL_FUNCTIONS)
+                    * EDGE_SLOTS_PER_EXTRA_FUNCTION;
+            assert_eq!(
+                bounded_core(&graph_core(0, limit, 0, available), original),
+                Ok(u64::from(limit + available))
+            );
+            assert_eq!(
+                bounded_core(&graph_core(0, limit, 0, available + 1), original),
+                Err("c-preimage-finite-call-graph-budget")
+            );
         }
         assert_eq!(bounded_core(&count_core(0, 0, 256), true), Ok(0));
         assert_eq!(

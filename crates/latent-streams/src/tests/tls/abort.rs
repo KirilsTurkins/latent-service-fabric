@@ -311,6 +311,15 @@ async fn abort_both_after_tls_peer_close_notify_retires_original_owner() {
 
 #[tokio::test]
 async fn abort_both_cancels_tls_ciphertext_flush_under_real_backpressure() {
+    abort_backpressured_tls_write(false).await;
+}
+
+#[tokio::test]
+async fn unavailable_completion_audit_preserves_accepted_tls_plaintext() {
+    abort_backpressured_tls_write(true).await;
+}
+
+async fn abort_backpressured_tls_write(fail_completion_audit: bool) {
     for (version, expected) in versions() {
         let peer = Peer::with_versions(&[version]).await;
         let fixture = Fixture::for_tls_accounting(peer.config());
@@ -338,6 +347,13 @@ async fn abort_both_cancels_tls_ciphertext_flush_under_real_backpressure() {
         assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
         assert_eq!(stream.inspect().accepted_write_bytes, completed);
         assert!(stream.inspect().application_write_attempted);
+        let owner = fixture
+            .provider
+            .inner
+            .connections
+            .snapshot(0)
+            .unwrap()
+            .unwrap();
         let abort = stream.shutdown(StreamShutdown::Both).unwrap();
         assert_eq!(fixture.provider.usage().unwrap().pending_operations, 2);
         assert_eq!(
@@ -351,11 +367,20 @@ async fn abort_both_cancels_tls_ciphertext_flush_under_real_backpressure() {
         assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
         assert_eq!(fixture.pools.snapshot().unwrap().connections, 1);
         assert!(control.budget.host_memory_bytes() > baseline);
+        if fail_completion_audit {
+            owner.test_fail_audit_once();
+        }
+        drop(owner);
         let failure = tokio::time::timeout(Duration::from_secs(1), blocked)
             .await
             .expect("the original ciphertext flush must observe local cancellation")
             .unwrap_err();
-        assert_eq!(failure.code, StreamErrorCode::Cancelled);
+        let expected = if fail_completion_audit {
+            StreamErrorCode::Uncertain
+        } else {
+            StreamErrorCode::Cancelled
+        };
+        assert_eq!(failure.code, expected);
         assert!(failure.may_have_applied);
         // A nonzero plaintext prefix proves this was an actually dispatched
         // TLS write, not merely an accepted future waiting for authorization.

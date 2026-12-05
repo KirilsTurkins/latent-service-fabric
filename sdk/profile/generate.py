@@ -254,11 +254,13 @@ def java_models(profile, messages, enums):
         omitted = profile.get("legacy_constructors", {}).get(name, [])
         output += [f"    public record {name}("]
         output += [f"            {type_name(field, 'java', enums)} {camel(field['name'])}{',' if position < len(fields) - 1 else (') {' if omitted else ') { }')}" for position, field in enumerate(fields)]
-        if omitted:
-            retained = fields[:-len(omitted)]
+        for missing in range(len(omitted), 0, -1):
+            retained = fields[:-missing]
             arguments = ", ".join(f"{type_name(field, 'java', enums)} {camel(field['name'])}" for field in retained)
-            values = ", ".join([camel(field["name"]) for field in retained] + ["Optional.empty()"] * len(omitted))
-            output += [f"        public {name}({arguments}) {{", f"            this({values});", "        }", "    }"]
+            values = ", ".join([camel(field["name"]) for field in retained] + ["Optional.empty()"] * missing)
+            output += [f"        public {name}({arguments}) {{", f"            this({values});", "        }"]
+        if omitted:
+            output += ["    }"]
         output += [""]
     output += ["    public record ClientResponse<Response>(Response value, ResponseMetadata metadata) { }", "", "    public interface ClientProfile {"]
     for operation in profile["operations"]:
@@ -297,10 +299,12 @@ def dotnet_models(profile, messages, enums):
         output += [f"public sealed record {name}("]
         output += [f"    {type_name(field, 'dotnet', enums)} {pascal(field['name'])}{',' if position < len(fields) - 1 else (')' if omitted else ');')}" for position, field in enumerate(fields)]
         if omitted:
-            retained = fields[:-len(omitted)]
+            output += ["{"]
+        for missing in range(len(omitted), 0, -1):
+            retained = fields[:-missing]
             arguments = ", ".join(f"{type_name(field, 'dotnet', enums)} {pascal(field['name'])}" for field in retained)
-            values = ", ".join([pascal(field["name"]) for field in retained] + ["null"] * len(omitted))
-            output += ["{", "    /// <summary>Constructs the previous shape with the new observations absent.</summary>"]
+            values = ", ".join([pascal(field["name"]) for field in retained] + ["null"] * missing)
+            output += ["    /// <summary>Constructs the previous shape with the new observations absent.</summary>"]
             output += [f'    /// <param name="{pascal(field["name"])}">The original {field["name"]} value.</param>' for field in retained]
             output += [f"    public {name}({arguments}) : this({values}) {{ }}", "",
                        "    /// <summary>Deconstructs the original fields.</summary>"]
@@ -308,7 +312,9 @@ def dotnet_models(profile, messages, enums):
             outputs = ", ".join(f"out {type_name(field, 'dotnet', enums)} {pascal(field['name'])}" for field in retained)
             output += [f"    public void Deconstruct({outputs})", "    {"]
             output += [f"        {pascal(field['name'])} = this.{pascal(field['name'])};" for field in retained]
-            output += ["    }", "}"]
+            output += ["    }"]
+        if omitted:
+            output += ["}"]
         output += [""]
     output += ["/// <summary>A fully owned unary response and independent recovery metadata.</summary>",
                '/// <typeparam name="Response">The response model.</typeparam>',

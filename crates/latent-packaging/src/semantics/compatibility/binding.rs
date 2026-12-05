@@ -61,21 +61,33 @@ pub fn compile_host_binding(
     let spec = crate::semantics::host::specification(interface).ok_or_else(incompatible)?;
     // validate_capsule already checks this association. Rechecking the selected
     // bounded source keeps this proof independent of projection/digest labels.
-    crate::semantics::host::validate(
-        &source,
-        &BTreeMap::from([(interface.to_owned(), imported)]),
-        limits.semantics,
-    )?;
-    let operations = source.interfaces[imported]
+    let mut checked = BTreeMap::from([(interface.to_owned(), imported)]);
+    let named = "latent:network-named-ipv4/addresses@0.1.0";
+    if interface == "latent:network/streams@0.1.0" && surface.imports.contains_key(named) {
+        for name in ["latent:network-nonblocking/streams@0.2.0", named] {
+            checked.insert(
+                name.into(),
+                *surface.imports.get(name).ok_or_else(incompatible)?,
+            );
+        }
+    }
+    crate::semantics::host::validate(&source, &checked, limits.semantics)?;
+    let mut operations: Vec<_> = source.interfaces[imported]
         .functions
         .keys()
         .cloned()
         .collect();
+    if checked
+        .get(named)
+        .is_some_and(|id| source.interfaces[*id].functions.contains_key("resolve"))
+    {
+        operations.push("resolve-ipv4".to_owned());
+    }
     Ok(CheckedBinding {
         consumer: ComparedPackageIdentity::of(consumer),
         provider: None,
         interface: interface.into(),
-        operations,
+        operations: operations.into(),
         host_abi: Some(latent_artifacts::package::artifact_blob_digest(
             spec.wit.as_bytes(),
         )),

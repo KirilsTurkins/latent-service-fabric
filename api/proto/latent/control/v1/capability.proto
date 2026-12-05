@@ -99,6 +99,9 @@ message CapabilityResourceUsage {
   // Node-operator-only instantaneous count already included in stream owners
   // and connections. Absence means no observation, not zero.
   optional uint64 stream_quarantined_connections = 4;
+  // Node operator observation of authorized blocking reads waiting for socket
+  // readiness. Absent when the provider cannot observe these waits.
+  optional uint64 stream_waiting_reads = 5;
 }
 
 service CapabilityService {

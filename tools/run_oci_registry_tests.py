@@ -68,7 +68,7 @@ def openssl_path() -> str:
     raise RuntimeError("OpenSSL is required to generate short-lived test certificates")
 
 
-def certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> None:
+def tls_certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> None:
     if len(dns_names) > 8 or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?', name) for name in dns_names):
         raise RuntimeError('invalid fixture certificate DNS name')
     executable = openssl_path()
@@ -92,6 +92,10 @@ def certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> None:
              "-sha256", "-extfile", str(extensions)])
     command([executable, "x509", "-in", str(directory / "ca.pem"), "-outform", "DER",
              "-out", str(directory / "ca.der")])
+
+
+def certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> None:
+    tls_certificates(directory, dns_names=dns_names)
     shutil.copyfile(FIXTURE, directory / "htpasswd")
     (directory / "config.json").write_text(json.dumps({
         "distSpecVersion": "1.1.1",

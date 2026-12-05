@@ -280,12 +280,16 @@ impl Catalogs {
             Stage::ExecutionProfile,
             settings.persist_execution_profile(),
         )?;
-        let audit = super::audit::AuditRuntime::open(
+        let audit = super::audit::AuditRuntime::open_for_streams(
             settings.data_directory.join("audit"),
             settings.audit,
             runtime
                 .cloned()
                 .unwrap_or_else(tokio::runtime::Handle::current),
+            settings
+                .providers
+                .as_ref()
+                .is_some_and(|providers| providers.outbound_streams.is_some()),
         )
         .await
         .inspect_err(|error| record_platform(Stage::AuditCatalog, error))?;
@@ -793,6 +797,17 @@ impl StandaloneNode {
             http.install_assets(catalogs.artifacts.clone())?;
         }
         let transport = self.transport.as_ref().expect("owned started transport");
+        let state_storage =
+            self.state
+                .as_ref()
+                .zip(settings.state.as_ref())
+                .map(|(runtime, settings)| {
+                    (
+                        runtime.storage_observer(),
+                        settings.store.io.clone(),
+                        settings.store.maximum_file_bytes,
+                    )
+                });
         let topology = Arc::new(
             observations::TopologySource::new(
                 settings,
@@ -810,6 +825,7 @@ impl StandaloneNode {
                     .map(super::policies::PolicyRuntime::handle),
             )
             .with_http(self.http.as_ref().map(super::http::HttpOwner::handle))
+            .with_state_storage(state_storage)
             .with_rollouts(
                 self.rollouts
                     .as_ref()

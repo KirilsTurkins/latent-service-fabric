@@ -45,20 +45,30 @@ def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
         and derivation['canonicalComponentAuthenticated'] is False
         and derivation['standardRuntimeQualified'] is False, 'c-compatibility-original-derivation')
     host_profile = base.declared_host_abi(surface)
-    require(host_profile == 'lsf-host-abi-phase3-v5', 'c-compatibility-fixed-base-profile')
-    try:
+    require(host_profile in ('lsf-host-abi-phase3-v5', 'lsf-host-abi-phase3-v8', 'lsf-host-abi-phase3-v9'),
+            'c-compatibility-fixed-base-profile')
+    unresolved = {'classification': 'unresolved-behavior', 'phase': 'invocation', 'evidence': 'not-evaluated'}
+    unknown_thread = {'classification': 'unknown-import', 'phase': 'link',
+                      'evidence': 'final-component', 'operation': PORT}
+    if host_profile in ('lsf-host-abi-phase3-v8', 'lsf-host-abi-phase3-v9'):
+        # These manifests include the native thread port. Preserve its base
+        # inspection and independently authenticate the full C transformation.
         base.inspect(commands, wasm, output, surface, host_abi_profile=host_profile)
-    except base.FinalComponentIncompatible as failure:
-        # Only the thread port has a C-specific proof below. Preserve any other link refusal.
-        others = [item for item in failure.findings
-                  if item["classification"] == "unknown-import" and item["operation"] != PORT]
-        if failure.differences or others:
-            raise base.FinalComponentIncompatible(host_profile, failure.differences, others) from failure
-    except ValueError as failure:
-        if str(failure) != 'final-component-compatibility-failed; inspect compatibility-inspection.json':
-            raise
+        expected = [unresolved]
     else:
-        raise ValueError('c-compatibility-original-base-unknown-port-required')
+        try:
+            base.inspect(commands, wasm, output, surface, host_abi_profile=host_profile)
+        except base.FinalComponentIncompatible as failure:
+            others = [item for item in failure.findings
+                      if item["classification"] == "unknown-import" and item["operation"] != PORT]
+            if failure.differences or others:
+                raise base.FinalComponentIncompatible(host_profile, failure.differences, others) from failure
+        except ValueError as failure:
+            if str(failure) != 'final-component-compatibility-failed; inspect compatibility-inspection.json':
+                raise
+        else:
+            raise ValueError('c-compatibility-original-base-unknown-port-required')
+        expected = [unknown_thread, unresolved]
     require(surface['exports'] == [proof['publicExport'].rsplit('#', 1)[0]]
             and set(threading.IMPORTS) <= set(surface['imports']), 'c-compatibility-selected-surface')
     inspection = read_json(output / 'compatibility-inspection.json', 65536)
@@ -68,9 +78,7 @@ def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
         and inspection['hostAbiDigest'] == digest(encode(host))
         and set(inspection['imports']) == set(surface['imports'])
         and len(inspection['imports']) == len(set(inspection['imports']))
-        and inspection['findings'] == [
-            {'classification': 'unknown-import', 'phase': 'link', 'evidence': 'final-component', 'operation': PORT},
-            {'classification': 'unresolved-behavior', 'phase': 'invocation', 'evidence': 'not-evaluated'}],
+        and inspection['findings'] == expected,
         'c-compatibility-only-one-closed-supplemental-port')
     verified = output / 'c-threading-compatibility-verified.wasm'
     require(not verified.exists() and not verified.is_symlink(), 'c-compatibility-fresh-verification-output')

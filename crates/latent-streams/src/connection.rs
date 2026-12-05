@@ -1,5 +1,9 @@
 //! Socket ownership is affine even when its readiness handle is shared. The
 //! pool connection survives every pending Arc<TcpStream> and is never parked.
+pub(crate) mod attempt;
+pub(crate) mod named_ipv4;
+pub(crate) mod observation;
+
 use crate::{
     connection_registry::{ConnectionOwner, RetirementCustody},
     error,
@@ -12,8 +16,9 @@ use latent_capabilities::broker::{
         IoTransfer, IoTransferBuffer, IoTransferOptions,
     },
     network::{
-        OutboundStream, SharedStreamScope, StreamInterest, StreamObservation, StreamReadiness,
-        StreamScope, StreamShutdown, StreamState, MAXIMUM_CHUNK_BYTES, STREAM_CAPABILITY,
+        OutboundStream, SharedStreamScope, StreamInterest, StreamObservation, StreamOperation,
+        StreamReadResult, StreamReadiness, StreamScope, StreamShutdown, StreamState,
+        StreamWriteResult, MAXIMUM_CHUNK_BYTES, STREAM_CAPABILITY,
     },
     pools::{
         ConnectionReservation, PoolAdmission, PoolCall, PooledConnection, ProviderClient,
@@ -28,7 +33,10 @@ use latent_policy::capability::{ResourceTarget, StreamEndpoint};
 use std::{
     future::Future,
     net::SocketAddr,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 use tokio::{io::Interest, net::TcpSocket, sync::Notify};
@@ -298,6 +306,26 @@ impl SocketOwner {
     fn value(&mut self) -> &mut Socket {
         self.value.as_mut().expect("socket preparation")
     }
+    fn reserve_tcp(
+        &mut self,
+        inner: &Inner,
+        scope: &SharedStreamScope,
+        call: &PoolCall,
+    ) -> Result<(), StreamError> {
+        self.value()._metadata = Some(
+            inner
+                .pools
+                .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
+        );
+        self.value()._native = Some(SocketMemory::reserve(
+            scope,
+            call,
+            u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
+            inner.kernel_mode,
+        )?);
+        Ok(())
+    }
+
     fn connected(mut self) -> Result<PhysicalSocket, StreamError> {
         let reservation = self.reservation.take().expect("original dial reservation");
         let value = self.value.take().expect("original socket owners");
@@ -433,6 +461,7 @@ impl State {
 }
 pub(crate) struct Connection {
     state: Mutex<State>,
+    waiting_for_readable: AtomicBool,
     changed: Notify,
     endpoint: StreamEndpoint,
     deadline: Instant,
@@ -704,7 +733,7 @@ pub(crate) async fn connect(
     client: Arc<ProviderClient<Socket>>,
     admission: PoolAdmission,
     requested_deadline: Instant,
-    opening: crate::connection_registry::OpeningTicket,
+    opening: attempt::Opening,
 ) -> Result<Box<dyn OutboundStream>, StreamError> {
     // The opening is the first initialized local and the last captured input.
     // The original connect locals retire before its row on cancellation.
@@ -772,7 +801,7 @@ pub(crate) async fn connect(
     if owner_bytes > 16 * 1024 || chunk_bytes > 512 {
         return Err(error(StreamErrorCode::Exhausted));
     }
-    let opening_custody = opening_owner.try_clone_custody()?;
+    let opening_custody = opening_owner.ticket.try_clone_custody()?;
     let connection = ConnectionOwner::new(
         Connection {
             state: Mutex::new(State {
@@ -795,6 +824,7 @@ pub(crate) async fn connect(
                 last_progress: Instant::now(),
             }),
             changed: Notify::new(),
+            waiting_for_readable: AtomicBool::new(false),
             endpoint: destination.endpoint.clone(),
             deadline: deadline.min(validity),
             idle: Duration::from_millis(u64::from(inner.config.limits.idle_timeout_millis)),
@@ -825,7 +855,21 @@ pub(crate) async fn connect(
         owner_metadata,
         opening_custody,
     );
-    inner.connections.register(&opening_owner, &connection)?;
+    while !inner
+        .connections
+        .try_register(&opening_owner.ticket, &connection)?
+    {
+        // The socket has already connected and its audit is durable. Keep its
+        // paid opening and original authority while a registry observer finishes.
+        connection.connect_handoff_current().await?;
+        tokio::time::sleep_until(
+            connection
+                .deadline
+                .min(Instant::now() + Duration::from_millis(10))
+                .into(),
+        )
+        .await;
+    }
     let handle = Box::new(Handle { connection });
     // Audit and publication can outlive the original connect authority. A
     // rejected handoff stops this same paid owner, including when another
@@ -848,7 +892,7 @@ async fn create_socket(
     client: &Arc<ProviderClient<Socket>>,
     call: &PoolCall,
     deadline: Instant,
-    opening: &crate::connection_registry::OpeningTicket,
+    opening: &attempt::Opening,
 ) -> Result<(PhysicalSocket, Instant), StreamError> {
     let destination = &inner.config.destinations[index];
     let reservation = client.reserve_connection_wait(call).await?;
@@ -871,130 +915,148 @@ async fn create_socket(
             protected_selected: false,
             _kernel_scope: scope.clone(),
             _quarantined_connection: None,
-            _opening: Some(opening.try_clone_custody()?),
+            _opening: Some(opening.ticket.try_clone_custody()?),
         }),
         armed: false,
     };
     // Prepay DNS packet/socket ownership before the resolver can allocate its
     // UDP/TCP state. Unknown final kernel retirement retains the same bundle;
     // only the historical logical reference stops at owned-future destruction.
-    let (address, valid_until) = match &destination.resolution {
-        StreamResolution::Static { addresses } => (
-            *addresses
-                .first()
-                .ok_or_else(|| error(StreamErrorCode::Denied))?,
-            deadline,
-        ),
-        StreamResolution::Dns { server, .. } => {
-            #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-            let _ = server;
-            owned.value()._dns_native = Some(SocketMemory::reserve(
-                scope,
-                call,
-                64 * 1024,
-                inner.kernel_mode,
-            )?);
-            owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
-            let resolver = inner.resolvers[index]
-                .as_ref()
-                .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
-            owned.armed = true;
-            #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
-            let protected = if let Some(bank) = &inner.native_bank {
-                let original = match owned.value()._dns_native.take() {
-                    Some(SocketMemory::Kernel(original)) => original,
-                    _ => return Err(error(StreamErrorCode::Denied)),
-                };
-                let socket = crate::kernel::native::StreamSocket::prepare_dns(
-                    Arc::clone(bank),
-                    original,
-                    *server,
-                    deadline,
-                )?;
-                // Original pool/quarantine owns this Arc BEFORE any constructor
-                // or UDP/TCP future. Cancellation never drops an entered loan.
-                owned.value()._dns_transport = Some(Arc::clone(&socket));
-                let mut transport =
-                    crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), *server);
-                let result = wait_current(
-                    call.io(),
-                    deadline,
-                    resolver.resolve_with_expiry_using(deadline.into(), &mut || {}, &mut transport),
-                )
-                .await;
-                // Close ACK is not occupancy return. Both successful answers
-                // and failed queries keep this SAME admission until RETIRED.
-                socket.retire_step();
-                let retired = wait_current(
-                    call.io(),
-                    deadline,
-                    std::future::poll_fn(|_| {
-                        if socket.retire_step() {
-                            std::task::Poll::Ready(())
-                        } else {
-                            std::task::Poll::Pending
-                        }
-                    }),
-                )
-                .await;
-                // Preserve the original resolution/authority failure even if
-                // cleanup cannot finish; SocketOwner retains the SAME loan.
-                let protocol_may_have_applied = transport.may_have_applied();
-                let answers = result
-                    .map_err(|authority| {
-                        // wait_current can fail its POST-future authority check.
-                        // Preserve that code, plus effects of actual earlier DNS IO.
-                        StreamError::from(authority).uncertain(protocol_may_have_applied)
-                    })?
-                    .map_err(|network| {
-                        transport.take_failure().map_or_else(
-                            || network_error(network).uncertain(protocol_may_have_applied),
-                            |mut native| {
-                                // Retain actual private native code/uncertainty. This
-                                // prefix counts DNS protocol bytes, NOT app plaintext.
-                                native.may_have_applied |=
-                                    protocol_may_have_applied || native.accepted_prefix_bytes != 0;
-                                native.accepted_prefix_bytes = 0;
-                                native
-                            },
-                        )
-                    })?;
-                retired.map_err(|authority| {
-                    StreamError::from(authority).uncertain(protocol_may_have_applied)
-                })?;
-                drop(transport);
-                drop(owned.value()._dns_transport.take());
-                Some(answers)
-            } else {
-                None
-            };
-            #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
-            let protected: Option<latent_network::dns::ResolvedAnswers> = None;
-            let answers = match protected {
-                Some(answers) => answers,
-                None => {
-                    let dns_memory = owned
-                        .value()
-                        ._dns_native
-                        .as_mut()
-                        .expect("original DNS allowance");
-                    wait_current(
+    if opening.pinned.is_none() && matches!(destination.resolution, StreamResolution::Dns { .. }) {
+        owned.value()._dns_native = Some(SocketMemory::reserve(
+            scope,
+            call,
+            64 * 1024,
+            inner.kernel_mode,
+        )?);
+        owned.value()._dns_metadata = Some(inner.pools.reserve_protocol_metadata(64 * 1024)?);
+    }
+    if let Some(notice) = &opening.notice {
+        owned.reserve_tcp(inner, scope, call)?;
+        notice.admit(call, scope, &opening.ticket, deadline)?;
+    }
+    let (address, valid_until) = if let Some(pinned) = opening.pinned {
+        (
+            std::net::IpAddr::V4(pinned.address),
+            pinned.valid_until.min(deadline),
+        )
+    } else {
+        match &destination.resolution {
+            StreamResolution::Static { addresses } => (
+                *addresses
+                    .first()
+                    .ok_or_else(|| error(StreamErrorCode::Denied))?,
+                deadline,
+            ),
+            StreamResolution::Dns { server, .. } => {
+                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+                let _ = server;
+
+                let resolver = inner.resolvers[index]
+                    .as_ref()
+                    .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
+                owned.armed = true;
+                #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+                let protected = if let Some(bank) = &inner.native_bank {
+                    let original = match owned.value()._dns_native.take() {
+                        Some(SocketMemory::Kernel(original)) => original,
+                        _ => return Err(error(StreamErrorCode::Denied)),
+                    };
+                    let socket = crate::kernel::native::StreamSocket::prepare_dns(
+                        Arc::clone(bank),
+                        original,
+                        *server,
+                        deadline,
+                    )?;
+                    // Original pool/quarantine owns this Arc BEFORE any constructor
+                    // or UDP/TCP future. Cancellation never drops an entered loan.
+                    owned.value()._dns_transport = Some(Arc::clone(&socket));
+                    let mut transport =
+                        crate::kernel::native::StreamDnsExchange::new(Arc::clone(&socket), *server);
+                    let result = wait_current(
                         call.io(),
                         deadline,
-                        resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
-                            dns_memory.confirm()
+                        resolver.resolve_with_expiry_using(
+                            deadline.into(),
+                            &mut || {},
+                            &mut transport,
+                        ),
+                    )
+                    .await;
+                    // Close ACK is not occupancy return. Both successful answers
+                    // and failed queries keep this SAME admission until RETIRED.
+                    socket.retire_step();
+                    let retired = wait_current(
+                        call.io(),
+                        deadline,
+                        std::future::poll_fn(|_| {
+                            if socket.retire_step() {
+                                std::task::Poll::Ready(())
+                            } else {
+                                std::task::Poll::Pending
+                            }
                         }),
                     )
-                    .await?
-                    .map_err(network_error)?
-                }
-            };
-            let first = answers
-                .answers
-                .iter()
-                .next()
-                .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
-            (first, answers.valid_until.into_std())
+                    .await;
+                    // Preserve the original resolution/authority failure even if
+                    // cleanup cannot finish; SocketOwner retains the SAME loan.
+                    let protocol_may_have_applied = transport.may_have_applied();
+                    let answers = result
+                        .map_err(|authority| {
+                            // wait_current can fail its POST-future authority check.
+                            // Preserve that code, plus effects of actual earlier DNS IO.
+                            StreamError::from(authority).uncertain(protocol_may_have_applied)
+                        })?
+                        .map_err(|network| {
+                            transport.take_failure().map_or_else(
+                                || network_error(network).uncertain(protocol_may_have_applied),
+                                |mut native| {
+                                    // Retain actual private native code/uncertainty. This
+                                    // prefix counts DNS protocol bytes, NOT app plaintext.
+                                    native.may_have_applied |= protocol_may_have_applied
+                                        || native.accepted_prefix_bytes != 0;
+                                    native.accepted_prefix_bytes = 0;
+                                    native
+                                },
+                            )
+                        })?;
+                    retired.map_err(|authority| {
+                        StreamError::from(authority).uncertain(protocol_may_have_applied)
+                    })?;
+                    drop(transport);
+                    drop(owned.value()._dns_transport.take());
+                    Some(answers)
+                } else {
+                    None
+                };
+                #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+                let protected: Option<latent_network::dns::ResolvedAnswers> = None;
+                let answers = match protected {
+                    Some(answers) => answers,
+                    None => {
+                        let dns_memory = owned
+                            .value()
+                            ._dns_native
+                            .as_mut()
+                            .expect("original DNS allowance");
+                        wait_current(
+                            call.io(),
+                            deadline,
+                            resolver.resolve_with_expiry_observed(deadline.into(), &mut || {
+                                dns_memory.confirm()
+                            }),
+                        )
+                        .await?
+                        .map_err(network_error)?
+                    }
+                };
+                let first = answers
+                    .answers
+                    .iter()
+                    .next()
+                    .ok_or_else(|| error(StreamErrorCode::DnsFailed))?;
+                (first, answers.valid_until.into_std())
+            }
         }
     };
     if !inner.kernel_mode.retains_unproved() {
@@ -1006,17 +1068,9 @@ async fn create_socket(
         return Err(error(StreamErrorCode::Denied));
     }
     recheck_io(call.io(), deadline.min(valid_until)).await?;
-    owned.value()._metadata = Some(
-        inner
-            .pools
-            .reserve_protocol_metadata(TCP_SOCKET_BUFFER_ALLOWANCE as usize)?,
-    );
-    owned.value()._native = Some(SocketMemory::reserve(
-        scope,
-        call,
-        u64::from(TCP_SOCKET_BUFFER_ALLOWANCE),
-        inner.kernel_mode,
-    )?);
+    if owned.value()._native.is_none() {
+        owned.reserve_tcp(inner, scope, call)?;
+    }
     let tls_allowance = inner.tls[index]
         .as_ref()
         .map(|_| {
@@ -1382,7 +1436,9 @@ impl ConnectionOwner {
             self.abort(StreamErrorCode::Timeout);
             return;
         }
-        if let Err(failure) = self.call.io().recheck_authority() {
+        // This tick can only retire the connection. Entering a final-start
+        // fence here contends with real stream calls and guest TLS entropy.
+        if let Err(failure) = self.call.io().observe_idle_stream() {
             if !latent_capabilities::broker::is_authority_bookkeeping_busy(&failure) {
                 self.abort(StreamError::from(failure).code);
             }
@@ -1521,6 +1577,10 @@ impl ConnectionOwner {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.pending -= 1;
             state.busy[direction] = false;
+            if direction == 0 {
+                // A cancelled future can drop while the socket wait is suspended.
+                self.waiting_for_readable.store(false, Ordering::Relaxed);
+            }
             #[cfg(feature = "development-read-witness")]
             if direction == 0 {
                 // This guard belongs to the original connection and retires
@@ -1614,6 +1674,7 @@ impl ConnectionOwner {
             owners: 1,
             connections: usize::from(state.has_physical_socket()),
             pending_operations: state.pending,
+            waiting_reads: usize::from(self.waiting_for_readable.load(Ordering::Relaxed)),
             retained_chunks: self.transfer.outstanding_chunks(),
             #[cfg(any(test, feature = "development-outbound"))]
             input_budget_bytes: self.transfer.accepted_input_bytes(),
@@ -1769,6 +1830,21 @@ impl ConnectionOwner {
         Ok(())
     }
 
+    async fn confirm_no_progress(
+        &self,
+        pending: &Pending,
+        call: &mut ProviderCall,
+    ) -> Result<(), StreamError> {
+        let outcome = match self.audit_ref(call, true).await {
+            Ok(()) => self.original_call_current_wait(pending, call).await,
+            Err(failure) => Err(failure),
+        };
+        outcome.map_err(|failure| {
+            self.abort(failure.code);
+            self.terminal_error(failure)
+        })
+    }
+
     async fn complete_readiness_observation(
         &self,
         pending: Pending,
@@ -1807,10 +1883,9 @@ impl ConnectionOwner {
         self.test_wait_write_gate(TestWritePoint::AuditPending)
             .await;
         #[cfg(test)]
-        if success
-            && self
-                .fail_audit_once
-                .swap(false, std::sync::atomic::Ordering::AcqRel)
+        if self
+            .fail_audit_once
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
         {
             return Err(error(StreamErrorCode::Uncertain)
                 .uncertain(self.observe().application_write_attempted));
@@ -1823,12 +1898,14 @@ impl ConnectionOwner {
     }
 }
 
-impl OutboundStream for Handle {
-    fn read(
+impl Handle {
+    fn read_with<T: Send + 'static>(
         &self,
         maximum: usize,
         timeout: Option<u32>,
-    ) -> Result<IoFuture<'static, Result<Option<IoOutputChunk>, StreamError>>, StreamError> {
+        received: fn(Option<IoOutputChunk>) -> T,
+        would_block: Option<fn() -> T>,
+    ) -> StreamOperation<T> {
         if maximum == 0 || maximum > MAXIMUM_CHUNK_BYTES {
             return Err(error(StreamErrorCode::InvalidInput));
         }
@@ -1858,12 +1935,24 @@ impl OutboundStream for Handle {
                         .wait(pending, deadline, async {
                             loop {
                                 recheck_provider(call).await?;
-                                match pending.socket.try_read(buffer.spare_mut()?) {
-                                    Ok(None) => pending
-                                        .socket
-                                        .readable()
-                                        .await
-                                        .map_err(|_| error(StreamErrorCode::IoFailed))?,
+                                let destination = buffer.spare_mut()?;
+                                let result = if would_block.is_some() {
+                                    pending.socket.read_now(destination)
+                                } else {
+                                    pending.socket.try_read(destination)
+                                };
+                                match result {
+                                    Ok(None) if would_block.is_some() => break Ok(None),
+                                    Ok(None) => {
+                                        connection
+                                            .waiting_for_readable
+                                            .store(true, Ordering::Relaxed);
+                                        let ready = pending.socket.readable().await;
+                                        connection
+                                            .waiting_for_readable
+                                            .store(false, Ordering::Relaxed);
+                                        ready.map_err(|_| error(StreamErrorCode::IoFailed))?;
+                                    }
                                     Ok(Some(count)) => {
                                         // wait() performs another authority check after
                                         // this return. Record consumption before it can
@@ -1873,7 +1962,7 @@ impl OutboundStream for Handle {
                                         connection
                                             .test_wait_write_gate(TestWritePoint::ReadConsumed)
                                             .await;
-                                        break Ok(count);
+                                        break Ok(Some(count));
                                     }
                                     Err(error) => break Err(error),
                                 }
@@ -1883,7 +1972,13 @@ impl OutboundStream for Handle {
                         .and_then(|value| value)
                 };
                 let count = match result {
-                    Ok(count) => count,
+                    Ok(Some(count)) => count,
+                    Ok(None) => {
+                        connection
+                            .confirm_no_progress(&flight.pending, &mut flight.call)
+                            .await?;
+                        return Ok(would_block.expect("immediate read result")());
+                    }
                     Err(failure) => {
                         connection.abort(failure.code);
                         flight.consumed = false;
@@ -1939,10 +2034,13 @@ impl OutboundStream for Handle {
                 }
                 flight.consumed = false;
                 flight.handoff_pending = false;
-                Ok(flight.output.take())
+                Ok(received(flight.output.take()))
             },
         )?;
         let pending = self.connection.pending(0, timeout)?;
+        if would_block.is_some() {
+            pending.socket.require_immediate_tcp()?;
+        }
         let window = self.connection.scope.reserve_bound_chunk(maximum * 2)?;
         let mut buffer = self.connection.transfer.output_buffer(maximum)?;
         buffer.retain_stream_owner(
@@ -1968,23 +2066,14 @@ impl OutboundStream for Handle {
         }
         Ok(future)
     }
-    fn write(
-        &self,
-        bytes: Vec<u8>,
-        timeout: Option<u32>,
-    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
-        let maximum = bytes.capacity();
-        let mut bytes = Some(bytes);
-        self.write_from(maximum, timeout, &mut || {
-            Ok(bytes.take().expect("single producer"))
-        })
-    }
-    fn write_from(
+    fn write_with<T: Send + 'static>(
         &self,
         maximum: usize,
         timeout: Option<u32>,
         produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
-    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
+        written: fn(u32) -> T,
+        would_block: Option<fn() -> T>,
+    ) -> StreamOperation<T> {
         if maximum == 0 || maximum > MAXIMUM_CHUNK_BYTES {
             return Err(error(StreamErrorCode::InvalidInput));
         }
@@ -2027,6 +2116,13 @@ impl OutboundStream for Handle {
                                 // From this point a panic or dropped future cannot
                                 // prove that the original write had no effect.
                                 *possible = true;
+                                let transfer = || {
+                                    if would_block.is_some() {
+                                        pending.socket.write_now(input.as_ref())
+                                    } else {
+                                        pending.socket.try_write(input.as_ref())
+                                    }
+                                };
                                 #[cfg(test)]
                                 let result = if connection
                                     .write_none_once
@@ -2034,10 +2130,10 @@ impl OutboundStream for Handle {
                                 {
                                     Ok(None) // Synthetic definite-no-dispatch port.
                                 } else {
-                                    pending.socket.try_write(input.as_ref())
+                                    transfer()
                                 };
                                 #[cfg(not(test))]
-                                let result = pending.socket.try_write(input.as_ref());
+                                let result = transfer();
                                 match result {
                                     Ok(None) => {
                                         // Each supported transport returns None only
@@ -2047,6 +2143,9 @@ impl OutboundStream for Handle {
                                         connection
                                             .test_wait_write_gate(TestWritePoint::NoProgress)
                                             .await;
+                                        if would_block.is_some() {
+                                            break Ok(None);
+                                        }
                                         pending
                                             .socket
                                             .writable()
@@ -2072,7 +2171,7 @@ impl OutboundStream for Handle {
                                                 .await
                                                 .map_err(|_| error(StreamErrorCode::IoFailed))?;
                                         }
-                                        break Ok(count);
+                                        break Ok(Some(count));
                                     }
                                     Err(error) => {
                                         *accepted = error.accepted_prefix_bytes;
@@ -2085,8 +2184,14 @@ impl OutboundStream for Handle {
                         .and_then(|value| value)
                 };
                 let count = match result {
-                    Ok(count) if count != 0 => count,
-                    Ok(_) => {
+                    Ok(None) => {
+                        connection
+                            .confirm_no_progress(&flight.pending, &mut flight.call)
+                            .await?;
+                        return Ok(would_block.expect("immediate write result")());
+                    }
+                    Ok(Some(count)) if count != 0 => count,
+                    Ok(Some(_)) => {
                         connection.abort(StreamErrorCode::IoFailed);
                         connection.audit_ref(&mut flight.call, false).await?;
                         return Err(error(StreamErrorCode::IoFailed).uncertain(true));
@@ -2096,8 +2201,14 @@ impl OutboundStream for Handle {
                             failure.accepted_prefix_bytes.max(flight.accepted);
                         flight.record_accepted(failure.accepted_prefix_bytes);
                         connection.abort(failure.code);
-                        connection.audit_ref(&mut flight.call, false).await?;
-                        return Err(connection.terminal_error(failure));
+                        let audit = connection.audit_ref(&mut flight.call, false).await;
+                        let mut failure = connection.terminal_error(failure);
+                        if let Err(audit) = audit {
+                            // A later audit error cannot erase the original transport's progress.
+                            failure.code = audit.code;
+                            failure = failure.uncertain(audit.may_have_applied);
+                        }
+                        return Err(failure);
                     }
                 };
                 flight.record_accepted(u32::try_from(count).expect("bounded chunk"));
@@ -2119,10 +2230,13 @@ impl OutboundStream for Handle {
                     return Err(connection.terminal_error(failure).uncertain(true));
                 }
                 flight.possible = false;
-                Ok(u32::try_from(count).expect("bounded chunk"))
+                Ok(written(u32::try_from(count).expect("bounded chunk")))
             },
         )?;
         let pending = self.connection.pending(1, timeout)?;
+        if would_block.is_some() {
+            pending.socket.require_immediate_tcp()?;
+        }
         let window = self.connection.scope.reserve_chunk(maximum)?;
         let input = WriteInput {
             input: self.connection.transfer.input_with(maximum, produce)?,
@@ -2131,12 +2245,61 @@ impl OutboundStream for Handle {
             _window: window,
             _connection: self.connection.clone(),
         };
+        if would_block.is_some() && input.input.as_ref().is_empty() {
+            return Err(error(StreamErrorCode::InvalidInput));
+        }
         let cost = CapabilityCallCost::new(0)
             .with_typed_input_bytes(input.input.as_ref().len())
             .with_typed_request_digest(CapabilityRequestDigest::from_parts(&[input
                 .input
                 .as_ref()])?);
         Ok(prepared.finish((pending, input, cost)))
+    }
+}
+
+impl OutboundStream for Handle {
+    fn read(&self, maximum: usize, timeout: Option<u32>) -> StreamOperation<Option<IoOutputChunk>> {
+        self.read_with(maximum, timeout, std::convert::identity, None)
+    }
+    fn try_read(&self, maximum: usize) -> StreamOperation<StreamReadResult> {
+        self.read_with(
+            maximum,
+            None,
+            |chunk| chunk.map_or(StreamReadResult::Eof, StreamReadResult::Bytes),
+            Some(|| StreamReadResult::WouldBlock),
+        )
+    }
+    fn try_write_from(
+        &self,
+        maximum: usize,
+        produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
+    ) -> StreamOperation<StreamWriteResult> {
+        self.write_with(
+            maximum,
+            None,
+            produce,
+            StreamWriteResult::Written,
+            Some(|| StreamWriteResult::WouldBlock),
+        )
+    }
+    fn write_from(
+        &self,
+        maximum: usize,
+        timeout: Option<u32>,
+        produce: &mut dyn FnMut() -> Result<Vec<u8>, latent_core::PlatformError>,
+    ) -> StreamOperation<u32> {
+        self.write_with(maximum, timeout, produce, std::convert::identity, None)
+    }
+    fn write(
+        &self,
+        bytes: Vec<u8>,
+        timeout: Option<u32>,
+    ) -> Result<IoFuture<'static, Result<u32, StreamError>>, StreamError> {
+        let maximum = bytes.capacity();
+        let mut bytes = Some(bytes);
+        self.write_from(maximum, timeout, &mut || {
+            Ok(bytes.take().expect("single producer"))
+        })
     }
     fn ready(
         &self,
@@ -2329,29 +2492,41 @@ impl OutboundStream for Handle {
                     let call = connection
                         .authorize("close", CapabilityCallCost::new(0))
                         .await?;
-                    loop {
+                    let deadline = connection.deadline.min(call.deadline());
+                    let quarantined = loop {
                         let changed = connection.changed.notified();
                         tokio::pin!(changed);
                         changed.as_mut().enable();
-                        if {
-                            let usage = connection.usage()?;
-                            usage.pending_operations == 0 && usage.connections == 0
-                        } {
-                            break;
-                        }
-                        if tokio::time::timeout_at(connection.deadline.into(), changed)
+                        // A reader may hold the state while observing custody. Only
+                        // the original socket's physical retirement completes close.
+                        let busy = match connection.state.try_lock() {
+                            Ok(state) if state.pending == 0 && !state.has_physical_socket() => {
+                                break state.quarantined;
+                            }
+                            Ok(_) => false,
+                            Err(std::sync::TryLockError::WouldBlock) => true,
+                            Err(failure) => return Err(crate::snapshot_lock_error(failure)),
+                        };
+                        let wait = async {
+                            if busy {
+                                tokio::time::sleep(Duration::from_millis(1)).await;
+                            } else {
+                                changed.await;
+                            }
+                        };
+                        if tokio::time::timeout_at(deadline.into(), wait)
                             .await
                             .is_err()
                         {
-                            return Err(error(StreamErrorCode::Uncertain)
-                                .uncertain(connection.observe().application_write_attempted));
+                            let attempted_write = connection
+                                .state
+                                .try_lock()
+                                .map_or(true, |state| state.attempted_write);
+                            return Err(
+                                error(StreamErrorCode::Uncertain).uncertain(attempted_write)
+                            );
                         }
-                    }
-                    let quarantined = connection
-                        .state
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .quarantined;
+                    };
                     if quarantined {
                         connection.audit(call, false).await?;
                         return Err(error(StreamErrorCode::Uncertain)

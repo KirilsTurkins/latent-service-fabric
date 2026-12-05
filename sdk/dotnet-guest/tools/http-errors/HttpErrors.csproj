@@ -12,6 +12,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="TaskWait.cs" />
     <Compile Include="AggregateTaskWait.cs" />
+    <Compile Include="MonitorCondition.cs" />
     <Compile Include="IdleTimerDriver.cs" />
     <Compile Include="ClosedFilesystem.cs" />
     <Compile Include="ManagedWorkRuntime.cs" />

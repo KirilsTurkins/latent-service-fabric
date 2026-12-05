@@ -618,8 +618,31 @@ impl StreamProvider {
             "sha256:{:x}",
             latent_core::digest::HexDigest(hash.finalize())
         );
+        let mut operations = vec![
+            "connect",
+            "read",
+            "write",
+            "ready",
+            "inspect",
+            "shutdown",
+            "close",
+            "chunk-bytes",
+        ];
+        let mut charges = vec![ProviderBudgetRequirement {
+            operation: "connect",
+            dimension: BudgetDimension::OutboundRequests,
+            minimum: 1,
+        }];
+        if config.named_ipv4 {
+            operations.push(latent_capabilities::broker::network::named_ipv4::RESOLVE);
+            charges.push(ProviderBudgetRequirement {
+                operation: latent_capabilities::broker::network::named_ipv4::RESOLVE,
+                dimension: BudgetDimension::OutboundRequests,
+                minimum: 1,
+            });
+        }
         let restriction = serde_json::to_vec(&serde_json::json!({
-            "operations":["connect","read","write","ready","inspect","shutdown","close","chunk-bytes"],
+            "operations":operations,
             "resources":{"kind":"stream","endpoints":config.destinations.iter().map(|d| &d.endpoint).collect::<Vec<_>>()}
         })).map_err(|_| error(StreamErrorCode::InvalidInput))?;
         let mut resolvers = Vec::with_capacity(config.destinations.len());
@@ -669,11 +692,7 @@ impl StreamProvider {
                 configuration_digest: &digest,
                 configuration_epoch: epoch,
                 restriction_json: &restriction,
-                minimum_call_charges: &[ProviderBudgetRequirement {
-                    operation: "connect",
-                    dimension: BudgetDimension::OutboundRequests,
-                    minimum: 1,
-                }],
+                minimum_call_charges: &charges,
             },
         };
         let installed = match completion {
@@ -765,6 +784,7 @@ impl StreamProvider {
                 result.owners += usage.owners;
                 result.connections += usage.connections;
                 result.pending_operations += usage.pending_operations;
+                result.waiting_reads += usage.waiting_reads;
                 result.retained_chunks += usage.retained_chunks;
                 result.accepted_write_bytes += usage.accepted_write_bytes;
                 #[cfg(any(test, feature = "development-outbound"))]
@@ -815,6 +835,48 @@ impl StreamProvider {
     }
 }
 impl OutboundStreamInvoker for StreamProvider {
+    fn supports_nonblocking(&self) -> bool {
+        #[cfg(all(target_os = "linux", any(test, feature = "development-outbound")))]
+        {
+            self.inner.native_bank.is_none()
+        }
+        #[cfg(not(all(target_os = "linux", any(test, feature = "development-outbound"))))]
+        {
+            false
+        }
+    }
+
+    fn supports_named_ipv4(&self) -> bool {
+        self.inner.config.named_ipv4
+            && self.supports_nonblocking()
+            && !self.inner.kernel_mode.retains_unproved()
+    }
+
+    fn resolve_ipv4(
+        &self,
+        session: &CapabilitySession,
+        endpoint: &latent_policy::capability::StreamEndpoint,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress>,
+    > {
+        connection::named_ipv4::resolve(self, session, endpoint)
+    }
+
+    fn observe(
+        &self,
+        session: &CapabilitySession,
+        watches: &[latent_capabilities::broker::network::nonblocking::Watch<'_>],
+        started: Instant,
+        timeout: Option<u32>,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        latent_capabilities::broker::network::nonblocking::Observation,
+    > {
+        if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
+            return Err(error(StreamErrorCode::Denied));
+        }
+        connection::observation::start(session, watches, started, timeout)
+    }
+
     fn inspect_node_usage(
         &self,
     ) -> Result<
@@ -832,6 +894,7 @@ impl OutboundStreamInvoker for StreamProvider {
                 connections: usage.connections,
                 quarantined_connections: Some(quarantined_connections),
                 pending_operations: usage.pending_operations,
+                waiting_reads: Some(usage.waiting_reads),
                 retained_chunks: usage.retained_chunks,
                 live_accepted_write_bytes: usage.accepted_write_bytes,
                 live_delivered_read_bytes: usage.delivered_read_bytes,
@@ -844,6 +907,27 @@ impl OutboundStreamInvoker for StreamProvider {
         &self,
         session: &CapabilitySession,
         request: StreamConnectRequest,
+    ) -> Result<StreamInvocation, StreamError> {
+        self.start_opening(session, request, None, None)
+    }
+
+    fn begin_connect(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
+    > {
+        connection::attempt::begin(self, session, request, None)
+    }
+}
+impl StreamProvider {
+    pub(crate) fn start_opening(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+        notice: Option<connection::attempt::Notice>,
+        pinned: Option<connection::named_ipv4::Pinned>,
     ) -> Result<StreamInvocation, StreamError> {
         request.endpoint.validate()?;
         if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
@@ -888,7 +972,17 @@ impl OutboundStreamInvoker for StreamProvider {
                 (
                     OpeningFuture {
                         future: connection::connect(
-                            inner, scope, index, client, admission, deadline, opening,
+                            inner,
+                            scope,
+                            index,
+                            client,
+                            admission,
+                            deadline,
+                            connection::attempt::Opening {
+                                ticket: opening,
+                                notice,
+                                pinned,
+                            },
                         ),
                         custody,
                     },

@@ -48,8 +48,8 @@ disabled pending architecture/security review and implementation qualification.
 
 ## Nonblocking companion proposal
 
-The [owner-decision proposal](nonblocking-v2-decision.md) and its
-[companion WIT](nonblocking-v2/package.wit) remain unapproved and uninstalled.
+The [approved companion design](nonblocking-v2-decision.md) records the decision for
+[the platform interface](../../wit/platform/network-nonblocking/package.wit).
 The companion has a different package identity and therefore lives in its own
 parse directory. Do not move its WIT back alongside `streams.wit`: parsing this
 comparison directory must continue to select only the original v1 package.

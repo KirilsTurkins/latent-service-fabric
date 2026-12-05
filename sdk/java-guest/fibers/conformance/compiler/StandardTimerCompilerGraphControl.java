@@ -25,10 +25,11 @@ public final class StandardTimerCompilerGraphControl {
         vm.installPlugins();
         var normalize = RuntimePlugin.class.getDeclaredMethod("normalizeOwnedTimerReferences", ClassHolder.class);
         normalize.setAccessible(true);
-        // Isolate the same timer replacement and identity normalization. The
-        // private host ledger is not the activation runtime or guest bindings.
+        // Timer workers reach Activation.unfinishedLifetime. Apply its pinned
+        // class-library lowering as well as the timer replacement and normalization.
         vm.add((cls, context) -> {
             StandardTimerMethods.transform(cls, context);
+            RuntimePlugin.lowerThreadLifetime(cls);
             try { normalize.invoke(null, cls); }
             catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
         });

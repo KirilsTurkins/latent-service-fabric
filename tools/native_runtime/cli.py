@@ -59,6 +59,8 @@ def parser() -> argparse.ArgumentParser:
     purge.add_argument("--confirm-installation", required=True)
     run = commands.add_parser("run-local", help="replace this process with the foreground non-root node")
     run.add_argument("--directory", type=Path, required=True)
+    run.add_argument("--original-after-refused-upgrade", action="store_true",
+                     help="run the still-selected release after a refused retained-state preflight")
     return result
 
 
@@ -87,13 +89,16 @@ def dispatch(arguments: argparse.Namespace) -> dict:
     if arguments.command == "prepare-state-roots":
         return lifecycle.prepare_state_roots(layout)
     if arguments.command == "run-local":
-        node_identity(layout)
+        identity = node_identity(layout)
         with ExitStack() as stack:
             stack.enter_context(files.lock(layout.prefix / "install.lock"))
             running = stack.enter_context(files.lock(layout.prefix / "run.lock", timeout=0))
-            require(not os.path.lexists(layout.transaction), "finish-interrupted-installation-before-running")
+            if not arguments.original_after_refused_upgrade:
+                require(not os.path.lexists(layout.transaction), "finish-interrupted-installation-before-running")
             state = lifecycle.read_state(layout)
             require(state is not None and state["status"] == "installed", "installed-runtime-required")
+            if arguments.original_after_refused_upgrade:
+                lifecycle.require_refused_upgrade_predecessor(layout, state, identity)
             checks.preflight(layout)
             executable = str(checks.current(layout) / "bin" / "latentd")
             os.set_inheritable(running, True)

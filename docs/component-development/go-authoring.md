@@ -1,5 +1,30 @@
 # Go compiler and runtime profile
 
+## Go heap budget
+
+A `go-component-activation-v7` project can set `managedHeapBytes` in
+`capsule-project.json`. The value is a positive byte count up to the
+invocation's `limits.memoryBytes`. Omitting it uses the invocation memory
+limit. The Wasm Store continues to enforce the total memory budget, including
+the stacks, runtime data and all managed allocations.
+
+The compiler verifies the pinned Go 1.27.4 allocator before deriving a guard
+in `mheap.allocSpan`. The guard checks Go's existing `heapInUse` accounting
+before the allocator admits another heap span. The allocation that would cross
+the limit terminates the invocation. All goroutines, package initializers and
+runtime work share the count. Go's original sweep makes reclaimed spans
+available again. `runtime/debug.SetMemoryLimit` continues to tune Go's GC.
+
+A signed greeting with a 2 MiB managed heap accepted small allocations,
+reclaimed and reused four 128 KiB buffers, and trapped both one 3 MiB allocation
+and 24 retained 128 KiB allocations. The same operations completed with an
+8 MiB heap. Both variants used the same 64 MiB total memory and one billion fuel.
+A third project exceeded the 2 MiB limit in its package initializer. Its two
+calls both trapped and retired their activation owners. Numeric Wasm frames
+from the same emitted components identify the allocator guard in the worker
+and initializer failures. [Signed cases and source mappings](../testing/evidence/go-managed-heap-2026-12-03.json)
+
+
 For ordinary `fmt`, `log` and `os` writes with explicit typed log authority, see
 [Go standard logging](go-standard-logging.md). Its signed campaign is pending.
 
@@ -106,12 +131,20 @@ Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-que
 ## 2. Build and package the project
 
 ```bash
-python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" \
+sdk_proxy=()
+if [[ -n "${LSF_GO_SDK_MODULE_PROXY:-}" ]]; then
+  sdk_proxy=(--sdk-module-proxy "$LSF_GO_SDK_MODULE_PROXY")
+fi
+python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" "${sdk_proxy[@]}" \
   --output "$LSF_GO_PROJECTS/greeting-build" \
   --contracts-tool "$BIN/examples/capsule_contracts" \
   --packager "$BIN/examples/package" \
   --repository https://github.com/KirilsTurkins/latent-service-fabric
 ```
+
+Set `LSF_GO_SDK_MODULE_PROXY` to a local Go module proxy directory to build with
+reviewed downloads. Go checks the module against the SDK's pinned `go.sum` in a
+fresh cache for each project.
 
 Use your own public repository URL for an application you maintain. That label
 does not authenticate its source. The builder captures the actual project

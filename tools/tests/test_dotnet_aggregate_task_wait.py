@@ -176,14 +176,14 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             arguments[-2].write_bytes(b'aggregate-control')
             from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
             current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
-                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
-                       'generatedHelperCount': 116, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
-                       'unchangedOriginalMethods': 44702,
+                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.MONITOR_WAIT_EXPECTED),
+                       'generatedHelperCount': 118, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
+                       'unchangedOriginalMethods': 44698,
                        'outputDigest': digest(b'aggregate-control')}
             write_json(arguments[-1], current)
         control.run_tool = rewrite
         intermediate = control.prepare(managed=True)
-        self.assertEqual(intermediate.validated_helper_count(), 116)
+        self.assertEqual(intermediate.validated_helper_count(), 118)
         def filesystem(stage, *arguments):
             self.assertEqual(stage, 'closed-filesystem-rewrite')
             original, base, assembly, receipt = arguments[-4:]
@@ -192,7 +192,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             assembly.write_bytes(b'final-filesystem-control')
             value = json.loads((ROOT / 'sdk/dotnet-guest/tests/fixtures/closed-filesystem-rewrite.json').read_bytes())
             value.update(baseDigest=intermediate.identity['digest'], outputDigest=digest(assembly.read_bytes()),
-                         unchangedBaseMethods=44860)
+                         unchangedBaseMethods=44862)
             write_json(receipt, value)
         final = closed_filesystem.prepare(control.sdk, control.tools, control.packages, control.root/'dotnet',
             control.project, control.output, control.evidence, filesystem, task_wait_port=intermediate)
@@ -205,7 +205,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         result = intermediate.finish(control.project, control.evidence, corelib_port=final)
         self.assertEqual(result['selection']['requiredDeclarations'], sorted(DECLARATIONS))
         self.assertEqual(result['nativeAotReferenceBinding']['finalCoreLibDerivation']['selectedDigest'], final.identity['digest'])
-        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED)
+        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.MONITOR_WAIT_EXPECTED)
         self.assertEqual(intermediate.assembly.read_bytes(), b'aggregate-control')
         response.write_text('-r:'+str(intermediate.assembly)+'\n')
         with self.assertRaisesRegex(ValueError, 'native-aot-reference-drift'):

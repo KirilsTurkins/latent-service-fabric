@@ -102,6 +102,9 @@ impl Default for StreamLimits {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StreamProviderConfig {
     pub format_version: u32,
+    /// Enables the separately audited name-bound IPv4 operation on this installation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named_ipv4: bool,
     pub profile: String,
     pub destinations: Vec<StreamDestination>,
     pub limits: StreamLimits,

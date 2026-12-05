@@ -5,6 +5,7 @@ import shutil
 import zipfile
 
 from tools import dotnet_dependency_authoring as authoring
+from tools import dotnet_monitor_wait_fixture as monitor_wait, dotnet_task_runtime_periodic as periodic
 from tools import dotnet_task_runtime_context as event_context
 from tools.application_dependencies import LOCK
 from tools.build_observation import build_environment
@@ -28,7 +29,8 @@ EVENT_WAIT_MODE = 'manual-reset-sibling'
 TIMER_CHANGE_CASES = ('timer-change-before-dispose', 'timer-change-after-dispose')
 FAULT_CASES = ('attached-fault-observed', 'attached-fault-at-root', 'fresh-after-attached-fault')
 WAIT_ANY_CASES = ('wait-any-sibling', 'wait-any-timeout', 'wait-any-cancel-detach')
-QUALIFICATION_CASES = CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES + (RESET_NOTIFICATION_MODE,) + FAULT_CASES + WAIT_ANY_CASES
+QUALIFICATION_CASES = (CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES
+                       + (RESET_NOTIFICATION_MODE,) + FAULT_CASES + WAIT_ANY_CASES + monitor_wait.CASES + periodic.CASES)
 CANCEL_CASE = '        case "cancel-pending": {\n            using var cancellation = new CancellationTokenSource();\n            var token = cancellation.Token;\n            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);\n            var running = Task.Run(async () => {\n                Stage = "cancel-pending-delay";\n                var delay = Task.Delay(10000, token);\n                Incomplete(delay);\n                entered.SetResult(true);\n                await delay.ConfigureAwait(false);\n                throw new Exception("pending cancellation ignored");\n            }, token);\n            Stage = "cancel-pending-enter";\n            entered.Task.GetAwaiter().GetResult();\n            Incomplete(running);\n            Stage = "cancel-pending-cancel";\n            cancellation.Cancel();\n            try { running.GetAwaiter().GetResult(); throw new Exception("running task did not cancel"); }\n            catch (OperationCanceledException error) {\n                if (error.CancellationToken != token || !running.IsCanceled)\n                    throw new Exception("pending cancellation identity or state changed");\n            }\n            break;\n        }\n'
 RESET_NOTIFICATION_CASE = r'''        case "reset-notification-refusal": {
             Stage = "reset-notification-setup";
@@ -465,7 +467,10 @@ def selected_fixture(monitor_cancel: bool = False, *, reset_notification: bool =
         helper = '    private static void Incomplete(Task value) {'
         require(source.count(helper) == 1, 'dotnet-task-wait-any-helper-insertion')
         source = source.replace(helper, WAIT_ANY_HELPER + helper)
-        return source.replace(marker, EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE + FAULT_SOURCE + WAIT_ANY_SOURCE + marker), QUALIFICATION_CASES
+        from tools.dotnet_monitor_cancel_fixture import MONITOR_CASE
+        additions = (EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE
+                     + FAULT_SOURCE + WAIT_ANY_SOURCE + MONITOR_CASE + monitor_wait.SOURCE + periodic.SOURCE)
+        return source.replace(marker, additions + marker), QUALIFICATION_CASES
     return source, CASES
 
 

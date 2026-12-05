@@ -43,10 +43,19 @@ impl AuditShutdownReport {
 }
 
 impl AuditRuntime {
+    #[cfg(test)]
     pub(super) async fn open(
         root: PathBuf,
         limits: Option<AuditLimits>,
         runtime: Handle,
+    ) -> Result<Option<Self>, PlatformError> {
+        Self::open_for_streams(root, limits, runtime, false).await
+    }
+    pub(super) async fn open_for_streams(
+        root: PathBuf,
+        limits: Option<AuditLimits>,
+        runtime: Handle,
+        stream_observations: bool,
     ) -> Result<Option<Self>, PlatformError> {
         let worker_runtime = runtime.clone();
         runtime
@@ -90,8 +99,13 @@ impl AuditRuntime {
                                 "audit-native-capacity",
                             )
                         })?;
-                let (handle, worker) =
-                    DirectoryPhase2AuditJournal::open_with_node_bank(root, limits, metadata)?;
+                let (handle, worker) = if stream_observations {
+                    DirectoryPhase2AuditJournal::open_with_stream_observations(
+                        root, limits, metadata,
+                    )?
+                } else {
+                    DirectoryPhase2AuditJournal::open_with_node_bank(root, limits, metadata)?
+                };
                 Ok(Some(Self {
                     handle,
                     worker: worker_owner.allocate(Mutex::new(Some(worker))),

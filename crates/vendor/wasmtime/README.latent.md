@@ -1,14 +1,19 @@
 # Pinned value, table and Store allocation admission
 
-This is the complete crates.io Wasmtime 48.0.10 package, licensed under
+This is the complete crates.io Wasmtime 48.0.11 package, licensed under
 Apache-2.0 WITH LLVM-exception (see the unmodified LICENSE). The original
 archive checksum and all 250 original file identities are recorded in
 UPSTREAM.latent.json. `latent-dynamic-memory.patch` applies to that exact
-original package; it contains 39 changed upstream files and 24 added
-source/license files. Other Wasmtime packages use the matching 48.0.10 locked
+original package; it contains 41 changed upstream files and 24 added
+source/license files. Other Wasmtime packages use the matching 48.0.11 locked
 registry versions. The standalone development lock selects Tokio 1.51.6 for
 RUSTSEC-2026-0386; the immutable upstream inventory retains its original lock
 identity. Both standalone development locks select env_logger 0.11.8 to replace its unmaintained humantime dependency with jiff. These dependency-only lock corrections change no Wasmtime runtime source.
+
+Upstream 48.0.11 provides the December 2026 security fixes. The maintained
+host call releases each prepared, queued or abandoned reference through the
+upstream task counter. A pending guest writer event defers the next consumer
+poll and its allocation. The companion cache uses the matching 48.0.11 source.
 
 The 48.0.9 source includes upstream fixes for GHSA-3982-jqvv-277m,
 GHSA-qw58-7h65-crq2 and GHSA-6fr9-xmw9-5352. The owned v30
@@ -950,3 +955,17 @@ unwind, destructor unwind and an over-aligned allocation through the real global
 deallocator. They do not establish an RSS bound or a node-wide bound on other
 retained owners. The legacy no-memory producer path and resource limits are
 unchanged.
+
+## Direct host stream buffers
+
+A producer that writes directly to a host consumer now reserves the byte array
+through the original Store native memory owner. Growing the buffer reserves
+the entire replacement while the old storage remains live. Shrinking reuses
+the previous capacity. The consumer keeps the reservation across a pending
+poll and releases it after the backing has been freed.
+
+The ordinary direct-write interface reports an allocation refusal from the
+producer poll before delivering bytes. Its writable slice is empty on refusal.
+A producer using `try_as_direct` can handle the refusal immediately and resume
+with a smaller buffer. The public stream controls exercise both paths with the
+original 1 MiB activation budget, as well as a Store without a memory binding.

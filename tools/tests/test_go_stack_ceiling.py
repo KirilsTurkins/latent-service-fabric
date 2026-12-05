@@ -31,6 +31,61 @@ class StackCeiling(unittest.TestCase):
         self.assertLess(growth.index(copy), growth.index('newsize > maxstacksize'))
         self.assertLess(growth.index(copy), growth.index('copystack(gp, newsize)'))
 
+    def test_stack_span_limits_use_the_original_store_and_selected_profile(self):
+        manifest = {"limits": {"memoryBytes": 64 << 20}}
+        self.assertEqual(stacks.span_budget(manifest, stacks.PROFILE), 64 << 20)
+        for limit in (1, 768 << 10, 64 << 20):
+            self.assertEqual(stacks.span_budget({**manifest, "managedStackBytes": limit}, stacks.PROFILE), limit)
+        for limit in (0, -1, True, None, "1000", 1.5, (64 << 20) + 1):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "exceed-invocation-budget"):
+                stacks.span_budget({**manifest, "managedStackBytes": limit}, stacks.PROFILE)
+        for profile in ("go-component-async-v1", *(f"go-component-activation-v{n}" for n in range(1, 7))):
+            self.assertIsNone(stacks.span_budget({}, profile))
+            with self.assertRaisesRegex(ValueError, "require-activation-v7"):
+                stacks.span_budget({"managedStackBytes": 8192}, profile)
+
+    def test_span_ownership_covers_small_pools_large_stacks_and_gc_frees(self):
+        raw = stacks.stack_source(ORIGINAL)
+        result = stacks.bound_spans(raw, 768 << 10)
+        before, helpers = result.split("var lsfStackSpanBytes uint64")
+        self.assertIn("lsfAllocStackSpan(_StackCacheSize>>gc.PageShift)", before)
+        self.assertIn("lsfAllocStackSpan(npage)", before)
+        self.assertEqual(before.count("lsfFreeStackSpan(s)"), 4)
+        self.assertNotIn("spanAllocStack", before)
+        self.assertIn("const maximum uint64 = 786432", helpers)
+        self.assertLess(helpers.index("lsfStackSpanBytes += bytes"), helpers.index("mheap_.allocManual("))
+        release = helpers.split("func lsfFreeStackSpan", 1)[1]
+        self.assertLess(release.index("s.npages"), release.index("mheap_.freeManual("))
+        self.assertLess(release.index("mheap_.freeManual("), release.index("lsfStackSpanBytes -= bytes"))
+        with self.assertRaisesRegex(ValueError, "ownership-drift"):
+            stacks.bound_spans(raw + "spanAllocStack", 8192)
+        for invalid in (False, 0, 1 << 64):
+            with self.assertRaisesRegex(ValueError, "invalid-byte-limit"):
+                stacks.bound_spans(raw, invalid)
+
+    def test_captured_go_graph_owns_the_effective_stack_profile(self):
+        from tools.go_capsule_project import create, snapshot, validate
+        with tempfile.TemporaryDirectory() as name:
+            project = create(Path(name) / "greeting", "greeting", runtime_profile=stacks.PROFILE)
+            files = snapshot(project)
+            settings = json.loads(files["capsule-project.json"])
+            del settings["runtimeProfile"]
+            settings["managedStackBytes"] = 768 << 10
+            files["go-resolved.lock.json"] = b"{}"
+            manifest = {"formatVersion": 1, "language": "go", "nativeLocks": [], "artifacts": [],
+                        "transformations": [], "selection": {"runtimeProfile": stacks.PROFILE}}
+            files["capsule-project.json"] = json.dumps(settings).encode()
+            files["latent.dependencies.json"] = json.dumps(manifest).encode()
+            self.assertEqual(validate(files)[0]["managedStackBytes"], 768 << 10)
+            manifest["selection"]["runtimeProfile"] = "go-component-activation-v6"
+            files["latent.dependencies.json"] = json.dumps(manifest).encode()
+            with self.assertRaisesRegex(ValueError, "require-activation-v7"):
+                validate(files)
+            settings["runtimeProfile"] = stacks.PROFILE
+            files["capsule-project.json"] = json.dumps(settings).encode()
+            with self.assertRaisesRegex(ValueError, "profiles?-disagree|profile-disagree"):
+                validate(files)
+
     def test_any_unreviewed_or_already_derived_source_is_refused(self):
         for text in (ORIGINAL + '\n', ORIGINAL.replace('func stackalloc(', 'func changed('),
                      ORIGINAL.replace('func copystack(', 'func copystack(\nfunc copystack('),
@@ -72,6 +127,7 @@ class StackCeiling(unittest.TestCase):
                     patch.object(activation, 'async_source', return_value=(root/'original.go', 'controlled async')), \
                     patch('tools.go_guest.managed_idle.runtime_sources'), \
                     patch('tools.go_guest.queues.runtime_sources'), \
+                    patch.object(activation, 'pending_export_results', side_effect=lambda text: text) as results_hook, \
                     patch.object(stacks, 'checked_sources', side_effect=checked):
                 results = []
                 for selected in (False, True):
@@ -86,6 +142,7 @@ class StackCeiling(unittest.TestCase):
             self.assertEqual(new.pop('stack.go'), stacks.stack_source(ORIGINAL))
             bridge = (runtime.ROOT/'sdk/go-guest/runtime/stack_bridge.go.in').read_text()
             self.assertEqual(new['os_wasip1.go'], old['os_wasip1.go']+'\n'+bridge)
+            results_hook.assert_called_once_with(new['os_wasip1.go'])
             new['os_wasip1.go'] = old['os_wasip1.go']
             self.assertEqual(old, new)
 

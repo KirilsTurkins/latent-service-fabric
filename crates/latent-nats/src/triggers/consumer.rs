@@ -12,6 +12,9 @@ use std::fmt;
 
 #[derive(Deserialize)]
 struct Info<'a> {
+    #[serde(rename = "type")]
+    kind: Option<&'a str>,
+    created: Option<&'a str>,
     stream_name: &'a str,
     name: &'a str,
     #[serde(borrow)]
@@ -67,11 +70,11 @@ impl<'de> Deserialize<'de> for Empty {
 pub(super) fn maximum_wire_bytes(config: &TriggerConfig) -> usize {
     config.maximum_payload_bytes + 9216
 }
-pub(super) fn validate(
-    bytes: &[u8],
+pub(super) fn validate<'a>(
+    bytes: &'a [u8],
     binding: &TriggerBinding,
     config: &TriggerConfig,
-) -> Result<()> {
+) -> Result<Option<&'a str>> {
     protocol::guard(bytes)?;
     let info: Info<'_> = serde_json::from_slice(bytes).map_err(|_| EventError::Unavailable)?;
     let c = info.config;
@@ -100,7 +103,17 @@ pub(super) fn validate(
     {
         return Err(EventError::PermissionDenied);
     }
-    Ok(())
+    if binding.transaction.is_none() {
+        return Ok(None);
+    }
+    if info.kind != Some("io.nats.jetstream.api.v1.consumer_info_response")
+        || !info
+            .created
+            .is_some_and(crate::deferred::qualification::created_at)
+    {
+        return Err(EventError::PermissionDenied);
+    }
+    Ok(info.created)
 }
 pub(super) async fn check(
     connection: &mut Connection,
@@ -108,9 +121,9 @@ pub(super) async fn check(
     binding: &TriggerBinding,
     config: &TriggerConfig,
     inbox: &str,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let response = read_info(connection, request, binding, inbox).await?;
-    validate(response.payload(), binding, config)
+    validate(response.payload(), binding, config).map(|created| created.map(str::to_owned))
 }
 
 pub(super) async fn read_info(
@@ -153,18 +166,18 @@ pub(super) async fn pull(
         maximum_wire_bytes(config)
     );
     wire::send(connection, scope, &subject, inbox, body.as_bytes()).await?;
-    let response = wire::receive(
-        connection,
-        scope,
-        &[inbox, &binding.filter_subject],
-        config.maximum_payload_bytes,
-    )
-    .await?;
-    if let Some(status) = response.status()? {
-        if response.subject == inbox && matches!(status, 404 | 408 | 409) {
-            return Ok(None);
-        }
-        return Err(EventError::Unavailable);
+    let transactional = binding.transaction.is_some();
+    let subjects = [inbox, &binding.filter_subject];
+    let response = if transactional {
+        // A broker can deliver bytes larger than the activation budget but
+        // within the reserved pull frame. Preserve that delivery's identity.
+        let maximum = maximum_wire_bytes(config);
+        wire::receive_bounded(connection, scope, &subjects, maximum, maximum).await?
+    } else {
+        wire::receive(connection, scope, &subjects, config.maximum_payload_bytes).await?
+    };
+    if empty_pull(&response, inbox, transactional)? {
+        return Ok(None);
     }
     if response.subject != binding.filter_subject {
         return Err(EventError::Unavailable);
@@ -174,6 +187,26 @@ pub(super) async fn pull(
         binding,
     )?;
     Ok(Some((response, identity)))
+}
+
+pub(super) fn empty_pull(response: &wire::Frame, inbox: &str, transactional: bool) -> Result<bool> {
+    let Some(status) = response.status()? else {
+        return Ok(false);
+    };
+    if response.subject != inbox {
+        return Err(EventError::Unavailable);
+    }
+    match status {
+        404 | 408 => Ok(true),
+        409 if !transactional => Ok(true),
+        409 if response
+            .bytes
+            .starts_with(b"NATS/1.0 409 Message Size Exceeds MaxBytes\r\n") =>
+        {
+            Err(EventError::InvalidEvent)
+        }
+        _ => Err(EventError::Unavailable),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +223,7 @@ pub(super) async fn acknowledge(
     ack: Ack,
     delay_millis: u64,
     inbox: &str,
+    send_started: &mut bool,
 ) -> Result<()> {
     request.begin_operation()?;
     let scope = Scope::from(request);
@@ -203,14 +237,12 @@ pub(super) async fn acknowledge(
     // A broker reply is used only after identity() verifies the configured
     // stream/consumer and the closed acknowledgement subject grammar.
     let reply = response.reply.as_deref().ok_or(EventError::Unavailable)?;
-    wire::send(connection, scope, reply, inbox, value.as_bytes())
-        .await
-        .map_err(|_| EventError::Uncertain)?;
-    let result = wire::receive(connection, scope, &[inbox], 0)
-        .await
-        .map_err(|_| EventError::Uncertain)?;
+    // A partial publication can settle the delivery even if its reply is lost.
+    *send_started = true;
+    wire::send(connection, scope, reply, inbox, value.as_bytes()).await?;
+    let result = wire::receive(connection, scope, &[inbox], 0).await?;
     if !result.bytes.is_empty() || result.reply.is_some() || result.headers != 0 {
-        return Err(EventError::Uncertain);
+        return Err(EventError::Unavailable);
     }
     Ok(())
 }

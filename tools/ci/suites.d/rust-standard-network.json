@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "latent.ci.suite-fragment.v1",
+  "suites": [
+    {
+      "boundary": "runtime",
+      "expectedIgnored": [],
+      "id": "latent-standard-network.lib.latent-standard-network",
+      "ignoredLeaves": [],
+      "kind": "lib",
+      "manifest": "sdk/rust-standard-network/Cargo.toml",
+      "mode": "compile-only",
+      "package": "latent-standard-network",
+      "platforms": [
+        "linux-x86_64"
+      ],
+      "prerequisites": [
+        "pinned Rust toolchain",
+        "successful source-matched Cargo artifact inventory"
+      ],
+      "recipe": "workspace-all-features",
+      "resourceClass": "runtime-bounded",
+      "source": "src/lib.rs",
+      "target": "latent_standard_network",
+      "timeoutSeconds": 900
+    }
+  ]
+}

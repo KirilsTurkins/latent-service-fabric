@@ -1,12 +1,15 @@
 """Closed finite protocol outcomes, explicit verification and original owners."""
+import asyncio
 import hashlib
 import json
 from pathlib import Path
+import ssl
 import tempfile
 import unittest
 from unittest import mock
 
 from tools import qualify_go_smtp_tls_runtime as runtime
+from tools.installed_smtp_tls_peer import StartTlsPeer
 from tools import go_network_read_barrier as network_runtime
 from tools import qualify_go_published_smtp as published
 
@@ -14,6 +17,122 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GoSmtpTlsRuntimeTests(unittest.TestCase):
+    def test_installed_peer_speaks_smtp_on_the_original_loopback_socket(self):
+        async def exchange(port):
+            async with asyncio.timeout(3):
+                reader, writer = await asyncio.open_connection('127.0.0.1', port)
+                try:
+                    self.assertEqual(await reader.readline(), b'220 mail.stream.test\r\n')
+                    writer.write(b'EHLO localhost\r\n')
+                    await writer.drain()
+                    self.assertEqual(await reader.readline(), b'250-mail.stream.test\r\n')
+                    self.assertEqual(await reader.readline(), b'250 STARTTLS\r\n')
+                    writer.write(b'NOOP\r\nQUIT\r\n')
+                    await writer.drain()
+                    self.assertEqual(await reader.readline(), b'250 OK\r\n')
+                    self.assertEqual(await reader.readline(), b'221 Bye\r\n')
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+
+        with tempfile.TemporaryDirectory() as work:
+            peer = StartTlsPeer(Path(work) / 'certificates')
+            try:
+                peer.loop.run_until_complete(exchange(peer.port))
+                peer.check()
+                self.assertEqual((peer.attempts, peer.rejected, peer.expired), (1, 0, 0))
+                self.assertTrue(peer.sessions[0]['noop'] and peer.sessions[0]['quit'])
+                self.assertFalse(peer.sessions[0]['upgraded'])
+            finally:
+                peer.close()
+
+    def test_starttls_handoff_during_a_yielding_reply_and_original_secure_eof(self):
+        class DelayedReplyPeer(StartTlsPeer):
+            async def exchange(self, reader, writer):
+                write, drain = writer.write, writer.drain
+                gate, plaintext = asyncio.Event(), asyncio.Event()
+                feed = reader.feed_data
+
+                def record(data):
+                    if handoffs and handoffs[-1][1] is gate and not gate.is_set():
+                        plaintext.set()
+                    feed(data)
+
+                reader.feed_data = record
+
+                def send(data):
+                    if data == b'220 Begin TLS\r\n':
+                        handoffs.append((writer.transport.is_reading(), gate, plaintext))
+                    write(data)
+
+                async def wait_for_client():
+                    if handoffs and handoffs[-1][1] is gate:
+                        await gate.wait()
+                    await drain()
+
+                writer.write, writer.drain = send, wait_for_client
+                await super().exchange(reader, writer)
+
+        async def session(peer, finish):
+            context = ssl.create_default_context(cadata=peer.root_pem)
+            async with asyncio.timeout(5):
+                reader, writer = await asyncio.open_connection('127.0.0.1', peer.port)
+                plaintext = None
+                try:
+                    self.assertTrue((await reader.readline()).startswith(b'220 '))
+                    writer.write(b'EHLO localhost\r\n')
+                    self.assertTrue((await reader.readline()).startswith(b'250-'))
+                    self.assertEqual(await reader.readline(), b'250 STARTTLS\r\n')
+                    writer.write(b'STARTTLS\r\n')
+                    self.assertEqual(await reader.readline(), b'220 Begin TLS\r\n')
+                    reading, gate, plaintext = handoffs[-1]
+                    sent = asyncio.Event()
+                    transport = writer.transport
+                    write = transport.write
+
+                    def send_client_hello(data):
+                        write(data)
+                        sent.set()
+
+                    transport.write = send_client_hello
+                    handshake = asyncio.create_task(writer.start_tls(context, server_hostname=peer.server_name))
+                    try:
+                        # IOCP can complete a paused read before the socket reports
+                        # readiness. Observe the actual client write on either event loop.
+                        await sent.wait()
+                        if reading:
+                            await plaintext.wait()
+                            handshake.cancel()
+                            await asyncio.gather(handshake, return_exceptions=True)
+                            self.fail('ClientHello reached the plaintext SMTP reader')
+                    finally:
+                        transport.write = write
+                        gate.set()
+                    await handshake
+                    writer.write(b'EHLO localhost\r\n')
+                    self.assertEqual(await reader.readline(), b'250 mail.stream.test\r\n')
+                    if finish:
+                        writer.write(b'NOOP\r\nQUIT\r\n')
+                        self.assertEqual(await reader.readline(), b'250 OK\r\n')
+                        self.assertEqual(await reader.readline(), b'221 Bye\r\n')
+                finally:
+                    writer.close()
+                    if plaintext is None or not plaintext.is_set():
+                        await writer.wait_closed()
+
+        with tempfile.TemporaryDirectory() as work:
+            handoffs = []
+            peer = DelayedReplyPeer(Path(work) / 'certificates')
+            try:
+                for finish in (True, False):
+                    peer.loop.run_until_complete(session(peer, finish))
+                    peer.check()
+                self.assertEqual((peer.attempts, peer.rejected, peer.expired), (2, 1, 0))
+                self.assertEqual([(s['phase'], s['failure'], s['noop'], s['quit']) for s in peer.sessions],
+                                 [('complete', None, True, True), ('tls-command', 'peer-eof', False, False)])
+            finally:
+                peer.close()
+
     def rows(self, program='standard'):
         result = []
         cases = {'standard': runtime.EXPECTED, 'published': runtime.PUBLISHED_EXPECTED,
@@ -231,6 +350,28 @@ class GoSmtpTlsRuntimeTests(unittest.TestCase):
                 changed_assets[0]['files'] = []
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 published.graph_evidence(declaration, changed_native, changed_assets)
+
+        # An application can instead require one local module. All three original
+        # library versions must then be selected through that owner.
+        private = 'outside.invalid/ordinary'
+        local_id = 'captured-local'
+        declaration = {'Module': {'Path': 'wit_component'}, 'Require': [{'Path': private, 'Version': 'v0.0.0'}]}
+        native['nodes'].append({'id': local_id, 'path': private, 'version': 'v0.0.0', 'indirect': False})
+        for row in native['nodes']:
+            if row['path'] in published.LIBRARIES:
+                row['indirect'] = True
+        native['edges'] = [row for row in native['edges'] if row['owner'] != 'wit_component']
+        native['edges'].append({'owner': 'wit_component', 'selected': local_id})
+        native['edges'].extend({'owner': private + '@v0.0.0', 'dependency': name + '@' + version,
+                                'selected': ids[name]} for name, (version, _) in published.LIBRARIES.items())
+        assets.append({'id': local_id, 'role': 'application', 'metadata': {
+            'assetType': 'local-module', 'module': private, 'version': 'v0.0.0'}})
+        captured = published.graph_evidence(declaration, native, assets, outside_module=private)
+        self.assertEqual([row['artifact'] for row in captured['applicationLibraries']], [local_id])
+        self.assertEqual(len(captured['transitiveEdges']), 5)
+        native['edges'].pop()
+        with self.assertRaisesRegex(ValueError, 'transitive-edge-missing'):
+            published.graph_evidence(declaration, native, assets, outside_module=private)
 
     def test_published_client_uses_original_factories_and_separate_pre_network_timer(self):
         root = ROOT / 'sdk/go-guest/runtime/published-smtp-conformance'

@@ -159,6 +159,7 @@ fn operation(contract: &str, name: &str) -> bool {
         "latent:http/client@0.2.0" => &["send"],
         "latent:network/streams@0.1.0" => &[
             "connect",
+            "resolve-ipv4",
             "read",
             "write",
             "ready",

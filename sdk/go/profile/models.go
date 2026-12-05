@@ -396,6 +396,7 @@ type CapabilityResourceUsage struct {
 	Counters                     map[string]uint64
 	Unavailable                  []string
 	StreamQuarantinedConnections *uint64
+	StreamWaitingReads           *uint64
 }
 
 type ListCapabilitiesResponse struct {

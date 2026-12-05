@@ -649,8 +649,10 @@ internal static class AggregateTaskWait
         var timerPump = DetachTimerPumpBatch(module, reader);
         var waitAny = InstallWaitAnyCleanup(module, reader, task);
 
+        var monitor = MonitorCondition.Install(module, reader, shim, eventContext[0]);
         var receipt = new {
-            patch = "latent.dotnet.wait-all.v8", profile = "dotnet-aggregate-task-wait-candidate-v8",
+            patch = "latent.dotnet.wait-all.v9", profile = "dotnet-aggregate-task-wait-candidate-v9",
+            monitorWait = monitor.Receipt,
             waitAny = waitAny.Receipt,
             prefetchedPollReadiness = "original-dispatch-slot-before-blocking-poll",
             originalMethods = Originals.Select((row, index) => new {
@@ -692,7 +694,7 @@ internal static class AggregateTaskWait
             nonWasi = "original-MRES-Wait-entry-without-duplicate-validation",
             productionSelected = false, qualificationComplete = false, limitsChanged = false,
         };
-        return (members.Append(check).Append(timerPump.Method).Append(simpleWait).Append(wait).Append(waitAny.Core).ToArray(), receipt, remainders, timerPump.Original);
+        return (members.Append(check).Append(timerPump.Method).Append(simpleWait).Append(wait).Append(waitAny.Core).Concat(monitor.Changed).ToArray(), receipt, remainders, timerPump.Original);
     }
 
     internal static void VerifyRemainders(ModuleDefinition module, IReadOnlyDictionary<string, string> expected)

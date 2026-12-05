@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use latent_core::{Metadata, PlatformError};
 use latent_node::{NodeTopologyEntry, NodeTopologySource, NodeTopologyWriter, ResourceOwnership};
 use latent_scheduler::{CellClass, LocalScheduler};
+use latent_state::{protected_store::ProtectedStoreOwner, store_io::StoreIoLimits};
 use latent_wasmtime::{RuntimeResourceSnapshot, WasmtimeBackend};
 use latent_wire::invocation::ActivationCleanupHandle;
 
@@ -27,6 +28,7 @@ pub(in crate::standalone) struct TopologySource {
     policies: Option<latent_policy::capability::PolicyControlHandle>,
     catalog: Option<Arc<latent_artifacts::DirectoryArtifactRepository>>,
     audit: Option<latent_audit::AuditHandle>,
+    state_storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
 }
 
 impl TopologySource {
@@ -70,6 +72,7 @@ impl TopologySource {
             policies: None,
             catalog: None,
             audit: None,
+            state_storage: None,
         }
     }
 
@@ -108,6 +111,33 @@ impl TopologySource {
         self.policies = policies;
         self
     }
+    pub(in crate::standalone) fn with_state_storage(
+        mut self,
+        storage: Option<(Weak<ProtectedStoreOwner>, StoreIoLimits, u64)>,
+    ) -> Self {
+        self.state_storage = storage;
+        self
+    }
+
+    fn state_storage_rows(
+        &self,
+        writer: &mut NodeTopologyWriter<'_>,
+    ) -> Result<bool, PlatformError> {
+        let Some((owner, limits, maximum_file_bytes)) = &self.state_storage else {
+            return Ok(true);
+        };
+        let store = owner.upgrade();
+        let observed = store.as_ref().and_then(|store| store.snapshot().ok());
+        let file_bytes = store
+            .as_ref()
+            .and_then(|store| store.file_capacity().ok())
+            .map(|capacity| capacity.observed_bytes);
+        write_rows(
+            writer,
+            optional::state_storage_rows(limits, observed, *maximum_file_bytes, file_bytes),
+        )
+    }
+
     fn policy_rows(&self, writer: &mut NodeTopologyWriter<'_>) -> Result<bool, PlatformError> {
         if let Some(handle) = &self.policies {
             if !write_rows(
@@ -149,7 +179,10 @@ impl NodeTopologySource for TopologySource {
                 }
             }
         }
-        if !self.audit_rows(writer)? || !self.http_rows(writer)? {
+        if !self.audit_rows(writer)?
+            || !self.http_rows(writer)?
+            || !self.state_storage_rows(writer)?
+        {
             return Ok(false);
         }
         // All five possible classes form a fixed bound, including disabled ones.

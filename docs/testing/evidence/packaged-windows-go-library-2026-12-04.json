@@ -1,0 +1,205 @@
+{
+  "scope": "Windows x64 development controller, managed Ubuntu 24.04 WSL2 and signed local-experimental-v1 node",
+  "source": "2186165dc71063b02da6781e269a11ab4cd0f6c2",
+  "version": "0.1.0-alpha.5",
+  "artifacts": {
+    "windows": {
+      "run": 47241205061,
+      "artifactId": 15807130529,
+      "sha256": "sha256:737eba980c8d23064ef5f4f888850468518300799a1e9471d80076826f4f314f",
+      "bytes": 22051015,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47241205061/artifacts/15807130529"
+    },
+    "wsl": {
+      "run": 47241205061,
+      "artifactId": 15797965624,
+      "sha256": "sha256:8a265656bf1da68199bcd34f42adb4eb3628a30940bb2978d508aae033a966e6",
+      "bytes": 68255214,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47241205061/artifacts/15797965624"
+    },
+    "go": {
+      "run": 47241205061,
+      "artifactId": 15795725029,
+      "sha256": "sha256:3beb3142bd40de6b0ac352833e145224534e56fb7d5bd53501f17a78ed905eee",
+      "bytes": 95686624,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47241205061/artifacts/15795725029"
+    },
+    "native": {
+      "run": 47241189159,
+      "artifactId": 15797281281,
+      "sha256": "sha256:3c038cacbe252d343fc7b77683ba2d3fa42002ccf5fce10722b99281d6031a7c",
+      "bytes": 41767793,
+      "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47241189159/artifacts/15797281281"
+    }
+  },
+  "runtime": {
+    "profile": "local-experimental-v1",
+    "activationReady": true,
+    "compilerPublisherAuthenticated": true,
+    "installedInventory": "sha256:d3759be498f2794f17a151768b4cf4e77c3433d13867f52541973528288ad45a",
+    "hostAbi": "lsf-host-abi-phase3-v5",
+    "wslImage": "sha256:725b8e8659dac82642e0d32897c26e1f63c3e44b777e8a6910240b2f68569d94",
+    "wslHelper": "sha256:d4faaf5721ba6b2e2080812613cdea8c179e857910105da1d8c0afda5cba037c"
+  },
+  "application": {
+    "modules": [
+      "github.com/mattn/go-runewidth@v0.0.16",
+      "github.com/rivo/uniseg@v0.2.0",
+      "packages.example.test/widthlabel@v0.0.0"
+    ],
+    "goMod": "sha256:6a3ba7db55f6876e2f284fabd206a74d1cdd1c743b025f99fa5eaa7a7627d6c1",
+    "goSum": "sha256:c82448c32b7776619bebf5d49d136951c1122af034a7ab3130a014d562598dfc",
+    "dependencyLock": "sha256:f38fa5cfb81956ca1214cf8aa7fb286610e542eb5aaee8a65feb2222917658f7",
+    "localReplacementDirectoryPresentAtBuild": false,
+    "reviewedInputArchive": "sha256:32cede3d52921bc1eff5c243439e7b9c6e5044305ccb252d425ac368108bd905",
+    "source": "sha256:a4d65f12d5d7134f2aef190161ec31853cf9892398e03e43121dcbf3eb2e47d2",
+    "recipe": "sha256:b8caea903e6444c14ea412da382b8fcef5ce71e76152625e334976429a209fbe",
+    "toolInventory": "sha256:a471b76d31dafdb1126f209b516fd0fa0a27ceb33fbc1def2f523e5e871dc6eb",
+    "template": "sha256:77e6a16b81bd11f581ceb32c1011d3ddff0eaa8f7660f8fec07d0d7afac59839",
+    "buildKey": "sha256:f868f6fb031ed57eeeaa7629aac4ff203c003d4f3e08f16799869f53bed97ae8",
+    "component": "sha256:cf59da411a06fed05791ce0c8ace962bb790655a202ead8f3df1c3c89ea376e6"
+  },
+  "commandStates": {
+    "doctor": "passed",
+    "acquire-wsl": "passed",
+    "provision": "passed",
+    "workspace": "passed",
+    "runtime": "passed",
+    "compiler": "passed",
+    "acquire-go": "passed",
+    "init": "passed",
+    "trust": "passed",
+    "build": "passed",
+    "prepare": "passed",
+    "deploy": "passed"
+  },
+  "scenarios": [
+    {
+      "id": "width-0",
+      "input": [
+        "Ada"
+      ],
+      "observedPayload": [
+        {
+          "ok": "receipt-width:3"
+        }
+      ],
+      "inputSha256": "sha256:ef51432249b4415547723843d22c923719d51493a177a4bb4cd312e840c70e37",
+      "payloadSha256": "sha256:c2985c43463e209345b74a32cae86bad7819388a6ef4b9e1c8249561ef208903",
+      "category": "success",
+      "status": "passed",
+      "outcomeKnown": true,
+      "targetMatches": true
+    },
+    {
+      "id": "width-1",
+      "input": [
+        " Grüße "
+      ],
+      "observedPayload": [
+        {
+          "ok": "receipt-width:5"
+        }
+      ],
+      "inputSha256": "sha256:a9dd51fe609d0dc1c13c23dd8b5246201ac84a2ff7572d0eb4b8e5a3bb771ed3",
+      "payloadSha256": "sha256:0e52523907bf7ae3ff64a560c8dcca0820f9d93d6d7aab4cb9e115c972f3903d",
+      "category": "success",
+      "status": "passed",
+      "outcomeKnown": true,
+      "targetMatches": true
+    },
+    {
+      "id": "width-2",
+      "input": [
+        " "
+      ],
+      "observedPayload": [
+        {
+          "err": "Please enter a name."
+        }
+      ],
+      "inputSha256": "sha256:418386ee404c8f44a64ad6422cd07f032b6ce04f9ad1471397dcfb0a03a0d2f1",
+      "payloadSha256": "sha256:45ed64462316c8649ae617131bd9e47389367ba5704e1f0a2647717b393ed11d",
+      "category": "declared-error",
+      "status": "passed",
+      "outcomeKnown": true,
+      "targetMatches": true
+    },
+    {
+      "id": "width-3",
+      "input": [
+        "界A"
+      ],
+      "observedPayload": [
+        {
+          "ok": "receipt-width:3"
+        }
+      ],
+      "inputSha256": "sha256:678597eca7416046e1550f06ba4b5067461d2b3f5e60804071d3d7d511c92c09",
+      "payloadSha256": "sha256:c2985c43463e209345b74a32cae86bad7819388a6ef4b9e1c8249561ef208903",
+      "category": "success",
+      "status": "passed",
+      "outcomeKnown": true,
+      "targetMatches": true
+    },
+    {
+      "id": "width-4",
+      "input": [
+        "é"
+      ],
+      "observedPayload": [
+        {
+          "ok": "receipt-width:1"
+        }
+      ],
+      "inputSha256": "sha256:32860394d411eb384be988968561412199087c5fd8be3004ef5516db217fb254",
+      "payloadSha256": "sha256:0730eb62a5d51e20aca01fd568962a4f0180c7287b39d4f8ca557c3f734b033c",
+      "category": "success",
+      "status": "passed",
+      "outcomeKnown": true,
+      "targetMatches": true
+    }
+  ],
+  "shutdown": {
+    "nodeReaped": true,
+    "clean": true,
+    "provider": {
+      "blobHandles": 0,
+      "blobStages": 0,
+      "blobWork": 0,
+      "calls": 0,
+      "clean": true,
+      "cleanupJobs": 0,
+      "connections": 0,
+      "controlOwners": 0,
+      "failedCleanup": 0,
+      "handles": 0,
+      "ioCalls": 0,
+      "ioRetainedBytes": 0,
+      "pendingRequests": 0,
+      "results": 0,
+      "runningRequests": 0,
+      "secretGenerations": 0,
+      "secretReferences": 0,
+      "sessions": 0,
+      "workers": 0
+    },
+    "status": "stopped"
+  },
+  "windowsCache": {
+    "previousControllerSource": "cfef0efeb574d17c0d2f5080d27f31e4112e985c",
+    "previousFilesExtracted": 1231,
+    "archiveEntries": 1605,
+    "firstUnextractedMember": "templates/go/greeting/app/vendor/lsf/sdk/go-guest/runtime/checkpoints-captured-conformance/module/go.mod",
+    "firstMissingDirectoryPathLength": 250,
+    "previousAcquisitionCode": "invalid-or-unavailable-input-inspect-doctor",
+    "currentController": "source entry point in this change",
+    "signedToolArchive": "sha256:512bf9cf4f117120fd99aa1d75398d0fc811c6663b5f2139ccf5e4e740cc2176",
+    "registryLongPathsEnabled": false,
+    "longestVerifiedAbsolutePath": 341,
+    "freshAndCachedAcquisitions": 2,
+    "cacheFilesVerified": 1605,
+    "scaffoldFilesVerified": 136,
+    "scaffoldTemplate": "sha256:61fabfa2506cfef3b2df094d76fbde1aa41e3734eae48338ff726da8e59d83e7"
+  }
+}

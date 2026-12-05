@@ -3,7 +3,11 @@
 use super::{session::PendingBinding, waiting::WaitingCall, work::PendingWork};
 use super::{CapabilitySession, PlatformError, ProviderCall};
 use latent_executor::PreparationReadWait;
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::{
+    future::Future,
+    ops::Deref,
+    sync::{Arc, Mutex, MutexGuard, TryLockError},
+};
 
 /// Session-table contention is identified at the lock itself. A provider or
 /// route fence returning an arbitrary resource error cannot request a wait.
@@ -137,46 +141,70 @@ impl CapabilitySession {
             .await
     }
 
-    async fn begin_local_call(
+    /// Prepare a bounded task admission while the Store is available. The
+    /// returned future owns its original waiter and timer. Dropping the Store
+    /// still closes the session and prevents a pending admission from succeeding.
+    pub fn prepare_host_task_transition(
+        &self,
+        transition: HostTaskTransition,
+        wait: Arc<dyn PreparationReadWait>,
+    ) -> impl Future<Output = Result<ProviderCall, PlatformError>> + Send + 'static {
+        self.begin_local_call(LocalCall::Task(transition), wait)
+    }
+
+    fn begin_local_call<W>(
         &self,
         operation: LocalCall,
-        wait: &dyn PreparationReadWait,
-    ) -> Result<ProviderCall, PlatformError> {
-        let mut binding = PendingBinding::new(self, operation);
-        let window = Window::new(wait, self.core.deadline.monotonic())
-            .map_err(|failure| binding.observe_failure(failure))?;
-        let waiting = WaitingCall::new(self).map_err(|failure| binding.observe_failure(failure))?;
-        let result = async {
-            loop {
-                waiting.check()?;
-                match binding.attempt() {
-                    Ok(row) => break Ok(row),
-                    Err(failure) => {
-                        if binding.entered() || !window.pause(&failure, &waiting, None).await? {
-                            break Err(failure.into());
+        wait: W,
+    ) -> impl Future<Output = Result<ProviderCall, PlatformError>> + Send + use<W>
+    where
+        W: Deref + Send + Sync,
+        W::Target: PreparationReadWait,
+    {
+        let prepared = (|| {
+            let mut binding = PendingBinding::new(self, operation);
+            let window = Window::new(wait, self.core.deadline.monotonic())
+                .map_err(|failure| binding.observe_failure(failure))?;
+            let waiting =
+                WaitingCall::new(self).map_err(|failure| binding.observe_failure(failure))?;
+            Ok::<_, PlatformError>((binding, window, waiting))
+        })();
+        async move {
+            let (mut binding, window, waiting) = prepared?;
+            let result = async {
+                loop {
+                    waiting.check()?;
+                    match binding.attempt() {
+                        Ok(row) => break Ok(row),
+                        Err(failure) => {
+                            if binding.entered() || !window.pause(&failure, &waiting, None).await? {
+                                break Err(failure.into());
+                            }
                         }
                     }
                 }
             }
-        }
-        .await;
-        binding.observe(&result);
-        let mut work = PendingWork::new(self, result?, operation);
-        loop {
-            waiting.check()?;
-            match work.attempt() {
-                Ok(()) => break,
-                Err(failure) => {
-                    if work.entered() || !window.pause(&failure, &waiting, work.deadline()).await? {
-                        return Err(failure.into());
+            .await;
+            binding.observe(&result);
+            let mut work = PendingWork::new(&waiting.core, result?, operation);
+            loop {
+                waiting.check()?;
+                match work.attempt() {
+                    Ok(()) => break,
+                    Err(failure) => {
+                        if work.entered()
+                            || !window.pause(&failure, &waiting, work.deadline()).await?
+                        {
+                            return Err(failure.into());
+                        }
                     }
                 }
             }
+            // The lookup is closed by PendingBinding, but the affine call retains
+            // its row until the adapter actually finishes. No guard reaches await.
+            let call = work.finish();
+            call.require_host_mode()?;
+            Ok(call)
         }
-        // The lookup is closed by PendingBinding, but the affine call retains
-        // its row until the adapter actually finishes. No guard reaches await.
-        let call = work.finish();
-        call.require_host_mode()?;
-        Ok(call)
     }
 }

@@ -81,6 +81,28 @@ class PublicFixtureAcquisitionTests(unittest.TestCase):
         self.assertEqual(self.process.call_count, 1)
         self.assertEqual(self.commands.records[0]['stage'], 'default-client-native-resolve')
 
+    def test_mirror_fixture_retries_exact_public_rate_limit_and_preserves_input(self):
+        self.declaration['repositories'] = [{'id': 'central-mirror', 'url': owner.CENTRAL_MIRROR}]
+        self.declare()
+        before = owner.snapshot(self.app)
+        self.outcomes(self.failure(), None)
+        self.assertEqual(self.resolve().name, 'candidate-attempt-2.json')
+        self.assertEqual(owner.snapshot(self.app), before)
+
+    def test_published_webb_retry_returns_the_successful_candidate_for_review(self):
+        self.declaration['repositories'] = [{'id': 'central-mirror', 'url': owner.CENTRAL_MIRROR}]
+        self.declaration['dependencies'][0].update(group='com.goebl', name='david-webb', version='1.3.0')
+        self.declare()
+        before = owner.snapshot(self.app)
+        self.outcomes(self.failure(), None)
+        selected = owner.resolve_candidate(self.commands, self.app, self.root / 'webb-candidate.json',
+                                           coordinate='com.goebl:david-webb:1.3.0', stage_name='webb-native-resolve')
+        self.assertEqual(selected.name, 'webb-candidate-attempt-2.json')
+        self.assertEqual(selected.read_bytes(), self.success)
+        self.assertEqual([row['stage'] for row in self.commands.records],
+                         ['webb-native-resolve', 'webb-native-resolve-attempt-2'])
+        self.assertEqual(owner.snapshot(self.app), before)
+
     def test_throttle_uses_fresh_candidates_and_retains_all_failure_evidence(self):
         self.outcomes(self.failure(), self.failure(), None)
         deadline = self.commands.deadline

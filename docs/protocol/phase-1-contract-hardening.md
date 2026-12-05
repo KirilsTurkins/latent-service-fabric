@@ -754,6 +754,8 @@ unknown tag, and the fixed counter map retains exactly its previous keys, so
 older closed-map CLI validation continues to accept the response. The six
 profile models preserve field presence; no new permission or readiness follows.
 
-The pinned Buf 1.72.0 descriptor contract and generated client profiles include
-this single optional field and its synthetic presence oneof. Existing field
-numbers, RPC signatures and counter keys are unchanged.
+Field 5, `stream_waiting_reads`, is an optional `uint64` in the same node-only
+response. It counts authorized blocking reads awaiting readiness on their
+original sockets. Its value is bounded by both connections and pending
+operations. Older protobuf readers discard the field. The pinned Buf 1.72.0
+descriptor and client profiles preserve absence and observed zero for each field.

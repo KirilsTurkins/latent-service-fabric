@@ -334,10 +334,25 @@ Different versions require `--upgrade` and a publisher-authenticated exact
 predecessor entry matching version, source commit and archive digest, unchanged
 Wasmtime/host ABI/dynamic dependencies, no migration and successful candidate
 `check-config` under the service identity before stopping the old node.
-The initial compatibility policy has **no cross-version predecessors**; it
-therefore rejects every cross-version upgrade/downgrade until a reviewed pair
-with actual migration/retention evidence is added. A running server upgrade also
-requires `--start`. Four release inventories are the hard retention ceiling.
+Consult the new release's signed `compatibility.upgradeFrom` entries for the
+approved predecessor. A running server upgrade also requires `--start`.
+Four release inventories are the hard retention ceiling.
+
+For an existing stateful installation, the candidate checks retained
+transaction formats after physical stop and before release selection. If that
+check refuses a rootless upgrade, use the independently verified candidate
+bootstrap to run the still-selected original release explicitly.
+
+```bash
+python3 -I ./lsf-install.pyz run-local --directory "$LSF_ROOT" --original-after-refused-upgrade
+```
+
+This checks the original release inventory and uses the existing exclusive run
+lock. It preserves the refused upgrade journal. Stop the original node cleanly
+before retrying the same verified upgrade with `--resume`. Once the candidate
+passes retained-state preflight, use that same verified candidate and
+`--resume` to finish any interrupted activation.
+
 New examples never overwrite operator configuration. An external-profile compiler
 change additionally requires `--approve-compiler-sha256` with the exact new
 authenticated digest. Only that explicitly approved configuration field changes,

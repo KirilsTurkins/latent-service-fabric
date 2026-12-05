@@ -133,6 +133,16 @@ impl<T> NativeVec<T> {
         Ok(())
     }
 
+    /// Move the backing and its charge together. A reentrant user of the
+    /// empty source still allocates against the same Store.
+    pub(crate) fn take_buffer(&mut self) -> Self {
+        let empty = Self {
+            memory: self.memory.clone(),
+            ..Self::default()
+        };
+        core::mem::replace(self, empty)
+    }
+
     /// Stage an empty replacement without changing any current element or owner.
     pub(crate) fn prepare_capacity(&self, required: usize) -> Result<Option<Self>> {
         if self.memory.is_none() || required <= self.values.capacity() {

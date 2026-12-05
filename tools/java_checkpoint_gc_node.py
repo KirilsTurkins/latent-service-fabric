@@ -43,14 +43,14 @@ def configuration(settings, capsule):
     return settings
 
 
-def invoke(client,target,mode,label,component,*,diagnostic=None):
+def invoke(client,target,mode,label,component,*,diagnostic=None,expected=fixture.EXPECTED):
     revision=selected_revision(client,target)
     row=call(client,target,'greeting','greet',[mode],label)
     require(revision['releaseDigest']==component and row['processReaped']
         and row['response']['outcomeKnown'] and row['response']['data']['resolvedRevision']==revision,
         'java-checkpoint-actual-known-signed-revision')
     usage=row['response']['data']['consumption']
-    matched = row['exitCode']==0 and row['decoded']==[{'ok':fixture.EXPECTED[mode]}]
+    matched = row['exitCode']==0 and row['decoded']==[{'ok':expected[mode]}]
     if not matched and diagnostic is not None:
         node, native, output = diagnostic
         from tools.java_checkpoint_gc_fault_frames import capture
@@ -63,7 +63,7 @@ def invoke(client,target,mode,label,component,*,diagnostic=None):
     return row
 
 
-def execute(artifact,native,output,deadline,component,*,diagnostic=False):
+def execute(artifact,native,output,deadline,component,*,diagnostic=False,expected=fixture.EXPECTED):
     output=fresh(output)
     seconds=int(min(600,deadline-time.monotonic()))
     require(seconds>=120,'java-checkpoint-reserved-runtime-window')
@@ -117,7 +117,7 @@ def execute(artifact,native,output,deadline,component,*,diagnostic=False):
                 for index,(tenant,mode) in enumerate(CASES):
                     selected,target=clients[tenant],targets[tenant];label=f'checkpoint-{index}-{tenant}-{mode}'
                     context=(node,file_identity(native['latentd']),output) if diagnostic else None
-                    row=invoke(selected,target,mode,label,component,diagnostic=context)
+                    row=invoke(selected,target,mode,label,component,diagnostic=context,expected=expected)
                     record['cases'].append({'tenant':tenant,'mode':mode,'invocation':row,
                         'retirement':retire(selected,probe,target,output,label)})
                     write_workflow_receipt(output/f'progress-{index}.json',record)

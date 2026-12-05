@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.native_runtime import archive, checks, configuration, files, lifecycle, verify
+from tools.native_runtime import archive, checks, cli, configuration, files, lifecycle, verify
 from tools.native_runtime.common import InstallError, document, encode, execute
 from tools.native_runtime.layout import Layout
 from tools.native_runtime_build import assemble, bootstrap, dependency_inventory, shared_license
@@ -43,7 +43,7 @@ def fixture(version: str = "0.1.0-test.1") -> tuple[dict, bytes]:
     executable = hashlib.sha256(payloads["bin/latent-aot-compiler"]).hexdigest()
     metadata = {"schemaVersion": "latent.native-release.v1", "version": version, "sourceCommit": "a" * 40,
                 "target": verify.TARGET, "toolchain": {"rust": "1.97.1", "lockSha256": "b" * 64},
-                "engine": {"wasmtimeVersion": "48.0.10", "hostAbiProfile": "lsf-host-abi-phase3-v5",
+                "engine": {"wasmtimeVersion": "48.0.11", "hostAbiProfile": "lsf-host-abi-phase3-v5",
                            "compilerSha256": executable, "dynamicDependencies": ["libc.so.6"]},
                 "platform": dict(verify.PLATFORM),
                 "compatibility": {"installerFormat": 1, "nodeConfigFormat": 1, "migration": "none", "upgradeFrom": []},
@@ -213,10 +213,10 @@ class ManifestTests(unittest.TestCase):
         from tools import host_codec_wasmtime as codec_wasmtime
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         current = [source for source in policy["sources"]
-                   if source["donor"] == {"name": "wasmtime", "version": "48.0.10", "file": "LICENSE"}]
+                   if source["donor"] == {"name": "wasmtime", "version": "48.0.11", "file": "LICENSE"}]
         self.assertEqual(len(current), 1)
         source = current[0]
-        self.assertEqual(source["sourceCommit"], "0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d")
+        self.assertEqual(source["sourceCommit"], "4a166e807614dfd4fd21a7deff9b53983e1b7651")
         self.assertEqual(source["sha256"], "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5")
         self.assertEqual(len(source["packages"]), 14)
         locks = [tomllib.loads((ROOT / name).read_text())["package"]
@@ -224,7 +224,7 @@ class ManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.10", "source": "registry+example",
+            donor = {"name": "wasmtime", "version": "48.0.11", "source": "registry+example",
                      "repository": source["repository"], "license": source["license"],
                      "manifest_path": str(directory / "Cargo.toml")}
             for lock in locks:
@@ -250,7 +250,7 @@ class ManifestTests(unittest.TestCase):
                                 self.assertEqual(evidence["nativeCohort"], codec_wasmtime.COHORT)
                                 self.assertEqual(evidence["donorSourceRecordSha256"], codec_wasmtime.RECORD_SHA256)
                                 self.assertEqual(evidence["donorUpstreamArchiveSha256"],
-                                    "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1")
+                                    "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8")
                             else:
                                 self.assertEqual(evidence["donorCrateSha256"], selected["wasmtime"]["checksum"])
                             for sources in ([entry for entry in policy["sources"] if entry is not source],
@@ -271,13 +271,13 @@ class ManifestTests(unittest.TestCase):
                 return shared_license(child, donors, checksums, policy)
         policy = json.loads((ROOT / "packaging/linux/license-sources.json").read_bytes())
         source = next(row for row in policy["sources"]
-                      if row["donor"] == {"name": "wasmtime", "version": "48.0.10", "file": "LICENSE"})
+                      if row["donor"] == {"name": "wasmtime", "version": "48.0.11", "file": "LICENSE"})
         lock = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
         child_lock = next(row for row in lock if row["name"] == "wasmtime-internal-core")
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / ".cargo_vcs_info.json").write_bytes(encode({"git": {"sha1": source["sourceCommit"]}}))
-            donor = {"name": "wasmtime", "version": "48.0.10", "source": None,
+            donor = {"name": "wasmtime", "version": "48.0.11", "source": None,
                 "repository": source["repository"], "license": source["license"],
                 "manifest_path": str(ROOT / codec_wasmtime.PROVIDER / "Cargo.toml")}
             child = {**donor, "name": child_lock["name"], "version": child_lock["version"],
@@ -759,7 +759,7 @@ class LifecycleTests(unittest.TestCase):
             def preflight(*_, retained_state=False, **__):
                 self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
                 if retained_state:
-                    raise InstallError("retained-transaction-state-check-failed")
+                    raise InstallError(lifecycle.RETAINED_PREFLIGHT_REFUSED)
                 return {"syntheticCheck": True}
 
             self.probe.side_effect = preflight
@@ -768,7 +768,39 @@ class LifecycleTests(unittest.TestCase):
                     self.install(candidate, upgrade=True)
             self.assertEqual(self.layout.state.read_bytes(), original)
             self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
-            self.assertTrue(self.layout.transaction.exists())
+            pending = self.layout.transaction.read_bytes()
+            run = ["run-local", "--directory", str(self.layout.prefix)]
+            with self.assertRaisesRegex(InstallError, "finish-interrupted-installation-before-running"):
+                cli.dispatch(cli.parser().parse_args(run))
+            recover = cli.parser().parse_args([*run, "--original-after-refused-upgrade"])
+            original_executable = self.layout.prefix / "releases" / first.metadata["version"] / "bin" / "latentd"
+            with patch.object(checks, "preflight"), patch.object(cli.os, "chdir"), \
+                    patch.object(cli.os, "execve", side_effect=SystemExit(0)) as launch:
+                with self.assertRaises(SystemExit) as exited:
+                    cli.dispatch(recover)
+                self.assertEqual(exited.exception.code, 0)
+                self.assertEqual(launch.call_args.args[0], str(original_executable))
+                original_bytes = original_executable.read_bytes()
+                original_executable.write_bytes(b"unexpected runtime content")
+                with self.assertRaises(InstallError):
+                    cli.dispatch(recover)
+                original_executable.write_bytes(original_bytes)
+                self.assertEqual(launch.call_count, 1)
+            self.assertEqual(self.layout.transaction.read_bytes(), pending)
+            self.probe.side_effect = None
+            with selected(self.root, "0.1.0-test.2", first.metadata) as candidate:
+                # The resumed candidate passed preflight, but stopped before
+                # selection while the old symlink was still in place.
+                with patch.object(lifecycle, "approve_compiler",
+                                  side_effect=InstallError("interrupted-activation")):
+                    with self.assertRaisesRegex(InstallError, "interrupted-activation"):
+                        self.install(candidate, upgrade=True, resume=True)
+                self.assertEqual(os.readlink(self.layout.current), "releases/" + first.metadata["version"])
+                with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
+                    cli.dispatch(recover)
+                self.install(candidate, upgrade=True, resume=True)
+            with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
+                cli.dispatch(recover)
 
     def test_first_state_provisioning_creates_private_roots_and_preserves_existing_data(self):
         with selected(self.root) as release:

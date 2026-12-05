@@ -250,7 +250,7 @@ def dispatch(args) -> dict:
                 bundle.verify_cache(destination, selected)
             else:
                 require(sum(1 for _ in cache.iterdir()) < 8, "verified-cache-full-explicit-removal-required")
-                bundle.extract(args.bundle_directory.absolute(), selected, destination)
+                bundle.publish_cache(args.bundle_directory.absolute(), selected, destination)
         return {"bundle": name, "target": selected["target"], "sourceCommit": selected["sourceCommit"], "purpose": "candidate"}
     if args.command in {"provision", "init"}:
         require(len(args.bundle) == 64 and all(c in "0123456789abcdef" for c in args.bundle), "bundle-id-required")

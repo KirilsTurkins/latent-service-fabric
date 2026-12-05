@@ -1,0 +1,58 @@
+{
+  "definition": {
+    "name": "Signed original-socket handoff, immediate transfers and poll",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-bin": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "name": "Exercise the bounded physical TCP provider and original v1 controls",
+        "run": "cargo test --locked -p latent-streams --features development-outbound --lib"
+      },
+      {
+        "name": "Check the exact nominal resources and signed package inputs",
+        "run": "cargo test --locked -p latent-packaging --lib companion_requires_exact_original_authority_flag_order_and_affine_handles"
+      },
+      {
+        "name": "Execute the signed mixed-version guest with real TCP peers",
+        "run": "set -o pipefail\ncargo test --locked -p latent-wasmtime --test outbound_streams -- --nocapture 2>&1 | tee \"$RUNNER_TEMP/nonblocking-streams.log\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain the original signed invocation and peer outcomes",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "nonblocking-streams-${{ github.sha }}",
+          "path": "${{ runner.temp }}/nonblocking-streams.log",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 45
+  },
+  "jobId": "signed-companion",
+  "kind": "job",
+  "reviewReason": "Verify the physical stream provider, exact v2 resource contract and signed mixed-version client on one original socket.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/nonblocking-streams.yml"
+}

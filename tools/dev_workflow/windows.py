@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 from .common import require
+from .paths import filesystem_path
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 advapi = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -28,11 +29,9 @@ class AttributeTag(ctypes.Structure):
 
 
 def _handle(path: Path, *, folder: bool):
-    name = str(path)
-    require(not name.startswith("\\\\"), "network-state-path-unsupported")
     # No FILE_SHARE_DELETE: a path component cannot be replaced while held.
     # Files also omit FILE_SHARE_WRITE for a stable byte read.
-    handle = kernel.CreateFileW("\\\\?\\" + name, 0x80 if folder else 0x80000000,
+    handle = kernel.CreateFileW(str(filesystem_path(path)), 0x80 if folder else 0x80000000,
                                 3 if folder else 1, None, 3, 0x02200000, None)
     require(handle not in (None, ctypes.c_void_p(-1).value), "windows-protected-open-failed")
     metadata = AttributeTag()
@@ -77,7 +76,7 @@ def check_private(path: Path) -> None:
         wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
     advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = wintypes.BOOL
     descriptor, owner, dacl = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    status = advapi.GetNamedSecurityInfoW(str(path), 1, 5, ctypes.byref(owner), None,
+    status = advapi.GetNamedSecurityInfoW(str(filesystem_path(path)), 1, 5, ctypes.byref(owner), None,
         ctypes.byref(dacl), None, ctypes.byref(descriptor))
     require(status == 0 and dacl.value, "private-windows-dacl-required")
     text = wintypes.LPWSTR()
