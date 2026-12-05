@@ -10,15 +10,18 @@ import hashlib
 import json
 
 from tools import rust_standard_thread_profile as profile
+from tools import rust_standard_timer_profile as timers
 from tools.build_snapshot import canonical, digest
 from tools.dev_workflow.common import require
 from tools.rust_capsule_project import ROOT, inventory, read_file
 
-RECIPE = ('tools/rust_standard_thread_capture.py', *profile.RECIPE)
+RECIPE = tuple(dict.fromkeys(('tools/rust_standard_thread_capture.py', *profile.RECIPE, *timers.RECIPE)))
 APPLICATION_PROFILE = 'rust-standard-owned-thread-v1'
 
 
 def runtime_package(row):
+    if timers.runtime_package(row):
+        return True
     metadata = row.get('metadata', {})
     return (row.get('format') == 'directory' and metadata.get('ecosystem') == 'cargo'
             and metadata.get('package') == profile.EXECUTOR
@@ -56,6 +59,8 @@ def module_replacement(original, inputs):
 
 
 def captured_changes(row, files, selected_profile):
+    if timers.runtime_package(row):
+        return timers.captured_changes(row, files, selected_profile)
     if selected_profile != APPLICATION_PROFILE or not runtime_package(row):
         return {}, None
     metadata = row['metadata']
@@ -86,9 +91,11 @@ def captured_changes(row, files, selected_profile):
 def verify_capture(verified, selected_profile):
     selected = selected_profile == APPLICATION_PROFILE
     transforms = verified.lock['transformations']
+    runtime_ids = {row['id'] for row in verified.lock['artifacts'] if runtime_package(row)}
     for transform in transforms:
         if 'runtimeThreadPort' in transform['selection']:
             require(selected, 'rust-thread-port-without-selected-profile')
+            require(transform['artifact'] in runtime_ids, 'rust-thread-port-without-runtime-artifact')
     for row in verified.lock['artifacts']:
         if not selected or not runtime_package(row):
             continue
