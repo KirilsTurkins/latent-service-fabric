@@ -215,6 +215,15 @@ fn reviewed_reclamation_targets_one_physical_incarnation_and_waits_for_readers()
     update(&state, &[(Some(item), None)]);
     let current = inspect(&state, &owner, &selected).unwrap().unwrap();
     assert_ne!(first, current);
+    let provisional = owner
+        .capture_durable_reference(&scope(), &selected, &checkpoint)
+        .unwrap();
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+    drop(provisional);
+    // Refusal must precede the durable tombstone so normal opens still work.
     let reader = owner.open_read(&scope(), &selected, &checkpoint).unwrap();
     assert_eq!(
         owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),

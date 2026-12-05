@@ -85,7 +85,10 @@ impl LocalBlobStore {
                 .get(&key)
                 .cloned()
                 .ok_or(LocalBlobError::NotFound)?;
-            if require_idle && object.pins.load(Ordering::Acquire) != 0 {
+            if require_idle
+                && (object.pins.load(Ordering::Acquire) != 0
+                    || object.durable_pins.load(Ordering::Acquire) != 0)
+            {
                 return Err(LocalBlobError::Busy);
             }
             if !object.referenced.load(Ordering::Acquire) {
