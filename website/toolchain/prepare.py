@@ -239,6 +239,7 @@ BUNDLE_REPAIR_FILES = {
     "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
     "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
     "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
+    "node_modules/glob/dist/commonjs/glob.js", "node_modules/glob/dist/esm/glob.js",
     "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
     "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
     "node_modules/glob/dist/commonjs/index.min.js", "node_modules/glob/dist/esm/index.min.js",
@@ -277,7 +278,7 @@ def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict)
         if hashlib.sha256(raw).hexdigest() != row["beforeSha256"]:
             raise ValueError("bundle repair preimage drift")
         edits = row["edits"]
-        if not isinstance(edits, list) or not 0 < len(edits) <= 10:
+        if not isinstance(edits, list) or not 0 < len(edits) <= 11:
             raise ValueError("bundle repair edit bound")
         value = raw.decode("utf-8")
         for edit in edits:

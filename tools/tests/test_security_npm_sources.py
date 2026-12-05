@@ -220,7 +220,8 @@ class NpmSourceRepairTests(unittest.TestCase):
                    "builder_sha256": sources.digest(builder.read_bytes()), "repairs": policy,
                    "bundle_repair": {"profile": bundle_repair["profile"], "repair_sha256": sources.digest(encoded_bundle),
                        "advisories": {"glob": [{"id": "GHSA-3g3m-2fjr-6pw4", "modified": "reviewed-glob"},
-                                               {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"}],
+                                               {"id": "GHSA-qxr8-q827-836c", "modified": "reviewed-ignore"},
+                                               {"id": "GHSA-c6wh-w8c3-cv3g", "modified": "reviewed-root"}],
                                       "minimatch": [{"id": "GHSA-g3hv-75wg-m249", "modified": "reviewed-minimatch"},
                                                     {"id": "GHSA-c859-jr93-m5j4", "modified": "reviewed-escape"}]}}}
         (root / "npm-source-repairs.json").write_text(json.dumps(control), encoding="utf-8")
