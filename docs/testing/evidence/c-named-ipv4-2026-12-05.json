@@ -56,7 +56,7 @@
     "crates/latent-streams/src/connection/named_ipv4.rs": "sha256:2b25bc32904818ceda9cc28985c0f862e815ba5d137d2c9873440c10f2f3ec27",
     "crates/latent-streams/src/lifecycle.rs": "sha256:947c88fe60e81e9ba09d756218c7ad40da8532ac204c12451d1324836812630a",
     "crates/latent-streams/src/provider.rs": "sha256:43b978712ee90a27cd576027ad4fdf98f63987881a8b0d30530926188868c7d5",
-    "crates/latent-streams/src/tests.rs": "sha256:e953849b4b540a0dbdd14d4302622a4f1ea7f797b41ee6e7aab106a84847b5f7",
+    "crates/latent-streams/src/tests.rs": "sha256:028c60986b4c0e079523688dca591bac7648b0b7df42974f5059704002ab9d70",
     "crates/latent-streams/src/tests/fixture.rs": "sha256:cc8903f96c8fe6bfc59e1b4daa3835d6201819f74994fe4006c9a1f186783228",
     "crates/latent-streams/src/tests/named_ipv4.rs": "sha256:4ebc58afc585384518bb6aa874d4ca1e25b5f03a85d5c740e608607d7262df0e",
     "crates/latent-wasmtime/Cargo.toml": "sha256:baba3682970e5b15f08c5b799b1695b72250c4523d468d2c86f6696fefb96b7f",

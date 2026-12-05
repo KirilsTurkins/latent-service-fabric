@@ -8,8 +8,6 @@ mod authority;
 mod currentness;
 #[cfg(target_os = "linux")]
 mod dns;
-#[cfg(target_os = "linux")]
-mod named_ipv4;
 #[cfg(unix)]
 pub(crate) mod fixture;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -18,6 +16,8 @@ mod kernel;
 mod lifecycle;
 #[cfg(unix)]
 mod maintenance;
+#[cfg(target_os = "linux")]
+mod named_ipv4;
 #[cfg(all(unix, feature = "development-read-witness"))]
 mod read_progress;
 #[cfg(unix)]
