@@ -31,6 +31,15 @@ pub struct StoreFileStatus {
 }
 
 impl StoreFileStatus {
+    pub(super) fn require_value_bytes(&self, value_bytes: usize) -> Result<(), StoreError> {
+        let value_bytes = u64::try_from(value_bytes).map_err(|_| StoreError::Capacity)?;
+        let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
+        if value_bytes > state.maximum_file_bytes {
+            return Err(StoreError::Capacity);
+        }
+        Ok(())
+    }
+
     pub(crate) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
         let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
         if self.close_observed() {

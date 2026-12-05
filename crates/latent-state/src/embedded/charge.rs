@@ -7,11 +7,16 @@ use redb::ReadableTable;
 pub(super) struct Charge {
     rows: usize,
     bytes: usize,
+    value_bytes: usize,
     promised: usize,
     covered: usize,
 }
 
 impl Charge {
+    pub(super) fn value_bytes(self) -> usize {
+        self.value_bytes
+    }
+
     pub(super) fn scan(
         limits: StoreLimits,
         table: &impl ReadableTable<&'static [u8], &'static [u8]>,
@@ -73,6 +78,7 @@ impl Charge {
             bytes: (key.len() + value.len())
                 .checked_add(reservation.reserved)
                 .ok_or(StoreError::Capacity)?,
+            value_bytes: value.len(),
             promised: reservation.promised,
             covered: reservation.covered,
         })
@@ -81,6 +87,7 @@ impl Charge {
     fn replace(&mut self, old: Self, new: Self) -> Result<(), StoreError> {
         self.rows = replace(self.rows, old.rows, new.rows)?;
         self.bytes = replace(self.bytes, old.bytes, new.bytes)?;
+        self.value_bytes = replace(self.value_bytes, old.value_bytes, new.value_bytes)?;
         self.promised = replace(self.promised, old.promised, new.promised)?;
         self.covered = replace(self.covered, old.covered, new.covered)?;
         Ok(())
