@@ -185,12 +185,17 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     let (_catalog, _policies, pools) = install_shared_pools(replacement_root.path());
     let secrets =
         install_protected_credentials(replacement_root.path(), Arc::clone(&pools), &config()).await;
-    let replacement =
-        NatsTriggerInspector::install(pools, "events", 1, input, vec![credential(&secrets)])
-            .unwrap()
-            .inspect("tests", "original", Instant::now() + WATCHDOG)
-            .await
-            .unwrap();
+    let replacement = NatsTriggerInspector::install(
+        pools,
+        "events",
+        1,
+        input.clone(),
+        vec![credential(&secrets)],
+    )
+    .unwrap()
+    .inspect("tests", "original", Instant::now() + WATCHDOG)
+    .await
+    .unwrap();
     let replacement = serde_json::to_value(replacement).unwrap();
     assert_eq!(replacement["streamCreated"], observed["streamCreated"]);
     assert_eq!(replacement["consumer"], observed["consumer"]);
@@ -198,5 +203,28 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     assert_ne!(replacement["consumerCreated"], observed["consumerCreated"]);
     assert_eq!(replacement["pending"], "1");
     assert_eq!(replacement["acknowledgementFloorStreamSequence"], "0");
+
+    let recreated_stream = control("input-inspection-setup");
+    assert_ne!(recreated_stream["streamCreated"], observed["streamCreated"]);
+    secrets.close();
+    let recreated_root = tempfile::tempdir().unwrap();
+    fs::set_permissions(recreated_root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let (_catalog, _policies, pools) = install_shared_pools(recreated_root.path());
+    let secrets =
+        install_protected_credentials(recreated_root.path(), Arc::clone(&pools), &config()).await;
+    let original =
+        NatsTriggerInspector::install(pools, "events", 1, input, vec![credential(&secrets)])
+            .unwrap();
+    assert!(matches!(
+        original
+            .inspect("tests", "original", Instant::now() + WATCHDOG)
+            .await,
+        Err(latent_nats::EventError::PermissionDenied)
+    ));
+    let held = control("input-inspection-state");
+    assert_eq!(held["num_pending"], 1);
+    assert_eq!(held["num_ack_pending"], 0);
+    assert_eq!(held["delivered"]["stream_seq"], 0);
+    assert_eq!(held["ack_floor"]["stream_seq"], 0);
     secrets.close();
 }
