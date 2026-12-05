@@ -106,10 +106,14 @@ def require_refused_upgrade_predecessor(layout: Layout, state: dict, identity: t
             and pending.get("initial") is False
             and pending.get("refusedUpgradePredecessor") == release_identity(metadata),
             "no-refused-rootless-upgrade")
+    verify_original_selection(layout, state, identity)
+
+
+def verify_original_selection(layout: Layout, state: dict, identity: tuple[int, int]) -> None:
     original = layout.prefix / "releases" / state["currentVersion"]
     require(current(layout) == original, "refused-upgrade-original-release-is-no-longer-selected")
     validate_roots(layout, state, identity)
-    archive.check_tree(original, metadata["files"])
+    archive.check_tree(original, state["releases"][state["currentVersion"]]["metadata"]["files"])
 
 
 def compatible(state: dict, selected: VerifiedRelease, upgrade: bool, profile: str) -> None:
@@ -170,6 +174,29 @@ def child_check(layout: Layout, identity: tuple[int, int], command: str, candida
               else "service-identity-" + command + "-failed-installation-unactivated")
     require(status == 0, reason)
     return document(output, 262144)
+
+
+def retained_upgrade_preflight(layout: Layout, state: dict, identity: tuple[int, int],
+                               selected: str, pending: dict, restore_running: bool) -> dict:
+    try:
+        return child_check(layout, identity, "preflight", candidate=selected, retained_state=True)
+    except InstallError as error:
+        if state["status"] != "installed" or str(error) != RETAINED_PREFLIGHT_REFUSED:
+            raise
+        if restore_running:
+            verify_original_selection(layout, state, identity)
+            require(files.digest(UNIT) == state["unitSha256"], "refused-upgrade-original-unit-changed")
+            require_retired_service()
+            child_check(layout, identity, "preflight", retained_state=True)
+            status, _output = systemctl("start", "lsf.service")
+            require(status == 0, "refused-upgrade-original-service-start-failed")
+            child_check(layout, identity, "readiness")
+            raise InstallError(RETAINED_PREFLIGHT_REFUSED + "-systemd-original-restarted") from error
+        if not layout.system:
+            original = state["releases"][state["currentVersion"]]["metadata"]
+            pending["refusedUpgradePredecessor"] = release_identity(original)
+            files.replace(layout.transaction, encode(pending), 0o600)
+        raise
 
 
 def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: Path | None = None,
@@ -248,22 +275,17 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         if state:
             permitted.add("releases/" + state["currentVersion"])
         preflight = child_check(layout, identity, "preflight", candidate=selected)
+        restore_running = False
         if layout.system and state and state["status"] == "installed" and state["currentVersion"] != selected:
             status, _output = systemctl("is-active", "--quiet", "lsf.service")
             require(status != 0 or start, "running-service-upgrade-requires-explicit-start")
+            restore_running = status == 0
             stop_service(stateful=node.get("state") is not None)
             if node.get("supplyChain", {}).get("mode") == "enforced":
                 # Preserve the stopped node's existing admission lease interval.
                 time.sleep(6)
         if state and state["currentVersion"] != selected and node.get("state") is not None:
-            try:
-                preflight = child_check(layout, identity, "preflight", candidate=selected, retained_state=True)
-            except InstallError as error:
-                if not layout.system and state["status"] == "installed" and str(error) == RETAINED_PREFLIGHT_REFUSED:
-                    original = state["releases"][state["currentVersion"]]["metadata"]
-                    pending["refusedUpgradePredecessor"] = release_identity(original)
-                    files.replace(layout.transaction, encode(pending), 0o600)
-                raise
+            preflight = retained_upgrade_preflight(layout, state, identity, selected, pending, restore_running)
         # A resumed preflight can succeed and then stop during activation.
         # Retire the earlier refusal before changing configuration or selection.
         if "refusedUpgradePredecessor" in pending:
