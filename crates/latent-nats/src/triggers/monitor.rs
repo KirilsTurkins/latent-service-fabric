@@ -36,6 +36,7 @@ pub enum InboxHoldReason {
     AbortProven,
     OutcomeUnconfirmed,
     SettlementRefused,
+    AcknowledgementUnconfirmed,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,24 +103,74 @@ pub(super) struct Counters {
     pub rejected: AtomicU64,
     pub attempts: AtomicU64,
     pub reuses: AtomicU64,
-    pub last: Mutex<Option<TriggerStep>>,
+    pub observations: Mutex<Observations>,
     pub _metadata: ProviderMetadata,
 }
+
+pub(super) struct Observations {
+    last: Option<TriggerStep>,
+    inbox_holds: Box<[Option<TriggerStep>]>,
+}
+
+impl Observations {
+    pub(super) fn new(bindings: usize) -> Self {
+        Self {
+            last: None,
+            inbox_holds: vec![None; bindings].into_boxed_slice(),
+        }
+    }
+
+    fn record(&mut self, step: TriggerStep) {
+        self.last = Some(step);
+        let hold = &mut self.inbox_holds[step.trigger_index];
+        if step.inbox_hold_reason.is_some() {
+            *hold = Some(step);
+        } else if matches!(
+            step.acknowledgement,
+            Acknowledgement::Accepted | Acknowledgement::Terminated
+        ) && hold.is_some_and(|held| held.stream_sequence == step.stream_sequence)
+        {
+            *hold = None;
+        }
+    }
+
+    fn snapshot(&self, limit: usize) -> (Option<TriggerStep>, usize, Vec<TriggerStep>) {
+        let holds = self.inbox_holds.iter().flatten();
+        (
+            self.last,
+            holds.clone().count(),
+            holds.take(limit).copied().collect(),
+        )
+    }
+}
+
 impl TriggerMonitor {
     /// Most recent terminal delivery or rejected poll. Idle polls do not erase it.
     pub fn last_step(&self) -> Option<TriggerStep> {
-        *self
-            .0
-            .last
+        self.0
+            .observations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last
+    }
+    /// Latest step, total observed holds, and up to `limit` held binding observations.
+    /// These observations do not establish durable disposition or broker custody.
+    pub fn delivery_observations(
+        &self,
+        limit: usize,
+    ) -> (Option<TriggerStep>, usize, Vec<TriggerStep>) {
+        self.0
+            .observations
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .snapshot(limit)
     }
     pub(super) fn record(&self, step: TriggerStep) {
-        *self
-            .0
-            .last
+        self.0
+            .observations
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(step);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .record(step);
     }
     #[must_use]
     pub fn snapshot(&self) -> TriggerSnapshot {
@@ -141,5 +192,66 @@ impl TriggerMonitor {
             connection_attempts: n(&c.attempts),
             connection_reuses: n(&c.reuses),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_confirmed_settlement_for_the_same_binding_and_sequence_clears_a_hold() {
+        let held = TriggerStep {
+            configuration_epoch: 7,
+            trigger_index: 0,
+            stream_sequence: u64::MAX - 1,
+            delivery_count: 2,
+            route_generation: 9,
+            terminal: TriggerTerminal::RecoveryRequired,
+            recovered_terminal: false,
+            acknowledgement: Acknowledgement::NotSent,
+            inbox_hold_reason: Some(InboxHoldReason::PayloadTooLarge),
+            error: Some(EventError::InvalidEvent),
+        };
+        let mut observations = Observations::new(2);
+        observations.record(held);
+        let accepted = TriggerStep {
+            terminal: TriggerTerminal::Succeeded,
+            acknowledgement: Acknowledgement::Accepted,
+            inbox_hold_reason: None,
+            error: None,
+            ..held
+        };
+        let other_binding = TriggerStep {
+            trigger_index: 1,
+            ..accepted
+        };
+        observations.record(other_binding);
+        assert_eq!(observations.last, Some(other_binding));
+        assert_eq!(&*observations.inbox_holds, &[Some(held), None]);
+
+        observations.record(TriggerStep {
+            stream_sequence: u64::MAX,
+            ..accepted
+        });
+        assert_eq!(&*observations.inbox_holds, &[Some(held), None]);
+
+        let unconfirmed = TriggerStep {
+            acknowledgement: Acknowledgement::Uncertain,
+            inbox_hold_reason: Some(InboxHoldReason::AcknowledgementUnconfirmed),
+            ..accepted
+        };
+        observations.record(unconfirmed);
+        assert_eq!(&*observations.inbox_holds, &[Some(unconfirmed), None]);
+        observations.record(accepted);
+        assert_eq!(&*observations.inbox_holds, &[None, None]);
+
+        observations.record(held);
+        let other_hold = TriggerStep {
+            trigger_index: 1,
+            ..held
+        };
+        observations.record(other_hold);
+        assert_eq!(observations.snapshot(1), (Some(other_hold), 2, vec![held]));
     }
 }
