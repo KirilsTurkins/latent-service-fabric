@@ -43,7 +43,7 @@ def selected(observation, identities):
             'profile': PROFILE, 'modules': modules, 'identities': identities,
             'maximumSocketStates': 2, 'maximumPendingOperationsPerSocket': 3,
             'maximumQueuedWriteBytes': 65536, 'maximumQueuedWriteRecords': 16,
-            'maximumTransferWindowBytes': 16384,
+            'maximumTransferWindowBytes': 16384, 'maximumPendingIteratorRequests': 16,
             'transport': 'tcp', 'tlsApi': False, 'dnsApi': False,
             'listeners': False, 'descriptorNamespace': False,
             'rootRequiresCompletedClose': True, 'automaticCloseDrain': True,

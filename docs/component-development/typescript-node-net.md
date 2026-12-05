@@ -6,6 +6,15 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+Sockets support `for await (const chunk of socket)`. Each pull returns an
+owned Buffer after the host acknowledges the copy. A peer half-close completes
+the iterator. Breaking a loop destroys the socket with `ABORT_ERR`. An
+underlying read error rejects the pending pull with the original error.
+All socket iterators in an activation share a limit of 16 pending consumer calls.
+The signed two-chunk exchange used 934,668,425 fuel and the early return used
+407,993,017 in a separate activation. Each used one connection.
+[Stock Node and signed measurements](../testing/evidence/typescript-socket-async-iteration-2026-12-05.json)
+
 The standard `net.isIP`, `net.isIPv4` and `net.isIPv6` functions classify
 numeric address text locally. Both import forms accept strict dotted IPv4,
 compressed and embedded IPv6, and the zone identifiers supported by the

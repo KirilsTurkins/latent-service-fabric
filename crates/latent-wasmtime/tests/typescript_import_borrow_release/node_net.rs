@@ -44,6 +44,7 @@ async fn configured_socket(
     assert_eq!(selected["maximumRootCloseWaiters"], 1);
     assert_eq!(selected["pausedEndRead"], "one-window-until-resume");
     assert_eq!(selected["maximumTransferWindowBytes"], 16 * 1024);
+    assert_eq!(selected["maximumPendingIteratorRequests"], 16);
     let callee = packages::callee(42);
     let signers = package::Signers::typescript_with_echo_fixture();
     let tenant = TenantId("tenant-a".into());
@@ -479,6 +480,13 @@ pub(super) async fn run() {
     let terminal = terminal_write_budget(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 12);
     println!("TYPESCRIPT_NODE_NET_TERMINAL_WRITE {terminal}");
+    let read = async_iteration(&f, &listener, &budget, false).await;
+    let early = async_iteration(&f, &listener, &budget, true).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 14);
+    println!(
+        "TYPESCRIPT_NODE_NET_ASYNC_ITERATION {}",
+        json!({"readToEnd":read,"earlyReturn":early})
+    );
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
     println!(
@@ -669,6 +677,80 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
         _ => unreachable!(),
     }
     json!({"code":code,"kind":kind.wire_name(),"phase":phase,"message":error.message})
+}
+
+async fn async_iteration(
+    f: &Fixture,
+    listener: &TcpListener,
+    budget: &latent_core::ResourceBudget,
+    early_return: bool,
+) -> Value {
+    let (mode, name, expected) = if early_return {
+        (
+            12,
+            "node-net-iterator-break",
+            "node-net:async-iteration:break",
+        )
+    } else {
+        (11, "node-net-iterator-eof", "node-net:async-iteration:eof")
+    };
+    let mut request = f.request(name, mode);
+    request.target.contract = ContractId(CONTRACT.into());
+    request.input =
+        serde_json::to_vec(&json!([mode, listener.local_addr().unwrap().port()])).unwrap();
+    request.budget = budget.clone();
+    let invocation = f.manager.start(request).unwrap();
+    let checked = async {
+        let receipt = invocation.await;
+        let ActivationOutcome::Succeeded(success) = receipt.outcome else {
+            panic!("{name} failed: {:?}", receipt.outcome);
+        };
+        success
+    };
+    let peer = async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        if early_return {
+            socket.write_all(b"x").await.unwrap();
+            eof(&mut socket).await;
+            None
+        } else {
+            socket.write_all(b"a").await.unwrap();
+            let mut acknowledgement = [0];
+            socket.read_exact(&mut acknowledgement).await.unwrap();
+            assert_eq!(&acknowledgement, b"n");
+            socket.write_all(b"b").await.unwrap();
+            socket.shutdown().await.unwrap();
+            eof(&mut socket).await;
+            Some(acknowledgement[0])
+        }
+    };
+    let (success, acknowledgement) = tokio::time::timeout(
+        Duration::from_millis(budget.wall_time_limit_millis.unwrap()),
+        async { tokio::join!(checked, peer) },
+    )
+    .await
+    .unwrap_or_else(|_| panic!("{name} exceeded its original deadline"));
+    assert_eq!(
+        serde_json::from_slice::<Vec<String>>(&success.output).unwrap(),
+        [expected]
+    );
+    let used = success.consumption;
+    assert_eq!(used.outbound_requests, 1);
+    assert!(used.cpu_fuel > 0 && used.cpu_fuel <= budget.cpu_fuel);
+    assert!(used.peak_memory_bytes > 0 && used.peak_memory_bytes <= budget.memory_bytes);
+    assert_eq!(
+        (used.child_calls, used.log_bytes, used.effect_count),
+        (0, 0, 0)
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+    idle(f, name).await;
+    json!({"case":name,"guestResult":expected,"outboundRequests":used.outbound_requests,
+        "peerConnections":1,"acknowledgement":acknowledgement,"cpuFuel":used.cpu_fuel,
+        "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,name)})
 }
 
 async fn terminal_write_budget(

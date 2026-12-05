@@ -1,0 +1,227 @@
+{
+  "nodeSource": "cc069fdeb3fcc18b8d3da9f6438b181a022c911c",
+  "component": "sha256:1181dc72631543bdfcb77b0f2c30042bb85b019b221a434451a72f8eee0afd0a",
+  "componentBytes": 12575706,
+  "runtimeSelection": "sha256:53af0953a7db4299b898144560cac2e9813d2fe5c865f4461c1fe2c8c650ec00",
+  "sources": {
+    "tools/typescript_guest/node_net.mjs": "sha256:5fd10b3c8f343c0ee3d1cf44acfd0a96d16da5211118233cb4a4f6b36f8776d2",
+    "sdk/typescript-guest/runtime/net.d.ts": "sha256:52ee10b2e23edf44d34a8310abdd3a2be69f6aea21298fe343f097ad79f26e7d",
+    "sdk/typescript-guest/probes/node-net/main.ts": "sha256:93635b52d903cd25a380ce11303fbea091477819c5d330989bddd157200b1608",
+    "crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs": "sha256:b4e2fc7eea91d4a38eda2cf830ab7c844cc41d4483cfb6461fe9d2620da34947"
+  },
+  "publishedClient": {
+    "name": "is-port-reachable",
+    "version": "4.0.0",
+    "inputIdentity": "sha256:27402429d4abc383a31868344c247fdc57eb3c6aacb02b333cd84972c4154aa8"
+  },
+  "stockNode": {
+    "version": "v24.22.3",
+    "complete": {
+      "before": null,
+      "middle": false,
+      "after": false,
+      "values": [
+        "abc",
+        "def"
+      ],
+      "end": true,
+      "reads": 6,
+      "afterEnd": true,
+      "sameIterator": true
+    },
+    "early": {
+      "returned": {
+        "value": "sentinel",
+        "done": true
+      },
+      "atReturn": true,
+      "errors": [
+        "ABORT_ERR"
+      ],
+      "afterReturn": {
+        "done": true
+      }
+    },
+    "failure": {
+      "original": true,
+      "next": {
+        "done": true
+      }
+    }
+  },
+  "nodeControlsPassed": 65,
+  "pendingIteratorRequestsPerActivation": 16,
+  "signedCases": [
+    {
+      "case": "node-net-echo",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 636632386,
+      "peakMemoryBytes": 12045890
+    },
+    {
+      "case": "node-net-sibling",
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "cpuFuel": 826418158,
+      "peakMemoryBytes": 12189317
+    },
+    {
+      "case": "node-net-denied",
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "cpuFuel": 87804096,
+      "peakMemoryBytes": 9804221
+    },
+    {
+      "case": "node-net-destroy",
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "cpuFuel": 739468201,
+      "peakMemoryBytes": 12189317
+    },
+    {
+      "case": "node-net-unclosed",
+      "status": "failed-with-unclosed-stream-owners",
+      "outboundRequests": 2,
+      "cpuFuel": 622808211,
+      "peakMemoryBytes": 12189323
+    },
+    {
+      "case": "node-net-fresh",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 636632386,
+      "peakMemoryBytes": 12045896
+    },
+    {
+      "case": "node-net-published-granted",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "cpuFuel": 486836545,
+      "peakMemoryBytes": 9962756
+    },
+    {
+      "case": "node-net-published-denied",
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "cpuFuel": 124852474,
+      "peakMemoryBytes": 9821453
+    }
+  ],
+  "originalGrant": {
+    "grantFuel": 1000000000,
+    "grantMemoryBytes": 134217728,
+    "grantWallTimeMillis": 120000
+  },
+  "signedIteration": {
+    "earlyReturn": {
+      "acknowledgement": null,
+      "case": "node-net-iterator-break",
+      "cpuFuel": 407993017,
+      "guestResult": "node-net:async-iteration:break",
+      "outboundRequests": 1,
+      "peakMemoryBytes": 9947670,
+      "peerConnections": 1,
+      "postRoot": {
+        "activeActivations": 0,
+        "io": {
+          "buffers": 0,
+          "calls": 0,
+          "metadataBytes": 0,
+          "queued": 0,
+          "resultBytes": 0,
+          "running": 0,
+          "stagedBytes": 0,
+          "streams": 0
+        },
+        "kernelRetirementQualified": false,
+        "liveInstances": 0,
+        "liveStores": 0,
+        "poolConnections": 0,
+        "poolRunningRequests": 0,
+        "queuedActivations": 0,
+        "stage": "node-net-iterator-break",
+        "stream": {
+          "acceptedWriteBytes": 0,
+          "connections": 0,
+          "deliveredReadBytes": 0,
+          "inputBudgetBytes": 0,
+          "owners": 0,
+          "pendingOperations": 0,
+          "retainedChunks": 0,
+          "retired": false
+        }
+      }
+    },
+    "readToEnd": {
+      "acknowledgement": 110,
+      "case": "node-net-iterator-eof",
+      "cpuFuel": 934668425,
+      "guestResult": "node-net:async-iteration:eof",
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12044810,
+      "peerConnections": 1,
+      "postRoot": {
+        "activeActivations": 0,
+        "io": {
+          "buffers": 0,
+          "calls": 0,
+          "metadataBytes": 0,
+          "queued": 0,
+          "resultBytes": 0,
+          "running": 0,
+          "stagedBytes": 0,
+          "streams": 0
+        },
+        "kernelRetirementQualified": false,
+        "liveInstances": 0,
+        "liveStores": 0,
+        "poolConnections": 0,
+        "poolRunningRequests": 0,
+        "queuedActivations": 0,
+        "stage": "node-net-iterator-eof",
+        "stream": {
+          "acceptedWriteBytes": 0,
+          "connections": 0,
+          "deliveredReadBytes": 0,
+          "inputBudgetBytes": 0,
+          "owners": 0,
+          "pendingOperations": 0,
+          "retainedChunks": 0,
+          "retired": false
+        }
+      }
+    }
+  },
+  "existingSignedControls": {
+    "paused": {
+      "case": "node-net-paused-payload",
+      "guestResult": "node-net:paused-payload:pass",
+      "outboundRequests": 2,
+      "cpuFuel": 999055684,
+      "peakMemoryBytes": 12189359
+    },
+    "pressure": {
+      "case": "node-net-shared-write-budget",
+      "guestResult": "node-net:shared-write-budget:pass",
+      "outboundRequests": 2,
+      "cpuFuel": 879069287,
+      "peakMemoryBytes": 10065245
+    },
+    "addresses": {
+      "case": "node-net-address-literals",
+      "guestResult": "node-net:address-literals:12",
+      "outboundRequests": 0,
+      "cpuFuel": 21499717,
+      "peakMemoryBytes": 9795145
+    },
+    "terminal": {
+      "case": "node-net-terminal-write-budget",
+      "guestResult": "node-net:terminal-write-budget:pass",
+      "outboundRequests": 1,
+      "cpuFuel": 188394822,
+      "peakMemoryBytes": 9938299
+    }
+  }
+}
