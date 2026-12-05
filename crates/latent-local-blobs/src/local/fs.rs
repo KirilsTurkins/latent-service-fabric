@@ -34,16 +34,6 @@ impl Identity {
             changed: (m.ctime(), m.ctime_nsec()),
         })
     }
-
-    pub fn hash_into(&self, hash: &mut impl sha2::Digest) {
-        hash.update(self.device.to_le_bytes());
-        hash.update(self.inode.to_le_bytes());
-        hash.update(self.size.to_le_bytes());
-        hash.update(self.modified.0.to_le_bytes());
-        hash.update(self.modified.1.to_le_bytes());
-        hash.update(self.changed.0.to_le_bytes());
-        hash.update(self.changed.1.to_le_bytes());
-    }
 }
 pub(crate) struct Directory {
     pub file: File,
