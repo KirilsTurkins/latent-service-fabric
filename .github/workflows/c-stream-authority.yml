@@ -181,6 +181,7 @@ jobs:
             ${{ runner.temp }}/c-libcurl-authority/examples-preparation.json
             ${{ runner.temp }}/c-libcurl-authority/qualification.json
             ${{ runner.temp }}/c-libcurl-authority/authoring/BUILD-*.json
+            ${{ runner.temp }}/c-libcurl-authority/authoring/logs/*-c-threading-transformer.stderr.txt
             ${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json
@@ -189,6 +190,7 @@ jobs:
             ${{ runner.temp }}/c-libcurl-named-ipv4/qualification.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/stock-smtp/*.stderr
             ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/BUILD-*.json
+            ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/logs/*-c-threading-transformer.stderr.txt
             ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-named-ipv4/controls/named-curl-*.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/foreign-controls/named-curl-foreign-tenant.json

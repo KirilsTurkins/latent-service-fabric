@@ -230,7 +230,8 @@ def start_call(client, target, template, function, arguments, activation, *, wal
         "--contract", f"examples:{template}/api@1.0.0", "--function", function, "--activation-id", activation,
         "--input", str(path), "--budget", str(budget_path), "--budget-profile", "phase3"]
     started_unix_millis = time.time_ns() // 1_000_000
-    process = Process(argv, client.directory, client.environment, client.cancellation, maximum=32768)
+    process = Process(argv, client.directory, client.environment, client.cancellation, maximum=32768,
+                      service=client.node)
     process.authoring_activation = activation
     process.authoring_started_unix_millis = started_unix_millis
     process.authoring_started = time.monotonic_ns()

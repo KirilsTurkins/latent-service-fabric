@@ -275,6 +275,14 @@ request. The subsequent GET succeeded.
 [libcurl read callbacks](https://curl.se/libcurl/c/CURLOPT_READFUNCTION.html) ·
 [libcurl pause and resume](https://curl.se/libcurl/c/curl_easy_pause.html)
 
+The opt-in named IPv4 build compiles released libcurl at `-O2` with
+`-fno-unroll-loops`. The derived client contains 158,619 instructions under
+the cooperative verifier's 163,840-instruction limit. The previous build
+produced 163,887. All 18 signed hostname cases passed on a disk-backed node,
+including the three SMTP dispositions checked against stock libcurl. Every
+case finished with zero stream owners and zero quarantined connections.
+[Compiler and signed SMTP measurements](../testing/evidence/c-libcurl-named-compiler-2026-12-06.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

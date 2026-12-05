@@ -157,7 +157,7 @@ def invoke(client, target, which, url, activation):
         '--rpc-timeout-ms', '120000', 'invoke', '--service', SERVICE, '--route', target['name'],
         '--contract', 'examples:dotnet-standard-http/api@1.0.0', '--function', 'run', '--activation-id', activation,
         '--input', str(path), '--budget', str(budget), '--budget-profile', 'phase3'],
-        client.directory, client.environment, client.cancellation, maximum=65536)
+        client.directory, client.environment, client.cancellation, maximum=65536, service=client.node)
     try:
         completed = process.complete(min(client.deadline, time.monotonic()+123))
     finally:
