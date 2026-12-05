@@ -119,6 +119,9 @@ For the two npm-bundle glob and minimatch source backports, the verifier checks
 the default and raw CommonJS and ESM entry points and the complete bundle against
 the exact toolchain lock. It records only the specifically reviewed advisory
 revisions as source-remediated; other versions and findings remain visible.
+The installed npm bundle refuses absolute glob ignores when the scan root or
+working directory contains literal braces. Use a brace-free directory for
+that combination.
 
 The v8 bundle installs tar 8.0.5 and adapts npm, pacote, node-gyp and libnpmdiff to its stream API. It uses selector-parser 7.2.1 with its single util-deprecate
 dependency. It also carries ip-address 10.7.7
