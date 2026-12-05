@@ -12,6 +12,7 @@ from tools import c_libcurl_fixture as fixture
 from tools.build_process import run_bounded_result
 from tools.c_feature_probe_controls import relocated_python
 from tools.c_guest import feature_detection
+from tools.phase2_operator_process import require
 from tools.rust_capsule_project import ROOT, digest, read_file
 
 
@@ -91,3 +92,31 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
     if result.returncode:
         raise ValueError('c-libcurl-upstream-configure-failed')
     return build
+
+
+def build_reference(source, work, program):
+    """Link one ordinary client against the native build of the captured libcurl release."""
+    work.mkdir(mode=0o700)
+    build = work / 'build'
+    fixture = ROOT / 'tools/fixtures/c-libcurl'
+    disabled = ('BUILD_SHARED_LIBS', 'BUILD_CURL_EXE', 'BUILD_TESTING', 'BUILD_EXAMPLES',
+                'BUILD_LIBCURL_DOCS', 'BUILD_MISC_DOCS', 'CURL_ENABLE_SSL', 'CURL_USE_LIBPSL',
+                'CURL_USE_LIBSSH2', 'CURL_ZLIB', 'CURL_BROTLI', 'CURL_ZSTD', 'ENABLE_THREADED_RESOLVER',
+                'ENABLE_ARES', 'USE_LIBIDN2', 'CURL_USE_LIBIDN2')
+    environment = {'PATH': os.defpath, 'LC_ALL': 'C', 'TZ': 'UTC'}
+
+    def invoke(label, argv, seconds):
+        result = run_bounded_result([str(arg) for arg in argv], work, environment, seconds, 4 * 1024 * 1024)
+        (work / (label + '.stderr')).write_bytes(result.stderr)
+        require(result.returncode == 0, 'libcurl-stock-' + label)
+        return result.stdout
+
+    invoke('configure', ['cmake', '-G', 'Ninja', '-S', source, '-B', build, '-DBUILD_STATIC_LIBS=ON',
+                         '-DCMAKE_BUILD_TYPE=Release', *['-D' + option + '=OFF' for option in disabled],
+                         '-DCURL_DISABLE_LDAP=ON', '-DCURL_DISABLE_LDAPS=ON'], 240)
+    invoke('build', ['cmake', '--build', build, '--parallel', '3', '--target', 'libcurl_static'], 600)
+    library = build / 'lib/libcurl.a'
+    reference = work / program
+    invoke('link', ['cc', '-I', source / 'include', fixture / (program + '.c'), library,
+                    '-lpthread', '-o', reference], 60)
+    return reference, library, invoke

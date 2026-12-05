@@ -1,10 +1,9 @@
 """One local SMTP peer for the released libcurl upload implementation."""
 from concurrent.futures import ThreadPoolExecutor
-import os
 import select
 import socket
 
-from tools.build_process import run_bounded_result
+from tools.c_libcurl_configure import build_reference
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT
 
@@ -52,30 +51,9 @@ def exchange(peers, disposition):
 
 
 def native_reference(source, work, cases):
-    """Build the same published sources with native sockets and compare the SMTP wire and API results."""
-    work.mkdir(mode=0o700)
-    build = work / 'build'
+    """Compare the same published sources on native sockets with the signed SMTP client."""
+    reference, library, invoke = build_reference(source, work, 'smtp-reference')
     fixture = ROOT / 'tools/fixtures/c-libcurl'
-    disabled = ('BUILD_SHARED_LIBS', 'BUILD_CURL_EXE', 'BUILD_TESTING', 'BUILD_EXAMPLES',
-                'BUILD_LIBCURL_DOCS', 'BUILD_MISC_DOCS', 'CURL_ENABLE_SSL', 'CURL_USE_LIBPSL',
-                'CURL_USE_LIBSSH2', 'CURL_ZLIB', 'CURL_BROTLI', 'CURL_ZSTD', 'ENABLE_THREADED_RESOLVER',
-                'ENABLE_ARES', 'USE_LIBIDN2', 'CURL_USE_LIBIDN2')
-    environment = {'PATH': os.defpath, 'LC_ALL': 'C', 'TZ': 'UTC'}
-
-    def invoke(label, argv, seconds):
-        result = run_bounded_result([str(arg) for arg in argv], work, environment, seconds, 4 * 1024 * 1024)
-        (work / (label + '.stderr')).write_bytes(result.stderr)
-        require(result.returncode == 0, 'libcurl-smtp-stock-' + label)
-        return result.stdout
-
-    invoke('configure', ['cmake', '-G', 'Ninja', '-S', source, '-B', build, '-DBUILD_STATIC_LIBS=ON',
-                         '-DCMAKE_BUILD_TYPE=Release', *['-D' + option + '=OFF' for option in disabled],
-                         '-DCURL_DISABLE_LDAP=ON', '-DCURL_DISABLE_LDAPS=ON'], 240)
-    invoke('build', ['cmake', '--build', build, '--parallel', '3', '--target', 'libcurl_static'], 600)
-    library = build / 'lib/libcurl.a'
-    reference = work / 'smtp-reference'
-    invoke('link', ['cc', '-I', source / 'include', fixture / 'smtp-reference.c', library,
-                    '-lpthread', '-o', reference], 60)
     observations = []
     with socket.create_server(('127.0.0.1', 0)) as peer, ThreadPoolExecutor(max_workers=1) as worker:
         url = f'smtp://127.0.0.1:{peer.getsockname()[1]}/client.example.test'
