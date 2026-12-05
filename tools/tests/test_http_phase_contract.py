@@ -118,6 +118,8 @@ class HttpPhaseContract(unittest.TestCase):
             operations = properties['operations']['items']['enum']
             self.assertEqual(operations.count('namespace-enroll-inbox-source'), 1)
             operations.remove('namespace-enroll-inbox-source')
+            self.assertEqual(operations.count('reclaim-retired-payload'), 1)
+            operations.remove('reclaim-retired-payload')
             stream = next(row for row in subject['allOf']
                           if row['if']['properties']['capability']['const'] == 'latent:network/streams@0.1.0')
             stream_properties = stream['then']['properties']
