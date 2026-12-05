@@ -144,6 +144,9 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-libcurl-original-client-result-' + label)
             seen = peer.result(timeout=12) if peer else None
+            if label == 'requested-timeout':
+                require(seen['requestLine'] == 'GET /status HTTP/1.1' and seen['status'] is None
+                        and 1200000 <= int(use['wallTimeMicros']) < 5000000, 'c-libcurl-caller-timeout-after-request')
             contacts = seen.get('contacts', 1) if seen is not None else 0
             require(int(use['outboundRequests']) == contacts <= requests, 'c-libcurl-original-charge-' + label)
             require(not select.select(peers, [], [], 0.1)[0], 'c-libcurl-extra-peer-contact-' + label)
