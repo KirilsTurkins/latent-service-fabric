@@ -81,6 +81,7 @@ def parser() -> argparse.ArgumentParser:
     compile_.add_argument("--repository", required=True, help="Public operator-asserted source label")
     compile_.add_argument("--contracts-tool", type=Path, default=ROOT / "target/debug/examples/capsule_contracts")
     compile_.add_argument("--packager", type=Path, default=ROOT / "target/debug/examples/package")
+    compile_.add_argument("--sdk-module-proxy", type=Path, help="Local Go module proxy for the lock-pinned SDK dependency")
     return parser
 
 
@@ -142,7 +143,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = (create(args.directory, args.template, args.name, runtime_profile=args.runtime_profile,
                              **({'event_profile': args.event_profile} if args.event_profile is not None else {})) if args.command == "new" else
-                      build(args.project, args.output, args.contracts_tool, args.packager, args.repository))
+                      build(args.project, args.output, args.contracts_tool, args.packager, args.repository,
+                            sdk_module_proxy=args.sdk_module_proxy))
         print(result)
         return 0
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as error:

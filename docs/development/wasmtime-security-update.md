@@ -2,8 +2,7 @@
 
 ## Current Development selection
 
-The workspace and `tools/toolchain.toml` currently pin Wasmtime **48.0.10**. It includes the earlier 48.0.9 fixes for RUSTSEC-2026-0566
-through RUSTSEC-2026-0573.
+The workspace and `tools/toolchain.toml` pin Wasmtime **48.0.11**. This patch fixes the 14 advisories reported for 48.0.10 on December 5, 2026, covering RUSTSEC-2026-0633 through RUSTSEC-2026-0643 and RUSTSEC-2026-0646 through RUSTSEC-2026-0648. The maintained runtime uses upstream task reference counts and defers consumer polling while a guest writer has a pending event. [Upstream release](https://github.com/bytecodealliance/wasmtime/releases/tag/v48.0.11)
 The main package is now the [maintained source cohort](../runtime/wasmtime.md#selected-continuation-and-memory-profiles)
 with selected allocation hooks; its upstream version alone is not its complete
 compatibility or security-review identity.

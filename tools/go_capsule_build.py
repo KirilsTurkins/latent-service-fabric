@@ -49,7 +49,7 @@ def runtime_transformations_material(output: Path) -> dict:
 
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str,
-          *, offline_cache: Path | None = None, _deadline: float | None = None,
+          *, offline_cache: Path | None = None, sdk_module_proxy: Path | None = None, _deadline: float | None = None,
           _compiler_observer=None) -> Path:
     if _compiler_observer is not None and not callable(_compiler_observer):
         raise ValueError('Go-build-private-compiler-observer')
@@ -100,7 +100,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             from tools.go_guest.stacks import span_budget
             stack_limit = span_budget(project, runtime_profile)
             compiler = Compiler(temporary / "compiler", work / "vendor/lsf/sdk/go-guest", commands,
-                                offline_cache=offline_cache, source_root=project_path / "src", application_closure=closure,
+                                offline_cache=offline_cache, sdk_module_proxy=sdk_module_proxy,
+                                source_root=project_path / "src", application_closure=closure,
                                 runtime_profile=runtime_profile)
             from tools import guest_compiler_capture
             compiler.compiler_edges = guest_compiler_capture.Capture(files, 'go')

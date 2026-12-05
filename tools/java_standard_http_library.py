@@ -61,7 +61,8 @@ def project(directory: Path) -> Path:
     return app
 
 
-def resolve_candidate(commands, app: Path, candidate: Path) -> Path:
+def resolve_candidate(commands, app: Path, candidate: Path, *, coordinate=COORDINATE,
+                      stage_name='default-client-native-resolve') -> Path:
     """Retry only this public fixture's pre-compilation 429 acquisition failure.
 
     The ordinary resolver still runs once per invocation and never retries user
@@ -71,7 +72,7 @@ def resolve_candidate(commands, app: Path, candidate: Path) -> Path:
     """
     original = snapshot(app)
     declaration = json.loads(original['java-dependencies.json'])
-    group, name, version = COORDINATE.split(':')
+    group, name, version = coordinate.split(':')
     retryable_fixture = (
         declaration['repositories'] in ([{'id': 'central', 'url': 'https://repo.maven.apache.org/maven2'}],
                                         [{'id': 'central-mirror', 'url': CENTRAL_MIRROR}])
@@ -88,7 +89,7 @@ def resolve_candidate(commands, app: Path, candidate: Path) -> Path:
         receipt = selected.with_name(selected.name + '.receipt.json')
         if any(os.path.lexists(path) for path in (selected, failed, receipt)):
             raise ValueError('standard-java-resolution-attempt-already-exists')
-        stage = 'default-client-native-resolve' + (f'-attempt-{attempt + 1}' if attempt else '')
+        stage = stage_name + (f'-attempt-{attempt + 1}' if attempt else '')
         ordinal = len(commands.records)
         try:
             commands.run(stage, sys.executable, ROOT/'tools/java_capsule.py',

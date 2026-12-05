@@ -213,6 +213,11 @@ complete lower or upper bound on owners at any single instant. The observed
 quarantine count is already included in `stream_owners` and
 `stream_connections`; do not add it again.
 An outstanding opening can exist before any physical socket is created.
+
+`nodeUsage.streamWaitingReads` counts authorized reads that reached the socket
+and are waiting for it to become readable. The signed drain test waits for one
+such read while its peer holds the connection open. Once the drain finishes,
+the same node must report zero.
 Each provider's 32 registry rows are shared by live or retiring connections
 and pre-registration openings. A connect can therefore return `Exhausted`
 before pool admission if those rows are occupied, even when the pool has room.

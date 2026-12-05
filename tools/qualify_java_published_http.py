@@ -16,7 +16,9 @@ from tools.application_dependency_store import Store
 from tools.build_observation import build_environment
 from tools.java_capsule_build import RECIPE, build
 from tools.java_dependency_authoring import edit, review
-from tools.java_standard_http_library import SOURCE as FIRST_SOURCE, compiler_cache, qualify as first_client
+from tools.java_public_maven_fixture import select_public_fixture_repository
+from tools.java_standard_http_library import (SOURCE as FIRST_SOURCE, compiler_cache,
+                                             qualify as first_client, resolve_candidate)
 from tools.java_standard_http_node import run as provider_controls
 from tools.java_standard_http_project import project as standard_project
 from tools.phase2_operator_process import require
@@ -92,14 +94,14 @@ def project(directory):
     lock = read_json(app / 'sdk-lock.json')
     lock['template'].update(name='java-david-webb', sourceDigest=digest(source))
     (app / 'sdk-lock.json').write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8')
+    select_public_fixture_repository(app)
     edit(app, 'add', coordinate=PRIMARY)
     return app
 
 
 def resolve_review(commands, app, candidate):
     sdk = read_file(app / 'sdk-lock.json')
-    commands.run('webb-native-resolve', sys.executable, ROOT / 'tools/java_capsule.py',
-                 'resolve', app, '--candidate', candidate, '--gradle', 'gradle')
+    candidate = resolve_candidate(commands, app, candidate, coordinate=PRIMARY, stage_name='webb-native-resolve')
     raw = read_file(candidate, inputs.MAX_LOCK)
     selected = selected_jars(read_json(candidate))
     store = Store(app / 'dependency-inputs/objects', create=False)
@@ -187,6 +189,23 @@ def execute(commands, binaries, wasi_sdk, output, *, read_only_cache=None):
     return result
 
 
+def webb_resolution_failures(directory):
+    failures = []
+    for attempt, suffix in enumerate(('', '-attempt-2', '-attempt-3'), start=1):
+        try:
+            row = read_json(directory / f'webb-candidate{suffix}.json.failed.json', 4096)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(row, dict) or row.get('stage') != 'java-resolve' or row.get('status') != 'failed':
+            continue
+        reason = row.get('reason')
+        if reason not in ('java-public-maven-reported-rate-limit', 'java-public-maven-reported-service-unavailable',
+                          'java-maven-resolution-failed-private-diagnostics-discarded'):
+            reason = 'unclassified'
+        failures.append({'attempt': attempt, 'reason': reason})
+    return failures
+
+
 def qualify(output, native, native_tuple, wasi_sdk, read_only_cache):
     require(sys.platform == 'linux', 'java-published-http-linux-required')
     require(output != ROOT and ROOT not in output.parents, 'java-published-http-outside-source-required')
@@ -208,7 +227,7 @@ def qualify(output, native, native_tuple, wasi_sdk, read_only_cache):
     except BaseException:
         try:
             write_json(output / 'FAILED.json', {'status': 'failed', 'full688Qualification': False,
-                                               'full741Qualification': False})
+                'full741Qualification': False, 'webbResolutionFailures': webb_resolution_failures(output / 'campaign')})
         except Exception:
             pass
         raise

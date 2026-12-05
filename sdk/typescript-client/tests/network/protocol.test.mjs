@@ -84,13 +84,17 @@ test("provider usage maps retain full-width unsigned counters and reject lossy i
   }
 });
 
-test("stream quarantine preserves absent, observed zero and retained counts on the wire", () => {
+test("stream observations preserve absent, observed zero and retained counts on the wire", () => {
   const schema = method("listCapabilities").output;
   for (const count of [undefined, 0n, 2n]) {
     const nodeUsage = { scope: "node", counters: { stream_owners: 2n, stream_connections: 2n }, unavailable: [] };
-    if (count !== undefined) nodeUsage.streamQuarantinedConnections = count;
+    if (count !== undefined) {
+      nodeUsage.streamQuarantinedConnections = count;
+      nodeUsage.streamWaitingReads = count;
+    }
     const decoded = decode(schema, encode(schema, { nodeUsage }, 65536), 65536);
     assert.equal(decoded.nodeUsage.streamQuarantinedConnections, count);
+    assert.equal(decoded.nodeUsage.streamWaitingReads, count);
     assert.equal(decoded.nodeUsage.counters.stream_owners, 2n);
     assert.equal(decoded.nodeUsage.counters.stream_connections, 2n);
   }

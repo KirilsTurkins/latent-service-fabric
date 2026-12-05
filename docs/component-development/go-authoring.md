@@ -131,12 +131,20 @@ Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-que
 ## 2. Build and package the project
 
 ```bash
-python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" \
+sdk_proxy=()
+if [[ -n "${LSF_GO_SDK_MODULE_PROXY:-}" ]]; then
+  sdk_proxy=(--sdk-module-proxy "$LSF_GO_SDK_MODULE_PROXY")
+fi
+python3 tools/go_capsule.py build "$LSF_GO_PROJECTS/my-greeting" "${sdk_proxy[@]}" \
   --output "$LSF_GO_PROJECTS/greeting-build" \
   --contracts-tool "$BIN/examples/capsule_contracts" \
   --packager "$BIN/examples/package" \
   --repository https://github.com/KirilsTurkins/latent-service-fabric
 ```
+
+Set `LSF_GO_SDK_MODULE_PROXY` to a local Go module proxy directory to build with
+reviewed downloads. Go checks the module against the SDK's pinned `go.sum` in a
+fresh cache for each project.
 
 Use your own public repository URL for an application you maintain. That label
 does not authenticate its source. The builder captures the actual project

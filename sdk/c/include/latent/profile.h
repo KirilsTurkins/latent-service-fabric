@@ -432,6 +432,8 @@ typedef struct latent_profile_capability_resource_usage {
     size_t unavailable_count;
     bool has_stream_quarantined_connections;
     uint64_t stream_quarantined_connections;
+    bool has_stream_waiting_reads;
+    uint64_t stream_waiting_reads;
 } latent_profile_capability_resource_usage;
 
 typedef struct latent_profile_list_capabilities_response {

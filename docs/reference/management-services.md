@@ -65,7 +65,8 @@ shares the policy control runtime and response leases. It requires an explicit
 deployment within the authenticated tenant; node usage additionally requires the
 trusted operator claim. In node scope, the optional `stream_quarantined_connections`
 field reports retained connections already included in the stream owner and
-connection counts. An absent field means no usable observation. The samples
+connection counts. The optional `stream_waiting_reads` field counts authorized
+reads currently waiting on their socket. An absent field means no usable observation. The samples
 can span a concurrent ownership change. [Stream inspection](../reference/standalone-streams.md)
 Missing inspection configuration returns `Unimplemented`.
 

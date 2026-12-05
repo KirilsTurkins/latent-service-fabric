@@ -11,29 +11,29 @@ from tools.rust_capsule_project import ROOT, read_file
 
 PROVIDER = "crates/vendor/wasmtime"
 NAME = "wasmtime"
-VERSION = "48.0.10"
-COHORT = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43"
-RECORD_SHA256 = "8d916a8713a3b6244872571d60b9d02d9b3d1523ff09ad01a5b5c4ceb73e08f5"
+VERSION = "48.0.11"
+COHORT = "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44"
+RECORD_SHA256 = "c1c032d18601faf0abb83c8ddfc3d93e7edc7e834b5bfd9587313644da875889"
 # Explicit reviewed postimages; the remaining original files use the immutable
 # registry inventory. Changing a claimed record or patch cannot authorize bytes.
-POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e6053f837539055683bba433015d2550aa9144a033e'},
- 'Cargo.toml': {'bytes': 11155, 'sha256': '72dbc00a738ba8fb07a109ca3a0a0c0ea5b91c280d17a5badeeb841e887d61a1'},
- 'latent-dynamic-memory.patch': {'bytes': 811878,
-                                 'sha256': 'cfc1f7ff638e76ebdf76cb632a7bbb97fc6fbbc80915e49835ae644e6b33eadd'},
- 'README.latent.md': {'bytes': 63247,
-                      'sha256': '522d35c9cf7bbb4b1b67b0e6b717dcbda5281f81fe40cfe62fee194716f467ee'},
+POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': '60341af96b89aa2c3da262f717ae8cfd545ee3a5614d36e48055422e27d6bb21'},
+ 'Cargo.toml': {'bytes': 11155, 'sha256': '17ef27da05870827358763511b2fa0ff2efeb4933356fd1f8c0ac8b9c8fa17a3'},
+ 'latent-dynamic-memory.patch': {'bytes': 818021,
+                                 'sha256': '61085e1992fbcdbf34ce7a4e1ca0ae5c148983ef2f38b218c410df94239eb00d'},
+ 'README.latent.md': {'bytes': 63555,
+                      'sha256': 'c167d5e48bb6c196c0bb21c7729ec03980d340a72518d5fe54b05f9e9b6c16a1'},
  'src/runtime/component/concurrent/abort.rs': {'bytes': 27109,
                                                'sha256': '3e15b4c7493da1e268efdc3979cda4d8db628a7a1bfef308f8d04250d53600ef'},
  'src/runtime/component/concurrent/call_future.rs': {'bytes': 9465,
                                                      'sha256': '555032577499fb6827ff9e79c44aed89d98edb94f6a5a4772caa4cb369be15b0'},
- 'src/runtime/component/concurrent/func.rs': {'bytes': 21595,
-                                              'sha256': 'f702bfbbc9b1dae7511eea811bb38b70536e297a23ffbeac2f372f6e0dd224e3'},
+ 'src/runtime/component/concurrent/func.rs': {'bytes': 21671,
+                                              'sha256': '883ab2b77c15aef5a9573154365ca0e886f4438865ff8ec685a09e5fc9324b1e'},
  'src/runtime/component/concurrent/futures_and_streams/buffers.rs': {'bytes': 16991,
      'sha256': '78fbc7f959d7bd9448f96e2f45dea83854111db6e7f087735cd9b569f62a8184'},
- 'src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs': {'bytes': 90064,
-                                                                                'sha256': '25e6252af333fb2790fec249442f239e9d216bb6f6c1a02f3cdc087882d7f19f'},
- 'src/runtime/component/concurrent/futures_and_streams.rs': {'bytes': 261456,
-                                                             'sha256': '8d23cab9af841cbd68e785a25c46b24c5598d47e0f46e6dce6c2a42c7a62629d'},
+ 'src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs': {'bytes': 90729,
+                                                                                'sha256': '3118ae7bd36485b3ab8840b7a7f32213e8fc700de176023613f53ff1ce42097b'},
+ 'src/runtime/component/concurrent/futures_and_streams.rs': {'bytes': 261958,
+                                                             'sha256': '2dcce1e372917b0df0959a1c0ce45277cf4e7799e40c699b5f0bbb5973432d70'},
  'src/runtime/component/concurrent/host_futures/abort.rs': {'bytes': 251,
                                                             'sha256': 'bdfece9f91accafd5122be36d628c37c5b219ac0eecec181267840fbb1e95a45'},
  'src/runtime/component/concurrent/host_futures/call_result_channel.rs': {'bytes': 15691,
@@ -66,14 +66,14 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                                                     'sha256': 'b9f2db05b9f27c6e6e88da558651e002101c2228eafd46ea9c2d386c45bf3ad8'},
  'src/runtime/component/concurrent/worker_function.rs': {'bytes': 13734,
                                                          'sha256': '385115039479020f0c648fdbadc0f130d42ef863eeda77ab2fde8d3cc5e7a79e'},
- 'src/runtime/component/concurrent.rs': {'bytes': 334979,
-                                         'sha256': 'a3091e7907104533241a0f0c4f5e3ef961ccc1a209a3bd53ccc93445a9968c2d'},
+ 'src/runtime/component/concurrent.rs': {'bytes': 336069,
+                                         'sha256': '57a2c194fefa84826cd4099e71af4160fd45bb99d24930b07f648fa55e5a9e0b'},
  'src/runtime/component/dynamic_memory.rs': {'bytes': 7317,
                                              'sha256': '70ab7ecf2fba9a29be46f4750e28ef404acc991d36d708939b022bce1872d57d'},
  'src/runtime/component/func/host.rs': {'bytes': 53876,
                                         'sha256': '565be85a100d3ffc8436eae8f54b380ef35833d5b11bebebbf372cd851aa8400'},
- 'src/runtime/component/func/options.rs': {'bytes': 21116,
-                                           'sha256': 'e3ad26a2f114ba5b904e6425894a26eabab49f85a876c94ab5490f95987e05c1'},
+ 'src/runtime/component/func/options.rs': {'bytes': 21445,
+                                           'sha256': 'f5823a5725fb48823d68b11ae0c407b9f6acebbef4022cdea118e73636cc3574'},
  'src/runtime/component/func/typed.rs': {'bytes': 125862,
                                          'sha256': 'b14c2d2d86f277ab6fdd5f1cb2281df3ddccf5d388bb6b5c6fb5ac2bc76a2382'},
  'src/runtime/component/func.rs': {'bytes': 30426,
@@ -82,26 +82,26 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                                        'sha256': '3e509517c45b4cb855b3cadfda2df1ee3bd171f6319e1cf13b4ffd9476e17c4c'},
  'src/runtime/component/linker.rs': {'bytes': 42444,
                                      'sha256': '64cfd587747010f281df5192cd50ac8f052ee256e7df9ec100840f8d791f8e75'},
- 'src/runtime/component/matching.rs': {'bytes': 9471,
-                                       'sha256': '6f7a6165a8efe819f49de8e6f95d8b6b28dba5c4eaee400f0af70d74a3017f4f'},
- 'src/runtime/component/mod.rs': {'bytes': 33610,
-                                  'sha256': 'ea5147719f12689bc5f64079a205f4bb7393220b31c9f1981affc646dab4fb7e'},
+ 'src/runtime/component/matching.rs': {'bytes': 9855,
+                                       'sha256': '924bdfcf7582ba3b6e5dd130e3e314b4c428f2134bbadccc56a8827561bd8f11'},
+ 'src/runtime/component/mod.rs': {'bytes': 33632,
+                                  'sha256': '2726f2a2bbb29c0ebfd1cae93ef074f1d36cd633945526a8737df97719baa441'},
  'src/runtime/component/resource_table.rs': {'bytes': 35816,
                                              'sha256': '488174f61d1af70d63012f28cafa305a2558e5d383d947a4abc5420dcc15cc74'},
  'src/runtime/component/resource_types.rs': {'bytes': 5025,
                                              'sha256': '4e37f8fb059389b694fec202163830b98a9ae033003be03ef5e3da42641d4988'},
- 'src/runtime/component/store.rs': {'bytes': 23722,
-                                    'sha256': 'a80ca7dea6b93c3318d62c0dea7a9bc558af6b0aa55b7a8215a25edc5cb902d0'},
+ 'src/runtime/component/store.rs': {'bytes': 24340,
+                                    'sha256': '1a6d87a1e20904d803742f0fd27e1ef564c442c16c0a36dfd575d63619f56e11'},
  'src/runtime/component/types.rs': {'bytes': 43048,
                                     'sha256': '3f3a0d08bceb6f2981a92d377a884a5d92c70502d5f1b3c90037fc14574e2b5c'},
  'src/runtime/component/values/accounted.rs': {'bytes': 16605,
                                                'sha256': '6c5c5699f9780139658a9d8b326ac1ba2fe337bdbce76f9fc10284f8fa2b6c09'},
  'src/runtime/component/values.rs': {'bytes': 57284,
                                      'sha256': '05e63166d688ce034b5151b960be030186c4575d6c0ec6eb8db6cba85f7dcc32'},
- 'src/runtime/func.rs': {'bytes': 113497,
-                         'sha256': '0cb8b3810aeac6e6d2cef30fe0a5852170395061547e259e23918c7d530d1d22'},
- 'src/runtime/instance.rs': {'bytes': 42451,
-                             'sha256': '27318bf0d9806250a1dd9994f4238d5b909c6fe24b29e2cc987e83f6c5651851'},
+ 'src/runtime/func.rs': {'bytes': 113799,
+                         'sha256': 'a2d82392f8773f7e40c2e3021944c3b47e7a4e035e855f8b9520b129d074b317'},
+ 'src/runtime/instance.rs': {'bytes': 42820,
+                             'sha256': '2f8d4f53b0488cbe0a5409138af33539018d989e4d84822719153b7c6087035c'},
  'src/runtime/limits.rs': {'bytes': 23706,
                            'sha256': '31574a4d07197ce56dfc9b22dffd1b479007df865cf29b55c1883858c387dfee'},
  'src/runtime/linker.rs': {'bytes': 58811,
@@ -124,8 +124,8 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                           'sha256': '8bce01af0f30759ade9946c910877c724d25acfdc89a71855902230a32ab9fa6'},
  'src/runtime/vm/component/resources.rs': {'bytes': 14681,
                                            'sha256': '6d61eb899bdc31c2ee2a13fc44bd9dc129685e4a1894b4901d3364940f2079a1'},
- 'src/runtime/vm/component.rs': {'bytes': 44649,
-                                 'sha256': '1a5ef94428a9356e9e6167ed0317683fe23b2db76c468ba10d2897ba04768682'},
+ 'src/runtime/vm/component.rs': {'bytes': 45068,
+                                 'sha256': 'b9d1433262e4d64ddd8fa8d8ed5181d0ec48152850213802559b81fc3efa0f0b'},
  'src/runtime/vm/cow.rs': {'bytes': 52926,
                            'sha256': 'af6601762a2f489d41f8a0f3ae2dc8dceca378f6ab32ae5605f178c143f7bce8'},
  'src/runtime/vm/instance/allocator/pooling/decommit_queue.rs': {'bytes': 20385,
@@ -136,17 +136,18 @@ POSTIMAGES = {'Cargo.lock': {'bytes': 61202, 'sha256': 'b1b4cab9fd3addb6d8e23e60
                                                   'sha256': 'bc84d98ad65b8449664832654d910a1bec054476200ce74e05de104002de1d06'},
  'src/runtime/vm/instance/allocator.rs': {'bytes': 19538,
                                           'sha256': '360ad3f4336eaeb39e43815125f9559980f64b458dd0e942f3c7b6eb0b1b5641'},
- 'src/runtime/vm/instance.rs': {'bytes': 82927,
-                                'sha256': '6439cc8b5987b6559b8be5c3df7380689d9257e24226deb8ec95f32e6a8779f8'},
+ 'src/runtime/vm/instance.rs': {'bytes': 83750,
+                                'sha256': '3d94481f1d04cb971c8448582e5c9ac9e65bbcf794bf7f7fac9f068b118e0c44'},
  'src/runtime/vm/memory.rs': {'bytes': 33126,
                               'sha256': '92fbe4857b4599bec967e43278b6a7b0096b43caadb9ce5cbd6a29d66774c601'},
- 'src/runtime/vm/table.rs': {'bytes': 40109,
-                             'sha256': '6fb4ebe0d1fbd139073270a5195053b0ca956f787ae18586c5eea7dc2899a14b'},
+ 'src/runtime/vm/sys/unix/pagemap.rs': {'bytes': 45381, 'sha256': '92a14288f8d4881b9978614383948c5c9ddadf5ccf457001cea0c69741472658'},
+ 'src/runtime/vm/table.rs': {'bytes': 40919,
+                             'sha256': 'ae8b38a0b339eb182ea2b95ad32f32d650ee7398eee1e92184596409866fbd04'},
  'src/runtime/vm/traphandlers/backtrace.rs': {'bytes': 21633,
                                               'sha256': '639c4eee08ad84ba93e45bcd696a1f3cc3238642f932f3f38d6c08a6f161c921'},
  'src/runtime.rs': {'bytes': 6393,
                     'sha256': '3290f57919f6dc6b6f797ee55cd62504ce31e91500741501e261f2c7e4eac970'}}
-DEPENDENCY = {"path": PROVIDER, "version": "=48.0.10", "default-features": False,
+DEPENDENCY = {"path": PROVIDER, "version": "=48.0.11", "default-features": False,
     "features": ["component-model", "component-model-async", "cranelift",
                  "pooling-allocator", "runtime", "std", "wit-parser"]}
 
@@ -172,8 +173,8 @@ def verify_cache_dependency(root: Path, record: dict) -> dict:
         and cache["schema"] == "latent.wasmtime-cache-zstd-backport.v1"
         and cache["name"] == "wasmtime-internal-cache" and cache["version"] == VERSION
         and cache["provider"] == CACHE_PROVIDER
-        and cache["registryArchive"] == "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.10.crate"
-        and cache["registrySha256"] == "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b",
+        and cache["registryArchive"] == "https://static.crates.io/crates/wasmtime-internal-cache/wasmtime-internal-cache-48.0.11.crate"
+        and cache["registrySha256"] == "7e9f21d120dff5e8ad4adbdeebc6c71a9a51aa3db3d0ea30a95d4e101fe1c484",
         "cache-backport-profile")
     original = {row["path"]: {"sha256": row["sha256"], "bytes": row["bytes"]}
         for row in cache["originalFiles"]}
@@ -200,7 +201,7 @@ def verify_cache_dependency(root: Path, record: dict) -> dict:
         "cache-patched-manifest")
     parent = tomllib.loads(read_file(root / PROVIDER / "Cargo.toml", 128 * 1024).decode())
     require(parent["dependencies"]["wasmtime-cache"] == {
-        "version": "=48.0.10", "path": "../wasmtime-cache", "optional": True,
+        "version": "=48.0.11", "path": "../wasmtime-cache", "optional": True,
         "package": "wasmtime-internal-cache"}, "cache-local-selection")
     workspace = tomllib.loads(read_file(root / "Cargo.toml", 128 * 1024).decode())["workspace"]
     require(CACHE_PROVIDER in workspace.get("exclude", [])

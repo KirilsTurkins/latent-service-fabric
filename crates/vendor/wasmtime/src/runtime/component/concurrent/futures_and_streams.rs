@@ -3286,19 +3286,25 @@ impl<T> StoreContextMut<'_, T> {
         {
             stream_outer_tests::before_reverse_admission(id, state);
         }
-        let queue_slot = if matches!(
-            state.get_mut(id)?.write,
-            WriteState::GuestReady { .. } | WriteState::HostReady { .. }
-        ) {
+        // A pending guest write event must be delivered before another read
+        // can start. Keep the consumer, but reserve a queue slot and prepare
+        // its future only when the writer can actually be polled.
+        let transmit = state.get_mut(id)?;
+        let guest_writer_ready = if matches!(&transmit.write, WriteState::GuestReady { .. }) {
+            let handle = transmit.write_handle;
+            Waitable::Transmit(handle).common(state)?.event.is_none()
+        } else {
+            false
+        };
+        let queue_slot = if guest_writer_ready
+            || matches!(&state.get_mut(id)?.write, WriteState::HostReady { .. }) {
             Some(state.prepare_future_slot()?)
         } else {
             None
         };
         // All paid outer admissions precede consumer factories and mutations.
         // The two output types remain separate; no erased preparation Box.
-        let paid_from_guest = if state.queue_memory.is_some()
-            && matches!(&state.get_mut(id)?.write, WriteState::GuestReady { .. })
-        {
+        let paid_from_guest = if state.queue_memory.is_some() && guest_writer_ready {
             Some(PreparedFuture::new(
                 &state.queue_memory,
                 (kind, id, None),
@@ -3463,7 +3469,9 @@ impl<T> StoreContextMut<'_, T> {
                 let consume = consume.expect("prepared consumer poll factory");
                 // For the paid path the concrete future is admitted and boxed
                 // before publishing any change to the original transmit.
-                let (paid_future, legacy_future) = if paid_from_guest.is_some() {
+                let (paid_future, legacy_future) = if !guest_writer_ready {
+                    (None, None)
+                } else if paid_from_guest.is_some() {
                     (Some(consume.prepare_consumer()?), None)
                 } else {
                     (None, Some(consume.invoke_consumer()))
@@ -3481,12 +3489,12 @@ impl<T> StoreContextMut<'_, T> {
                         queue_slot.expect("prepared consumer node"),
                         prepared.finish(),
                     );
-                } else {
+                } else if let Some(future) = legacy_future {
                     self.0.pipe_from_guest(
                         queue_slot.expect("prepared consumer node"),
                         kind,
                         id,
-                        legacy_future.expect("legacy consumer future"),
+                        future,
                     );
                 }
             }

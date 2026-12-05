@@ -1497,9 +1497,17 @@ async fn abort_both_wakes_read_and_keeps_the_held_write_owner_until_drop() {
     peer.read_exact(&mut received).await.unwrap();
     assert_eq!(&received, b"PAID");
     let mut read = stream.read(1, None).unwrap();
-    assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
-        .await
-        .is_pending());
+    assert_eq!(fixture.provider.usage().unwrap().waiting_reads, 0);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while fixture.provider.usage().unwrap().waiting_reads == 0 {
+            assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
+                .await
+                .is_pending());
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("authorized read reaches its original socket");
     // The accepted but unpolled write owns its input and the original socket;
     // it never reaches the peer and holds the ordinary write slot.
     let write = stream.write(b"NEVER".to_vec(), None).unwrap();
@@ -1517,6 +1525,7 @@ async fn abort_both_wakes_read_and_keeps_the_held_write_owner_until_drop() {
         .unwrap();
     assert_eq!(failure.code, StreamErrorCode::Cancelled);
     assert!(failure.may_have_applied);
+    assert_eq!(fixture.provider.usage().unwrap().waiting_reads, 0);
     assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
     assert_eq!(fixture.pools.snapshot().unwrap().connections, 1);
     assert!(control.budget.host_memory_bytes() > baseline);

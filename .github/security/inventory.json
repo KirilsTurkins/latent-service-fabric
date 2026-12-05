@@ -384,7 +384,7 @@
       "isolated": true,
       "kind": "cargo",
       "lock": "crates/vendor/wasmtime-cache/Cargo.lock",
-      "manifest_sha256": "ca79de4a00db5e242e2993e9d324d21e3cd921485b169a2e20c4262bcf20fee4",
+      "manifest_sha256": "c1b33bc48aefa2d50b97f9767b779c48e76d93db53b36fec225170a90b279e0d",
       "path": "crates/vendor/wasmtime-cache/Cargo.toml"
     },
     {
