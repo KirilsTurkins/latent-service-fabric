@@ -46,7 +46,8 @@ def create(project: Path, *, named_ipv4=False) -> Path:
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
     if named_ipv4:
-        (project / 'src/named-ipv4-cases.h').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/named-ipv4-cases.h'))
+        for header in ('named-ipv4-cases.h', 'smtp-transfer.h'):
+            (project / 'src' / header).write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl' / header))
     return project
 
 

@@ -118,6 +118,15 @@ class HttpPhaseContract(unittest.TestCase):
             operations = properties['operations']['items']['enum']
             self.assertEqual(operations.count('namespace-enroll-inbox-source'), 1)
             operations.remove('namespace-enroll-inbox-source')
+            stream = next(row for row in subject['allOf']
+                          if row['if']['properties']['capability']['const'] == 'latent:network/streams@0.1.0')
+            stream_properties = stream['then']['properties']
+            if name == 'capability-provider-binding':
+                stream_properties = stream_properties['restriction']['properties']
+            stream_ops = stream_properties['operations']['items']['enum']
+            self.assertEqual(stream_ops.count('resolve-ipv4'), 1)
+            self.assertEqual(stream_ops.index('resolve-ipv4'), stream_ops.index('connect') + 1)
+            stream_ops.remove('resolve-ipv4')
             canonical=json.dumps(value,sort_keys=True,separators=(',',':')).encode()
             self.assertEqual(hashlib.sha256(canonical).hexdigest(),identity)
 

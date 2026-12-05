@@ -49,6 +49,8 @@
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",
           "tools/c_libcurl_named_ipv4.py",
+          "tools/c_libcurl_smtp.py",
+          "tools/harbor_registry/dns.py",
           "tools/c_libcurl_post.py",
           "tools/installed_smtp_rotation.py",
           "tools/qualify_c_libcurl.py",
@@ -72,7 +74,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Run the original C authority cases and the ordinary Rust TCP client against the same source-built standalone stream provider.",
+  "reviewReason": "Run signed C and Rust stream qualification when either socket port, the released SMTP client or its controlled DNS peer changes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

@@ -8,6 +8,7 @@
 
 #ifdef LSF_C_NAMED_IPV4
 #include "named-ipv4-cases.h"
+#include "smtp-transfer.h"
 #endif
 
 struct body {
@@ -76,6 +77,18 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     probe_string_free(input);
 #ifdef LSF_C_NAMED_IPV4
+    if (port && port <= 65535 && mode && strchr("STXA", mode)) {
+        const char *host = mode == 'X' ? "denied.test" : mode == 'T' ? "second.test" : "mail.test";
+        char url[96];
+        snprintf(url, sizeof(url), "%s://%s:%u/client.example.test",
+                 mode == 'A' ? "smtps" : "smtp", host, port);
+        struct smtp_result observed = smtp_transfer(url);
+        char result[96];
+        snprintf(result, sizeof(result), "curl-%d/smtp-%ld/upload-%zu",
+                 (int)observed.code, observed.status, observed.bytes);
+        probe_string_dup(observed.code == CURLE_OK ? value : error, result);
+        return observed.code == CURLE_OK;
+    }
     if (port && port <= 65535 && (mode == 'R' || mode == 'F'))
         return stored_reference_case(mode, port, previous, value, error);
     if (port && port <= 65535 && mode && strchr("ICL", mode)) {

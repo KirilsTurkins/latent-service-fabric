@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 
+from tools import c_libcurl_smtp
 from tools import c_thread_runtime_node, outbound_stream_operator as stream, qualify_c_stream_authority as authority
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
@@ -68,14 +69,18 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=4)) for _ in range(2)]
         port = peers[0].getsockname()[1]
         endpoints = [{'host': name, 'port': port, 'transport': 'tcp'}
-                     for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1')]
+                     for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1', 'mail.test')]
         dns = DnsFixture()
         owners.callback(dns.close)
+        mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
+        owners.callback(mail_dns.close)
         resolver = {'kind': 'dns', 'server': dns.address, 'maximumTtlSeconds': 1}
         directory = work / 'node'
         config = authority.configuration(directory, signed, native / 'latentd', endpoints[0],
             nonblocking=True, additional_endpoints=endpoints[1:],
-            named_resolvers={'harbor.test': resolver, 'denied.test': resolver}, consumer_service=service,
+            named_resolvers={'harbor.test': resolver, 'denied.test': resolver,
+                             'mail.test': {'kind': 'dns', 'server': mail_dns.address, 'maximumTtlSeconds': 5}},
+            consumer_service=service,
             extra_credentials=[{'tenant': 'foreign', 'role': 'operator', 'subject': SUBJECTS['foreign'],
                                 'token': FOREIGN_TOKEN}])
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
@@ -102,7 +107,7 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
         target = deploy(client, manifest_path, publication, grants=grants)
 
         def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None):
-            before = dns.count
+            before = dns.count + mail_dns.count
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': budget}}
             row = call(client, invocation, 'greeting', 'greet', [mode + str(port)], 'named-curl-' + label)
             response = row['response']
@@ -117,10 +122,10 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
             use = response['data']['consumption']
             require(int(use['outboundRequests']) == charge and charge <= budget, 'named-ipv4-charge-' + label)
             seen = peer.result(timeout=12) if peer else None
-            queries = dns.count - before
+            queries = dns.count + mail_dns.count - before
             if dns_count is not None:
                 require(queries == dns_count, 'named-ipv4-dns-' + label)
-            require(not dns.failed and not select.select(peers, [], [], 0.1)[0], 'named-ipv4-unexpected-contact-' + label)
+            require(not dns.failed and not mail_dns.failed and not select.select(peers, [], [], 0.1)[0], 'named-ipv4-unexpected-contact-' + label)
             usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
             require(int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0,
                     'named-ipv4-retirement-' + label)
@@ -132,7 +137,7 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
 
         observe('missing-grant', 'n', None, 0, dns_count=0)
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
-                                   publication, endpoints[:2], named_ipv4=True, service=service)
+                                   publication, [*endpoints[:2], endpoints[4]], named_ipv4=True, service=service)
         tcp = operator.grant()
         target = deploy(client, manifest_path, publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
@@ -148,6 +153,8 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
                     peer=worker.submit(copied_connections, peers))
             observe('changed-port-ip-truncated-and-literal', 'C', {'ok': 'named-copy-checked'}, 1)
             observe('four-retained-addresses', 'L', {'ok': 'named-copy-checked'}, 4)
+            c_libcurl_smtp.observe_cases(observe, worker, peers)
+            require(mail_dns.count == 2, 'smtp-one-approved-address-lookup')
         # Issue a valid address in one Store. Only aggregate observations leave this temporary scope.
         before = dns.count
         original_evidence = client.evidence

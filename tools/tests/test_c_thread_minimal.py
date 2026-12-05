@@ -427,7 +427,7 @@ class CThreadMinimal(unittest.TestCase):
     'vendor/lsf/sdk/c-guest/include/lsf/named-ipv4.h': '07e43104145651a0d871e78663c359ae0cb3e4ab75df84641d7d6721ffddeeb6',
     'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': '9dcfba4d38b3ab56c2691b62113d18010c074107d1e2b5ba3b718b2e5a27847d',
     'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'fd2f5410d7f62bf1a94fdde266e938da507b7806dc5d6c0280c484b0616a146b',
-    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': 'fca23d5b5c20c963ebf3ff7216d6a354f135e6b2d73598628e4cb4b8a73e340b',
+    'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '7dd7d1c32a3468a413e41cc742018b1c022f3832dc39cc6f2ace56e15863c413',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
    }

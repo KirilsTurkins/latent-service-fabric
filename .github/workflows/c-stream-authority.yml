@@ -41,6 +41,8 @@ on:
       - 'tools/c_libcurl_configure.py'
       - 'tools/c_libcurl_fixture.py'
       - 'tools/c_libcurl_named_ipv4.py'
+      - 'tools/c_libcurl_smtp.py'
+      - 'tools/harbor_registry/dns.py'
       - 'tools/c_libcurl_post.py'
       - 'tools/installed_smtp_rotation.py'
       - 'tools/qualify_c_libcurl.py'
@@ -123,7 +125,7 @@ jobs:
           cargo build --locked -p latentd --bin latentd --features development-outbound-streams
           mkdir -m 700 "$RUNNER_TEMP/c-stream-native"
           cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/c-stream-native/"
-      - name: Build published libcurl and invoke its easy and multi APIs on the installed node
+      - name: Build published libcurl and compare HTTP and SMTP transfers on the installed node
         shell: bash
         run: |
           set -euo pipefail
@@ -180,6 +182,7 @@ jobs:
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/qualification.json
+            ${{ runner.temp }}/c-libcurl-named-ipv4/stock-smtp/*.stderr
             ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/BUILD-*.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-named-ipv4/controls/named-curl-*.json

@@ -214,14 +214,17 @@ def main():
     output = fresh(args.output)
     installed = {'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools}
     project = c_libcurl_fixture.create(output / 'project', named_ipv4=args.named_ipv4)
-    configured = c_libcurl_configure.configure(args.archive, project, output, installed)
+    configured = c_libcurl_configure.configure(args.archive, project, output, installed, smtp=args.named_ipv4)
     selected = c_libcurl_fixture.capture(project, args.archive, configured)
     write_json(output / 'release-selection.json', selected)
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
                                      args.native / 'package', SOURCE, installed=installed)
     if args.named_ipv4:
         from tools.c_libcurl_named_ipv4 import execute_named
+        from tools.c_libcurl_smtp import native_reference
         result = execute_named(artifact, args.native, output)
+        result['nativeSmtpReference'] = native_reference(output / 'release' / c_libcurl_fixture.RELEASE,
+                                                         output / 'stock-smtp', result['cases'])
     else:
         result = execute(artifact, args.native, output)
     write_json(output / 'qualification.json', {**result, 'selection': selected})

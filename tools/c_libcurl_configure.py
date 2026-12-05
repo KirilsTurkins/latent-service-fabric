@@ -35,7 +35,7 @@ def extract(archive: Path, output: Path) -> Path:
     return output / fixture.RELEASE
 
 
-def configure(archive: Path, project: Path, work: Path, installed: dict[str, Path]) -> Path:
+def configure(archive: Path, project: Path, work: Path, installed: dict[str, Path], *, smtp=False) -> Path:
     source = extract(archive, work / 'release')
     kit = feature_detection.prepare(project, work / 'feature-kit', installed=installed)
     expected = digest(read_file(kit / 'feature-probes.json', 65536))
@@ -78,11 +78,12 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
                 'CURL_USE_LIBSSH2', 'CURL_ZLIB', 'CURL_BROTLI', 'CURL_ZSTD',
                 'ENABLE_THREADED_RESOLVER', 'ENABLE_ARES')
     command.extend('-D' + option + '=OFF' for option in disabled)
-    # This profile qualifies plain HTTP transfers. Stateful files, credentials
-    # and additional protocols are outside the installed stream destination.
+    # The named-address qualification also uses upstream's SMTP upload path.
     omitted = ('ALTSVC', 'COOKIES', 'DICT', 'FILE', 'FORM_API', 'FTP', 'GOPHER', 'HSTS',
                'IMAP', 'LDAP', 'LDAPS', 'MIME', 'MQTT', 'NETRC', 'POP3', 'PROXY',
-               'RTSP', 'SMTP', 'SOCKETPAIR', 'TELNET', 'TFTP', 'WEBSOCKETS')
+               'RTSP', 'SOCKETPAIR', 'TELNET', 'TFTP', 'WEBSOCKETS')
+    if not smtp:
+        omitted += ('SMTP',)
     command.extend('-DCURL_DISABLE_' + option + '=ON' for option in omitted)
     result = run_bounded_result(command, build, {'PATH': os.defpath}, 1200, 12 * 1024 * 1024)
     (build / 'configure.stdout').write_bytes(result.stdout)
