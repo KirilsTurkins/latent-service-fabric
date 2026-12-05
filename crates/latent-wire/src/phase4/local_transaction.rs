@@ -172,7 +172,10 @@ impl Phase4Runtime for LocalTransactionRuntime {
             call.request(),
             contract::Request::InvokeCommand(_) | contract::Request::Query(_)
         ) {
-            let call = if matches!(call.request(), contract::Request::CancelCommand(_)) {
+            let call = if matches!(
+                call.request(),
+                contract::Request::CancelCommand(_) | contract::Request::LookupCommand(_)
+            ) {
                 call.with_original_command_manager(self.manager.clone())
             } else {
                 call

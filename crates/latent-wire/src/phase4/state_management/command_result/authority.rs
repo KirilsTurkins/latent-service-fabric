@@ -15,6 +15,7 @@ pub(super) struct ReadAuthority {
     pub key: CommandKey,
     pub deadline: Instant,
     pub command_manager: Option<latent_node::LocalActivationManager>,
+    pub delegated: bool,
     // Original installation metadata and RPC capacity retire after all values.
     pub inner: Arc<Inner>,
     pub permit: Arc<dyn StateManagementReservation>,

@@ -189,22 +189,25 @@ pub(in crate::standalone::http) fn business_metadata(
 }
 
 pub(in crate::standalone::http) fn recover(
-    services: &Services,
+    shared: &super::super::Shared,
     route: &TransactionRoute,
     facts: &TransactionRequest,
     invocation: Invocation,
     revision: latent_routing::ResolvedRevision,
     route_fence: Arc<AcceptedTransactionRoute>,
-    clock: &dyn latent_core::ActivationClock,
 ) -> Result<latent_core::BoxFuture<'static, Result<http::Delivery, u16>>, u16> {
+    let services = shared.services.transactions.as_ref().ok_or(503u16)?;
     route_fence
         .with_current(|| ())
         .map_err(super::super::dispatch::status)?;
     let installation =
         selected(services, route, &revision).map_err(super::super::dispatch::status)?;
     let principal = invocation.context().principal().clone();
+    let delegated_owner = route
+        .delegated_result_owner(&principal)
+        .map_err(|error| error.status().unwrap_or(0))?;
     let deadline = invocation.deadline();
-    let sample = clock.sample();
+    let sample = shared.services.clock.sample();
     let (unix, expiry) =
         result_read_deadline(deadline.unix_millis(), deadline.monotonic(), sample)?;
     let context = latent_wire::invocation::AuthenticatedInvocationContext::new(principal)
@@ -225,12 +228,43 @@ pub(in crate::standalone::http) fn recover(
         id: revision.publication.ok_or(403u16)?.as_str().into(),
     };
     let request = recovery_request(command, authorization, facts.effect_id());
-    let response = services.management.execute_state(context, request);
+    let manager = Some(shared.services.manager.clone());
+    let response = if let Some(original_user) = delegated_owner {
+        let latent_rpc::phase4::Request::LookupCommand(request) = request else {
+            return Err(403);
+        };
+        services.management.lookup_delegated_command(
+            context,
+            *request,
+            original_user.into(),
+            manager,
+        )
+    } else {
+        services
+            .management
+            .execute_with_command_manager(context, request, manager)
+    };
     Ok(Box::pin(async move {
         let _installation = installation;
-        let response = response.await.map_err(super::super::dispatch::status)?;
-        super::deliver(invocation, response, Some(route_fence))
+        let response = response.await;
+        route_fence
+            .with_current(|| ())
+            .map_err(super::super::dispatch::status)?;
+        super::deliver(
+            invocation,
+            response.map_err(result_read_status)?,
+            Some(route_fence),
+        )
     }))
+}
+
+fn result_read_status(error: PlatformError) -> u16 {
+    use latent_wire::phase4::CommandRetentionStatus;
+    match CommandRetentionStatus::from_lookup_error(&error) {
+        Some(CommandRetentionStatus::Expired) => 410,
+        Some(CommandRetentionStatus::NotRetained) => 404,
+        None => super::super::dispatch::status(error),
+    }
 }
 
 fn recovery_request(

@@ -132,6 +132,19 @@ class StatefulReferenceDeployment(unittest.TestCase):
         value = copy.deepcopy(originals[1]); value["spec"]["configuration"]["preconditionKey"] = "YQ=="
         self.assertTrue(list(self.validator.iter_errors(value)))
 
+    def test_result_delegation_requires_both_subjects_and_the_exact_result_mode(self):
+        command, query, result, _ = self.derive()["triggers"]
+        for route in (command, query):
+            route["spec"]["configuration"].update(resultOwner="alice", resultDelegate="bob")
+            self.assertFalse(self.validator.is_valid(route))
+        config = result["spec"]["configuration"]
+        config["resultOwner"] = "alice"
+        self.assertFalse(self.validator.is_valid(result))
+        config["resultDelegate"] = "bob"
+        self.validator.validate(result)
+        del config["resultOwner"]
+        self.assertFalse(self.validator.is_valid(result))
+
     def test_precondition_key_has_an_exact_1024_byte_boundary_and_canonical_bits(self):
         original = self.derive()["triggers"][0]
         for size in (1, 2, 3, 1022, 1023, 1024):
