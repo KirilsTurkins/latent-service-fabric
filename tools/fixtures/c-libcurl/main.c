@@ -9,6 +9,8 @@
 #ifdef LSF_C_NAMED_IPV4
 #include "named-ipv4-cases.h"
 #include "smtp-transfer.h"
+#else
+#include "http-upload.h"
 #endif
 
 struct body {
@@ -98,6 +100,15 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && port <= 65535 && mode && strchr("VWZ", mode)) {
+        char url[64], result[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/upload", port);
+        struct upload_result transfer = http_upload(url, mode != 'W', mode == 'Z');
+        snprintf(result, sizeof(result), "curl-%d/http-%ld/supplied-%zu/resumed-%d",
+                 (int)transfer.code, transfer.status, transfer.supplied, transfer.resumed);
+        probe_string_dup(transfer.code == CURLE_OK ? value : error, result);
+        return transfer.code == CURLE_OK;
+    }
     const char *modes = "emhfpatdruk";
 #endif
     if ((!mode || !strchr(modes, mode)) || !port || port > 65535) {

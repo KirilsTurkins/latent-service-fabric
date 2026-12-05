@@ -193,6 +193,9 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             ):
                 response = peer.submit(post_exchange, peers, work / label, body, reply)
                 observe(label, mode, allowed, expected, response, requests=2)
+            from tools import c_libcurl_upload
+            for label, mode, expected in c_libcurl_upload.CASES:
+                observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
@@ -226,7 +229,10 @@ def main():
         result['nativeSmtpReference'] = native_reference(output / 'release' / c_libcurl_fixture.RELEASE,
                                                          output / 'stock-smtp', result['cases'])
     else:
+        from tools.c_libcurl_upload import stock_reference
         result = execute(artifact, args.native, output)
+        result['nativeUploadReference'] = stock_reference(output / 'release' / c_libcurl_fixture.RELEASE,
+                                                          output / 'stock-upload', result['cases'])
     write_json(output / 'qualification.json', {**result, 'selection': selected})
     print(f"Passed {len(result['cases'])} signed libcurl controls.")
 

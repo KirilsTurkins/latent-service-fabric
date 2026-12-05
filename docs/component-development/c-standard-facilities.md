@@ -251,6 +251,17 @@ Cancelling the original invocation closes the connection after one charged
 request. The committed bytes remain at the peer and a fresh GET succeeds.
 [Signed POST and cancellation results](../testing/evidence/c-libcurl-post-2026-12-05.json)
 
+Ordinary libcurl uploads can supply binary data incrementally with
+`CURLOPT_READFUNCTION`. The client pauses after a prefix and resumes from its
+progress callback on the same thread. The signed client sent the same seven
+bytes to the peer with a declared content length and with HTTP/1.1 chunked
+framing. Returning `CURL_READFUNC_ABORT` after resuming ended the transfer
+with error 42. The peer received three bytes and closed without a complete
+request. The subsequent GET succeeded.
+[Stock and signed uploads](../testing/evidence/c-libcurl-upload-2026-12-05.json) ·
+[libcurl read callbacks](https://curl.se/libcurl/c/CURLOPT_READFUNCTION.html) ·
+[libcurl pause and resume](https://curl.se/libcurl/c/curl_easy_pause.html)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
