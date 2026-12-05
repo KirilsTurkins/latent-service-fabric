@@ -271,6 +271,7 @@ fn binding_identity(binding: &TriggerBinding) -> Result<Identity> {
 
 pub(super) struct QualifiedStream {
     binding: Identity,
+    pub(super) history: qualification::StreamHistory,
 }
 
 /// Recheck the selected stream and the original physical consumer around one
@@ -282,13 +283,15 @@ pub(super) async fn requalify_delivery(
     config: &TriggerConfig,
     inbox: &str,
     original_consumer: &str,
-) -> Result<()> {
+    sequence: u64,
+) -> Result<QualifiedStream> {
     let observed = consumer::check(connection, request, binding, config, inbox).await?;
     if observed.as_deref() != Some(original_consumer) {
         return Err(EventError::PermissionDenied);
     }
-    qualify(connection, request, binding, inbox).await?;
-    Ok(())
+    let qualified = qualify(connection, request, binding, inbox).await?;
+    qualified.history.require_in_range(sequence)?;
+    Ok(qualified)
 }
 
 /// Reuse the authenticated transport, literal stream validator and bounded
@@ -321,16 +324,18 @@ pub(super) async fn qualify(
     if response.reply.is_some() || response.headers != 0 {
         return Err(EventError::Unavailable);
     }
-    qualification::validate_stream_response(
+    let history = qualification::validate_stream_response(
         response.payload(),
         &selected.qualification,
         &binding.stream,
         &[&binding.filter_subject],
         selected.duplicate_window_millis,
         false,
-    )?;
+    )?
+    .ok_or(EventError::Unavailable)?;
     Ok(QualifiedStream {
         binding: binding_identity(binding)?,
+        history,
     })
 }
 

@@ -1,4 +1,6 @@
-use super::{consumer::Ack, driver::stopped, InboxDelivery, TriggerBinding, TriggerTerminal};
+use super::{
+    consumer::Ack, driver::stopped, InboxDelivery, InboxHoldReason, TriggerBinding, TriggerTerminal,
+};
 use crate::EventError;
 use latent_activation::{ActivationOutcome, ActivationRequest, TraceContext};
 use latent_commit::atomic::Outcome;
@@ -15,23 +17,45 @@ use latent_routing::InvocationTarget;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
+pub(super) struct DeliveryOutcome {
+    pub terminal: TriggerTerminal,
+    pub acknowledgement: Ack,
+    pub completion: Option<OwnedTransactionCompletion>,
+    pub hold_reason: Option<InboxHoldReason>,
+    pub stopping: bool,
+}
+
+impl DeliveryOutcome {
+    pub fn new(terminal: TriggerTerminal, acknowledgement: Ack) -> Self {
+        Self {
+            terminal,
+            acknowledgement,
+            completion: None,
+            hold_reason: None,
+            stopping: false,
+        }
+    }
+
+    pub fn hold(reason: InboxHoldReason) -> Self {
+        Self {
+            hold_reason: Some(reason),
+            ..Self::new(TriggerTerminal::RecoveryRequired, Ack::Hold)
+        }
+    }
+}
+
 pub(super) async fn execute(
     mut reservation: InboundActivationReservation,
     payload: &[u8],
     stop: &mut watch::Receiver<bool>,
     transaction: Option<(&InboxDelivery, Arc<NativeTransactionAdmission>)>,
-) -> (
-    TriggerTerminal,
-    Ack,
-    bool,
-    Option<OwnedTransactionCompletion>,
-) {
+) -> DeliveryOutcome {
     reservation.input_buffer()[..payload.len()].copy_from_slice(payload);
     let Ok(mut activation) = reservation.start(payload.len()) else {
         return if transaction.is_some() {
-            (TriggerTerminal::RecoveryRequired, Ack::Hold, false, None)
+            DeliveryOutcome::hold(InboxHoldReason::AdmissionRefused)
         } else {
-            (TriggerTerminal::Rejected, Ack::Retry, false, None)
+            DeliveryOutcome::new(TriggerTerminal::Rejected, Ack::Retry)
         };
     };
     let receipt = tokio::select! {
@@ -40,17 +64,20 @@ pub(super) async fn execute(
             let cleanup = activation.interrupt_for_cleanup(ActivationTransportInterruption::Disconnected);
             let _ = tokio::time::timeout(Duration::from_secs(3), cleanup).await;
             let (terminal, ack) = interrupted(transaction.is_some());
-            return (terminal, ack, true, None);
+            return DeliveryOutcome {
+                stopping: true,
+                hold_reason: transaction.is_some().then_some(InboxHoldReason::OutcomeUnconfirmed),
+                ..DeliveryOutcome::new(terminal, ack)
+            };
         },
         receipt=&mut activation=>receipt,
     };
     if let Some((delivery, admission)) = transaction {
         let completion = admission.take_owned_completion().ok().flatten();
-        let (terminal, ack, retained) = transaction_outcome(completion, delivery);
-        (terminal, ack, false, retained)
+        transaction_outcome(completion, delivery)
     } else {
         let (terminal, ack) = outcome(&receipt.outcome);
-        (terminal, ack, false, None)
+        DeliveryOutcome::new(terminal, ack)
     }
 }
 
@@ -125,12 +152,12 @@ pub(super) fn outcome(outcome: &ActivationOutcome) -> (TriggerTerminal, Ack) {
 pub(super) fn transaction_outcome(
     completion: Option<OwnedTransactionCompletion>,
     delivery: &InboxDelivery,
-) -> (TriggerTerminal, Ack, Option<OwnedTransactionCompletion>) {
+) -> DeliveryOutcome {
     use latent_node::transaction_runtime::{
         CommandCompletionDisposition, TransactionCompletionResult,
     };
     let Some(completion) = completion else {
-        return (TriggerTerminal::RecoveryRequired, Ack::Hold, None);
+        return DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed);
     };
     let record = match &completion.result {
         TransactionCompletionResult::Command(CommandCompletionDisposition::Durable {
@@ -150,10 +177,36 @@ pub(super) fn transaction_outcome(
         .and_then(|record| terminal_broker_disposition(record.outcome()));
     if let Some((terminal, acknowledgement)) = disposition {
         if completion.authority.with_current(&mut || {}).is_ok() {
-            return (terminal, acknowledgement, Some(completion));
+            return DeliveryOutcome {
+                completion: Some(completion),
+                ..DeliveryOutcome::new(terminal, acknowledgement)
+            };
         }
     }
-    (TriggerTerminal::RecoveryRequired, Ack::Hold, None)
+    let aborted = match &completion.result {
+        TransactionCompletionResult::Command(CommandCompletionDisposition::Retired {
+            command,
+            ..
+        })
+        | TransactionCompletionResult::PendingRetired {
+            command,
+            proof: Ok(_),
+            ..
+        } => Some(command),
+        TransactionCompletionResult::Existing {
+            command,
+            result: Ok(_),
+            ..
+        } if command.outcome() == Outcome::Aborted => Some(command),
+        _ => None,
+    };
+    if aborted.is_some_and(|command| delivery.matches(command))
+        && completion.authority.with_current(&mut || {}).is_ok()
+    {
+        DeliveryOutcome::hold(InboxHoldReason::AbortProven)
+    } else {
+        DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed)
+    }
 }
 
 pub(super) fn terminal_broker_disposition(outcome: Outcome) -> Option<(TriggerTerminal, Ack)> {

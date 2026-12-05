@@ -314,6 +314,13 @@ qualification after a pull, the report preserves the original broker sequence
 and delivery count. If source qualification fails after a durable commit or
 rejection, the report keeps the durable disposition and shows the broker error
 alongside the withheld acknowledgement.
+When a transactional delivery is held, `inboxHoldReason` distinguishes
+failed delivery qualification, oversized payload, admission refusal, the
+delivery limit, proven abort, unconfirmed outcome and settlement refusal.
+`abort-proven` describes a physically retired original attempt. Starting
+another attempt still requires the approved retry proof and current authority.
+Inspect the original sequence with the protected recovery command before
+making a redelivery or permanent disposition decision.
 The poller checks the original consumer's creation identity after each pull
 and before settling a durable result. A changed identity holds the delivery.
 A replacement consumer on a later poll still uses the original logical

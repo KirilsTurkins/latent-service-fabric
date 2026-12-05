@@ -15,6 +15,10 @@ configuration and matches each configured source against retained history and
 the external checkpoint before starting its pull owner. Enroll new sources
 through the [offline recovery command](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source).
 An outbound event staged by a signed command uses a separate installation.
+When an inbox and publisher share a broker socket, give them distinct named
+users. Give each transactional input tenant a distinct broker user on that
+socket. A single input tenant can use token mode on a broker that is separate
+from the node's publisher.
 [Configuration gate](../../apps/latentd/src/config/derive.rs) · [Deferred publication](../development/deferred-jetstream.md)
 
 ## Authority and binding

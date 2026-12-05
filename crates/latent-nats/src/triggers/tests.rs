@@ -185,6 +185,7 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
         terminal: super::TriggerTerminal::RecoveryRequired,
         recovered_terminal: false,
         acknowledgement: super::Acknowledgement::NotSent,
+        inbox_hold_reason: Some(super::InboxHoldReason::DeliveryUnqualified),
         error: Some(EventError::PermissionDenied),
     };
     assert_eq!(
@@ -198,6 +199,7 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
             "terminal": "recovery-required",
             "recoveredTerminal": false,
             "acknowledgement": "not-sent",
+            "inboxHoldReason": "delivery-unqualified",
             "error": "permission-denied",
         })
     );
