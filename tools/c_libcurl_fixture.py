@@ -38,7 +38,7 @@ def create(project: Path) -> Path:
                                        header_profile=closed_headers.PROFILE, runtime_profile=runtime)
     cfg = read_json(project / 'capsule-project.json')
     cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
-                         cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=1)
+                         cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=2)
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
     return project

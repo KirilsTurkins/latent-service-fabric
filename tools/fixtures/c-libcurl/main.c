@@ -61,7 +61,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         }
     }
     probe_string_free(input);
-    if ((!mode || !strchr("emhfpat", mode)) || !port || port > 65535) {
+    if ((!mode || !strchr("emhfpatdr", mode)) || !port || port > 65535) {
         probe_string_dup(error, "invalid-request");
         return false;
     }
@@ -74,12 +74,19 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         return false;
     }
     CURL *easy = curl_easy_init();
+    struct curl_slist *headers = NULL;
     long status = 0;
     result = CURLE_FAILED_INIT;
     if (easy) {
         result = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, mode == 't' ? 350L : 2500L);
+        if (result == CURLE_OK && (mode == 'd' || mode == 'r')) {
+            headers = curl_slist_append(NULL, "Authorization: SDK-Fixture");
+            result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;
+        }
+        if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
+        if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 1L);
         if (result == CURLE_OK && mode == 'f') result = curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, receive_body);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_WRITEDATA, &body);
@@ -89,6 +96,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         if (result == CURLE_OK) result = info;
         curl_easy_cleanup(easy);
     }
+    curl_slist_free_all(headers);
     curl_global_cleanup();
     if (mode != 'e' && mode != 'm') {
         char observation[96];

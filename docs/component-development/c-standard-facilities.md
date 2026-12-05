@@ -203,6 +203,16 @@ the original error with `CURLOPT_FAILONERROR`, the confirmed prefix of a
 truncated response, a rejected write callback and the client's request
 timeout. Each case records how many TCP connections reached the peer.
 
+Redirects are disabled by default. With `CURLOPT_FOLLOWLOCATION` and a
+one-redirect limit, libcurl follows one eligible redirect, preserves the
+authorization header on the same origin and strips it on the cross-origin
+request. The operator grants both numeric endpoint tuples explicitly. A
+configured but ungranted redirect target receives zero connections. With one
+outbound request left, even a granted second endpoint receives zero connections.
+A second redirect returns `CURLE_TOO_MANY_REDIRECTS` before a third connection.
+The signed run used 17 connections across 18 cases, with clean node shutdown.
+[Signed libcurl qualification](../testing/evidence/c-libcurl-redirects-2026-12-05.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

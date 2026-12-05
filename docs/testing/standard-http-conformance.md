@@ -133,7 +133,7 @@ transport remains a separate public extension and cannot qualify a default path.
 | --- | --- | --- | --- |
 | Java #688 | `URL.openConnection()` / `HttpURLConnection` through the compiler-owned connection factory; unchanged callers keep that factory | Maintained TeaVM connection implementation; synchronous acquisition/body ownership, with #741 owning wider logical-thread/timer semantics | Actual standard and published `http-request` signed subsets, plus private captured wrappers; complete two-client/options/async/TLS matrix remains with #688 |
 | Rust #689 | Planned `reqwest::Client::new()`, `Client::builder().build()` and `RequestBuilder::send().await` through reqwest's ordinary native backend | Planned Tokio runtime, timer and reactor integration beneath unchanged dependency code; #743 owns runtime support | Named reference plan below; no maintained default reqwest backend or qualified LSF runtime profile is claimed |
-| C #690 | Planned libcurl easy API: `curl_global_init`, `curl_easy_init`, `curl_easy_setopt`, `curl_easy_perform`, `curl_easy_getinfo`, `curl_easy_cleanup` | Planned libc/platform port plus ordinary libcurl multi readiness/callback path for asynchronous use; #744 owns runtime support | Named reference plan below; no maintained libcurl port or qualified LSF runtime profile is claimed |
+| C #690 | libcurl 8.23.0 HTTP-only easy and multi APIs through their ordinary initialization and request paths | CMake-selected cooperative POSIX sockets, poll and callback ownership through the explicit stream grant. #744 owns wider runtime support | Signed HTTP status/body, callback, timeout, redirect, credential stripping, denial and budget controls. TLS and independent published wrappers remain open. [Signed cases](evidence/c-libcurl-redirects-2026-12-05.json) |
 | TypeScript #691 | `globalThis.fetch`, `Request`, `Response`, `Headers`, `AbortSignal`; maintained compiler-owned global implementation, without injected transport | App-realm promises, body/abort continuation and #745 microtask/runtime owner | Actual parsed UTF-8/HTTP-error/fresh signed subset; complete browser-compatible options/body/async matrix remains with #691 |
 | Go #692 | `http.Client`, `http.DefaultClient`, `http.DefaultTransport` and advertised `Transport` members through the maintained standard-library backend | Maintained Go activation/net-poll/context ownership; #742 owns the wider runtime | Actual normal, standard and adversarial signed subsets including redirect/credential and root-retirement controls; complete standard-client contract remains with #692 |
 | .NET #693 | Ordinary `HttpClient` / BCL handler through the selected `dotnet-http-runtime` composition, without application handler replacement | Activation-owned WASI HTTP/poll/stream adapter; #746 owns the wider managed runtime | Actual original, synchronous `Send` and async/pre-cancel signed subsets; complete handler/options/managed-runtime contract remains with #693 |
@@ -171,12 +171,13 @@ write/header callbacks, result codes and cleanup. Asynchronous use selects the
 [libcurl multi interface](https://curl.se/libcurl/c/libcurl-multi.html):
 `curl_multi_init`, `curl_multi_add_handle`, `curl_multi_perform`,
 `curl_multi_poll`, `curl_multi_info_read`, `curl_multi_remove_handle` and
-`curl_multi_cleanup`. #690 must pin a concrete libcurl release/build and preserve
-its C ABI, callback ownership and readiness behavior; no libcurl version is yet
-a qualified LSF HTTP profile. A port may map known HTTP operations to typed HTTP.
-A socket-level backend instead needs independently approved opaque stream/TLS
-composition and exact endpoint grants; it cannot derive typed HTTP authority by
-inspecting bytes or fall back to sockets after a typed denial.
+`curl_multi_cleanup`. The maintained HTTP-only build pins libcurl 8.23.0
+and compiles the released C sources against the cooperative C socket profile.
+The signed fixture verifies per-hop socket authority and charges each accepted
+connection to the original request budget. The fixture also exercises denial
+under the typed HTTP policy. HTTPS and the two independent unchanged client
+wrappers remain separate #690 qualification targets.
+[Release, configuration and peer observations](evidence/c-libcurl-redirects-2026-12-05.json)
 
 For both plans, record reference defaults and explicit option changes for
 redirects, retries, proxies, authentication, cookies, pooling, decompression,

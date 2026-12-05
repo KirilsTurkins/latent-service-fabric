@@ -37,7 +37,7 @@ PRINCIPAL = {'kind': 'administrator', 'subject': 'workflow-operator'}
 SERVICE = 'examples/my-greeting'
 
 
-def configuration(directory, signed, binary, endpoint, *, nonblocking=False):
+def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=()):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -60,8 +60,9 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False):
         'installation': {**({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
             'configuration': {'formatVersion': 1, 'profile': stream.PROFILE, 'destinations': [{
-                'endpoint': endpoint, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
-                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}],
+                'endpoint': destination, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
+                for destination in (endpoint, *additional_endpoints)],
                 'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': SERVICE,
             'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})

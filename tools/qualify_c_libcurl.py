@@ -32,10 +32,12 @@ SOURCE = 'https://github.com/KirilsTurkins/latent-service-fabric'
 
 
 def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: bytes = BODY,
-                  declared_length: int | None = None, await_timeout: bool = False) -> dict:
+                  declared_length: int | None = None, await_timeout: bool = False,
+                  listener=None, path='/status', location=None, authorization=False) -> dict:
+    listener = peers[0] if listener is None else listener
     ready, _, _ = select.select(peers, [], [], 10)
-    require(ready == [peers[0]], 'c-libcurl-expected-peer')
-    connection, _ = peers[0].accept()
+    require(ready == [listener], 'c-libcurl-expected-peer')
+    connection, _ = listener.accept()
     with connection:
         connection.settimeout(4)
         request = bytearray()
@@ -45,34 +47,50 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             request.extend(chunk)
         headers, body = bytes(request).split(b'\r\n\r\n', 1)
         lines = headers.split(b'\r\n')
-        host = b'host: 127.0.0.1:' + str(peers[0].getsockname()[1]).encode('ascii')
-        require(lines[0] == b'GET /status HTTP/1.1' and host in [v.lower() for v in lines[1:]]
+        host = b'host: 127.0.0.1:' + str(listener.getsockname()[1]).encode('ascii')
+        require(lines[0] == f'GET {path} HTTP/1.1'.encode('ascii') and host in [v.lower() for v in lines[1:]]
                 and not body, 'c-libcurl-request')
+        auth = [line.partition(b':')[2].strip() for line in lines[1:]
+                if line.partition(b':')[0].lower() == b'authorization']
+        require(auth == ([b'SDK-Fixture'] if authorization else []), 'c-libcurl-authorization-scope')
         received_at = time.monotonic()
         length = len(payload) if declared_length is None else declared_length
         if not await_timeout:
-            status_line = {200: b'200 OK', 404: b'404 Not Found'}[status]
+            status_line = {200: b'200 OK', 302: b'302 Found', 404: b'404 Not Found'}[status]
+            redirect = b'Location: ' + location.encode('ascii') + b'\r\n' if location is not None else b''
             connection.sendall(b'HTTP/1.1 ' + status_line + b'\r\nContent-Length: ' + str(length).encode('ascii')
-                               + b'\r\nConnection: close\r\n\r\n' + payload[:4])
+                               + b'\r\n' + redirect + b'Connection: close\r\n\r\n' + payload[:4])
             if payload[4:]:
                 connection.sendall(payload[4:])
             connection.shutdown(socket.SHUT_WR)
         require(connection.recv(1) == b'', 'c-libcurl-client-closed')
-    require(not select.select(peers, [], [], 0)[0], 'c-libcurl-extra-peer-contact')
-    return {'requestLine': lines[0].decode('ascii'), 'status': None if await_timeout else status,
+    return {'requestLine': lines[0].decode('ascii'), 'authorizationPresent': bool(auth), 'status': None if await_timeout else status,
             'responseBody': None if await_timeout else payload.decode('ascii'),
             'declaredLength': None if await_timeout else length,
             'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
 
-def stream_operator(client, native, work, descriptor, publication, endpoint):
+def redirect_exchange(peers, destination, *, follow, repeat=False):
+    redirected = peers[destination]
+    location = '/final' if destination == 0 else f'http://127.0.0.1:{redirected.getsockname()[1]}/final'
+    first = http_exchange(peers, status=302, payload=b'moved', location=location, authorization=True)
+    requests = [first]
+    if follow:
+        second = http_exchange(peers, listener=redirected, path='/final', authorization=destination == 0,
+                               status=302 if repeat else 200, payload=b'' if repeat else b'followed',
+                               location='/third' if repeat else None)
+        requests.append(second)
+    return {'requests': requests, 'contacts': len(requests)}
+
+
+def stream_operator(client, native, work, descriptor, publication, destinations):
     state = work / 'stream-state'
     state.mkdir(mode=0o700)
     selected = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                             'configurationDigest', 'configurationEpoch')}
     return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state, deadline=client.deadline),
         node=NODE_ID, tenant='examples', consumer=authority.SERVICE, provider=selected, publication=publication,
-        principal=authority.PRINCIPAL, destination=endpoint, binding_id='stream-installed', policy_id='curl-tcp',
+        principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id='curl-tcp',
         operations=['connect', 'ready', 'read', 'write', 'close'],
         ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': 5000})
 
@@ -83,7 +101,7 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
     built = read_json(artifact / 'BUILD-COMPLETE.json')
     require(built['packageAssembled'] and built['componentDigest'] == component['sha256']
             and manifest['spec']['service'] == authority.SERVICE
-            and manifest['spec']['resources']['outboundRequests'] == 1, 'c-libcurl-built-component')
+            and manifest['spec']['resources']['outboundRequests'] == 2, 'c-libcurl-built-component')
     cases = []
     with ExitStack() as owners:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='lsf-c-libcurl-')))
@@ -91,11 +109,13 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         signed = work / 'signed'
         subprocess.run([native / 'capsule_authoring', 'demo-sign', signed, artifact], check=True,
                        capture_output=True, timeout=60)
-        peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=4)) for _ in range(2)]
-        allowed, alternate = [p.getsockname()[1] for p in peers]
-        endpoint = {'host': '127.0.0.1', 'port': allowed, 'transport': 'tcp'}
+        peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=4)) for _ in range(3)]
+        endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
+        endpoint = endpoints[0]
+        allowed, alternate = endpoint['port'], endpoints[2]['port']
         directory = work / 'node'
-        config = authority.configuration(directory, signed, native / 'latentd', endpoint, nonblocking=True)
+        config = authority.configuration(directory, signed, native / 'latentd', endpoint, nonblocking=True,
+                                         additional_endpoints=endpoints[1:])
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', directory, config, 'examples', 0)
@@ -110,12 +130,13 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         grants = authority.runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
 
-        def observe(label, mode, port, expected, peer=None):
-            row = call(client, target, 'greeting', 'greet', [mode + str(port)], 'curl-' + label)
+        def observe(label, mode, port, expected, peer=None, *, requests=1):
+            require(1 <= requests <= target['budget']['outboundRequests'], 'c-libcurl-invocation-budget')
+            invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': requests}}
+            row = call(client, invocation, 'greeting', 'greet', [mode + str(port)], 'curl-' + label)
             response = row['response']
             use = response['data']['consumption']
-            require(row['processReaped'] and response['outcomeKnown']
-                    and int(use['outboundRequests']) == int(peer is not None), 'c-libcurl-original-charge-' + label)
+            require(row['processReaped'] and response['outcomeKnown'], 'c-libcurl-original-result-' + label)
             if expected is None:
                 require_denied_before_guest(row)
             else:
@@ -125,17 +146,18 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-libcurl-original-client-result-' + label)
             seen = peer.result(timeout=12) if peer else None
-            if peer is None:
-                require(not select.select(peers, [], [], 0.1)[0], 'c-libcurl-denied-peer-contact-' + label)
+            contacts = seen.get('contacts', 1) if seen is not None else 0
+            require(int(use['outboundRequests']) == contacts <= requests, 'c-libcurl-original-charge-' + label)
+            require(not select.select(peers, [], [], 0.1)[0], 'c-libcurl-extra-peer-contact-' + label)
             usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
             require(int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0,
                     'c-libcurl-retired-owners-' + label)
             cases.append({'case': label, 'value': row['decoded'], 'error': (response.get('error') or {}).get('code'),
-                          'consumption': use, 'contacts': int(seen is not None), 'peer': seen})
+                          'consumption': use, 'outboundRequestBudget': requests, 'contacts': contacts, 'peer': seen})
 
         observe('missing', 'e', allowed, None)
         typed, decisions = authority.http_policy(client, descriptors[authority.HTTP], publication, endpoint)
-        operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY], publication, endpoint)
+        operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY], publication, endpoints[:2])
         tcp = operator.grant()
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}])
@@ -152,10 +174,21 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                 ('partial-response', 'p', {'err': 'curl-error-18/http-200/first'}, {'payload': b'first', 'declared_length': 14}),
                 ('callback-abort', 'a', {'err': 'curl-error-23/http-200/stop'}, {'payload': b'stop'}),
                 ('requested-timeout', 't', {'err': 'curl-error-28/http-0/'}, {'await_timeout': True}),
-                ('fresh-easy', 'e', {'ok': 'easy-qualified-body'}, {}),
             )
             for label, mode, expected, response in transfers:
                 observe(label, mode, allowed, expected, peer.submit(http_exchange, peers, **response))
+            redirects = (
+                ('redirect-default', 'd', 1, 1, False, False, {'ok': 'http-302/moved'}),
+                ('redirect-same-origin', 'r', 0, 2, True, False, {'ok': 'http-200/followed'}),
+                ('redirect-other-origin', 'r', 1, 2, True, False, {'ok': 'http-200/followed'}),
+                ('redirect-ungranted', 'r', 2, 2, False, False, {'err': 'curl-error-7/http-302/'}),
+                ('redirect-one-request', 'r', 1, 1, False, False, {'err': 'curl-error-7/http-302/'}),
+                ('redirect-limit', 'r', 0, 2, True, True, {'err': 'curl-error-47/http-302/'}),
+            )
+            for label, mode, destination, requests, follow, repeat, expected in redirects:
+                response = peer.submit(redirect_exchange, peers, destination, follow=follow, repeat=repeat)
+                observe(label, mode, allowed, expected, response, requests=requests)
+            observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
         audit_cleanup_ready(client)
