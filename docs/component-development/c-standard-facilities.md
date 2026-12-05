@@ -224,9 +224,9 @@ imports at the actual world opening. Captured application/platform files are not
 modified. Real duplicate imports and ambiguous worlds still fail; unterminated
 comments or strings fail before a derived directory is published.
 
-This preliminary selection is not a replacement WIT parser: the pinned generator
-and component validator still enforce the actual contract. It adds no provider,
-grant, WASI fallback, scheduler or ordinary C HTTP implementation. The focused
-source controls qualify derivation only. Fresh C compiler/signed component
-execution of this changed recipe, the two ordinary unchanged default clients,
-readiness, ownership and the full #690 conformance matrix remain unqualified.
+The pinned generator and component validator enforce the derived contract.
+The lexical controls cover source selection. The published libcurl component
+above exercises the derived socket world. The separate libfetch and libucl
+components exercised the typed HTTP backend. The full #690 callback,
+cancellation and uncertain-POST matrix remains open.
+[Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)
