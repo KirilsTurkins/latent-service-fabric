@@ -89,14 +89,17 @@ public final class Capsule implements Bindings.Exports {
 
     private static final class Reader implements Runnable {
         final InputStream input;
-        volatile boolean started;
+        boolean started;
         int value;
         IOException failure;
 
         Reader(InputStream input) { this.input = input; }
 
         @Override public void run() {
-            started = true;
+            synchronized (this) {
+                started = true;
+                notifyAll();
+            }
             try { value = input.read(); }
             catch (IOException error) { failure = error; }
         }
@@ -109,7 +112,9 @@ public final class Capsule implements Bindings.Exports {
         Thread thread = new Thread(reader);
         thread.start();
         try {
-            while (!reader.started) Thread.yield();
+            synchronized (reader) {
+                while (!reader.started) reader.wait();
+            }
             output.write(46);
             thread.join();
         } catch (InterruptedException interrupted) {

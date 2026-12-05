@@ -1,0 +1,288 @@
+{
+  "qualification": "Signed Java socket reader rendezvous with an ordinary Java monitor",
+  "nodeSource": "cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd",
+  "guestSourceSha256": "5b0c18f3daadf9d07f867b2dcf79507b349857b5ae889ba6c12208a552adb646",
+  "numericRuns": [
+    {
+      "component": "sha256:ef6bc640fd11d3b309f8192d7f2b6b6ea294555c7f2defc3c842e5eedac48cda",
+      "cases": [
+        "missing",
+        "allowed",
+        "alternate",
+        "unopened",
+        "timed-connect",
+        "untimed-connect",
+        "denied-connect",
+        "duplex",
+        "timeout",
+        "fresh",
+        "revoked"
+      ],
+      "permittedContacts": 6,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "duplex": {
+        "result": [
+          {
+            "ok": "concurrent read 47 and sibling write 46"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ],
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5948764",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "15800910",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "390565"
+        },
+        "idleCounters": {
+          "broker_sessions": "0",
+          "broker_handles": "0",
+          "broker_calls": "0",
+          "broker_results": "0",
+          "broker_buffer_bytes": "0",
+          "pool_active_connections": "0",
+          "pool_connecting_connections": "0",
+          "pool_pending_requests": "0",
+          "pool_running_requests": "0",
+          "pool_workers": "0",
+          "pool_cleanup_jobs": "0",
+          "io_calls": "0",
+          "io_occupied_running_slots": "0",
+          "io_queued_calls": "0",
+          "io_staged_bytes": "0",
+          "io_result_bytes": "0",
+          "io_buffers": "0",
+          "io_streams": "0"
+        },
+        "streamQuarantinedConnections": "0",
+        "unknownAuditOutcomes": "0"
+      }
+    },
+    {
+      "component": "sha256:ef6bc640fd11d3b309f8192d7f2b6b6ea294555c7f2defc3c842e5eedac48cda",
+      "cases": [
+        "missing",
+        "allowed",
+        "alternate",
+        "unopened",
+        "timed-connect",
+        "untimed-connect",
+        "denied-connect",
+        "duplex",
+        "timeout",
+        "fresh",
+        "revoked"
+      ],
+      "permittedContacts": 6,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "duplex": {
+        "result": [
+          {
+            "ok": "concurrent read 47 and sibling write 46"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ],
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5948764",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "15800910",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "359896"
+        },
+        "idleCounters": {
+          "broker_sessions": "0",
+          "broker_handles": "0",
+          "broker_calls": "0",
+          "broker_results": "0",
+          "broker_buffer_bytes": "0",
+          "pool_active_connections": "0",
+          "pool_connecting_connections": "0",
+          "pool_pending_requests": "0",
+          "pool_running_requests": "0",
+          "pool_workers": "0",
+          "pool_cleanup_jobs": "0",
+          "io_calls": "0",
+          "io_occupied_running_slots": "0",
+          "io_queued_calls": "0",
+          "io_staged_bytes": "0",
+          "io_result_bytes": "0",
+          "io_buffers": "0",
+          "io_streams": "0"
+        },
+        "streamQuarantinedConnections": "0",
+        "unknownAuditOutcomes": "0"
+      }
+    },
+    {
+      "component": "sha256:ef6bc640fd11d3b309f8192d7f2b6b6ea294555c7f2defc3c842e5eedac48cda",
+      "cases": [
+        "missing",
+        "allowed",
+        "alternate",
+        "unopened",
+        "timed-connect",
+        "untimed-connect",
+        "denied-connect",
+        "duplex",
+        "timeout",
+        "fresh",
+        "revoked"
+      ],
+      "permittedContacts": 6,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "duplex": {
+        "result": [
+          {
+            "ok": "concurrent read 47 and sibling write 46"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ],
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "5948764",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "15381054",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "330662"
+        },
+        "idleCounters": {
+          "broker_sessions": "0",
+          "broker_handles": "0",
+          "broker_calls": "0",
+          "broker_results": "0",
+          "broker_buffer_bytes": "0",
+          "pool_active_connections": "0",
+          "pool_connecting_connections": "0",
+          "pool_pending_requests": "0",
+          "pool_running_requests": "0",
+          "pool_workers": "0",
+          "pool_cleanup_jobs": "0",
+          "io_calls": "0",
+          "io_occupied_running_slots": "0",
+          "io_queued_calls": "0",
+          "io_staged_bytes": "0",
+          "io_result_bytes": "0",
+          "io_buffers": "0",
+          "io_streams": "0"
+        },
+        "streamQuarantinedConnections": "0",
+        "unknownAuditOutcomes": "0"
+      }
+    }
+  ],
+  "hostnameRun": {
+    "component": "sha256:97c3e8ba2d1503da2e67fb1d3904115aaf840c6cf0adc5d4da3382c9172c23e2",
+    "cases": [
+      "named-missing",
+      "named",
+      "numeric-alias",
+      "named-alias",
+      "address-untimed",
+      "address-timed",
+      "address-scoped",
+      "address-alias",
+      "address-unresolved",
+      "named-fresh",
+      "named-revoked"
+    ],
+    "permittedContacts": 5,
+    "alternateContacts": 0,
+    "cleanShutdown": true
+  },
+  "stockJdkHostnameControls": {
+    "source": "sha256:0c5b80eaac10077d5bab47ef8bc5c6c7cd0ed17c7f4b537a2f77776c4b683b4e",
+    "outcomes": [
+      {
+        "host": "peer.sdk.test",
+        "arguments": [],
+        "reply": 43
+      },
+      {
+        "host": "alias.sdk.test",
+        "arguments": [],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "0"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "750"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "alias.sdk.test",
+        "arguments": [
+          "750"
+        ],
+        "reply": 43
+      },
+      {
+        "host": "peer.sdk.test",
+        "arguments": [
+          "0",
+          "unresolved"
+        ],
+        "reply": -1
+      }
+    ],
+    "peerEvents": [
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin",
+      "connected",
+      "request-42-fin",
+      "response-43-fin"
+    ]
+  }
+}
