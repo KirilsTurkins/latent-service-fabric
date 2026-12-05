@@ -1,8 +1,20 @@
 //! Reclaim one reviewed immutable object without sweeping nearby entries.
 use super::{storage, BlobReference, EmbeddedStore, LocalBlobError, LocalBlobStore, ReadView};
 use crate::local::{fs, Ordering, ReferenceRecord, Result, TenantId, RECORD_BYTES};
-use latent_state::payload_references::review_physical_owner_page;
+use latent_state::{
+    embedded::FencedStoreError,
+    payload_references::{
+        prepare_retired_head_removal, review_physical_owner_page, LocalPayloadIdentity,
+    },
+};
 use sha2::{Digest, Sha256};
+
+struct ReclamationReview {
+    token: String,
+    physical: LocalPayloadIdentity,
+    generation: u64,
+    present: bool,
+}
 
 impl LocalBlobStore {
     /// Return a review token for a known object with no remaining durable owner.
@@ -16,7 +28,8 @@ impl LocalBlobStore {
     ) -> Result<Option<String>> {
         let _work = self.inner.work()?;
         let _publication = self.inner.publication()?;
-        self.reclamation_token(view, scope, reference, checkpoint)
+        self.reclamation_review(view, scope, reference, checkpoint)
+            .map(|review| review.map(|review| review.token))
     }
 
     /// Retire the exact reviewed object through the installed state binding.
@@ -33,12 +46,14 @@ impl LocalBlobStore {
         let _work = self.inner.work()?;
         let _publication = self.inner.publication()?;
         let view = store.snapshot().map_err(storage)?;
-        let token = self
-            .reclamation_token(&view, scope, reference, checkpoint)?
+        let review = self
+            .reclamation_review(&view, scope, reference, checkpoint)?
             .ok_or(LocalBlobError::Busy)?;
-        if token != expected_token {
+        if review.token != expected_token {
             return Err(LocalBlobError::Busy);
         }
+        let removal = prepare_retired_head_removal(&view, &review.physical, review.generation)
+            .map_err(storage)?;
         let record = ReferenceRecord::requested(
             self.namespace(),
             scope,
@@ -51,17 +66,40 @@ impl LocalBlobStore {
             view.is_empty().map_err(storage)?;
             self.inner.check()
         };
-        self.release_reference_checked(scope, reference, true, &current)?;
-        self.reclaim_released_object(&key, &current)
+        let bytes = if review.present {
+            self.release_reference_checked(scope, reference, true, &current)?;
+            self.reclaim_released_object(&key, &current)?
+        } else {
+            // Recover an interrupted retirement whose directory is already
+            // gone. Keep physical and metadata retirement in the same order.
+            current()?;
+            self.inner.objects.sync()?;
+            0
+        };
+        drop(view);
+        store
+            .apply_fenced(removal, || {
+                checkpoint()?;
+                self.inner.check()?;
+                if self.inner.objects.present(&key)? {
+                    return Err(LocalBlobError::Busy);
+                }
+                Ok(())
+            })
+            .map_err(|error| match error {
+                FencedStoreError::Store(error) => storage(error),
+                FencedStoreError::Fence(error) => error,
+            })?;
+        Ok(bytes)
     }
 
-    fn reclamation_token(
+    fn reclamation_review(
         &self,
         view: &ReadView,
         scope: &TenantId,
         reference: &BlobReference,
         checkpoint: &dyn Fn() -> Result<()>,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<ReclamationReview>> {
         checkpoint()?;
         let physical = self.retention_identity(view, scope, reference)?;
         let (page, generation) =
@@ -79,38 +117,47 @@ impl LocalBlobStore {
             self.limits().maximum_object_bytes,
         )?;
         let key = record.key();
-        let Some(referenced) = self
+        let referenced = self
             .inner
             .state()?
             .objects
             .get(&key)
-            .map(|object| object.referenced.load(Ordering::Acquire))
-        else {
-            return Ok(None);
-        };
-        let directory = self.inner.objects.child(&key, false)?;
+            .map(|object| object.referenced.load(Ordering::Acquire));
         let mut hash = Sha256::new();
         hash.update(b"LSF retired immutable payload review v1\0");
         hash.update(physical.provider_configuration);
         hash.update(key.as_bytes());
         hash.update(generation.to_le_bytes());
-        match directory.open_file("STAGE.json", false, false, RECORD_BYTES as u64) {
-            Ok(stage) => {
-                hash.update([0]);
-                fs::Identity::of(&stage)?.hash_into(&mut hash);
+        if let Some(referenced) = referenced {
+            let directory = self.inner.objects.child(&key, false)?;
+            match directory.open_file("STAGE.json", false, false, RECORD_BYTES as u64) {
+                Ok(stage) => {
+                    hash.update([0]);
+                    fs::Identity::of(&stage)?.hash_into(&mut hash);
+                }
+                // A previous attempt can remove the staging receipt before
+                // the last directory unlink. Review that directory anew.
+                Err(LocalBlobError::NotFound) if !referenced => {
+                    hash.update([1]);
+                    fs::Identity::of(&directory.file)?.hash_into(&mut hash);
+                }
+                Err(error) => return Err(error),
             }
-            // A previous attempt can remove the staging receipt before the
-            // last directory unlink. Review that retired directory anew.
-            Err(LocalBlobError::NotFound) if !referenced => {
-                hash.update([1]);
-                fs::Identity::of(&directory.file)?.hash_into(&mut hash);
+        } else {
+            if self.inner.objects.present(&key)? {
+                return Err(LocalBlobError::Corrupt);
             }
-            Err(error) => return Err(error),
+            hash.update([2]);
         }
         checkpoint()?;
-        Ok(Some(format!(
-            "sha256:{:x}",
-            latent_core::digest::HexDigest(hash.finalize())
-        )))
+        Ok(Some(ReclamationReview {
+            token: format!(
+                "sha256:{:x}",
+                latent_core::digest::HexDigest(hash.finalize())
+            ),
+            physical,
+            generation,
+            present: referenced.is_some(),
+        }))
     }
 }
