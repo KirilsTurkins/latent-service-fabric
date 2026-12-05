@@ -11,35 +11,27 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
-        with:
-          components: rustfmt
-      - name: Retain tracked source and exact native reference compiler
+      - name: Retain the published crate and its registry checksum
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/reference-source" "$RUNNER_TEMP/reference-compiler"
-          git archive --format=tar HEAD | gzip -n > "$RUNNER_TEMP/reference-source/source.tar.gz"
-          git rev-parse HEAD > "$RUNNER_TEMP/reference-source/revision.txt"
-          rustc --version --verbose > "$RUNNER_TEMP/reference-compiler/compiler.txt"
-          root="$(rustc --print sysroot)"
-          tar -C "$root" --exclude='lib/rustlib/src' -czf "$RUNNER_TEMP/reference-compiler/compiler.tar.gz" bin lib
-          (cd "$RUNNER_TEMP/reference-source" && sha256sum source.tar.gz revision.txt > SHA256SUMS)
-          (cd "$RUNNER_TEMP/reference-compiler" && sha256sum compiler.tar.gz compiler.txt > SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/timer-source"
+          curl --fail --location --retry 2 --max-time 60 https://static.crates.io/crates/futures-timer/futures-timer-3.0.4.crate -o "$RUNNER_TEMP/timer-source/futures-timer-3.0.4.crate"
+          curl --fail --location --retry 2 --max-time 60 https://index.crates.io/fu/tu/futures-timer -o "$RUNNER_TEMP/timer-source/registry-index.jsonl"
+          python3 - "$RUNNER_TEMP/timer-source" <<'PY'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          rows = [json.loads(line) for line in (root / 'registry-index.jsonl').read_text().splitlines()]
+          row, = [row for row in rows if row['vers'] == '3.0.4']
+          assert not row['yanked']
+          assert hashlib.sha256((root / 'futures-timer-3.0.4.crate').read_bytes()).hexdigest() == row['cksum']
+          (root / 'selected-registry-record.json').write_text(json.dumps(row, indent=2) + '\n')
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rust-reference-source-${{ github.sha }}
-          path: ${{ runner.temp }}/reference-source
-          if-no-files-found: error
-          retention-days: 1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-reference-compiler-${{ github.sha }}
-          path: ${{ runner.temp }}/reference-compiler
+          name: futures-timer-published-source-${{ github.sha }}
+          path: ${{ runner.temp }}/timer-source
           if-no-files-found: error
           retention-days: 1
