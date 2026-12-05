@@ -181,6 +181,19 @@ connection limits throughout. The signed qualification exchanges `PING` and
 `PONG` on two fresh activations and checks denial under an HTTP-only grant and
 on an undeclared port.
 
+The optional nonblocking profile also supports public `select` and `pselect`
+on two stream sockets, including readable EOF, write readiness, exceptional
+data, and finite or zero timeouts. They count each ready bit across the three
+sets. A closed descriptor in range returns `EBADF` before the sets change.
+Finite waits round submillisecond intervals up to the provider clock resolution.
+The signal-mask argument of `pselect` must be null.
+
+The signed C client opens two connect-only sessions through libcurl. A peer
+holds the first reply until the client reads and acknowledges the second.
+The stock client uses the same source, and both verify an elapsed wait, two
+ready bits on one socket and EOF after the peer half-closes.
+[Stock and signed socket selection](../testing/evidence/c-libcurl-select-2026-12-05.json)
+
 ### Name-bound IPv4 sockets
 
 Select `c-stream-named-ipv4-stdio-v1` when every translation unit that exchanges

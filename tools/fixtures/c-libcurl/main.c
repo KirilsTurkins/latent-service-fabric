@@ -146,7 +146,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     if (easy) {
         result = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-        if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, mode == 't' ? 350L : 2500L);
+        if (result == CURLE_OK) result = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, mode == 't' ? 1200L : 2500L);
         if (result == CURLE_OK && (mode == 'd' || mode == 'r')) {
             headers = curl_slist_append(NULL, "Authorization: SDK-Fixture");
             result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;

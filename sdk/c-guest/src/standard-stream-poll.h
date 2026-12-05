@@ -208,21 +208,12 @@ static int select_set(struct select_sockets *sockets, const fd_set *set, int nfd
     return 0;
 }
 
-static int selected_bits(const struct pollfd *watch, fd_set *reads, fd_set *writes, fd_set *exceptions) {
-    int count = 0;
-    if ((watch->events & POLLIN) && (watch->revents & (POLLIN | POLLHUP | POLLERR))) {
-        FD_SET(watch->fd, reads);
-        ++count;
-    }
-    if ((watch->events & POLLOUT) && (watch->revents & (POLLOUT | POLLERR))) {
-        FD_SET(watch->fd, writes);
-        ++count;
-    }
-    if ((watch->events & POLLPRI) && (watch->revents & POLLPRI)) {
-        FD_SET(watch->fd, exceptions);
-        ++count;
-    }
-    return count;
+static short select_events(const struct pollfd *watch) {
+    short available = 0;
+    if (watch->revents & (POLLIN | POLLHUP | POLLERR)) available |= POLLIN;
+    if (watch->revents & (POLLOUT | POLLERR)) available |= POLLOUT;
+    if (watch->revents & POLLPRI) available |= POLLPRI;
+    return watch->events & available;
 }
 
 static int select_streams(int nfds, fd_set *reads, fd_set *writes, fd_set *exceptions,
@@ -242,11 +233,7 @@ static int select_streams(int nfds, fd_set *reads, fd_set *writes, fd_set *excep
         select_set(&sockets, exceptions, nfds, POLLPRI)) return -1;
     if (duration && poll_now(&start)) return -1;
 
-    fd_set result_reads, result_writes, result_exceptions;
-    FD_ZERO(&result_reads);
-    FD_ZERO(&result_writes);
-    FD_ZERO(&result_exceptions);
-    int count = 0;
+    short result[SLOT_COUNT] = {0};
     for (;;) {
         int interval = -1;
         uint64_t remaining = duration;
@@ -268,21 +255,30 @@ static int select_streams(int nfds, fd_set *reads, fd_set *writes, fd_set *excep
             break;
         }
         nfds_t kept = 0;
+        bool matched = false;
         for (nfds_t i = 0; i < sockets.count; ++i) {
             struct pollfd watch = sockets.watches[i];
             if (watch.revents & POLLNVAL) return fail(EBADF);
-            count += selected_bits(&watch, &result_reads, &result_writes, &result_exceptions);
+            short events = select_events(&watch);
+            result[watch.fd - FIRST_FD] = events;
+            if (events) matched = true;
             /* A terminal socket can wake poll for an unrequested condition.
              * It cannot supply fresh urgent data. Wait on the remaining
              * sockets or timer under the original deadline. */
             if (!(watch.revents & (POLLHUP | POLLERR))) sockets.watches[kept++] = watch;
         }
-        if (count || (timeout && !remaining)) break;
+        if (matched || (timeout && !remaining)) break;
         sockets.count = kept;
     }
-    if (reads) *reads = result_reads;
-    if (writes) *writes = result_writes;
-    if (exceptions) *exceptions = result_exceptions;
+    if (reads) FD_ZERO(reads);
+    if (writes) FD_ZERO(writes);
+    if (exceptions) FD_ZERO(exceptions);
+    int count = 0;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        if (result[i] & POLLIN) { FD_SET(FIRST_FD + i, reads); ++count; }
+        if (result[i] & POLLOUT) { FD_SET(FIRST_FD + i, writes); ++count; }
+        if (result[i] & POLLPRI) { FD_SET(FIRST_FD + i, exceptions); ++count; }
+    }
     return count;
 }
 
