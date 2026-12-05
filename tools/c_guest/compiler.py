@@ -471,6 +471,10 @@ class Compiler:
             # The cooperative verifier still checks the full code and data
             # within its existing 1 MiB preimage envelope.
             command.append('-Wl,--strip-debug')
+        if runtime_profile == standard_facilities.NAMED_IPV4_PROFILE:
+            # Keep loops in the emitted client under the cooperative verifier's
+            # instruction bound. Preserve the ordinary optimizer and inlining.
+            command.append('-fno-unroll-loops')
         thread_flags = []
         if threaded:
             # The post-link template-copy body is deliberately opaque to its
@@ -526,7 +530,7 @@ class Compiler:
         if dependency_sources:
             # Captured third-party source keeps visible warnings, without
             # imposing the SDK/application's warning-as-error policy on it.
-            # Fresh objects use the same target, O2, headers and thread ABI;
+            # Fresh objects use the same target, optimization, headers and thread ABI;
             # this does not admit opaque archives or caller-provided flags.
             link_inputs = [*([header_object] if header_object else []), *sources, *static_libraries, generated / 'probe.c', generated / 'probe_component_type.o']
             if trap:
