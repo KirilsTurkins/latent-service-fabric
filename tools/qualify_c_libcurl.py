@@ -21,6 +21,7 @@ from tools.c_libcurl_post import cancellation_cases, post_exchange, receive_head
 from tools.build_process_signals import owned_cancellation
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.java_http_release_preparation import prepare
 from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -122,6 +123,7 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'c-libcurl-signed-release')
+        preparation = prepare(client, publication, 'examples', component['sha256'], output)
         descriptors = {entry['capability']: entry for entry in node.startup_record['providers']}
         grants = authority.runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
@@ -203,7 +205,8 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-libcurl-clean-shutdown')
-    return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
+    return {'status': 'passed', 'component': component, 'publication': publication, 'preparation': preparation,
+            'httpPolicy': decisions,
             'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0,
             'cleanShutdown': True}
 

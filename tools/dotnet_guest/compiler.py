@@ -296,6 +296,7 @@ class Compiler:
                 protect_inputs=self.isolation.protect_inputs if self.isolation else None, managed=managed)
         if managed != (self.task_wait_port is not None and 'managedAcceptedWork' in self.task_wait_port.evidence):
             raise ValueError('dotnet-managed-work-binding-CoreLib-selection-drift')
+        self.socket_port = None
         if {runtime.STREAM, runtime.NONBLOCKING} <= set(declared):
             from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket
             self.socket_port = prepare_standard_socket(self, project, output)

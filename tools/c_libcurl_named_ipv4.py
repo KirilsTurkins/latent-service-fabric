@@ -14,6 +14,7 @@ from tools import c_thread_runtime_node, outbound_stream_operator as stream, qua
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.harbor_registry.dns import Fixture as DnsFixture
+from tools.java_http_release_preparation import prepare
 from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -101,6 +102,10 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
         publication, manifest_path = publish_tenant(client, 'examples')
         foreign_publication, foreign_manifest = publish_tenant(foreign, 'foreign')
         require(publication != foreign_publication, 'named-ipv4-independent-publications')
+        preparations = {
+            'examples': prepare(client, publication, 'examples', component['sha256'], output),
+            'foreign': prepare(foreign, foreign_publication, 'foreign', component['sha256'], output),
+        }
         foreign_target = deploy(foreign, foreign_manifest, foreign_publication)
         descriptors = {entry['capability']: entry for entry in node.startup_record['providers']}
         grants = authority.runtime_grants(client, node, descriptors, publication, service=service)
@@ -203,5 +208,5 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'named-ipv4-clean-shutdown')
     return {'status': 'passed', 'component': component, 'publication': publication, 'foreignPublication': foreign_publication,
-            'compilerObservation': original_identity, 'packagingObservation': packaging_identity,
+            'preparations': preparations, 'compilerObservation': original_identity, 'packagingObservation': packaging_identity,
             'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0, 'cleanShutdown': True}

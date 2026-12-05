@@ -1,10 +1,11 @@
 use crate::exports::wasi::sockets::{instance_network, network, tcp, tcp_create_socket};
 use crate::latent::{network::streams as v1, network_nonblocking::streams as v2};
 use crate::{
-    ClosedRuntime, io,
+    io,
     poll::Pollable,
     quota::Slot,
     streams::{Input, Output, Session},
+    ClosedRuntime,
 };
 use std::{cell::RefCell, rc::Rc};
 

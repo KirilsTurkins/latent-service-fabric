@@ -177,11 +177,14 @@ jobs:
             ${{ runner.temp }}/rust-standard-tcp/authoring/component.wasm
             ${{ runner.temp }}/rust-standard-tcp/controls/rust-tcp-*.json
             ${{ runner.temp }}/c-libcurl-authority/release-selection.json
+            ${{ runner.temp }}/c-libcurl-authority/examples-preparation.json
             ${{ runner.temp }}/c-libcurl-authority/qualification.json
             ${{ runner.temp }}/c-libcurl-authority/authoring/BUILD-*.json
             ${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json
+            ${{ runner.temp }}/c-libcurl-named-ipv4/examples-preparation.json
+            ${{ runner.temp }}/c-libcurl-named-ipv4/foreign-preparation.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/qualification.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/stock-smtp/*.stderr
             ${{ runner.temp }}/c-libcurl-named-ipv4/authoring/BUILD-*.json
@@ -191,9 +194,11 @@ jobs:
             ${{ runner.temp }}/c-libcurl-authority/upstream-configure/compile_commands.json
             ${{ runner.temp }}/c-libcurl-authority/upstream-configure/lib/curl_config.h
             ${{ runner.temp }}/c-libcurl-authority/upstream-configure/configure.stderr
+            ${{ runner.temp }}/c-stream-authority/examples-preparation.json
             ${{ runner.temp }}/c-stream-authority/qualification.json
             ${{ runner.temp }}/c-stream-authority/authoring/BUILD-*.json
             ${{ runner.temp }}/c-stream-authority/controls/authority-*.json
+            ${{ runner.temp }}/c-nonblocking-stream-authority/examples-preparation.json
             ${{ runner.temp }}/c-nonblocking-stream-authority/qualification.json
             ${{ runner.temp }}/c-nonblocking-stream-authority/authoring/BUILD-*.json
             ${{ runner.temp }}/c-nonblocking-stream-authority/controls/authority-*.json

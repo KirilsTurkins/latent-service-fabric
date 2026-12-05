@@ -1,6 +1,5 @@
 //! The pinned BCL links datagram entry points even when the application only uses TCP.
 use crate::{
-    ClosedRuntime,
     exports::wasi::{
         io::poll::Pollable,
         sockets::{
@@ -13,6 +12,7 @@ use crate::{
             udp_create_socket,
         },
     },
+    ClosedRuntime,
 };
 
 pub enum Unavailable {}
