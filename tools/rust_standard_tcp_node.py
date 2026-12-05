@@ -35,6 +35,8 @@ def peer_reply(listeners, mode, finished):
                 break
             body.extend(chunk)
         require(body == expected, 'rust-tcp-complete-request-and-send-eof')
+        if mode == 'last-drop':
+            return {'request': body.hex(), 'sendEof': True, 'reply': ''}
         if mode == 'windows':
             conn.sendall(body)
             conn.shutdown(socket.SHUT_WR)
@@ -62,7 +64,7 @@ def reference(work, rust_bin, library):
                    check=True, timeout=60, capture_output=True)
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        for mode in ('echo', 'timeout', 'windows'):
+        for mode in ('echo', 'timeout', 'windows', 'clones', 'last-drop'):
             finished = Event()
             observed = peer.submit(peer_reply, [listener], mode, finished)
             try:
@@ -70,7 +72,8 @@ def reference(work, rust_bin, library):
                                                  text=True, timeout=6).strip()
             finally:
                 finished.set()
-            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',)}
+            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
+                        'clones': ('shared pong',), 'last-drop': ('last handle closed',)}
             require(result in expected[mode],
                     'rust-tcp-stock-result')
             results.append({'mode': mode, 'value': result, 'peer': observed.result(timeout=8)})
@@ -177,6 +180,15 @@ def run(artifact, native, output):
                     and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
             cases[-1]['committedReads'] = committed.count('read')
             cases[-1]['committedWrites'] = committed.count('write')
+            for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
+                observe(mode, mode, endpoints[0], {'ok': value}, executor)
+                journal = original_stream_operations(client, 'rust-tcp-' + mode)
+                committed = [event['operation'] for event in journal['events']
+                             if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                require(committed.count('connect') == 1 and committed.count('close') == 1
+                        and committed.count('write') == 2 and committed[-1] == 'close'
+                        and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-shared-owner-' + mode)
+                cases[-1]['committedStreamOperations'] = committed
             observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
             journal = original_stream_operations(client, 'rust-tcp-read-timeout')
             write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)

@@ -96,18 +96,28 @@ ordering, not guest allocator/RSS measurements or scheduling qualification.
 Create a project with `python3 tools/rust_capsule.py new client --runtime-profile rust-standard-tcp-v1`.
 The profile uses Rust 1.97.1 and applies a captured platform implementation to `std::net::TcpStream`.
 Application and dependency code use ordinary numeric IPv4 socket addresses, blocking reads and writes,
-read and write timeouts, send half-close, peer address reporting and EOF. A protected stream installation
+read and write timeouts, send half-close, peer address reporting and EOF. `TcpStream::try_clone()`
+returns a handle to the same connection. Read and write timeouts and send half-close apply to all its
+handles. Each handle can read the remaining bytes, and dropping the last releases the connection.
+A protected stream installation
 and a grant for the exact destination, port and TCP transport are required. The installation sets the
 lifetime transfer allowance on each connection. Individual WIT reads and writes carry up to 16 KiB.
 The SDK gives the component a suspendable entry while keeping the dependency API synchronous.
 
 Run `tools/qualify_rust_standard_tcp.py` with the pinned Rust binary directory, the five native products
 from the signed stream job and a fresh output directory. It captures an external Cargo dependency,
-builds offline, and runs its original source on both stock Rust and the signed node. The seven cases
+builds offline, and runs its original source on both stock Rust and the signed node. The signed cases
 cover missing and revoked grants, an alternate endpoint, send half-close, fragmented reads, a 16,403-byte
 echo, a read timeout and a fresh call. Linux returned `WouldBlock` at its receive timeout and the
 component returned `TimedOut`. The open Rust work includes hostname resolution, reactor readiness,
 TLS and composition with the owned-thread profile. [Signed observations](../../docs/testing/evidence/rust-standard-tcp-2026-12-05.json)
+
+The unchanged external crate also set socket options through cloned handles,
+dropped the original and split its writes and reads across the remaining handles.
+The stock and signed clients both received `pong`. A separate exchange closed
+on the final drop. Each exchange used one connection, two writes and one close
+in the signed provider journal.
+[Stock and signed cloned-handle results](../../docs/testing/evidence/rust-tcp-cloned-handles-2026-12-05.json)
 
 ## Owned std build and ordinary clock control
 
