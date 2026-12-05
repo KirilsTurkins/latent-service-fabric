@@ -484,6 +484,12 @@ impl EmbeddedStore {
                 }
             }
             next_charge = charge.after_changes(self.limits, &table, &batch.mutations)?;
+            // redb stores the values uncompressed. Even with perfect page
+            // reuse, these bytes must fit before any mutation can reach the
+            // backend. The hard physical cap still covers indexes and COW.
+            if let Some(file) = &self.file_status {
+                file.require_value_bytes(next_charge.value_bytes())?;
+            }
             for mutation in batch.mutations {
                 let key = mutation.key.encoded(self.limits)?;
                 if let Some(value) = mutation.value {

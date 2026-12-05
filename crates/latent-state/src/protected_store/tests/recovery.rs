@@ -170,7 +170,48 @@ fn actual_backend_sync_failure_is_uncertain_gated_and_recovers_one_atomic_bundle
 }
 
 #[test]
-fn physical_file_ceiling_refuses_growth_and_never_claims_aborted_commit() {
+fn impossible_value_bytes_refuse_before_growth_and_preserve_the_recovery_writer() {
+    let (_root, mut config) = fixture();
+    config.maximum_file_bytes = 2 * 1024 * 1024;
+    let reserve = config.io.recovery.unwrap();
+    let owner = start(config.clone());
+    owner.install_recovery_capacity(reserve).unwrap();
+    wait(owner.apply(batch(b"previous")).unwrap())
+        .unwrap()
+        .unwrap();
+    let before = owner.file_capacity().unwrap();
+    let result = wait(owner.apply(batch(&vec![3; 1024 * 1024])).unwrap()).unwrap();
+    assert_eq!(
+        result,
+        Err(ProtectedStoreError::Store(StoreError::Capacity))
+    );
+    assert_eq!(owner.file_capacity().unwrap(), before);
+    assert!(!owner.snapshot().unwrap().quarantined);
+    let view = wait(owner.open_view().unwrap()).unwrap().unwrap();
+    let (view, values) = read(&owner, view);
+    assert_eq!(values, vec![Some(b"previous".to_vec()); 3]);
+    drop(view);
+    wait(
+        owner
+            .with_store(StoreIoKind::RecoveryWrite, 4096, |engine| {
+                engine.apply(batch(b"reconciled"))
+            })
+            .unwrap(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(finish(&owner).clean);
+
+    let reopened = start(config);
+    let view = wait(reopened.open_view().unwrap()).unwrap().unwrap();
+    let (view, values) = read(&reopened, view);
+    assert_eq!(values, vec![Some(b"reconciled".to_vec()); 3]);
+    drop(view);
+    assert!(finish(&reopened).clean);
+}
+
+#[test]
+fn physical_file_ceiling_still_covers_index_and_page_growth() {
     let (root, mut config) = fixture();
     config.maximum_file_bytes = 2 * 1024 * 1024;
     let owner = start(config.clone());
@@ -185,7 +226,9 @@ fn physical_file_ceiling_refuses_growth_and_never_claims_aborted_commit() {
             .unwrap()
             .len()
     );
-    let result = wait(owner.apply(batch(&vec![3; 1024 * 1024])).unwrap()).unwrap();
+    // The value bytes fit; redb's actual copy-on-write page growth can exceed
+    // that floor. This must still exercise the hard backing-file cap.
+    let result = wait(owner.apply(batch(&vec![3; 600 * 1024])).unwrap()).unwrap();
     assert_eq!(
         result,
         Err(ProtectedStoreError::Store(StoreError::Capacity))

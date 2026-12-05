@@ -68,6 +68,10 @@ counts as decimal strings. One record can require more than one decoder.
 
 Namespace inspection reports the protected file through `storeCapacity`, including
 its observed length, configured limit, growth headroom and compaction activity.
+Writes whose retained value bytes alone exceed the configured backing limit
+return a capacity error before changing the file. The physical limit also
+covers indexes and copy-on-write pages. A failure at that limit can require
+reopening the store and recovering the original command's disposition.
 To compact a stopped installation, use `compact-namespace` with its exact
 `expectedView` and the protected `state-checkpoint` permission. The worker
 rechecks the view and current authority before using the bounded redb compactor.
