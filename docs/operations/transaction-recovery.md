@@ -16,6 +16,25 @@ complete terminal/pending native and packaged qualification. The
 describes native action inputs, original source identities, destination custody
 and retained acceptance limits.
 
+## Restart with retained state
+
+In a toolkit workspace, `dev down` stops the supervisor and leaves its private
+state in place. Start the same workspace with its original runtime selection
+and configuration. Keep the protected state, checkpoint, and audit history
+together when using a persistent Linux installation. [Workspace lifecycle](../development/windows-developer-workflow.md#implemented-controller-contracts)
+
+After a rootless upgrade refuses retained-state preflight, use the verified
+candidate bootstrap to run the still-selected original release as the original
+ordinary user. Set `LSF_ROOT` to the existing rootless installation directory.
+
+```bash
+python3 -I ./lsf-install.pyz run-local --directory "$LSF_ROOT" --original-after-refused-upgrade
+```
+
+Check the original node's authenticated readiness and keep the refused upgrade
+journal. Stop the original node cleanly before using `--resume` with the same
+verified candidate and profile. [Native upgrade and recovery](../../packaging/linux/INSTALL.md#reinstall-upgrade-and-recovery)
+
 ## Observe state store pressure
 
 Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
@@ -26,6 +45,12 @@ The file length is an engine observation. Underlying filesystem space is a
 separate constraint. Ordinary retained bytes include the resident engine
 allocation. Accepted jobs keep their charge until their physical owners
 retire, even after a client disconnects.
+
+The engine refuses an ordinary value that exceeds the store's configured
+physical limit before staging its write. A recovery slot reserves work
+capacity. A recovery write still depends on the store's actual I/O and space.
+If the command response was lost, inspect its original identity before
+deciding what to do next.
 
 ## Run a command once
 
