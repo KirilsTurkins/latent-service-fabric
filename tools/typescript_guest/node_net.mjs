@@ -129,7 +129,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #cleanupFailed = false; #notificationQueued = false; #notificationDone = false;
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
     #ending = false; #finished = false; #eof = false; #flowing = null; #buffered;
-    #needDrain = false; #error; #bytesRead = 0; #bytesWritten = 0; #queued = 0;
+    #needDrain = false; #error; #bytesRead = 0; #bytesWritten = 0; #queued = 0; #corkDepth = 0;
     #halfOpen = false; #highWaterMark = windowBytes;
     #timeout; #timer; #remotePort; #writeAttempted = false;
     constructor(options = {}) {
@@ -504,7 +504,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         if (socketWriteSize(bytes) !== length) throw error('ERR_LSF_WRITE_RECORD', 'write');
         if (this.#destroyed || this.#ending)
           throw error(this.#ending ? 'ERR_STREAM_WRITE_AFTER_END' : 'ERR_SOCKET_CLOSED', 'write');
-        record = {bytes, callback, offset: 0, maximum: 0, needsReady: false};
+        record = {bytes, callback, offset: 0, maximum: 0, needsReady: false, started: false};
       } catch (cause) {
         --queuedRecords; queuedBytes -= length;
         throw cause;
@@ -536,7 +536,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         // Node emits drain before the callback that emptied a backpressured
         // write buffer. The current native result and borrow ACK still own this
         // entire callback tail, including reentrant writes or destruction.
-        if (this.#queued === 0 && this.#needDrain && !this.#ending) {
+        if (this.#queued === 0 && this.#needDrain && !this.#ending && !(this.#corkDepth && this.#writes.length)) {
           // Empty writes already accepted behind this write have completed
           // too. Retain their callback jobs before a drain listener can destroy
           // the socket; they must not be flushed as failed pending writes.
@@ -548,8 +548,17 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       }
       if (failed) this.destroy(cause);
     }
+    cork() {
+      if (this.#corkDepth === Number.MAX_SAFE_INTEGER) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'cork');
+      ++this.#corkDepth;
+    }
+    uncork() {
+      if (this.#corkDepth && --this.#corkDepth === 0 && this.#writes.length) this.#progress();
+    }
     #pumpWrites() {
       if (this.#writeBusy || !this.#connected || this.#destroyed) return;
+      // A partial write retains its original native obligation across later corks.
+      if (this.#corkDepth && !this.#ending && !this.#writes[0]?.started) return;
       // Only the finite queued zero-byte records can complete synchronously.
       // Their callbacks retain their record/tail until the existing job returns.
       while (this.#writes.length && this.#writes[0].bytes.length === 0) {
@@ -561,7 +570,8 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         this.#needDrain = false;
         if (!this.#ending) this.#emit('drain');
         if (this.#destroyed) return;
-        // A drain listener may enqueue/end. Its tail has now returned.
+        // A drain listener may cork and enqueue more work in its own callback.
+        if (this.#corkDepth && !this.#ending) return;
         while (this.#writes.length && this.#writes[0].bytes.length === 0)
           this.#finishWrite(this.#writes[0], false);
       }
@@ -574,7 +584,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         }
         return;
       }
-      const item = this.#writes[0]; this.#writeBusy = true;
+      const item = this.#writes[0]; item.started = true; this.#writeBusy = true;
       let failed = false, cause;
       try {
         if (item.needsReady) transport.ready(this.#token, this.#onReady, this);
@@ -687,7 +697,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
           const previous = this.#endWriteGate; this.#endWriteGate = gate;
           try { Reflect.apply(writer, this, [data, encoding]); }
           finally { this.#endWriteGate = previous; }
-          this.#ending = true; transport.acceptTerminal(this.#token);
+          this.#corkDepth = 0; this.#ending = true; transport.acceptTerminal(this.#token);
         } catch (cause) {
           failed = true; failure = cause;
           if (!held || !gate.started && (writer === originalSocketWrite || typeof writer !== 'function')) {
@@ -718,7 +728,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       }
       if (callback) this.#retainEndCallback(callback, false);
       if (data !== undefined) this.write(data, encoding);
-      this.#ending = true; transport.acceptTerminal(this.#token); this.#progress(); return this;
+      this.#corkDepth = 0; this.#ending = true; transport.acceptTerminal(this.#token); this.#progress(); return this;
     }
     #maybeClose() {
       // An admitted write-after-end error already owns the next terminal turn;
@@ -825,6 +835,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     get writableEnded() { return this.#ending; }
     get writableFinished() { return this.#finished; }
     get writableLength() { return this.#queued; }
+    get writableCorked() { return this.#corkDepth; }
     get writableNeedDrain() { return this.#needDrain && !this.#destroyed && !this.#ending; }
     get writableHighWaterMark() { return this.#highWaterMark; }
     get bytesRead() { return this.#bytesRead; }

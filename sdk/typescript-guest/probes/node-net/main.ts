@@ -82,8 +82,11 @@ function sharedWriteBudget(port: number): Promise<string> {
       catch (error) { refused = (error as Error & {code?: string}).code === 'ERR_LSF_RESOURCE_EXHAUSTED'; }
       if (!refused || primary.writableLength !== 65535 || sibling.writableLength !== 0)
         throw new Error('node-net:shared-write-limit');
+      sibling.cork();
       const accepted = sibling.write('61zzzz', 'hex', error => { if (error) reject(error); else sibling.destroy(); });
-      if (!accepted || Number(sibling.writableLength) !== 1) throw new Error('node-net:decoded-write-size');
+      if (!accepted || Number(sibling.writableLength) !== 1 || sibling.writableCorked !== 1)
+        throw new Error('node-net:decoded-write-size');
+      sibling.uncork();
     });
     primary.connect(port, '127.0.0.1');
   });
@@ -185,7 +188,14 @@ export const api = {
         socket.on('error', reject);
         socket.on('connect', () => {
           nestedTimeoutListeners(socket);
-          socket.end('q');
+          socket.cork();
+          socket.cork();
+          socket.write('q', error => { if (error) reject(error); });
+          socket.uncork();
+          if (socket.writableCorked !== 1 || socket.writableLength !== 1)
+            throw new Error('node-net:corked-write-state');
+          socket.end();
+          if (Number(socket.writableCorked) !== 0) throw new Error('node-net:end-kept-cork');
         });
         socket.on('data', bytes => { received += bytes.toString('utf8'); });
         socket.on('end', () => { ended = true; });
