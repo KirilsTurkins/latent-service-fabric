@@ -13,6 +13,7 @@ from tools.captured_compiler_isolation import Isolation
 from tools.c_dependency_authoring import build_inputs
 from tools.c_guest import standard_facilities
 from tools.c_guest.compiler import Compiler
+from tools.stage_runtime_wit import copy_wit_tree
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, checked_path, decode_json, digest, fresh, inventory, read_file, write_json
 
@@ -56,6 +57,11 @@ SOCKET_WIT = 'vendor/lsf/wit/platform/network/package.wit'
 SOCKET_DECLARATION = (b'#ifndef LSF_SOCKET_FEATURE_PROBE_H\n#define LSF_SOCKET_FEATURE_PROBE_H\n'
                       b'#include <sys/socket.h>\n'
                       b'extern int socket(int, int, int) __asm__("__lsf_c_net_socket");\n#endif\n')
+COMPANION_DECLARATION = SOCKET_DECLARATION.replace(b'#endif', (
+    b'#include <fcntl.h>\n#include <poll.h>\n'
+    b'extern int fcntl(int, int, ...) __asm__("__lsf_c_net_fcntl");\n'
+    b'extern int poll(struct pollfd *, nfds_t, int) __asm__("__lsf_c_net_poll");\n#endif'))
+COMPANION_OBJECTS = ('socket-runtime.o', 'socket-imports.o', 'socket-types.o')
 SOCKET_REFERENCE = (b'#include <netinet/in.h>\n#include <lsf/standard-streams.h>\n'
                     b'#ifndef socket\n#error captured socket mapping is missing\n#endif\n'
                     b'int lsf_socket_mapping(void) { return socket(AF_INET, SOCK_STREAM, 0); }\n'
@@ -63,9 +69,22 @@ SOCKET_REFERENCE = (b'#include <netinet/in.h>\n#include <lsf/standard-streams.h>
                     b'int main(void) { return socket(AF_INET, SOCK_STREAM, 0) + lsf_socket_mapping(); }\n')
 
 
-def socket_sources(files: dict[str, bytes]) -> dict[str, dict[str, str]]:
-    return {name: {'path': path, 'digest': digest(files[path])} for name, path in (
-        ('source', SOCKET_SOURCE), ('header', SOCKET_HEADER), ('wit', SOCKET_WIT))}
+def resolver_imports(profile: str) -> set[tuple[str, str]]:
+    names = {'__linear_memory', '__stack_pointer', 'malloc', 'free'}
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        names.add('__lsf_c_resolve_named_ipv4')
+    return {('env', name) for name in names}
+
+
+def socket_sources(files: dict[str, bytes], profile: str) -> dict[str, dict[str, str]]:
+    sources = {'source': SOCKET_SOURCE, 'header': SOCKET_HEADER, 'wit': SOCKET_WIT}
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        sources['companion'] = 'vendor/lsf/wit/platform/network-nonblocking/package.wit'
+        sources['poll'] = standard_facilities.SDK_SOURCE_PREFIX + 'standard-stream-poll.h'
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        sources['namedAddresses'] = 'vendor/lsf/wit/platform/network-named-ipv4/package.wit'
+        sources['addressLayout'] = 'vendor/lsf/sdk/c-guest/' + standard_facilities.NAMED_IPV4_HEADER
+    return {name: {'path': path, 'digest': digest(files[path])} for name, path in sources.items()}
 
 
 def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path,
@@ -73,14 +92,30 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
     """Bind a link-only check to the actual selected source and captured WIT."""
     bindings = workspace / 'socket-bindings'
     bindings.mkdir()
-    compiler.run('wit-bindgen', 'c', str(work / 'vendor/lsf/wit/platform/network'),
+    platform = work / 'vendor/lsf/wit/platform'
+    world = platform / 'network'
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        world = workspace / 'socket-world'
+        world.mkdir()
+        imports = ['latent:network/streams@0.1.0', 'latent:network-nonblocking/streams@0.2.0']
+        packages = ['network', 'network-nonblocking']
+        if profile == standard_facilities.NAMED_IPV4_PROFILE:
+            imports.append(standard_facilities.NAMED_IPV4_IMPORT)
+            packages.append('network-named-ipv4')
+        (world / 'world.wit').write_text('package lsf:socket-probe; world contract-probe { ' +
+                                        ''.join('import ' + value + '; ' for value in imports) + '}\n')
+        for name in packages:
+            copy_wit_tree(platform / name, world / 'deps' / name)
+    compiler.run('wit-bindgen', 'c', str(world),
                  '--world', 'contract-probe', '--rename-world', 'probe', '--async=-all',
                  '--out-dir', str(bindings))
     if {path.name for path in bindings.iterdir()} != {'probe.c', 'probe.h', 'probe_component_type.o'}:
         raise ValueError('c-feature-probe-unexpected-socket-bindings')
     generated = read_file(bindings / 'probe.h', 256 * 1024)
     declaration = workspace / 'socket-probe.h'
-    declaration.write_bytes(SOCKET_DECLARATION)
+    declaration_bytes = (COMPANION_DECLARATION if profile in standard_facilities.NONBLOCKING_PROFILES
+                         else SOCKET_DECLARATION)
+    declaration.write_bytes(declaration_bytes)
     reference = workspace / 'socket-reference.c'
     reference.write_bytes(SOCKET_REFERENCE)
     mapping = workspace / 'socket-mapping.c'
@@ -91,7 +126,11 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
              '-D_POSIX_C_SOURCE=200809L', '-D_DEFAULT_SOURCE', '-DLSF_C_STREAM_NETWORK=1',
              '-matomics', '-mbulk-memory', '-pthread', '-fno-lto', '-I', str(bindings),
              '-I', str(sdk / 'include'), '-I', str(workspace)]
-    if profile == standard_facilities.STREAM_STDIO_PROFILE:
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        flags.append('-DLSF_C_STREAM_NONBLOCKING=1')
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        flags.extend(['-DLSF_C_NAMED_IPV4=1', '-include', str(sdk / standard_facilities.NAMED_IPV4_HEADER)])
+    if profile in standard_facilities.STREAM_STDIO_PROFILES:
         flags.append('-DLSF_C_STREAM_STDIO=1')
     for family in ('wasm-wasi-musl', 'generic-musl'):
         flags.extend(['-isystem', str(compiler.paths['zig'].parent / 'lib/libc/include' / family)])
@@ -99,7 +138,10 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
     if re.findall(r'^#define socket\s+(\S+)\s*$', macros, re.MULTILINE) != ['__lsf_c_net_socket']:
         raise ValueError('c-feature-probe-socket-mapping-invalid')
     observed = list(compiler.isolation.receipt.get('preprocessorInputs', []))
-    for index, item in enumerate((source, reference, mapping)):
+    inputs = [source, reference, mapping]
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        inputs.append(bindings / 'probe.c')
+    for index, item in enumerate(inputs):
         depfile = workspace / f'socket-inputs-{index}.d'
         compiler.run('zig', *flags, '-M', '-MT', 'lsf-inputs', '-MF', str(depfile), str(item))
         observed.extend(compiler.isolation.observe_inputs(depfile))
@@ -110,9 +152,22 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
     compiler.run('wasm-tools', 'validate', str(linked))
     (output / 'socket-bindings').mkdir()
     (output / 'socket-bindings/probe.h').write_bytes(generated)
-    (output / 'socket-probe.h').write_bytes(SOCKET_DECLARATION)
-    return {'sources': socket_sources(files), 'binding': {'digest': digest(generated), 'size': len(generated)},
-            'declaration': {'digest': digest(SOCKET_DECLARATION), 'size': len(SOCKET_DECLARATION)},
+    (output / 'socket-probe.h').write_bytes(declaration_bytes)
+    objects = {}
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        # Some upstream CMake try_compile calls pass sources straight to the
+        # linker, without the include flags used to compile their test file.
+        # Link those checks with the same captured Wasm implementation.
+        for item, name in zip((source, bindings / 'probe.c'), COMPANION_OBJECTS[:2]):
+            compiler.run('zig', *flags, '-c', str(item), '-o', str(workspace / name))
+        (workspace / COMPANION_OBJECTS[2]).write_bytes(read_file(bindings / 'probe_component_type.o'))
+        for name in COMPANION_OBJECTS:
+            compiler.run('wasm-tools', 'validate', str(workspace / name))
+            body = read_file(workspace / name, 1024 * 1024)
+            (output / name).write_bytes(body)
+            objects[name] = {'digest': digest(body), 'size': len(body)}
+    return {**({'objects': objects} if objects else {}), 'sources': socket_sources(files, profile), 'binding': {'digest': digest(generated), 'size': len(generated)},
+            'declaration': {'digest': digest(declaration_bytes), 'size': len(declaration_bytes)},
             'generator': compiler.materials['wit-bindgen'], 'link': 'actual-sdk-source'}
 
 
@@ -153,6 +208,9 @@ def prepare(project_path: Path, output: Path, *, installed: dict[str, Path] | No
             obj, depfile, wat = workspace / 'numeric-resolver.o', workspace / 'inputs.d', workspace / 'numeric-resolver.wat'
             flags = ('cc', '-std=c11', '-target', 'wasm32-wasi', '-O2', '-Wall', '-Wextra', '-Werror',
                      '-D_POSIX_C_SOURCE=200809L', '-D_DEFAULT_SOURCE')
+            if profile == standard_facilities.NAMED_IPV4_PROFILE:
+                flags += ('-DLSF_C_NAMED_IPV4=1', '-I', str(compiler.sdk / 'include'),
+                          '-include', str(compiler.sdk / standard_facilities.NAMED_IPV4_HEADER))
             compiler.run('zig', *flags, '-M', '-MT', 'lsf-inputs', '-MF', str(depfile), str(source))
             compiler.isolation.receipt['preprocessorInputs'] = compiler.isolation.observe_inputs(depfile)
             compiler.run('zig', *flags, '-c', str(source), '-o', str(obj))
@@ -161,7 +219,7 @@ def prepare(project_path: Path, output: Path, *, installed: dict[str, Path] | No
             body = read_file(obj, 1024 * 1024)
             observed = wasm_object(body, include_all_symbols=True)
             imports = re.findall(r'\(import "([^"\n]+)" "([^"\n]+)" ', read_file(wat, 4 * 1024 * 1024).decode())
-            allowed = {('env', '__linear_memory'), ('env', '__stack_pointer'), ('env', 'malloc'), ('env', 'free')}
+            allowed = resolver_imports(profile)
             if (not resolver_interface(observed)
                     or set(imports) != allowed or len(imports) != len(allowed)):
                 raise ValueError('c-feature-probe-unexpected-object-interface')
@@ -214,6 +272,8 @@ def verify(project_path: Path, kit: Path, expected: str, zig: Path) -> str:
         expected_names.add('numeric-resolver.o')
     if socket_selected:
         expected_names.update(('socket-bindings', 'socket-probe.h'))
+    if profile in standard_facilities.NONBLOCKING_PROFILES:
+        expected_names.update(COMPANION_OBJECTS)
     if ({entry.name for entry in entries} != expected_names or any(entry.is_symlink() for entry in entries)
             or not (kit / 'logs').is_dir()):
         raise ValueError('c-feature-probe-unexpected-input')
@@ -222,8 +282,7 @@ def verify(project_path: Path, kit: Path, expected: str, zig: Path) -> str:
         if not isinstance(obj, dict) or set(obj) != {'digest', 'size', 'imports'}:
             raise ValueError('c-feature-probe-object-invalid')
         body = read_file(kit / 'numeric-resolver.o', 1024 * 1024)
-        allowed = sorted(map(list, {('env', '__linear_memory'), ('env', '__stack_pointer'),
-                                    ('env', 'malloc'), ('env', 'free')}))
+        allowed = sorted(map(list, resolver_imports(profile)))
         if obj['digest'] != digest(body) or obj['size'] != len(body) or obj['imports'] != allowed:
             raise ValueError('c-feature-probe-object-changed')
         observed = wasm_object(body, include_all_symbols=True)
@@ -233,16 +292,28 @@ def verify(project_path: Path, kit: Path, expected: str, zig: Path) -> str:
         raise ValueError('c-feature-probe-unexpected-object')
     socket = receipt['socketProbe']
     if socket_selected:
-        if (not isinstance(socket, dict) or set(socket) != {'sources', 'binding', 'declaration', 'generator', 'link'}
-                or socket['sources'] != socket_sources(files) or socket['link'] != 'actual-sdk-source'):
+        keys = {'sources', 'binding', 'declaration', 'generator', 'link'}
+        if profile in standard_facilities.NONBLOCKING_PROFILES:
+            keys.add('objects')
+        if (not isinstance(socket, dict) or set(socket) != keys
+                or socket['sources'] != socket_sources(files, profile) or socket['link'] != 'actual-sdk-source'):
             raise ValueError('c-feature-probe-socket-invalid')
+        expected_declaration = SOCKET_DECLARATION
+        if profile in standard_facilities.NONBLOCKING_PROFILES:
+            expected_declaration = COMPANION_DECLARATION
+            expected_objects = {}
+            for name in COMPANION_OBJECTS:
+                obj_bytes = read_file(kit / name, 1024 * 1024)
+                expected_objects[name] = {'digest': digest(obj_bytes), 'size': len(obj_bytes)}
+            if socket['objects'] != expected_objects:
+                raise ValueError('c-feature-probe-socket-object-changed')
         bindings = kit / 'socket-bindings'
         if bindings.is_symlink() or not bindings.is_dir() or {item.name for item in bindings.iterdir()} != {'probe.h'}:
             raise ValueError('c-feature-probe-socket-bindings-invalid')
         generated = read_file(bindings / 'probe.h', 256 * 1024)
         declaration = read_file(kit / 'socket-probe.h', 4096)
         if (socket['binding'] != {'digest': digest(generated), 'size': len(generated)}
-                or declaration != SOCKET_DECLARATION
+                or declaration != expected_declaration
                 or socket['declaration'] != {'digest': digest(declaration), 'size': len(declaration)}):
             raise ValueError('c-feature-probe-socket-bindings-changed')
     elif socket is not None:

@@ -58,7 +58,7 @@ class CFeatureDetection(unittest.TestCase):
                 (output / 'socket-bindings/probe.h').write_bytes(binding)
                 (output / 'socket-probe.h').write_bytes(feature_detection.SOCKET_DECLARATION)
                 declaration = feature_detection.SOCKET_DECLARATION
-                return {'sources': feature_detection.socket_sources(files),
+                return {'sources': feature_detection.socket_sources(files, _profile),
                         'binding': {'digest': digest(binding), 'size': len(binding)},
                         'declaration': {'digest': digest(declaration), 'size': len(declaration)},
                         'generator': generator, 'link': 'actual-sdk-source'}

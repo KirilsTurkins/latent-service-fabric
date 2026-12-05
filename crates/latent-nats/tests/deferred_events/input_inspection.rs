@@ -9,6 +9,7 @@ use latent_nats::{
     NatsCredential,
 };
 use latent_node::{transaction_runtime::NativeTransactionAdmission, InboundActivationReservation};
+use latent_secrets::LocalSecretStore;
 use std::{fs, os::unix::fs::PermissionsExt, sync::Arc, time::Instant};
 
 struct NoAdmission;
@@ -37,7 +38,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     let transport = config();
     let secrets = install_protected_credentials(root.path(), Arc::clone(&pools), &transport).await;
     let destination = transport.endpoint.credential_destination();
-    let credential = || NatsCredential {
+    let credential = |secrets: &LocalSecretStore| NatsCredential {
         username: if standalone_token_auth() {
             None
         } else {
@@ -105,7 +106,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
         "events",
         1,
         input.clone(),
-        vec![credential()],
+        vec![credential(&secrets)],
     )
     .unwrap();
     let prior = control("input-inspection-state");
@@ -124,7 +125,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
         2,
         1,
         input.clone(),
-        vec![credential()],
+        vec![credential(&secrets)],
         Arc::new(NoAdmission),
     )
     .unwrap();
@@ -137,7 +138,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     poller.close_idle().unwrap();
     drop(poller);
 
-    let mut stale = input;
+    let mut stale = input.clone();
     stale.bindings[0]
         .transaction
         .as_mut()
@@ -150,7 +151,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
         3,
         2,
         stale,
-        vec![credential()],
+        vec![credential(&secrets)],
         Arc::new(NoAdmission),
     )
     .unwrap();
@@ -160,6 +161,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     ));
     assert_eq!(poller.monitor().snapshot().pulls, 0);
     poller.close_idle().unwrap();
+    drop(poller);
     let after = control("input-inspection-state");
     for field in [
         "created",
@@ -170,5 +172,26 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     ] {
         assert_eq!(after[field], prior[field]);
     }
+
+    let recreated = control("input-inspection-recreate-consumer");
+    secrets.close();
+    let replacement_root = tempfile::tempdir().unwrap();
+    fs::set_permissions(replacement_root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let (_catalog, _policies, pools) = install_shared_pools(replacement_root.path());
+    let secrets =
+        install_protected_credentials(replacement_root.path(), Arc::clone(&pools), &config()).await;
+    let replacement =
+        NatsTriggerInspector::install(pools, "events", 1, input, vec![credential(&secrets)])
+            .unwrap()
+            .inspect("tests", "original", Instant::now() + WATCHDOG)
+            .await
+            .unwrap();
+    let replacement = serde_json::to_value(replacement).unwrap();
+    assert_eq!(replacement["streamCreated"], observed["streamCreated"]);
+    assert_eq!(replacement["consumer"], observed["consumer"]);
+    assert_eq!(replacement["consumerCreated"], recreated["created"]);
+    assert_ne!(replacement["consumerCreated"], observed["consumerCreated"]);
+    assert_eq!(replacement["pending"], "1");
+    assert_eq!(replacement["acknowledgementFloorStreamSequence"], "0");
     secrets.close();
 }

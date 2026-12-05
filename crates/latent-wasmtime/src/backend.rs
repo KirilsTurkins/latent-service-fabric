@@ -997,17 +997,26 @@ impl WasmtimeBackend {
         imports: &[latent_executor::BoundImport],
         required: &BTreeSet<String>,
     ) -> Result<(), PlatformError> {
-        // Validated component surfaces admit at most the four known host
-        // interfaces. Count each required contract exactly once without a
-        // temporary allocated set, preserving arbitrary binding order.
-        if imports.len() != required.len()
-            || !required.iter().all(|name| {
-                imports
-                    .iter()
-                    .filter(|import| import.contract == *name)
-                    .count()
-                    == 1
-            })
+        use latent_capabilities::broker::network::{
+            named_ipv4, nonblocking::INTERFACE, STREAM_CAPABILITY,
+        };
+        // The signed companion and its original stream owner share one scoped
+        // binding. A separate or substitute companion grant cannot satisfy it.
+        let companion = required.contains(INTERFACE);
+        let named = required.contains(named_ipv4::INTERFACE);
+        if (named && !companion)
+            || (companion && !required.contains(STREAM_CAPABILITY))
+            || imports.len() != required.len() - usize::from(companion) - usize::from(named)
+            || !required
+                .iter()
+                .filter(|name| !matches!(name.as_str(), INTERFACE | named_ipv4::INTERFACE))
+                .all(|name| {
+                    imports
+                        .iter()
+                        .filter(|import| import.contract == *name)
+                        .count()
+                        == 1
+                })
             || imports.iter().any(|import| import.opaque_handle.is_empty())
         {
             return Err(platform_error(

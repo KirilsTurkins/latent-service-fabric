@@ -4,6 +4,7 @@ mod diagnostics;
 mod limits;
 mod memory;
 mod model;
+mod overlap;
 mod store;
 mod ticket;
 mod worker;

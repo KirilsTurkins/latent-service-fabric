@@ -19,6 +19,9 @@ GUEST = "tools/angular-renderer-adapter"
 # lint; this does not grant another host loader or handwritten memory operation.
 STANDARD_STDIO = "sdk/rust-standard-stdio"
 STANDARD_STDIO_SHA256 = "e62d4a4f666199e96d10908125c7a8181657ead199942b2cc5049476a1ba0731"
+# Only four same-compiler symbol exports. All socket calls use generated typed bindings.
+STANDARD_NETWORK = "sdk/rust-standard-network"
+STANDARD_NETWORK_SHA256 = "11e7341fd1a401111a9514c115bb925bc7504f5fd06948ea4cf6f8399233cb78"
 # Fixed protected factory ioctl only: reviewed OwnedFd adoption, no generic
 # syscall interface. Deny remains mandatory outside its one pinned FFI module.
 STREAM_FACTORY = "crates/latent-stream-factory-native"
@@ -59,6 +62,10 @@ OWNER_STORAGE_SHA256 = "33d20f43db13f08d7d456cc55c673d80390d873f75780fda63ad86de
 # its affine ProviderCall drops. No host pointer, resource or raw access is added.
 RANDOM_RESULT = f"{CRATE}/src/host/random/completion.rs"
 RANDOM_RESULT_SHA256 = "4490c7099ef74dd0c5cb0ae0c7a280904f71f8f97f2b5c91a752b1c681443802"
+# The fixed event array owns its original host reservation through canonical
+# lowering. Only the checked event prefix is passed to the pinned slice ABI.
+STREAM_EVENTS = f"{CRATE}/src/host/networking/nonblocking/watch/events.rs"
+STREAM_EVENTS_SHA256 = "15e95fe879f2ffb260ea34e7acaf6d2bed880ecfefb98ce122386ab9c01dfad7"
 # Exact paid-copy wrapper only: both audited unsafe trait implementations
 # delegate the unchanged pinned list<u8> ABI while the original copy stays live.
 # Whole-file identity and the two item allowances/sites must all remain exact.
@@ -274,7 +281,7 @@ def validate(root: Path) -> list[str]:
     if workspace["lints"]["rust"].get("unsafe_code") != "forbid":
         errors.append("workspace unsafe_code must remain forbid")
     engine = workspace["dependencies"]["wasmtime"]
-    if engine.get("version") != "=48.0.10" or engine.get("default-features") is not False:
+    if engine.get("version") != "=48.0.11" or engine.get("default-features") is not False:
         errors.append("native loader requires review of the pinned Wasmtime engine")
     if "parallel-compilation" in engine.get("features", []):
         errors.append("isolated compiler must not enable parallel-compilation")
@@ -293,8 +300,8 @@ def validate(root: Path) -> list[str]:
             if lints != {"rust": {"unsafe_code": "deny"}, "clippy": workspace["lints"]["clippy"]}:
                 errors.append("Angular guest must retain deny and all workspace Clippy lints")
             errors.extend(validate_guest(root))
-        elif member == STANDARD_STDIO:
-            errors.extend(validate_standard_stdio(root, workspace["lints"]["clippy"]))
+        elif member in (STANDARD_STDIO, STANDARD_NETWORK):
+            errors.extend(validate_standard_bridge(root, workspace["lints"]["clippy"], member))
         elif member == STREAM_FACTORY:
             errors.extend(validate_stream_factory(root, workspace["lints"]["clippy"]))
         elif lints != {"workspace": True}:
@@ -332,6 +339,11 @@ def validate(root: Path) -> list[str]:
         elif relative == RANDOM_RESULT:
             if hashlib.sha256(source.encode("utf-8")).hexdigest() != RANDOM_RESULT_SHA256:
                 errors.append("audited random-result lowering changed; review pinned ABI, zeroization and physical output ownership")
+            else:
+                source = ""
+        elif relative == STREAM_EVENTS:
+            if hashlib.sha256(source.encode("utf-8")).hexdigest() != STREAM_EVENTS_SHA256:
+                errors.append("audited stream event lowering changed; review the checked event slice and its memory owner")
             else:
                 source = ""
         elif relative == STREAM_COPY_RESULT:
@@ -406,15 +418,20 @@ def validate_stream_factory(root: Path, clippy: dict) -> list[str]:
 
 
 def validate_standard_stdio(root: Path, clippy: dict) -> list[str]:
+    return validate_standard_bridge(root, clippy, STANDARD_STDIO)
+
+
+def validate_standard_bridge(root: Path, clippy: dict, member: str) -> list[str]:
+    digests = {STANDARD_STDIO: STANDARD_STDIO_SHA256, STANDARD_NETWORK: STANDARD_NETWORK_SHA256}
     errors = []
-    crate = root / STANDARD_STDIO
+    crate = root / member
     manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
     if manifest.get("lints") != {"rust": {"unsafe_code": "deny"}, "clippy": clippy}:
-        errors.append("standard stdio must retain deny and all workspace Clippy lints")
+        errors.append(f"{member} must retain deny and all workspace Clippy lints")
     sources = sorted(path.relative_to(crate).as_posix() for path in (crate / "src").rglob("*.rs"))
     source = (crate / "src/lib.rs").read_text(encoding="utf-8")
-    if sources != ["src/lib.rs"] or hashlib.sha256(source.encode("utf-8")).hexdigest() != STANDARD_STDIO_SHA256:
-        errors.append("audited standard stdio bridge changed; review its wasm-only Rust-ABI export and typed log ownership")
+    if sources != ["src/lib.rs"] or hashlib.sha256(source.encode("utf-8")).hexdigest() != digests[member]:
+        errors.append(f"{member} changed its audited Rust-ABI bridge or source inventory")
     return errors
 
 

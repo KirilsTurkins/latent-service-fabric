@@ -43,6 +43,19 @@ class DeferredClient(Client):
         if "error" in response:
             raise RuntimeError("finite durable stream creation failed")
 
+    def create_input_consumer(self):
+        response = self.request("$JS.API.CONSUMER.DURABLE.CREATE.INBOX.INPUT", {
+            "stream_name": "INBOX", "config": {
+                "name": "INPUT", "durable_name": "INPUT", "filter_subject": "lsf.trigger.a",
+                "ack_policy": "explicit", "replay_policy": "instant", "deliver_policy": "all",
+                "ack_wait": 6000000000, "max_deliver": 3, "max_waiting": 1,
+                "max_ack_pending": 1, "max_batch": 1, "max_bytes": 10240, "max_expires": 100000000,
+            },
+        })
+        if "error" in response:
+            raise RuntimeError("bounded input consumer creation failed")
+        return response
+
     def run(self, operation):
         if operation == "setup":
             self.prepare()
@@ -61,20 +74,18 @@ class DeferredClient(Client):
                 "max_msg_size": 65536, "max_age": 0, "duplicate_window": 30000000000,
                 "deny_delete": True, "deny_purge": True,
             })
-            consumer = self.request("$JS.API.CONSUMER.DURABLE.CREATE.INBOX.INPUT", {
-                "stream_name": "INBOX", "config": {
-                    "name": "INPUT", "durable_name": "INPUT", "filter_subject": "lsf.trigger.a",
-                    "ack_policy": "explicit", "replay_policy": "instant", "deliver_policy": "all",
-                    "ack_wait": 6000000000, "max_deliver": 3, "max_waiting": 1,
-                    "max_ack_pending": 1, "max_batch": 1, "max_bytes": 10240, "max_expires": 100000000,
-                },
-            })
+            self.create_input_consumer()
             published = self.request("lsf.trigger.a", ["unclaimed"])
-            if any("error" in value for value in (stream, consumer, published)):
+            if any("error" in value for value in (stream, published)):
                 raise RuntimeError("bounded broker inspection fixture setup failed")
             print(json.dumps({**self.qualification(), "streamCreated": stream["created"]}))
         elif operation == "input-inspection-state":
             print(json.dumps(self.request("$JS.API.CONSUMER.INFO.INBOX.INPUT", {})))
+        elif operation == "input-inspection-recreate-consumer":
+            deleted = self.request("$JS.API.CONSUMER.DELETE.INBOX.INPUT", {})
+            if deleted.get("success") is not True:
+                raise RuntimeError("original input consumer deletion failed")
+            print(json.dumps(self.create_input_consumer()))
         elif operation == "info":
             print(json.dumps(self.request("$JS.API.STREAM.INFO.DURABLE", {})))
         elif operation == "message":

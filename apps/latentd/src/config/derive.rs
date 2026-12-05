@@ -121,7 +121,7 @@ pub(super) fn settings(config: &NodeConfig) -> Result<NodeSettings, PlatformErro
             maximum_active_correlations: maximum_rpcs,
             ..SharedActivationObserverConfig::default()
         },
-        inventory: inventory(classes.into_keys().collect()),
+        inventory: inventory(classes.into_keys().collect(), config.state.is_some()),
         transport,
         http,
         shutdown_grace: Duration::from_millis(config.shutdown_grace_millis),
@@ -137,11 +137,15 @@ fn scheduler(config: &NodeConfig, classes: &BTreeMap<CellClass, u32>) -> LocalSc
     }
 }
 
-fn inventory(cell_classes: Vec<CellClass>) -> StandaloneInventoryConfig {
+fn inventory(cell_classes: Vec<CellClass>, phase4: bool) -> StandaloneInventoryConfig {
     StandaloneInventoryConfig {
         cell_classes,
         maximum_cache_descriptors: 0,
-        maximum_topology_entries: super::topology::MAXIMUM_ENTRIES,
+        maximum_topology_entries: if phase4 {
+            super::topology::PHASE4_MAXIMUM_ENTRIES
+        } else {
+            super::topology::MAXIMUM_ENTRIES
+        },
         maximum_load_age: LOAD_MAXIMUM_AGE,
         ..StandaloneInventoryConfig::default()
     }

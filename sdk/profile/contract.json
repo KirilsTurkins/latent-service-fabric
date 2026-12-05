@@ -963,6 +963,12 @@
         "type": "uint64",
         "number": 4,
         "optional": true
+      },
+      {
+        "name": "stream_waiting_reads",
+        "type": "uint64",
+        "number": 5,
+        "optional": true
       }
     ],
     "ListCapabilitiesResponse": [

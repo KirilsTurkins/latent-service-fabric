@@ -118,6 +118,15 @@ fn only_the_explicit_service_publication_can_cross_the_policy_tenant_fence() {
                 &proofs[0],
             )
             .unwrap();
+        assert_eq!(
+            store
+                .observe_current_dependencies(&decision, std::slice::from_ref(&proofs[1]))
+                .is_ok(),
+            service,
+        );
+        assert!(store
+            .observe_current_dependencies(&decision, std::slice::from_ref(&proofs[2]))
+            .is_err());
         let mut calls = 0;
         let result = store.with_current_dependencies(
             &decision,

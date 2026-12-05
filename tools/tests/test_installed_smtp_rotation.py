@@ -1,0 +1,105 @@
+"""The final journal total must be explained by this activation's original read."""
+import unittest
+from unittest.mock import Mock, patch
+
+from tools import installed_smtp_current_generation as current, installed_smtp_rotation as rotation
+from tools.phase2_operator_process import WorkflowError
+
+
+class RotationReadAuditTests(unittest.TestCase):
+    def records(self, *, activation="held", sequence="4", uncertain=False):
+        identity = {"capability": {"rootActivation": activation, "capability": rotation.stream.CAPABILITY,
+                                   "operation": "read"}}
+        attempt = {"sequence": "4", "data": {"attempt": {"identities": identity}}}
+        result, reason = (("AUDIT_OPERATION_RESULT_UNKNOWN", "mutation-uncertain") if uncertain else
+                          ("AUDIT_OPERATION_RESULT_NOT_STARTED", "not-started"))
+        outcome = {"sequence": "7", "data": {"outcome": {"identities": identity, "attemptSequence": sequence,
+                                                           "result": result, "reason": reason}}}
+        return attempt, outcome
+
+    def observe(self, records, unknown):
+        client = Mock()
+        coverage = {"epoch": "test-epoch", "retainedFloor": "1", "highWatermark": "7",
+                    "unknownOutcomes": str(unknown)}
+        client.call.side_effect = [
+            {"data": {"records": [records[0]], "page": {"nextPageToken": "continuation"},
+                      "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_BYTE_LIMIT"}}},
+            {"data": {"records": records[1:], "page": {"nextPageToken": None},
+                      "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_END"}}}]
+        result = rotation.rotation_read_outcome(client, "held", 10, 20)
+        self.assertEqual(client.call.call_args.args[-2:], ("--page-token", "continuation"))
+        return result
+
+    def test_not_started_and_dispatched_unknown_remain_distinct(self):
+        for unknown in (0, 1):
+            with self.subTest(unknown=unknown):
+                result = self.observe(self.records(uncertain=bool(unknown)), unknown)
+                self.assertEqual(result["unknownOutcomes"], unknown)
+                self.assertEqual(result["attemptSequence"], "4")
+
+    def test_unrelated_or_duplicated_conclusions_do_not_explain_a_healthy_final_count(self):
+        attempt, outcome = self.records(uncertain=True)
+        for records, count in (
+                (self.records(activation="other", uncertain=True), 1),
+                (self.records(sequence="3", uncertain=True), 1),
+                ((attempt, outcome, outcome), 1), ((attempt, outcome), 0), (self.records(), 1)):
+            with self.subTest(records=records, count=count), self.assertRaises(WorkflowError):
+                self.observe(records, count)
+
+
+class CurrentPublicationTests(unittest.TestCase):
+    def publication(self, *, outcome='installed-generation-bindings-published'):
+        return {
+            'schemaVersion': 'latent.standalone.status.v1', 'event': 'stream-control',
+            'operationResult': 'observed', 'failureCode': None,
+            'control': {
+                'operation': 'publish-bindings', 'outcome': outcome, 'failureCode': None,
+                'configuredGeneration': 1, 'installedBindingGeneration': 1,
+                'bindingPublicationPending': False, 'executionPermission': False,
+            },
+        }
+
+    def test_confirmed_publication_observes_physical_retirement_without_another_signal(self):
+        client, node = Mock(deadline=100), Mock()
+        node.line.return_value = self.publication()
+        first = {'connections': 0, 'pending_operations': 0, 'owners': 1}
+        retired = dict(first, owners=0)
+        seen = {'action': 'publish-current', 'greetingBytesSentBeforeSignal': 0}
+        with patch.object(current, 'usage', side_effect=[first, retired]) as sample, \
+                patch.object(current.time, 'monotonic', return_value=10), patch.object(current.time, 'sleep'):
+            current.complete({'providerControl': seen}, client, node, {})
+        node.line.assert_called_once_with(45)
+        self.assertEqual(sample.call_count, 2)
+        self.assertEqual(seen['after'], first)
+        self.assertEqual(seen['lastUsage'], retired)
+
+    def test_zero_owners_sampled_after_the_original_deadline_remains_a_timeout(self):
+        client, node = Mock(deadline=100), Mock()
+        node.line.return_value = self.publication()
+        seen = {'action': 'publish-current', 'greetingBytesSentBeforeSignal': 0}
+        held = {'connections': 1, 'pending_operations': 1, 'owners': 1}
+        released = dict.fromkeys(held, 0)
+        with patch.object(current, 'usage', side_effect=[held, released]), \
+                patch.object(current.time, 'monotonic', side_effect=[10, 44, 46]), \
+                patch.object(current.time, 'sleep'), \
+                self.assertRaisesRegex(WorkflowError, 'installed-current-provider-retirement'):
+            current.complete({'providerControl': seen}, client, node, {})
+        node.line.assert_called_once_with(45)
+        self.assertEqual(seen['lastUsage'], released)
+
+    def test_unconfirmed_publication_and_unretired_owners_still_fail(self):
+        held = {'connections': 0, 'pending_operations': 0, 'owners': 1}
+        for outcome, reason in [('installed-generation-binding-publication-unconfirmed', 'publication'),
+                                ('installed-generation-bindings-published', 'retirement')]:
+            with self.subTest(outcome=outcome):
+                client, node = Mock(deadline=100), Mock()
+                node.line.return_value = self.publication(outcome=outcome)
+                seen = {'action': 'publish-current', 'greetingBytesSentBeforeSignal': 0}
+                with patch.object(current, 'usage', return_value=held) as sample, \
+                        patch.object(current.time, 'monotonic', side_effect=[10, 46]), \
+                        self.assertRaisesRegex(WorkflowError, 'installed-current-provider-' + reason):
+                    current.complete({'providerControl': seen}, client, node, {})
+                node.line.assert_called_once_with(45)
+                sample.assert_called_once()
+                self.assertEqual(seen['control']['outcome'], outcome)
+                self.assertEqual(seen['after'], held)

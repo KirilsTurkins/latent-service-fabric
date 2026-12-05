@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 import select
@@ -18,6 +19,7 @@ from tools import c_capsule_build, c_standard_logging_probe, c_stream_stdio_comp
 from tools import c_thread_runtime_fixture, c_thread_runtime_node, guest_runtime_grants
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
+from tools.c_guest import standard_facilities
 from tools.c_guest.threading import PROFILE as THREADING
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.guest_runtime_profiles import profiles
@@ -35,7 +37,8 @@ PRINCIPAL = {'kind': 'administrator', 'subject': 'workflow-operator'}
 SERVICE = 'examples/my-greeting'
 
 
-def configuration(directory, signed, binary, endpoint):
+def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=()):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -53,34 +56,42 @@ def configuration(directory, signed, binary, endpoint):
         providers['bindings'].append({'name': name, 'tenant': 'examples', 'consumerService': SERVICE,
             'providerService': 'c-runtime-host', 'contract': capability, 'providerBinding': name + '-installed'})
     base, record, prepared = (directory / name for name in ('base.json', 'installation.json', 'prepared.json'))
+    for binding in providers['bindings']:
+        if binding['consumerService'] == SERVICE:
+            binding['consumerService'] = consumer_service
+    settings['credentials'].extend(extra_credentials)
     write_json(base, settings)
     write_json(record, {
-        'installation': {'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
-            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE, 'destinations': [{
-                'endpoint': endpoint, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
-                'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}],
+        'installation': {**({'nonblocking': True} if nonblocking else {}),
+            'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
+            'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
+                **({'namedIpv4': True} if named_resolvers is not None else {}), 'destinations': [{
+                'endpoint': destination, 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
+                'resolution': (named_resolvers or {}).get(destination['host'],
+                    {'kind': 'static', 'addresses': ['127.0.0.1']})}
+                for destination in (endpoint, *additional_endpoints)],
                 'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
-        'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': SERVICE,
+        'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': consumer_service,
             'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     stream.prepare_configuration(base, record, prepared, binary, development_profile=True)
     return prepared
 
 
-def install_policy(client, descriptor, binding, name, publication, resources, operations, ceiling):
+def install_policy(client, descriptor, binding, name, publication, resources, operations, ceiling, *, service=SERVICE):
     capability = descriptor['capability']
     policy(client, 'provider-binding', binding, {'formatVersion': 1, 'tenant': 'examples',
         'capability': capability, 'providerProfile': descriptor['profile'],
         'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': int(descriptor['configurationEpoch']),
         'restriction': {'operations': operations}})
     policy(client, 'policy', name, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
-        'id': 'scoped', 'effect': 'allow', 'principals': [PRINCIPAL], 'services': [SERVICE],
+        'id': 'scoped', 'effect': 'allow', 'principals': [PRINCIPAL], 'services': [service],
         'publications': [publication], 'capability': capability, 'operations': operations,
         'resources': resources, 'ceiling': ceiling}]})
     return {'capability': capability, 'policy': name}
 
 
-def runtime_grants(client, node, descriptors, publication):
-    grants = c_thread_runtime_node.install(client, node, {'service': SERVICE, 'publication': publication})
+def runtime_grants(client, node, descriptors, publication, *, service=SERVICE):
+    grants = c_thread_runtime_node.install(client, node, {'service': service, 'publication': publication})
     facilities = {**profiles('c'), 'log': ('latent:log/log@0.1.0', 'activation-log-v1', 'write', 'log')}
     for name, (capability, profile, operation, kind) in facilities.items():
         descriptor = descriptors[capability]
@@ -90,7 +101,7 @@ def runtime_grants(client, node, descriptors, publication):
             resources['levels'] = ['info', 'error']
         grants.append(install_policy(client, descriptor, name + '-installed', name + '-allow', publication,
             resources, [operation], {'operations': 64, 'inputBytes': 16384 if kind == 'log' else 128 if kind == 'random' else 0,
-                                     'outputBytes': 0 if kind == 'log' else 65536, 'wallTimeMillis': 5000}))
+                                     'outputBytes': 0 if kind == 'log' else 65536, 'wallTimeMillis': 5000}, service=service))
     return grants
 
 
@@ -130,7 +141,26 @@ def observe_peers(peers, expected):
     return len(ready)
 
 
-def execute(artifact, native, output):
+def exchange_peer(peers):
+    ready, _, _ = select.select(peers, [], [], 10)
+    require(ready == [peers[0]], 'c-nonblocking-peer-contact')
+    connection, _ = peers[0].accept()
+    with connection:
+        connection.settimeout(4)
+        received = bytearray()
+        while len(received) < 4:
+            chunk = connection.recv(4 - len(received))
+            require(bool(chunk), 'c-nonblocking-peer-premature-eof')
+            received.extend(chunk)
+        require(received == b'PING', 'c-nonblocking-peer-request')
+        connection.sendall(b'PONG')
+        connection.shutdown(socket.SHUT_WR)
+        require(connection.recv(1) == b'', 'c-nonblocking-duplicate-write')
+    require(not select.select(peers, [], [], 0)[0], 'c-nonblocking-extra-connection')
+    return {'request': received.decode('ascii'), 'response': 'PONG', 'clientClosed': True}
+
+
+def execute(artifact, native, output, *, nonblocking=False):
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     build = read_json(artifact / 'BUILD-COMPLETE.json')
@@ -148,7 +178,7 @@ def execute(artifact, native, output):
         allowed, alternate = [p.getsockname()[1] for p in peers]
         endpoint = {'host': '127.0.0.1', 'port': allowed, 'transport': 'tcp'}
         directory = work / 'node'
-        config = configuration(directory, signed, native / 'latentd', endpoint)
+        config = configuration(directory, signed, native / 'latentd', endpoint, nonblocking=nonblocking)
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', directory, config, 'examples', 0)
@@ -162,7 +192,7 @@ def execute(artifact, native, output):
         descriptors = {d['capability']: d for d in node.startup_record['providers']}
         grants = runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
-        def observe(name, mode, port, expected, contacts=0):
+        def observe(name, mode, port, expected, contacts=0, peer=None):
             row = call(client, target, 'greeting', 'greet', [mode + str(port)], 'authority-' + name)
             response = row['response']
             use = response['data']['consumption']
@@ -176,12 +206,13 @@ def execute(artifact, native, output):
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256']
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-stream-exact-ordinary-result')
-            seen = observe_peers(peers, contacts)
+            exchange = peer.result(timeout=12) if peer else None
+            seen = 1 if exchange else observe_peers(peers, contacts)
             usage = c_thread_runtime_node.usage(client, target, idle=True)['nodeUsage']
             require(int(usage['streamQuarantinedConnections']) == int(usage['counters']['stream_owners']) == 0,
                     'c-stream-live-owners-after-return')
             cases.append({'case': name, 'value': row['decoded'], 'error': (response.get('error') or {}).get('code'),
-                          'consumption': use, 'contacts': seen})
+                          'consumption': use, 'contacts': seen, **({'peer': exchange} if exchange else {})})
 
         observe('missing', 'a', allowed, None)
         typed, decisions = http_policy(client, descriptors[HTTP], publication, endpoint)
@@ -193,19 +224,33 @@ def execute(artifact, native, output):
         protected = ProtectedClient(native / 'latent', client.config, state, deadline=client.deadline)
         operator = stream.StreamOperator(state, protected, node=NODE_ID, tenant='examples', consumer=SERVICE,
             provider=selected, publication=publication, principal=PRINCIPAL, destination=endpoint,
-            binding_id='stream-installed', policy_id='c-tcp-allow', operations=['connect', 'write', 'close'],
-            ceiling={'operations': 3, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+            binding_id='stream-installed', policy_id='c-tcp-allow', operations=['connect', 'write', 'close', *(['ready', 'read'] if nonblocking else [])],
+            ceiling={'operations': 64 if nonblocking else 3, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': 5000})
         tcp = operator.grant()
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, {'capability': stream.CAPABILITY, 'policy': typed}])
+        if nonblocking:
+            observe('nonblocking-http-only', 'e', allowed, 'nonblocking-denied')
         observe('http-standard', 'd', allowed, 'standard-permission-denied')
+        observe('http-null-node', 'h', allowed, 'standard-permission-denied')
         observe('http-canonical', 'w', allowed, 'canonical-denied-zero-prefix')
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
         observe('allowed', 'a', allowed, 'wrote-three', 1)
+        observe('null-loopback', 'l', allowed, 'wrote-three', 1)
+        observe('passive-literal', 'p', allowed, 'wrote-three', 1)
+        observe('passive-wildcard', 'r', allowed, 'wildcard-bind-unsupported')
+        observe('wildcard-connect', 'z', allowed, 'standard-permission-denied')
+        observe('null-alternate-port', 'h', alternate, 'standard-permission-denied')
         observe('alternate-standard', 'd', alternate, 'standard-permission-denied')
         observe('alternate-canonical', 'w', alternate, 'canonical-denied-zero-prefix')
         observe('fresh-allowed', 'a', allowed, 'wrote-three', 1)
+        if nonblocking:
+            observe('nonblocking-alternate', 'e', alternate, 'nonblocking-denied')
+            observe('closed-standard-input', 'i', allowed, 'closed-standard-input')
+            for name, mode in (('nonblocking-exchange', 'n'), ('fresh-nonblocking-exchange', 'v')):
+                with ThreadPoolExecutor(max_workers=1) as worker:
+                    observe(name, mode, allowed, 'nonblocking-pong-and-eof', 1, worker.submit(exchange_peer, peers))
         operator.revoke()
         observe('revoked', 'a', allowed, None)
         audit_cleanup_ready(client)
@@ -213,22 +258,25 @@ def execute(artifact, native, output):
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-stream-clean-stop')
     return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
-            'cases': cases, 'allowedContacts': 2, 'alternateContacts': 0, 'cleanShutdown': True}
+            'cases': cases, 'allowedContacts': sum(case['contacts'] for case in cases), 'alternateContacts': 0, 'cleanShutdown': True}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('native', 'zig', 'wit-bindgen', 'wasm-tools', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--nonblocking', action='store_true', help='Select the optional v2 C stream profile')
     args = parser.parse_args()
     output = fresh(args.output)
-    project = c_stream_stdio_component_controls.prepare(output / 'project', ROOT / 'tools/fixtures/c-stream-authority/main.c')
+    runtime = standard_facilities.NONBLOCKING_STDIO_PROFILE if args.nonblocking else standard_facilities.STREAM_STDIO_PROFILE
+    project = c_stream_stdio_component_controls.prepare(output / 'project', ROOT / 'tools/fixtures/c-stream-authority/main.c',
+                                                       runtime_profile=runtime)
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
         args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric',
         installed={'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools})
-    result = execute(artifact, args.native, output)
+    result = execute(artifact, args.native, output, nonblocking=args.nonblocking)
     write_json(output / 'qualification.json', result)
-    print('Passed eight signed C authority controls.')
+    print(f"Passed {len(result['cases'])} signed C authority controls.")
 
 
 if __name__ == '__main__':

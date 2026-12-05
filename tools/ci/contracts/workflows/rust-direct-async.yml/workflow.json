@@ -1,0 +1,49 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "rust-direct-async-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed direct Rust async bindings",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "tools/rust_capsule_project.py",
+          "tools/rust_capsule_build.py",
+          "tools/rust_owned_direct_async.py",
+          "tools/rust_owned_thread_component.py",
+          "tools/rust_single_root_std.py",
+          "tools/rust_standard_logging_inputs.py",
+          "tools/rust_standard_sysroot_build.py",
+          "tools/rust_standard_thread_profile.py",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_application_dependencies.py",
+          "tools/fixtures/rust-direct-async/**",
+          "tools/qualify_rust_direct_async.py",
+          "tools/tests/test_rust_component_target.py",
+          ".github/workflows/rust-direct-async.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-async"
+  ],
+  "reviewReason": "Compile direct Rust async exports with each standard-library selection, verify original worker refusals, and exercise signed cancellation, deadlines and fresh activation state.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-direct-async.yml"
+}

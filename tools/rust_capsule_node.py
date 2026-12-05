@@ -62,15 +62,17 @@ class RecordingClient(Client):
             # Keep the CLI's closed result schema untouched, including failures.
             write_json(self.evidence / f"timing-{attempt:03}.json", timing)
 
+    def _record_control_result(self, arguments, value):
+        self.retained += len(json.dumps(value).encode())
+        require(self.retained <= 4 * 1024 * 1024, "authoring-control-retention")
+        write_json(self.evidence / f"{self.calls:03}.json", value)
+
     def call(self, *args, **kwargs):
         require(self.calls < MAX_CALLS, "authoring-control-count")
         expected = kwargs.pop("codes", (0,))
         value = self._control_call(*args, codes=(0, 2, 3, 4, 5, 6, 130), **kwargs)
         original_call = self.calls
-        encoded = json.dumps(value).encode()
-        self.retained += len(encoded)
-        require(self.retained <= 4 * 1024 * 1024, "authoring-control-retention")
-        write_json(self.evidence / f"{self.calls:03}.json", value)
+        self._record_control_result(args, value)
         code = {"success": 0, "local-error": 2, "declared-error": 3, "platform-failure": 4,
                 "transport-failure": 5, "not-found": 6, "interrupted": 130}[value["category"]]
         if code not in expected:

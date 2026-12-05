@@ -45,9 +45,13 @@ fn description(db: &Database) -> Vec<(String, Vec<u8>)> {
 fn v1_upgrade_preserves_original_rows_and_existing_read_views() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("store.redb");
+    let db = legacy(&path);
+    let limits = StoreLimits::default();
+    let charge = EmbeddedStore::verify_initial_database(&db, limits).unwrap();
     let store = EmbeddedStore {
-        db: RwLock::new(legacy(&path)),
-        limits: StoreLimits::default(),
+        db: RwLock::new(db),
+        charge: Mutex::new(charge),
+        limits,
         views: Arc::new(AtomicUsize::new(0)),
         quarantined: AtomicBool::new(false),
         reclamation: AtomicBool::new(false),
@@ -60,7 +64,7 @@ fn v1_upgrade_preserves_original_rows_and_existing_read_views() {
     let original = store.snapshot().unwrap();
     let mut checkpoints = Vec::with_capacity(2);
     disk_format::upgrade(&store.database().unwrap(), &mut |stage| {
-        checkpoints.push(stage)
+        checkpoints.push(stage);
     })
     .unwrap();
     assert_eq!(

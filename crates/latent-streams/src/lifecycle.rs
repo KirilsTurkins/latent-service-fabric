@@ -415,6 +415,7 @@ impl StreamLifecycle {
             usage.owners += u.owners;
             usage.connections += u.connections;
             usage.pending_operations += u.pending_operations;
+            usage.waiting_reads += u.waiting_reads;
             usage.retained_chunks += u.retained_chunks;
             usage.accepted_write_bytes += u.accepted_write_bytes;
             #[cfg(any(test, feature = "development-outbound"))]
@@ -511,7 +512,60 @@ impl StreamLifecycle {
         }
     }
 }
+impl StreamLifecycle {
+    fn accepting_provider(&self) -> Result<StreamProvider, StreamError> {
+        let state = self.state.lock().map_err(|_| unavailable())?;
+        if state.stopped {
+            return Err(unavailable());
+        }
+        Ok(state.current.clone())
+    }
+}
+
 impl OutboundStreamInvoker for StreamLifecycle {
+    fn supports_named_ipv4(&self) -> bool {
+        self.accepting_provider()
+            .is_ok_and(|provider| provider.supports_named_ipv4())
+    }
+
+    fn resolve_ipv4(
+        &self,
+        session: &CapabilitySession,
+        endpoint: &latent_policy::capability::StreamEndpoint,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress>,
+    > {
+        self.accepting_provider()?.resolve_ipv4(session, endpoint)
+    }
+
+    fn supports_nonblocking(&self) -> bool {
+        self.accepting_provider()
+            .is_ok_and(|provider| provider.supports_nonblocking())
+    }
+
+    fn begin_connect(
+        &self,
+        session: &CapabilitySession,
+        request: StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
+    > {
+        self.accepting_provider()?.begin_connect(session, request)
+    }
+
+    fn observe(
+        &self,
+        session: &CapabilitySession,
+        watches: &[latent_capabilities::broker::network::nonblocking::Watch<'_>],
+        started: Instant,
+        timeout: Option<u32>,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        latent_capabilities::broker::network::nonblocking::Observation,
+    > {
+        self.accepting_provider()?
+            .observe(session, watches, started, timeout)
+    }
+
     fn inspect_node_usage(
         &self,
     ) -> Result<
@@ -528,6 +582,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
                 connections: status.usage.connections,
                 quarantined_connections: Some(status.quarantined_connections),
                 pending_operations: status.usage.pending_operations,
+                waiting_reads: Some(status.usage.waiting_reads),
                 retained_chunks: status.usage.retained_chunks,
                 maintenance_owners: status.maintenance_owners,
                 live_accepted_write_bytes: status.usage.accepted_write_bytes,
@@ -541,14 +596,7 @@ impl OutboundStreamInvoker for StreamLifecycle {
         session: &CapabilitySession,
         request: StreamConnectRequest,
     ) -> Result<StreamInvocation, StreamError> {
-        let provider = {
-            let state = self.state.lock().map_err(|_| unavailable())?;
-            if state.stopped {
-                return Err(unavailable());
-            }
-            state.current.clone()
-        };
-        provider.start(session, request)
+        self.accepting_provider()?.start(session, request)
     }
 }
 impl Drop for StreamLifecycle {

@@ -97,6 +97,7 @@ pub enum ProtectedFencedStoreError<E> {
 pub struct ProtectedStoreOwner {
     ready: StoreIoReady<PhysicalStore>,
     failure: Arc<FailureLatch>,
+    file_status: crate::embedded::StoreFileStatus,
     limits: StoreLimits,
     native_capacity: Arc<native_capacity::NativeBinding>,
 }
@@ -121,6 +122,7 @@ impl Clone for ProtectedStoreOwner {
         Self {
             ready: self.ready.clone(),
             failure: Arc::clone(&self.failure),
+            file_status: self.file_status.clone(),
             limits: self.limits,
             native_capacity: Arc::clone(&self.native_capacity),
         }
@@ -275,6 +277,16 @@ impl ProtectedStoreOwner {
 
     pub fn snapshot(&self) -> Result<StoreIoSnapshot, ProtectedStoreError> {
         self.ready.snapshot().map_err(ProtectedStoreError::Io)
+    }
+
+    /// Observe the original backing file without admitting an engine job.
+    pub fn file_capacity(&self) -> Result<crate::embedded::StoreFileCapacity, ProtectedStoreError> {
+        if let Some(error) = self.failure.get() {
+            return Err(error);
+        }
+        self.file_status
+            .capacity()
+            .map_err(ProtectedStoreError::Store)
     }
 
     #[must_use]

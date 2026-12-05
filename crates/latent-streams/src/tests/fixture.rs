@@ -218,12 +218,16 @@ impl Fixture {
             )
             .unwrap(),
         );
+        let mut operations = OPERATIONS.map(str::to_owned).to_vec();
+        if config.named_ipv4 {
+            operations.push("resolve-ipv4".to_owned());
+        }
         let provider = install(pools.clone(), "streams", 1, 0, config).unwrap();
         let reference = provider.reference();
         let policy = json!({"formatVersion":1,"tenant":"a","rules":[{
             "id":"allow","effect":"allow","principals":[{"kind":"user","subject":"alice"}],
             "services":["echo"],"publications":[publication.publication().as_str()],"capability":CAP,
-            "operations":OPERATIONS,"resources":{"kind":"stream","endpoints":endpoints},
+            "operations":operations,"resources":{"kind":"stream","endpoints":endpoints},
             "requireAudit":false,"ceiling":{"operations":128,"inputBytes":8_000_000,"outputBytes":8_000_000,"wallTimeMillis":30000}
         }]});
         let binding = json!({"formatVersion":1,"tenant":"a","capability":CAP,
@@ -260,7 +264,7 @@ impl Fixture {
                         b"stream-fixture-binding-v1",
                     )),
                     provider: &reference,
-                    imported_operations: &OPERATIONS.map(str::to_owned),
+                    imported_operations: &operations,
                     policy_ids: &["p".into()],
                     provider_binding_id: "binding",
                     deployment_restriction_json: br#"{"operations":[]}"#,

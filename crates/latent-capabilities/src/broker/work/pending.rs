@@ -5,7 +5,7 @@ use crate::broker::clock::{try_session_state, AttemptFailure, LocalCall};
 use crate::broker::{
     busy, capacity, denied, error,
     session::{HandleEntryOwner, SessionCoreOwner},
-    CapabilitySession, Kind,
+    Kind,
 };
 use latent_core::{BudgetDimension, PlatformError, PlatformErrorCode};
 use latent_policy::capability::ResourceTarget;
@@ -24,12 +24,12 @@ pub(in crate::broker) struct PendingWork {
 
 impl PendingWork {
     pub(in crate::broker) fn new(
-        session: &CapabilitySession,
+        core: &SessionCoreOwner,
         row: HandleEntryOwner,
         operation: LocalCall,
     ) -> Self {
         Self {
-            core: session.core.clone(),
+            core: core.clone(),
             row,
             operation,
             work: None,

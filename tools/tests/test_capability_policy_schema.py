@@ -97,6 +97,15 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
                            "state-checkpoint", "purge-expired-payload"}
         self.assertTrue(expected["latent:state/key-value@0.2.0"].isdisjoint(host_operations))
         expected["latent:state/key-value@0.2.0"].update(host_operations)
+        # The opt-in hostname interface charges the original stream capability.
+        named = json.loads((ROOT / "wit/host-abi-phase3-v9.json").read_text(encoding="utf-8"))
+        companion = next(entry for entry in named["interfaces"]
+                         if entry["interface"] == "latent:network-named-ipv4/addresses@0.1.0")
+        source = (ROOT / companion["source"]).read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"^\s*([a-z0-9-]+):\s*async func", source, re.M)),
+                         {"resolve", "connect", "begin-connect"})
+        self.assertNotIn(companion["interface"], expected)
+        expected["latent:network/streams@0.1.0"].add("resolve-ipv4")
         self.assertEqual(actual, expected)
         constraints = SCHEMAS["capability-policy"]["$defs"]["rule"]["allOf"]
         self.assertEqual({v["if"]["properties"]["capability"]["const"]:

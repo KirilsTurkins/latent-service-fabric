@@ -1,0 +1,366 @@
+{
+  "schemaVersion": "latent.c.named-ipv4-qualification.v1",
+  "environment": "Linux x86_64, development outbound stream provider, ephemeral two-tenant signing",
+  "upstream": "libcurl 8.23.0, unchanged HTTP-only upstream CMake sources",
+  "base": "e06701d1c44a12521ae06144ab597327d029778f",
+  "abi": {
+    "hostProfile": "lsf-host-abi-phase3-v9",
+    "digest": "sha256:04027f7f3bed70d17e9e6af7946b27b790905cac66c612893298bf0e19143512",
+    "standardFacilities": "c-stream-named-ipv4-stdio-v1",
+    "addressBytes": 32,
+    "alignmentBytes": 16,
+    "referenceOffset": 16,
+    "maximumNamedAddresses": 4,
+    "streamTableCapacity": 8
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:d2bd05de111195494a1fff7818f7cf3694479834d73f1bdccbd76dff73d22bea",
+      "bytes": 79255856
+    },
+    "latentd": {
+      "sha256": "sha256:8bdd1d8a4eff7d09a725f18bb7923ba65466b01bfc0645f15d7f757b0f151c55",
+      "bytes": 218736488
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:e62b9d1e7e59fbc57f5ca5f61f6bbee2916c818ad1c98b866d6bda606126de45",
+      "bytes": 18284944
+    },
+    "package": {
+      "sha256": "sha256:58d48c6f001dd42dabbb54eb6fb95bde48d63a31da6cb8c7d6172f7ca2811abb",
+      "bytes": 22156432
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:873ec3e8faf8d77aec261fb7cc9ffa981cae2739d96d29136a14d0c4d1a22215",
+      "bytes": 29293136
+    }
+  },
+  "sources": {
+    "apps/latentd/src/config/providers/streams.rs": "sha256:ff1d105ee072603a63f9999faa7c717f2fd31fb03fac572589090747eca157ef",
+    "apps/latentd/src/config/runtime.rs": "sha256:7f0e4e8452e5d7ca09ef58b65f1c0344dede50bba73707d510965e09ffb76c00",
+    "crates/latent-capabilities/src/broker/network.rs": "sha256:5e525d5c57e0d831b668be27e4a27ca75997cca086378bdcf9f7997100d9b6da",
+    "crates/latent-capabilities/src/broker/network/named_ipv4.rs": "sha256:15786a2263089eb73480bf37e09201dd0fe8ea41c9ac5cbac60c01e6a0189550",
+    "crates/latent-core/src/host_profile.rs": "sha256:6e193ecac87e3c613a1d4a4ef2c6d2ec9a0de8dd72dd3c83fefc123c489bf141",
+    "crates/latent-core/src/lib.rs": "sha256:c81a8bcb13c0d8aeb787ca96ab5ae90bac9e5986ca06393506a16c7991c245a0",
+    "crates/latent-packaging/src/semantics/compatibility/binding.rs": "sha256:7b8f91556b5cab83227f3e865fc46afc2314d9651a7f44f3fea68727176464a8",
+    "crates/latent-packaging/src/semantics/host.rs": "sha256:55781b4ca3cfb3cd8d429835939ec18853601ff0a41b348d5431f6ec28abba86",
+    "crates/latent-packaging/src/semantics/mod.rs": "sha256:60f8540c68a96584896b035e632974adc025940bb691c249b8f29d55878a1d60",
+    "crates/latent-policy/examples/capsule_authoring/resource_neutral.rs": "sha256:63aa574470195cb5bc25f7a191f4cd9dfa3c922078963308f98ebd5b09780474",
+    "crates/latent-policy/src/capability.rs": "sha256:b44124f6025696ec6d78b0c4d3f267bbf713ccbabd3d965a825eced5bafafe09",
+    "crates/latent-streams/examples/kernel_bank_reclamation_vm.rs": "sha256:9173b579d6118fe03a51d9e7c99e54e63af6f164122fa95019fa011e8e5a7061",
+    "crates/latent-streams/examples/kernel_constructor_vm.rs": "sha256:e20884a6d973fbc3c6ade8af17041c84ae06cabbfaae721b09b05581d1a8e470",
+    "crates/latent-streams/examples/kernel_return_observation_vm.rs": "sha256:e9999588096c9f636d7d64e9a7fa541796ab3c210b8be9d9ea2c1beb050b89d3",
+    "crates/latent-streams/src/config.rs": "sha256:2301045e2417ef5308d14927695f500d51777a5c140f244e7255b4f392cacd6d",
+    "crates/latent-streams/src/connection.rs": "sha256:a75d5b8702f40dd48c3158efed925a76e747d4823fc70e8ad2309b8e6190a60d",
+    "crates/latent-streams/src/connection/attempt.rs": "sha256:f545819d72389ab239af25d173ad18b7de81d69cb0490e5d8dd124c89c4696df",
+    "crates/latent-streams/src/connection/named_ipv4.rs": "sha256:2b25bc32904818ceda9cc28985c0f862e815ba5d137d2c9873440c10f2f3ec27",
+    "crates/latent-streams/src/lifecycle.rs": "sha256:947c88fe60e81e9ba09d756218c7ad40da8532ac204c12451d1324836812630a",
+    "crates/latent-streams/src/provider.rs": "sha256:43b978712ee90a27cd576027ad4fdf98f63987881a8b0d30530926188868c7d5",
+    "crates/latent-streams/src/tests.rs": "sha256:028c60986b4c0e079523688dca591bac7648b0b7df42974f5059704002ab9d70",
+    "crates/latent-streams/src/tests/fixture.rs": "sha256:cc8903f96c8fe6bfc59e1b4daa3835d6201819f74994fe4006c9a1f186783228",
+    "crates/latent-streams/src/tests/named_ipv4.rs": "sha256:4ebc58afc585384518bb6aa874d4ca1e25b5f03a85d5c740e608607d7262df0e",
+    "crates/latent-wasmtime/Cargo.toml": "sha256:baba3682970e5b15f08c5b799b1695b72250c4523d468d2c86f6696fefb96b7f",
+    "crates/latent-wasmtime/src/aot/profile.rs": "sha256:0c4341e2f4624a4db76e17a8a0c8f6583dc3e13a8ea1e4389d520689b4d8ba42",
+    "crates/latent-wasmtime/src/backend.rs": "sha256:1fb431bc8f53d44d63f06a4d66b2ff529f24b9730ea557a9d31c374c9e7d6b54",
+    "crates/latent-wasmtime/src/backend/preparation/compilation.rs": "sha256:3c8be7f94ebc4f961f8e5be3569ae3dba2a7ce700282f6bbbed39f55c332006e",
+    "crates/latent-wasmtime/src/backend/preparation_context.rs": "sha256:a52a76dd0ddd8a446af2b36d29a42972230cfc8c2e2faf12bb5a5f4ab614ed9f",
+    "crates/latent-wasmtime/src/config.rs": "sha256:0b4d448b2cbe41066f469ebe66ee8d51b8e1068f5d432f6e3f349e576f7e2b11",
+    "crates/latent-wasmtime/src/config/profile.rs": "sha256:baa25eefb31b02b693d827a0be928f91b249cbed111bd10a401da959a4ebb705",
+    "crates/latent-wasmtime/src/host/networking.rs": "sha256:3d36bdfd7e91350b4c4a8162e313b6da647e34d5d1ed8c6809c2d4e069616e61",
+    "crates/latent-wasmtime/src/host/networking/named_ipv4.rs": "sha256:2a2c216a07725b11c52f91dfc0d3bac0acf8d4129c940ebaa918fe898e4b1099",
+    "crates/latent-wasmtime/src/host/networking/nonblocking.rs": "sha256:993e9f0d445c2c63439e676257574864dbdd8a9e3dd124636aa18e8554b882fd",
+    "crates/latent-wasmtime/src/host/networking/table.rs": "sha256:ac1c1778973895096dafd54e60858b92f0b4bdf8ac0d22f923951c819106f4cc",
+    "crates/latent-wasmtime/src/surface.rs": "sha256:6ee216088ad03cc406a85d16aefd872243b86274ec50e3c3f43658cc9c2c5e60",
+    "crates/latent-wasmtime/src/surface/networking.rs": "sha256:8f21e73ac1e33fb014fa52add8165eeb3b61035af63643dc1e79cf352b6642e4",
+    "crates/latent-wasmtime/tests/go_outbound_streams.rs": "sha256:f25b220af5a84e662f1e20f7d10a774868b7d43e1aaf04f6b5ee21224db6a76e",
+    "crates/latent-wasmtime/tests/go_smtp_tls/setup.rs": "sha256:3a621a1366d6466ce5adc4ab9f1c74274da4ce765314b297ca3117af1e560e70",
+    "crates/latent-wasmtime/tests/go_write_progress_runtime.rs": "sha256:cf93b07b44f3e66962602a04818b613455ef0699c02556249f242a82de81793d",
+    "crates/latent-wasmtime/tests/local_service/outbound.rs": "sha256:33e767d6980cdb360decbb6a12cef03502c5a6aecee3f2a16744aa082c7bdfc4",
+    "crates/latent-wasmtime/tests/outbound_streams/fixture.rs": "sha256:cd8e04afe1839ebef389681e8870a68571169ae866c0d87bc67c93a61669ec1d",
+    "crates/latent-wasmtime/tests/typescript_import_borrow_release.rs": "sha256:ba7009157f368c20c3b122655dfd78ae97cc894013be122c1c4dd588dbda1098",
+    "schemas/node-providers.schema.json": "sha256:818209f1ac33e57dd8591b9e0dde05fbf2f2280787575baaf9c1a64a589de923",
+    "schemas/outbound-stream-provider.schema.json": "sha256:19df1531c1bbe8fca0869450adde3e4daf6435d7bee99e39a5197453943cab4b",
+    "sdk/c-guest/include/lsf/named-ipv4.h": "sha256:07e43104145651a0d871e78663c359ae0cb3e4ab75df84641d7d6721ffddeeb6",
+    "sdk/c-guest/include/lsf/standard-streams.h": "sha256:9dcfba4d38b3ab56c2691b62113d18010c074107d1e2b5ba3b718b2e5a27847d",
+    "sdk/c-guest/src/standard-resolver.c": "sha256:5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf",
+    "sdk/c-guest/src/standard-streams.c": "sha256:fd2f5410d7f62bf1a94fdde266e938da507b7806dc5d6c0280c484b0616a146b",
+    "tools/c_capsule_project.py": "sha256:7b1ef436727d5adf9067e7e77e41fd5ee70f4300c03b08b3bd4a9f5b661ef6e6",
+    "tools/c_guest/feature_detection.py": "sha256:ca28fe307aa39504fedb5e1c489195f7c72772aeacf1ed5197875f95fb1d131d",
+    "tools/c_guest/feature_loader.cmake": "sha256:a503a0b2153d8d8c9dc1bb4e7c3facbd09078b79951483a4329222749a430063",
+    "tools/c_guest/standard_facilities.py": "sha256:04aa0d800b21429642e181f7ee08a0e9b0ba2cdfe48a2ae71bc1a90f03bb2e92",
+    "tools/c_guest/threading_compatibility.py": "sha256:f9cea197f2a2ca21a61e2d6aa98c7606725c53ad909617197ca673ae7330ff4f",
+    "tools/c_libcurl_fixture.py": "sha256:00e82be31d185481f090abe3eb97f4970a25d06c622c920e89fcf9b8450e3d50",
+    "tools/c_libcurl_named_ipv4.py": "sha256:7e8444cbe5ee62d2a7cf6ee5a3ccbeb50a26587977ebc2a91dbc8fe7e28be030",
+    "tools/fixtures/c-libcurl/main.c": "sha256:66b1dc26c8fad8a19a1d32d813cd5085bdb0a8bd57708084bbfd757f996a90b3",
+    "tools/fixtures/c-libcurl/named-ipv4-cases.h": "sha256:d78d790e14cdcb1f4f9cc3a3bfbb6c9c8c40a5c75d7c43382efb0d65501b7eb4",
+    "tools/guest_compatibility_build.py": "sha256:07cf883c57d38723be1dc0cbc70023c5ae112db9a8c1ad4c87726aa878c8f996",
+    "tools/outbound_stream_operator.py": "sha256:58fa06565826d8f515b65a218652ed404e09b999fb8da57d40808f08be40a5dc",
+    "tools/qualify_c_libcurl.py": "sha256:9ec647102698e377b019c1c21cba7e4a21a114d46edb0ea1b1712e3f5aee7626",
+    "tools/qualify_c_stream_authority.py": "sha256:3d102ddf8d6f59e9a76dd6367ec8c4ecf040ede81b8c79910de5025232f48677",
+    "tools/tests/test_c_standard_facilities.py": "sha256:3124980eb65b4e7ade63cdd6b9f7094d7c6a95fe89ab4e5e8bf6e7ebb8a6346d",
+    "tools/tests/test_c_stream_profile.py": "sha256:9c2db3c1838cc2cd06d3126907ae4560956fb4c795d38399d2deec158eb24c5d",
+    "wit/host-abi-phase3-v9.json": "sha256:50e145c50926bb0b3a5a0bbf9e0c04591668bf8ce9aec5da15c30d2e95c0b270",
+    "wit/platform/network-named-ipv4/package.wit": "sha256:ebda2c5225cb88f6eba6608f42b197602c512a1a4963968a5e23c7b31fd8bb37",
+    "wit/platform/runtime-phase3-named-ipv4/world.wit": "sha256:057b559e7b65d71c8f7e09a9ed6b057639e3f33dfcef7721bc298139dbd4446b"
+  },
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fe37c6336f946c870622496def0a04ea61ccaed8034a6a26f4170cc43c8a18cb",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:7ef1ef21da6a824c52c53fc0ba3f94c124b6966cbc867307602ec06ae1bb0ce9",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:270559bcf05ad6324f04007210620fa6dba1a9771fea75dff2cdcffacd1cc55f",
+    "compileCommandsDigest": "sha256:191ecea24c06d551fcaa5981059aee8d584acffefd5216d87dca50444adaee1c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:a6942137729a9af1bf1e92786ee7505f7346cb76dc6e87dabf185212fd2a1545"
+  },
+  "compilerObservation": {
+    "sha256": "sha256:ecd19dc7f3ddc31e279e0766557e733f2f7760a0b2958b76a596918e8d37abbe",
+    "bytes": 10842
+  },
+  "packagingObservation": {
+    "sha256": "sha256:e584c0da7061d1a2ab28ea0dbc0c62c148b7928283f0c05b88fcd47508cb5fff",
+    "bytes": 8898
+  },
+  "component": {
+    "sha256": "sha256:9279837bbc912f069fe9248b820790caa00354a2056c43723dda68d92bf7f269",
+    "bytes": 805771
+  },
+  "publications": {
+    "examples": "publication:sha256:87e0bcbeefdc541b1b6ccfa9764f01ece6f77428a586c053ae08920ee8163342",
+    "foreign": "publication:sha256:ffd715a376c60204faa757a6cd561a971db891d7f1e4b6bcba2c798eb733fafb"
+  },
+  "cases": [
+    {
+      "case": "missing-grant",
+      "value": null,
+      "error": "permission-denied",
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0,
+      "cpuFuel": "0"
+    },
+    {
+      "case": "denied-before-dns",
+      "value": [
+        {
+          "err": "curl-error-6/http-0/"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0,
+      "cpuFuel": "260263"
+    },
+    {
+      "case": "ungranted-literal",
+      "value": [
+        {
+          "err": "curl-error-7"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0,
+      "cpuFuel": "286969"
+    },
+    {
+      "case": "unchanged-easy-dns",
+      "value": [
+        {
+          "ok": "http-200/qualified-body"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 2,
+      "dnsQueries": 2,
+      "contacts": 1,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 2,
+      "cpuFuel": "359255",
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "qualified-body",
+        "declaredLength": 14,
+        "millisUntilClientClose": 112
+      }
+    },
+    {
+      "case": "unchanged-multi-static",
+      "value": [
+        {
+          "ok": "http-200/qualified-body"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 2,
+      "dnsQueries": 0,
+      "contacts": 1,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 2,
+      "cpuFuel": "378565",
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "qualified-body",
+        "declaredLength": 14,
+        "millisUntilClientClose": 299
+      }
+    },
+    {
+      "case": "budget-used-by-lookup",
+      "value": [
+        {
+          "err": "curl-error-7/http-0/"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 1,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 1,
+      "cpuFuel": "307432"
+    },
+    {
+      "case": "interleaved-early-free",
+      "value": [
+        {
+          "ok": "named-copy-checked"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 2,
+      "contacts": 2,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 4,
+      "cpuFuel": "20800",
+      "peer": {
+        "copiedAddresses": [
+          "B",
+          "A"
+        ],
+        "contacts": 2
+      }
+    },
+    {
+      "case": "changed-port-ip-truncated-and-literal",
+      "value": [
+        {
+          "ok": "named-copy-checked"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 1,
+      "cpuFuel": "17786"
+    },
+    {
+      "case": "four-retained-addresses",
+      "value": [
+        {
+          "ok": "named-copy-checked"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 4,
+      "cpuFuel": "29093"
+    },
+    {
+      "case": "issue-reference",
+      "value": [
+        {
+          "ok": "reference-issued"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 1,
+      "cpuFuel": "16918"
+    },
+    {
+      "case": "fresh-granted-store",
+      "value": [
+        {
+          "ok": "previous-reference-denied"
+        }
+      ],
+      "error": null,
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 1,
+      "cpuFuel": "14867"
+    },
+    {
+      "case": "foreign-tenant-publication",
+      "value": null,
+      "error": "permission-denied",
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0,
+      "cpuFuel": "0"
+    },
+    {
+      "case": "revoked",
+      "value": null,
+      "error": "permission-denied",
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0,
+      "outboundRequests": 0,
+      "cpuFuel": "0"
+    }
+  ],
+  "allowedContacts": 4,
+  "alternateContacts": 0,
+  "cleanShutdown": true,
+  "nativeRegressions": [
+    "resolved_ip_connects_without_another_resolver_call_and_expires_at_dns_ttl",
+    "a_denied_dns_answer_refuses_the_whole_set_before_any_tcp_contact",
+    "retained_addresses_are_fenced_by_revocation_rotation_and_drain"
+  ],
+  "scope": "Named IPv4 TCP on the opted-in development provider. IPv6, host TLS and kernel-accounted production installation remain separate qualification work."
+}

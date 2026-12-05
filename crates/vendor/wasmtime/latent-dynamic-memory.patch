@@ -3,9 +3,10 @@
 @@ -551,5 +551,5 @@
  name = "env_logger"
 -version = "0.11.5"
-+version = "0.11.8"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "e13fa619b91fb2381732789fc5de83b45675e882f66623b7d8cb4f643017018d"
++version = "0.11.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "13c863f0904021b108aa8b2f55046443e6b1ebde8fd4a15c399893aae4fa069f"
  dependencies = [
 @@ -558,3 +558,3 @@
@@ -16,49 +17,55 @@
 @@ -639,5 +639,5 @@
  name = "futures-channel"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "2dff15bf788c671c1934e366d07e30c1814a8ef514e1af724a602e8a2fbe1b10"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
  dependencies = [
 @@ -649,5 +649,5 @@
  name = "futures-core"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "05f29059c0c2090612e8d742178b0580d2dc940c837851ad723096f87af6663e"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
  
 @@ -655,5 +655,5 @@
  name = "futures-io"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "9e5c1b78ca4aae1ac06c48a526a655760685149f0d465d21f37abfe57ce075c6"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
  
 @@ -661,5 +661,5 @@
  name = "futures-sink"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "e575fab7d1e0dcb8d0c7bcf9a63ee213816ab51902e6d244a95819acacf1d4f7"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
  
 @@ -667,5 +667,5 @@
  name = "futures-task"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "f90f7dce0722e95104fcb095585910c0977252f286e354b5e3bd38902cd99988"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
  
 @@ -673,5 +673,5 @@
  name = "futures-util"
 -version = "0.3.31"
-+version = "0.3.34"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "9fa08315bb612088cc391249efdc3bc77536f16c91f6cf495e6fbe85b20a4a81"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
  dependencies = [
 @@ -684,3 +684,2 @@
@@ -74,8 +81,11 @@
 -
 -[[package]]
  name = "id-arena"
-@@ -862,2 +855,37 @@
- [[package]]
+@@ -859,2 +852,37 @@
+  "cc",
++]
++
++[[package]]
 +name = "jiff"
 +version = "0.2.46"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -108,10 +118,7 @@
 + "proc-macro2",
 + "quote",
 + "syn",
-+]
-+
-+[[package]]
- name = "jobserver"
+ ]
 @@ -1022,8 +1050,2 @@
  [[package]]
 -name = "pin-utils"
@@ -121,8 +128,10 @@
 -
 -[[package]]
  name = "pkg-config"
-@@ -1034,2 +1056,17 @@
- [[package]]
+@@ -1032,2 +1054,17 @@
+ checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
++
++[[package]]
 +name = "portable-atomic"
 +version = "1.15.0"
 +source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -136,58 +145,61 @@
 +dependencies = [
 + "portable-atomic",
 +]
-+
-+[[package]]
- name = "postcard"
+ 
 @@ -1295,5 +1332,5 @@
  name = "rustix"
 -version = "1.1.4"
-+version = "1.1.6"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
++version = "1.1.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
  dependencies = [
 @@ -1516,5 +1553,5 @@
  name = "tokio"
 -version = "1.51.1"
-+version = "1.51.6"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "f66bf9585cda4b724d3e78ab34b73fb2bbaba9011b9bfdf69dc836382ea13b8c"
++version = "1.51.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "a13e32eacd0222f9658be2ccbd83b718bfd9bfb0d54b5921913c184cb86124a5"
  dependencies = [
 @@ -1867,4 +1904,2 @@
- version = "48.0.10"
+ version = "48.0.11"
 -source = "registry+https://github.com/rust-lang/crates.io-index"
--checksum = "96550a2a56a2ab9f4c023b7e272e0b43fe68c51a77c22cf9295c4a90aa82608b"
+-checksum = "7e9f21d120dff5e8ad4adbdeebc6c71a9a51aa3db3d0ea30a95d4e101fe1c484"
  dependencies = [
 @@ -2340,5 +2375,5 @@
  name = "zstd"
 -version = "0.13.0"
-+version = "0.14.3"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "bffb3309596d527cfcba7dfc6ed6052f1d39dfbd7c867aa2e865e4a449c10110"
++version = "0.14.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "db3ae9bf90af6e40197bef767eeefc46ad6397420fe873830bd85e5fbbfb3c70"
  dependencies = [
 @@ -2349,5 +2384,5 @@
  name = "zstd-safe"
 -version = "7.0.0"
-+version = "8.2.0"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "43747c7422e2924c11144d5229878b98180ef8b06cca4ab5af37afc8a8d8ea3e"
++version = "8.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "ded520f16b29e1a9b771c722221b2b0a0398c2316d9bb3c42b458a5414d7434b"
  dependencies = [
 @@ -2358,5 +2393,5 @@
  name = "zstd-sys"
 -version = "2.0.9+zstd.1.5.5"
-+version = "2.1.2+zstd.1.5.7"
- source = "registry+https://github.com/rust-lang/crates.io-index"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
 -checksum = "9e16efa8a874a0481a574084d34cc26fdb3b99627480f785888deb6386506656"
++version = "2.1.2+zstd.1.5.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
 +checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
  dependencies = [
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -375,2 +375,3 @@
- version = "=48.0.10"
+ version = "=48.0.11"
 +path = "../wasmtime-cache"
  optional = true
 --- a/src/runtime.rs
@@ -649,11 +661,11 @@
 +            let accessor = Accessor::new(token);
 +            callback.invoke(&accessor, params).await
          }
-@@ -1757,2 +1890,3 @@
+@@ -1761,2 +1894,3 @@
          let thread = self.current_thread()?;
 +        let native_memory = self.native_memory();
          let state = self.concurrent_state_mut()?;
-@@ -1768,5 +1902,11 @@
+@@ -1772,5 +1906,11 @@
              state,
 -            Box::new(move |_, _| bail_bug!("cannot lower params in sync call")),
 +            RawLower::new(
@@ -667,22 +679,26 @@
 +                    &native_memory,
 +                )?,
                  ty: TypeTupleIndex::reserved_value(),
-@@ -2058,3 +2198,3 @@
+@@ -1784,2 +1924,3 @@
+                     tx: None,
++                    future_state: HostFutureState::Absent,
+                     caller: thread,
+@@ -2064,3 +2205,3 @@
      fn partition_pending(&mut self, instance: RuntimeInstance) -> Result<()> {
 -        for (thread, kind) in
 +        for (thread, (kind, slot)) in
              mem::take(&mut self.instance_state(instance).concurrent_state().pending).into_iter()
-@@ -2064,3 +2204,3 @@
+@@ -2070,3 +2211,3 @@
                  self.concurrent_state_mut()?
 -                    .push_high_priority(WorkItem::GuestCall(instance.index, call));
 +                    .push_high_priority(slot, WorkItem::GuestCall(instance.index, call));
              } else {
-@@ -2069,3 +2209,3 @@
+@@ -2075,3 +2216,3 @@
                      .pending
 -                    .insert(call.thread, call.kind);
 +                    .insert(call.thread, (call.kind, slot));
              }
-@@ -2106,3 +2246,7 @@
+@@ -2112,3 +2253,7 @@
      /// store.
 -    async fn resume_fiber(&mut self, fiber: StoreFiber<'static>) -> Result<()> {
 +    async fn resume_fiber(
@@ -691,19 +707,19 @@
 +        wake_slot: QueueSlot<WorkItem>,
 +    ) -> Result<()> {
          struct Dispose<'a> {
-@@ -2124,2 +2268,6 @@
+@@ -2130,2 +2275,6 @@
          };
 +
 +        // A yield/wait may follow arbitrary guest or host effects. Retain the
 +        // SAME node removed from the queue across execution; no new admission
 +        // or allocation is allowed after resuming this fiber.
  
-@@ -2165,3 +2313,3 @@
+@@ -2171,3 +2320,3 @@
                      let instance = state.get_mut(thread.task)?.instance.index;
 -                    state.push_low_priority(WorkItem::ResumeThread(instance, thread));
 +                    state.push_low_priority(wake_slot, WorkItem::ResumeThread(instance, thread));
                  }
-@@ -2172,6 +2320,6 @@
+@@ -2178,6 +2327,6 @@
                  SuspendReason::Waiting { set, thread, .. } => {
 -                    let old = state
 -                        .get_mut(set)?
@@ -714,13 +730,13 @@
 +                        WaitMode::Fiber(dispose.fiber.take().unwrap(), wake_slot),
 +                    );
                      assert!(old.is_none());
-@@ -2235,2 +2383,5 @@
+@@ -2241,2 +2390,5 @@
  
 +        #[cfg(feature = "gc")]
 +        self.observe_root_suspension(&reason);
 +
          let suspend_reason = &mut self.concurrent_state_mut()?.suspend_reason;
-@@ -2248,2 +2399,65 @@
+@@ -2254,2 +2406,65 @@
          Ok(())
 +    }
 +
@@ -786,7 +802,7 @@
 +        snapshot.flags |= flags;
 +        memory.save_root_suspension(&snapshot);
      }
-@@ -2362,2 +2576,15 @@
+@@ -2359,2 +2574,15 @@
      ) -> Result<()> {
 +        if !self.cancel_unstarted_guest_task(caller_instance, guest_task)? {
 +            bail!(Trap::SubtaskCancelAfterTerminal);
@@ -802,12 +818,12 @@
 +        guest_task: TableId<GuestTask>,
 +    ) -> Result<bool> {
          let concurrent_state = self.concurrent_state_mut()?;
-@@ -2400,3 +2627,3 @@
+@@ -2396,3 +2624,3 @@
  
 -            let remove = |queue: &mut VecDeque<WorkItem>| {
 +            let remove = |queue: &mut Queue<WorkItem>| {
                  let count = queue.len();
-@@ -2411,7 +2638,5 @@
+@@ -2407,7 +2635,5 @@
  
 -            if !found {
 -                bail!(Trap::SubtaskCancelAfterTerminal);
@@ -818,16 +834,16 @@
 +        }
 +        Ok(true)
      }
-@@ -2501,2 +2726,3 @@
+@@ -2492,2 +2718,3 @@
          code: u32,
 +        wake_slot: QueueSlot<WorkItem>,
      ) -> Result<Option<GuestCall>> {
-@@ -2551,3 +2777,3 @@
+@@ -2538,3 +2765,3 @@
                      // after any other threads have had a chance to run.
 -                    state.push_low_priority(WorkItem::GuestCall(runtime_instance, call));
 +                    state.push_low_priority(wake_slot, WorkItem::GuestCall(runtime_instance, call));
                      None
-@@ -2572,12 +2798,15 @@
+@@ -2559,12 +2786,15 @@
                      // An event is immediately available; deliver it ASAP.
 -                    state.push_high_priority(WorkItem::GuestCall(
 -                        runtime_instance,
@@ -852,21 +868,21 @@
 +                        ),
 +                    );
                  } else {
-@@ -2600,3 +2829,3 @@
+@@ -2587,3 +2817,3 @@
                          .waiting
 -                        .insert(guest_thread, WaitMode::Callback(self));
 +                        .insert(guest_thread, WaitMode::Callback(self, wake_slot));
                      if !old.is_none() {
-@@ -2628,2 +2857,3 @@
+@@ -2615,2 +2845,3 @@
      ) -> Result<()> {
 +        let queue_slot = store.0.concurrent_state_mut()?.prepare_queue_slot()?;
          /// Return a closure which will call the specified function in the scope
-@@ -2664,3 +2894,3 @@
+@@ -2651,3 +2882,3 @@
  
 -                lower(store, &mut storage[..param_count])?;
 +                lower.call(store, &mut storage[..param_count])?;
  
-@@ -2705,6 +2935,8 @@
+@@ -2692,6 +2923,8 @@
  
 +        let native_memory = store.0.native_memory();
          let fun = if callback.is_some() {
@@ -877,7 +893,7 @@
 +
 +            let start = move |store: &mut dyn VMStore| {
                  self.add_guest_thread_to_instance_table(
-@@ -2742,8 +2974,14 @@
+@@ -2729,8 +2962,14 @@
  
 -                self.handle_callback_code(store, guest_thread, callee_instance.index, code)
 -            })
@@ -896,12 +912,12 @@
 -            Box::new(move |store: &mut dyn VMStore| {
 +            let start = move |store: &mut dyn VMStore| {
                  self.add_guest_thread_to_instance_table(
-@@ -2796,3 +3034,3 @@
+@@ -2783,3 +3022,3 @@
                      // results returned, per `wasmparser`.
 -                    let result = (lift.lift)(store, unsafe {
 +                    let result = lift.lift.call(store, unsafe {
                          mem::transmute::<&[MaybeUninit<ValRaw>], &[ValRaw]>(
-@@ -2832,9 +3070,9 @@
+@@ -2819,9 +3058,9 @@
                  Ok(None)
 -            })
 +            };
@@ -916,17 +932,17 @@
 +            queue_slot,
 +            WorkItem::GuestCall(
                  callee_instance.index,
-@@ -2844,3 +3082,4 @@
+@@ -2831,3 +3070,4 @@
                  },
 -            ));
 +            ),
 +        );
  
-@@ -2922,2 +3161,3 @@
+@@ -2909,2 +3149,3 @@
          let old_thread = store.0.current_guest_thread()?;
 +        let native_memory = store.0.native_memory();
          let state = store.0.concurrent_state_mut()?;
-@@ -2931,77 +3171,34 @@
+@@ -2918,77 +3159,34 @@
              state,
 -            Box::new(move |store, dst| {
 -                let mut store = token.as_context_mut(store);
@@ -1034,7 +1050,7 @@
 +                    // for details) we know it takes count parameters and returns
 +                    // `dst.len()` results.
                      unsafe {
-@@ -3009,28 +3206,78 @@
+@@ -2996,28 +3194,78 @@
                              &mut store,
 -                            return_.as_non_null(),
 -                            my_src.as_mut_slice().into(),
@@ -1136,11 +1152,11 @@
 +                    &native_memory,
 +                )?,
                  ty: task_return_type,
-@@ -3110,2 +3357,3 @@
+@@ -3097,2 +3345,3 @@
          let guest_thread = store.0.current_guest_thread()?;
 +        let callback_memory = store.0.native_memory();
          let state = store.0.concurrent_state_mut()?;
-@@ -3124,6 +3372,9 @@
+@@ -3111,6 +3360,9 @@
              let callback = SendSyncPtr::new(callback);
 -            task.callback = Some(Box::new(move |store, event, handle| {
 -                let store = token.as_context_mut(store);
@@ -1154,11 +1170,11 @@
 +                &callback_memory,
 +            )?);
          }
-@@ -3275,2 +3526,3 @@
+@@ -3263,2 +3515,3 @@
          let task = store.0.current_host_thread()?;
 +        let memory = store.0.native_memory();
          let state = store.0.concurrent_state_mut()?;
-@@ -3279,3 +3531,78 @@
+@@ -3267,3 +3520,78 @@
          // context state for the future.
 -        let (join_handle, future) = JoinHandle::run(future);
 +        let (join_handle, future) = JoinHandle::run_with_memory(future, memory.clone())?;
@@ -1238,19 +1254,19 @@
 +        // It must exist even if the first poll later completes immediately.
 +        let future_task_slot = state.prepare_future_task_slot()?;
          {
-@@ -3285,4 +3612,2 @@
+@@ -3273,4 +3601,2 @@
          }
 -
 -        let mut future = Box::pin(future);
  
-@@ -3293,5 +3618,3 @@
+@@ -3281,5 +3607,3 @@
          let poll = tls::set(store.0, || {
 -            future
 -                .as_mut()
 -                .poll(&mut Context::from_waker(&Waker::noop()))
 +            Pin::new(&mut prepared.args_mut().0).poll(&mut Context::from_waker(&Waker::noop()))
          });
-@@ -3301,2 +3624,9 @@
+@@ -3289,2 +3613,9 @@
              Poll::Ready(result) => {
 +                // Keep the inner Box alive through direct lowering as before,
 +                // but refund the unused continuation reservation first.
@@ -1260,7 +1276,7 @@
 +                drop(future_task_slot);
 +                let (lower, _token, _task) = worker.into_context();
                  let result = result.transpose()?;
-@@ -3317,49 +3647,3 @@
+@@ -3305,49 +3636,3 @@
          // the task returned.
 -        let future = Box::pin(async move {
 -            let result = match future.await {
@@ -1311,7 +1327,7 @@
 -        });
 +        let future = prepared.finish();
  
-@@ -3372,3 +3656,9 @@
+@@ -3360,3 +3645,9 @@
          let state = store.0.concurrent_state_mut()?;
 -        state.push_future(future);
 +        state.push_host_future(
@@ -1322,12 +1338,12 @@
 +            future,
 +        );
          let instance = state.get_mut(caller.task)?.instance;
-@@ -3437,3 +3727,3 @@
+@@ -3425,3 +3716,3 @@
  
 -        let result = (lift.lift)(store, storage)?;
 +        let result = lift.lift.call(store, storage)?;
          self.task_complete(store, guest_thread.task, result, Status::Returned)
-@@ -3738,31 +4028,31 @@
+@@ -3721,29 +4012,30 @@
          let token = StoreToken::new(store.as_context_mut());
 -        let start_func = Box::new(
 -            move |store: &mut dyn VMStore, guest_thread: QualifiedThreadId| -> Result<()> {
@@ -1344,11 +1360,9 @@
 -
 -                store.0.set_thread(old_thread)?;
 -
--                store.0.cleanup_thread(
--                    guest_thread,
--                    self.runtime_instance(runtime_instance),
--                    CleanupTask::Yes,
--                )?;
+-                store
+-                    .0
+-                    .cleanup_thread(guest_thread, self.runtime_instance(runtime_instance))?;
 -                log::trace!("explicit thread {guest_thread:?} completed");
 -                if let Some(t) = old_thread.guest() {
 -                    store.0.set_running(t.thread)?;
@@ -1376,7 +1390,6 @@
 +            store.0.cleanup_thread(
 +                guest_thread,
 +                self.runtime_instance(runtime_instance),
-+                CleanupTask::Yes,
 +            )?;
 +            log::trace!("explicit thread {guest_thread:?} completed");
 +            if let Some(t) = old_thread.guest() {
@@ -1388,7 +1401,7 @@
 +        };
 +        let start_func = ThreadStart::new(start, &native_memory)?;
  
-@@ -3791,4 +4081,29 @@
+@@ -3772,4 +4064,29 @@
              GuestThread::from_instance(self.id().get_mut(store), runtime_instance, thread_idx)?;
 +        let native_memory = store.native_memory();
          let state = store.concurrent_state_mut()?;
@@ -1418,7 +1431,7 @@
 +            None
 +        };
          let thread = state.get_mut(guest_thread.thread)?;
-@@ -3802,10 +4117,14 @@
+@@ -3783,10 +4100,14 @@
                          thread: guest_thread,
 -                        kind: GuestCallKind::StartExplicit(Box::new(move |store| {
 -                            start_func(store, guest_thread)
@@ -1439,7 +1452,7 @@
 +                    high_priority,
 +                );
              }
-@@ -3813,5 +4132,7 @@
+@@ -3794,5 +4115,7 @@
                  log::trace!("resuming thread {thread_id:?} that was suspended");
 -                store
 -                    .concurrent_state_mut()?
@@ -1450,7 +1463,7 @@
 +                    high_priority,
 +                );
              }
-@@ -4106,17 +4427,23 @@
+@@ -4087,17 +4410,23 @@
                          // The thread is in a cancellable wait, so wake it up:
 -                        let item = match concurrent_state.get_mut(set)?.waiting.remove(&thread) {
 -                            Some(WaitMode::Fiber(fiber)) => WorkItem::ResumeFiber(fiber),
@@ -1489,7 +1502,7 @@
 +                            };
 +                        concurrent_state.push_high_priority(slot, item);
  
-@@ -4380,3 +4707,6 @@
+@@ -4361,3 +4690,6 @@
          // pointer containing at least `storage_len` items.
 -        let params = unsafe { core::slice::from_raw_parts(storage, storage_len) }.to_vec();
 +        let params = call_parameters(
@@ -1497,17 +1510,17 @@
 +            self.native_memory(),
 +        )?;
  
-@@ -4670,3 +5000,3 @@
+@@ -4651,3 +4983,3 @@
  
 -type HostTaskFuture = Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>>;
 +type BoxedHostTaskFuture = Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>>;
  
-@@ -4709,3 +5039,3 @@
+@@ -4690,3 +5022,3 @@
      /// `first_poll`.
 -    CalleeFinished(LiftedResult),
 +    CalleeFinished(sync_result::SyncResult),
  
-@@ -4733,3 +5063,9 @@
+@@ -4714,3 +5046,9 @@
  
 -type CallbackFn = Box<dyn Fn(&mut dyn VMStore, Event, u32) -> Result<u32> + Send + Sync + 'static>;
 +type CallbackFn = ErasedClosure<CallbackVtable>;
@@ -1518,7 +1531,14 @@
 +    assert!(core::mem::align_of::<Option<CallbackFn>>() == core::mem::align_of::<usize>());
 +};
  
-@@ -4765,2 +5101,151 @@
+@@ -4722,2 +5060,6 @@
+         tx: Option<oneshot::Sender<LiftedResult>>,
++        /// Tracks the host future and whether its prepared-call reference has
++        /// already been transferred to the queue. The upstream task reference
++        /// count remains the sole owner of task removal.
++        future_state: HostFutureState,
+         /// Represents the caller of the host function which called back into a
+@@ -4743,2 +5085,151 @@
  
 +// The Store factory retains its original activation payer independently of the
 +// current guest thread. Admit the complete final buffer before copying any value.
@@ -1670,20 +1690,20 @@
 +}
 +
  /// The table ID for a guest thread, qualified by the task to which it belongs.
-@@ -4798,5 +5283,3 @@
+@@ -4776,5 +5267,3 @@
      NotStartedImplicit,
 -    NotStartedExplicit(
 -        Box<dyn FnOnce(&mut dyn VMStore, QualifiedThreadId) -> Result<()> + Send + Sync>,
 -    ),
 +    NotStartedExplicit(ThreadStart),
      Running,
-@@ -4810,2 +5293,5 @@
+@@ -4788,2 +5277,5 @@
  pub struct GuestThread {
 +    // Only the initial implicit thread of an authenticated host task. Explicit
 +    // children share the task but can never overwrite its root observation.
 +    diagnostic_host_root: bool,
      /// Context-local state used to implement the `context.{get,set}`
-@@ -4842,2 +5328,7 @@
+@@ -4820,2 +5312,7 @@
      fn new_implicit(state: &mut ConcurrentState, parent_task: TableId<GuestTask>) -> Result<Self> {
 +        let diagnostic_host_root = state
 +            .queue_memory
@@ -1691,22 +1711,39 @@
 +            .is_some_and(|memory| memory.root_suspension_enabled())
 +            && matches!(state.get_mut(parent_task)?.caller, Caller::Host { .. });
          let sync_call_set = state.push(WaitableSet {
-@@ -4851,2 +5342,3 @@
+@@ -4829,2 +5326,3 @@
              state: GuestThreadState::NotStartedImplicit,
 +            diagnostic_host_root,
              instance_rep: None,
-@@ -4859,5 +5351,3 @@
+@@ -4837,5 +5335,3 @@
          parent_task: TableId<GuestTask>,
 -        start_func: Box<
 -            dyn FnOnce(&mut dyn VMStore, QualifiedThreadId) -> Result<()> + Send + Sync,
 -        >,
 +        start_func: ThreadStart,
      ) -> Result<Self> {
-@@ -4872,2 +5362,3 @@
+@@ -4851,2 +5347,3 @@
              state: GuestThreadState::NotStartedExplicit(start_func),
 +            diagnostic_host_root: false,
              instance_rep: None,
-@@ -5188,16 +5679,19 @@
+@@ -4878,2 +5375,16 @@
+         })
++    }
++}
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum HostFutureState {
++    Absent,
++    Prepared,
++    Queued,
++    Dropped,
++}
++
++impl HostFutureState {
++    fn is_live(self) -> bool {
++        matches!(self, Self::Prepared | Self::Queued)
+     }
+@@ -5129,16 +5640,19 @@
  
 -                let item = match mode {
 -                    WaitMode::Fiber(fiber) => WorkItem::ResumeFiber(fiber),
@@ -1737,7 +1774,7 @@
 -                state.push_high_priority(item);
 +                state.push_high_priority(slot, item);
              }
-@@ -5263,10 +5757,507 @@
+@@ -5194,10 +5708,507 @@
  
 +// Keep erased call carriers at the original two-pointer size. Accounted
 +// closure metadata is IN its one paid Box, not added to the GuestTask Box.
@@ -2250,21 +2287,21 @@
 +    }
 +}
  
-@@ -5290,3 +6281,3 @@
+@@ -5221,3 +6232,3 @@
      /// `true` and/or `Self::do_not_enter` to be false before they can proceed.
 -    pending: BTreeMap<QualifiedThreadId, GuestCallKind>,
 +    pending: BTreeMap<QualifiedThreadId, (GuestCallKind, QueueSlot<WorkItem>)>,
  }
-@@ -5356,2 +6347,3 @@
+@@ -5287,2 +6298,3 @@
  pub struct ConcurrentState {
 +    queue_memory: crate::runtime::native_memory::Memory,
      /// The currently running thread, if any.
-@@ -5367,3 +6359,3 @@
+@@ -5298,3 +6310,3 @@
      /// out, poll it, then put it back to avoid any mutable aliasing hazards.
 -    futures: AlwaysMut<Option<FuturesUnordered<HostTaskFuture>>>,
 +    futures: AlwaysMut<Option<HostFutureSet>>,
      /// The table of waitables, waitable sets, etc.
-@@ -5371,5 +6363,5 @@
+@@ -5302,5 +6314,5 @@
      /// The "high priority" work queue for this store's event loop.
 -    high_priority: VecDeque<WorkItem>,
 +    high_priority: Queue<WorkItem>,
@@ -2272,7 +2309,7 @@
 -    low_priority: VecDeque<WorkItem>,
 +    low_priority: Queue<WorkItem>,
      /// A place to stash the reason a fiber is suspending so that the code which
-@@ -5428,8 +6420,79 @@
+@@ -5359,8 +6371,79 @@
      fn default() -> Self {
 +        Self::new(None)
 +    }
@@ -2311,7 +2348,7 @@
 +            } else if let Some(task) = entry.downcast_ref::<GuestTask>() {
 +                if let Caller::Host {
 +                    tx,
-+                    host_future_present,
++                    future_state,
 +                    ..
 +                } = &task.caller
 +                {
@@ -2322,8 +2359,8 @@
 +                        | (u8::from(task.exited) << 3)
 +                        | (u8::from(task.async_function) << 4)
 +                        | (u8::from(tx.is_some()) << 5)
-+                        | (u8::from(matches!(task.host_future_state, HostFutureState::Live)) << 6)
-+                        | (u8::from(*host_future_present) << 7);
++                        | (u8::from(future_state.is_live()) << 6)
++                        | (u8::from(*future_state != HostFutureState::Absent) << 7);
 +                }
 +            } else if let Some(set) = entry.downcast_ref::<WaitableSet>() {
 +                let count = usize::from(snapshot.waiting_threads).checked_add(set.waiting.len());
@@ -2356,41 +2393,41 @@
 +            table: AlwaysMut::new(table),
 +            futures: AlwaysMut::new(Some(HostFutureSet::new(paid))),
              suspend_reason: None,
-@@ -5465,3 +6528,3 @@
+@@ -5425,3 +6508,3 @@
          fibers: &mut Vec<StoreFiber<'static>>,
 -        futures: &mut Vec<FuturesUnordered<HostTaskFuture>>,
 +        futures: &mut Vec<HostFutureSet>,
      ) {
-@@ -5470,3 +6533,3 @@
+@@ -5430,3 +6513,3 @@
                  for mode in mem::take(&mut set.waiting).into_values() {
 -                    if let WaitMode::Fiber(fiber) = mode {
 +                    if let WaitMode::Fiber(fiber, _slot) = mode {
                          fibers.push(fiber);
-@@ -5491,3 +6554,3 @@
+@@ -5451,3 +6534,3 @@
              }
 -            WorkItem::PushFuture(future) => {
 +            WorkItem::PushFuture(future, task_slot) => {
                  self.futures
-@@ -5496,3 +6559,3 @@
+@@ -5456,3 +6539,3 @@
                      .unwrap()
 -                    .push(future.into_inner());
 +                    .push_prepared(task_slot, future.into_inner());
              }
-@@ -5540,2 +6603,3 @@
+@@ -5500,2 +6583,3 @@
              ready_for_concurrent_call_waker: _,
 +            queue_memory: _,
          } = self;
-@@ -5545,3 +6609,3 @@
+@@ -5505,3 +6589,3 @@
                  for mode in set.waiting.values_mut() {
 -                    if let WaitMode::Fiber(fiber) = mode {
 +                    if let WaitMode::Fiber(fiber, _slot) = mode {
                          fiber.trace_gc_roots(modules, unwind, gc_roots_list);
-@@ -5566,3 +6630,3 @@
+@@ -5526,3 +6610,3 @@
              }
 -            WorkItem::PushFuture(_future) => {
 +            WorkItem::PushFuture(_future, _task_slot) => {
                  // TODO(cm-gc): once futures can contain GC roots, we will need
-@@ -5574,8 +6638,4 @@
+@@ -5534,8 +6618,4 @@
  
 -        for item in high_priority {
 -            handle_item(item);
@@ -2401,7 +2438,7 @@
 +        high_priority.for_each_mut(&mut handle_item);
 +        low_priority.for_each_mut(&mut handle_item);
      }
-@@ -5617,3 +6677,34 @@
+@@ -5577,3 +6657,34 @@
  
 -    fn push_future(&mut self, future: HostTaskFuture) {
 +    fn prepare_queue_slot(&self) -> Result<QueueSlot<WorkItem>> {
@@ -2437,7 +2474,7 @@
 +
 +    fn push_host_future(&mut self, slot: FutureWorkSlot, future: HostTaskFuture) {
          // Note that we can't directly push to `ConcurrentState::futures` here
-@@ -5624,20 +6715,23 @@
+@@ -5584,20 +6695,23 @@
          // `ConcurrentState::futures` later.
 -        self.push_high_priority(WorkItem::PushFuture(AlwaysMut::new(future)));
 -    }
@@ -2475,12 +2512,12 @@
 -            self.push_low_priority(item);
 +            self.push_low_priority(slot, item);
          }
-@@ -5674,3 +6768,3 @@
+@@ -5634,3 +6748,3 @@
          if self.high_priority.iter().any(&mut predicate) {
 -            true
 +            return true;
          }
-@@ -5678,5 +6772,8 @@
+@@ -5638,5 +6752,8 @@
          // instance and promote it to high-priority.
 -        else if let Some(idx) = self.low_priority.iter().position(&mut predicate) {
 -            let item = self.low_priority.remove(idx).unwrap();
@@ -2492,12 +2529,26 @@
 +            let (slot, item) = self.low_priority.remove(idx).unwrap();
 +            self.push_high_priority(slot, item);
              true
-@@ -5716,3 +6813,3 @@
+@@ -5676,3 +6793,3 @@
  
 -    fn futures_mut(&mut self) -> Result<&mut FuturesUnordered<HostTaskFuture>> {
 +    fn futures_mut(&mut self) -> Result<&mut HostFutureSet> {
          match self.futures.get_mut().as_mut() {
-@@ -5857,5 +6954,5 @@
+@@ -5806,5 +6923,10 @@
+     pub(crate) fn acquire_task_id(&self, store: &mut StoreOpaque) -> Result<TaskId> {
+-        store
+-            .concurrent_state_mut()?
+-            .increment_task_ref_count(self.thread.task)?;
++        let state = store.concurrent_state_mut()?;
++        match &mut state.get_mut(self.thread.task)?.caller {
++            Caller::Host { future_state, .. } if *future_state == HostFutureState::Absent => {
++                *future_state = HostFutureState::Prepared;
++            }
++            _ => bail_bug!("host future already acquired or guest-owned task"),
++        }
++        state.increment_task_ref_count(self.thread.task)?;
+ 
+@@ -5826,5 +6948,5 @@
      /// do so, as the lowering closure would see a dangling pointer. In this
 -    /// case the closure is replaced with one that fails, so the call fails if
 -    /// it's ever started. This can't fail, since the task can't be deleted
@@ -2506,19 +2557,16 @@
 +    /// the task. The task cannot already be deleted while its host future is
 +    /// live; no replacement lowering closure or new allocation is needed.
      ///
-@@ -5866,11 +6963,27 @@
+@@ -5834,16 +6956,29 @@
          let task = store.concurrent_state_mut()?.get_mut(self.task)?;
-+        if !matches!(task.host_future_state, HostFutureState::Live)
-+            || !matches!(
-+                task.caller,
-+                Caller::Host {
-+                    host_future_present: true,
-+                    ..
-+                }
-+            )
-+        {
++        let Caller::Host { future_state, .. } = &mut task.caller else {
++            bail_bug!("host future drop without its original live task");
++        };
++        if !future_state.is_live() {
 +            bail_bug!("host future drop without its original live task");
 +        }
++        let owns_prepared = *future_state == HostFutureState::Prepared;
++        *future_state = HostFutureState::Dropped;
          if !task.already_lowered_parameters() {
 -            // TODO: avoid leaking the task and trapping in this case, e.g. by
 -            // allowing the replacement callback to return a value that tells
@@ -2528,21 +2576,31 @@
 -                store.set_trapped();
 -                bail!("the host future for this call was dropped before it started")
 -            }));
+-        }
+-
+-        store
+-            .concurrent_state_mut()?
+-            .decrement_task_ref_count(self.task)?;
 +            let instance = task.instance;
-+            task.host_future_state = HostFutureState::Dropped;
 +            store.cancel_unstarted_guest_task(instance, self.task)?;
 +            let state = store.concurrent_state_mut()?;
-+            // A failed worker startup may leave its handoff item unconsumed.
-+            // A running call takes lower_params before any guest suspension;
-+            // FiberFuture disposal has unwound it before SignalOnDrop runs.
++            // Failed startup can leave the queued call in the worker handoff.
 +            if matches!(state.worker_item.as_ref(), Some(WorkerItem::GuestCall(call))
 +                if call.thread.task == self.task)
 +            {
 +                state.worker_item.take();
 +            }
-+            Waitable::Guest(self.task).delete_from(state)?;
-         } else {
-@@ -5924,5 +7037,6 @@
++        }
++
++        let state = store.concurrent_state_mut()?;
++        if owns_prepared {
++            // Queue admission failed or the prepared call was abandoned before
++            // queueing. Its caller reference has not been released by new().
++            state.decrement_task_ref_count(self.task)?;
++        }
++        state.decrement_task_ref_count(self.task)?;
+ 
+@@ -5887,5 +7022,6 @@
      let caller = store.0.current_thread()?;
 +    let native_memory = store.0.native_memory();
      let state = store.0.concurrent_state_mut()?;
@@ -2550,7 +2608,7 @@
 -    let (tx, rx) = oneshot::channel();
 +    let (tx, rx) = oneshot::channel(&native_memory)?;
  
-@@ -5931,9 +7045,13 @@
+@@ -5894,9 +7030,13 @@
          state,
 -        Box::new(for_any_lower(move |store, params| {
 -            lower_params(handle, token.as_context_mut(store), params)
@@ -2570,7 +2628,10 @@
 +                &native_memory,
 +            )?,
              ty: task_return_type,
-@@ -5947,12 +7065,17 @@
+@@ -5907,14 +7047,20 @@
+             tx: Some(tx),
++            future_state: HostFutureState::Absent,
+             caller,
          },
 -        callback.map(|callback| {
 -            let callback = SendSyncPtr::new(callback);
@@ -2598,7 +2659,21 @@
 +            })
 +            .transpose()?,
          instance,
-@@ -6070 +7193,1368 @@
+@@ -5975,6 +7121,9 @@
+ 
+-        store
+-            .0
+-            .concurrent_state_mut()?
+-            .decrement_task_ref_count(thread.task)?;
++        let state = store.0.concurrent_state_mut()?;
++        if let Caller::Host { future_state, .. } = &mut state.get_mut(thread.task)?.caller
++            && *future_state == HostFutureState::Prepared
++        {
++            *future_state = HostFutureState::Queued;
++        }
++        state.decrement_task_ref_count(thread.task)?;
+ 
+@@ -6048 +7197,1373 @@
  }
 +
 +#[cfg(test)]
@@ -3597,7 +3672,7 @@
 +    #[cfg(feature = "wat")]
 +    mod unstarted_host_drop_tests {
 +        use super::super::{
-+            CleanupTask, HostFutureState, PreparedCall, QueuedCall, WorkerItem, handle_guest_call,
++            Caller, HostFutureState, PreparedCall, QueuedCall, WorkerItem, handle_guest_call,
 +            prepare_call,
 +        };
 +        use super::*;
@@ -3652,7 +3727,6 @@
 +                store.as_context_mut(),
 +                function,
 +                0,
-+                true,
 +                move |_, _, _| {
 +                    let _owner = lower_owner;
 +                    invocations.fetch_add(1, Ordering::SeqCst);
@@ -3692,7 +3766,7 @@
 +                let invocations = Arc::new(AtomicUsize::new(0));
 +                let prepared = prepare(&mut store, &state, function, &invocations);
 +                let thread = prepared.thread;
-+                let task = prepared.task_id();
++                let task = prepared.acquire_task_id(store.as_context_mut().0).unwrap();
 +                let set = store
 +                    .as_context_mut()
 +                    .0
@@ -3732,7 +3806,7 @@
 +            // after the same metadata mutations as its original implementation.
 +            let (mut store, state, function) = instance();
 +            let prepared = prepare(&mut store, &state, function, &Arc::new(AtomicUsize::new(0)));
-+            let task = prepared.task_id();
++            let task = prepared.acquire_task_id(store.as_context_mut().0).unwrap();
 +            let instance = store
 +                .as_context_mut()
 +                .0
@@ -3762,7 +3836,7 @@
 +                let invocations = Arc::new(AtomicUsize::new(0));
 +                let prepared = prepare(&mut store, &state, function, &invocations);
 +                let thread = prepared.thread;
-+                let task = prepared.task_id();
++                let task = prepared.acquire_task_id(store.as_context_mut().0).unwrap();
 +                let set = store
 +                    .as_context_mut()
 +                    .0
@@ -3805,7 +3879,7 @@
 +                let sibling_function = add_instance(&mut store);
 +                let sibling_invocations = Arc::new(AtomicUsize::new(0));
 +                let sibling = prepare(&mut store, &state, sibling_function, &sibling_invocations);
-+                let sibling_id = sibling.task_id();
++                let sibling_id = sibling.acquire_task_id(store.as_context_mut().0).unwrap();
 +                let mut sibling = QueuedCall::new(store.as_context_mut(), sibling).unwrap();
 +                drop(cancelled);
 +                task.host_future_dropped(store.as_context_mut().0).unwrap();
@@ -3868,7 +3942,7 @@
 +            let invocations = Arc::new(AtomicUsize::new(0));
 +            let prepared = prepare(&mut store, &state, function, &invocations);
 +            let thread = prepared.thread;
-+            let task = prepared.task_id();
++            let task = prepared.acquire_task_id(store.as_context_mut().0).unwrap();
 +            let set = store
 +                .as_context_mut()
 +                .0
@@ -3919,7 +3993,7 @@
 +            let invocations = Arc::new(AtomicUsize::new(0));
 +            let prepared = prepare(&mut store, &state, function, &invocations);
 +            let thread = prepared.thread;
-+            let task = prepared.task_id();
++            let task = prepared.acquire_task_id(store.as_context_mut().0).unwrap();
 +            let set = store
 +                .as_context_mut()
 +                .0
@@ -3947,7 +4021,13 @@
 +                .unwrap()
 +                .get_mut(thread.task)
 +                .unwrap();
-+            assert!(matches!(record.host_future_state, HostFutureState::Dropped));
++            assert!(matches!(
++                record.caller,
++                Caller::Host {
++                    future_state: HostFutureState::Dropped,
++                    ..
++                }
++            ));
 +            assert!(record.lift_result.is_some());
 +            assert_eq!(record.threads.len(), 1);
 +            assert_eq!(state.capture_drops.load(Ordering::SeqCst), 1);
@@ -3957,7 +4037,7 @@
 +            record.lift_result = None;
 +            record.exited = true;
 +            opaque
-+                .cleanup_thread(thread, instance, CleanupTask::Yes)
++                .cleanup_thread(thread, instance)
 +                .unwrap();
 +            assert_eq!(state.capture_drops.load(Ordering::SeqCst), 2);
 +            retired(&mut store, thread, set);
@@ -4788,12 +4868,12 @@
 +        memory: Option<Arc<dyn DynamicValueMemory>>,
 +    ) -> Result<PreparedCall<DynamicValues>> {
          let store = store.as_context_mut();
-@@ -181,3 +205,3 @@
+@@ -180,3 +204,3 @@
                  func.with_lower_context(store, |cx, ty| {
 -                    Self::lower_args(cx, &params, ty, params_out)
 +                    Self::lower_args(cx, params.as_slice(), ty, params_out)
                  })
-@@ -190,2 +214,25 @@
+@@ -189,2 +213,25 @@
                  };
 +                if let Some(memory) = memory {
 +                    let values = func.with_lift_context(store, |cx, ty| {
@@ -4819,7 +4899,7 @@
 +                    return Ok(dynamic_memory::boxed(Some(&memory), values)?);
 +                }
                  let results = func.with_lift_context(store, |cx, ty| {
-@@ -193,3 +240,6 @@
+@@ -192,3 +239,6 @@
                  })?;
 -                Ok(Box::new(results))
 +                Ok(Box::new(DynamicValues {
@@ -4832,13 +4912,111 @@
 @@ -1 +1,2 @@
 +use super::pending_future::PreparedFuture;
  use super::table::{TableDebug, TableId};
-@@ -44,2 +45,5 @@
+@@ -12,2 +13,3 @@
+ use crate::prelude::*;
++use crate::runtime::native_memory::NativeVec;
+ use crate::store::{StoreOpaque, StoreToken};
+@@ -44,2 +46,5 @@
  
 +#[cfg(test)]
 +mod stream_outer_tests;
 +
  /// Enum for distinguishing between a stream or future in functions that handle
-@@ -1333,2 +1337,11 @@
+@@ -337,5 +342,11 @@
+ 
++#[derive(Default)]
++struct DirectWrite {
++    written: usize,
++    error: Option<Error>,
++}
++
+ struct HostBuffer<'a> {
+-    dst: &'a mut Vec<u8>,
+-    marked_written: &'a mut usize,
++    dst: &'a mut NativeVec<u8>,
++    state: &'a mut DirectWrite,
+ }
+@@ -346,4 +357,10 @@
+             dst: &mut *self.dst,
+-            marked_written: &mut *self.marked_written,
+-        }
++            state: &mut *self.state,
++        }
++    }
++
++    fn resize(&mut self, capacity: usize) -> Result<()> {
++        self.dst.resize_with(capacity, || 0)?;
++        self.state.written = 0;
++        Ok(())
+     }
+@@ -444,2 +461,6 @@
+     /// elements if the new length is larger than the old length.
++    ///
++    /// If the host buffer cannot grow under its Store memory limit, the view
++    /// has no writable bytes and the producer poll returns the original error.
++    /// Use [`Self::try_as_direct`] to handle a refused size inside the producer.
+     pub fn as_direct<D>(
+@@ -449,7 +470,29 @@
+     ) -> DirectDestination<'a, D> {
++        if let Some(buffer) = &mut self.host_buffer
++            && buffer.state.error.is_none()
++            && let Err(error) = buffer.resize(capacity)
++        {
++            buffer.state.written = 0;
++            buffer.state.error = Some(error);
++        }
++        self.direct_view(store)
++    }
++
++    /// Obtain a direct view, returning a host-buffer allocation refusal to the
++    /// producer immediately. A refused resize preserves the original backing.
++    pub fn try_as_direct<D>(
++        mut self,
++        store: StoreContextMut<'a, D>,
++        capacity: usize,
++    ) -> Result<DirectDestination<'a, D>> {
+         if let Some(buffer) = &mut self.host_buffer {
+-            *buffer.marked_written = 0;
+-            buffer.dst.resize(capacity, 0);
+-        }
+-
++            if buffer.state.error.is_some() {
++                bail!("a previous direct stream buffer request failed");
++            }
++            buffer.resize(capacity)?;
++        }
++        Ok(self.direct_view(store))
++    }
++
++    fn direct_view<D>(self, store: StoreContextMut<'a, D>) -> DirectDestination<'a, D> {
+         DirectDestination {
+@@ -473,2 +516,9 @@
+     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
++        if self
++            .host_buffer
++            .as_ref()
++            .is_some_and(|buffer| buffer.state.error.is_some())
++        {
++            return Err(std::io::ErrorKind::OutOfMemory.into());
++        }
+         let rem = self.remaining();
+@@ -496,3 +546,7 @@
+         if let Some(buffer) = self.host_buffer.as_mut() {
+-            return Ok(buffer.dst);
++            return Ok(if buffer.state.error.is_some() {
++                &mut []
++            } else {
++                buffer.dst
++            });
+         }
+@@ -553,3 +607,5 @@
+             // `mark_written`.
+-            *buffer.marked_written = buffer.marked_written.checked_add(count).unwrap();
++            if buffer.state.error.is_none() {
++                buffer.state.written = buffer.state.written.checked_add(count).unwrap();
++            }
+         } else {
+@@ -1333,2 +1389,11 @@
  
 +        // This exact local adapter inherits StreamProducer::try_into's
 +        // literal Err(me), with no user conversion callback or owning escape.
@@ -4850,17 +5028,17 @@
 +        }
 +
          Ok(Self::new_(
-@@ -1336,3 +1349,3 @@
+@@ -1336,3 +1401,3 @@
                  .as_context_mut()
 -                .new_transmit(TransmitKind::Future, Producer(producer))?,
 +                .new_future_transmit(Producer(producer))?,
          ))
-@@ -1773,3 +1786,3 @@
+@@ -1773,3 +1838,3 @@
          if let WriteState::HostReady { try_into, .. } = &state.get_mut(id).unwrap().write {
 -            match try_into(TypeId::of::<V>()) {
 +            match try_into.invoke_conversion(TypeId::of::<V>()) {
                  Some(result) => {
-@@ -2259,5 +2272,93 @@
+@@ -2259,5 +2324,93 @@
  
 -type PollStream = Box<
 -    dyn Fn() -> Pin<Box<dyn Future<Output = Result<StreamResult>> + Send + 'static>> + Send + Sync,
@@ -4957,19 +5135,19 @@
 +    future.await
 +}
  
-@@ -2282,4 +2383,4 @@
+@@ -2282,4 +2435,4 @@
      HostReady {
 -        produce: PollStream,
 -        try_into: TryInto,
 +        produce: ProducerPollFactory,
 +        try_into: ProducerConversionFactory,
          guest_offset: ItemCount,
-@@ -2321,3 +2422,3 @@
+@@ -2321,3 +2474,3 @@
      HostReady {
 -        consume: PollStream,
 +        consume: ConsumerPollFactory,
          guest_offset: ItemCount,
-@@ -2328,10 +2429,3 @@
+@@ -2328,11 +2481,4 @@
      HostToHost {
 -        accept: Box<
 -            dyn for<'a> Fn(
@@ -4979,27 +5157,29 @@
 -                + Send
 -                + Sync,
 -        >,
+-        buffer: Vec<u8>,
 +        accept: HostAcceptFactory,
-         buffer: Vec<u8>,
-@@ -2420,2 +2514,3 @@
++        buffer: NativeVec<u8>,
+         limit: usize,
+@@ -2420,2 +2566,3 @@
          &mut self,
 +        queue_slot: super::FutureWorkSlot,
          kind: TransmitKind,
-@@ -2441,3 +2536,3 @@
+@@ -2441,3 +2588,3 @@
          self.concurrent_state_mut_already_forced_current_thread()
 -            .push_future(future.boxed());
 +            .push_future(queue_slot, future.boxed());
      }
-@@ -2446,2 +2541,3 @@
+@@ -2446,2 +2593,3 @@
          &mut self,
 +        queue_slot: super::FutureWorkSlot,
          kind: TransmitKind,
-@@ -2467,3 +2563,3 @@
+@@ -2467,3 +2615,3 @@
          self.concurrent_state_mut_already_forced_current_thread()
 -            .push_future(future.boxed());
 +            .push_future(queue_slot, future.boxed());
      }
-@@ -2666,2 +2762,41 @@
+@@ -2666,2 +2814,41 @@
          let state = self.0.concurrent_state_mut()?;
 +        // Preserve the original single current-thread force before storage
 +        // selection. Neither helper forces it again or keeps a factory Memory.
@@ -5041,12 +5221,12 @@
 +    {
 +        let state = self.0.concurrent_state_mut_already_forced_current_thread();
          let (_, read) = state.new_transmit(TransmitOrigin::Host {
-@@ -2672,3 +2807,3 @@
+@@ -2672,3 +2859,3 @@
          let mut dropped = false;
 -        let produce = Box::new({
 +        let produce = ProducerPollFactory::legacy(Box::new(LegacyProducerFactory({
              let producer = producer.clone();
-@@ -2677,2 +2812,9 @@
+@@ -2677,2 +2864,9 @@
                  async move {
 +                    // Any later guest realloc work is scheduled only with this
 +                    // pre-funded node, reserved before the producer is polled.
@@ -5056,24 +5236,49 @@
 +                        None
 +                    };
                      let mut state = producer.take()?;
-@@ -2809,3 +2951,3 @@
+@@ -2689,6 +2883,6 @@
+ 
+-                                let mut host_written = 0;
++                                let mut direct = DirectWrite::default();
+                                 let mut host_buffer =
+                                     if let ReadState::HostToHost { buffer, .. } = &mut transmit.read {
+-                                        Some(mem::take(buffer))
++                                        Some(buffer.take_buffer())
+                                     } else {
+@@ -2706,3 +2900,3 @@
+                                                 dst: b,
+-                                                marked_written: &mut host_written,
++                                                state: &mut direct,
+                                             }
+@@ -2721,3 +2915,3 @@
+                                 {
+-                                    *limit = host_written;
++                                    *limit = direct.written;
+                                     *buffer = host_buffer;
+@@ -2727,2 +2921,5 @@
+                                 };
++                                if let Some(error) = direct.error {
++                                    return Err(error);
++                                }
+ 
+@@ -2809,3 +3006,3 @@
                      if write_buffer {
 -                        write(token, id, producer.clone(), kind).await?;
 +                        write::<T, Pin<Box<P>>, P::Item, P::Buffer, _>(token, id, producer.clone(), kind, worker_slot).await?;
                      }
-@@ -2824,4 +2966,4 @@
+@@ -2824,4 +3021,4 @@
              }
 -        });
 -        let try_into = Box::new(move |ty| {
 +        })));
 +        let try_into = ProducerConversionFactory::legacy(Box::new(move |ty| {
              let (mine, buffer) = producer.try_lock().ok()?.take()?;
-@@ -2834,3 +2976,3 @@
+@@ -2834,3 +3031,3 @@
              }
 -        });
 +        }));
          state.get_mut(id)?.write = WriteState::HostReady {
-@@ -2845,2 +2987,209 @@
+@@ -2845,2 +3042,212 @@
  
 +    fn new_transmit_accounted<P, Policy>(
 +        mut self,
@@ -5116,10 +5321,10 @@
 +                                    bail_bug!("expected WriteState::HostReady")
 +                                };
 +
-+                                let mut host_written = 0;
++                                let mut direct = DirectWrite::default();
 +                                let mut host_buffer =
 +                                    if let ReadState::HostToHost { buffer, .. } = &mut transmit.read {
-+                                        Some(mem::take(buffer))
++                                        Some(buffer.take_buffer())
 +                                    } else {
 +                                        None
 +                                    };
@@ -5133,7 +5338,7 @@
 +                                        host_buffer: host_buffer.as_mut().map(|b| {
 +                                            HostBuffer {
 +                                                dst: b,
-+                                                marked_written: &mut host_written,
++                                                state: &mut direct,
 +                                            }
 +                                        }),
 +                                        _phantom: PhantomData,
@@ -5148,12 +5353,15 @@
 +                                    ReadState::HostToHost { buffer, limit, .. },
 +                                ) = (host_buffer, &mut transmit.read)
 +                                {
-+                                    *limit = host_written;
++                                    *limit = direct.written;
 +                                    *buffer = host_buffer;
 +                                    *limit
 +                                } else {
 +                                    0
 +                                };
++                                if let Some(error) = direct.error {
++                                    return Err(error);
++                                }
 +
 +                                {
 +                                    let WriteState::HostReady {
@@ -5283,7 +5491,7 @@
 +    }
 +
      fn set_consumer<C: StreamConsumer<T>>(
-@@ -2853,5 +3202,68 @@
+@@ -2853,5 +3260,74 @@
          let state = self.0.concurrent_state_mut()?;
 +        // Force the original current thread exactly once, at its original point.
 +        // No user code/effect intervenes before the nonfallible helper reborrow.
@@ -5313,19 +5521,26 @@
 +        {
 +            stream_outer_tests::before_reverse_admission(id, state);
 +        }
-+        let queue_slot = if matches!(
-+            state.get_mut(id)?.write,
-+            WriteState::GuestReady { .. } | WriteState::HostReady { .. }
-+        ) {
++        // A pending guest write event must be delivered before another read
++        // can start. Keep the consumer, but reserve a queue slot and prepare
++        // its future only when the writer can actually be polled.
+         let transmit = state.get_mut(id)?;
+-        let consumer = Arc::new(LockedState::new(Box::pin(consumer)));
++        let guest_writer_ready = if matches!(&transmit.write, WriteState::GuestReady { .. }) {
++            let handle = transmit.write_handle;
++            Waitable::Transmit(handle).common(state)?.event.is_none()
++        } else {
++            false
++        };
++        let queue_slot = if guest_writer_ready
++            || matches!(&state.get_mut(id)?.write, WriteState::HostReady { .. }) {
 +            Some(state.prepare_future_slot()?)
 +        } else {
 +            None
 +        };
 +        // All paid outer admissions precede consumer factories and mutations.
 +        // The two output types remain separate; no erased preparation Box.
-+        let paid_from_guest = if state.queue_memory.is_some()
-+            && matches!(&state.get_mut(id)?.write, WriteState::GuestReady { .. })
-+        {
++        let paid_from_guest = if state.queue_memory.is_some() && guest_writer_ready {
 +            Some(PreparedFuture::new(
 +                &state.queue_memory,
 +                (kind, id, None),
@@ -5349,11 +5564,10 @@
 +        // Stage BOTH exact consumer backing owners before allocating either.
 +        let consumer_backing = Storage::prepare(&state.queue_memory)?;
 +        let factory_memory = state.queue_memory.clone();
-         let transmit = state.get_mut(id)?;
--        let consumer = Arc::new(LockedState::new(Box::pin(consumer)));
++        let transmit = state.get_mut(id)?;
 +        let consumer = Storage::create(consumer_backing, consumer);
          let consume_with_buffer = {
-@@ -2956,8 +3368,26 @@
+@@ -2956,8 +3432,26 @@
          };
 -        let consume = {
 +        // Paid HostToHost retains its separate accept factory instead of a
@@ -5385,7 +5599,7 @@
 +        } else {
 +            None
          };
-@@ -2966,2 +3396,18 @@
+@@ -2966,2 +3460,20 @@
              WriteState::Open => {
 +                transmit.read = ReadState::HostReady {
 +                    consume: consume.expect("prepared consumer poll factory"),
@@ -5398,22 +5612,28 @@
 +                let consume = consume.expect("prepared consumer poll factory");
 +                // For the paid path the concrete future is admitted and boxed
 +                // before publishing any change to the original transmit.
-+                let (paid_future, legacy_future) = if paid_from_guest.is_some() {
++                let (paid_future, legacy_future) = if !guest_writer_ready {
++                    (None, None)
++                } else if paid_from_guest.is_some() {
 +                    (Some(consume.prepare_consumer()?), None)
 +                } else {
 +                    (None, Some(consume.invoke_consumer()))
 +                };
                  transmit.read = ReadState::HostReady {
-@@ -2972,14 +3418,46 @@
+@@ -2972,29 +3484,47 @@
                  };
 -            }
 -            &WriteState::GuestReady { .. } => {
--                let future = consume();
--                transmit.read = ReadState::HostReady {
--                    consume,
--                    guest_offset: ItemCount::ZERO,
--                    cancel: false,
--                    cancel_waker: None,
+-                // If the guest writer has a pending event, then don't start
+-                // another read event here even if there's some partial data
+-                // available. Wait for that to be delivered and wait for the
+-                // writer to do something else before a read is triggered.
+-                let write_handle = transmit.write_handle;
+-                let write_has_event = Waitable::Transmit(write_handle)
+-                    .common(state)?
+-                    .event
+-                    .is_some();
+-                let future = if write_has_event {
 +                if let Some(mut prepared) = paid_from_guest {
 +                    // This original branch queues without an initial inline poll.
 +                    prepared.args_mut().2 = Some(paid_future.expect("prepared consumer future"));
@@ -5421,12 +5641,12 @@
 +                        queue_slot.expect("prepared consumer node"),
 +                        prepared.finish(),
 +                    );
-+                } else {
++                } else if let Some(future) = legacy_future {
 +                    self.0.pipe_from_guest(
 +                        queue_slot.expect("prepared consumer node"),
 +                        kind,
 +                        id,
-+                        legacy_future.expect("legacy consumer future"),
++                        future,
 +                    );
 +                }
 +            }
@@ -5446,10 +5666,7 @@
 +                            async move { consume(Some(input.get_mut::<C::Item>()?)).await }
 +                        })
 +                    })?
-                 };
--                self.0.pipe_from_guest(kind, id, future);
--            }
--            WriteState::HostReady { .. } => {
++                };
 +                // Reserve the first paid producer future while the original
 +                // producer still occupies the transmit. A refusal leaves that
 +                // state untouched; later loop iterations reserve separately.
@@ -5459,10 +5676,24 @@
 +                    };
 +                    Some(produce.prepare_producer()?)
 +                } else {
-+                    None
-+                };
+                     None
+-                } else {
+-                    Some(consume())
+                 };
+-                state.get_mut(id)?.read = ReadState::HostReady {
+-                    consume,
+-                    guest_offset: ItemCount::ZERO,
+-                    cancel: false,
+-                    cancel_waker: None,
+-                };
+-                if let Some(future) = future {
+-                    self.0.pipe_from_guest(kind, id, future);
+-                }
+-            }
+-            WriteState::HostReady { .. } => {
++                let host_buffer = NativeVec::with_capacity(0, factory_memory.clone())?;
                  let WriteState::HostReady { produce, .. } = mem::replace(
-@@ -2987,6 +3465,8 @@
+@@ -3002,6 +3532,8 @@
                      WriteState::HostReady {
 -                        produce: Box::new(|| {
 -                            Box::pin(async { bail_bug!("unexpected invocation of `produce`") })
@@ -5475,15 +5706,17 @@
 +                        ))),
 +                        try_into: ProducerConversionFactory::legacy(Box::new(|_| None)),
                          guest_offset: ItemCount::ZERO,
-@@ -3000,6 +3480,3 @@
+@@ -3015,7 +3547,4 @@
                  transmit.read = ReadState::HostToHost {
 -                    accept: Box::new(move |input| {
 -                        let consume = consume_with_buffer.clone();
 -                        async move { consume(Some(input.get_mut::<C::Item>()?)).await }.boxed()
 -                    }),
+-                    buffer: Vec::new(),
 +                    accept,
-                     buffer: Vec::new(),
-@@ -3008,29 +3485,41 @@
++                    buffer: host_buffer,
+                     limit: 0,
+@@ -3023,29 +3552,41 @@
  
 -                let future = async move {
 -                    loop {
@@ -5549,7 +5782,7 @@
 -
 -                state.push_future(Box::pin(future));
              }
-@@ -3045,7 +3534,14 @@
+@@ -3060,7 +3601,14 @@
  
 -async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: WriteBuffer<T>>(
 +async fn write<
@@ -5566,7 +5799,7 @@
      kind: TransmitKind,
 +    worker_slot: Option<super::QueueSlot<WorkItem>>,
  ) -> Result<()> {
-@@ -3117,10 +3613,13 @@
+@@ -3132,10 +3680,13 @@
                      tls::get(move |store| {
 -                        store
 -                            .concurrent_state_mut()?
@@ -5588,50 +5821,50 @@
 +                            )),
 +                        );
                          crate::error::Ok(())
-@@ -3179,3 +3678,5 @@
+@@ -3194,3 +3745,5 @@
                  let mut slice_buffer = SliceBuffer::new(buffer, position, limit);
 -                state = accept(&mut UntypedWriteBuffer::new(&mut slice_buffer)).await?;
 +                state = accept
 +                    .invoke_accept(&mut UntypedWriteBuffer::new(&mut slice_buffer))?
 +                    .await?;
                  (buffer, position, _) = slice_buffer.into_parts();
-@@ -3188,3 +3689,5 @@
+@@ -3203,3 +3756,5 @@
                  while !(matches!(state, StreamResult::Dropped) || buffer.remaining().is_empty()) {
 -                    state = accept(&mut UntypedWriteBuffer::new(buffer)).await?;
 +                    state = accept
 +                        .invoke_accept(&mut UntypedWriteBuffer::new(buffer))?
 +                        .await?;
                  }
-@@ -3219,3 +3722,3 @@
+@@ -3234,3 +3789,3 @@
          transmit_id: TableId<TransmitState>,
 -        consume: PollStream,
 +        consume: ConsumerPollFactory,
          guest_offset: ItemCount,
-@@ -3223,3 +3726,4 @@
+@@ -3238,3 +3793,4 @@
      ) -> Result<ReturnCode> {
 -        let mut future = consume();
 +        let queue_slot = store.concurrent_state_mut()?.prepare_future_slot()?;
 +        let mut future = consume.invoke_consumer();
          store.concurrent_state_mut()?.get_mut(transmit_id)?.read = ReadState::HostReady {
-@@ -3244,3 +3748,3 @@
+@@ -3259,3 +3815,3 @@
              Poll::Pending => {
 -                store.pipe_from_guest(kind, transmit_id, future);
 +                store.pipe_from_guest(queue_slot, kind, transmit_id, future);
                  ReturnCode::Blocked
-@@ -3257,4 +3761,4 @@
+@@ -3272,4 +3828,4 @@
          transmit_id: TableId<TransmitState>,
 -        produce: PollStream,
 -        try_into: TryInto,
 +        produce: ProducerPollFactory,
 +        try_into: ProducerConversionFactory,
          guest_offset: ItemCount,
-@@ -3262,3 +3766,4 @@
+@@ -3277,3 +3833,4 @@
      ) -> Result<ReturnCode> {
 -        let mut future = produce();
 +        let queue_slot = store.concurrent_state_mut()?.prepare_future_slot()?;
 +        let mut future = produce.invoke_producer();
          store.concurrent_state_mut()?.get_mut(transmit_id)?.write = WriteState::HostReady {
-@@ -3284,3 +3789,107 @@
+@@ -3299,3 +3856,107 @@
              Poll::Pending => {
 -                store.pipe_to_guest(kind, transmit_id, future);
 +                store.pipe_to_guest(queue_slot, kind, transmit_id, future);
@@ -5740,7 +5973,7 @@
 +                    .concurrent_state_mut_already_forced_current_thread()
 +                    .push_host_future(queue_slot, prepared.finish());
                  ReturnCode::Blocked
-@@ -3576,2 +4185,93 @@
+@@ -3591,2 +4252,93 @@
          self.check_bounds(store.0, options, ty, address, count.as_usize())?;
 +        // Some-only staging before Busy, mem::replace or GuestReady publication.
 +        // None retains the original helper and its allocation/poll order below.
@@ -5834,7 +6067,7 @@
 +        }
 +
          let (rep, state) = self.id().get_mut(store.0).get_mut_by_index(ty, handle)?;
-@@ -3761,10 +4461,23 @@
+@@ -3776,10 +4528,23 @@
                  set_guest_ready(concurrent_state)?;
 -                self.consume(
 -                    store.0,
@@ -5866,7 +6099,7 @@
 +                    )?
 +                }
              }
-@@ -3828,2 +4541,82 @@
+@@ -3843,2 +4608,82 @@
          self.check_bounds(store.0, options, ty, address, count.as_usize())?;
 +        // Some-only staging before Busy, mem::replace or GuestReady publication.
 +        // None retains the original helper and its allocation/poll order below.
@@ -5949,7 +6182,7 @@
 +        }
 +
          let (rep, state) = self.id().get_mut(store.0).get_mut_by_index(ty, handle)?;
-@@ -3994,11 +4787,25 @@
+@@ -4009,11 +4854,25 @@
  
 -                let code = self.produce(
 -                    store.0,
@@ -5984,7 +6217,7 @@
 +                    )?
 +                };
  
-@@ -5029,2 +5836,1048 @@
+@@ -5044,2 +5903,1048 @@
  
 +// The producer factory allocations are distinct from their returned futures and
 +// transitive captures. Only their concrete closure backing is owned here.
@@ -7033,9 +7266,47 @@
 +}
 +
  /// Helper structure to manage moving a `T` in/out of an interior `Mutex` which
+--- a/src/runtime/component/concurrent/futures_and_streams/buffers.rs
++++ b/src/runtime/component/concurrent/futures_and_streams/buffers.rs
+@@ -1,2 +1,3 @@
+ use crate::prelude::*;
++use crate::runtime::native_memory::NativeVec;
+ #[cfg(feature = "component-model-bytes")]
+@@ -217,5 +218,5 @@
+ 
+-/// A `WriteBuffer` implementation, backed by a `Vec<u8>`, a position, and a limit.
++/// A byte buffer that retains the original Store allocation while a consumer reads it.
+ pub struct SliceBuffer {
+-    buffer: Vec<u8>,
++    buffer: NativeVec<u8>,
+     offset: usize,
+@@ -225,3 +226,12 @@
+ impl SliceBuffer {
+-    pub fn new(buffer: Vec<u8>, offset: usize, limit: usize) -> Self {
++    #[cfg(test)]
++    pub(super) fn from_test_bytes(bytes: &[u8]) -> Self {
++        let mut buffer = NativeVec::with_capacity(bytes.len(), None).unwrap();
++        for &byte in bytes {
++            buffer.push(byte).unwrap();
++        }
++        Self::new(buffer, 0, bytes.len())
++    }
++
++    pub fn new(buffer: NativeVec<u8>, offset: usize, limit: usize) -> Self {
+         assert!(offset <= limit);
+@@ -235,3 +245,3 @@
+ 
+-    pub fn into_parts(self) -> (Vec<u8>, usize, usize) {
++    pub fn into_parts(self) -> (NativeVec<u8>, usize, usize) {
+         (self.buffer, self.offset, self.limit)
+@@ -461,3 +471,3 @@
+     fn test_slice_buffer_take() {
+-        let mut buf = SliceBuffer::new(vec![1, 2, 3], 0, 3);
++        let mut buf = SliceBuffer::from_test_bytes(&[1, 2, 3]);
+         let mut dst = Vec::new();
 --- /dev/null
 +++ b/src/runtime/component/concurrent/futures_and_streams/stream_outer_tests.rs
-@@ -0,0 +1,2366 @@
+@@ -0,0 +1,2378 @@
 +//! OWNER-ONLY canonical-entry controls. This counter owner is NOT ActivationBudget.
 +use super::*;
 +use crate::component::{Component, Linker};
@@ -8191,10 +8462,22 @@
 +    let mut store =
 +        Store::try_new_with_memory(&engine, (), Arc::new(Memory(probe.clone()))).unwrap();
 +    store.run_concurrent(async |_| ()).await.unwrap();
++    // A cold resource table allocates a value and an entry buffer for the
++    // transmit state and each of its two handles. Closing the reader retains
++    // the reusable entry capacity until the Store is dropped.
++    const PRODUCER_OWNERS: usize = 4;
++    const TRANSMIT_VALUES: usize = 3;
++    let cold = probe.requests.lock().unwrap().len();
++    let mut warmup = FutureReader::new(&mut store, async { crate::error::Ok(42u8) }).unwrap();
++    assert_eq!(
++        probe.requests.lock().unwrap().len(),
++        cold + PRODUCER_OWNERS + 2 * TRANSMIT_VALUES
++    );
++    warmup.close(&mut store).unwrap();
 +    let before = probe.requests.lock().unwrap().len();
 +    let initial = probe.live.load(SeqCst);
 +    let mut reader = FutureReader::new(&mut store, async { crate::error::Ok(42u8) }).unwrap();
-+    assert_eq!(probe.requests.lock().unwrap().len(), before + 4);
++    assert_eq!(probe.requests.lock().unwrap().len(), before + PRODUCER_OWNERS + TRANSMIT_VALUES);
 +    let live = probe.live.load(SeqCst);
 +    assert!(live > initial);
 +    for _ in 0..32 {
@@ -8208,7 +8491,7 @@
 +        };
 +        assert!(try_into.invoke_conversion(TypeId::of::<()>()).is_none());
 +        assert_eq!(probe.live.load(SeqCst), live);
-+        assert_eq!(probe.requests.lock().unwrap().len(), before + 4);
++        assert_eq!(probe.requests.lock().unwrap().len(), before + PRODUCER_OWNERS + TRANSMIT_VALUES);
 +    }
 +    reader.close(&mut store).unwrap();
 +    assert_eq!(probe.live.load(SeqCst), initial);
@@ -8972,7 +9255,7 @@
 +            let factory = result.unwrap();
 +            assert_eq!(probe.confirmations.load(SeqCst), 1);
 +            assert_eq!(probe.live.load(SeqCst), expected);
-+            let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++            let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +            let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +            let future = factory.invoke_accept(&mut untyped);
 +            assert_eq!(probe.live.load(SeqCst), expected);
@@ -9029,7 +9312,7 @@
 +        &probe, &trace, "legacy", false, false,
 +    ));
 +    let factory = own_host_accept_factory(&None, function).unwrap();
-+    let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++    let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +    let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +    drop(factory.invoke_accept(&mut untyped));
 +    drop(factory);
@@ -9135,7 +9418,7 @@
 +        let factory_bytes = probe.live.load(SeqCst);
 +        assert!(factory_bytes > 0);
 +        probe.refuse.store(2, SeqCst);
-+        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +        {
 +            let mut untyped = UntypedWriteBuffer::new(&mut buffer);
 +            assert!(factory.invoke_accept(&mut untyped).is_err());
@@ -9191,7 +9474,7 @@
 +        let factory =
 +            own_typed_host_accept_factory(&consumer_cell_memory(&probe), function).unwrap();
 +        let factory_bytes = probe.live.load(SeqCst);
-+        let mut buffer = SliceBuffer::new(vec![42], 0, 1);
++        let mut buffer = SliceBuffer::from_test_bytes(&[42]);
 +        probe.check_value_drop.store(confirmation_unwinds, SeqCst);
 +        if confirmation_unwinds {
 +            probe.panic_confirmation.store(2, SeqCst);
@@ -15708,7 +15991,7 @@
 +pub use dynamic_memory::DynamicValueMemory;
 +
 +/// Native source cohort for the maintained original-owner dynamic value extension.
-+pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.10-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42";
++pub const DYNAMIC_VALUE_MEMORY_COHORT: &str = "wasmtime-48.0.11-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-join-state-call-future-pending-continuation-worker-function-queue-nodes-unordered-futures-outer-sync-result-stream-outers-consumer-producer-factories-http-ingress-memory-v30-authenticated-bounded-root-suspension-upstream-security-v31-consumer-poll-factory-v32-host-accept-factory-v33-consumer-inner-future-v34-producer-inner-future-v35-sync-ready-callback-v36-inline-runtime-futures-v37-store-custody-panic-v38-retained-pool-decommit-v39-borrowed-accept-future-v40-producer-future-unwind-v41-upstream-security-v42-host-direct-stream-buffer-v43-upstream-security-v44";
 --- a/src/runtime/component/resource_table.rs
 +++ b/src/runtime/component/resource_table.rs
 @@ -2,2 +2,3 @@
@@ -16487,7 +16770,7 @@
 -    instances: TryPrimaryMap<ComponentInstanceId, Option<OwnedComponentInstance>>,
 +    instances: NativeMap<ComponentInstanceId, Option<OwnedComponentInstance>>,
  
-@@ -94,5 +94,5 @@
+@@ -102,5 +102,5 @@
  impl ComponentStoreData {
 -    pub fn new(engine: &Engine) -> ComponentStoreData {
 +    pub fn new(engine: &Engine, memory: NativeMemory) -> ComponentStoreData {
@@ -16495,12 +16778,12 @@
 -            instances: Default::default(),
 +            instances: NativeMap::new(memory.clone()),
              trapped: false,
-@@ -105,3 +105,3 @@
+@@ -114,3 +114,3 @@
                  {
 -                    ComponentTaskState::Concurrent(Default::default())
 +                    ComponentTaskState::Concurrent(ConcurrentState::new(memory))
                  }
-@@ -291,3 +291,3 @@
+@@ -300,3 +300,3 @@
          data: OwnedComponentInstance,
 -    ) -> Result<ComponentInstanceId, OutOfMemory> {
 +    ) -> Result<ComponentInstanceId> {
@@ -17037,12 +17320,12 @@
 +                .expect("host function allocation or admission failed")
 +        }
      }
-@@ -2690,3 +2700,3 @@
+@@ -2691,3 +2701,3 @@
      /// this `HostFunc` was first created.
 -    pub unsafe fn to_func(self: &Arc<Self>, store: &mut StoreOpaque) -> Result<Func, OutOfMemory> {
 +    pub unsafe fn to_func(self: &Arc<Self>, store: &mut StoreOpaque) -> Result<Func> {
          self.validate_store(store);
-@@ -2750,3 +2760,3 @@
+@@ -2751,3 +2761,3 @@
      /// Same as [`HostFunc::to_func`], different ownership.
 -    unsafe fn into_func(self, store: &mut StoreOpaque) -> Result<Func, OutOfMemory> {
 +    unsafe fn into_func(self, store: &mut StoreOpaque) -> Result<Func> {
@@ -17806,7 +18089,7 @@
      }
 --- /dev/null
 +++ b/src/runtime/native_memory.rs
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,396 @@
 +//! Affine ownership for selected invocation-created engine backing buffers.
 +//!
 +//! These wrappers expose element mutation, never the allocating container.
@@ -17940,6 +18223,16 @@
 +            .push(value)
 +            .expect("capacity was admitted above");
 +        Ok(())
++    }
++
++    /// Move the backing and its charge together. A reentrant user of the
++    /// empty source still allocates against the same Store.
++    pub(crate) fn take_buffer(&mut self) -> Self {
++        let empty = Self {
++            memory: self.memory.clone(),
++            ..Self::default()
++        };
++        core::mem::replace(self, empty)
 +    }
 +
 +    /// Stage an empty replacement without changing any current element or owner.
@@ -18737,7 +19030,7 @@
 -    resource_types: Arc<TryPrimaryMap<ResourceIndex, ResourceType>>,
 +    resource_types: ResourceTypes,
  
-@@ -321,9 +320,12 @@
+@@ -330,9 +329,12 @@
          component: &Component,
 -        resource_types: Arc<TryPrimaryMap<ResourceIndex, ResourceType>>,
 +        resource_types: ResourceTypes,
@@ -18753,12 +19046,12 @@
 +        let mut instance_states =
 +            NativeMap::with_capacity(num_instances.try_into().unwrap(), memory.clone())?;
          for _ in 0..num_instances {
-@@ -332,3 +334,3 @@
+@@ -341,3 +343,3 @@
  
 -        let instances = TryPrimaryMap::with_capacity(
 +        let instances = NativeMap::with_capacity(
              component
-@@ -338,17 +340,27 @@
+@@ -347,17 +349,27 @@
                  .unwrap(),
 +            memory.clone(),
          )?;
@@ -18797,24 +19090,24 @@
 +                core::ptr::from_ref(ret.get()),
 +            );
          }
-@@ -828,3 +840,3 @@
+@@ -837,3 +849,3 @@
      /// Returns a reference to the resource type information.
 -    pub fn resource_types(&self) -> &Arc<TryPrimaryMap<ResourceIndex, ResourceType>> {
 +    pub fn resource_types(&self) -> &ResourceTypes {
          &self.resource_types
-@@ -833,5 +845,3 @@
+@@ -842,5 +854,3 @@
      /// Returns a mutable reference to the resource type information.
 -    pub fn resource_types_mut(
 -        self: Pin<&mut Self>,
 -    ) -> &mut Arc<TryPrimaryMap<ResourceIndex, ResourceType>> {
 +    pub fn resource_types_mut(self: Pin<&mut Self>) -> &mut ResourceTypes {
          // SAFETY: we've chosen the `Pin` guarantee of `Self` to not apply to
-@@ -865,3 +875,3 @@
+@@ -874,3 +884,3 @@
      ) -> (
 -        &mut TryPrimaryMap<RuntimeComponentInstanceIndex, InstanceState>,
 +        &mut NativeMap<RuntimeComponentInstanceIndex, InstanceState>,
          &ComponentTypes,
-@@ -911,6 +921,3 @@
+@@ -920,6 +930,3 @@
      /// `self.instances`.
 -    pub fn push_instance_id(
 -        self: Pin<&mut Self>,
@@ -18822,12 +19115,12 @@
 -    ) -> Result<RuntimeInstanceIndex, OutOfMemory> {
 +    pub fn push_instance_id(self: Pin<&mut Self>, id: InstanceId) -> Result<RuntimeInstanceIndex> {
          self.instances_mut().push(id)
-@@ -928,3 +935,3 @@
+@@ -937,3 +944,3 @@
  
 -    fn instances_mut(self: Pin<&mut Self>) -> &mut TryPrimaryMap<RuntimeInstanceIndex, InstanceId> {
 +    fn instances_mut(self: Pin<&mut Self>) -> &mut NativeMap<RuntimeInstanceIndex, InstanceId> {
          // SAFETY: we've chosen the `Pin` guarantee of `Self` to not apply to
-@@ -1012,7 +1019,5 @@
+@@ -1021,7 +1028,5 @@
      pub fn instance(&self) -> *mut ComponentInstance {
 -        unsafe {
 -            (self as *const Self as *mut u8)
@@ -18929,55 +19222,55 @@
 +            memory,
 +        )?;
  
-@@ -1011,3 +1017,5 @@
+@@ -1030,3 +1036,5 @@
  
 -    pub(crate) fn passive_elements_mut(self: Pin<&mut Self>) -> &mut TryVec<PassiveElementSegment> {
 +    pub(crate) fn passive_elements_mut(
 +        self: Pin<&mut Self>,
 +    ) -> &mut NativeVec<PassiveElementSegment> {
          // SAFETY: Not moving data out of `self`.
-@@ -1519,3 +1527,3 @@
+@@ -1538,3 +1546,3 @@
          self: Pin<&mut Self>,
 -    ) -> &mut TryPrimaryMap<DefinedMemoryIndex, (MemoryAllocationIndex, Memory)> {
 +    ) -> &mut NativeMap<DefinedMemoryIndex, (MemoryAllocationIndex, Memory)> {
          // SAFETY: see `store_mut` above.
-@@ -1526,3 +1534,3 @@
+@@ -1545,3 +1553,3 @@
          self: Pin<&mut Self>,
 -    ) -> &mut TryPrimaryMap<DefinedTableIndex, (TableAllocationIndex, Table)> {
 +    ) -> &mut NativeMap<DefinedTableIndex, (TableAllocationIndex, Table)> {
          // SAFETY: see `store_mut` above.
-@@ -1641,2 +1649,5 @@
+@@ -1660,2 +1668,5 @@
  
 +    // Kept in the real allocation header, preserving the transparent handle.
 +    allocation: Option<Box<dyn crate::NativeAllocation>>,
 +
      /// This field ensures that going from `Pin<&mut T>` to `&mut T` is not a
-@@ -1651,2 +1662,3 @@
+@@ -1670,2 +1681,3 @@
              vmctx_self_reference: SendSyncPtr::new(NonNull::dangling()),
 +            allocation: None,
              _marker: core::marker::PhantomPinned,
-@@ -1785,4 +1797,5 @@
+@@ -1804,4 +1816,5 @@
      /// This will `instance`
 -    pub(super) fn new(mut instance: T) -> Result<OwnedInstance<T>, OutOfMemory> {
 +    pub(super) fn new(mut instance: T, memory: NativeMemory) -> Result<OwnedInstance<T>> {
          let layout = instance.layout();
 +        let allocation = crate::runtime::native_memory::reserve(&memory, layout.size())?;
          debug_assert!(layout.size() >= size_of_val(&instance));
-@@ -1801,3 +1814,3 @@
+@@ -1820,3 +1833,3 @@
          let Some(instance_ptr) = NonNull::new(ptr.cast::<T>()) else {
 -            return Err(OutOfMemory::new(layout.size()));
 +            return Err(OutOfMemory::new(layout.size()).into());
          };
-@@ -1808,2 +1821,3 @@
+@@ -1827,2 +1840,3 @@
          instance.owned_vmctx_mut().vmctx_self_reference = vmctx_self_reference.into();
 +        instance.owned_vmctx_mut().allocation = allocation;
  
-@@ -1816,3 +1830,3 @@
+@@ -1835,3 +1849,3 @@
  
 -        let ret = OwnedInstance {
 +        let mut ret = OwnedInstance {
              instance: SendSyncPtr::new(instance_ptr),
-@@ -1820,2 +1834,10 @@
+@@ -1839,2 +1853,10 @@
          };
 +
 +        if let Some(allocation) = unsafe { ret.get_mut().get_unchecked_mut() }
@@ -18988,7 +19281,7 @@
 +            allocation.allocated();
 +        }
  
-@@ -1856,4 +1878,14 @@
+@@ -1875,4 +1897,14 @@
              let layout = self.get().layout();
 +            let mut allocation = mem::ManuallyDrop::new(
 +                self.get_mut()
@@ -19003,12 +19296,12 @@
 +            // allocation rather than refunding before its physical free.
 +            mem::ManuallyDrop::drop(&mut allocation);
          }
-@@ -1865,3 +1897,3 @@
+@@ -1884,3 +1916,3 @@
      needs_gc_rooting: bool,
 -    elements: TryVec<ValRaw>,
 +    elements: NativeVec<ValRaw>,
  }
-@@ -1870,4 +1902,4 @@
+@@ -1889,4 +1921,4 @@
      /// Create a new passive element segment with the given capacity.
 -    pub(crate) fn new(ty: WasmRefType, capacity: usize) -> Result<Self, OutOfMemory> {
 -        let mut elements = TryVec::with_capacity(capacity)?;
@@ -19871,6 +20164,23 @@
 +                    limiter.memory_allocated();
 +                }
                  // On successful growth double-check that the base pointer
+--- a/src/runtime/vm/sys/unix/pagemap.rs
++++ b/src/runtime/vm/sys/unix/pagemap.rs
+@@ -4,3 +4,3 @@
+ 
+-#[cfg(feature = "pooling-allocator")]
++#[cfg(any(test, feature = "pooling-allocator"))]
+ use crate::prelude::*;
+@@ -24,3 +24,3 @@
+ /// The local copy of of `File` is then closed in the atfork handler.
+-#[cfg(feature = "pooling-allocator")]
++#[cfg(any(test, feature = "pooling-allocator"))]
+ static PROCESS_PAGEMAP: std::sync::LazyLock<Option<File>> = std::sync::LazyLock::new(|| {
+@@ -100,3 +100,3 @@
+ impl PageMap {
+-    #[cfg(feature = "pooling-allocator")]
++    #[cfg(any(test, feature = "pooling-allocator"))]
+     pub fn new() -> Option<PageMap> {
 --- a/src/runtime/vm/table.rs
 +++ b/src/runtime/vm/table.rs
 @@ -27,2 +27,10 @@
@@ -20135,16 +20445,21 @@
 +    pub(crate) async fn limit_new(
          ty: &wasmtime_environ::Table,
 @@ -676,3 +767,3 @@
+         &mut self,
+-        _limiter: Option<&mut StoreResourceLimiter<'_>>,
++        mut limiter: Option<&mut StoreResourceLimiter<'_>>,
+         new_size: usize,
+@@ -694,3 +785,3 @@
              }
 -            Table::Static(StaticTable::GcRef(StaticGcRefTable { data, size })) => {
 +            Table::Static(StaticTable::GcRef(StaticGcRefTable { data, size, .. })) => {
                  unsafe {
-@@ -682,3 +773,3 @@
+@@ -700,3 +791,3 @@
              }
 -            Table::Static(StaticTable::Cont(StaticContTable { data, size })) => {
 +            Table::Static(StaticTable::Cont(StaticContTable { data, size, .. })) => {
                  unsafe {
-@@ -696,10 +787,40 @@
+@@ -714,10 +805,40 @@
              // maximum mean we can't get here.
 -            Table::Dynamic(DynamicTable::Func(DynamicFuncTable { elements, .. })) => {
 -                elements.resize_with(new_size, || None)?;
@@ -20193,12 +20508,12 @@
 +                    alloc_dynamic_cont_table_elements,
 +                )?;
              }
-@@ -796,3 +917,3 @@
+@@ -814,3 +935,3 @@
              }
 -            Table::Static(StaticTable::GcRef(StaticGcRefTable { data, size })) => {
 +            Table::Static(StaticTable::GcRef(StaticGcRefTable { data, size, .. })) => {
                  VMTableDefinition {
-@@ -802,6 +923,8 @@
+@@ -820,6 +941,8 @@
              }
 -            Table::Static(StaticTable::Cont(StaticContTable { data, size })) => VMTableDefinition {
 -                base: data.cast().into(),
@@ -20211,35 +20526,35 @@
 +                }
 +            }
              Table::Dynamic(DynamicTable::Func(DynamicFuncTable { elements, .. })) => {
-@@ -842,2 +965,3 @@
+@@ -860,2 +983,3 @@
                  lazy_init,
 +                ..
              })) => (
-@@ -865,2 +989,3 @@
+@@ -883,2 +1007,3 @@
                  lazy_init,
 +                ..
              })) => (
-@@ -877,3 +1002,3 @@
+@@ -895,3 +1020,3 @@
              Self::Dynamic(DynamicTable::GcRef(DynamicGcRefTable { elements, .. })) => elements,
 -            Self::Static(StaticTable::GcRef(StaticGcRefTable { data, size })) => unsafe {
 +            Self::Static(StaticTable::GcRef(StaticGcRefTable { data, size, .. })) => unsafe {
                  &data.as_non_null().as_ref()[..*size]
-@@ -890,3 +1015,3 @@
+@@ -908,3 +1033,3 @@
              },
 -            Self::Static(StaticTable::Cont(StaticContTable { data, size })) => unsafe {
 +            Self::Static(StaticTable::Cont(StaticContTable { data, size, .. })) => unsafe {
                  slice::from_raw_parts(data.as_ptr().cast(), *size)
-@@ -903,3 +1028,3 @@
+@@ -921,3 +1046,3 @@
              },
 -            Self::Static(StaticTable::Cont(StaticContTable { data, size })) => unsafe {
 +            Self::Static(StaticTable::Cont(StaticContTable { data, size, .. })) => unsafe {
                  slice::from_raw_parts_mut(data.as_ptr().cast(), *size)
-@@ -917,3 +1042,3 @@
+@@ -935,3 +1060,3 @@
              Self::Dynamic(DynamicTable::GcRef(DynamicGcRefTable { elements, .. })) => elements,
 -            Self::Static(StaticTable::GcRef(StaticGcRefTable { data, size })) => unsafe {
 +            Self::Static(StaticTable::GcRef(StaticGcRefTable { data, size, .. })) => unsafe {
                  &mut data.as_non_null().as_mut()[..*size]
-@@ -921,27 +1046,2 @@
+@@ -939,27 +1064,2 @@
              _ => unreachable!(),
 -        }
 -    }
@@ -20267,7 +20582,7 @@
 -                self.contrefs_mut().fill(None);
 -            }
          }
-@@ -970,2 +1070,3 @@
+@@ -988,2 +1088,3 @@
              data: SendSyncPtr::new(NonNull::from(&mut [])),
 +            _allocation: None,
              size: 0,

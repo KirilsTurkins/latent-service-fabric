@@ -636,17 +636,19 @@ public sealed record CapabilityInspectionRevision(
 /// <param name="Counters">The exact counters value with preserved presence.</param>
 /// <param name="Unavailable">The exact unavailable value with preserved presence.</param>
 /// <param name="StreamQuarantinedConnections">The exact stream_quarantined_connections value with preserved presence.</param>
+/// <param name="StreamWaitingReads">The exact stream_waiting_reads value with preserved presence.</param>
 public sealed record CapabilityResourceUsage(
     string Scope,
     IReadOnlyDictionary<string, ulong> Counters,
     IReadOnlyList<string> Unavailable,
-    ulong? StreamQuarantinedConnections)
+    ulong? StreamQuarantinedConnections,
+    ulong? StreamWaitingReads)
 {
     /// <summary>Constructs the previous shape with the new observations absent.</summary>
     /// <param name="Scope">The original scope value.</param>
     /// <param name="Counters">The original counters value.</param>
     /// <param name="Unavailable">The original unavailable value.</param>
-    public CapabilityResourceUsage(string Scope, IReadOnlyDictionary<string, ulong> Counters, IReadOnlyList<string> Unavailable) : this(Scope, Counters, Unavailable, null) { }
+    public CapabilityResourceUsage(string Scope, IReadOnlyDictionary<string, ulong> Counters, IReadOnlyList<string> Unavailable) : this(Scope, Counters, Unavailable, null, null) { }
 
     /// <summary>Deconstructs the original fields.</summary>
     /// <param name="Scope">The original scope value.</param>
@@ -657,6 +659,25 @@ public sealed record CapabilityResourceUsage(
         Scope = this.Scope;
         Counters = this.Counters;
         Unavailable = this.Unavailable;
+    }
+    /// <summary>Constructs the previous shape with the new observations absent.</summary>
+    /// <param name="Scope">The original scope value.</param>
+    /// <param name="Counters">The original counters value.</param>
+    /// <param name="Unavailable">The original unavailable value.</param>
+    /// <param name="StreamQuarantinedConnections">The original stream_quarantined_connections value.</param>
+    public CapabilityResourceUsage(string Scope, IReadOnlyDictionary<string, ulong> Counters, IReadOnlyList<string> Unavailable, ulong? StreamQuarantinedConnections) : this(Scope, Counters, Unavailable, StreamQuarantinedConnections, null) { }
+
+    /// <summary>Deconstructs the original fields.</summary>
+    /// <param name="Scope">The original scope value.</param>
+    /// <param name="Counters">The original counters value.</param>
+    /// <param name="Unavailable">The original unavailable value.</param>
+    /// <param name="StreamQuarantinedConnections">The original stream_quarantined_connections value.</param>
+    public void Deconstruct(out string Scope, out IReadOnlyDictionary<string, ulong> Counters, out IReadOnlyList<string> Unavailable, out ulong? StreamQuarantinedConnections)
+    {
+        Scope = this.Scope;
+        Counters = this.Counters;
+        Unavailable = this.Unavailable;
+        StreamQuarantinedConnections = this.StreamQuarantinedConnections;
     }
 }
 

@@ -98,7 +98,7 @@ pub(super) fn run(
         );
     }
     let (active, mode) = storage::active(root, deadline)?;
-    if active.pending.is_some() {
+    if active.pending_count() != 0 {
         return Err(failure(
             PlatformErrorCode::ResourceExhausted,
             "audit-critical-pending",

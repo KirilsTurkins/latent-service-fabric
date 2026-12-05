@@ -28,7 +28,7 @@ REFERENCE = 'tools/fixtures/java-dependency-checkpoints/Main.java'
 CONTROL = 'sdk/java-guest/fibers/conformance/compiler/DependencyCheckpointControl.java'
 ACTIVATION = 'latent:runtime/activation@0.1.0'
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
-EXPECTED = {'fresh': 'checkpoint|fresh=1', **{mode:
+EXPECTED = {'fresh': 'checkpoint|fresh=1|actions=initial/managed', **{mode:
     'checkpoint|'+mode+'=42|initializations=1|locals=root:child|error=retained|fresh=1'
     for mode in ('dependency', 'monitor')}}
 

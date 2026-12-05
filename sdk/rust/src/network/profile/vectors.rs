@@ -1007,6 +1007,7 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
                 ]),
                 unavailable: vec![],
                 stream_quarantined_connections: Some(0_u64),
+                ..Default::default()
             }),
             state: "binding-plan-unavailable".into(),
             ..Default::default()
@@ -1030,6 +1031,7 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
                 ]),
                 unavailable: vec![],
                 stream_quarantined_connections: Some(1_u64),
+                ..Default::default()
             }),
             state: "binding-plan-unavailable".into(),
             ..Default::default()
@@ -1040,6 +1042,30 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
             ListCapabilitiesResponse::from(decoded),
             value,
             "observed-stream-quarantine-retained"
+        );
+    }
+    {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_connections".into(), 1_u64),
+                    ("stream_pending_operations".into(), 1_u64),
+                ]),
+                unavailable: vec![],
+                stream_waiting_reads: Some(1_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        let encoded = control::ListCapabilitiesResponse::from(value.clone()).encode_to_vec();
+        let decoded = control::ListCapabilitiesResponse::decode(encoded.as_slice()).unwrap();
+        assert_eq!(
+            ListCapabilitiesResponse::from(decoded),
+            value,
+            "observed-stream-waiting-read"
         );
     }
     {
@@ -1202,5 +1228,5 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
             "activation-tree-original-captured-intent-witness"
         );
     }
-    println!("shared protobuf model vectors: 64");
+    println!("shared protobuf model vectors: 65");
 }

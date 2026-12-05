@@ -6,6 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/textproto"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -42,6 +44,46 @@ func workerTimerStage() bool {
 	return attempts.Load() == 2 && values == 1 && failures == 0
 }
 
+// Return only stable error classes from the guest. The caller retains the
+// original connection and the peer's independent protocol observations.
+func startTLSFailure(err error) string {
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "unexpected-eof"
+	case errors.Is(err, io.EOF):
+		return "eof"
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, os.ErrPermission):
+		return "permission"
+	}
+	var stream interface {
+		error
+		AcceptedPrefixBytes() uint32
+		MayHaveApplied() bool
+	}
+	if errors.As(err, &stream) {
+		switch code := stream.Error(); code {
+		case "lsf-stream-invalid-input", "lsf-stream-invalid-state", "lsf-stream-unsupported",
+			"lsf-stream-denied", "lsf-stream-revoked", "lsf-stream-exhausted", "lsf-stream-dns-failed",
+			"lsf-stream-tls-failed", "lsf-stream-connect-failed", "lsf-stream-timeout",
+			"lsf-stream-cancelled", "lsf-stream-io-failed", "lsf-stream-uncertain":
+			return code
+		}
+	}
+	var protocol textproto.ProtocolError
+	var reply *smtp.SMTPError
+	if errors.As(err, &protocol) || errors.As(err, &reply) {
+		return "smtp-protocol"
+	}
+	var header tls.RecordHeaderError
+	var alert tls.AlertError
+	if errors.As(err, &header) || errors.As(err, &alert) {
+		return "tls-record"
+	}
+	return "other"
+}
+
 // The published client uses its ordinary factories, without an injected Conn,
 // transport, executor or application-level retry around SMTP.
 func Run(which uint32, input string) string {
@@ -73,6 +115,7 @@ func Run(which uint32, input string) string {
 	}
 	var client *smtp.Client
 	var err error
+	stage := "dial"
 	version := uint16(tls.VersionTLS13)
 	if which == 0 {
 		client, err = smtp.Dial(config.Address)
@@ -98,6 +141,7 @@ func Run(which uint32, input string) string {
 		if err == nil {
 			// DialStartTLS constructs the TLS connection; the published
 			// client's next protocol command drives its handshake.
+			stage = "noop"
 			err = client.Noop()
 		}
 	}
@@ -116,6 +160,9 @@ func Run(which uint32, input string) string {
 		return "unexpected-trust-result"
 	}
 	if err != nil || client == nil {
+		if err != nil && (which == 1 || which == 4 || which == 5) {
+			return "published-starttls-" + stage + "-" + startTLSFailure(err)
+		}
 		return "published-smtp-error"
 	}
 	if which != 0 {

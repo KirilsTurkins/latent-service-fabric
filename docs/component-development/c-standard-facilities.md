@@ -158,6 +158,99 @@ Missing and revoked grants stopped before guest execution. The [eight signed
 observations](../testing/evidence/c-standard-stream-grant-isolation-2026-12-03.json)
 include both policy decisions, peer counts, and the five native product digests.
 
+### Optional nonblocking streams
+
+Select `c-stream-nonblocking-v2` or `c-stream-nonblocking-stdio-v2` with the
+cooperative threading profile. The signed component imports both the original
+stream interface and its nonblocking companion. Enable `nonblocking` in the
+protected stream installation and grant the `ready` operation alongside the
+stream operations the application actually uses.
+
+`SOCK_NONBLOCK` and `fcntl(fd, F_SETFL, O_NONBLOCK)` select descriptor-local
+nonblocking I/O. A pending connect returns `EINPROGRESS`. Use `poll` to observe
+the connection and `getsockopt(fd, SOL_SOCKET, SO_ERROR, ...)` to consume its
+terminal error. `MSG_DONTWAIT` selects immediate I/O for one send or receive.
+An empty read on an open connection returns `EAGAIN`. A receive after the peer
+has closed its write side returns zero after the available bytes are drained.
+
+One `poll` can watch eight entries on two distinct stream descriptors. Negative
+descriptors are ignored and duplicate entries receive their own requested events.
+Positive timeouts share one monotonic deadline across connection handoff and
+socket readiness. The component retains the original stream grant and
+connection limits throughout. The signed qualification exchanges `PING` and
+`PONG` on two fresh activations and checks denial under an HTTP-only grant and
+on an undeclared port.
+
+### Name-bound IPv4 sockets
+
+Select `c-stream-named-ipv4-stdio-v1` when every translation unit that exchanges
+socket addresses can be built from source. On the pinned wasm32-wasi target,
+this profile uses a 32-byte `struct sockaddr_in` with 16-byte alignment.
+The numeric ABI uses 16 bytes. Both place the family, port and IPv4 address at
+offsets 0, 2 and 4. The named profile adds two opaque words at offset 16.
+The captured compiler applies the same header and ABI to application code,
+CMake feature checks, upstream library units and the SDK adapters.
+
+Use `getaddrinfo` with the granted canonical name, a nonzero decimal service
+and `SOCK_STREAM`. A successful lookup returns a real IPv4 address. A complete
+structure copy retains the hostname association after `freeaddrinfo`. The
+binding expires at the earlier of the resolver TTL and the provider deadline.
+An activation can hold four name records within the eight-entry stream table.
+A numeric address needs a separate literal grant.
+
+The signed libcurl check uses two names at the same address and port, observes
+their distinct HTTP Host headers, and connects copied addresses in reverse
+order. It also checks DNS traffic, request charges, retirement, and denials
+after changing the tuple or moving the address to another invocation.
+[Signed named IPv4 evidence](../testing/evidence/c-named-ipv4-2026-12-05.json)
+
+## Configuring a published CMake dependency
+
+For cooperative C sources, pass the installed
+`tools/c_guest/cooperative_toolchain.cmake` as `CMAKE_TOOLCHAIN_FILE` and the
+absolute path of the captured validator as `LSF_C_FEATURE_WASM_TOOLS`.
+Together with the feature loader, this compiles each upstream configure probe
+with the selected target flags, validates the probe object against the
+cooperative instruction set, and links it with the captured SDK objects.
+Published libcurl 8.23.0 then selects its POSIX mutex implementation, socket
+and numeric address lookup. Its poll check links the declared `poll.h` ABI.
+
+`tools/qualify_c_libcurl.py` builds the HTTP-only easy and multi client from
+the authenticated release archive. It retains the upstream translation units,
+generated configuration, reviewed dependency lock, signed component and
+per-invocation observations. The peer receives `GET /status` at the numeric
+endpoint granted to the component. The typed HTTP policy is exercised
+separately as a denial control for the same socket-based client.
+The same signed program observes the status and response body for HTTP 404,
+the original error with `CURLOPT_FAILONERROR`, the confirmed prefix of a
+truncated response, a rejected write callback and the client's request
+timeout. Each case records how many TCP connections reached the peer.
+
+Redirects are disabled by default. With `CURLOPT_FOLLOWLOCATION` and a
+one-redirect limit, libcurl follows one eligible redirect, preserves the
+authorization header on the same origin and strips it on the cross-origin
+request. The operator grants both numeric endpoint tuples explicitly. A
+configured but ungranted redirect target receives zero connections. With one
+outbound request left, even a granted second endpoint receives zero connections.
+A second redirect returns `CURLE_TOO_MANY_REDIRECTS` before a third connection.
+The signed run used 17 connections across 18 cases, with clean node shutdown.
+[Signed libcurl qualification](../testing/evidence/c-libcurl-redirects-2026-12-05.json)
+
+For a binary POST, `CURLOPT_POSTFIELDSIZE_LARGE` selects four bytes, including
+an embedded NUL. The peer receives the caller's later mutation with
+`CURLOPT_POSTFIELDS` and the original bytes with `CURLOPT_COPYPOSTFIELDS`.
+Both successful replies expose HTTP 201 and the body `saved`. When the peer
+commits the mutation and loses its reply, libcurl returns `CURLE_GOT_NOTHING`
+and a response code of zero. The peer counts one connection with two requests
+available in the invocation budget.
+
+The one-cell cancellation check waits for the four-byte mutation to be recorded by
+the peer and waits for a second invocation to enter the node queue. Cancelling
+the queued invocation consumes zero guest fuel, memory and outbound requests.
+Cancelling the original invocation closes the connection after one charged
+request. The committed bytes remain at the peer and a fresh GET succeeds.
+[Signed POST and cancellation results](../testing/evidence/c-libcurl-post-2026-12-05.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
@@ -169,9 +262,9 @@ imports at the actual world opening. Captured application/platform files are not
 modified. Real duplicate imports and ambiguous worlds still fail; unterminated
 comments or strings fail before a derived directory is published.
 
-This preliminary selection is not a replacement WIT parser: the pinned generator
-and component validator still enforce the actual contract. It adds no provider,
-grant, WASI fallback, scheduler or ordinary C HTTP implementation. The focused
-source controls qualify derivation only. Fresh C compiler/signed component
-execution of this changed recipe, the two ordinary unchanged default clients,
-readiness, ownership and the full #690 conformance matrix remain unqualified.
+The pinned generator and component validator enforce the derived contract.
+The lexical controls cover source selection. The published libcurl component
+above exercises the derived socket world. The separate libfetch and libucl
+components exercised the typed HTTP backend. Broader callback and TLS coverage
+is tracked in #690.
+[Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)

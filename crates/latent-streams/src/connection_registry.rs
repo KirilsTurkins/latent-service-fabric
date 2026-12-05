@@ -371,7 +371,37 @@ pub(crate) struct OpeningTicket {
     sequence: u64,
     custody: RetirementCustody,
 }
+/// Read-only identity of one opening generation. It has no custody count of its own.
+pub(crate) struct OpeningObservation {
+    owner: Arc<OpeningMarker>,
+    generation: u64,
+}
+impl OpeningObservation {
+    pub(crate) fn retired(&self) -> Result<bool, StreamError> {
+        let registry = self
+            .owner
+            .registry
+            .upgrade()
+            .ok_or_else(|| error(StreamErrorCode::Uncertain))?;
+        let state = registry
+            .state
+            .lock()
+            .map_err(|_| error(StreamErrorCode::Uncertain))?;
+        let opening = match &state.slots[self.owner.index] {
+            Slot::Opening(row) => Some(row),
+            Slot::Active { opening, .. } | Slot::Retiring { opening, .. } => opening.as_ref(),
+            Slot::Empty => None,
+        };
+        Ok(opening.is_none_or(|row| row.sequence != self.generation))
+    }
+}
 impl OpeningTicket {
+    pub(crate) fn observation(&self) -> OpeningObservation {
+        OpeningObservation {
+            owner: Arc::clone(&self.marker),
+            generation: self.sequence,
+        }
+    }
     pub fn try_clone_custody(&self) -> Result<RetirementCustody, StreamError> {
         self.custody.try_clone()
     }
@@ -432,7 +462,13 @@ impl Registry {
     }
     pub fn reserve_opening(self: &Arc<Self>) -> Result<OpeningTicket, StreamError> {
         let (marker, sequence, displaced) = {
-            let mut state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
+            // Reserve under the same bounded state lock used to attach custody.
+            // Registry holders only inspect or update the fixed table. All I/O
+            // and destruction of displaced owners happen after unlocking.
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| error(StreamErrorCode::Revoked))?;
             if state.closed {
                 return Err(error(StreamErrorCode::Revoked));
             }
@@ -470,11 +506,12 @@ impl Registry {
             custody,
         })
     }
-    pub fn register(
+    /// A busy snapshot can delay publication of an already reserved opening.
+    pub fn try_register(
         &self,
         opening: &OpeningTicket,
         owner: &ConnectionOwner,
-    ) -> Result<(), StreamError> {
+    ) -> Result<bool, StreamError> {
         #[cfg(all(test, unix))]
         if let Some((reached, resume)) = self.registration_pause.lock().unwrap().take() {
             let _ = reached.send(());
@@ -482,7 +519,11 @@ impl Registry {
         }
         let weak = owner.downgrade();
         let displaced = {
-            let mut state = self.state.try_lock().map_err(crate::snapshot_lock_error)?;
+            let mut state = match self.state.try_lock() {
+                Ok(state) => state,
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+                Err(failure) => return Err(crate::snapshot_lock_error(failure)),
+            };
             if state.closed || !std::ptr::eq(self, opening.marker.registry.as_ptr()) {
                 return Err(error(StreamErrorCode::Revoked));
             }
@@ -507,7 +548,7 @@ impl Registry {
             )
         };
         drop(displaced); // Last paid weak/header retirement is outside mutex.
-        Ok(())
+        Ok(true)
     }
     pub fn snapshot(&self, index: usize) -> Result<Option<ConnectionOwner>, StreamError> {
         self.observe(index).map(|(owner, _)| owner)

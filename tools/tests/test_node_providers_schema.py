@@ -115,6 +115,24 @@ class NodeProvidersSchema(unittest.TestCase):
             changed["metrics"]["descriptors"] = descriptors
             self.assertFalse(VALIDATOR.is_valid(changed))
 
+    def test_event_publisher_selects_a_bounded_broker_user_with_a_file_credential(self):
+        value = self.example()
+        events = {"identity": {"id": "events", "tenant": "tests", "service": "event-host", "epoch": 1},
+            "configuration": {"formatVersion": 1, "publicRoots": True, "extraRoots": [],
+                "endpoint": {"serverName": "localhost", "peer": "127.0.0.1:4222", "allowNonPublicPeer": True},
+                "topics": [{"tenant": "tests", "topic": "updates", "subject": "app.updates", "stream": "UPDATES",
+                            "duplicateWindowMillis": 30000}],
+                "idempotencyNamespace": "stateful", "maximumPayloadBytes": 1024, "timeoutMillis": 1000},
+            "credentialDirectory": "event-credentials", "credentialReference": "publisher",
+            "credentialFile": "publisher-value"}
+        value["events"] = events
+        VALIDATOR.validate(value)
+        events["credentialUsername"] = "publish-only"
+        VALIDATOR.validate(value)
+        for invalid in (None, "", "x" * 129, "fake user"):
+            self.assertFalse(VALIDATOR.is_valid(dict(value, events=dict(events, credentialUsername=invalid))))
+        self.assertFalse(VALIDATOR.is_valid(dict(value, events=dict(events, password="inline-value"))))
+
     def test_local_service_configuration_has_no_remote_or_publication_grant_override(self):
         value = self.example()
         value["localService"] = {"identity": {"id": "local", "tenant": "examples", "service": "examples/callee", "epoch": 1},

@@ -141,7 +141,7 @@ pub fn bytes_with_encoding(
         .unwrap();
     bytes
 }
-fn memory_type() -> MemoryType {
+pub(super) fn memory_type() -> MemoryType {
     MemoryType {
         minimum: 4,
         maximum: Some(4),
@@ -150,7 +150,7 @@ fn memory_type() -> MemoryType {
         page_size_log2: None,
     }
 }
-fn memory(port: u16) -> Module {
+pub(super) fn memory(port: u16) -> Module {
     let mut module = Module::new();
     let mut types = TypeSection::new();
     types.ty().function([ValType::I32; 4], [ValType::I32]);
@@ -217,7 +217,7 @@ fn memory(port: u16) -> Module {
     module.section(&data);
     module
 }
-fn mem(offset: u64) -> MemArg {
+pub(super) fn mem(offset: u64) -> MemArg {
     MemArg {
         offset,
         align: 2,
@@ -226,7 +226,10 @@ fn mem(offset: u64) -> MemArg {
     }
 }
 
-fn instructions(body: &mut Function, values: impl IntoIterator<Item = Instruction<'static>>) {
+pub(super) fn instructions(
+    body: &mut Function,
+    values: impl IntoIterator<Item = Instruction<'static>>,
+) {
     for value in values {
         body.instruction(&value);
     }
@@ -513,6 +516,15 @@ fn caller() -> Module {
         ],
     );
     instructions(&mut body, [Instruction::LocalGet(3), Instruction::End]);
+    let wait = wait_for_subtask(10);
+    let mut code = CodeSection::new();
+    code.function(&body);
+    code.function(&wait);
+    module.section(&code);
+    module
+}
+
+pub(super) fn wait_for_subtask(new_set: u32) -> Function {
     let mut wait = Function::new([(1, ValType::I32)]);
     instructions(
         &mut wait,
@@ -527,26 +539,22 @@ fn caller() -> Module {
             Instruction::I32Const(4),
             Instruction::I32ShrU,
             Instruction::LocalSet(0),
-            Instruction::Call(10),
+            Instruction::Call(new_set),
             Instruction::LocalSet(1),
             Instruction::LocalGet(0),
             Instruction::LocalGet(1),
-            Instruction::Call(11),
+            Instruction::Call(new_set + 1),
             Instruction::LocalGet(1),
             Instruction::I32Const(768),
-            Instruction::Call(12),
+            Instruction::Call(new_set + 2),
             Instruction::Drop,
             Instruction::LocalGet(0),
-            Instruction::Call(13),
+            Instruction::Call(new_set + 3),
             Instruction::LocalGet(1),
-            Instruction::Call(14),
+            Instruction::Call(new_set + 4),
             Instruction::End,
             Instruction::End,
         ],
     );
-    let mut code = CodeSection::new();
-    code.function(&body);
-    code.function(&wait);
-    module.section(&code);
-    module
+    wait
 }

@@ -10,7 +10,26 @@ import unittest
 
 from tools.rust_capsule_project import ROOT, inventory
 from tools.typescript_guest import buffer_profile
-BASELINE = '95b8d8b16c29d94755262345a305401ee99a801f'
+BEFORE_GLOBAL_BUFFER = '95b8d8b16c29d94755262345a305401ee99a801f'
+GLOBAL_BUFFER_INTRODUCED = '570ab481ad0d802704cf3c553f520eb1be20af04'
+SHARED_SOCKET_BUFFER = '53d7752544408a9ce8344b8fbf3846f84a3027c1'
+
+
+def historical_bundler(directory, revision):
+    directory.mkdir()
+    source = 'tools/typescript_guest'
+    names = subprocess.check_output(
+        ['git', '--no-lazy-fetch', 'ls-tree', '-r', '--name-only', revision, '--', source],
+        cwd=ROOT, text=True,
+    ).splitlines()
+    for name in names:
+        if name.endswith('.mjs'):
+            target = directory / Path(name).relative_to(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(subprocess.check_output(
+                ['git', '--no-lazy-fetch', 'show', revision + ':' + name], cwd=ROOT,
+            ))
+    return directory / 'bundle.mjs'
 
 
 class BufferGlobalControls(unittest.TestCase):
@@ -109,23 +128,36 @@ export function check(){
                     self.assertIn('snapshot-time-clock-observation-unsupported',actual.stderr)
 
     def test_unselected_shadowed_and_erased_bundles_are_byte_identical_to_original(self):
+        self.tools()
         with tempfile.TemporaryDirectory() as temporary:
-            root=Path(temporary);old=root/'old';old.mkdir()
-            names=subprocess.check_output(['git','--no-lazy-fetch','ls-tree','-r','--name-only',BASELINE,'--','tools/typescript_guest'],cwd=ROOT,text=True).splitlines()
-            for name in names:
-                if name.endswith('.mjs'):(old/Path(name).name).write_bytes(subprocess.check_output(['git','--no-lazy-fetch','show',BASELINE+':'+name],cwd=ROOT))
-            for index,body in enumerate((
-                'export function run(){return 42}',
-                'function unused(){return Buffer.alloc(1)};export function run(Buffer){return Buffer+1}',
-                'import {Buffer} from "node:buffer";export function run(){return Buffer.from([1])[0]}',
-            )):
-                project=root/str(index);project.mkdir();(project/'main.ts').write_text(body)
-                before,meta=self.bundle(project,script=old/'bundle.mjs')
-                (project/'out.mjs').unlink();(project/'out.mjs.inputs.json').unlink()
-                (project/'out.mjs.map').unlink()
-                after,new=self.bundle(project)
-                self.assertEqual(after,before)
-                self.assertEqual(new,meta)
+            root = Path(temporary)
+            compilers = {
+                'before-global': historical_bundler(root / 'before-global', BEFORE_GLOBAL_BUFFER),
+                'global': historical_bundler(root / 'global', GLOBAL_BUFFER_INTRODUCED),
+                'shared-socket': historical_bundler(root / 'shared-socket', SHARED_SOCKET_BUFFER),
+                'current': ROOT / 'tools/typescript_guest/bundle.mjs',
+            }
+            cases = {
+                'unselected': 'export function run(){return 42}',
+                'shadowed-or-erased': 'function unused(){return Buffer.alloc(1)};export function run(Buffer){return Buffer+1}',
+                'explicit-module': 'import {Buffer} from "node:buffer";export function run(){return Buffer.from([1])[0]}',
+            }
+            for case, body in cases.items():
+                with self.subTest(case=case):
+                    project = root / case
+                    project.mkdir()
+                    (project / 'main.ts').write_text(body)
+                    results = {}
+                    for label, script in compilers.items():
+                        bundle, metadata = self.bundle(project, script=script)
+                        self.assertFalse(any(key.startswith('standardBufferGlobal') for key in metadata))
+                        results[label] = (bundle, metadata)
+                        for name in ('out.mjs', 'out.mjs.map', 'out.mjs.inputs.json'):
+                            (project / name).unlink()
+                    # Global selection itself must leave all three historical bundles byte-identical.
+                    self.assertEqual(results['global'], results['before-global'])
+                    # The reviewed Date.now guard and shared Socket buffer independently changed the output.
+                    self.assertEqual(results['current'], results['shared-socket'])
 
     def test_selected_declaration_reaches_real_strict_tsc_and_leaves_unselected_bytes(self):
         node,tools=self.tools()

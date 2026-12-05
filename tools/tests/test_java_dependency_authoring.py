@@ -173,6 +173,12 @@ class JavaDependencyAuthoring(unittest.TestCase):
             return native.resolution_failure(result, {**config, 'repositories': repositories or [public]}, credentials)
         generic = 'java-maven-resolution-failed-private-diagnostics-discarded'
         self.assertEqual(failure(url, 503), 'java-public-maven-reported-service-unavailable')
+        mirror = {'id': 'central-mirror', 'url': native.CENTRAL_MIRROR}
+        mirrored = url.replace(origin, native.CENTRAL_MIRROR)
+        self.assertEqual(failure(mirrored, 429, repositories=[mirror]), 'java-public-maven-reported-rate-limit')
+        self.assertEqual(failure(url, 429, repositories=[mirror]), generic)
+        self.assertEqual(failure(mirrored, 429), generic)
+        self.assertEqual(failure(mirrored, 429, credentials=True, repositories=[mirror]), generic)
         self.assertEqual(failure(url, 404), generic)
         self.assertEqual(failure(url, 429, credentials=True), generic)
         self.assertEqual(failure(url, 503, repositories=[{**public, 'tlsTrust': ['private-ca']}]), generic)

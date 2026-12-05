@@ -126,6 +126,31 @@ int32_t lsf_c_stdio_fd_close(int32_t fd) {
 }
 
 #if defined(LSF_C_STREAM_STDIO) && LSF_C_STREAM_STDIO
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+/* wasi-libc's fread uses this ABI directly. Read through the same invocation's
+ * bounded descriptor table, including its refusal of stdin. */
+#include <errno.h>
+#include <stddef.h>
+
+_Static_assert(sizeof(__wasi_iovec_t) == sizeof(struct iovec) &&
+               offsetof(__wasi_iovec_t, buf) == offsetof(struct iovec, iov_base) &&
+               offsetof(__wasi_iovec_t, buf_len) == offsetof(struct iovec, iov_len),
+               "pinned wasi-libc readv layout");
+
+int32_t __imported_wasi_snapshot_preview1_fd_read(int32_t fd, int32_t address,
+                                                  int32_t count, int32_t result_address) {
+    void *result = (void *)(uintptr_t)(uint32_t)result_address;
+    if (fd >= 0 && fd <= 2) return __WASI_ERRNO_BADF;
+    if (!valid_range(result, sizeof(__wasi_size_t))) return __WASI_ERRNO_FAULT;
+    const struct iovec *vectors = (const struct iovec *)(uintptr_t)(uint32_t)address;
+    ssize_t received = __lsf_c_net_readv(fd, vectors, count);
+    if (received < 0) return errno;
+    __wasi_size_t bytes = (__wasi_size_t)received;
+    memcpy(result, &bytes, sizeof(bytes));
+    return __WASI_ERRNO_SUCCESS;
+}
+#endif
+
 /* Resolve only the four preview1 calls used by the pinned libc in this
  * combined profile. Their bodies are the same bounded stdio implementation
  * used by the separately selected adapter; no preview1 provider is imported. */

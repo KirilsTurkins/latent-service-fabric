@@ -60,9 +60,9 @@
           "REQUESTED_PROFILE": "${{ inputs.profile }}",
           "REQUESTED_PROGRAM": "${{ inputs.program }}"
         },
-        "if": "inputs.qualify-installed-smtp",
+        "if": "inputs.qualify-installed-smtp || inputs.qualify-outside-smtp",
         "name": "Build the selected standalone node and package tools",
-        "run": "test \"$REQUESTED_PROFILE\" = v7\ntest \"$REQUESTED_PROGRAM\" = published\ncargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package\ninstall -d -m 700 \"$RUNNER_TEMP/go-smtp-installed-tools\"\ninstall -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package} \"$RUNNER_TEMP/go-smtp-installed-tools/\"\n"
+        "run": "test \"$REQUESTED_PROFILE\" = v7\ntest \"$REQUESTED_PROGRAM\" = published\ncargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package --example capsule_contracts\ninstall -d -m 700 \"$RUNNER_TEMP/go-smtp-installed-tools\"\ninstall -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package,capsule_contracts} \"$RUNNER_TEMP/go-smtp-installed-tools/\"\n"
       },
       {
         "env": {
@@ -75,8 +75,23 @@
       },
       {
         "if": "inputs.qualify-installed-smtp",
+        "name": "Exercise current-generation controls while the published SMTP client is connected",
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime/current-generation\" --observe-current-provider"
+      },
+      {
+        "if": "inputs.qualify-installed-smtp",
         "name": "Run the published client against a configured standalone provider",
-        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\"\n"
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/standalone\" --guest-starttls\n"
+      },
+      {
+        "if": "inputs.qualify-installed-smtp && inputs.qualify-provider-rotation",
+        "name": "Rotate the installed provider during the original published SMTP connection",
+        "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/rotation\" --rotate-provider\n"
+      },
+      {
+        "if": "inputs.qualify-outside-smtp",
+        "name": "Capture the private Go SMTP client at two coordinates and build after source removal",
+        "run": "python3 -B tools/qualify_go_outside_smtp.py --native \"$RUNNER_TEMP/go-smtp-installed-tools\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" --reviewed-project \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project\""
       },
       {
         "if": "always()",
@@ -85,7 +100,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "go-smtp-tls-runtime-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
+          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/current-generation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
           "retention-days": 7
         }
       }
@@ -94,7 +109,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Qualify the published v7 Go client with the existing signed reference and an explicitly selected standalone node using the same packaged component.",
+  "reviewReason": "Verify guest STARTTLS, provider rotation, and independently captured outside Go modules using the verified public-module downloads from the same run.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }

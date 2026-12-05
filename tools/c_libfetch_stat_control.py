@@ -26,11 +26,12 @@ def main() -> None:
         parser.error('--zig and --node require --wasm32')
     fixture = ROOT / 'tools/tests/fixtures/c-libfetch-stat'
     with tempfile.TemporaryDirectory(prefix='lsf-c-libfetch-stat-') as owned:
-        for name in ('c-libfetch-stat', 'c-libfetch-range'):
+        for name in ('c-libfetch-stat', 'c-libfetch-range', 'c-libfetch-redirect'):
             executable = Path(owned) / name
             control = ROOT / 'tools/tests/fixtures' / name / 'control.c'
             subprocess.run([
                 'gcc', '-std=gnu11', '-D_GNU_SOURCE', '-ffunction-sections', '-fdata-sections',
+                *(['-DLSF_C_LIBFETCH_RELATIVE_REDIRECT=1'] if name == 'c-libfetch-redirect' else []),
                 '-I' + str(fixture), '-I' + str(ROOT / 'sdk/c-guest/include'),
                 str(ROOT / 'sdk/c-guest/src/libfetch/fetch.c'),
                 str(ROOT / 'sdk/c-guest/src/libfetch/http.c'), str(control),
