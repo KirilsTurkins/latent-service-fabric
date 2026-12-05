@@ -36,7 +36,7 @@ def control_result(node, client, operation, output):
     return status
 
 
-def original_stream_operations(client, activation, start_millis=None, end_millis=None):
+def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS):
     """Read one activation from a frozen tenant journal, optionally by wall-clock interval."""
     require((start_millis is None) == (end_millis is None), 'stream-journal-interval')
     args = ('audit', 'query', '--scope', 'tenant', '--page-size', '32')
@@ -60,7 +60,7 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
             identity = (value.get('identities') or {}).get('capability') or {}
             operation = identity.get('operation')
             if (identity.get('rootActivation') != activation or identity.get('capability') != stream.CAPABILITY
-                    or operation not in stream.OPERATIONS):
+                    or operation not in operations):
                 continue
             # The wire service emits a closed outcome and reason. Keep only the
             # correlation fields, never request inputs, endpoint data or payloads.

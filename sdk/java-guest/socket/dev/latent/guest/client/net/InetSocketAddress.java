@@ -1,13 +1,16 @@
 package dev.latent.guest.client.net;
 
+import dev.latent.guest.socket.HostnameLookup;
+import dev.latent.guest.socket.TcpStream;
 import java.util.Locale;
 
-/** Address values for two-stage TCP clients. Construction performs no network I/O. */
-public final class InetSocketAddress extends SocketAddress {
+/** A resolved address retains its original name and the authority used by connect. */
+public final class InetSocketAddress extends SocketAddress implements TcpStream.Address {
     private final String host;
     private final int port;
     private final boolean unresolved;
     private final int address;
+    private final TcpStream.Peer peer;
 
     public InetSocketAddress(String host, int port) { this(host, port, false); }
 
@@ -16,11 +19,15 @@ public final class InetSocketAddress extends SocketAddress {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
         this.host = host;
         this.port = port;
-        this.unresolved = unresolved;
-        address = unresolved ? 0 : numericAddress(host);
+        long numeric = unresolved ? -1 : numericAddress(host);
+        peer = !unresolved && numeric < 0 ? HostnameLookup.resolve(host, port) : null;
+        this.unresolved = numeric < 0 && peer == null;
+        address = peer == null ? (int) numeric : peer.address();
     }
 
-    private static int numericAddress(String host) {
+    @Override public TcpStream.Peer namedPeer() { return peer; }
+
+    private static long numericAddress(String host) {
         if (host.length() >= 7 && host.length() <= 15) {
             int address = 0, octet = 0, digits = 0, parts = 0;
             for (int i = 0; i <= host.length(); i++) {
@@ -29,7 +36,7 @@ public final class InetSocketAddress extends SocketAddress {
                     if (digits == 0 || parts == 4) break;
                     address = (address << 8) | octet;
                     parts++;
-                    if (i == host.length() && parts == 4) return address;
+                    if (i == host.length() && parts == 4) return address & 0xffffffffL;
                     octet = digits = 0;
                 } else {
                     if (ch < '0' || ch > '9' || digits == 3 || (digits > 0 && octet == 0)) break;
@@ -39,7 +46,7 @@ public final class InetSocketAddress extends SocketAddress {
                 }
             }
         }
-        throw new UnsupportedOperationException("Java socket addresses require a canonical IPv4 literal");
+        return -1;
     }
 
     public static InetSocketAddress createUnresolved(String host, int port) {
@@ -61,6 +68,9 @@ public final class InetSocketAddress extends SocketAddress {
     }
 
     @Override public String toString() {
-        return (unresolved ? host + "/<unresolved>" : "/" + host) + ":" + port;
+        if (unresolved) return host + "/<unresolved>:" + port;
+        if (peer == null) return "/" + host + ":" + port;
+        return host + "/" + (address >>> 24) + "." + ((address >>> 16) & 255) + "."
+            + ((address >>> 8) & 255) + "." + (address & 255) + ":" + port;
     }
 }

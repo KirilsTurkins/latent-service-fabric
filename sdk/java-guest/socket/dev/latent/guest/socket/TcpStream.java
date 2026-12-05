@@ -32,6 +32,17 @@ public final class TcpStream {
     private InputStream input;
     private OutputStream output;
 
+    /** A named peer is resolved under the same activation and publication as its connect. */
+    public interface Peer {
+        int address();
+        Result<LatentNetworkStreamsConnection, LatentNetworkStreamsStreamError> open(int port, int timeout);
+    }
+
+    /** Implemented by the selected InetSocketAddress substitution. */
+    public interface Address {
+        Peer namedPeer();
+    }
+
     public TcpStream() { }
 
     public synchronized void checkConnectable() throws SocketException {
@@ -41,18 +52,22 @@ public final class TcpStream {
     }
 
     public void connect(String host, int port, int timeout) throws IOException {
+        connect(host, port, timeout, null);
+    }
+
+    public void connect(String host, int port, int timeout, Peer namedPeer) throws IOException {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
         if (timeout < 0) throw new IllegalArgumentException("negative connect timeout");
         String destination = host == null ? "127.0.0.1" : host;
-        var request = new LatentNetworkStreamsConnectRequest(destination, port,
-            LatentNetworkStreamsTransport.Tcp, timeout == 0 ? Option.none() : Option.some((long)timeout));
         synchronized (this) {
             checkConnectable();
             connecting = true;
         }
         try {
             var reservation = Activation.owner(LatentRuntimeActivationOwnerKind.Native);
-            var result = LatentNetworkStreams.connect(request);
+            var result = namedPeer != null ? namedPeer.open(port, timeout)
+                : LatentNetworkStreams.connect(new LatentNetworkStreamsConnectRequest(destination, port,
+                    LatentNetworkStreamsTransport.Tcp, timeout == 0 ? Option.none() : Option.some((long)timeout)));
             if (result.isError()) {
                 reservation.close();
                 throw error("connect", result.error(), 0);
