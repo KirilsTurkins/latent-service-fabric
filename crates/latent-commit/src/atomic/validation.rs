@@ -207,6 +207,12 @@ pub struct InboxDeliveryInspection {
     pub abort: Option<InboxAbortSelector>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InboxDeliveryStatus {
+    Retained(InboxDeliveryInspection),
+    Expired,
+}
+
 /// Description of the exact approved operation before it can be retried. The
 /// runtime independently verifies this data against the original durable abort.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +234,23 @@ pub fn inspect_inbox_delivery(
     recovery_scope: &str,
     stream_sequence: u64,
 ) -> Result<Option<InboxDeliveryInspection>, StoreError> {
+    let status =
+        inspect_inbox_delivery_status(view, source, operation, recovery_scope, stream_sequence)?;
+    Ok(match status {
+        Some(InboxDeliveryStatus::Retained(delivery)) => Some(delivery),
+        Some(InboxDeliveryStatus::Expired) | None => None,
+    })
+}
+
+/// Inspect the original scoped disposition or an explicitly retired identity.
+/// Expiry conveys no historical outcome or permission to replay the delivery.
+pub fn inspect_inbox_delivery_status(
+    view: &ReadView,
+    source: &InboxScope,
+    operation: &str,
+    recovery_scope: &str,
+    stream_sequence: u64,
+) -> Result<Option<InboxDeliveryStatus>, StoreError> {
     require_existing(view, source)?;
     if stream_sequence == 0 {
         return Err(StoreError::Invalid);
@@ -254,17 +277,24 @@ pub fn inspect_inbox_delivery(
     };
     let result = (|| {
         let record = linked_inbox_attempt(view, &key, &bytes)?;
-        if record.key.entity != source.entity || record.key.operation != operation {
-            return Err(AtomicError::PermissionDenied);
-        }
         let current = read_command_metadata(view, &command_row_key(record.id))?;
         if current != record {
             return Err(AtomicError::Corrupt);
         }
-        Ok(Some(InboxDeliveryInspection {
-            outcome: record.outcome(),
-            abort: None,
-        }))
+        // The stream marker is scoped to the input source, whereas command
+        // recovery also requires the original operation and caller identity.
+        if record.key.entity != source.entity
+            || record.key.operation != operation
+            || record.key.recovery_scope != recovery_scope
+        {
+            return Ok(None);
+        }
+        Ok(Some(InboxDeliveryStatus::Retained(
+            InboxDeliveryInspection {
+                outcome: record.outcome(),
+                abort: None,
+            },
+        )))
     })();
     result.map_err(storage_error)
 }
@@ -276,7 +306,7 @@ fn inspect_inbox_attempt(
     recovery_scope: &str,
     binding: &str,
     sequence: u64,
-) -> Result<Option<InboxDeliveryInspection>, AtomicError> {
+) -> Result<Option<InboxDeliveryStatus>, AtomicError> {
     let message = sequence.to_string();
     let key = CommandKey {
         tenant: source.tenant.clone(),
@@ -293,7 +323,7 @@ fn inspect_inbox_attempt(
     };
     if super::RetiredCommand::is_present(&bytes) {
         super::RetiredCommand::decode(&bytes)?.verify_key(&key)?;
-        return Ok(None);
+        return Ok(Some(InboxDeliveryStatus::Expired));
     }
     let record = CommandRecord::decode(&bytes)?;
     if record.key() != &key
@@ -308,15 +338,17 @@ fn inspect_inbox_attempt(
     {
         return Err(AtomicError::Corrupt);
     }
-    Ok(Some(InboxDeliveryInspection {
-        outcome: record.outcome(),
-        abort: record.abort_proof().map(|owner_fence| InboxAbortSelector {
-            command: id,
-            attempt_generation: record.attempt(),
-            transaction: record.transaction_id(),
-            owner_fence,
-        }),
-    }))
+    Ok(Some(InboxDeliveryStatus::Retained(
+        InboxDeliveryInspection {
+            outcome: record.outcome(),
+            abort: record.abort_proof().map(|owner_fence| InboxAbortSelector {
+                command: id,
+                attempt_generation: record.attempt(),
+                transaction: record.transaction_id(),
+                owner_fence,
+            }),
+        },
+    )))
 }
 
 fn linked_inbox_attempt(

@@ -27,6 +27,17 @@ pub enum Acknowledgement {
     Uncertain,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InboxHoldReason {
+    DeliveryUnqualified,
+    PayloadTooLarge,
+    AdmissionRefused,
+    DeliveryLimit,
+    AbortProven,
+    OutcomeUnconfirmed,
+    SettlementRefused,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TriggerStep {
     #[serde(serialize_with = "uint_text")]
@@ -41,6 +52,9 @@ pub struct TriggerStep {
     /// A current-authorized terminal command was recovered from retained history.
     pub recovered_terminal: bool,
     pub acknowledgement: Acknowledgement,
+    /// Why an original transactional delivery remains unsettled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inbox_hold_reason: Option<InboxHoldReason>,
     /// Closed error category; never contains broker text, credentials or payload.
     pub error: Option<EventError>,
 }

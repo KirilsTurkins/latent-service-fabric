@@ -304,7 +304,9 @@ The protected local-secret store binds the credential to the exact tenant,
 provider ID, TLS server name and port. The credential bytes and their digest
 stay private. For a shared broker, configure a publish-only user here and set
 the transactional trigger's `username` to a separate pull and acknowledge user.
-The node rejects an explicitly shared username on the same TLS broker endpoint.
+The same broker socket requires distinct named users. A TLS name alias on the
+same socket still requires separation. Token mode remains available for
+publisher and inbox installations on separate brokers.
 Bind `latent:events/publisher@0.2.0` and the
 actual `nats-jetstream-publish-v1` descriptor, then grant only approved logical
 topics. Installation grants no publish authority. A missing or invalid reply
