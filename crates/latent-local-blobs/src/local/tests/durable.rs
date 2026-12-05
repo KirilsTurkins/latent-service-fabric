@@ -260,16 +260,43 @@ fn reviewed_reclamation_targets_one_physical_incarnation_and_waits_for_readers()
         b"nearby"
     );
 
+    let view = state.snapshot().unwrap();
+    let physical = owner
+        .retention_identity(&view, &scope(), &selected)
+        .unwrap();
+    assert_eq!(physical_owner_count(&view, &physical), Ok(None));
+    drop(view);
     let replaced = put(&owner, b"selected");
     assert_eq!(replaced, selected);
-    assert_ne!(
-        inspect(&state, &owner, &selected).unwrap().unwrap(),
-        current
-    );
+    assert_eq!(inspect(&state, &owner, &replaced), Ok(None));
     assert_eq!(
         owner.reclaim_durable_reference(&state, &scope(), &selected, &current, &checkpoint),
         Err(LocalBlobError::Busy)
     );
+
+    let pin = owner
+        .capture_durable_reference(&scope(), &replaced, &checkpoint)
+        .unwrap();
+    let item = reference(&pin, PayloadOwnerKind::Result, 2, "local-a", 1);
+    update(&state, &[(None, Some(item.clone()))]);
+    drop(pin);
+    update(&state, &[(Some(item), None)]);
+    let before_removal = inspect(&state, &owner, &replaced).unwrap().unwrap();
+    owner
+        .release_durable_reference(&scope(), &replaced, &state, &checkpoint)
+        .unwrap();
+    assert_eq!(owner.reclaim(4, &checkpoint).unwrap().objects, 1);
+    let after_removal = inspect(&state, &owner, &replaced).unwrap().unwrap();
+    assert_ne!(before_removal, after_removal);
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &replaced, &before_removal, &checkpoint),
+        Err(LocalBlobError::Busy)
+    );
+    assert_eq!(
+        owner.reclaim_durable_reference(&state, &scope(), &replaced, &after_removal, &checkpoint),
+        Ok(0)
+    );
+    assert_eq!(inspect(&state, &owner, &replaced), Ok(None));
 }
 
 #[test]

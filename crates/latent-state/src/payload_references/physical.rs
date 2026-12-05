@@ -149,6 +149,41 @@ pub fn review_physical_owner_page(
     Ok((page, generation))
 }
 
+/// Plan removal of one reviewed zero-owner head and release its exact tenant
+/// metadata charge. The provider must prove durable physical absence before
+/// applying this plan under its publication guard.
+pub fn prepare_retired_head_removal(
+    view: &ReadView,
+    payload: &LocalPayloadIdentity,
+    expected_generation: u64,
+) -> Result<AtomicBatch, StoreError> {
+    let (page, generation) = review_physical_owner_page(view, payload, None)?;
+    if generation != Some(expected_generation)
+        || !page.references.is_empty()
+        || page.resume.is_some()
+    {
+        return Err(StoreError::Conflict);
+    }
+    let key = head_key(payload)?;
+    let bytes = view
+        .get_bounded(&key, MAX_REFERENCE_BYTES)?
+        .ok_or(StoreError::Conflict)?;
+    let usage = super::census_usage(&key, &bytes)?;
+    let tenant = latent_core::TenantId(payload.tenant.clone());
+    let accounting = crate::tenant::prepare_update(
+        view,
+        &tenant,
+        crate::tenant::TenantDelta {
+            removed: usage,
+            ..crate::tenant::TenantDelta::default()
+        },
+    )?;
+    let mut batch = AtomicBatch::default();
+    append(&mut batch, key, Some(bytes), None)?;
+    accounting.append_to(&mut batch)?;
+    Ok(batch)
+}
+
 /// Validate one declared head and all its reciprocal indexes in bounded pages.
 /// `false` means this key belongs to another catalogue row type. The supplied
 /// view must be the same view used for the surrounding startup inventory.

@@ -111,9 +111,12 @@ history, has no token. The protected `reclaim-retired-payload` permission
 authorizes physical maintenance of that tenant's installed local payload
 provider. Copy `view` into `expectedView` and use the exact inspected token and
 payload selector. The recovery worker checks the latest reference history and
-refuses while a reader pin is live. A successful response reports
-`reclaimedBytes`. After an uncertain response, inspect the original object again
-and use only a current token for another attempt.
+refuses while a reader or provisional reference pin is live. It then removes
+the object and releases its ownership head and tenant metadata charge. If the
+file was already removed during an earlier interrupted attempt, inspection
+offers a new token to retire the remaining head. A successful metadata-only
+retirement reports `reclaimedBytes: 0`. After an uncertain response, inspect
+the original object again and use only a current token for another attempt.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
