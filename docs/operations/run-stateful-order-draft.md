@@ -1,11 +1,26 @@
 # Run a stateful order draft
 
-Use the Development tools and a Linux x86-64 execution host. The node needs the
-protected state store and checkpoint, enforced supply-chain policy, audit owner,
-and current capability policies. Use a separate test namespace and the
-[installed transaction configuration](../development/installed-transaction-rpc.md).
-For tools and a local or remote Linux build host, follow the
-[development workspace setup](../start/development-workspace.md).
+## Choose the runtime
+
+Select the Development CLI and Linux x86-64 node from an authenticated candidate
+that includes the Phase 4 transaction profile. The alpha.5 release supports
+the greeting tutorial. This walkthrough needs the Development runtime and
+the matching signed transaction companion.
+
+For a persistent node, follow the [native installation](../../packaging/linux/INSTALL.md#persistent-server)
+using the enforced external-capsule profile. For a Development candidate, use
+its independently approved publisher policy and `--allow-candidate` in the
+verification and installation commands. [Verify the candidate publisher](../development/native-release-gate.md#publisher-identity-and-offline-verification)
+
+For a developer workspace, use the Windows x86-64 frontend with its owned WSL2
+workspace, or select a direct Linux or SSH backend. Follow the workspace setup
+for the host selection and supply the approved Development runtime in the
+`dev install` input document. Use compiler and template artifacts selected for
+the same Development workflow. [Set up the workspace](../start/development-workspace.md)
+
+Configure the protected state store and checkpoint, enforced supply-chain
+policy, audit owner, and current capability policies. Use a separate test
+namespace. [Configure installed transactions](../development/installed-transaction-rpc.md)
 
 ## Create and admit the guest
 
