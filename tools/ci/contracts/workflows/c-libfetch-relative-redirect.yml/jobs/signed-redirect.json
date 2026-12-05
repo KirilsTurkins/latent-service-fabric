@@ -1,0 +1,101 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_BUILD_JOBS": "2",
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "name": "Signed libfetch redirect paths, budgets and mutation refusal",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain",
+        "with": {
+          "targets": "wasm32-unknown-unknown"
+        }
+      },
+      {
+        "name": "Restore compiled Rust dependencies",
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "env": {
+          "GH_TOKEN": "${{ github.token }}"
+        },
+        "name": "Install the verified wasm-tools release asset",
+        "run": "set -euo pipefail\narchive=\"$RUNNER_TEMP/c-http-wasm-tools.tar.gz\"\nbindir=\"$RUNNER_TEMP/c-http-wasm-tools-bin\"\nmkdir \"$bindir\"\ntimeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > \"$archive\"\nunset GH_TOKEN\ntest \"$(stat --format=%s \"$archive\")\" = 5872407\nprintf '%s  %s\\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d \"$archive\" | sha256sum --check --strict\ntar -xOzf \"$archive\" wasm-tools-1.256.0-x86_64-linux/wasm-tools > \"$bindir/wasm-tools\"\ntest \"$(stat --format=%s \"$bindir/wasm-tools\")\" = 20266752\nprintf '%s  %s\\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 \"$bindir/wasm-tools\" | sha256sum --check --strict\nchmod 755 \"$bindir/wasm-tools\"\ntest \"$(\"$bindir/wasm-tools\" --version)\" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'\nprintf '%s\\n' \"$bindir\" >> \"$GITHUB_PATH\"\n",
+        "shell": "bash"
+      },
+      {
+        "uses": "mlugg/setup-zig",
+        "with": {
+          "version": "0.16.0"
+        }
+      },
+      {
+        "uses": "actions/setup-node",
+        "with": {
+          "node-version": "24.22.3"
+        }
+      },
+      {
+        "name": "Prepare pinned bindings and existing compiler containment",
+        "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get -o Acquire::Retries=3 update\nsudo apt-get -o Acquire::Retries=3 install --yes bubblewrap protobuf-compiler pkg-config libssl-dev\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+      },
+      {
+        "name": "Check selected source profiles and libfetch close ordering",
+        "run": "set -euo pipefail\npython3 -B -m unittest tools.tests.test_c_libfetch_redirect tools.tests.test_c_http_stat_qualification\npython3 -B tools/c_libfetch_stat_control.py --wasm32 --zig \"$(command -v zig)\" --node \"$(command -v node)\""
+      },
+      {
+        "name": "Build the five ordinary native products",
+        "run": "set -euo pipefail\ncargo build --locked -p latent -p latentd --bins -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring\nmkdir -m 700 \"$RUNNER_TEMP/redirect-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/redirect-native/\""
+      },
+      {
+        "name": "Build the ordinary C application and run all signed redirect cases",
+        "run": "set -euo pipefail\npython3 -B tools/c_libfetch_redirect_qualification.py --native \"$RUNNER_TEMP/redirect-native\" --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-libfetch-redirect\""
+      },
+      {
+        "if": "always()",
+        "name": "Retain signed results and per-call public observations",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "signed-c-libfetch-redirect-${{ github.run_id }}",
+          "path": "${{ runner.temp }}/c-libfetch-redirect/node/signed.json\n${{ runner.temp }}/c-libfetch-redirect/node/FAILED.json\n${{ runner.temp }}/c-libfetch-redirect/node/controls/c-redirect-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/failed-peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/retirement-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/BUILD-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/build-observation.json\n${{ runner.temp }}/c-libfetch-redirect/build/component.wasm\n${{ runner.temp }}/c-libfetch-redirect/project/capsule-project.json",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 45
+  },
+  "jobId": "signed-redirect",
+  "kind": "job",
+  "reviewReason": "Verify one independently authorized libfetch redirect with signed components, finite per-call budgets and fixed peer evidence.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/c-libfetch-relative-redirect.yml"
+}

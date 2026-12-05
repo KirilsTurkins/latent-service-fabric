@@ -10,6 +10,8 @@ use std::path::{Component, Path, PathBuf};
 pub struct TriggerInstallation {
     pub id: String,
     pub epoch: u64,
+    #[serde(default)]
+    pub start_paused: bool,
     pub configuration_file: PathBuf,
     pub credential_directory: PathBuf,
     pub credentials: Vec<TriggerCredentialFile>,
@@ -131,18 +133,41 @@ pub(super) fn derive(config: &NodeConfig) -> Result<Option<TriggerSettings>, Pla
         return Err(invalid("transactionalTriggers.credentials"));
     }
     if let Some(providers) = &config.providers {
-        if providers
-            .installation_identities()
-            .chain(providers.scalar_aliases.iter().map(|alias| &alias.identity))
-            .any(|identity| identity.id == value.id)
-        {
-            return Err(invalid("transactionalTriggers.providerIdentity"));
-        }
+        validate_provider_separation(providers, value, &configuration)?;
     }
     Ok(Some(TriggerSettings {
         installation: value.clone(),
         configuration,
     }))
+}
+
+fn validate_provider_separation(
+    providers: &super::ConfiguredProviders,
+    installation: &TriggerInstallation,
+    configuration: &TriggerConfig,
+) -> Result<(), PlatformError> {
+    if providers
+        .installation_identities()
+        .chain(providers.scalar_aliases.iter().map(|alias| &alias.identity))
+        .any(|identity| identity.id == installation.id)
+    {
+        return Err(invalid("transactionalTriggers.providerIdentity"));
+    }
+    if providers.events.as_ref().is_some_and(|events| {
+        let publisher = &events.configuration.endpoint;
+        let consumer = &configuration.endpoint;
+        publisher.peer == consumer.peer
+            && publisher.server_name == consumer.server_name
+            && events.credential_username.as_ref().is_some_and(|username| {
+                installation
+                    .credentials
+                    .iter()
+                    .any(|credential| credential.username.as_ref() == Some(username))
+            })
+    }) {
+        return Err(invalid("transactionalTriggers.distinctPublisherUser"));
+    }
+    Ok(())
 }
 
 fn token(value: &String, maximum: usize) -> bool {

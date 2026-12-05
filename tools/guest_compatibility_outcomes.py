@@ -31,7 +31,8 @@ DIAGNOSTIC_LABELS = {
         17: 'runtime-task-limit', 18: 'runtime-queue-limit', 19: 'runtime-timer-limit',
         20: 'runtime-executor-limit', 21: 'runtime-wait-limit', 22: 'runtime-result-limit',
         23: 'runtime-native-owner-limit', 24: 'native-thread-start-limit',
-        25: 'native-memory-exhausted', 26: 'guest-stack-exhausted'},
+        25: 'native-memory-exhausted', 26: 'guest-stack-exhausted', 27: 'runtime-owners-outstanding',
+        28: 'component-validation-failed'},
     'profile': {1: 'wasmtime-service-values-v1', 2: 'wasmtime-buffered-web-values-v1'},
 }
 DIAGNOSTIC_MEASUREMENTS = ('configured_bound', 'calculated_requirement', 'fixed_bytes',
@@ -40,7 +41,7 @@ CAUSES = {5: 'missing-provider', 8: 'denied-grant', 10: 'resource-exhausted',
           11: 'resource-exhausted', 12: 'resource-exhausted', 13: 'deadline', 14: 'deadline', 15: 'cancelled'}
 RESOURCE_DIMENSIONS = {10: 'guest-memory', 11: 'fuel', 17: 'tasks', 18: 'queues', 19: 'timers',
     20: 'executors', 21: 'waits', 22: 'results', 23: 'native-owners',
-    24: 'thread-total-starts', 25: 'native-memory', 26: 'guest-stack'}
+    24: 'thread-total-starts', 25: 'native-memory', 26: 'guest-stack', 27: 'runtime-owners'}
 CAUSES.update({reason: 'resource-exhausted' for reason in range(17, 27)})
 NODE_UNAVAILABLE = frozenset({'history-unavailable', 'observation-deadline', 'observation-limit',
                              'original-identifier-unavailable', 'target-unconfirmed'})
@@ -166,6 +167,11 @@ def diagnostic(error):
         if name in DIAGNOSTIC_LABELS and int(value) not in DIAGNOSTIC_LABELS[name]:
             return {'state': 'invalid-present'}
         retained[name] = value
+    if retained['reason'] == '27' and (
+            set(retained) != {'stage', 'reason', 'configured_bound', 'calculated_requirement'}
+            or retained['stage'] != '7' or retained['configured_bound'] != '0'
+            or not 1 <= int(retained['calculated_requirement']) <= 8192):
+        return {'state': 'invalid-present'}
     return {'state': 'observed', 'fields': retained}
 
 

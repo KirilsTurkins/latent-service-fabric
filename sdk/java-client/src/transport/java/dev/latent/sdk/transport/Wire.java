@@ -827,6 +827,7 @@ public final class Wire {
         result.putAllCounters(budget.map(value.counters()));
         for (var item : budget.list(value.unavailable(), 128)) result.addUnavailable(budget.text(item));
         if (value.streamQuarantinedConnections().isPresent()) result.setStreamQuarantinedConnections(budget.scalar(value.streamQuarantinedConnections().get()));
+        if (value.streamWaitingReads().isPresent()) result.setStreamWaitingReads(budget.scalar(value.streamWaitingReads().get()));
         return result.build();
     }
 
@@ -835,7 +836,8 @@ public final class Wire {
                 value.getScope(),
                 Map.copyOf(value.getCountersMap()),
                 value.getUnavailableList().stream().map(item -> item).toList(),
-                value.hasStreamQuarantinedConnections() ? Optional.of(value.getStreamQuarantinedConnections()) : Optional.empty());
+                value.hasStreamQuarantinedConnections() ? Optional.of(value.getStreamQuarantinedConnections()) : Optional.empty(),
+                value.hasStreamWaitingReads() ? Optional.of(value.getStreamWaitingReads()) : Optional.empty());
     }
 
     public static latent.control.v1.Release.PublicationRef toWire(Management.PublicationRef value) {

@@ -18,7 +18,9 @@ pub use captured::{CapturedIntent, IntentCaptureContext};
 pub use census::tenant_census_contribution;
 pub use inbox_replay::inspect_inbox;
 pub use ownership::{AttemptRetirement, PhysicalAttemptWork, RetiredAttempt};
-pub use payload_links::inspect_payload_reference;
+pub use payload_links::{
+    inspect_payload_reference, verify_retained_result_payload, ResultPayloadVerifier,
+};
 pub use record::{
     attempt_row_key, command_row_key, result_row_key, CommandRecord, DurableResult, InboxIdentity,
     SourceIdentity,
@@ -29,8 +31,9 @@ pub use retention::{
     RetentionRequest, RetiredCommand,
 };
 pub use validation::{
-    durable_row_format, inspect_inbox_terminal, validate_linked_row, validate_row, validate_view,
-    validate_view_observed, validate_view_observed_with_checkpoint,
+    durable_row_format, inspect_inbox_delivery, validate_linked_row, validate_row, validate_view,
+    validate_view_observed, validate_view_observed_with_checkpoint, InboxAbortSelector,
+    InboxDeliveryInspection,
 };
 pub use writer::{
     inspect, verify_inbox_scope, AdmissionDecision, AdmittedCommand, CompleteEnvelope,

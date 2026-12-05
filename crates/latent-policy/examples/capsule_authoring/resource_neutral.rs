@@ -149,25 +149,24 @@ pub(super) fn load(root: &Path) -> Result<inputs::Build> {
     ancestry["originalCapsule"] = original_capsule;
     ancestry["derivedCapsule"] = derived_capsule;
     ancestry["derivedDeployment"] = identity(&deployment);
-    let derivation = serde_json::to_vec(&ancestry)?;
-    for (path, media, bytes) in [
-        (
-            ORIGINAL,
-            "application/vnd.latent.build-observation.v1+json",
-            raw,
-        ),
+    let evidence_layers = [
+        (ORIGINAL, "application/vnd.latent.build-observation.v1+json"),
         (
             DERIVATION,
             "application/vnd.latent.resource.neutral-packaging.v1+json",
-            derivation,
         ),
-    ] {
+    ];
+    for (path, media) in evidence_layers {
         source.layers.push(PackageFile {
             path: path.into(),
             source: path.into(),
             role: LayerRole::Asset,
             media_type: media.into(),
         });
+    }
+    ancestry["derivedPackageSource"] = identity(&serde_json::to_vec(&source)?);
+    let derivation = serde_json::to_vec(&ancestry)?;
+    for ((path, media), bytes) in evidence_layers.into_iter().zip([raw, derivation]) {
         input.layers.push(LayerInput {
             path: path.into(),
             role: LayerRole::Asset,
@@ -204,6 +203,10 @@ fn packaging_observation(
     observation
         .materials
         .retain(|row| row.name != "package-inputs");
+    // The signed derivation and the package-inputs inventory both identify
+    // the derived package source. Keep its direct index when the bounded
+    // observation has a spare slot after all original compiler materials.
+    let index_source = observation.materials.len() + 4 <= ProvenanceLimits::default().max_materials;
     for (name, bytes) in [
         ("package-inputs", inventory_raw.as_slice()),
         ("resource-neutral-package-source", source_raw.as_slice()),
@@ -216,6 +219,9 @@ fn packaging_observation(
             input.layers[input.layers.len() - 1].bytes.as_slice(),
         ),
     ] {
+        if name == "resource-neutral-package-source" && !index_source {
+            continue;
+        }
         observation.materials.push(BuildMaterial {
             name: name.into(),
             digest: artifact_blob_digest(bytes).to_string(),

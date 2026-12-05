@@ -1,0 +1,82 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_BUILD_JOBS": "2",
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "CARGO_PROFILE_TEST_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Direct host stream buffers and original activation ownership",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain"
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Verify the selected Wasmtime source and compile the canonical stream fixture",
+        "run": "set -euo pipefail\npython -B -c 'from tools.host_codec_wasmtime import verify; print(verify()[\"patchSha256\"])'\nwasm-tools parse crates/latent-wasmtime/src/host/native-stream-outers.wat -o \"$RUNNER_TEMP/stream-outers.wasm\"\n",
+        "shell": "bash"
+      },
+      {
+        "env": {
+          "LSF_TEST_STREAM_OUTERS_COMPONENT": "${{ runner.temp }}/stream-outers.wasm"
+        },
+        "name": "Run the native stream ownership and budget refusal controls",
+        "run": "set -euo pipefail\ncargo test --locked -p latent-wasmtime --lib host::native_stream_outer_tests:: -- --nocapture | tee \"$RUNNER_TEMP/stream-ownership.txt\"\ngrep -Eq '^test result: ok\\. [1-9][0-9]* passed; 0 failed' \"$RUNNER_TEMP/stream-ownership.txt\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain the native test output",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "host-direct-stream-buffer-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/stream-ownership.txt",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 55
+  },
+  "jobId": "ownership",
+  "kind": "job",
+  "reviewReason": "Run the direct stream buffer controls with a compiled canonical stream fixture and the selected Wasmtime source.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/host-direct-stream-buffer.yml"
+}

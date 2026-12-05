@@ -36,6 +36,7 @@ MATERIALS = tuple(sorted(set((*RECIPE,
     'tools/sdk_provider_scenario.py', 'wit/host-abi-phase3-v5.json',
     'sdk/dotnet-guest/tools/http-errors/TaskWait.cs', 'sdk/dotnet-guest/tools/http-errors/Program.cs',
     'sdk/dotnet-guest/tools/http-errors/AggregateTaskWait.cs',
+    'sdk/dotnet-guest/tools/http-errors/MonitorCondition.cs',
     'sdk/dotnet-guest/tools/http-errors/TaskWait.targets', 'sdk/dotnet-guest/tools/http-errors/IdleTimerDriver.cs',
     'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.cs', 'sdk/dotnet-guest/tools/http-errors/ClosedFilesystem.targets',
     '.github/workflows/dotnet-finite-task-waits.yml'))))

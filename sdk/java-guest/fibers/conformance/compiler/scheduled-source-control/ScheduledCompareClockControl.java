@@ -17,7 +17,9 @@ public final class ScheduledCompareClockControl {
     }
     private static ScheduledThreadPoolExecutor pool() {
         ThreadFactory daemon = work -> { Thread thread = new Thread(work); thread.setDaemon(true); return thread; };
-        return new ScheduledThreadPoolExecutor(1, daemon);
+        var pool = new ScheduledThreadPoolExecutor(1, daemon);
+        pool.setRemoveOnCancelPolicy(true);
+        return pool;
     }
     private static ScheduledFuture<?> task(ScheduledThreadPoolExecutor pool, long delay) {
         return pool.schedule(() -> { throw new AssertionError("unexpected-dispatch"); }, delay, TimeUnit.NANOSECONDS);

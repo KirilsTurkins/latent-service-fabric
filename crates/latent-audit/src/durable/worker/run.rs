@@ -28,15 +28,18 @@ pub(super) fn run(shared: SharedOwner<Shared>, mut store: Store) {
                 .state
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            loop {
-                if let Some(f) = s.finish.take() {
+            'work: loop {
+                if let Some(f) = s.slots.iter_mut().find_map(|slot| slot.finish.take()) {
                     break Work::Finish(f);
                 }
-                if let Some((p, r)) = s.begin.take() {
+                if let Some((p, r)) = s.slots.iter_mut().find_map(|slot| slot.begin.take()) {
                     p.begun.store(true, Ordering::Release);
                     break Work::Command(Command::Begin(p, r));
                 }
-                if let Some(p) = s.pending.clone() {
+                for i in 0..s.slots.len() {
+                    let Some(p) = s.slots[i].pending.clone() else {
+                        continue;
+                    };
                     if !p.finishing.load(Ordering::Acquire)
                         && (p.abandoned.load(Ordering::Acquire)
                             || (s.closed
@@ -46,30 +49,27 @@ pub(super) fn run(shared: SharedOwner<Shared>, mut store: Store) {
                         if p.sequence.load(Ordering::Acquire) == 0
                             && !p.begun.load(Ordering::Acquire)
                         {
-                            s.pending = None;
+                            s.slots[p.slot].pending = None;
                             s.reserved_records -= 2;
                             s.reserved_bytes -= 2 * shared.limits.maximum_record_bytes;
-                            s.queued_bytes -= 16384;
+                            s.queued_bytes -= super::RECORD_QUEUE_BYTES;
                         } else if p.sequence.load(Ordering::Acquire) == 0 {
                             if !store.unhealthy {
-                                s.pending = None;
+                                s.slots[p.slot].pending = None;
                                 refund(&shared, &mut s, 2);
                             }
                         } else if !store.unhealthy {
                             p.finishing.store(true, Ordering::Release);
-                            break Work::Abandon(p);
+                            break 'work Work::Abandon(p);
                         }
                     }
                 }
                 if let Some(c) = s.queue.pop_front() {
                     break Work::Command(c);
                 }
-                if s.closed
-                    && (s.pending.is_none()
-                        || store.unhealthy
-                        || s.pending.as_ref().is_some_and(|p| p.recovered))
-                {
-                    s.summary.recovery_pending |= s.pending.is_some();
+                if s.closed && (store.unhealthy || s.pending().all(|p| p.recovered)) {
+                    let has_pending = s.pending().next().is_some();
+                    s.summary.recovery_pending |= has_pending;
                     break Work::Stop;
                 }
                 #[cfg(any(test, feature = "test-support"))]
@@ -252,7 +252,7 @@ fn complete(
     update(&mut s, store);
     if result.is_ok() {
         refund(shared, &mut s, 1);
-        s.pending = None;
+        s.slots[p.slot].pending = None;
     } else if !store.unhealthy {
         p.finishing.store(false, Ordering::Release);
         p.abandoned.store(true, Ordering::Release);
@@ -338,6 +338,7 @@ mod tests {
         let heap = record.heap_bytes().unwrap();
         let pending = prepared.allocate(
             Pending {
+                slot: 0,
                 shared: shared.downgrade(),
                 attempt: record,
                 sequence: AtomicU64::new(1),
@@ -353,7 +354,7 @@ mod tests {
         {
             let mut state = shared.state.lock().unwrap();
             update(&mut state, &store);
-            state.pending = Some(pending.clone());
+            state.slots[0].pending = Some(pending.clone());
             state.reserved_records = 1;
             state.reserved_bytes = limits.maximum_record_bytes;
         }
@@ -381,7 +382,10 @@ mod tests {
         assert!(pending.abandoned.load(Ordering::Acquire));
         {
             let state = shared.state.lock().unwrap();
-            assert!(AuditArc::ptr_eq(state.pending.as_ref().unwrap(), &pending));
+            assert!(AuditArc::ptr_eq(
+                state.slots[0].pending.as_ref().unwrap(),
+                &pending
+            ));
             assert_eq!(state.reserved_records, 1);
             assert_eq!(state.reserved_bytes, limits.maximum_record_bytes);
         }

@@ -15,7 +15,8 @@ from tools.rust_capsule_project import digest, inventory, read_file, snapshot, w
 
 class Compiler:
     def __init__(self, root: Path, sdk: Path, commands, *, offline_cache: Path | None = None,
-                 source_root: Path | None = None, application_closure=None, runtime_profile='go-component-async-v1'):
+                 source_root: Path | None = None, application_closure=None, runtime_profile='go-component-async-v1',
+                 sdk_module_proxy: Path | None = None):
         self.root, self.sdk, self.commands = root, sdk, commands
         self.source_root = source_root
         self.application_closure, self.isolation = application_closure, None
@@ -32,6 +33,13 @@ class Compiler:
         environment = commands.environment
         environment.update(GOTOOLCHAIN="local", GOWORK="off", GOFLAGS="-mod=readonly",
                            GOCACHE=str(root / "cache"), GOMODCACHE=str(root / "modules"))
+        if sdk_module_proxy is not None:
+            if application_closure is not None or offline_cache is not None or not sdk_module_proxy.is_dir():
+                raise ValueError("Go-SDK-module-proxy-requires-standalone-project")
+            # Go verifies the proxy's .mod and .zip against the SDK's go.sum
+            # when it imports them into this build's empty private module cache.
+            environment.update(GOPROXY=sdk_module_proxy.resolve(strict=True).as_uri(), GOSUMDB="off",
+                               GONOPROXY="none", GOPRIVATE="", GOVCS="*:off", GOENV="off")
         if application_closure is not None:
             if offline_cache is not None:
                 raise ValueError("captured-Go-build-cannot-use-an-additional-cache")
@@ -98,7 +106,8 @@ class Compiler:
         return self.commands.run(label, *command).decode("utf-8")
 
     def compile(self, source: Path, wit: Path, world: str, output: Path,
-                *, runtime_profile: str = 'go-component-async-v1') -> tuple[Path, dict]:
+                *, runtime_profile: str = 'go-component-async-v1', managed_heap_bytes: int | None = None,
+                managed_stack_bytes: int | None = None) -> tuple[Path, dict]:
         from tools.go_guest.activation import PROFILES, CHECKPOINT_PROFILES, TIMER_PROFILES, INITIALIZER_PROFILE, exports
         if runtime_profile not in {'go-component-async-v1', *PROFILES}:
             raise ValueError('go-runtime-profile-not-installed')
@@ -241,7 +250,8 @@ class Compiler:
                                    generated / "vendor/go.bytecodealliance.org/pkg", sdk=self.sdk,
                                    activation=activation, checkpoints=checkpoints, timers=timers, initializers=initializers,
                                    http_context=http_context, standard_log=standard_log, managed_idle=managed_idle,
-                                   network_context=network_context, queued_work=queued_work, bounded_stacks=bounded_stacks)
+                                   network_context=network_context, queued_work=queued_work, bounded_stacks=bounded_stacks,
+                                   managed_heap_bytes=managed_heap_bytes, managed_stack_bytes=managed_stack_bytes)
             self.commands.environment["GOFLAGS"] = "-mod=vendor -overlay=" + str(overlay_path)
             if selected_module is not None and selected_module["tags"]:
                 self.commands.environment["GOFLAGS"] += " -tags=" + ",".join(selected_module["tags"])

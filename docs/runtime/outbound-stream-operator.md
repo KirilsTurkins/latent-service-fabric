@@ -38,6 +38,31 @@ installation and its consumer bindings in a private `installation.json`:
 }
 ```
 
+Set `nonblocking` to `true` on the installation to select the optional guest
+companion. A connect may then remain in flight while the guest observes its
+readiness.
+
+For opted-in C clients using named IPv4 endpoints, set
+`installation.configuration.namedIpv4` and `installation.nonblocking` to
+`true`. Give the publication an explicit canonical TCP name and port and
+include `resolve-ipv4` and `connect` in its stream operations. Each successful
+lookup and each admitted connection consumes its own outbound request. DNS
+uses the configured resolver, validates the answer set, and retains the
+selected IPv4 address through the shorter of its TTL and the provider deadline.
+The connection revalidates the original publication grant and provider generation
+before using that address. The development installation supports this profile.
+[Named IPv4 workload and authority checks](../testing/evidence/c-named-ipv4-2026-12-05.json)
+
+Installing the v1 TCP provider enables bounded journal overlap for ordinary
+simultaneous reads and writes. The optional nonblocking companion uses the
+same journal owner. The journal reserves an attempt and a terminal record
+for each operation before admitting it. It permits up to four concurrent stream
+operations, including at most one monotonic clock read for a poll deadline,
+within the configured queue, disk and original memory limits. Other critical
+operations retain exclusive admission. After a restart, each unfinished
+sequence must be reconciled before the node admits a new critical attempt.
+The journal can read this history with either installation setting.
+
 Use an existing protected base node configuration with the Phase 3 budget,
 durable audit and capability-policy owners described in the
 [standalone reference](../reference/standalone-streams.md). Its credentials and
@@ -110,10 +135,19 @@ the exact signed publication selected for the consumer:
   "principal": {"kind": "administrator", "subject": "workflow-operator"},
   "destination": {"host": "127.0.0.1", "port": 32123, "transport": "tcp"},
   "operations": ["connect", "read", "ready", "inspect", "close", "chunk-bytes"],
+  "ceiling": {"operations": 32, "inputBytes": 4096, "outputBytes": 16384, "wallTimeMillis": 1500},
   "bindingId": "stream-installed",
   "policyId": "stream-allow"
 }
 ```
+
+For a publication that needs several destinations, replace `destination` with
+`destinations`, an array of one to eight distinct host, port and transport
+objects in the same format. The operator binds the complete set to its private
+state and uses it for both grant and revoke. Reordering the entries reopens the
+same owner. A one-entry array also reopens an existing single-destination owner.
+The installed provider still checks each requested connection against its
+configuration.
 
 The example limits the application to receiving data. It may open the
 connection, wait for readiness, read and inspect chunks, and close. Both
@@ -124,6 +158,19 @@ The field accepts a nonempty set of distinct operation names. Their order has
 no effect. Omitting it retains the existing eight-operation TCP policy. Reopen
 a restricted operator with the same selection when inspecting, revoking,
 recovering or adopting a generation. Its durable owner binds that selection.
+
+The optional `ceiling` limits the binding and the publication policy together.
+Supply all four nonnegative integers. The maximums and existing defaults are
+128 operations, 1,048,576 input bytes, 1,048,576 output bytes and 10,000 ms.
+A zero caps that dimension at zero. The node intersects these limits with its
+other grants and the activation's remaining budget. Use the same values when
+reopening this operator state to inspect, revoke or recover the original grant.
+
+On Linux, the authenticated node stored those four example limits in both the
+binding and the allow rule for a signed test publication. Omitting them on
+reopen left both records intact. Revocation retained the endpoint, operations
+and limits. Repeating it kept the same deny generation.
+[Authenticated operator results](../testing/evidence/stream-operator-grant-ceilings-2026-12-02.json)
 
 The digests above are placeholders. A publication identifier must use the
 canonical `publication:sha256:` prefix followed by 64 lowercase hexadecimal
@@ -147,8 +194,8 @@ python3.13 -m tools.outbound_stream_operator grant \
 The returned capability/policy pair belongs in the normal deployment's explicit
 grants. The helper applies one exact provider binding followed by an audited
 policy limited to the selected principal, consumer, publication and TCP
-destination. It uses all eight stream operations with finite original profile
-ceilings. It grants no HTTP authority, arbitrary destination or host TLS profile.
+destination. In this example both records carry the six receive-side operations
+and their selected ceilings. The grant applies only to the named TCP destination.
 The node still checks the binding, publication and provider currentness during
 actual admission and operations.
 
@@ -189,6 +236,11 @@ complete lower or upper bound on owners at any single instant. The observed
 quarantine count is already included in `stream_owners` and
 `stream_connections`; do not add it again.
 An outstanding opening can exist before any physical socket is created.
+
+`nodeUsage.streamWaitingReads` counts authorized reads that reached the socket
+and are waiting for it to become readable. The signed drain test waits for one
+such read while its peer holds the connection open. Once the drain finishes,
+the same node must report zero.
 Each provider's 32 registry rows are shared by live or retiring connections
 and pre-registration openings. A connect can therefore return `Exhausted`
 before pool admission if those rows are occupied, even when the pool has room.
@@ -336,6 +388,13 @@ force retirement: accepted sessions are never
 migrated, and their physical charges remain until cleanup. Repeating the same
 epoch is rejected without another rotation.
 
+A same-epoch rejection preserves the live connection, its pending read and its
+physical owner. Sending `SIGUSR1` for the already installed generation allows an
+active request to finish on its original connection. The publication status can
+arrive after the request finishes. It reports the same generation and
+`executionPermission: false`. The [signed SMTP runs](../testing/evidence/stream-same-generation-smtp-2026-12-04.json)
+observed both controls while the client was waiting for its greeting.
+
 Use `latent-dev stream-operator prepare-rotation` to construct a new private
 candidate for that existing reload rule. Keep the rotation record private and
 set `formatVersion` to `1`, `provider` to the exact `{id, tenant, service}` from
@@ -398,12 +457,28 @@ into the catalog. The original publication, principal, endpoint, client secret
 owner and all finite ceilings remain fixed. No receipt recovery resubmits a
 mutation or repeats a side effect.
 
+The Go SMTP workflow can exercise this sequence on a signed installed client.
+Select the published v7 client and enable both installed SMTP and provider
+rotation. It holds the original TCP greeting during reload and observes peer
+EOF while catalog publication is in progress. It then tries the old grant,
+adopts the replacement descriptor, applies the new grant and publishes the
+binding. The retained per-case results include the peer contacts and the two
+generation numbers reported by the running node.
+The held peer also waits for the installed provider to report one connection and
+one pending operation. The tenant journal ties that activation's read attempt
+to its conclusion by sequence. A read stopped before dispatch contributes zero
+unknown outcomes. A dispatched read with an uncertain result contributes one,
+which remains visible after the fresh invocation and revocation.
+
 `SIGUSR2` explicitly retires/drains streams under the existing 30-second
 deadline. Retained work remains charged; a timeout is not a refund. The owner
 count includes the registered connections and opening rows described above.
 A zero owner count is reported as `retirement-unconfirmed`: an empty
 logical snapshot does not establish physical kernel retirement. A nonzero count is
-reported as `retained-owners-not-refunded`. Drain permanently stops this stream
+reported as `retained-owners-not-refunded`. The drain result records the stream
+counters observed when the drain completed or reached its deadline. A subsequent
+status request may show fewer owners as the remaining work retires.
+Drain permanently stops this stream
 manager, so fresh work requires a normal node restart. `SIGINT` and `SIGTERM`
 retain their original shutdown path and interrupt a pending control operation.
 Restart uses the protected file's current generation and actual startup

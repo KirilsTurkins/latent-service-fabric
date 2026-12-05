@@ -822,3 +822,41 @@ fn unknown_or_unbounded_backend_dispositions_stay_private() {
         assert!(!public.to_string().contains("private"));
     }
 }
+
+#[test]
+fn preparation_failure_retains_the_binding_diagnostic_and_drops_unknown_fields() {
+    use latent_core::diagnostic::{ActivationDiagnostic, DiagnosticReason, DiagnosticStage};
+
+    let mut diagnostic =
+        ActivationDiagnostic::new(DiagnosticStage::Binding, DiagnosticReason::ProviderAbsent);
+    diagnostic.profile_digest = Some([0x42; 32]);
+    let valid = diagnostic.detail();
+    let mut invalid = valid.clone();
+    invalid
+        .fields
+        .insert("secret".into(), "/private/provider".into());
+    let response = proto::PlatformError {
+        code: "incompatible-contract".into(),
+        message: "private runtime text".into(),
+        retryable: false,
+        detail_items: [invalid, valid.clone()]
+            .into_iter()
+            .map(|detail| proto::ErrorDetail {
+                kind: detail.kind,
+                fields: detail.fields.into_iter().collect(),
+            })
+            .collect(),
+    };
+    let status = Status::with_details(
+        Code::FailedPrecondition,
+        "private",
+        response.encode_to_vec().into(),
+    );
+    let failure = Failure::from_status(&status);
+    assert_eq!(
+        failure.error["details"],
+        json!([{"kind":valid.kind, "fields":valid.fields}])
+    );
+    assert!(failure.request_dispatched);
+    assert!(failure.outcome_known);
+}

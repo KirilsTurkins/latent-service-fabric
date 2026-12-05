@@ -16,6 +16,15 @@ identify the authenticated component/compiler sources and remaining composed
 runtime proof. A WAC parser result, source-graph receipt or retained old native
 tuple cannot qualify the combined current host.
 
+Create a project with `python tools/rust_capsule.py new my-service --runtime-profile rust-standard-owned-thread-v1`
+and build it with the matching prepared sysroot using `--standard-runtime`.
+The ordinary Cargo compiler checks the application, selected dependencies and binding inputs.
+After a successful link, the current builder reports the outstanding private executor and canonical ABI
+qualification in `compatibility-report.json`. The output directory retains the original Core module,
+the selected runtime receipt and the counts of linked private function imports in
+`rust-thread-linked-core.json`. The counts describe Core declarations. Execution and package
+admission require independent qualification. Earlier compiler errors appear in the normal build log.
+
 The original clock PAL implements the `std::time` platform
 calls beneath ordinary `Instant::now` and `SystemTime::now`. It replaces
 the pinned Rust 1.97.1 unsupported time selector with an LSF clock PAL for
@@ -81,6 +90,24 @@ destructor-cycle/sentinel cases assert that owners remain charged on failure;
 they are not reset, retried or reported as successful runtime retirement. The
 native allocator trace delegates to the real `System` allocator and records
 ordering, not guest allocator/RSS measurements or scheduling qualification.
+
+## Outbound TCP through the standard library
+
+Create a project with `python3 tools/rust_capsule.py new client --runtime-profile rust-standard-tcp-v1`.
+The profile uses Rust 1.97.1 and applies a captured platform implementation to `std::net::TcpStream`.
+Application and dependency code use ordinary numeric IPv4 socket addresses, blocking reads and writes,
+read and write timeouts, send half-close, peer address reporting and EOF. A protected stream installation
+and a grant for the exact destination, port and TCP transport are required. The installation sets the
+lifetime transfer allowance on each connection. Individual WIT reads and writes carry up to 16 KiB.
+The SDK gives the component a suspendable entry while keeping the dependency API synchronous.
+
+Run `tools/qualify_rust_standard_tcp.py` with the pinned Rust binary directory, the five native products
+from the signed stream job and a fresh output directory. It captures an external Cargo dependency,
+builds offline, and runs its original source on both stock Rust and the signed node. The seven cases
+cover missing and revoked grants, an alternate endpoint, send half-close, fragmented reads, a 16,403-byte
+echo, a read timeout and a fresh call. Linux returned `WouldBlock` at its receive timeout and the
+component returned `TimedOut`. The open Rust work includes hostname resolution, reactor readiness,
+TLS and composition with the owned-thread profile. [Signed observations](../../docs/testing/evidence/rust-standard-tcp-2026-12-05.json)
 
 ## Owned std build and ordinary clock control
 

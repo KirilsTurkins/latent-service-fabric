@@ -3448,6 +3448,15 @@ fn shared_profile_vectors() {
         );
         assert!(value.tenant_usage.as_ref().unwrap().stream_quarantined_connections.is_none(), "redacted-capability-provider-inspection.tenant_usage.stream_quarantined_connections.presence");
         assert!(
+            value
+                .tenant_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "redacted-capability-provider-inspection.tenant_usage.stream_waiting_reads.presence"
+        );
+        assert!(
             value.node_usage.is_none(),
             "redacted-capability-provider-inspection.node_usage.presence"
         );
@@ -3518,6 +3527,15 @@ fn shared_profile_vectors() {
             "missing-provider-plan-not-zero-usage.node_usage.unavailable.1"
         );
         assert!(value.node_usage.as_ref().unwrap().stream_quarantined_connections.is_none(), "missing-provider-plan-not-zero-usage.node_usage.stream_quarantined_connections.presence");
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "missing-provider-plan-not-zero-usage.node_usage.stream_waiting_reads.presence"
+        );
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "missing-provider-plan-not-zero-usage.state"
@@ -3534,6 +3552,7 @@ fn shared_profile_vectors() {
                 ]),
                 unavailable: vec![],
                 stream_quarantined_connections: Some(0_u64),
+                ..Default::default()
             }),
             state: "binding-plan-unavailable".into(),
             ..Default::default()
@@ -3603,6 +3622,15 @@ fn shared_profile_vectors() {
             0_u64,
             "observed-stream-quarantine-zero.node_usage.stream_quarantined_connections"
         );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "observed-stream-quarantine-zero.node_usage.stream_waiting_reads.presence"
+        );
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "observed-stream-quarantine-zero.state"
@@ -3619,6 +3647,7 @@ fn shared_profile_vectors() {
                 ]),
                 unavailable: vec![],
                 stream_quarantined_connections: Some(1_u64),
+                ..Default::default()
             }),
             state: "binding-plan-unavailable".into(),
             ..Default::default()
@@ -3680,9 +3709,113 @@ fn shared_profile_vectors() {
             1_u64,
             "observed-stream-quarantine-retained.node_usage.stream_quarantined_connections"
         );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_none(),
+            "observed-stream-quarantine-retained.node_usage.stream_waiting_reads.presence"
+        );
         assert_eq!(
             value.state, "binding-plan-unavailable",
             "observed-stream-quarantine-retained.state"
+        );
+    }
+    {
+        let value = ListCapabilitiesResponse {
+            capabilities: vec![],
+            node_usage: Some(CapabilityResourceUsage {
+                scope: "node".into(),
+                counters: BTreeMap::from([
+                    ("stream_connections".into(), 1_u64),
+                    ("stream_pending_operations".into(), 1_u64),
+                ]),
+                unavailable: vec![],
+                stream_waiting_reads: Some(1_u64),
+                ..Default::default()
+            }),
+            state: "binding-plan-unavailable".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            value.capabilities.len(),
+            0,
+            "observed-stream-waiting-read.capabilities.count"
+        );
+        assert!(
+            value.page.is_none(),
+            "observed-stream-waiting-read.page.presence"
+        );
+        assert!(
+            value.revision.is_none(),
+            "observed-stream-waiting-read.revision.presence"
+        );
+        assert!(
+            value.tenant_usage.is_none(),
+            "observed-stream-waiting-read.tenant_usage.presence"
+        );
+        assert!(
+            value.node_usage.is_some(),
+            "observed-stream-waiting-read.node_usage.presence"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().scope,
+            "node",
+            "observed-stream-waiting-read.node_usage.scope"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters.len(),
+            2,
+            "observed-stream-waiting-read.node_usage.counters.count"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_connections"],
+            1_u64,
+            "observed-stream-waiting-read.node_usage.counters.0"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().counters["stream_pending_operations"],
+            1_u64,
+            "observed-stream-waiting-read.node_usage.counters.1"
+        );
+        assert_eq!(
+            value.node_usage.as_ref().unwrap().unavailable.len(),
+            0,
+            "observed-stream-waiting-read.node_usage.unavailable.count"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_quarantined_connections
+                .is_none(),
+            "observed-stream-waiting-read.node_usage.stream_quarantined_connections.presence"
+        );
+        assert!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .is_some(),
+            "observed-stream-waiting-read.node_usage.stream_waiting_reads.presence"
+        );
+        assert_eq!(
+            value
+                .node_usage
+                .as_ref()
+                .unwrap()
+                .stream_waiting_reads
+                .unwrap(),
+            1_u64,
+            "observed-stream-waiting-read.node_usage.stream_waiting_reads"
+        );
+        assert_eq!(
+            value.state, "binding-plan-unavailable",
+            "observed-stream-waiting-read.state"
         );
     }
     {

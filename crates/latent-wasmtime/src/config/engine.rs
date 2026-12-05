@@ -37,6 +37,9 @@ pub enum NativeThreadProfile {
     #[cfg(feature = "development-rust-http-combined")]
     #[serde(rename = "rust-context40-combined-http-diagnostic-v1")]
     RustContext40CombinedHttpDiagnosticV1,
+    #[cfg(feature = "development-rust-worker-http")]
+    #[serde(rename = "rust-context40-worker-http-v1")]
+    RustContext40WorkerHttpV1,
 }
 impl NativeThreadProfile {
     #[must_use]
@@ -49,6 +52,8 @@ impl NativeThreadProfile {
             Self::RustContext40CombinedHttpDiagnosticV1 => {
                 crate::component_threading::RUST_COMBINED_HTTP_PROFILE
             }
+            #[cfg(feature = "development-rust-worker-http")]
+            Self::RustContext40WorkerHttpV1 => crate::component_threading::RUST_WORKER_HTTP_PROFILE,
         }
     }
     pub(crate) const fn verification_bytes(self) -> usize {
@@ -62,6 +67,10 @@ impl NativeThreadProfile {
             }
             #[cfg(feature = "development-rust-http-combined")]
             Self::RustContext40CombinedHttpDiagnosticV1 => {
+                crate::component_threading::RUST_COMBINED_HTTP_WORK_BYTES
+            }
+            #[cfg(feature = "development-rust-worker-http")]
+            Self::RustContext40WorkerHttpV1 => {
                 crate::component_threading::RUST_COMBINED_HTTP_WORK_BYTES
             }
         }

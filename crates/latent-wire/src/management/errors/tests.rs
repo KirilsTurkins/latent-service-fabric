@@ -224,7 +224,7 @@ fn output_compacts_spare_capacity_and_obeys_one_aggregate_retained_budget() {
             .collect();
         source.push(receipt);
     }
-    let output = public_details(source, &limits, 128);
+    let output = public_details(source, &limits, 128, false);
     assert!(!output.is_empty() && output.len() < 16);
     let mut retained = 128 + output.capacity() * std::mem::size_of::<proto::ErrorDetail>();
     for detail in &output {
@@ -247,13 +247,44 @@ fn excessive_source_counts_and_capacity_take_a_bounded_fallback() {
     let mut sparse =
         Vec::with_capacity(limits.max_response_bytes / std::mem::size_of::<ErrorDetail>() + 1);
     sparse.push(mutation("apply"));
-    assert!(public_details(sparse, &limits, 128).is_empty());
-    assert!(public_details(vec![mutation("apply"); 17], &limits, 128).is_empty());
+    assert!(public_details(sparse, &limits, 128, false).is_empty());
+    assert!(public_details(vec![mutation("apply"); 17], &limits, 128, false).is_empty());
     let mut source = mutation("apply");
     source.kind = String::with_capacity(4097);
     source.kind.push_str("deployment-mutation");
-    assert!(public_details(vec![source], &limits, 128).is_empty());
+    assert!(public_details(vec![source], &limits, 128, false).is_empty());
     let mut restricted = limits;
     restricted.auth.max_platform_error_fields = 4;
-    assert!(public_details(vec![mutation("apply")], &restricted, 128).is_empty());
+    assert!(public_details(vec![mutation("apply")], &restricted, 128, false).is_empty());
+}
+
+#[test]
+fn preparation_retains_only_current_closed_diagnostics_on_its_management_path() {
+    use latent_core::diagnostic::{ActivationDiagnostic, DiagnosticReason, DiagnosticStage};
+
+    let limits = ManagementLimits::default();
+    let mut diagnostic =
+        ActivationDiagnostic::new(DiagnosticStage::Binding, DiagnosticReason::ProviderAbsent);
+    diagnostic.profile_digest = Some([0x42; 32]);
+    diagnostic.configured_bound = Some(u64::MAX);
+    let valid = diagnostic.detail();
+    let mut invalid = valid.clone();
+    invalid
+        .fields
+        .insert("path".into(), "/private/provider".into());
+    let mut execution = valid.clone();
+    execution.fields.insert("stage".into(), "5".into());
+
+    let wire = decoded(&preparation_status(
+        failure(vec![invalid, execution, valid.clone()]),
+        &limits,
+    ));
+    assert_eq!(wire.detail_items.len(), 1);
+    assert_eq!(wire.detail_items[0].kind, valid.kind);
+    for (key, value) in &valid.fields {
+        assert_eq!(&wire.detail_items[0].fields[key], value);
+    }
+    assert!(decoded(&platform_status(failure(vec![valid]), &limits))
+        .detail_items
+        .is_empty());
 }

@@ -1,12 +1,64 @@
 # Owned Rust thread source checkpoint
 
-This is implementation source for the explicit cooperative
-`lsf-rust-std-owned-thread-runtime-v1` profile. It is not selected by a shipping
-application runtime, and no signed ordinary `std::thread` or ThreadPool result
-is claimed. The normal builder recognizes the explicit source profile and
-refuses application compilation while its private component graph is
-unqualified. The existing clock, logging, entropy, `no_std`/`alloc` and explicit
-async profiles retain their separate execution evidence.
+The ordinary offline Rust SDK CLI can package an application that uses the
+captured thread sysroot and the authenticated default ThreadPool ABI. A project
+selects `rust-standard-owned-thread-v1` and supplies its usual captured Cargo
+dependencies. The contracts tool and node for the 64-bit worker generation use
+the same `latent-component-threading/rust-thread-worker-u64-catalogue` Cargo
+feature. The operator selects `rust-context40-sync-cooperative-v1` on the node.
+The builder retains the project's own memory, time and capability limits.
+
+The compiler's original core, derived public core, normal encoder output and
+wrapped component each have a digest in `rust-thread-component.json`. The
+native contracts tool validates the original executor graph and the actual
+encoded component. It derives the packaged async WIT from that component.
+Applications outside the verified ABI retain their ordinary linked core and a
+compatibility report. Plain thread-only applications and CPU checkpoints have separate qualification requirements.
+
+The outside project `neighbourhood-quantities` builds through the published
+`futures-executor` thread-pool API. Two default pools exchange 83 over a
+standard channel and return 84. Cold, warm and post-error calls each returned
+`outside-quantities:84` on the signed standalone node. The same package
+returned its declared application error and then greeted Ada. Each of the five
+calls retired its measured runtime owners. [Signed observations](evidence/rust-normal-thread-package-2026-12-03.json)
+
+## Two default ThreadPools with WASI HTTP
+
+The ordinary Cargo builder also supports the selected async greeting ABI with
+two independent default pools and the maintained WASI HTTP adapter. Prepare
+the owned thread sysroot and HTTP runtime using their existing installers, then
+install the worker-capable composer alongside the adapter.
+
+~~~sh
+python3 -B tools/rust_wasi_http_worker_composer.py --runtime "$HTTP_RUNTIME"
+python3 -B tools/rust_capsule.py build "$PROJECT" --offline \
+  --repository "$PROJECT_REPOSITORY" --output "$OUTPUT" \
+  --standard-runtime "$THREAD_SYSROOT" --http-runtime "$HTTP_RUNTIME" \
+  --contracts-tool "$CONTRACTS" --packager "$PACKAGER" \
+  --executable-approval "$REVIEWED_CARGO_INPUT_IDENTITY"
+~~~
+
+The source world declares the async public API, activation, native threads,
+monotonic and wall clocks, and streaming HTTP. The final package records the
+four interfaces retained by the composed graph. WAC 0.11.0 wires the original
+application to the prepared adapter and forwarding root. The host checks both
+component envelopes and recomputes the original Cargo code and data proof.
+
+Build the node with the Cargo feature `latentd/development-rust-worker-http`
+and the package tools with `latent-packaging/development-rust-worker-http`.
+On Linux x86-64 select `local-experimental-v1` and the engine threading profile
+`rust-context40-worker-http-v1`. The operator supplies four independent
+grants and ten Native owners for this programme. The node prepays the 96 MiB
+experimental verification reservation from its source cache. Qualification of
+the verifier's physical peak across all admitted inputs remains open.
+
+The signed project used Waki 0.5.1 and golem-wasi-http 0.2.0. While its first
+pool waited for response headers, the second consumed a partial body, decoded
+JSON, and issued a second request. The peer observed four requests. The call
+used 1,235,858 fuel and peaked at 12,577,726 bytes under the project's original
+16 MiB ceiling. The missing-grant call spent zero fuel, the foreign peer
+received zero connections, and all 18 active owner counters returned to zero.
+[Signed observations](evidence/rust-worker-http-normal-sdk-2026-12-03.json)
 
 The selected target is Rust 1.97.1, commit
 `8bab26f4f68e0e26f0bb7960be334d5b520ea452`,
@@ -444,6 +496,21 @@ Before any supported runtime claim, the remaining minimum delivery is:
 
 Issues #743 and #689 remain open. These sources do not establish all standard
 threading, Tokio/Rayon, hook, socket, multicore or general crates.io support.
+
+Rust panic locations include the path to compiled registry sources. The SDK
+remaps those paths, the source checkout and the build directory when compiling
+the trusted HTTP adapter. Two checkouts with separate Cargo caches produced
+the same 293,637-byte adapter. The native verifier checks the complete routing
+graph for that build and retains the previously signed graph. Seven changed or
+unrelated inputs were refused.
+
+A newly captured outside project ran on three fresh nodes with this adapter.
+On each node the second pool completed both requests before the first pool
+received its original response. The peer saw four requests and the foreign
+endpoint saw zero. During an earlier cold run the five-second admission
+deadline expired before guest entry. Each subsequent fresh node returned
+permission denied for the missing grant and then ran the authorized package.
+[Compiler, signed peer and deadline observations](evidence/rust-worker-http-reproducible-adapter-2026-12-03.json)
 
 ## 31 October: matched repaired compiler and ordinary native origin
 

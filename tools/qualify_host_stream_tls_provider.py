@@ -49,6 +49,7 @@ ABORT_CASES = frozenset("tests::sockets::" + name for name in (
     "abort_both_unpolled_tls_control_releases_slot_without_dispatch",
     "abort_both_after_tls_peer_close_notify_retires_original_owner",
     "abort_both_cancels_tls_ciphertext_flush_under_real_backpressure",
+    "unavailable_completion_audit_preserves_accepted_tls_plaintext",
     "dropped_write_with_synthetically_held_tls_ciphertext_retains_original_owners",
 ))
 KERNEL_CASE = 'tests::kernel::current_linux_pressure_and_active_close_distinguish_kernel_tail_from_fd_refund'
@@ -118,6 +119,28 @@ def outcomes(raw: bytes, expected: set[str]) -> list[str]:
             or totals != [(str(len(expected)).encode(), b"0", b"0", b"0", b"0")]):
         raise ValueError("tls-provider-reference-missing-or-failed-case")
     return sorted(names)
+
+
+def established_socket_buffers(raw: bytes) -> dict:
+    case = b"tests::tls::current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners"
+    lines = raw.splitlines()
+    if len(raw) > 65536 or lines.count(b"test " + case + b" ... ok") != 1:
+        raise ValueError("tls-provider-reference-buffer-case")
+    values = {}
+    for line in lines:
+        if not line.startswith(b"TLS_SOCKET_BUFFERS"):
+            continue
+        row = re.fullmatch(rb"TLS_SOCKET_BUFFERS tls12=(true|false) send=(\d{1,8}) receive=(\d{1,8}) allowance=(\d{1,8})", line)
+        if row is None:
+            raise ValueError("tls-provider-reference-buffer-record")
+        version = "TLS 1.2" if row[1] == b"true" else "TLS 1.3"
+        send, receive, allowance = map(int, row.groups()[1:])
+        if version in values or min(send, receive) == 0 or send + receive > allowance or allowance != 96 * 1024:
+            raise ValueError("tls-provider-reference-buffer-allowance")
+        values[version] = {"sendBytes": send, "receiveBytes": receive, "allowanceBytes": allowance}
+    if set(values) != {"TLS 1.2", "TLS 1.3"}:
+        raise ValueError("tls-provider-reference-buffer-protocols")
+    return values
 
 
 def compiled_tls(root: Path, inventory: Path, target: Path) -> dict:
@@ -192,6 +215,10 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
     validate_obligations(available, skipped)
     raw = command([str(executable.executable), "--test-threads=1"], "tests", suite["timeoutSeconds"], 4 * 1024 * 1024)
     cases = outcomes(raw, set(available))
+    buffer_case = "tests::tls::current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners"
+    buffer_run = command([str(executable.executable), "--exact", buffer_case, "--show-output", "--test-threads=1"],
+                         "established-socket-buffers", suite["timeoutSeconds"], 65536)
+    established = established_socket_buffers(buffer_run)
     clean()
     after = snapshot(root)
     if before != after:
@@ -199,7 +226,7 @@ def qualify(root: Path, output: Path, revision: str) -> dict:
     receipt = {"schemaVersion": "lsf.host-tls-provider-reference.v1", "sourceRevision": revision,
                "compiler": compiler, "compiledTls": libraries, "sourceBefore": before,
                "sourceAfter": after, "testExecutableSha256": digest_file(executable.executable, 1024 * 1024 * 1024),
-               "cases": cases, "ignored": [], "testExitCode": 0,
+               "cases": cases, "ignored": [], "testExitCode": 0, "establishedSocketBuffers": established,
                "accountingQualified": False, "productionInstallation": False,
                "nativeStackQualified": False, "kernelAccountingQualified": False,
                "signedComponentQualified": False}

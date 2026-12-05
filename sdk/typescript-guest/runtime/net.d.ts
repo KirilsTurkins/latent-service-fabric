@@ -37,12 +37,13 @@ export class Socket {
   end(data: string | Uint8Array, callback?: () => void): this;
   end(data: string, encoding: BufferEncoding, callback?: () => void): this;
   destroy(error?: Error): this;
-  pause(): this; resume(): this;
+  pause(): this; resume(): this; isPaused(): boolean;
   setTimeout(milliseconds: number, callback?: () => void): this;
   readonly connecting: boolean; readonly pending: boolean; readonly destroyed: boolean;
   readonly closed: boolean; readonly readable: boolean; readonly writable: boolean;
   readonly readableEnded: boolean; readonly writableEnded: boolean; readonly writableFinished: boolean;
-  readonly writableLength: number; readonly writableHighWaterMark: number;
+  readonly readableFlowing: boolean | null; readonly readableLength: number;
+  readonly writableLength: number; readonly writableHighWaterMark: number; readonly writableNeedDrain: boolean;
   readonly bytesRead: number; readonly bytesWritten: number;
   readonly timeout: number | undefined; readonly remotePort: number | undefined;
   readonly readyState: 'opening' | 'open' | 'readOnly' | 'writeOnly' | 'closed';
@@ -51,5 +52,11 @@ export function createConnection(options: TcpConnectOptions, listener?: () => vo
 export function createConnection(port: number | string, host?: string, listener?: () => void): Socket;
 export function createConnection(port: number | string, listener?: () => void): Socket;
 export const connect: typeof createConnection;
-declare const net: {Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;};
+export function isIP(input: string): 0 | 4 | 6;
+export function isIPv4(input: string): boolean;
+export function isIPv6(input: string): boolean;
+declare const net: {
+  Socket: typeof Socket; createConnection: typeof createConnection; connect: typeof connect;
+  isIP: typeof isIP; isIPv4: typeof isIPv4; isIPv6: typeof isIPv6;
+};
 export default net;

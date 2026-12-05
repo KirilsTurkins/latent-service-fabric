@@ -10,11 +10,19 @@ LOGGING_PROFILE = 'c-standard-stdio-v1'
 COMBINED_PROFILE = 'c-standard-facilities-v1'
 FETCH_PROFILE = 'c-libfetch-http-v1'
 FETCH_STANDARD_PROFILE = 'c-libfetch-clock-entropy-v1'
+FETCH_REDIRECT_PROFILE = 'c-libfetch-relative-redirect-v1'
 STREAM_PROFILE = 'c-stream-clock-entropy-v1'
 STREAM_STDIO_PROFILE = 'c-stream-clock-entropy-stdio-v1'
-FETCH_PROFILES = (FETCH_PROFILE, FETCH_STANDARD_PROFILE)
-STREAM_PROFILES = (STREAM_PROFILE, STREAM_STDIO_PROFILE)
-STDIO_PROFILES = (LOGGING_PROFILE, COMBINED_PROFILE, STREAM_STDIO_PROFILE)
+NONBLOCKING_PROFILE = 'c-stream-nonblocking-v2'
+NONBLOCKING_STDIO_PROFILE = 'c-stream-nonblocking-stdio-v2'
+NAMED_IPV4_PROFILE = 'c-stream-named-ipv4-stdio-v1'
+NAMED_IPV4_HEADER = 'include/lsf/named-ipv4.h'
+NAMED_IPV4_IMPORT = 'latent:network-named-ipv4/addresses@0.1.0'
+NONBLOCKING_PROFILES = (NONBLOCKING_PROFILE, NONBLOCKING_STDIO_PROFILE, NAMED_IPV4_PROFILE)
+STREAM_STDIO_PROFILES = (STREAM_STDIO_PROFILE, NONBLOCKING_STDIO_PROFILE, NAMED_IPV4_PROFILE)
+FETCH_PROFILES = (FETCH_PROFILE, FETCH_STANDARD_PROFILE, FETCH_REDIRECT_PROFILE)
+STREAM_PROFILES = (STREAM_PROFILE, STREAM_STDIO_PROFILE, *NONBLOCKING_PROFILES)
+STDIO_PROFILES = (LOGGING_PROFILE, COMBINED_PROFILE, *STREAM_STDIO_PROFILES)
 STDIO_ADAPTER_PROFILES = (LOGGING_PROFILE, COMBINED_PROFILE)
 DEFAULT = 'closed-synchronous-v1'
 IMPORTS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0', 'latent:random/random@0.1.0')
@@ -22,15 +30,23 @@ SUPPORTED = frozenset((DEFAULT, PROFILE, LOGGING_PROFILE, COMBINED_PROFILE, *FET
 PROFILE_IMPORTS = {PROFILE: IMPORTS, LOGGING_PROFILE: ('latent:log/log@0.1.0',),
                    COMBINED_PROFILE: (*IMPORTS, 'latent:log/log@0.1.0'),
                    FETCH_PROFILE: ('latent:http/streaming@0.3.0',)}
+PROFILE_IMPORTS[FETCH_REDIRECT_PROFILE] = PROFILE_IMPORTS[FETCH_PROFILE]
 PROFILE_IMPORTS[FETCH_STANDARD_PROFILE] = (*PROFILE_IMPORTS[FETCH_PROFILE], *IMPORTS)
 PROFILE_IMPORTS[STREAM_PROFILE] = ('latent:network/streams@0.1.0', *IMPORTS)
 PROFILE_IMPORTS[STREAM_STDIO_PROFILE] = (*PROFILE_IMPORTS[STREAM_PROFILE], 'latent:log/log@0.1.0')
+PROFILE_IMPORTS[NONBLOCKING_PROFILE] = (*PROFILE_IMPORTS[STREAM_PROFILE], 'latent:network-nonblocking/streams@0.2.0')
+PROFILE_IMPORTS[NONBLOCKING_STDIO_PROFILE] = (*PROFILE_IMPORTS[NONBLOCKING_PROFILE], 'latent:log/log@0.1.0')
+PROFILE_IMPORTS[NAMED_IPV4_PROFILE] = (*PROFILE_IMPORTS[NONBLOCKING_STDIO_PROFILE], NAMED_IPV4_IMPORT)
 PROFILE_SOURCES = {PROFILE: ('standard-clock-entropy.c',), LOGGING_PROFILE: ('standard-stdio.c',),
                    COMBINED_PROFILE: ('standard-clock-entropy.c', 'standard-stdio.c'),
                    FETCH_PROFILE: ('libfetch/fetch.c', 'libfetch/http.c', 'closed-file-abi.c')}
+PROFILE_SOURCES[FETCH_REDIRECT_PROFILE] = PROFILE_SOURCES[FETCH_PROFILE]
 PROFILE_SOURCES[FETCH_STANDARD_PROFILE] = (*PROFILE_SOURCES[FETCH_PROFILE], 'standard-clock-entropy.c')
 PROFILE_SOURCES[STREAM_PROFILE] = ('standard-clock-entropy.c', 'standard-streams.c', 'standard-resolver.c')
 PROFILE_SOURCES[STREAM_STDIO_PROFILE] = (*PROFILE_SOURCES[STREAM_PROFILE], 'standard-stdio.c')
+PROFILE_SOURCES[NONBLOCKING_PROFILE] = PROFILE_SOURCES[STREAM_PROFILE]
+PROFILE_SOURCES[NONBLOCKING_STDIO_PROFILE] = PROFILE_SOURCES[STREAM_STDIO_PROFILE]
+PROFILE_SOURCES[NAMED_IPV4_PROFILE] = PROFILE_SOURCES[NONBLOCKING_STDIO_PROFILE]
 RECIPE = ('tools/c_guest/standard_facilities.py',)
 # The precompiled libc may extract other strong definitions from a member
 # needed by an unchanged dependency. Bind ordinary selected-source calls and
@@ -38,7 +54,7 @@ RECIPE = ('tools/c_guest/standard_facilities.py',)
 FETCH_CLOSED_SYMBOLS = ('open', 'close', 'fstat', 'mmap', 'munmap', 'realpath',
                         'getcwd', 'glob', 'globfree', 'abort', 'exit')
 STREAM_SYMBOLS = ('socket', 'connect', 'bind', 'send', 'recv', 'read', 'write', 'shutdown', 'close', 'poll',
-                  'fcntl', 'getsockopt', 'setsockopt')
+                  'fcntl', 'getsockopt', 'setsockopt', 'getpeername')
 STREAM_HEADER = 'include/lsf/standard-streams.h'
 RESOLVER_SOURCE = 'standard-resolver.c'
 SDK_SOURCE_PREFIX = 'vendor/lsf/sdk/c-guest/src/'
@@ -47,6 +63,8 @@ SDK_SOURCE_PREFIX = 'vendor/lsf/sdk/c-guest/src/'
 def captured_sources(profile, files):
     """Select only sources present in the already-verified SDK snapshot."""
     sources = PROFILE_SOURCES[profile]
+    if profile == FETCH_REDIRECT_PROFILE and SDK_SOURCE_PREFIX + 'libfetch/relative-redirect.h' not in files:
+        raise ValueError('c-libfetch-relative-redirect-sdk-input-missing')
     if profile in STREAM_PROFILES and SDK_SOURCE_PREFIX + RESOLVER_SOURCE not in files:
         return tuple(name for name in sources if name != RESOLVER_SOURCE)
     return sources
@@ -65,12 +83,14 @@ def selected_profile(project, graph=None):
 def compiler_defines(profile, defines, *, numeric_resolver=False):
     """The selected GNU-cookie port owns its declaration feature selection."""
     if profile in STREAM_PROFILES:
-        reserved = {'LSF_C_STREAM_NETWORK', 'LSF_C_STREAM_STDIO', 'LSF_C_STANDARD_STREAMS_H', 'MSG_NOSIGNAL', 'POLLPRI', 'POLLRDBAND',
+        reserved = {'LSF_C_STREAM_NETWORK', 'LSF_C_STREAM_STDIO', 'LSF_C_STREAM_NONBLOCKING', 'LSF_C_NAMED_IPV4', 'LSF_C_NAMED_IPV4_H', '__lsf_c_resolve_named_ipv4', 'LSF_C_STANDARD_STREAMS_H', 'MSG_NOSIGNAL', 'POLLPRI', 'POLLRDBAND',
                     'POLLWRBAND', 'SO_KEEPALIVE', 'SOL_IP', 'abort', '__lsf_c_abort', 'net_stdio_write',
                     '__lsf_c_stdio_initialize', *STREAM_SYMBOLS,
                     *('__imported_wasi_snapshot_preview1_' + name for name in
                       ('fd_write', 'fd_fdstat_get', 'fd_seek', 'fd_close')),
                     *('__lsf_c_net_' + name for name in STREAM_SYMBOLS)}
+        if profile in NONBLOCKING_PROFILES:
+            reserved.update(('SO_ERROR', 'SOCK_NONBLOCK', 'O_NONBLOCK', 'MSG_DONTWAIT'))
         if numeric_resolver:
             reserved.update(('getaddrinfo', 'freeaddrinfo'))
         if any(value.split('=', 1)[0] in reserved for value in defines):
@@ -79,15 +99,21 @@ def compiler_defines(profile, defines, *, numeric_resolver=False):
         # needed symbol. Keep the SDK's source-level trap distinct, as in the
         # existing HTTP source profile; both paths remain non-returning traps.
         selected = (*defines, 'LSF_C_STREAM_NETWORK=1', 'abort=__lsf_c_abort')
-        return (*selected, 'LSF_C_STREAM_STDIO=1') if profile == STREAM_STDIO_PROFILE else selected
+        if profile in NONBLOCKING_PROFILES:
+            selected = (*selected, 'LSF_C_STREAM_NONBLOCKING=1')
+        if profile == NAMED_IPV4_PROFILE:
+            selected = (*selected, 'LSF_C_NAMED_IPV4=1')
+        return (*selected, 'LSF_C_STREAM_STDIO=1') if profile in STREAM_STDIO_PROFILES else selected
     if profile in FETCH_PROFILES:
-        reserved = {*FETCH_CLOSED_SYMBOLS, *('__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS)}
+        reserved = {'LSF_C_LIBFETCH_RELATIVE_REDIRECT', *FETCH_CLOSED_SYMBOLS, *('__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS)}
         if any(value.split('=', 1)[0] in reserved for value in defines):
             raise ValueError('c-http-compiler-owned-closed-file-symbol')
         for selected in ('_GNU_SOURCE=1', '_WASI_EMULATED_MMAN=1'):
             if not any(value.split('=', 1)[0] == selected.split('=', 1)[0] for value in defines):
                 defines = (*defines, selected)
         defines = (*defines, *(name + '=__lsf_c_' + name for name in FETCH_CLOSED_SYMBOLS))
+        if profile == FETCH_REDIRECT_PROFILE:
+            defines = (*defines, 'LSF_C_LIBFETCH_RELATIVE_REDIRECT=1')
     return defines
 
 

@@ -152,7 +152,7 @@ before the requested offset. It also exercised HEAD 404 with a declared length
 of 2^63 bytes and preserved the HTTP error. The peer observed nine requests
 and no mutations across the twelve cases. The node retired all measured
 physical owners after each case. A separate node refused entry with its HTTP
-provider absent. Conditional requests remain unsupported.
+provider absent.
 [Signed results](../testing/evidence/c-libfetch-stat-range-signed-2026-11-23.json)
 
 The signed chunked-response run read the 51 bytes declared by a valid
@@ -165,11 +165,57 @@ refused the call before entry with its HTTP provider absent.
 [Signed chunked-range results](../testing/evidence/c-libfetch-chunked-ranges-signed-2026-11-24.json)
 
 `fetchReqHTTP` supports bounded string request bodies for its declared HTTP
-methods. Only the empty flags string or `A` is supported. HTTP/HTTPS transport
+methods. The empty flags string and `A` retain their usual behavior. GET and HEAD also accept `i`. HTTP/HTTPS transport
 and TLS validation belong to the typed provider; socket and OpenSSL APIs are
-not exposed. FTP/file schemes, redirects, list/conditional
+not exposed. FTP/file schemes, redirects, list
 options, authentication callbacks, proxy configuration and writable FILE streams
 refuse explicitly. Independent sharing of one FILE across threads is not qualified.
+
+For a conditional GET or HEAD, set the parsed URL's `ims_time` and pass the
+`i` flag. A nonzero timestamp sends one `If-Modified-Since` header in GMT.
+The HTTP destination must allow that header for the selected method and path.
+A 304 closes the response and reports `FETCH_OK` and `Not Modified`. As in
+FreeBSD libfetch, `fetchXGet` returns `NULL` and `fetchStat` returns `-1`
+for this outcome. The usual stream is available when the representation changed.
+
+In the signed run, conditional GET and HEAD each received a bodyless 304.
+A GET with an older timestamp read the two response bytes `ok`. A GET for a
+denied path made zero peer requests. All twenty invocations retired every
+measured physical and provider owner.
+[Signed conditional results](../testing/evidence/c-libfetch-conditional-signed-2026-12-03.json)
+
+Projects selecting `c-libfetch-relative-redirect-v1` may follow one root-relative
+HTTP Location on a bodyless GET or HEAD. The original host, port and scheme
+remain the destination. The next request receives its own path authorization
+and spends a second request from the invocation budget. The first response
+body closes before the next request opens. A failed close preserves its error.
+The libfetch caller retains its original URL.
+
+The supported statuses are 301, 302, 307 and 308. The ordinary `A` flag
+suppresses 302 and 307. A second redirect, POST redirect, missing Location,
+absolute URL or network-path reference returns `FETCH_MOVED` and `ENOTSUP`.
+A duplicate Location, backslash or control character returns `FETCH_PROTO`
+and `EINVAL`. The two existing libfetch profiles continue to report redirects
+as unsupported. The signed programme exercised sixteen calls with twenty-one
+primary requests, one POST mutation and zero alternate-origin contacts.
+[Signed redirect and accounting results](../testing/evidence/c-libfetch-relative-redirect-2026-12-04.json)
+
+`fetchTimeout` selects a request timeout in whole seconds. A timeout after
+the peer received the request and before response headers arrived returned
+`FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
+retained the uncertain outcome. When the peer supplied five body bytes and
+held the rest, `fread` returned those five bytes, set the stream error and
+reported `FETCH_TIMEOUT` with `ETIMEDOUT`. An earlier activation deadline
+terminated the invocation with `deadline-exceeded`. Each case spent one
+outbound request. A fresh activation then read metadata successfully.
+
+A signed run used the original libfetch `fetchReqHTTP` entry point to send
+three POSTs with `Content-Type: text/plain; charset=utf-8`. The peer observed
+the exact value on the echoed POST, the POST that lost its response after
+commit, and the POST cancelled after commit. Each POST reached the peer once.
+The next activation sent a successful GET with no Content-Type header.
+Every activation retired its physical owners and active provider counters.
+[Signed POST and cancellation results](../testing/evidence/c-libfetch-post-media-2026-12-02.json)
 
 Both HTTP profiles lower a fatal `exit(int)` request to an activation trap.
 C process completion/status, `atexit` callbacks and exit-time stdio flushing
@@ -191,11 +237,12 @@ and grants alongside the HTTP and cooperative-runtime grants. Selecting the
 HTTP-only profile still grants no clocks or entropy. No ambient WASI or socket
 authority is introduced.
 
-The selected C proof limits are 1 MiB for the original core, 384 original
-functions and 408 after transformation (including imports), 65,536 aggregate
-operators per original or derived core and 8,192 per function under the unchanged
-48 MiB verification-work reservation; larger shapes refuse. These are compiler
-compatibility bounds, not universal C support.
+The cooperative C verifier accepts original cores up to 1 MiB, with up to
+1,152 original functions and 1,176 after transformation, including imports.
+Each core may contain up to 163,840 operators, with at most 8,192 in any
+function. Additional functions and branch-table labels consume part of the
+same call-graph budget. See the [verification limits](../development/c-thread-preparation.md)
+for how these costs fit within the 48 MiB reservation.
 
 The ordinary call can suspend its cooperative logical pthread while another
 logical pthread progresses. This does not turn the 32 MiB fixture memory limit

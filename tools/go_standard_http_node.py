@@ -37,7 +37,7 @@ OPS = ['register', 'park', 'wake', 'settle', 'close', 'observe', 'wait-for',
 RUNTIME_PROVIDERS = dict(RUNTIME)
 
 
-def audit_cleanup_ready(client):
+def audit_cleanup_ready(client, *, expected_unknown_outcomes: int = 0):
     """Observe bounded audit retirement before the single cleanup mutation.
 
     This is a readiness observation, not a reservation or a retry of a failed
@@ -46,8 +46,11 @@ def audit_cleanup_ready(client):
     pending = ('audit_queued_operations', 'audit_queued_bytes', 'audit_pending_attempts',
                'audit_reserved_records', 'audit_reserved_bytes', 'audit_query_owners',
                'audit_query_bytes', 'audit_stage_bytes')
-    healthy = ('audit_closed', 'audit_recovery_pending', 'audit_unknown_outcomes',
-               'audit_node_metadata_quarantined_reserved_bytes')
+    require(type(expected_unknown_outcomes) is int and expected_unknown_outcomes >= 0,
+            'standard-go-audit-expected-unknown-outcomes')
+    healthy = {'audit_closed': '0', 'audit_recovery_pending': '0',
+               'audit_unknown_outcomes': str(expected_unknown_outcomes),
+               'audit_node_metadata_quarantined_reserved_bytes': '0'}
     deadline = min(client.deadline, time.monotonic() + 5)
     stable = 0
     for _ in range(64):
@@ -58,7 +61,10 @@ def audit_cleanup_ready(client):
                 and row.get('kind') == 'store' and row.get('ownership') == 'node-fixed']
         require(len(rows) == 1 and isinstance(rows[0].get('attributes'), dict), 'standard-go-audit-owner-missing')
         attributes = rows[0]['attributes']
-        require(all(attributes.get(key) == '0' for key in healthy), 'standard-go-audit-owner-uncertain')
+        for key, expected in healthy.items():
+            value = attributes.get(key)
+            observed = value if isinstance(value, str) and len(value) <= 20 and value.isascii() and value.isdecimal() else 'invalid'
+            require(value == expected, 'standard-go-audit-owner-uncertain-' + key + '-observed-' + observed)
         require(all(isinstance(attributes.get(key), str) and attributes[key].isascii()
                     and attributes[key].isdecimal() for key in pending), 'standard-go-audit-observation-invalid')
         stable = stable + 1 if all(attributes[key] == '0' for key in pending) else 0
@@ -113,7 +119,7 @@ def configuration(directory, releases, startup, credential, *, adversarial=False
     return path
 
 
-def grants(client, node, publication, origin):
+def runtime_grants(client, node, publication, service):
     result = []
     for name, (capability, profile, operation, kind) in RUNTIME_PROVIDERS.items():
         descriptor = next(row for row in node.startup_record['providers'] if row['id'] == name)
@@ -128,7 +134,7 @@ def grants(client, node, publication, origin):
         input_bytes = 8 if name == 'random' else 0
         policy(client, 'policy', name + '-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
             'id': 'runtime', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
-            'services': [SERVICE], 'publications': [publication], 'capability': capability, 'operations': [operation],
+            'services': [service], 'publications': [publication], 'capability': capability, 'operations': [operation],
             'resources': {'kind': kind}, 'ceiling': {'operations': 4096, 'inputBytes': input_bytes,
                 'outputBytes': 32768, 'wallTimeMillis': 5000}}]})
         result.append({'capability': capability, 'policy': name + '-allow'})
@@ -144,10 +150,15 @@ def grants(client, node, publication, origin):
             'restriction': {'operations': operations}})
         policy(client, 'policy', identity+'-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
             'id': 'runtime', 'effect': 'allow', 'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
-            'services': [SERVICE], 'publications': [publication], 'capability': capability,
+            'services': [service], 'publications': [publication], 'capability': capability,
             'operations': operations, 'resources': {'kind': kind}, 'ceiling': ceiling}]})
         result.append({'capability': capability, 'policy': identity+'-allow'})
-    runtime = list(result)
+    return result
+
+
+def grants(client, node, publication, origin):
+    runtime = runtime_grants(client, node, publication, SERVICE)
+    result = list(runtime)
     descriptor = next(row for row in node.startup_record['providers'] if row['capability'] == CAPABILITY)
     require(descriptor['profile'] == 'bounded-streaming-http-identity-v1', 'standard-go-http-provider-profile')
     policy(client, 'provider-binding', 'http-installed', {'formatVersion': 1, 'tenant': 'examples',

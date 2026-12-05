@@ -5,6 +5,7 @@ import shutil
 import zipfile
 
 from tools import dotnet_dependency_authoring as authoring
+from tools import dotnet_monitor_wait_fixture as monitor_wait, dotnet_task_runtime_periodic as periodic
 from tools import dotnet_task_runtime_context as event_context
 from tools.application_dependencies import LOCK
 from tools.build_observation import build_environment
@@ -26,7 +27,10 @@ CASES = BASELINE_CASES + ('cancel-pending',)
 RESET_NOTIFICATION_MODE = 'reset-notification-refusal'
 EVENT_WAIT_MODE = 'manual-reset-sibling'
 TIMER_CHANGE_CASES = ('timer-change-before-dispose', 'timer-change-after-dispose')
-QUALIFICATION_CASES = CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES + (RESET_NOTIFICATION_MODE,)
+FAULT_CASES = ('attached-fault-observed', 'attached-fault-at-root', 'fresh-after-attached-fault')
+WAIT_ANY_CASES = ('wait-any-sibling', 'wait-any-timeout', 'wait-any-cancel-detach')
+QUALIFICATION_CASES = (CASES + (EVENT_WAIT_MODE,) + event_context.CASES + TIMER_CHANGE_CASES
+                       + (RESET_NOTIFICATION_MODE,) + FAULT_CASES + WAIT_ANY_CASES + monitor_wait.CASES + periodic.CASES)
 CANCEL_CASE = '        case "cancel-pending": {\n            using var cancellation = new CancellationTokenSource();\n            var token = cancellation.Token;\n            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);\n            var running = Task.Run(async () => {\n                Stage = "cancel-pending-delay";\n                var delay = Task.Delay(10000, token);\n                Incomplete(delay);\n                entered.SetResult(true);\n                await delay.ConfigureAwait(false);\n                throw new Exception("pending cancellation ignored");\n            }, token);\n            Stage = "cancel-pending-enter";\n            entered.Task.GetAwaiter().GetResult();\n            Incomplete(running);\n            Stage = "cancel-pending-cancel";\n            cancellation.Cancel();\n            try { running.GetAwaiter().GetResult(); throw new Exception("running task did not cancel"); }\n            catch (OperationCanceledException error) {\n                if (error.CancellationToken != token || !running.IsCanceled)\n                    throw new Exception("pending cancellation identity or state changed");\n            }\n            break;\n        }\n'
 RESET_NOTIFICATION_CASE = r'''        case "reset-notification-refusal": {
             Stage = "reset-notification-setup";
@@ -99,6 +103,95 @@ EVENT_WAIT_CASE = r'''        case "manual-reset-sibling": {
             return "ordinary-tasks:manual-reset-sibling|pending=1|same-thread=1|setter=1|fresh=1";
         }
 '''
+WAIT_ANY_SOURCE = r'''        case "wait-any-sibling": {
+            var retainedChoice = new TaskCompletionSource<int>();
+            var winningChoice = new TaskCompletionSource<int>();
+            var original = new InvalidOperationException("wait-any-winning-task");
+            Incomplete(retainedChoice.Task); Incomplete(winningChoice.Task);
+            var publisher = Task.Run(async () => { await Task.Delay(10); winningChoice.SetException(original); });
+            var choices = new Task[] { retainedChoice.Task, winningChoice.Task };
+            Stage = "wait-any-original-sibling";
+            if (Task.WaitAny(choices, 1000) != 1 || retainedChoice.Task.IsCompleted)
+                throw new Exception("wrong pending WaitAny winner");
+            try { winningChoice.Task.GetAwaiter().GetResult(); throw new Exception("missing original fault"); }
+            catch (InvalidOperationException failure) when (ReferenceEquals(failure, original)) { }
+            publisher.GetAwaiter().GetResult();
+            retainedChoice.SetResult(11);
+            if (Task.WaitAny(choices) != 0) throw new Exception("wrong completed WaitAny index");
+            break;
+        }
+        case "wait-any-timeout": {
+            var left = new TaskCompletionSource<int>();
+            var right = new TaskCompletionSource<int>();
+            var choices = new Task[] { left.Task, right.Task };
+            Stage = "wait-any-original-timeout";
+            if (Task.WaitAny(choices, 0) != -1 || Task.WaitAny(choices, 8) != -1
+                || Task.WaitAny(Array.Empty<Task>(), 0) != -1)
+                throw new Exception("WaitAny changed requested timeout");
+            Incomplete(left.Task); Incomplete(right.Task);
+            right.SetResult(2);
+            if (Task.WaitAny(choices, 0) != 1) throw new Exception("WaitAny consumed a later result");
+            left.SetResult(1);
+            break;
+        }
+        case "wait-any-cancel-detach": {
+            var retained = new TaskCompletionSource<int>();
+            Stage = "wait-any-cancel-registration";
+            var other = CancelWaitAny(retained.Task);
+            GC.Collect(); GC.Collect();
+            if (other.IsAlive) throw new Exception("cancelled WaitAny retained its other candidate");
+            Incomplete(retained.Task); retained.SetResult(1); GC.KeepAlive(retained);
+            break;
+        }
+'''
+WAIT_ANY_HELPER = r'''    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference CancelWaitAny(Task retained) {
+        using var source = new CancellationTokenSource();
+        var other = new TaskCompletionSource<int>().Task;
+        var weak = new WeakReference(other);
+        var publisher = Task.Run(async () => { await Task.Delay(10); source.Cancel(); });
+        Incomplete(retained); Incomplete(other);
+        try {
+            Task.WaitAny(new[] { retained, other }, Timeout.Infinite, source.Token);
+            throw new Exception("WaitAny returned after wait cancellation");
+        } catch (OperationCanceledException error) when (error.CancellationToken == source.Token) { }
+        publisher.GetAwaiter().GetResult(); Incomplete(retained); Incomplete(other);
+        return weak;
+    }
+'''
+
+FAULT_SOURCE = r'''        case "attached-fault-observed":
+        case "attached-fault-at-root": {
+            using var cancel = new CancellationTokenSource();
+            var attached = new TaskCompletionSource<TaskCompletionSource<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var original = new InvalidOperationException("attached-child-fault-after-parent-cancellation");
+            Stage = "parent-submit";
+            var parent = Task.Factory.StartNew(() => {
+                attached.SetResult(new TaskCompletionSource<int>(TaskCreationOptions.AttachedToParent));
+                cancel.Cancel();
+                cancel.Token.ThrowIfCancellationRequested();
+            }, cancel.Token, TaskCreationOptions.None, TaskScheduler.Default);
+            Stage = "parent-cancellation";
+            var child = attached.Task.GetAwaiter().GetResult();
+            for (int i = 0; i < 32 && !parent.IsCompleted && parent.Status != TaskStatus.WaitingForChildrenToComplete; i++)
+                Task.Delay(1).Wait();
+            if (parent.Status != TaskStatus.WaitingForChildrenToComplete || child.Task.IsCompleted)
+                throw new InvalidOperationException("parent did not retain the pending attached child");
+            Stage = "late-attached-fault";
+            child.SetException(original);
+            if (!parent.IsFaulted) throw new InvalidOperationException("child fault did not reach parent");
+            if (mode == "attached-fault-observed") {
+                var faults = parent.Exception!.Flatten().InnerExceptions;
+                if (faults.Count != 1 || !ReferenceEquals(faults[0], original))
+                    throw new InvalidOperationException("parent lost original child exception");
+            }
+            break;
+        }
+        case "fresh-after-attached-fault":
+            goto case "run";
+'''
+
+
 TIMER_CHANGE_SOURCE = r'''        case "timer-change-before-dispose":
         case "timer-change-after-dispose": {
             bool changeFirst = mode == "timer-change-before-dispose";
@@ -371,7 +464,13 @@ def selected_fixture(monitor_cancel: bool = False, *, reset_notification: bool =
         require(source.count(marker) == 1 and 'case "reset-notification-refusal"' not in source
                 and 'case "manual-reset-sibling"' not in source,
                 'dotnet-task-reset-notification-source')
-        return source.replace(marker, EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE + marker), QUALIFICATION_CASES
+        helper = '    private static void Incomplete(Task value) {'
+        require(source.count(helper) == 1, 'dotnet-task-wait-any-helper-insertion')
+        source = source.replace(helper, WAIT_ANY_HELPER + helper)
+        from tools.dotnet_monitor_cancel_fixture import MONITOR_CASE
+        additions = (EVENT_WAIT_CASE + event_context.SOURCE + TIMER_CHANGE_SOURCE + RESET_NOTIFICATION_CASE
+                     + FAULT_SOURCE + WAIT_ANY_SOURCE + MONITOR_CASE + monitor_wait.SOURCE + periodic.SOURCE)
+        return source.replace(marker, additions + marker), QUALIFICATION_CASES
     return source, CASES
 
 

@@ -73,6 +73,43 @@ static bool range_request(const char *mode, const char *text, probe_string_t *re
     probe_string_dup(result, output); return true;
 }
 
+static bool conditional_request(const char *mode, const char *endpoint,
+                                probe_string_t *result, probe_string_t *error) {
+    struct url *url = fetchParseURL(endpoint);
+    if (!url) { probe_string_dup(error, "conditional-url"); return false; }
+    bool changed = !strcmp(mode, "conditional-changed");
+    bool head = !strcmp(mode, "conditional-head");
+    bool denied = !strcmp(mode, "conditional-denied");
+    url->ims_time = changed ? 784111777 : INT64_C(4102444800);
+    struct url_stat stat = {.size = -7};
+    FILE *file = NULL;
+    int status;
+    if (head) status = fetchStat(url, &stat, "Ai");
+    else {
+        file = fetchXGet(url, &stat, "Ai");
+        status = file ? 0 : -1;
+    }
+    int category = fetchLastErrCode;
+    int saved = errno;
+    bool unchanged = status == -1 && category == FETCH_OK && !strcmp(fetchLastErrString, "Not Modified");
+    bool confirmed = false;
+    if (file) {
+        char bytes[3];
+        size_t count = fread(bytes, 1, sizeof(bytes), file);
+        confirmed = changed && count == 2 && !memcmp(bytes, "ok", 2) && feof(file) && !ferror(file);
+        if (fclose(file) != 0) confirmed = false;
+    }
+    fetchFreeURL(url);
+    if (denied && status == -1 && category == FETCH_AUTH && saved == EACCES) {
+        probe_string_dup(error, "permission-denied"); return false;
+    }
+    if (confirmed && stat.size == 2) { probe_string_dup(result, "changed:ok"); return true; }
+    if (!changed && !denied && unchanged && stat.size == -1 && stat.atime == 0 && stat.mtime == 0) {
+        probe_string_dup(result, "not modified"); return true;
+    }
+    probe_string_dup(error, "unexpected-conditional-result"); return false;
+}
+
 bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *result,
                                       probe_string_t *error) {
     if (!input->len || input->len > 8192 || memchr(input->ptr, 0, input->len)) {
@@ -84,6 +121,35 @@ bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *re
     char *url = strchr(copy, '\n');
     if (!url) { free(copy); probe_string_dup(error, "invalid-input"); return false; }
     *url++ = 0;
+    if (!strcmp(copy, "request-timeout") || !strcmp(copy, "body-timeout") || !strcmp(copy, "root-timeout")) {
+        const int original_timeout = fetchTimeout;
+        const bool reading_body = !strcmp(copy, "body-timeout");
+        fetchTimeout = !strcmp(copy, "root-timeout") ? 4 : 1;
+        FILE *file = fetchGetURL(url, "A");
+        const char *outcome = "unexpected-libfetch-timeout-result";
+        if (!file) {
+            if (fetchLastErrCode == FETCH_UNKNOWN && errno == EIO &&
+                    !strcmp(fetchLastErrString, "HTTP completion uncertain; no retry"))
+                outcome = "libfetch-response-uncertain";
+        } else {
+            if (reading_body) {
+                unsigned char prefix[16];
+                size_t count = fread(prefix, 1, sizeof(prefix), file);
+                if (count == 5 && !memcmp(prefix, "first", 5) && ferror(file) && !feof(file)
+                        && errno == ETIMEDOUT && fetchLastErrCode == FETCH_TIMEOUT)
+                    outcome = "libfetch-body-timeout:first";
+            }
+            fclose(file);
+        }
+        fetchTimeout = original_timeout;
+        free(copy);
+        probe_string_dup(error, outcome);
+        return false;
+    }
+    if (!strncmp(copy, "conditional-", 12)) {
+        bool ok = conditional_request(copy, url, result, error);
+        free(copy); return ok;
+    }
     if (!strncmp(copy, "range", 5)) {
         bool ok = range_request(copy, url, result, error);
         free(copy); return ok;

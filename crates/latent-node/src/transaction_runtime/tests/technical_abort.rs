@@ -137,6 +137,14 @@ async fn staged_abort(
 ) {
     let fixture = Fixture::with_staging().await;
     let (admission, envelope, budget) = fixture.invocation(false, "staged-original-fault");
+    let ingress = Arc::new(TestIngress::default());
+    ingress.allow(true);
+    let admission = Arc::new(
+        Arc::try_unwrap(admission)
+            .ok()
+            .unwrap()
+            .with_ingress_fence(ingress.clone()),
+    );
     let original = stage_original(
         &fixture,
         &admission,
@@ -174,6 +182,15 @@ async fn staged_abort(
     assert_eq!(fixture.rows(Family::State).await, 0);
     assert_eq!(fixture.rows(Family::Outbox).await, 0);
     response.authority.with_current(&mut || {}).unwrap();
+    ingress.allow(false);
+    assert_eq!(
+        response
+            .authority
+            .with_current(&mut || panic!("withdrawn ingress released protected abort metadata"))
+            .unwrap_err()
+            .code,
+        PlatformErrorCode::PermissionDenied
+    );
     let (stored, retained) = fixture.inspect(command.key().clone()).await;
     assert_eq!(&stored, command);
     assert_eq!(retained.unwrap(), **result);

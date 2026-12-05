@@ -2,7 +2,7 @@
 
 use super::{
     authority::{Authority, NativeProfile},
-    operation::{inspect_checkpoint, RecoveryOwners},
+    operation::{inspect_checkpoint_with_payloads, RecoveryOwners},
     request::{Action, NativeRecoveryRequest},
     selection::{capture_current, RecoverySource},
 };
@@ -10,7 +10,8 @@ use crate::{
     config::{state::StateSettings, NodeSettings},
     standalone::{effects::ProtectedEffectClock, state::StateBootstrap},
 };
-use latent_commit::atomic::{inspect_inbox_terminal, Outcome};
+use latent_capabilities::namespace::{CallerScope, RecoverySelection};
+use latent_commit::atomic::{inspect_inbox_delivery, InboxDeliveryInspection, Outcome};
 use latent_control_store::DeploymentStore;
 use latent_core::{
     native_capacity::NativeReservation, DeploymentId, InvocationPrincipal, PlatformError,
@@ -31,6 +32,7 @@ use std::sync::Arc;
 struct ApprovedSource {
     scope: InboxScope,
     source: Arc<RecoverySource>,
+    trigger_recovery_scope: String,
     authority: Authority,
     purpose: &'static str,
 }
@@ -63,7 +65,8 @@ impl ApprovedSource {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "Use the original offline store owners"
+    clippy::too_many_lines,
+    reason = "The before and after inventory checks retain their original offline owners through enrollment"
 )]
 pub(super) async fn run(
     settings: &NodeSettings,
@@ -79,7 +82,12 @@ pub(super) async fn run(
         return Err(super::denied());
     }
     super::operation::require_installed_marker(store, state, original).await?;
-    let (checkpoint, floor) = inspect_checkpoint(store, state, original).await?;
+    let payloads = bootstrap
+        .local_payload_selection
+        .as_deref()
+        .and_then(super::super::store::LocalPayloadSelection::inventory_payloads);
+    let (checkpoint, floor) =
+        inspect_checkpoint_with_payloads(store, state, original, payloads.as_ref()).await?;
     let clock = ProtectedEffectClock::admit(
         Arc::clone(&owners.clock),
         Arc::clone(&owners.supply_chain),
@@ -92,22 +100,6 @@ pub(super) async fn run(
     let approved = Arc::new(approved);
     let scope_digest = approved.scope.input_binding().map_err(store_error)?;
     match &request.request {
-        Action::InspectInboxSource { .. } | Action::InspectInboxBroker { .. } => {
-            Box::pin(inspect_source(
-                settings,
-                &request.request,
-                owners,
-                store,
-                bootstrap,
-                original,
-                checkpoint,
-                &floor,
-                approved,
-                binding,
-                scope_digest,
-            ))
-            .await
-        }
         Action::EnrollInboxSource {
             expected_scope,
             expected_view,
@@ -125,6 +117,7 @@ pub(super) async fn run(
             let after_identity = identity.clone();
             let quotas = super::super::validation::quotas(state);
             let after_quotas = quotas.clone();
+            let before_payloads = payloads.clone();
             let expected_view = expected_view.clone();
             let job = store
                 .enroll_inbox_source(
@@ -139,21 +132,23 @@ pub(super) async fn run(
                         if existing || current != expected_view {
                             return Err(StoreError::Conflict);
                         }
-                        super::super::validation::validate_inventory(
+                        super::super::validation::validate_offline_inventory(
                             view,
                             &identity,
                             &quotas,
                             &before.source.original,
+                            before_payloads.as_ref(),
                         )
                     },
                     move |view, initial| {
-                        super::super::validation::validate_inventory_addition(
+                        super::super::validation::validate_offline_inventory_addition(
                             view,
                             &after_identity,
                             &after_quotas,
                             &after.source.original,
                             &after.scope,
                             initial,
+                            payloads.as_ref(),
                         )
                     },
                     move || approved.check(),
@@ -170,7 +165,22 @@ pub(super) async fn run(
                 "enrolled": true,
             }))
         }
-        _ => Err(super::denied()),
+        action => {
+            Box::pin(inspect_source(
+                settings,
+                action,
+                owners,
+                store,
+                bootstrap,
+                original,
+                checkpoint,
+                &floor,
+                approved,
+                binding,
+                scope_digest,
+            ))
+            .await
+        }
     }
 }
 
@@ -191,6 +201,16 @@ async fn inspect_source(
     binding: String,
     scope_digest: String,
 ) -> Result<serde_json::Value, PlatformError> {
+    let (action_name, selected_sequence) = match action {
+        Action::InspectInboxBroker {
+            stream_sequence, ..
+        } => ("inspect-inbox-broker", *stream_sequence),
+        Action::InspectInboxDelivery {
+            stream_sequence, ..
+        } => ("inspect-inbox-delivery", Some(*stream_sequence)),
+        Action::InspectInboxSource { .. } => ("inspect-inbox-source", None),
+        _ => return Err(super::denied()),
+    };
     let broker = if matches!(action, Action::InspectInboxBroker { .. }) {
         approved.check().map_err(store_error)?;
         let provider = owners.providers.ok_or_else(super::denied)?;
@@ -211,9 +231,11 @@ async fn inspect_source(
     } else {
         None
     };
-    let delivered = broker
-        .as_ref()
-        .map(latent_nats::triggers::BrokerInputProgress::delivered_stream_sequence);
+    let sequence = selected_sequence.or_else(|| {
+        broker
+            .as_ref()
+            .map(latent_nats::triggers::BrokerInputProgress::delivered_stream_sequence)
+    });
     let observed = Arc::clone(&approved);
     let keeper = Arc::clone(original);
     let job = store
@@ -224,8 +246,8 @@ async fn inspect_source(
             move |engine| {
                 let view = engine.snapshot()?;
                 let (token, existing) = observed.observe(&view)?;
-                let history = delivered
-                    .map(|sequence| latest_delivery(&view, &observed, existing, sequence))
+                let history = sequence
+                    .map(|sequence| delivery_history(&view, &observed, existing, sequence))
                     .transpose()?;
                 Ok((token, existing, history))
             },
@@ -238,7 +260,7 @@ async fn inspect_source(
         .map_err(protected_error)?;
     approved.check().map_err(store_error)?;
     let mut report = serde_json::json!({
-        "action": "inspect-inbox-source",
+        "action": action_name,
         "binding": binding,
         "inputBinding": scope_digest,
         "checkpointGeneration": floor.generation(),
@@ -246,36 +268,75 @@ async fn inspect_source(
         "enrolled": existing,
     });
     if let Some(broker) = broker {
-        report["action"] = "inspect-inbox-broker".into();
         report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
-        report["latestDeliveryHistory"] = history.into();
+    }
+    if let Some((disposition, abort)) = history {
+        report_delivery(&mut report, selected_sequence, disposition, abort);
     }
     Ok(report)
 }
 
-fn latest_delivery(
+fn report_delivery(
+    report: &mut serde_json::Value,
+    selected_sequence: Option<u64>,
+    disposition: &'static str,
+    abort: Option<serde_json::Value>,
+) {
+    if let Some(sequence) = selected_sequence {
+        let mut selected = serde_json::json!({
+            "streamSequence": sequence.to_string(),
+            "history": disposition,
+        });
+        if let Some(abort) = abort {
+            selected["abort"] = abort;
+        }
+        report["selectedDelivery"] = selected;
+    } else {
+        report["latestDeliveryHistory"] = disposition.into();
+        if let Some(abort) = abort {
+            report["latestDeliveryAbort"] = abort;
+        }
+    }
+}
+
+fn delivery_history(
     view: &ReadView,
     approved: &ApprovedSource,
     enrolled: bool,
     sequence: u64,
-) -> Result<&'static str, StoreError> {
+) -> Result<(&'static str, Option<serde_json::Value>), StoreError> {
     if !enrolled {
-        return Ok("not-enrolled");
+        return Ok(("not-enrolled", None));
     }
     if sequence == 0 {
-        return Ok("not-yet-delivered");
+        return Ok(("not-yet-delivered", None));
     }
-    match inspect_inbox_terminal(
+    let Some(InboxDeliveryInspection { outcome, abort }) = inspect_inbox_delivery(
         view,
         &approved.scope,
         &approved.source.target().function.0,
+        &approved.trigger_recovery_scope,
         sequence,
-    )? {
-        Some(Outcome::Committed) => Ok("retained-commit"),
-        Some(Outcome::Rejected) => Ok("retained-rejection"),
-        None => Ok("unconfirmed"),
-        _ => Err(StoreError::Corrupt),
-    }
+    )?
+    else {
+        return Ok(("unconfirmed", None));
+    };
+    let disposition = match outcome {
+        Outcome::Committed => "retained-commit",
+        Outcome::Rejected => "retained-rejection",
+        Outcome::Pending => "retained-pending",
+        Outcome::Aborted => "retained-technical-abort",
+    };
+    let abort = abort.map(|abort| {
+        serde_json::json!({
+            "streamSequence": sequence.to_string(),
+            "commandId": abort.command.hex(),
+            "attemptGeneration": abort.attempt_generation.to_string(),
+            "transactionId": abort.transaction.hex(),
+            "ownerFence": abort.owner_fence.hex(),
+        })
+    });
+    Ok((disposition, abort))
 }
 
 #[expect(
@@ -395,6 +456,11 @@ async fn select(
         ApprovedSource {
             scope,
             source,
+            trigger_recovery_scope: CallerScope::derive(
+                &binding.principal(),
+                &RecoverySelection::OriginalCaller,
+            )?
+            .scope,
             authority,
             purpose: request.request.purposes()[0],
         },

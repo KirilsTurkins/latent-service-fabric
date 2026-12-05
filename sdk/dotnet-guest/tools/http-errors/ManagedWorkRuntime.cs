@@ -994,18 +994,36 @@ public static partial class ManagedWorkRuntime
         Finish(owner);
     }
 
-    public static void Observed(Task task)
+    public static void Observed(Task task, bool handled)
     {
         if (!installed) { if (reserve is not null) admissions = -1; return; }
         var owner = Find(task);
-        if (owner is { Active: false } && (owner.ResultTransition == 0 || !ReferenceEquals(owner.Completion, task)))
+        if (handled && owner is { Active: false } && (owner.ResultTransition == 0 || !ReferenceEquals(owner.Completion, task)))
             throw new InvalidOperationException("managed-work-double-settle");
         foreach (var pending in required!)
-            if (pending is not null && ReferenceEquals(pending.Task, task)) pending.Observed = true;
+            if (pending is not null && ReferenceEquals(pending.Task, task)) pending.Observed = handled;
         if (owner is not null && ReferenceEquals(owner.Completion, task))
         {
-            owner.Observed = true;
-            if (owner.Result && owner.ResultTransition == 0) Release(owner);
+            owner.Observed = handled;
+            if (handled && owner.Result && owner.ResultTransition == 0 && ChangeFaultProducers(task, 0) == 0)
+                Release(owner);
+        }
+    }
+
+    public static void FaultProducerReturned(Task task, bool returned)
+    {
+        if (ChangeFaultProducers(task, -1) != 0 || !installed || !task.IsCompleted) return;
+        var owner = Find(task);
+        if (owner is not { Active: true } || !ReferenceEquals(owner.Completion, task)) return;
+        try
+        {
+            if (!owner.Result) Completed(task);
+            else if (owner.Observed && owner.ResultTransition == 0) Release(owner);
+        }
+        catch when (!returned)
+        {
+            // Preserve the original scheduler exception. Failed settlement retains
+            // its owner and the existing drain inspects it before reporting success.
         }
     }
 
@@ -1019,7 +1037,7 @@ public static partial class ManagedWorkRuntime
             if (pending.ResultTransition == 2)
                 throw new InvalidOperationException("managed-work-required-result-uncertain");
             if (pending.ResultTransition == 1) { found = true; continue; }
-            if (pending.Task.IsCompleted) CompletedRequired(i);
+            if (pending.Task.IsCompleted && ChangeFaultProducers(pending.Task, 0) == 0) CompletedRequired(i);
             else found = true;
         }
         return found;
@@ -1106,7 +1124,7 @@ public static partial class ManagedWorkRuntime
     private static void Finish(Record owner)
     {
         if (!owner.Active) throw new InvalidOperationException("managed-work-double-settle");
-        if (owner.Result) return;
+        if (owner.Result || (owner.Completion is { } completing && ChangeFaultProducers(completing, 0) != 0)) return;
         if (owner.Completion is { } task && task.IsFaulted && !owner.Observed)
         {
             if (admissions == int.MaxValue) throw new InvalidOperationException("managed-work-admission-in-progress");
@@ -1211,12 +1229,14 @@ public static partial class ManagedWorkRuntime
                 var work = required![i];
                 if (work is not null)
                 {
-                    if (work.Task.IsCompleted) CompletedRequired(i);
-                    else { active = true; pending ??= work.Task; }
+                    if (work.Task.IsCompleted && ChangeFaultProducers(work.Task, 0) == 0) CompletedRequired(i);
+                    else { active = true; if (!work.Task.IsCompleted) pending ??= work.Task; }
                 }
                 var owner = records![i];
                 if (owner is null || owner.Root) continue;
                 if (owner.ResultTransition != 0) throw new InvalidOperationException("managed-work-double-settle");
+                if (owner.Completion is { } producing && ChangeFaultProducers(producing, 0) != 0)
+                { active = true; continue; }
                 if (owner.Result) continue;
                 if (owner.Completion is { } task)
                 {
@@ -1315,6 +1335,7 @@ public static partial class ManagedWorkRuntime
     }
 
     private static partial object? ContextValue(ExecutionContext? context);
+    internal static partial int ChangeFaultProducers(Task task, int delta);
     private static partial object? InlineContinuationContext(Task task);
     private static partial ExecutionContext ContextWithOwner(ExecutionContext? context, object owner);
     private static partial void BindAsyncContext(Task task);

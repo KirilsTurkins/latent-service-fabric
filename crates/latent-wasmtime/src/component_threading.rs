@@ -11,10 +11,15 @@ pub(crate) const C_PROFILE: &str = "c-context144-sync-cooperative-v1";
 pub(crate) const RUST_SYNC_PROFILE: &str = "rust-context40-sync-cooperative-v1";
 #[cfg(feature = "development-rust-http-combined")]
 pub(crate) const RUST_COMBINED_HTTP_PROFILE: &str = "rust-context40-combined-http-diagnostic-v1";
+#[cfg(feature = "development-rust-worker-http")]
+pub(crate) const RUST_WORKER_HTTP_PROFILE: &str = "rust-context40-worker-http-v1";
 // A distinct, conservative experimental reservation from the existing original
 // preparation owner. Physical high-water and adversarial bounds are not yet
 // qualified; this number must not be promoted as a production cost proof.
-#[cfg(feature = "development-rust-http-combined")]
+#[cfg(any(
+    feature = "development-rust-http-combined",
+    feature = "development-rust-worker-http"
+))]
 pub(crate) const RUST_COMBINED_HTTP_WORK_BYTES: usize = 96 * 1024 * 1024;
 pub(crate) const METADATA: &str = "component-thread-authentication";
 
@@ -26,6 +31,8 @@ pub(crate) enum Authentication {
     RustSyncVerified([u8; 32]),
     #[cfg(feature = "development-rust-http-combined")]
     RustCombinedHttpVerified([u8; 32]),
+    #[cfg(feature = "development-rust-worker-http")]
+    RustWorkerHttpVerified([u8; 32]),
 }
 
 impl Authentication {
@@ -76,6 +83,12 @@ impl Authentication {
                 .map_err(|_| invalid())?;
             return Ok(Self::RustCombinedHttpVerified(receipt.wrapped_digest));
         }
+        #[cfg(feature = "development-rust-worker-http")]
+        if profile == crate::NativeThreadProfile::RustContext40WorkerHttpV1 {
+            let receipt = latent_component_threading::rust_component::worker_http::verify(bytes)
+                .map_err(|_| invalid())?;
+            return Ok(Self::RustWorkerHttpVerified(receipt.component_digest));
+        }
         let receipt =
             latent_component_threading::verify_component_routing(bytes).map_err(|_| invalid())?;
         Ok(Self::Verified(receipt.component_digest))
@@ -89,6 +102,8 @@ impl Authentication {
             }
             #[cfg(feature = "development-rust-http-combined")]
             Self::RustCombinedHttpVerified(_) => std::mem::size_of::<Self>(),
+            #[cfg(feature = "development-rust-worker-http")]
+            Self::RustWorkerHttpVerified(_) => std::mem::size_of::<Self>(),
         }
     }
 
@@ -160,6 +175,20 @@ impl Authentication {
                     Err(invalid())
                 }
             }
+
+            #[cfg(feature = "development-rust-worker-http")]
+            (
+                Self::RustWorkerHttpVerified(digest),
+                Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1),
+                Some(profile),
+            ) if profile == RUST_WORKER_HTTP_PROFILE => {
+                let expected = format!("sha256:{:x}", latent_core::digest::HexDigest(digest));
+                if descriptor.metadata.get("component-digest") == Some(&expected) {
+                    Ok(())
+                } else {
+                    Err(invalid())
+                }
+            }
             _ => Err(invalid()),
         }
     }
@@ -183,6 +212,10 @@ impl Authentication {
             #[cfg(feature = "development-rust-http-combined")]
             Some(RUST_COMBINED_HTTP_PROFILE) => {
                 Some(crate::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1)
+            }
+            #[cfg(feature = "development-rust-worker-http")]
+            Some(RUST_WORKER_HTTP_PROFILE) => {
+                Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1)
             }
             _ => return Err(invalid()),
         };
@@ -256,6 +289,37 @@ mod tests {
                 ),
             ]),
         }
+    }
+
+    #[cfg(feature = "development-rust-worker-http")]
+    #[test]
+    fn worker_http_requires_paid_source_proof_and_its_own_descriptor() {
+        let selected = Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1);
+        let work = RUST_COMBINED_HTTP_WORK_BYTES;
+        for (paid, expected) in [
+            (work - 1, PlatformErrorCode::ResourceExhausted),
+            (work, PlatformErrorCode::CorruptArtifact),
+        ] {
+            assert_eq!(
+                Authentication::verify_profile(selected, b"invalid", paid)
+                    .unwrap_err()
+                    .code,
+                expected
+            );
+        }
+        let mut prepared = descriptor();
+        let proof = Authentication::RustWorkerHttpVerified([0x11; 32]);
+        assert!(proof.check_before_instantiation(&prepared).is_err());
+        prepared
+            .metadata
+            .insert(METADATA.into(), RUST_WORKER_HTTP_PROFILE.into());
+        assert!(proof.check_profile(selected, &prepared).is_ok());
+        assert!(Authentication::RustSyncVerified([0x11; 32])
+            .check_before_instantiation(&prepared)
+            .is_err());
+        assert!(Authentication::RustWorkerHttpVerified([0x22; 32])
+            .check_before_instantiation(&prepared)
+            .is_err());
     }
 
     #[cfg(feature = "development-rust-http-combined")]

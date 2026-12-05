@@ -373,3 +373,54 @@ fn phase_component_nominal_pruning_rejects_missing_or_changed_owned_types() {
     };
     assert!(!check(&pruned, Some(selected), limits));
 }
+
+#[test]
+fn companion_requires_exact_original_authority_flag_order_and_affine_handles() {
+    let old = "latent:network/streams@0.1.0";
+    let name = "latent:network-nonblocking/streams@0.2.0";
+    let v1 = specification(old).unwrap().wit;
+    let v2 = specification(name).unwrap().wit;
+    assert!(latent_core::PHASE3_HOST_ABI_V7.interface(name).is_none());
+    for (edited, original, accepted) in [
+        (v2.to_owned(), true, true),
+        (v2.to_owned(), false, false),
+        (
+            v2.replace(
+                "readable,\n        writable,",
+                "writable,\n        readable,",
+            ),
+            true,
+            false,
+        ),
+        (
+            v2.replace(
+                "finish-connect: async func(attempt: connect-attempt)",
+                "finish-connect: async func(attempt: borrow<connect-attempt>)",
+            ),
+            true,
+            false,
+        ),
+        (
+            v2.replace(
+                "connecting(borrow<connect-attempt>)",
+                "connecting(connect-attempt)",
+            ),
+            true,
+            false,
+        ),
+    ] {
+        let mut resolve = Resolve::default();
+        resolve.push_source("network.wit", v1).unwrap();
+        resolve.push_source("nonblocking.wit", &edited).unwrap();
+        let imports = resolve
+            .interfaces
+            .iter()
+            .filter_map(|(id, _)| {
+                let identity = resolve.id_of(id)?;
+                (identity == name || (original && identity == old)).then_some((identity, id))
+            })
+            .collect();
+        let result = validate(&resolve, &imports, SemanticLimits::default());
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
+    }
+}

@@ -86,11 +86,19 @@ representations. It is not a process RSS assertion or a replacement allocator.
 
 The bound is valid only for the enforced finite encoding. Before the first full
 Validator or reencoder, the C preflight checks numeric core type encodings
-directly, at most 160 types with 32 scalar values each, 256 original functions
-(280 after derivation), 256 globals with exact numeric constant initializers,
-4,096 aggregate locals, 16,384 original operators (32,768 derived), control
-depth 256, branch tables of at most 256 labels, bounded import/export names,
+directly, at most 160 types with 32 scalar values each, 1,152 original functions
+(1,176 after derivation), 256 globals with exact numeric constant initializers,
+4,096 aggregate locals, 163,840 operators per core and 8,192 per body, control
+depth 256, branch tables of at most 384 labels, bounded import/export names,
 256 data/element groups and 256 entries per function-index element group.
+Functions share each declared scalar signature. Beyond 384 original functions or
+408 derived functions, each extra function uses 80 entries in the 65,536-entry
+direct-call budget. These 320 bytes per function cover its indexed signature
+reference, graph and traversal records. A module at the function limit can have
+4,096 direct calls. A branch table beyond 256 labels also uses a graph slot per
+extra label. The whole core can use at most 256 such extra labels (1 KiB).
+The scanner charges one additional parser payload per extra
+function for its body.
 Data/element offsets are raw exact `i32.const` expressions. Eight ordinary
 funcref tables and eight memories are the finite table/descriptor limits;
 reference-expression elements and table initializers are refused before typed
@@ -98,8 +106,12 @@ decoding. Typed-select, exception, core continuation/stack-switching, SIMD,
 atomic and GC operation prefixes are refused before allocation-bearing typed
 operator decoding. Branch-table labels are bounded before their typed skip.
 TLS image extent is at most 128 KiB. The checked expression
-`original bytes + TLS extent + 16 * original operators + 128 KiB` must fit
-2 MiB before any recomputed image is allocated.
+`original bytes + TLS extent + 16 * potentially wider operators + 128 KiB`
+must fit 2 MiB before any recomputed image is allocated. Direct local
+get/set/tee and integer constants retain their original indices and values in
+the C transforms. Their canonical encoding fits the original bytes. Every
+other opcode uses the full expansion allowance, and every opcode counts
+towards both instruction limits.
 
 The final graph has four cores of at most 2 MiB, at most 32 core instances and
 32 component instances, 512 aliases, 256 canonical functions and 4,096 parser

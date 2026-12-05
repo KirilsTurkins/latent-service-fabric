@@ -195,6 +195,26 @@ impl PreparationContext {
             })?;
         }
         if let Some(invoker) = self.outbound_streams() {
+            if self.config.named_outbound_ipv4 && invoker.supports_named_ipv4() {
+                crate::host::networking::named_ipv4::install(&mut linker, Arc::clone(&invoker))
+                    .map_err(|_| {
+                        platform_error(
+                            PlatformErrorCode::Internal,
+                            "failed to bind named IPv4 addresses",
+                            false,
+                        )
+                    })?;
+            }
+            if self.config.nonblocking_outbound_streams && invoker.supports_nonblocking() {
+                crate::host::networking::nonblocking::install(&mut linker, Arc::clone(&invoker))
+                    .map_err(|_| {
+                        platform_error(
+                            PlatformErrorCode::Internal,
+                            "failed to bind nonblocking outbound streams",
+                            false,
+                        )
+                    })?;
+            }
             crate::host::networking::install(&mut linker, invoker).map_err(|_| {
                 platform_error(
                     PlatformErrorCode::Internal,
@@ -371,6 +391,10 @@ impl PreparationContext {
             ) => manifest.execution.threading == ThreadingModel::Cooperative,
             #[cfg(feature = "development-rust-http-combined")]
             Some(crate::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1) => {
+                manifest.execution.threading == ThreadingModel::Cooperative
+            }
+            #[cfg(feature = "development-rust-worker-http")]
+            Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1) => {
                 manifest.execution.threading == ThreadingModel::Cooperative
             }
             _ => matches!(

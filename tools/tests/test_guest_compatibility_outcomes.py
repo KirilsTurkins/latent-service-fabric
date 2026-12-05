@@ -116,6 +116,34 @@ class OutcomeReader(unittest.TestCase):
                 with self.subTest(language=language, changes=changes), self.assertRaisesRegex(DevError, 'trap-kind-evidence'):
                     outcomes.read(encode(changed))
 
+    def test_root_retirement_count_survives_management_projection(self):
+        fields = {'stage': '7', 'reason': '27', 'configured_bound': '0', 'calculated_requirement': '3'}
+        result = observation(code='guest-trap')
+        result['error']['details'][0]['fields'] = fields
+        row = outcomes.original(result)
+        self.assertEqual(row['activationDiagnostic'], {'state': 'observed', 'fields': fields})
+        self.assertEqual(row['resourceDimension'], 'runtime-owners')
+        self.assertEqual(row['errorCode'], 'guest-trap')
+        self.assertEqual(row['cause'], 'unknown')
+        report, selected_context = selected()
+        capture = outcomes.Capture(digest(b'frontend'), report['componentDigest'], selected_context)
+        capture.observe('original-root', result, True)
+        readout = outcomes.present(outcomes.read(encode(capture.snapshot())))
+        self.assertIn('runtime-owners-outstanding', readout)
+        self.assertIn('calculated_requirement 3', readout)
+        tree = {'category': 'success', 'outcomeKnown': True, 'data': {'schemaVersion': 1,
+            'historyAvailable': True, 'nodes': [{'activationId': 'original-root', 'targetService': 'caller',
+            'diagnosticIsTerminal': True, 'diagnostic': {'schemaVersion': 1, 'stage': 7, 'reason': 27,
+            'configuredBound': '0', 'calculatedRequirement': '3'}}]}}
+        node = outcomes.node_observation(tree, 'original-root', 'caller')
+        self.assertEqual(node['fields'], fields)
+        self.assertTrue(node['terminal'])
+        self.assertEqual(node['resourceDimension'], 'runtime-owners')
+        for change in ({'stage': '5'}, {'configured_bound': '1'}, {'calculated_requirement': '0'},
+                       {'calculated_requirement': '8193'}, {'fixed_bytes': '1'}):
+            detail = {'kind': 'activation.diagnostic.v1', 'fields': {**fields, **change}}
+            self.assertEqual(outcomes.diagnostic({'details': [detail]}), {'state': 'invalid-present'})
+
     def test_observed_lifecycle_disposition_round_trips_for_every_language_without_cause_claims(self):
         for language in compatibility.LANGUAGES:
             with self.subTest(language=language):
@@ -296,7 +324,10 @@ class NodeDiagnosticPresentation(unittest.TestCase):
                     with self.subTest(language=language, field=field, number=number):
                         collector = outcomes.Capture(digest(b'frontend'), report['componentDigest'])
                         result = observation(4, 'failed-precondition')
-                        result['error']['details'][0]['fields'][field] = str(number)
+                        fields = result['error']['details'][0]['fields']
+                        fields[field] = str(number)
+                        if field == 'reason' and label == 'runtime-owners-outstanding':
+                            fields.update(stage='7', configured_bound='0', calculated_requirement='1')
                         original = copy.deepcopy(result)
                         collector.observe('original-diagnostic', result, True)
                         value = outcomes.read(encode(collector.snapshot()), report=report)
@@ -325,7 +356,8 @@ class NodeDiagnosticPresentation(unittest.TestCase):
         self.assertNotIn('private', text)
 
     def test_absent_measurements_are_not_invented_and_missing_diagnostics_stay_distinct(self):
-        for fields in (None, {'stage': '3', 'reason': '4'}, {'stage': '3', 'reason': '27'}):
+        unknown_reason = '65535'
+        for fields in (None, {'stage': '3', 'reason': '4'}, {'stage': '3', 'reason': unknown_reason}):
             with self.subTest(fields=fields):
                 result = observation()
                 result['error']['details'] = ([] if fields is None else
@@ -338,14 +370,14 @@ class NodeDiagnosticPresentation(unittest.TestCase):
                 self.assertNotIn('profile wasmtime', text)
                 self.assertEqual(value['cases'][0]['cause'], 'unknown')
                 expected = ('Node diagnostic: absent.' if fields is None else
-                    'Node diagnostic: invalid-present.' if fields['reason'] == '27' else
+                    'Node diagnostic: invalid-present.' if fields['reason'] == unknown_reason else
                     'reason unsupported-engine-profile (4)')
                 self.assertIn(expected, text)
 
     def test_malformed_unknown_duplicate_and_private_details_supply_no_labels(self):
         valid = {'kind': 'activation.diagnostic.v1', 'fields': {'stage': '3', 'reason': '4'}}
         malformed = [dict(valid, fields={**valid['fields'], name: value}) for name, value in (
-            ('stage', '9'), ('reason', '27'), ('profile', '3'), ('stage', '03'),
+            ('stage', '9'), ('reason', '65535'), ('profile', '3'), ('stage', '03'),
             ('configured_bound', str(2**64)), ('fixed_bytes', True), ('lifting_fuel', '-1'),
             ('profile_digest', 'private-key'), ('private-path', '/home/private'))]
         for details in ([[item] for item in malformed] + [[valid, valid], [valid]*17]):

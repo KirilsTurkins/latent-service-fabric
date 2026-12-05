@@ -15,6 +15,8 @@ use wasmtime::{
     component::{Linker, Resource, ResourceType, WasmList, WasmStr},
     AsContextMut,
 };
+pub(crate) mod named_ipv4;
+pub(crate) mod nonblocking;
 pub(super) mod table;
 use table::{Kind, Value};
 
@@ -33,30 +35,7 @@ pub(crate) fn install(
     invoker: Arc<dyn OutboundStreamInvoker>,
 ) -> wasmtime::Result<()> {
     let mut host = linker.instance(STREAM_CAPABILITY)?;
-    host.resource(
-        "connection",
-        ResourceType::host::<wit::Connection>(),
-        |mut store, rep| {
-            store
-                .data_mut()
-                .capabilities
-                .network
-                .remove(rep, Kind::Connection)
-                .map_err(trap)
-        },
-    )?;
-    host.resource(
-        "chunk",
-        ResourceType::host::<wit::Chunk>(),
-        |mut store, rep| {
-            store
-                .data_mut()
-                .capabilities
-                .network
-                .remove(rep, Kind::Chunk)
-                .map_err(trap)
-        },
-    )?;
+    resources(&mut host)?;
     connect(&mut host, invoker)?;
     read(&mut host)?;
     write(&mut host)?;
@@ -101,6 +80,117 @@ pub(crate) fn install(
     Ok(())
 }
 
+fn resources(
+    host: &mut wasmtime::component::LinkerInstance<'_, HostState>,
+) -> wasmtime::Result<()> {
+    host.resource(
+        "connection",
+        ResourceType::host::<wit::Connection>(),
+        |mut store, rep| {
+            store
+                .data_mut()
+                .capabilities
+                .network
+                .remove(rep, Kind::Connection)
+                .map_err(trap)
+        },
+    )?;
+    host.resource(
+        "chunk",
+        ResourceType::host::<wit::Chunk>(),
+        |mut store, rep| {
+            store
+                .data_mut()
+                .capabilities
+                .network
+                .remove(rep, Kind::Chunk)
+                .map_err(trap)
+        },
+    )?;
+    Ok(())
+}
+
+type Physical<T> = latent_capabilities::broker::io::IoFuture<'static, Result<T, StreamError>>;
+type Opening<T> = table::Reserved<(Physical<T>, latent_core::HostMemoryReservation)>;
+
+fn prepare_connect<T>(
+    store: &mut wasmtime::StoreContextMut<'_, HostState>,
+    request: ConnectInput,
+    kind: Kind,
+    start: impl FnOnce(
+        &latent_capabilities::broker::CapabilitySession,
+        StreamConnectRequest,
+    ) -> latent_capabilities::broker::network::StreamOperation<T>,
+) -> Result<Opening<T>, StreamError> {
+    if store.data().transaction.is_attached() {
+        return Err(StreamError::new(StreamErrorCode::Denied));
+    }
+    let session = store
+        .data()
+        .capabilities
+        .session
+        .as_ref()
+        .ok_or_else(|| StreamError::new(StreamErrorCode::Denied))?;
+    let mut host_memory = session.reserve_host_memory(512)?;
+    // Preparation validates UTF-8 canonical options for
+    // stream imports; decoding here therefore stays borrowed.
+    let host = request
+        .host
+        .to_str(&*store)
+        .map_err(|_| StreamError::new(StreamErrorCode::InvalidInput))?;
+    if host.len() > 253 || !host.is_ascii() || !matches!(host, std::borrow::Cow::Borrowed(_)) {
+        return Err(StreamError::new(StreamErrorCode::InvalidInput));
+    }
+    let host = host.into_owned();
+    host_memory.confirm();
+    let capabilities = &mut store.data_mut().capabilities;
+    let session = capabilities
+        .session
+        .as_ref()
+        .ok_or_else(|| StreamError::new(StreamErrorCode::Denied))?;
+    capabilities.network.initialize(session)?;
+    let row = capabilities.network.reserve_guarded(kind)?;
+    let request = StreamConnectRequest {
+        endpoint: StreamEndpoint {
+            host,
+            port: request.port,
+            transport: match request.transport {
+                wit::Transport::Tcp => StreamTransport::Tcp,
+                wit::Transport::HostTls => StreamTransport::HostTls,
+            },
+        },
+        timeout_millis: request.timeout_millis,
+    };
+    let future = start(session, request)?;
+    Ok(table::Reserved {
+        value: (future, host_memory),
+        row,
+    })
+}
+
+async fn complete_connect<T>(
+    opening: Result<Opening<T>, StreamError>,
+) -> Result<table::Reserved<Result<T, StreamError>>, StreamError> {
+    let table::Reserved {
+        value: (future, _host_memory),
+        row,
+    } = opening?;
+    Ok(table::Reserved {
+        value: future.await,
+        row,
+    })
+}
+fn publish<T, Marker: 'static>(
+    table: &mut table::Table,
+    pending: table::Reserved<Result<T, StreamError>>,
+    kind: Kind,
+    value: impl FnOnce(T) -> Value,
+) -> Result<Resource<Marker>, StreamError> {
+    let rep = pending.row.rep;
+    table.put(rep, kind, value(pending.value?))?;
+    Ok(Resource::new_own(rep))
+}
+
 fn connect(
     host: &mut wasmtime::component::LinkerInstance<'_, HostState>,
     invoker: Arc<dyn OutboundStreamInvoker>,
@@ -112,76 +202,24 @@ fn connect(
             let opening = access.with(|mut access| {
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
-                let result = (|| {
-                    let session = store
-                        .data()
-                        .capabilities
-                        .session
-                        .as_ref()
-                        .ok_or_else(|| StreamError::new(StreamErrorCode::Denied))?;
-                    let mut host_memory = session.reserve_host_memory(512)?;
-                    // Preparation validates UTF-8 canonical options for
-                    // stream imports; decoding here therefore stays borrowed.
-                    let host = request
-                        .host
-                        .to_str(&store)
-                        .map_err(|_| StreamError::new(StreamErrorCode::InvalidInput))?;
-                    if host.len() > 253
-                        || !host.is_ascii()
-                        || !matches!(host, std::borrow::Cow::Borrowed(_))
-                    {
-                        return Err(StreamError::new(StreamErrorCode::InvalidInput));
-                    }
-                    let host = host.into_owned();
-                    host_memory.confirm();
-                    let capabilities = &mut store.data_mut().capabilities;
-                    let session = capabilities
-                        .session
-                        .as_ref()
-                        .ok_or_else(|| StreamError::new(StreamErrorCode::Denied))?;
-                    capabilities.network.initialize(session)?;
-                    let rep = capabilities.network.reserve(Kind::Connection)?;
-                    let request = StreamConnectRequest {
-                        endpoint: StreamEndpoint {
-                            host,
-                            port: request.port,
-                            transport: match request.transport {
-                                wit::Transport::Tcp => StreamTransport::Tcp,
-                                wit::Transport::HostTls => StreamTransport::HostTls,
-                            },
-                        },
-                        timeout_millis: request.timeout_millis,
-                    };
-                    match invoker.start(session, request) {
-                        Ok(future) => Ok((rep, future, host_memory)),
-                        Err(error) => {
-                            capabilities.network.remove(rep, Kind::Connection)?;
-                            Err(error)
-                        }
-                    }
-                })();
+                let result =
+                    prepare_connect(&mut store, request, Kind::Connection, |session, request| {
+                        invoker.start(session, request)
+                    });
                 synchronize(&mut store)?;
                 Ok::<_, wasmtime::Error>(result)
             })?;
-            let completion = match opening {
-                Ok((rep, future, _host_memory)) => Ok((rep, future.await)),
-                Err(error) => Err(error),
-            };
+            let completion = complete_connect(opening).await;
             access.with(|mut access| {
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
-                let result = completion.and_then(|(rep, result)| {
-                    let table = &mut store.data_mut().capabilities.network;
-                    match result {
-                        Ok(connection) => {
-                            table.put(rep, Kind::Connection, Value::Connection(connection))?;
-                            Ok(Resource::<wit::Connection>::new_own(rep))
-                        }
-                        Err(error) => {
-                            table.remove(rep, Kind::Connection)?;
-                            Err(error)
-                        }
-                    }
+                let result = completion.and_then(|pending| {
+                    publish::<_, wit::Connection>(
+                        &mut store.data_mut().capabilities.network,
+                        pending,
+                        Kind::Connection,
+                        Value::Connection,
+                    )
                 });
                 synchronize(&mut store)?;
                 store.data_mut().record_host_call(started);

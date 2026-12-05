@@ -26,7 +26,9 @@ class StatQualificationControls(unittest.TestCase):
             self.assertEqual(stat.CASES, ('missing-grant', 'normal', 'denied', 'not-found', 'redirect', 'oversized', 'fresh',
                                           'range', 'range-ignored', 'range-denied',
                                           'range-unsolicited', 'range-before', 'range-chunked',
-                                          'range-short-body', 'range-long-body', 'modified'))
+                                          'range-short-body', 'range-long-body', 'modified', 'conditional-get',
+            'conditional-head', 'conditional-changed', 'conditional-denied',
+            'request-timeout', 'body-timeout', 'root-timeout', 'fresh-after-timeout'))
 
     def test_policy_separates_head_and_get_and_refuses_wrong_provider(self):
         descriptor = {'capability': stat.owner.HTTP, 'profile': 'bounded-streaming-http-identity-v1',
@@ -46,7 +48,7 @@ class StatQualificationControls(unittest.TestCase):
                               '/conformance/body/boundary'])
             self.assertEqual(rules[1]['resources']['paths'],
                              ['/conformance/echo', '/conformance/json', '/conformance/body/boundary',
-                              '/conformance/body/oversized'])
+                              '/conformance/body/oversized', '/conformance/hold/headers', '/conformance/body/partial'])
             self.assertTrue(all(row['resources']['origins'] == [origin] for row in rules))
         node.startup_record['providers'][0]['profile'] = 'wrong'
         with patch.object(stat.owner, 'install', return_value=[]), patch.object(stat, 'policy') as policy:

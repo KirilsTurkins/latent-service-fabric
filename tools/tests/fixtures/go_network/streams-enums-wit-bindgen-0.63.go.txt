@@ -1,0 +1,53 @@
+const (
+	Transport_Tcp     uint8 = 0
+	Transport_HostTls uint8 = 1
+)
+
+type Transport = uint8
+
+const (
+	State_Open             uint8 = 0
+	State_ReadEof          uint8 = 1
+	State_WriteShut        uint8 = 2
+	State_ReadEofWriteShut uint8 = 3
+	State_Stopping         uint8 = 4
+	State_Closed           uint8 = 5
+	State_Failed           uint8 = 6
+)
+
+type State = uint8
+
+const (
+	Interest_Readable uint8 = 0
+	Interest_Writable uint8 = 1
+	Interest_Either   uint8 = 2
+)
+
+type Interest = uint8
+
+const (
+	ShutdownMode_Send    uint8 = 0
+	ShutdownMode_Receive uint8 = 1
+	ShutdownMode_Both    uint8 = 2
+)
+
+type ShutdownMode = uint8
+
+const (
+	ErrorCode_InvalidInput  uint8 = 0
+	ErrorCode_InvalidState  uint8 = 1
+	ErrorCode_Unsupported   uint8 = 2
+	ErrorCode_Denied        uint8 = 3
+	ErrorCode_Revoked       uint8 = 4
+	ErrorCode_Exhausted     uint8 = 5
+	ErrorCode_DnsFailed     uint8 = 6
+	ErrorCode_TlsFailed     uint8 = 7
+	ErrorCode_ConnectFailed uint8 = 8
+	ErrorCode_Timeout       uint8 = 9
+	ErrorCode_Cancelled     uint8 = 10
+	ErrorCode_IoFailed      uint8 = 11
+	ErrorCode_Uncertain     uint8 = 12
+)
+
+type ErrorCode = uint8
+

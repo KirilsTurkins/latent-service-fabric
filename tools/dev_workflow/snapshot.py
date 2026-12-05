@@ -28,11 +28,11 @@ def inventory(root: Path, inputs: list[str], exclusions: tuple[str, ...], *, cap
             require(normalized not in aliases or aliases[normalized] == name, "source-case-or-unicode-collision")
             aliases[normalized] = name
             with paths.directory((root / name).parent):
-                metadata = (root / name).lstat()
+                metadata = paths.filesystem_path(root / name).lstat()
                 require(not stat.S_ISLNK(metadata.st_mode)
                         and not getattr(metadata, "st_file_attributes", 0) & 0x400, "source-link-rejected")
                 if stat.S_ISDIR(metadata.st_mode):
-                    with paths.directory(root / name), os.scandir(root / name) as entries:
+                    with paths.directory(root / name), os.scandir(paths.filesystem_path(root / name)) as entries:
                         for entry in entries:
                             pending.append(name + "/" + entry.name)
                             require(len(pending) <= MAX_FILES * 2, "source-entry-limit")
@@ -129,7 +129,7 @@ def materialize(destination: Path, record: dict, content: dict[str, bytes], *, c
         current = destination
         for part in Path(entry["path"]).parts[:-1]:
             current /= part
-            if not current.exists():
+            if not paths.filesystem_path(current).exists():
                 paths.new_directory(current)
         paths.write_new(path, content[entry["path"]])
     if commit:

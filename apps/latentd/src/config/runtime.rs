@@ -46,6 +46,16 @@ pub(super) fn wasmtime(
         maximum_preparation_document_bytes: preparation_documents(config)?,
         // Capture remains positive even if the effective grant denies logging.
         invocation_log_maximum_bytes: 16 * 1024,
+        named_outbound_ipv4: config
+            .providers
+            .as_ref()
+            .and_then(|p| p.outbound_streams.as_ref())
+            .is_some_and(|s| s.configuration.named_ipv4),
+        nonblocking_outbound_streams: config
+            .providers
+            .as_ref()
+            .and_then(|providers| providers.outbound_streams.as_ref())
+            .is_some_and(|streams| streams.nonblocking),
         http_phase_timing: config.providers.as_ref().is_some_and(|providers| {
             providers
                 .http_streaming_installations()
@@ -135,6 +145,10 @@ fn install_stack_accounting(
         #[cfg(feature = "development-rust-http-combined")]
         super::model::EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => {
             Some(latent_wasmtime::NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1)
+        }
+        #[cfg(feature = "development-rust-worker-http")]
+        super::model::EngineThreadingProfile::RustContext40WorkerHttpV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::RustContext40WorkerHttpV1)
         }
     };
     if let Some(selected) = selected {

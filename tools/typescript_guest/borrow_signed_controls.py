@@ -322,8 +322,8 @@ def verify_node_net_project(source):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':31,'skipped':0,'failures':0,'errors':0}
-            and all(type(value) is int for value in controls.values()), 'node-net-all-thirty-one-no-skips')
+    require(type(controls) is dict and controls=={'testsRun':38,'skipped':0,'failures':0,'errors':0}
+            and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
 def node_net_records(raw):
@@ -381,7 +381,7 @@ def node_net_records(raw):
     require(type(preparation) is dict and set(preparation)=={'backend','release','publication','componentDigest',
         'engineConfigurationDigest','engineVersion','targetTriple','cpuFeatureSet'}
         and preparation.get('backend')=='wasmtime-component-phase-1'
-        and preparation.get('engineVersion')=='48.0.10'
+        and preparation.get('engineVersion')=='48.0.11'
         and preparation.get('targetTriple')=='x86_64-unknown-linux-gnu'
         and preparation.get('cpuFeatureSet')=='host-baseline'
         and all(type(preparation.get(k)) is str and re.fullmatch(pattern,preparation[k]) is not None
@@ -543,6 +543,24 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
         require(len(paused) == 1 and paused[0].get('guestResult') == 'node-net:paused-payload:pass',
                 'node-net-signed-paused-payload-required')
         record['pausedPayload'] = paused[0]
+        pressure = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_SHARED_WRITE '))
+                    for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_SHARED_WRITE ')]
+        require(len(pressure) == 1 and pressure[0].get('guestResult') == 'node-net:shared-write-budget:pass'
+                and pressure[0].get('peerBytes') == [65535,1] and pressure[0].get('outboundRequests') == 2,
+                'node-net-signed-shared-write-required')
+        record['sharedWriteBudget'] = pressure[0]
+        addresses = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_ADDRESS_LITERALS '))
+                     for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_ADDRESS_LITERALS ')]
+        require(len(addresses) == 1 and addresses[0].get('guestResult') == 'node-net:address-literals:12'
+                and addresses[0].get('outboundRequests') == addresses[0].get('peerConnections') == 0,
+                'node-net-signed-local-address-queries')
+        record['addressLiterals'] = addresses[0]
+        terminal = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_TERMINAL_WRITE '))
+                    for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_TERMINAL_WRITE ')]
+        require(len(terminal) == 1 and terminal[0].get('guestResult') == 'node-net:terminal-write-budget:pass'
+                and terminal[0].get('outboundRequests') == terminal[0].get('peerConnections') == 1
+                and terminal[0].get('peerBytes') == 0, 'node-net-signed-terminal-write-budget')
+        record['terminalWriteBudget'] = terminal[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')

@@ -33,7 +33,7 @@
   },
   "jobs": {
     "ordinary-post": {
-      "name": "Four signed ordinary C POST and cancellation cells",
+      "name": "Five signed ordinary C HTTP invocations",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 25,
       "steps": [
@@ -91,7 +91,7 @@
           "run": "python3 -m pip install --requirement tools/requirements.lock\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/guest-tools\"\necho \"$RUNNER_TEMP/guest-tools\" >> \"$GITHUB_PATH\"\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
         },
         {
-          "name": "Build fresh ordinary products and execute four signed libfetch cells",
+          "name": "Build fresh ordinary products and execute five signed libfetch invocations",
           "run": "python3 -B tools/c_http_post_companion.py --zig \"$(command -v zig)\" --wit-bindgen \"$(command -v wit-bindgen)\" --wasm-tools \"$(command -v wasm-tools)\" --output \"$RUNNER_TEMP/c-http-post\""
         },
         {
@@ -106,7 +106,7 @@
           }
         }
       ],
-      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && github.ref == 'refs/heads/feat/sdk-690-c-http-post-20261031' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+      "if": "github.repository == 'KirilsTurkins/latent-service-fabric' && ((github.ref == 'refs/heads/feat/sdk-690-c-http-post-20261031' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/sdk/690-signed-c-http-completion-20261202' || github.ref == 'refs/heads/sdk/690-standard-client-response-parsing-20261202' || github.ref == 'refs/heads/development')))"
     }
   }
 }

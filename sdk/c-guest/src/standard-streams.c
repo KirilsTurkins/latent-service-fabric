@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0
  * A bounded, invocation-local POSIX subset over the existing stream provider.
- * Only blocking IPv4 literals and one-descriptor select are supported here.
- * No hostname lookup, ambient descriptor, urgent data, or retry is supplied.
+ * The selected profile implements numeric IPv4 sockets. Nonblocking calls
+ * require the optional companion on the same scoped stream provider.
  */
 #include "probe.h"
 #include <errno.h>
@@ -30,10 +30,18 @@ struct descriptor {
     bool allocated;
     bool busy;
     bool has_connection;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    bool nonblocking;
+    bool connecting;
+    int socket_error;
+    latent_network_nonblocking_streams_own_connect_attempt_t attempt;
+#endif
     bool close_on_exec;
     bool write_shut;
     bool failed;
     bool has_error;
+    struct in_addr peer_address;
+    in_port_t peer_port;
     latent_network_streams_own_connection_t connection;
     latent_network_streams_stream_error_t last_error;
 };
@@ -61,10 +69,14 @@ static int error_number(latent_network_streams_error_code_t code) {
     }
 }
 
-static int failed_call(struct descriptor *slot, latent_network_streams_stream_error_t error) {
+static void record_failure(struct descriptor *slot, latent_network_streams_stream_error_t error) {
     slot->last_error = error;
     slot->has_error = true;
     slot->failed = true;
+}
+
+static int failed_call(struct descriptor *slot, latent_network_streams_stream_error_t error) {
+    record_failure(slot, error);
     slot->busy = false;
     return fail(error_number(error.code));
 }
@@ -95,8 +107,44 @@ static struct descriptor *ready_descriptor(int fd) {
     return slot;
 }
 
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+enum attempt_state { ATTEMPT_ERROR = -1, ATTEMPT_PENDING, ATTEMPT_READY, ATTEMPT_FAILED };
+
+/* The caller owns the slot across both guarded imports. Finishing consumes
+ * the original connect attempt on either outcome and never opens a socket. */
+static enum attempt_state refresh_attempt(struct descriptor *slot) {
+    latent_network_nonblocking_streams_connect_status_t status;
+    latent_network_streams_stream_error_t error;
+    if (!latent_network_nonblocking_streams_get_connect_status(
+            latent_network_nonblocking_streams_borrow_connect_attempt(slot->attempt), &status, &error)) {
+        latent_network_nonblocking_streams_connect_attempt_drop_own(slot->attempt);
+        slot->connecting = false;
+        record_failure(slot, error);
+        return (enum attempt_state)fail(error_number(error.code));
+    }
+    if (status.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_CONNECT_STATUS_PENDING)
+        return ATTEMPT_PENDING;
+    slot->connecting = false;
+    if (!latent_network_nonblocking_streams_finish_connect(slot->attempt, &slot->connection, &error)) {
+        record_failure(slot, error);
+        if (status.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_CONNECT_STATUS_FAILED &&
+            status.val.failed.code == error.code) {
+            slot->socket_error = error_number(error.code);
+            return ATTEMPT_FAILED;
+        }
+        return (enum attempt_state)fail(error_number(error.code));
+    }
+    slot->has_connection = true;
+    return ATTEMPT_READY;
+}
+#endif
+
 int __lsf_c_net_socket(int domain, int type, int protocol) {
     if (domain != AF_INET) return fail(EAFNOSUPPORT);
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    bool nonblocking = (type & SOCK_NONBLOCK) != 0;
+    type &= ~SOCK_NONBLOCK;
+#endif
     bool close_on_exec = type == (SOCK_STREAM | SOCK_CLOEXEC);
     if ((type != SOCK_STREAM && !close_on_exec) || (protocol != 0 && protocol != IPPROTO_TCP))
         return fail(ENOTSUP);
@@ -104,6 +152,9 @@ int __lsf_c_net_socket(int domain, int type, int protocol) {
         struct descriptor *slot = &descriptors[index];
         if (!slot->allocated) {
             *slot = (struct descriptor){ .allocated = true, .close_on_exec = close_on_exec };
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+            slot->nonblocking = nonblocking;
+#endif
             return FIRST_FD + index;
         }
     }
@@ -113,16 +164,25 @@ int __lsf_c_net_socket(int domain, int type, int protocol) {
 int __lsf_c_net_fcntl(int fd, int command, ...) {
     struct descriptor *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
-    if (command == F_GETFL) return O_RDWR;
+    if (command == F_GETFL) {
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+        if (slot->nonblocking) return O_RDWR | O_NONBLOCK;
+#endif
+        return O_RDWR;
+    }
     if (command == F_GETFD) return slot->close_on_exec ? FD_CLOEXEC : 0;
     if (command == F_SETFL) {
         va_list arguments;
         va_start(arguments, command);
         int flags = va_arg(arguments, int);
         va_end(arguments);
-        /* Every admitted descriptor is blocking and read/write. These two
-         * requests leave that state unchanged; all other flags are refused. */
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+        if (slot->busy) return fail(EBUSY);
+        if ((flags & ~O_NONBLOCK) != 0 && (flags & ~O_NONBLOCK) != O_RDWR) return fail(ENOTSUP);
+        slot->nonblocking = (flags & O_NONBLOCK) != 0;
+#else
         if (flags != 0 && flags != O_RDWR) return fail(ENOTSUP);
+#endif
         return 0;
     }
     if (command == F_SETFD) {
@@ -139,12 +199,31 @@ int __lsf_c_net_fcntl(int fd, int command, ...) {
 }
 
 int __lsf_c_net_getsockopt(int fd, int level, int option, void *value, socklen_t *length) {
-    if (!find_descriptor(fd)) return fail(EBADF);
-    if (level != SOL_SOCKET || option != SO_TYPE) return fail(ENOTSUP);
+    struct descriptor *slot = find_descriptor(fd);
+    if (!slot) return fail(EBADF);
+    if (level != SOL_SOCKET) return fail(ENOTSUP);
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (option != SO_TYPE && option != SO_ERROR) return fail(ENOTSUP);
+#else
+    if (option != SO_TYPE) return fail(ENOTSUP);
+#endif
     if (!length) return fail(EINVAL);
     socklen_t copied = *length < sizeof(int) ? *length : sizeof(int);
     if (copied && !value) return fail(EINVAL);
     int result = SOCK_STREAM;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (option == SO_ERROR) {
+        if (slot->busy) return fail(EBUSY);
+        if (slot->connecting) {
+            slot->busy = true;
+            enum attempt_state state = refresh_attempt(slot);
+            slot->busy = false;
+            if (state == ATTEMPT_ERROR) return -1;
+        }
+        result = slot->socket_error;
+        slot->socket_error = 0;
+    }
+#endif
     if (copied) memcpy(value, &result, copied);
     *length = copied;
     return 0;
@@ -156,7 +235,33 @@ int __lsf_c_net_setsockopt(int fd, int level, int option, const void *value, soc
     return fail(ENOTSUP);
 }
 
-/* Format actual sockaddr bytes, never a synthetic address for a hostname. */
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+#include <netdb.h>
+
+int __lsf_c_resolve_named_ipv4(const char *host, size_t length, uint16_t port, uint8_t bytes[4],
+                              struct __lsf_ipv4_reference *reference) {
+    probe_string_t name = { .ptr = (uint8_t *)host, .len = length };
+    latent_network_named_ipv4_addresses_resolved_ipv4_t resolved;
+    latent_network_streams_stream_error_t fault;
+    if (!latent_network_named_ipv4_addresses_resolve(&name, port, &resolved, &fault)) {
+        if (fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_TIMEOUT ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_EXHAUSTED) return EAI_AGAIN;
+        if (fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_INVALID_INPUT ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_DENIED ||
+            fault.code == LATENT_NETWORK_STREAMS_ERROR_CODE_DNS_FAILED) return EAI_NONAME;
+        errno = error_number(fault.code);
+        return EAI_SYSTEM;
+    }
+    if (!resolved.reference.high || !resolved.reference.low) return EAI_FAIL;
+    for (unsigned index = 0; index < 4; ++index)
+        bytes[index] = (uint8_t)(resolved.address >> (24u - 8u * index));
+    reference->high = resolved.reference.high;
+    reference->low = resolved.reference.low;
+    return 0;
+}
+#endif
+
+/* Format the actual address for independently authorized numeric connections. */
 static size_t decimal_octet(char *out, uint8_t value) {
     size_t length = 0;
     if (value >= 100) out[length++] = (char)('0' + value / 100);
@@ -169,6 +274,16 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     struct descriptor *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (slot->busy) return fail(EBUSY);
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (slot->connecting) {
+        slot->busy = true;
+        enum attempt_state state = refresh_attempt(slot);
+        slot->busy = false;
+        if (state == ATTEMPT_ERROR) return -1;
+        if (state == ATTEMPT_PENDING) return fail(EALREADY);
+        if (state == ATTEMPT_FAILED) return fail(slot->socket_error);
+    }
+#endif
     if (slot->has_connection) return fail(EISCONN);
     if (slot->failed) return fail(EIO);
     if (!address || length < sizeof(struct sockaddr_in)) return fail(EINVAL);
@@ -180,6 +295,15 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     memcpy(port_bytes, &input.sin_port, sizeof(port_bytes));
     uint16_t port = (uint16_t)((uint16_t)port_bytes[0] * 256u + port_bytes[1]);
     if (!port) return fail(EINVAL);
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+    bool named = input.__lsf_reference.high || input.__lsf_reference.low;
+    if (named && (!input.__lsf_reference.high || !input.__lsf_reference.low)) return fail(EINVAL);
+    latent_network_named_ipv4_addresses_resolved_ipv4_t resolved = {
+        .address = ((uint32_t)octets[0] << 24) | ((uint32_t)octets[1] << 16) |
+                   ((uint32_t)octets[2] << 8) | octets[3],
+        .reference = { .high = input.__lsf_reference.high, .low = input.__lsf_reference.low },
+    };
+#endif
     char host[15]; size_t used = 0;
     for (unsigned index = 0; index < 4; ++index) {
         if (index) host[used++] = '.';
@@ -193,10 +317,57 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
     latent_network_streams_own_connection_t connection;
     latent_network_streams_stream_error_t error;
     slot->busy = true;
-    if (!latent_network_streams_connect(&request, &connection, &error)) return failed_call(slot, error);
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (slot->nonblocking) {
+        bool started =
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+            named ? latent_network_named_ipv4_addresses_begin_connect(&resolved, port, &slot->attempt, &error) :
+#endif
+            latent_network_nonblocking_streams_begin_connect(&request, &slot->attempt, &error);
+        if (!started) return failed_call(slot, error);
+        slot->connecting = true;
+        slot->peer_address = input.sin_addr;
+        slot->peer_port = input.sin_port;
+        enum attempt_state state = refresh_attempt(slot);
+        slot->busy = false;
+        if (state == ATTEMPT_PENDING) return fail(EINPROGRESS);
+        if (state == ATTEMPT_FAILED) return fail(slot->socket_error);
+        return state == ATTEMPT_READY ? 0 : -1;
+    }
+#endif
+    bool connected =
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+        named ? latent_network_named_ipv4_addresses_connect(&resolved, port, &connection, &error) :
+#endif
+        latent_network_streams_connect(&request, &connection, &error);
+    if (!connected) return failed_call(slot, error);
     slot->connection = connection;
+    slot->peer_address = input.sin_addr;
+    slot->peer_port = input.sin_port;
     slot->has_connection = true;
     slot->busy = false;
+    return 0;
+}
+
+int __lsf_c_net_getpeername(int fd, struct sockaddr *address, socklen_t *length) {
+    struct descriptor *slot = find_descriptor(fd);
+    if (!slot) return fail(EBADF);
+    if (!slot->has_connection) return fail(ENOTCONN);
+    if (slot->failed) return fail(EIO);
+    if (!length) return fail(EFAULT);
+    if (*length > INT_MAX) return fail(EINVAL);
+
+    /* A confirmed numeric connection owns these fields for the descriptor's
+     * lifetime. Caller-supplied sockaddr padding is never retained. */
+    struct sockaddr_in peer;
+    memset(&peer, 0, sizeof(peer));
+    peer.sin_family = AF_INET;
+    peer.sin_addr = slot->peer_address;
+    peer.sin_port = slot->peer_port;
+    socklen_t copied = *length < sizeof(peer) ? *length : sizeof(peer);
+    *length = sizeof(peer);
+    if (copied && !address) return fail(EFAULT);
+    if (copied) memcpy(address, &peer, copied);
     return 0;
 }
 
@@ -210,7 +381,11 @@ ssize_t __lsf_c_net_send(int fd, const void *buffer, size_t length, int flags) {
     struct descriptor *slot = ready_descriptor(fd);
     if (!slot) return -1;
     /* This adapter never raises SIGPIPE; NOSIGNAL needs no new action. */
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (flags & ~(MSG_NOSIGNAL | MSG_DONTWAIT)) return fail(ENOTSUP);
+#else
     if (flags & ~MSG_NOSIGNAL) return fail(ENOTSUP);
+#endif
     if (slot->write_shut) return fail(EPIPE);
     if (!length) return 0;
     if (!buffer) return fail(EINVAL);
@@ -219,7 +394,22 @@ ssize_t __lsf_c_net_send(int fd, const void *buffer, size_t length, int flags) {
     latent_network_streams_stream_error_t error;
     uint32_t written = 0;
     slot->busy = true;
-    if (!latent_network_streams_write(borrow(slot), &input, NULL, &written, &error)) {
+    bool ok;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (slot->nonblocking || (flags & MSG_DONTWAIT)) {
+        latent_network_nonblocking_streams_write_result_t result;
+        ok = latent_network_nonblocking_streams_try_write(borrow(slot), &input, &result, &error);
+        if (ok && result.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_WRITE_RESULT_WOULD_BLOCK) {
+            slot->busy = false;
+            return fail(EAGAIN);
+        }
+        if (ok) written = result.val.written;
+    } else
+#endif
+    {
+        ok = latent_network_streams_write(borrow(slot), &input, NULL, &written, &error);
+    }
+    if (!ok) {
         int failure = failed_call(slot, error);
         if (error.accepted_prefix_bytes > 0 && error.accepted_prefix_bytes <= length)
             return (ssize_t)error.accepted_prefix_bytes;
@@ -233,13 +423,30 @@ ssize_t __lsf_c_net_send(int fd, const void *buffer, size_t length, int flags) {
 ssize_t __lsf_c_net_recv(int fd, void *buffer, size_t length, int flags) {
     struct descriptor *slot = ready_descriptor(fd);
     if (!slot) return -1;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (flags & ~MSG_DONTWAIT) return fail(ENOTSUP);
+#else
     if (flags != 0) return fail(ENOTSUP);
+#endif
     if (!length) return 0;
     if (!buffer) return fail(EINVAL);
     if (length > MAX_TRANSFER) length = MAX_TRANSFER;
     latent_network_streams_stream_error_t error;
     latent_network_streams_option_own_chunk_t chunk;
     slot->busy = true;
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (slot->nonblocking || (flags & MSG_DONTWAIT)) {
+        latent_network_nonblocking_streams_read_result_t result;
+        if (!latent_network_nonblocking_streams_try_read(borrow(slot), (uint32_t)length, &result, &error))
+            return failed_call(slot, error);
+        if (result.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_READ_RESULT_WOULD_BLOCK) {
+            slot->busy = false;
+            return fail(EAGAIN);
+        }
+        chunk.is_some = result.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_READ_RESULT_BYTES;
+        if (chunk.is_some) chunk.val = result.val.bytes;
+    } else
+#endif
     if (!latent_network_streams_read(borrow(slot), (uint32_t)length, NULL, &chunk, &error))
         return failed_call(slot, error);
     if (!chunk.is_some) { slot->busy = false; return 0; }
@@ -381,6 +588,15 @@ int __lsf_c_net_close(int fd) {
     struct descriptor *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (slot->busy) return fail(EBUSY);
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+    if (slot->connecting) {
+        latent_network_streams_stream_error_t error;
+        slot->busy = true;
+        bool cancelled = latent_network_nonblocking_streams_cancel_connect(slot->attempt, &error);
+        *slot = (struct descriptor){0};
+        return cancelled ? 0 : fail(error_number(error.code));
+    }
+#endif
     if (!slot->has_connection) { *slot = (struct descriptor){0}; return 0; }
     latent_network_streams_observation_t observation;
     latent_network_streams_stream_error_t error;
@@ -461,11 +677,21 @@ int __lsf_c_net_pselect(int nfds, fd_set *readfds, fd_set *writefds,
  * The existing libc path remains available for descriptor-free timer polls.
  */
 extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+#include "standard-stream-poll.h"
+#endif
+
 int __lsf_c_net_poll(struct pollfd *fds, nfds_t count, int timeout) {
     if (count > MAX_INACTIVE_POLL_FDS) return fail(ENOTSUP);
     if (count && !fds) return fail(EINVAL);
     for (nfds_t index = 0; index < count; ++index)
-        if (fds[index].fd >= 0) return fail(ENOTSUP);
+        if (fds[index].fd >= 0) {
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+            return poll_streams(fds, count, timeout);
+#else
+            return fail(ENOTSUP);
+#endif
+        }
     if (count <= SLOT_COUNT) return net_original_poll(fds, count, timeout);
     /* All entries are ignored descriptors. Reuse one original timer wait
      * without growing libc's per-entry subscription array; publish cleared

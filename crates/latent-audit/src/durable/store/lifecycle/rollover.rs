@@ -72,7 +72,7 @@ pub(super) fn run(
             "audit-maintenance-epoch-mismatch",
         ));
     }
-    if source.pending.is_some() {
+    if source.pending_count() != 0 {
         return Err(failure(
             PlatformErrorCode::ResourceExhausted,
             "audit-critical-pending",
@@ -296,7 +296,9 @@ fn publish(
         return Ok(root);
     }
     let (source, mode) = storage::active(root, deadline)?;
-    if source.head != transition.old_head || mode != transition.old_mode || source.pending.is_some()
+    if source.head != transition.old_head
+        || mode != transition.old_mode
+        || source.pending_count() != 0
     {
         return Err(corrupt());
     }

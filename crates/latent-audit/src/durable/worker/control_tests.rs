@@ -186,6 +186,7 @@ fn two_observations_exhaust_32k_control_queue_until_actual_writer_drain() {
     // Delay starting the real writer, so its two prepaid observations cannot
     // race this capacity assertion. No sleeps, production hooks or extra quota.
     let shared = SharedOwner::unaccounted(Shared {
+        stream_observations: false,
         limits,
         state: Mutex::new(State {
             waiting: false,
@@ -200,9 +201,7 @@ fn two_observations_exhaust_32k_control_queue_until_actual_writer_drain() {
                 ..Default::default()
             },
             closed: false,
-            pending: None,
-            finish: None,
-            begin: None,
+            slots: Default::default(),
         }),
         wake: Condvar::new(),
         pages: SharedOwner::unaccounted(PageBudget {
@@ -229,7 +228,18 @@ fn two_observations_exhaust_32k_control_queue_until_actual_writer_drain() {
         cache_kind: Some(crate::AuditCacheKind::Raw),
         occurred_at_unix_millis: 1,
     };
-    handle.try_capture(&event).unwrap();
+    let optional = crate::durable::tests::native_thread_observation(false);
+    handle.try_capture(&optional).unwrap();
+    let before = handle.snapshot();
+    assert_eq!(before.queued_bytes, RECORD_QUEUE_BYTES);
+    let refused = handle.try_capture(&optional).unwrap_err();
+    assert_eq!(refused.message, "audit-capacity");
+    let after = handle.snapshot();
+    assert_eq!(after.dropped_observations, before.dropped_observations + 1);
+    assert_eq!(after.queued_operations, before.queued_operations);
+    assert_eq!(after.queued_bytes, before.queued_bytes);
+    assert_eq!(after.reserved_records, before.reserved_records);
+    // An ordinary observation can still use the remaining record slot.
     handle.try_capture(&event).unwrap();
     let full = handle.snapshot();
     assert_eq!(full.queued_operations, 2);
@@ -371,6 +381,7 @@ pub(super) fn deferred_journal(
     let store = Store::open(path, limits).unwrap();
     let (records, bytes, next) = store.summary();
     let shared = SharedOwner::unaccounted(Shared {
+        stream_observations: false,
         limits,
         state: Mutex::new(State {
             waiting: false,
@@ -385,9 +396,7 @@ pub(super) fn deferred_journal(
                 ..Default::default()
             },
             closed: false,
-            pending: None,
-            finish: None,
-            begin: None,
+            slots: Default::default(),
         }),
         wake: Condvar::new(),
         pages: SharedOwner::unaccounted(PageBudget {

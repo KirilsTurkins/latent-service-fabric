@@ -22,7 +22,7 @@ use crate::containment::platform_error;
 use crate::host::policy::ContextExposurePolicy;
 use crate::values::ValueCodecLimits;
 
-pub const WASMTIME_VERSION: &str = "48.0.10";
+pub const WASMTIME_VERSION: &str = "48.0.11";
 pub const GENERIC_BACKEND_ID: &str = "wasmtime-component-phase-1";
 pub const PHASE0_BACKEND_ID: &str = "wasmtime-component-phase-0";
 const MAXIMUM_EPOCH_OBSERVATION_MILLIS: u64 = 1_000;
@@ -119,6 +119,10 @@ pub struct WasmtimeConfig {
     pub transactional_state: bool,
     /// Additive V7 HTTP phase interface; no provider or destination is implied.
     pub http_phase_timing: bool,
+    /// Enable the V8 companion on the installed development TCP provider.
+    pub nonblocking_outbound_streams: bool,
+    /// Enable the separately versioned named IPv4 companion for outbound TCP.
+    pub named_outbound_ipv4: bool,
     pub target_triple: String,
     pub cpu_feature_set: String,
     pub maximum_component_bytes: usize,
@@ -211,6 +215,8 @@ impl Default for WasmtimeConfig {
             java_guest: false,
             transactional_state: false,
             http_phase_timing: false,
+            nonblocking_outbound_streams: false,
+            named_outbound_ipv4: false,
             activation_runtime: None,
             owned_native_stacks: false,
             owned_native_threads: false,
@@ -284,6 +290,8 @@ impl WasmtimeConfig {
             | NativeThreadProfile::RustContext40SyncCooperativeV1 => true,
             #[cfg(feature = "development-rust-http-combined")]
             NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1 => true,
+            #[cfg(feature = "development-rust-worker-http")]
+            NativeThreadProfile::RustContext40WorkerHttpV1 => true,
             _ => false,
         };
         if sync_context && self.angular_renderer {
@@ -291,6 +299,12 @@ impl WasmtimeConfig {
         }
         #[cfg(feature = "development-rust-http-combined")]
         if self.native_thread_profile == NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-rust-worker-http")]
+        if self.native_thread_profile == NativeThreadProfile::RustContext40WorkerHttpV1
             && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
         {
             return Err(invalid_config());
@@ -318,6 +332,14 @@ impl WasmtimeConfig {
         if self.owned_native_threads
             && (!self.owned_native_stacks || self.java_guest || self.transactional_state)
         {
+            return Err(invalid_config());
+        }
+        if self.nonblocking_outbound_streams
+            && (!cfg!(target_os = "linux") || self.transactional_state)
+        {
+            return Err(invalid_config());
+        }
+        if self.named_outbound_ipv4 && !self.nonblocking_outbound_streams {
             return Err(invalid_config());
         }
         if self.http_phase_timing && self.transactional_state {

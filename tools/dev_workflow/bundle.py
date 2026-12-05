@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import io
+import os
 from pathlib import Path
 import re
 import stat
@@ -116,10 +117,19 @@ def verify_cache(destination: Path, selected: dict, *, check=None) -> None:
                 "verified-bundle-cache-changed")
 
 
+def publish_cache(root: Path, selected: dict, destination: Path) -> None:
+    # The caller holds bundle.lock. Only a fully verified extraction becomes a
+    # cache entry, so a failed copy can be retried under the same bundle digest.
+    cache = destination.parent
+    with tempfile.TemporaryDirectory(prefix=".acquire-", dir=paths.filesystem_path(cache)) as temporary:
+        staged = cache / Path(temporary).name / "payload"
+        extract(root, selected, staged)
+        os.rename(paths.filesystem_path(staged), paths.filesystem_path(destination))
+
+
 def extract(root: Path, selected: dict, destination: Path, *, check=lambda: None) -> None:
     archive = selected["archive"]
     with paths.opened(root, archive["name"]) as descriptor:
-        import os
         import hashlib
         hasher = hashlib.sha256()
         size = 0
@@ -153,12 +163,12 @@ def extract(root: Path, selected: dict, destination: Path, *, check=lambda: None
                 current = destination
                 for part in Path(entry.filename).parts[:-1]:
                     current /= part
-                    if not current.exists():
+                    if not paths.filesystem_path(current).exists():
                         paths.new_directory(current)
                 # Read bounded chunks; compressed bombs cannot exceed signed sizes.
                 hasher = hashlib.sha256()
                 copied = 0
-                with zipped.open(entry) as source, path.open("xb") as output:
+                with zipped.open(entry) as source, paths.filesystem_path(path).open("xb") as output:
                     while raw := source.read(min(1024 * 1024, record["size"] + 1 - copied)):
                         check()
                         copied += len(raw)

@@ -27,3 +27,29 @@ class MediaPeer(Peer):
         require(self._media_checked, 'c-media-request-not-observed')
         return {'expected': EXPECTED.decode('ascii'), 'exactMatch': self._media_matches,
                 'arbitraryHeaderValueRetained': False}
+
+
+class PostProgrammePeer(Peer):
+    """Observe the fixed media type on the three POSTs and its absence on both GETs."""
+
+    METHODS = {'method-bytes': b'POST', 'commit-close': b'POST',
+               'commit-pending': b'POST', 'domain-json': b'GET', 'truncated-body': b'GET'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._media_results = {}
+
+    def _complete_request(self, stream, record):
+        vector = record.vector.identity
+        method = self.METHODS.get(vector)
+        require(method is not None and record.parser.method == method
+                and vector not in self._media_results, 'c-post-media-unexpected-request')
+        expected = EXPECTED if method == b'POST' else None
+        self._media_results[vector] = record.parser.headers.get(b'content-type') == expected
+        return super()._complete_request(stream, record)
+
+    def verified_media_types(self):
+        require(self._media_results.keys() == self.METHODS.keys()
+                and all(self._media_results.values()), 'c-post-media-missing-or-different')
+        return {'postContentType': EXPECTED.decode('ascii'), 'exactPostMatches': 3,
+                'freshGetContentTypeAbsent': True, 'truncatedGetContentTypeAbsent': True}

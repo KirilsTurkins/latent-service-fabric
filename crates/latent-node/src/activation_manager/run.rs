@@ -172,6 +172,7 @@ impl Inner {
             Arc::new(ActivationControl::new(
                 lifecycle.registration(),
                 transport.clone(),
+                self.clock.clone(),
                 budget.profile().supports_descendants(),
             ))
         });

@@ -25,9 +25,13 @@ use latent_state::{
 use serde::Serialize;
 use std::{sync::Arc, time::Instant};
 
+mod compaction;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod migration_package_tests;
+mod payload_owners;
+mod publication_page;
 mod restore_review;
+mod retention;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,6 +148,41 @@ pub(super) async fn execute(
     settings: &crate::config::state::StateSettings,
 ) -> Result<serde_json::Value, PlatformError> {
     match &codecs.action {
+        Action::InspectPayloadOwners { .. } => payload_owners::inspect(store, codecs).await,
+        Action::CompactNamespace { expected_view } => {
+            compaction::compact(store, &codecs, expected_view.clone()).await
+        }
+        Action::SweepResultBodies {
+            expected_view,
+            expected_generation,
+        } => {
+            retention::sweep(
+                store,
+                &codecs,
+                expected_view.clone(),
+                *expected_generation,
+                None,
+            )
+            .await
+        }
+        Action::InspectResultMaintenance {} => retention::inspect_scope(store, &codecs).await,
+        Action::ExpireResultBody {
+            command_id,
+            expected_view,
+            expected_generation,
+        } => {
+            let command = latent_commit::atomic::Identity::parse_hex(command_id)
+                .map_err(|_| super::denied())?;
+            retention::sweep(
+                store,
+                &codecs,
+                expected_view.clone(),
+                *expected_generation,
+                Some(command),
+            )
+            .await
+        }
+        Action::InspectPublicationEffects { .. } => publication_page::inspect(store, codecs).await,
         Action::Snapshot { operation_id, file } => {
             snapshot(store, Arc::clone(&codecs), operation_id, file).await
         }
@@ -223,6 +262,21 @@ pub(super) async fn execute(
                 }
             };
             let inbox_replay = input.inbox_custody().zip(input.inbox_history());
+            #[cfg(target_os = "linux")]
+            let payload_destination = match input
+                .snapshot()
+                .manifest
+                .payloads
+                .map(|_| codecs.payload_destination())
+                .transpose()
+            {
+                Ok(root) => root,
+                Err(error) => {
+                    drop(input);
+                    retire(snapshot, &codecs).await;
+                    return Err(storage(error));
+                }
+            };
             if let Action::Restore {
                 window_acknowledgement,
                 ..
@@ -261,10 +315,18 @@ pub(super) async fn execute(
                         "checkpoint":receipt.checkpoint().encode(), "importedRows":receipt.imported_rows().to_string(),
                         "resourcePhysicallyRetired":retired, "pausedForReconciliation":true});
                 report_inbox_replay(&mut value, inbox_replay);
+                #[cfg(target_os = "linux")]
+                if let Some(root) = payload_destination {
+                    value["destinationPayloadRoot"] = serde_json::json!(root);
+                }
                 Ok(value)
             } else {
                 let mut value = serde_json::json!({"action":"inspect-restore", "snapshot":snapshot_value(input.snapshot()), "windowDigest":digest(input.window().digest().map_err(storage)?), "window":input.window()});
                 report_inbox_replay(&mut value, inbox_replay);
+                #[cfg(target_os = "linux")]
+                if let Some(root) = payload_destination {
+                    value["destinationPayloadRoot"] = serde_json::json!(root);
+                }
                 drop(input);
                 let retired = retire(snapshot, &codecs).await;
                 Ok(with_retirement(value, retired))
@@ -589,9 +651,10 @@ async fn snapshot(
     let artifact = Arc::clone(&codecs);
     let row = Arc::clone(&codecs);
     let current = Arc::clone(&codecs);
+    let payload_source = snapshot_payload_source(&codecs);
     let (snapshot, result) = awaited(
         store
-            .create_reviewed_snapshot_profile(
+            .create_reviewed_snapshot_with_payloads(
                 file_config(file),
                 metadata,
                 Arc::clone(&codecs.original),
@@ -604,6 +667,7 @@ async fn snapshot(
                 Arc::new(move || current.check()),
                 codecs.authority.file_bytes,
                 latent_state::protected_store::ProtectedSnapshotProfile::SingleNamespace,
+                payload_source,
             )
             .map_err(protected)?,
         &codecs,
@@ -620,6 +684,91 @@ async fn snapshot(
         });
     }
     Ok(report)
+}
+
+fn snapshot_payload_source(
+    codecs: &Arc<Codecs>,
+) -> Option<Box<dyn latent_state::recovery::snapshot::SnapshotPayloadSource>> {
+    #[cfg(target_os = "linux")]
+    if codecs.payloads.is_some() {
+        return Some(Box::new(SnapshotPayloads(Arc::clone(codecs))));
+    }
+    let _ = codecs;
+    None
+}
+
+#[cfg(target_os = "linux")]
+struct SnapshotPayloads(Arc<Codecs>);
+
+#[cfg(target_os = "linux")]
+impl latent_state::recovery::snapshot::SnapshotPayloadSource for SnapshotPayloads {
+    fn stream(
+        &mut self,
+        view: &latent_state::embedded::ReadView,
+        key: &latent_state::embedded::RowKey,
+        value: &[u8],
+        output: &mut dyn FnMut(
+            &[u8],
+        )
+            -> Result<(), latent_state::recovery::snapshot::SnapshotError>,
+    ) -> Result<(), latent_state::recovery::snapshot::SnapshotError> {
+        use latent_blobs::local::LocalBlobError;
+        use latent_core::native_capacity::NativeBufferClass;
+        use latent_state::recovery::snapshot::SnapshotError;
+
+        let codecs = &self.0;
+        codecs.check().map_err(SnapshotError::Review)?;
+        let (store, provider) = codecs
+            .payloads
+            .as_ref()
+            .ok_or(SnapshotError::Review(StoreError::UnsupportedFormat))?;
+        let reference = latent_state::payload_references::owner_reference(key, value)
+            .map_err(SnapshotError::Review)?
+            .ok_or(SnapshotError::Review(StoreError::Corrupt))?;
+        if reference.payload.tenant != provider.tenant
+            || reference.payload.provider != provider.id
+            || reference.payload.provider_epoch != provider.epoch
+            || reference.owner.namespace != codecs.namespace.id.0
+            || reference.owner.incarnation != codecs.namespace.version.incarnation
+        {
+            return Err(SnapshotError::Review(StoreError::UnsupportedFormat));
+        }
+        let mut scratch = [0; 8192];
+        let _memory = codecs
+            .original
+            .reserve_buffer(NativeBufferClass::Work, scratch.len() as u64)
+            .map_err(|_| SnapshotError::Capacity)?;
+        let mut output_error = None;
+        let transferred = store.stream_required_reference(
+            view,
+            key,
+            value,
+            &mut scratch,
+            |chunk| {
+                output(chunk).map_err(|error| {
+                    output_error = Some(error);
+                    LocalBlobError::Unavailable
+                })
+            },
+            &|| codecs.check().map_err(|_| LocalBlobError::Cancelled),
+        );
+        if let Some(error) = output_error {
+            return Err(error);
+        }
+        transferred.map_err(|error| {
+            SnapshotError::Review(match error {
+                LocalBlobError::Corrupt | LocalBlobError::NotFound | LocalBlobError::Invalid => {
+                    StoreError::Corrupt
+                }
+                LocalBlobError::PermissionDenied => StoreError::UnsupportedFormat,
+                LocalBlobError::Capacity => StoreError::Capacity,
+                LocalBlobError::Cancelled | LocalBlobError::DeadlineExceeded => {
+                    StoreError::SnapshotExpired
+                }
+                _ => StoreError::Unavailable,
+            })
+        })
+    }
 }
 
 async fn metadata_action(
@@ -657,7 +806,11 @@ async fn metadata_action(
                     "guard":observed.guard.as_ref().map(RecoveryGuard::encode).transpose()?,
                     "restoreStatus":observed.guard.as_ref().map(restore_review::status),
                     "reviewDigest":digest(worker.review),
-                    "publicationEffects":publication_effects(&worker, &view)?
+                    "publicationEffects":publication_effects(&worker, &view)?,
+                    "retainedPayloads": retained_payloads(&worker, &view)?,
+                    "retainedFormats":retained_formats(&closure.inventory),
+                    "storeCapacity":store_capacity(engine)?,
+                    "resultMaintenance":retention::inspect(&view)?
                 }),
                 Action::InspectCloseEffects { operation_id, effect_ids, reason } => {
                     let plan = inspect(&view, close_scope(&worker), worker.authority.actor.clone(), operation_id.clone(), effect_ids.clone(), reason.clone())?;
@@ -680,7 +833,7 @@ async fn metadata_action(
                 },
                 Action::Resume { operation_id, expected_view } => {
                     let request = NamespaceResumeRequest { scope: observed.scope(), operation_id: operation_id.clone(), operator_id: worker.authority.actor.clone(), expected_view: expected_view.clone(), review_digest: worker.review };
-                    let plan = super::original_resume::prepare(&view, &request, &closure.inventory, worker.authority.deadline, || worker.check())?;
+                    let plan = super::original_resume::prepare(&view, &request, &closure.inventory, worker.checkpoint.inbox_custody().is_some(), worker.authority.deadline, || worker.check())?;
                     let result = serde_json::json!({"action":"resume", "receipt":plan.receipt().encode()?, "view":plan.receipt().view_token()?, "replay":plan.replayed()});
                     batch = plan.into_batch();
                     result
@@ -705,6 +858,75 @@ async fn metadata_action(
         seal(store, &codecs, settings).await?;
     }
     Ok(result)
+}
+
+fn retained_payloads(
+    codecs: &Codecs,
+    view: &latent_state::embedded::ReadView,
+) -> Result<serde_json::Value, StoreError> {
+    use latent_state::payload_references::{
+        required_owner_page, PayloadOwnerKind, MAX_REFERENCE_BYTES, MAX_REFERENCE_UPDATES,
+    };
+
+    let operation = &codecs.catalog.primary().operation;
+    let mut after = None;
+    let (mut state, mut results, mut effects, mut snapshots, mut bytes) =
+        (0_u64, 0_u64, 0_u64, 0_u64, 0_u64);
+    loop {
+        codecs.check()?;
+        let page = required_owner_page(
+            view,
+            after.as_deref(),
+            MAX_REFERENCE_UPDATES,
+            MAX_REFERENCE_UPDATES * MAX_REFERENCE_BYTES,
+        )?;
+        for reference in page.references {
+            let owner = reference.owner;
+            if owner.tenant != operation.target().tenant.0
+                || owner.namespace != operation.namespace()
+                || owner.incarnation != operation.incarnation()
+            {
+                continue;
+            }
+            let count = match owner.kind {
+                PayloadOwnerKind::State => &mut state,
+                PayloadOwnerKind::Result => &mut results,
+                PayloadOwnerKind::Effect => &mut effects,
+                PayloadOwnerKind::Snapshot => &mut snapshots,
+            };
+            *count = count.checked_add(1).ok_or(StoreError::Capacity)?;
+            bytes = bytes
+                .checked_add(reference.payload.size)
+                .ok_or(StoreError::Capacity)?;
+        }
+        let Some(resume) = page.resume else { break };
+        after = Some(resume);
+    }
+    Ok(serde_json::json!({
+        "stateOwners": state.to_string(),
+        "resultOwners": results.to_string(),
+        "effectOwners": effects.to_string(),
+        "snapshotOwners": snapshots.to_string(),
+        "referencedBytes": bytes.to_string(),
+    }))
+}
+
+fn retained_formats(
+    inventory: &latent_state::namespace::compatibility::RetainedInventory,
+) -> Vec<serde_json::Value> {
+    inventory
+        .entries()
+        .iter()
+        .map(|(format, count)| {
+            serde_json::json!({
+                "kind": format.kind,
+                "identity": format.identity,
+                "rows": count.rows.to_string(),
+                "bytes": count.bytes.to_string(),
+                "unresolved": count.unresolved.to_string(),
+            })
+        })
+        .collect()
 }
 
 fn publication_effects(
@@ -734,14 +956,31 @@ fn publication_effects(
     }))
 }
 
+fn store_capacity(
+    engine: &latent_state::embedded::EmbeddedStore,
+) -> Result<serde_json::Value, StoreError> {
+    let capacity = engine.file_capacity()?;
+    Ok(serde_json::json!({
+        "observedFileBytes": capacity.observed_bytes,
+        "fileLimitBytes": capacity.limit_bytes,
+        "growthHeadroomBytes": capacity.growth_headroom_bytes,
+        "compactionActive": capacity.compaction_active,
+    }))
+}
+
 async fn seal(
     store: &ProtectedStoreOwner,
     codecs: &Arc<Codecs>,
     settings: &crate::config::state::StateSettings,
 ) -> Result<(), PlatformError> {
     if codecs.checkpoint.inbox_custody().is_some() {
-        let (checkpoint, current) =
-            super::operation::inspect_checkpoint(store, settings, &codecs.original).await?;
+        let (checkpoint, current) = super::operation::inspect_checkpoint_with_payloads(
+            store,
+            settings,
+            &codecs.original,
+            codecs.payloads.as_ref(),
+        )
+        .await?;
         if current != codecs.checkpoint {
             checkpoint.retire().await;
             return Err(storage(StoreError::Conflict));

@@ -33,7 +33,23 @@ workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
 and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
 selects no substitute runtime or version.
 
-All six entries for the normal provider installation remain **pending**.
+The configured standalone TCP provider has run the published Go SMTP client.
+The ordinary outside module owns the unchanged mail source and the application
+calls its exported function. The resolver captured `go-smtp` v0.26.0,
+RxGo v2.5.0 and backoff v4.3.0 through that module. The build used the
+reviewed input store after the module's original directory was removed. A
+second application used a different module coordinate. In each signed
+component, the RxGo stage exercised its worker and timer before dialing.
+Six calls produced two permitted connections and zero contacts on the
+alternate endpoint. The missing-grant, HTTP-only, alternate-port and revoked
+cases each consumed zero outbound requests. All observed stream owners
+retired and both nodes shut down cleanly.
+[Captured sources, components and per-case observations](evidence/go-published-smtp-outside-module-2026-12-04.json)
+
+The standalone TypeScript port ran the published `is-port-reachable` client.
+The approved Nodemailer workload still needs its own signed result.
+[Installed TypeScript client](evidence/stream-operator-standard-client-2026-12-03.json)
+
 Two Go programmes have exercised the unchanged `go-smtp` v0.25.0 client on the
 reference provider. The Go 1.27.4 component completed seven calls using the
 ordinary factories, with a separate RxGo/backoff worker before connection. Its
@@ -50,6 +66,18 @@ The logged receipt records the component and dependency digests, compiler
 inputs, runtime limits and the outstanding kernel and TLS qualification.
 [Retained Go receipt](evidence/go-published-smtp-lost-reply-2026-11-10.json)
 and [original job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/42785338745/job/129725019256).
+
+The Go 1.27.4 component also ran unchanged `go-smtp` v0.26.0 after the peer
+accepted a message and lost its reply. The ordinary client reported an unknown
+outcome. The application could then explicitly submit the same message again.
+With a one-request allowance the peer saw one connection and one delivery.
+With two requests it saw two connections and two deliveries, and acknowledged
+the second. The activation ledger charged one and two requests respectively.
+Revoking the grant before another invocation produced a permission denial before
+Store creation, with zero connections and zero charges. A fresh ordinary client
+completed NOOP and QUIT. Each case observed a further 250 ms for unexpected
+connections and ended with zero user-space owners.
+[Signed component, dependency graph and per-case observations](evidence/go-published-smtp-explicit-resubmission-2026-12-02.json)
 
 The TypeScript reference-provider programme ran `is-port-reachable` 4.0.0 on
 the maintained `net.Socket` path. A separate signed call paused the reader,
@@ -218,6 +246,21 @@ Source presence and a passing peer test do not assert that the Rust controls
 compiled or executed. Retain hosted signed-node results before crediting those
 rows. Report missing runs as pending, not successful skips. Original historical
 receipts stay attributed to their original source.
+
+## Released C SMTP client
+
+The named IPv4 C profile builds the published libcurl 8.23.0 SMTP client. The application supplies the
+URL, envelope sender, recipients and a seven-byte upload callback through libcurl's public easy API.
+The same application source runs against a stock Linux build of that release. A local SMTP peer checks
+the entire envelope, dot-stuffing, message terminator and committed bytes. The signed client observed
+250 on acceptance, 550 and zero uploaded bytes after recipient rejection, and a receive error after the
+peer committed all 42 bytes and closed before the final reply. Each transfer opened one connection.
+One cold hostname resolution issued two DNS queries. A denied hostname and the unsupported SMTPS
+scheme each produced zero queries and zero contacts.
+
+Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wire comparison. The
+separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
+their target aliases and the absence of unsupported STREAMS band events. [Signed SMTP and stock results](evidence/c-libcurl-smtp-2026-12-05.json)
 
 ## Remaining completion gates
 

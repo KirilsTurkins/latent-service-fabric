@@ -56,6 +56,8 @@ def sdk_snapshot(root: Path) -> dict:
         files.update({folder + "/" + name: data for name, data in snapshot(root / folder).items()})
     if (root / "client").exists():
         files.update({"client/" + name: data for name, data in snapshot(root / "client").items()})
+    if (root / "socket").is_dir():
+        files.update({"socket/" + name: data for name, data in snapshot(root / "socket").items()})
     return dict(sorted(files.items()))
 
 
@@ -358,6 +360,7 @@ class Compiler:
         staged = destination / "wit"
         copy_wit_tree(wit, staged)
         for package in dependencies(wit, self.platform): copy_wit_tree(package, staged / "deps" / package.name)
+        standard_socket = None
         if activation_profile:
             declared = wit_surface(json.loads(self.run("activation-profile-wit", "wasm-tools",
                 "component", "wit", staged, "--json")), world)
@@ -366,6 +369,14 @@ class Compiler:
                 raise ValueError("Java activation profile requires explicit runtime and monotonic clock WIT imports")
             if http_client_phase_profile and "latent:http/phase-timing@0.4.0" not in declared['imports']:
                 raise ValueError('Java HTTP phase profile requires explicit phase-timing@0.4.0 WIT')
+            if fiber_io_profile and "latent:network/streams@0.1.0" in declared["imports"]:
+                interface = declared["imports"]["latent:network/streams@0.1.0"]
+                encoded = json.dumps(interface, sort_keys=True, separators=(",", ":")).encode()
+                if hashlib.sha256(encoded).hexdigest() != "50417c915e7177d962a6792d98dc655a1c040c779d2ab53dd4728f73f6013d70":
+                    raise ValueError("Java standard Socket requires the exact outbound-stream contract")
+                standard_socket = {"profile": "java-net-socket-tcp-v1", "transport": "tcp",
+                    "interface": "latent:network/streams@0.1.0", "maximumTransferBytes": 16384,
+                    "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False}
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)
@@ -451,6 +462,8 @@ class Compiler:
         if http_client_profile:
             for folder in ("client/dev", "client/compiler/dev"):
                 for relative, data in snapshot(self.sdk / folder).items():
+                    if standard_socket is not None and relative == "latent/guest/client/net/InetSocketAddress.java":
+                        continue  # The selected TCP module supplies the shared address value.
                     target = java_root / "dev" / relative
                     if target.exists(): raise ValueError("standard HTTP SDK overrides runtime source")
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +477,31 @@ class Compiler:
                 from tools.java_http_client import stage_phase
                 http_phase_record = stage_phase(self.sdk, java_root)
                 write_json(destination / 'http-phase-source-profile.json', http_phase_record)
+        if standard_socket is not None:
+            socket_sources = snapshot(self.sdk / "socket/dev")
+            for name, data in socket_sources.items():
+                target = java_root / "dev" / name
+                if target.exists(): raise ValueError("Java standard Socket source collision")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            policy = "META-INF/services/org.teavm.extension.spi.substitution.SubstitutionPolicy"
+            providers = read_file(self.sdk / "socket/services" / policy)
+            if not http_client_profile:
+                # The HTTP client and raw TCP profiles share these JDK identities.
+                for name in ("SocketTimeoutException", "SocketAddress"):
+                    relative = Path("dev/latent/guest/client/net") / (name + ".java")
+                    target = java_root / relative
+                    data = read_file(self.sdk / "client" / relative)
+                    if target.exists(): raise ValueError("Java socket source collision")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+                    socket_sources[relative.as_posix()] = data
+                providers += b"dev.latent.guest.socket.compiler.SocketTimeoutSubstitution\n"
+                if not server_profile:
+                    providers += b"dev.latent.guest.socket.compiler.SocketAddressSubstitution\n"
+            stage_sdk_service(project / "src/main/resources" / policy, policy, providers)
+            standard_socket["sourceDigest"] = digest(inventory(socket_sources))
+            standard_socket["substitutionDigest"] = digest(providers)
         application_source_names = set()
         for path in sorted(sources.rglob("*.java")):
             if path.is_symlink(): raise ValueError("Java sources cannot be symlinks")
@@ -572,6 +610,8 @@ class Compiler:
             details['coroutineCompiler'] = coroutine_profile
         if enum_guard_receipt is not None:
             details['enumGuard'] = enum_guard_receipt
+        if standard_socket is not None:
+            details['standardSocket'] = standard_socket
         if http_phase_record is not None:
             details['httpPhaseAdapter'] = http_phase_record
         if resource_profile is not None:

@@ -133,6 +133,52 @@ class StreamOperator(unittest.TestCase):
         self.assertTrue(policy["requireAudit"])
         self.assertEqual(policy["ceiling"], stream.CEILING)
 
+    def test_exact_endpoint_set_survives_reopen_recovery_and_revocation(self):
+        first = self.options["destination"]
+        second = {**first, "port": first["port"] + 1}
+        selected = {"destination": None, "destinations": [second, first]}
+        self.operator(**selected).grant()
+        owner = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        rule = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(rule["resources"], {"kind": "stream", "endpoints": [first, second]})
+        with self.assertRaisesRegex(DevError, "owner-changed"):
+            self.operator()
+        reordered = self.operator(destination=None, destinations=[first, second])
+        reordered.grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), owner)
+        self.assertEqual(len(self.mutations()), 2)
+        self.client.uncertain = True
+        with self.assertRaises(DevError):
+            reordered.revoke()
+        pending = reordered.journal.read()["pending"]
+        self.assertEqual(pending["intent"]["recordKind"], "policy")
+        self.assertEqual(pending["intent"]["document"]["rules"], [{**rule, "effect": "deny"}])
+        self.client.uncertain = False
+        recovered = self.operator(**selected)
+        recovered.recover()
+        self.assertIsNone(recovered.journal.read()["pending"])
+        self.assertEqual(len(self.mutations()), 3)
+        denied = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(denied, {**rule, "effect": "deny"})
+
+    def test_one_element_list_reopens_the_original_single_destination_owner(self):
+        self.operator().grant()
+        owner = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        self.operator(destination=None, destinations=[self.options["destination"]]).grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), owner)
+        self.assertEqual(len(self.mutations()), 2)
+
+    def test_invalid_destination_sets_refuse_before_a_policy_mutation(self):
+        first = self.options["destination"]
+        for values in ([], [first, first], [None], [dict(first, port=True)],
+                       [dict(first, port=port) for port in range(1, 10)]):
+            with self.subTest(values=values), self.assertRaises(DevError):
+                self.operator(destination=None, destinations=values)
+        with self.assertRaisesRegex(DevError, "select-destinations"):
+            self.operator(destinations=[first])
+        self.assertEqual(self.client.calls, [])
+        self.assertFalse((self.operator_root / "stream-operator-owner.json").exists())
+
     def test_explicit_operations_bind_grant_revoke_and_reopen_to_the_same_selection(self):
         root = self.root / "read-only-owner"
         paths.new_directory(root)
@@ -173,6 +219,47 @@ class StreamOperator(unittest.TestCase):
                 stream.StreamOperator(root, self.client, **self.options, operations=operations)
             self.assertFalse((root / "stream-operator-owner.json").exists())
         self.assertFalse(self.client.records)
+
+    def test_narrowed_ceiling_survives_reopen_and_revocation(self):
+        ceiling = {"operations": 4, "inputBytes": 0, "outputBytes": 128, "wallTimeMillis": 50}
+        original = dict(ceiling)
+        operator = self.operator(ceiling=ceiling, operations=["read"])
+        ceiling["inputBytes"] = 1024
+        operator.grant()
+        binding = self.client.records["provider-binding:stream-installed"]["document"]
+        policy = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(binding["restriction"], {"operations": ["read"], "ceiling": original})
+        self.assertEqual(policy["ceiling"], original)
+        for other in (stream.CEILING, {**original, "operations": 5}, {**original, "operations": 3}):
+            with self.subTest(other=other), self.assertRaisesRegex(DevError, "owner-changed"):
+                self.operator(ceiling=other, operations=["read"])
+        mutations = len(self.mutations())
+        self.operator(ceiling=original, operations=["read"]).revoke()
+        denied = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual((denied["effect"], denied["ceiling"]), ("deny", original))
+        self.assertEqual(len(self.mutations()), mutations + 1)
+
+    def test_explicit_default_ceiling_reopens_legacy_owner_and_binding(self):
+        operator = self.operator()
+        operator.grant()
+        before = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        binding = copy.deepcopy(self.client.records["provider-binding:stream-installed"])
+        self.assertNotIn("ceiling", binding["document"]["restriction"])
+        self.assertNotIn("ceiling", json.loads(before))
+        self.operator(ceiling=dict(stream.CEILING)).grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), before)
+        self.assertEqual(self.client.records["provider-binding:stream-installed"], binding)
+        self.assertEqual(len(self.mutations()), 2)
+
+    def test_invalid_or_expanded_ceilings_refuse_before_retaining_an_owner(self):
+        invalid = [None, [], {}, {"operations": 1}, {**stream.CEILING, "unknown": 1}]
+        for key, maximum in stream.CEILING.items():
+            invalid.extend({**stream.CEILING, key: bad} for bad in (maximum + 1, -1, True, 1.0, "1"))
+        for ceiling in invalid:
+            with self.subTest(ceiling=ceiling), self.assertRaisesRegex(DevError, "invalid-ceiling"):
+                self.operator(ceiling=ceiling)
+        self.assertFalse((self.operator_root / "stream-operator-owner.json").exists())
+        self.assertEqual(self.client.calls, [])
 
     def test_scoped_ipv6_is_rejected_before_owner_or_policy_mutation(self):
         self.assertEqual(stream.endpoint({"host": "2001:db8::1", "port": 443, "transport": "tcp"})["host"],

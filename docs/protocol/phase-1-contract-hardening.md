@@ -704,6 +704,14 @@ value changes. The .NET generation lock follows the same authoritative source:
 the pinned Grpc.Tools 2.71.0 generators reproduced all sixteen previous outputs
 before regeneration, and only `Release.cs` changes with the current proto.
 
+## Runtime retirement diagnostics
+
+The December 2 descriptor adds `DIAGNOSTIC_REASON_RUNTIME_OWNERS_OUTSTANDING`
+at value 27. The existing `configured_bound` and `calculated_requirement`
+fields carry the zero retirement bound and the outstanding owner count at
+refusal. Older clients can retain the numeric reason. The six generated
+client profiles name the new value.
+
 ## Runtime resource diagnostic reasons
 
 The October 25, 2026 descriptor update records the additive `DiagnosticReason`
@@ -746,6 +754,8 @@ unknown tag, and the fixed counter map retains exactly its previous keys, so
 older closed-map CLI validation continues to accept the response. The six
 profile models preserve field presence; no new permission or readiness follows.
 
-The pinned Buf 1.72.0 descriptor contract and generated client profiles include
-this single optional field and its synthetic presence oneof. Existing field
-numbers, RPC signatures and counter keys are unchanged.
+Field 5, `stream_waiting_reads`, is an optional `uint64` in the same node-only
+response. It counts authorized blocking reads awaiting readiness on their
+original sockets. Its value is bounded by both connections and pending
+operations. Older protobuf readers discard the field. The pinned Buf 1.72.0
+descriptor and client profiles preserve absence and observed zero for each field.

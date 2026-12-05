@@ -18,28 +18,34 @@ use latent_core::{BudgetConsumption, DeclaredError, Metadata};
 use latent_executor::transaction::{Mode, StateFailure, TransactionHost};
 use latent_state::embedded::Family;
 
-#[tokio::test]
-async fn withdrawn_ingress_after_staging_cannot_commit_the_state_or_result() {
-    use latent_core::PlatformError;
-    use std::sync::atomic::{AtomicBool, Ordering};
+#[derive(Default)]
+struct TestIngress(std::sync::atomic::AtomicBool);
 
-    struct Ingress(AtomicBool);
-    impl TransactionIngressFence for Ingress {
-        fn with_current(
-            &self,
-            action: &mut dyn FnMut() -> Result<(), PlatformError>,
-        ) -> Result<(), PlatformError> {
-            if self.0.load(Ordering::Acquire) {
-                action()
-            } else {
-                Err(super::authorization::denied())
-            }
+impl TestIngress {
+    fn allow(&self, allowed: bool) {
+        self.0.store(allowed, std::sync::atomic::Ordering::Release);
+    }
+}
+
+impl TransactionIngressFence for TestIngress {
+    fn with_current(
+        &self,
+        action: &mut dyn FnMut() -> Result<(), latent_core::PlatformError>,
+    ) -> Result<(), latent_core::PlatformError> {
+        if self.0.load(std::sync::atomic::Ordering::Acquire) {
+            action()
+        } else {
+            Err(super::authorization::denied())
         }
     }
+}
 
+#[tokio::test]
+async fn withdrawn_ingress_after_staging_cannot_commit_the_state_or_result() {
     let fixture = Fixture::new().await;
     let (admission, envelope, budget) = fixture.invocation(false, "withdrawn-ingress");
-    let ingress = Arc::new(Ingress(AtomicBool::new(true)));
+    let ingress = Arc::new(TestIngress::default());
+    ingress.allow(true);
     let admission = Arc::new(
         Arc::try_unwrap(admission)
             .ok()
@@ -52,7 +58,7 @@ async fn withdrawn_ingress_after_staging_cannot_commit_the_state_or_result() {
         .await
         .unwrap();
     host.finish_guest_access();
-    ingress.0.store(false, Ordering::Release);
+    ingress.allow(false);
     let _ = budget.finalize_at(None, std::time::Instant::now());
     admission
         .complete(

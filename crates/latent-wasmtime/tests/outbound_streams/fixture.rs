@@ -127,6 +127,18 @@ impl Fixture {
             latent_artifacts::ManagedPublicationReceipt,
         )>,
     ) -> Self {
+        Self::configured(port, publication, false).await
+    }
+
+    pub async fn configured(
+        port: u16,
+        publication: Option<(
+            Arc<DirectoryArtifactRepository>,
+            latent_core::ReleaseDigest,
+            latent_artifacts::ManagedPublicationReceipt,
+        )>,
+        nonblocking: bool,
+    ) -> Self {
         let mut ceiling = support::budget();
         ceiling.outbound_requests = 8;
         ceiling.wall_time_limit_millis = Some(5000);
@@ -217,6 +229,7 @@ impl Fixture {
         );
         let config = StreamProviderConfig {
             format_version: 1,
+            named_ipv4: false,
             profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
             limits: StreamLimits::default(),
             destinations: vec![StreamDestination {
@@ -288,8 +301,10 @@ impl Fixture {
             .install_outbound_streams(Arc::new(provider.clone()))
             .unwrap();
         guest_runtime.install(&runtime);
+        let mut config = support::config();
+        config.nonblocking_outbound_streams = nonblocking;
         let factory = WasmtimeComponentEngineFactory::with_catalog(
-            support::config(),
+            config,
             WasmtimeHostServices {
                 clock: clock.clone(),
                 log_sink: None,

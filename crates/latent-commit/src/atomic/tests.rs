@@ -964,7 +964,7 @@ fn oversized_results_intents_and_capacity_fail_before_business_mutation() {
             &effects,
             time(101)
         ),
-        Err(AtomicError::Invalid)
+        Err(AtomicError::Limit)
     ));
     assert!(watch.proven_noncommit().is_ok());
     let owner = claim(&store, input("count-limit"));

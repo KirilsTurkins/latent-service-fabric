@@ -1,0 +1,226 @@
+{
+  "formatVersion": 1,
+  "observedOn": "2026-12-03",
+  "issue": 694,
+  "platform": "Windows x86_64 with an unprivileged Ubuntu 24.04 x86_64 WSL2 compiler user",
+  "publishedToolkit": {
+    "version": "0.1.0-alpha.5",
+    "archive": {
+      "name": "latent-dev-linux-x86_64-rust-tools.zip",
+      "sha256": "sha256:9868ac239fd3518e369335c0224f21494604f2301d2bb2c01e64328d7d29dd36",
+      "size": 331264605
+    },
+    "sourceCommit": "42e549dd86b902ce887643b3bb339bb2a9ad8f50",
+    "release": "https://github.com/KirilsTurkins/latent-service-fabric/releases/tag/0.1.0-alpha.5",
+    "authentication": "Verified GitHub attestations and release checksums for the frontend, WSL image, native runtime and Rust tool bundle.",
+    "registryPackage": "itoa 1.0.18",
+    "registryChecksum": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+    "selection": "Bundled Cargo resolved a new application edge to the cached registry package offline.",
+    "admission": "signed-fixture",
+    "component": "sha256:9df0c5d4bb423f43d8bcc154e004d6df5986622cd768d195baab6bca6e679446",
+    "fixtureTests": [
+      {
+        "id": "greeting-0",
+        "category": "success",
+        "status": "passed",
+        "payloadSha256": "sha256:473e97ad1277e3e840a3c31cc5e42a675363239ab507f92e19eade3023701e2c"
+      },
+      {
+        "id": "greeting-1",
+        "category": "success",
+        "status": "passed",
+        "payloadSha256": "sha256:7ecbfef3b86fdf47ccacac66ba72f01d3107041cdab4425a21476be899aac521"
+      },
+      {
+        "id": "greeting-2",
+        "category": "declared-error",
+        "status": "passed",
+        "payloadSha256": "sha256:45ed64462316c8649ae617131bd9e47389367ba5704e1f0a2647717b393ed11d"
+      }
+    ],
+    "signedInvocations": [
+      {
+        "returned": "Hello, Ada (3 letters)!",
+        "cpuFuel": "1898",
+        "peakMemoryBytes": "1179648"
+      },
+      {
+        "returned": "Hello, Samuel (6 letters)!",
+        "cpuFuel": "1949",
+        "peakMemoryBytes": "1179648"
+      },
+      {
+        "returned": "Hello, Zoë (3 letters)!",
+        "cpuFuel": "1957",
+        "peakMemoryBytes": "1179648"
+      }
+    ],
+    "nodeCleanReaped": true
+  },
+  "developmentRecipe": {
+    "parent": "ae2590dc29b0c2d0517542af5adcdd27e71e36d3",
+    "modifiedCompilerInputs": {
+      "tools/cargo_native_authoring.py": "sha256:0900482a342a3f15b2b246ab877dd1727016a1d6cd2a23d407efc8dc5817713e",
+      "tools/rust_application_dependencies.py": "sha256:42354271f8366deb9306036da65b46be34e0e2d8e6aa3ca2875ea02a6e67e950",
+      "tools/rust_capsule_build.py": "sha256:8d0adde9017c5c713ca5e451af6936534be640075bd82c5ad2372fb4cb6b0ef4"
+    },
+    "toolInputs": "Development recipe, released Rust tools and released standalone project lock. The old lock pins wit-bindgen 0.62.0 for both Rust and the CLI.",
+    "capture": {
+      "compiler": "cargo 1.97.1 (c980f4866 2026-06-30)",
+      "outsideCrate": "outside-fiscal-label",
+      "sourceDigest": "sha256:26d9dd6378149e7d82168c6d3bf3c7d1ad0815b4c895a96c5a2f20acbac19985",
+      "resourceDigest": "sha256:6afd9c1cbf495f9221fe5f9d03d4f0e962babd83fd293c696e69686510611a63",
+      "applicationManifest": "sha256:71676cdae67b96c22559eedda5ce6732edd5dc61e52090e566ff9c3ebc4fa42a",
+      "candidate": "sha256:9c56b12ecb9953941e71cdc96d29eae0e4eec240b95a6eba1f301213d87dc90d",
+      "lockDigest": "sha256:684dc4fd72a0f6cacbf3c0e8330e83558d97c955bc202cf24c482abeeb593fc7",
+      "capturedObjects": 6840,
+      "hostCompilerOnPath": false
+    },
+    "outsideVersion": "0.2.0",
+    "authoringStages": [
+      {
+        "stage": "add",
+        "exitCode": 0
+      },
+      {
+        "stage": "lock",
+        "exitCode": 0
+      },
+      {
+        "stage": "resolve",
+        "exitCode": 0
+      },
+      {
+        "stage": "review-lock",
+        "exitCode": 0
+      },
+      {
+        "stage": "dependencies",
+        "exitCode": 0
+      }
+    ],
+    "isolationPackage": {
+      "Package": "bubblewrap",
+      "Version": "0.9.0-1ubuntu0.3",
+      "Architecture": "amd64",
+      "SHA256": "2461f1beee9cb04c8942739fe1a2b37e7b7c2a3d518f0779dc75f9245baa3094",
+      "Size": "50436",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/b/bubblewrap/bubblewrap_0.9.0-1ubuntu0.3_amd64.deb"
+    },
+    "isolatedCompiler": {
+      "profile": "linux-captured-compiler-namespaces-v1",
+      "network": "denied",
+      "distinctKernelNetworkNamespace": true,
+      "ambientHome": "absent",
+      "credentials": "not-inherited"
+    },
+    "exactApproval": {
+      "identity": "sha256:d8a800cb184de4d8c412b2880fb9a6462b259bea4bfe47c47767d60d0d919a9c",
+      "upstreamArchives": 23,
+      "verifiedSourceFiles": 1996,
+      "comparison": "Released upstream crate archives, Cargo.lock registry checksums and captured vendor checksums."
+    },
+    "offlineBuild": {
+      "seconds": 71.092,
+      "component": {
+        "sha256": "sha256:6c66c03e54279926f17a674297d1c28eff1f3854cf3676db6bd6c65e6162b9ba",
+        "bytes": 24605
+      },
+      "uncapturedSourceAccessible": false,
+      "exitCode": 0
+    },
+    "signedNode": {
+      "nativeSource": "f67b9126b4b1dab7b6d87670f06ee4fc2892d543",
+      "native": {
+        "latent": {
+          "sha256": "sha256:bfdf5415112907b1c5d9f9d778b47c4a0588a58de77b750e06f7e80343f84d0c",
+          "bytes": 79298192
+        },
+        "latentd": {
+          "sha256": "sha256:9f62c7e6310706f54071f0dd4493f00ec05b90f62235650d448983cff9855478",
+          "bytes": 213387360
+        },
+        "capsule_authoring": {
+          "sha256": "sha256:969f8808fb002eb3c6d5f79734c60d5ec3069420201711fc33acf8b3ac411551",
+          "bytes": 29297584
+        }
+      },
+      "component": "sha256:6c66c03e54279926f17a674297d1c28eff1f3854cf3676db6bd6c65e6162b9ba",
+      "limits": {
+        "cpuFuel": 100000000,
+        "memoryBytes": 4194304,
+        "wallTimeLimitMillis": 1000,
+        "childCalls": 0,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "logBytes": 0,
+        "effectCount": 0
+      },
+      "grants": [],
+      "cases": [
+        {
+          "argument": "  Ada  ",
+          "result": [
+            {
+              "ok": "Hello, Ada (receipt-3 letters)!"
+            }
+          ],
+          "exitCode": 0,
+          "fuel": 3279,
+          "peakMemoryBytes": 1204405,
+          "physicalRetirementObserved": true
+        },
+        {
+          "argument": "Grüße",
+          "result": [
+            {
+              "ok": "Hello, Grüße (receipt-5 letters)!"
+            }
+          ],
+          "exitCode": 0,
+          "fuel": 3223,
+          "peakMemoryBytes": 1204405,
+          "physicalRetirementObserved": true
+        },
+        {
+          "argument": "  ",
+          "result": [
+            {
+              "err": "Please enter a name."
+            }
+          ],
+          "exitCode": 3,
+          "fuel": 1001,
+          "peakMemoryBytes": 1204395,
+          "physicalRetirementObserved": true
+        },
+        {
+          "argument": "Zoë",
+          "result": [
+            {
+              "ok": "Hello, Zoë (receipt-3 letters)!"
+            }
+          ],
+          "exitCode": 0,
+          "fuel": 3214,
+          "peakMemoryBytes": 1204399,
+          "physicalRetirementObserved": true
+        }
+      ],
+      "peerContacts": 0,
+      "nodeCleanReaped": true,
+      "peerCleanReaped": true,
+      "deleted": true
+    }
+  },
+  "earlierResults": [
+    "The modified released greeting required byte-exact UTF-8 test expectations.",
+    "The original development recipe returned cargo-resolver-not-installed.",
+    "The original WSL image lacked Bubblewrap for isolated Cargo compilation.",
+    "The released lock predates the separate CLI pin and originally hit a missing key.",
+    "The compiler refused to run build tools until the exact approval was provided."
+  ]
+}

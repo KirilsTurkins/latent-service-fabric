@@ -29,6 +29,7 @@ java-guest-diagnostic = []
 rust-thread-trap-diagnostic = ["latent-component-threading/rust-thread-diagnostic-legacy"]
 # Experimental host only; ordinary builds cannot select this proof route.
 development-rust-http-combined = ["latent-component-threading/rust-http-combined-preview-diagnostic"]
+development-rust-worker-http = ["latent-component-threading/rust-thread-worker-u64-catalogue"]
 java-checkpoint-gc-trap-diagnostic = []
 
 [lints.rust]
@@ -75,6 +76,7 @@ latent-routing = { path = "../latent-routing" }
 latent-executor = { path = "../latent-executor" }
 latent-manifest = { path = "../latent-manifest" }
 latent-telemetry = { path = "../latent-telemetry" }
+getrandom = "=0.4.3"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -91,7 +93,6 @@ seccompiler = "=0.5.0"
 
 [dev-dependencies]
 latent-core = { path = "../latent-core", features = ["test-support"] }
-getrandom = "=0.4.3"
 latent-audit = { path = "../latent-audit", features = ["test-support"] }
 latent-ingress = { path = "../latent-ingress" }
 base64.workspace = true

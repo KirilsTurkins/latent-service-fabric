@@ -1,0 +1,121 @@
+name: Signed C libfetch relative redirects
+'on':
+  pull_request:
+    branches:
+    - development
+    paths:
+    - .github/workflows/c-libfetch-relative-redirect.yml
+    - sdk/c-guest/src/libfetch/**
+    - sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c
+    - tools/c_guest/standard_facilities.py
+    - tools/c_libfetch_redirect_qualification.py
+    - tools/c_libfetch_stat_control.py
+    - tools/tests/test_c_libfetch_redirect.py
+    - tools/tests/fixtures/c-libfetch-redirect/**
+    - tools/c_thread_runtime_node.py
+    - tools/standard_http/**
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: c-libfetch-redirect-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  signed-redirect:
+    name: Signed libfetch redirect paths, budgets and mutation refusal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: 3.13.17
+    - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      with:
+        targets: wasm32-unknown-unknown
+    - name: Restore compiled Rust dependencies
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        prefix-key: lsf-ci-dependencies-v2
+        shared-key: host-correctness
+        key: ubuntu-24.04
+        cache-targets: true
+        cache-bin: false
+        cache-workspace-crates: false
+        cache-all-crates: false
+        cache-on-failure: false
+        save-if: false
+    - name: Install the verified wasm-tools release asset
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/c-http-wasm-tools.tar.gz"
+        bindir="$RUNNER_TEMP/c-http-wasm-tools-bin"
+        mkdir "$bindir"
+        timeout 90s gh api -H 'Accept: application/octet-stream' repos/bytecodealliance/wasm-tools/releases/assets/508962511 | head -c 5872408 > "$archive"
+        unset GH_TOKEN
+        test "$(stat --format=%s "$archive")" = 5872407
+        printf '%s  %s\n' 0b488be25c9e8a74dfa09f7eac614a927ea197f389d8fa5a21ffb1c15deb469d "$archive" | sha256sum --check --strict
+        tar -xOzf "$archive" wasm-tools-1.256.0-x86_64-linux/wasm-tools > "$bindir/wasm-tools"
+        test "$(stat --format=%s "$bindir/wasm-tools")" = 20266752
+        printf '%s  %s\n' 73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623 "$bindir/wasm-tools" | sha256sum --check --strict
+        chmod 755 "$bindir/wasm-tools"
+        test "$("$bindir/wasm-tools" --version)" = 'wasm-tools 1.256.0 (114be5245 2026-08-10)'
+        printf '%s\n' "$bindir" >> "$GITHUB_PATH"
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      with:
+        version: 0.16.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24.22.3
+    - name: Prepare pinned bindings and existing compiler containment
+      run: |
+        python3 -m pip install --requirement tools/requirements.lock
+        python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/guest-tools"
+        echo "$RUNNER_TEMP/guest-tools" >> "$GITHUB_PATH"
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo apt-get -o Acquire::Retries=3 install --yes bubblewrap protobuf-compiler pkg-config libssl-dev
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    - name: Check selected source profiles and libfetch close ordering
+      run: |-
+        set -euo pipefail
+        python3 -B -m unittest tools.tests.test_c_libfetch_redirect tools.tests.test_c_http_stat_qualification
+        python3 -B tools/c_libfetch_stat_control.py --wasm32 --zig "$(command -v zig)" --node "$(command -v node)"
+    - name: Build the five ordinary native products
+      run: |-
+        set -euo pipefail
+        cargo build --locked -p latent -p latentd --bins -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring
+        mkdir -m 700 "$RUNNER_TEMP/redirect-native"
+        cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/redirect-native/"
+    - name: Build the ordinary C application and run all signed redirect cases
+      run: |-
+        set -euo pipefail
+        python3 -B tools/c_libfetch_redirect_qualification.py --native "$RUNNER_TEMP/redirect-native" --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" --output "$RUNNER_TEMP/c-libfetch-redirect"
+    - name: Retain signed results and per-call public observations
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: signed-c-libfetch-redirect-${{ github.run_id }}
+        path: |-
+          ${{ runner.temp }}/c-libfetch-redirect/node/signed.json
+          ${{ runner.temp }}/c-libfetch-redirect/node/FAILED.json
+          ${{ runner.temp }}/c-libfetch-redirect/node/controls/c-redirect-*.json
+          ${{ runner.temp }}/c-libfetch-redirect/node/peer-*.json
+          ${{ runner.temp }}/c-libfetch-redirect/node/failed-peer-*.json
+          ${{ runner.temp }}/c-libfetch-redirect/node/retirement-*.json
+          ${{ runner.temp }}/c-libfetch-redirect/build/BUILD-*.json
+          ${{ runner.temp }}/c-libfetch-redirect/build/build-observation.json
+          ${{ runner.temp }}/c-libfetch-redirect/build/component.wasm
+          ${{ runner.temp }}/c-libfetch-redirect/project/capsule-project.json
+        if-no-files-found: warn
+        retention-days: 7

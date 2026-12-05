@@ -1,0 +1,251 @@
+{
+  "developmentBase": "4b66be8fbe6de58289a4a9ad950cfc74ed3548f6",
+  "nativeBuildBase": "58c11f86b1423936209c6cd38c872df9874d18c7",
+  "profile": "go-component-activation-v7",
+  "component": "sha256:33457367028a1b0a02e55d4c0402728128f74c461e1e1047bac4631342e9e2a2",
+  "packageSourceDigest": "sha256:9d3b3fd04f3c464910059d800d493087f95ba45e0ffef308c1f205ffb18ae897",
+  "inputDigests": {
+    "crates/latent-streams/src/tests/sockets.rs": "sha256:600633fde2e56b9d538f179863adb4b16aa8a20f7d7b15a144b3084ecc8a3cb6",
+    "tools/qualify_go_stream_read_buffers.py": "sha256:de8be73a5832dbe575af9009b79e66a6fd67f404ad0c4803deb26ed01848e3d0",
+    "tools/fixtures/go-stream-read-buffers/main.go": "sha256:6f7eefe2075d213ac883278065b1ab8efbfbc16a59d52c8c6c5413274f4aa2b1"
+  },
+  "declaredOutboundRequests": 1,
+  "nativeControl": {
+    "providerTests": 152,
+    "networkFrontendTests": 40,
+    "smallReadBytes": 256,
+    "largeReadBytes": 16384,
+    "differenceInReservedBytes": 32256,
+    "refusedBelowFullReservationByBytes": 1,
+    "reuseReadAfterRefusal": "K"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "signedInvocations": 20,
+      "outcomes": {
+        "read": 8,
+        "read-refused": 9,
+        "activation-refused": 1,
+        "no-grant": 2
+      },
+      "signedEvidenceDigest": "sha256:a804b8e8be577d2bd1b67cdfb05793aa40ca6674dcfa99e47894f8eee769ef50",
+      "cleanShutdown": true,
+      "cases": [
+        {
+          "case": "root-small-original",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 18356752,
+          "requestedReadBytes": 256,
+          "stagedBytes": 512,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "root-large-original",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 17517040,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "root-large-15552k",
+          "originalMemoryLimitBytes": 15925248,
+          "observedPeakMemoryBytes": 15417826,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "root-large-15616k",
+          "originalMemoryLimitBytes": 15990784,
+          "observedPeakMemoryBytes": 15417826,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "root-large-15872k",
+          "originalMemoryLimitBytes": 16252928,
+          "observedPeakMemoryBytes": 15837616,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "root-large-16128k",
+          "originalMemoryLimitBytes": 16515072,
+          "observedPeakMemoryBytes": 16257538,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "root-large-16384k",
+          "originalMemoryLimitBytes": 16777216,
+          "observedPeakMemoryBytes": 16257538,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "root-large-16640k",
+          "originalMemoryLimitBytes": 17039360,
+          "observedPeakMemoryBytes": 16677394,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "root-large-fresh",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 17517040,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "work-small-original",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 17517040,
+          "requestedReadBytes": 256,
+          "stagedBytes": 512,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "work-large-original",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 17097184,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "work-large-15552k",
+          "originalMemoryLimitBytes": 15925248,
+          "observedPeakMemoryBytes": 15417826,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "work-large-15616k",
+          "originalMemoryLimitBytes": 15990784,
+          "observedPeakMemoryBytes": 6832256,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "activation-refused"
+        },
+        {
+          "case": "work-large-15872k",
+          "originalMemoryLimitBytes": 16252928,
+          "observedPeakMemoryBytes": 15837682,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "work-large-16128k",
+          "originalMemoryLimitBytes": 16515072,
+          "observedPeakMemoryBytes": 15837682,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "work-large-16384k",
+          "originalMemoryLimitBytes": 16777216,
+          "observedPeakMemoryBytes": 15837682,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 1,
+          "result": "read-refused"
+        },
+        {
+          "case": "work-large-16640k",
+          "originalMemoryLimitBytes": 17039360,
+          "observedPeakMemoryBytes": 16677328,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "work-large-fresh",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 17517040,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 32768,
+          "connections": 1,
+          "result": "read"
+        },
+        {
+          "case": "missing",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 0,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 0,
+          "result": "no-grant"
+        },
+        {
+          "case": "revoked",
+          "originalMemoryLimitBytes": 67108864,
+          "observedPeakMemoryBytes": 0,
+          "requestedReadBytes": 16384,
+          "stagedBytes": 0,
+          "connections": 0,
+          "result": "no-grant"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "signedInvocations": 20,
+      "outcomes": {
+        "read": 11,
+        "read-refused": 7,
+        "no-grant": 2
+      },
+      "signedEvidenceDigest": "sha256:b43215c4ec892b69f3b8db27926dec07c1da90b955e3ee26975caebb09f1d805",
+      "cleanShutdown": true
+    },
+    {
+      "run": 3,
+      "signedInvocations": 20,
+      "outcomes": {
+        "read": 13,
+        "read-refused": 5,
+        "no-grant": 2
+      },
+      "signedEvidenceDigest": "sha256:2f96ea6e12b06e54fc36fb4f106f7ae06cc046f6a548794ea5fef8ce5d0b2193",
+      "cleanShutdown": true
+    }
+  ],
+  "native": {
+    "latent": "sha256:43f3629139af3d28e0e20341c6b2039928a119b7c99803262ca59ff539405625",
+    "latentd": "sha256:bff769bea80601c8d75bf591d8e1143e8e84f9c7e5cdd70dd1c270df8c17f40a",
+    "capsule_authoring": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa"
+  },
+  "totalOutcomes": {
+    "read": 32,
+    "read-refused": 21,
+    "activation-refused": 1,
+    "no-grant": 6
+  }
+}

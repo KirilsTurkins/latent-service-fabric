@@ -1,7 +1,7 @@
 //! One node-owned loop drives the original bounded NATS consumer.
 use super::{error, PlatformError, PlatformErrorCode};
 use latent_nats::{
-    triggers::{NatsTriggers, TriggerMonitor},
+    triggers::{NatsTriggers, TriggerMonitor, TriggerStep},
     EventError,
 };
 use latent_node::LocalActivationManager;
@@ -20,9 +20,12 @@ pub struct TriggerStatus {
     pub active_deliveries: u64,
     pub pulls: u64,
     pub executions: u64,
+    pub recovered_terminal_deliveries: u64,
     pub acknowledged: u64,
     pub uncertain_acknowledgements: u64,
     pub delivery_errors: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_step: Option<TriggerStep>,
 }
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,11 +95,11 @@ impl TriggerOwner {
                 "transactional-input-owner-stopped",
             ));
         }
-        self.start_accepting();
+        self.accepting.send_replace(true);
         Ok(self.snapshot())
     }
-    pub fn start_accepting(&self) {
-        self.accepting.send_replace(true);
+    pub fn publish_ready(&self, start_paused: bool) {
+        self.accepting.send_replace(!start_paused);
     }
     pub fn stop_accepting(&self) {
         self.accepting.send_replace(false);
@@ -110,9 +113,11 @@ impl TriggerOwner {
             active_deliveries: snapshot.active_deliveries,
             pulls: snapshot.pulls,
             executions: snapshot.executions,
+            recovered_terminal_deliveries: snapshot.recovered_terminal_deliveries,
             acknowledged: snapshot.acknowledged,
             uncertain_acknowledgements: snapshot.uncertain_acknowledgements,
             delivery_errors: snapshot.delivery_errors,
+            last_step: self.monitor.last_step(),
         }
     }
     pub fn is_finished(&self) -> bool {

@@ -70,6 +70,7 @@ public final class Management {
         public static final DiagnosticReason NATIVE_THREAD_START_LIMIT = new DiagnosticReason(24);
         public static final DiagnosticReason NATIVE_MEMORY_EXHAUSTED = new DiagnosticReason(25);
         public static final DiagnosticReason GUEST_STACK_EXHAUSTED = new DiagnosticReason(26);
+        public static final DiagnosticReason RUNTIME_OWNERS_OUTSTANDING = new DiagnosticReason(27);
     }
 
     public record DiagnosticProfile(int value) {
@@ -343,9 +344,13 @@ public final class Management {
             String scope,
             Map<String, Long> counters,
             List<String> unavailable,
-            Optional<Long> streamQuarantinedConnections) {
+            Optional<Long> streamQuarantinedConnections,
+            Optional<Long> streamWaitingReads) {
         public CapabilityResourceUsage(String scope, Map<String, Long> counters, List<String> unavailable) {
-            this(scope, counters, unavailable, Optional.empty());
+            this(scope, counters, unavailable, Optional.empty(), Optional.empty());
+        }
+        public CapabilityResourceUsage(String scope, Map<String, Long> counters, List<String> unavailable, Optional<Long> streamQuarantinedConnections) {
+            this(scope, counters, unavailable, streamQuarantinedConnections, Optional.empty());
         }
     }
 

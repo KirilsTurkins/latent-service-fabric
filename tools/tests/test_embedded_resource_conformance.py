@@ -238,7 +238,8 @@ class EmbeddedResources(unittest.TestCase):
 
     def test_dotnet_reset_projection_refuses_unreviewed_selector_changes(self):
         source = (ROOT/'tools/run_rust_capsule_workflow.py').read_text(encoding='utf-8')
-        for mutation in ('argument', 'default', 'guard', 'keyword', 'forward', 'additional-use'):
+        for mutation in ('argument', 'default', 'guard', 'keyword', 'forward', 'receipt-selection',
+                         'receipt-cap', 'receipt-output', 'additional-use'):
             with self.subTest(mutation=mutation):
                 tree = ast.parse(source)
                 function = next(node for node in tree.body
@@ -257,6 +258,16 @@ class EmbeddedResources(unittest.TestCase):
                         call.keywords[0].arg = 'unreviewed_keyword'
                     else:
                         call.keywords[0].value = ast.Name(id='dotnet_task_runtime', ctx=ast.Load())
+                elif mutation == 'receipt-selection':
+                    function.body[1].value.orelse = ast.Name(id='MANAGED_TASK_RECEIPT_BYTES', ctx=ast.Load())
+                elif mutation == 'receipt-cap':
+                    limit = next(node for node in tree.body if isinstance(node, ast.Assign)
+                                 and ast.unparse(node.targets[0]) == 'MANAGED_TASK_RECEIPT_BYTES')
+                    limit.value = ast.Constant(2 * 1024 * 1024)
+                elif mutation == 'receipt-output':
+                    call = next(node for node in ast.walk(function) if isinstance(node, ast.Call)
+                                and isinstance(node.func, ast.Name) and node.func.id == 'write_workflow_receipt')
+                    call.keywords[0].value = ast.Name(id='MANAGED_TASK_RECEIPT_BYTES', ctx=ast.Load())
                 else:
                     function.body.append(ast.Expr(value=ast.Name(
                         id='dotnet_task_reset_witness', ctx=ast.Load())))

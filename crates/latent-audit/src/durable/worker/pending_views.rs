@@ -1,6 +1,6 @@
 //! Read-only escaped recovery custody. Every clone shares the original paid
-//! Pending allocation and graph; the single-row container is entirely inline.
-use super::{AuditArc, AuditOperationAttempt, Ordering, Pending};
+//! Pending allocation and graph; the bounded container is entirely inline.
+use super::{AuditArc, AuditOperationAttempt, CriticalSlot, Ordering, Pending, MAX_PENDING};
 
 #[derive(Clone)]
 pub struct AuditPendingAttemptView {
@@ -19,34 +19,38 @@ impl AuditPendingAttemptView {
 }
 
 #[derive(Clone, Default)]
-pub struct AuditPendingAttempts(Option<AuditPendingAttemptView>);
+pub struct AuditPendingAttempts([Option<AuditPendingAttemptView>; MAX_PENDING]);
 impl AuditPendingAttempts {
-    pub(super) fn from_pending(pending: Option<&AuditArc<Pending>>) -> Self {
-        Self(pending.and_then(|pending| {
+    pub(super) fn from_slots(slots: &[CriticalSlot; MAX_PENDING]) -> Self {
+        let mut views = std::array::from_fn(|i| {
+            let pending = slots[i].pending.as_ref()?;
             let sequence = pending.sequence.load(Ordering::Acquire);
             (sequence > 0).then(|| AuditPendingAttemptView {
                 pending: pending.clone(),
                 sequence,
             })
-        }))
+        });
+        views.sort_unstable_by_key(|row| row.as_ref().map_or((true, 0), |p| (false, p.sequence)));
+        Self(views)
     }
     #[must_use]
     pub fn len(&self) -> usize {
-        usize::from(self.0.is_some())
+        self.0.iter().flatten().count()
     }
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_none()
+        self.first().is_none()
     }
     #[must_use]
     pub fn first(&self) -> Option<&AuditPendingAttemptView> {
-        self.0.as_ref()
+        self.0[0].as_ref()
     }
 }
 impl IntoIterator for AuditPendingAttempts {
     type Item = AuditPendingAttemptView;
-    type IntoIter = std::option::IntoIter<AuditPendingAttemptView>;
+    type IntoIter =
+        std::iter::Flatten<std::array::IntoIter<Option<AuditPendingAttemptView>, MAX_PENDING>>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
+        self.0.into_iter().flatten()
     }
 }

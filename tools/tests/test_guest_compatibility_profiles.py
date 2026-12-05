@@ -68,6 +68,20 @@ class FrozenHostProfiles(unittest.TestCase):
                 self.assertEqual(build.declared_host_abi({"imports": declared}), expected)
                 self.assertEqual(build.declared_host_abi({"imports": {name: {} for name in declared}}), expected)
 
+    def test_native_rust_proof_selects_v6_while_the_c_supplement_keeps_its_original_v5_inspection(self):
+        native = "latent:runtime-native/threads@0.1.0"
+        surface = {"imports": [RUNTIME, native, CLOCK]}
+        self.assertEqual(build.declared_host_abi(surface), V5)
+        self.assertEqual(build.declared_host_abi(surface, authenticated_native_threads=True), "lsf-host-abi-phase3-v6")
+        self.assertEqual(build.declared_host_abi({"imports": [*surface["imports"], STREAMS]}), V5)
+        for missing in (RUNTIME, native):
+            incomplete = {"imports": [item for item in surface["imports"] if item != missing]}
+            with self.subTest(missing=missing), self.assertRaisesRegex(DevError, "native-thread-imports-required"):
+                build.declared_host_abi(incomplete, authenticated_native_threads=True)
+        for transaction in build.TRANSACTION_INTERFACES:
+            with self.subTest(transaction=transaction), self.assertRaisesRegex(DevError, "transaction-profile-unsupported"):
+                build.declared_host_abi({"imports": [*surface["imports"], transaction]}, authenticated_native_threads=True)
+
     def test_declaration_shape_duplicates_and_count_remain_bounded(self):
         for surface in ({}, {"imports": None}, {"imports": RUNTIME}, {"imports": [RUNTIME, RUNTIME]},
                         {"imports": [{}]}, {"imports": [True]}, {"imports": [RUNTIME] * 129}):
@@ -168,7 +182,7 @@ class FrozenHostProfiles(unittest.TestCase):
                 self.assertIn("unknown-import", [row["classification"] for row in retained["findings"]])
 
     def test_unknown_profile_is_rejected_before_tool_dispatch(self):
-        for profile in (None, {}, "lsf-host-abi-phase3-v6", "../host-abi-phase3-v5.json"):
+        for profile in (None, {}, "lsf-host-abi-phase3-unknown", "../host-abi-phase3-v5.json"):
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temporary:
                 path = output(temporary)
                 commands = EmittedGraph((RUNTIME,))

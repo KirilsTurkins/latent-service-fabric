@@ -716,12 +716,12 @@ impl WasmtimeBackend {
                     .and_then(crate::development_borrow_admission::Observer::snapshot),
             );
         let lift_proven = codec_capacity_error.is_none();
-        let lifecycle_error = store
+        let runtime_error = store
             .data_mut()
             .runtime
             .as_mut()
-            .and_then(|runtime| runtime.finalize().err())
-            .or(codec_capacity_error);
+            .and_then(|runtime| runtime.finalize().err());
+        let lifecycle_error = runtime_error.as_ref().or(codec_capacity_error.as_ref());
         store.runtime_finalized(lifecycle_error.is_none(), lift_proven);
         let memory_exhausted = call_result
             .as_ref()
@@ -759,7 +759,9 @@ impl WasmtimeBackend {
                         message: "runtime-lifecycle-unproven".into(),
                         guest_backtrace: Vec::new(),
                         metadata: Metadata::new(),
-                        diagnostic: None,
+                        diagnostic: runtime_error
+                            .as_ref()
+                            .and_then(latent_core::diagnostic::ActivationDiagnostic::from_error),
                     },
                     consumption,
                 })
@@ -919,12 +921,14 @@ impl WasmtimeBackend {
                     0
                 },
                 !self.config.owned_native_threads,
-                #[cfg(feature = "development-rust-http-combined")]
-                matches!(
-                    runtime.threading,
-                    crate::component_threading::Authentication::RustCombinedHttpVerified(_)
-                )
-                .then_some((&runtime.threading, &runtime.descriptor)),
+                #[cfg(any(
+                    feature = "development-rust-http-combined",
+                    feature = "development-rust-worker-http"
+                ))]
+                runtime
+                    .threading
+                    .uses_combined_http_stacks()
+                    .then_some((&runtime.threading, &runtime.descriptor)),
             )?;
             // Native admission was charged before the first engine counter is
             // installed. Its original fuel is never copied into a fresh allowance.
@@ -993,17 +997,26 @@ impl WasmtimeBackend {
         imports: &[latent_executor::BoundImport],
         required: &BTreeSet<String>,
     ) -> Result<(), PlatformError> {
-        // Validated component surfaces admit at most the four known host
-        // interfaces. Count each required contract exactly once without a
-        // temporary allocated set, preserving arbitrary binding order.
-        if imports.len() != required.len()
-            || !required.iter().all(|name| {
-                imports
-                    .iter()
-                    .filter(|import| import.contract == *name)
-                    .count()
-                    == 1
-            })
+        use latent_capabilities::broker::network::{
+            named_ipv4, nonblocking::INTERFACE, STREAM_CAPABILITY,
+        };
+        // The signed companion and its original stream owner share one scoped
+        // binding. A separate or substitute companion grant cannot satisfy it.
+        let companion = required.contains(INTERFACE);
+        let named = required.contains(named_ipv4::INTERFACE);
+        if (named && !companion)
+            || (companion && !required.contains(STREAM_CAPABILITY))
+            || imports.len() != required.len() - usize::from(companion) - usize::from(named)
+            || !required
+                .iter()
+                .filter(|name| !matches!(name.as_str(), INTERFACE | named_ipv4::INTERFACE))
+                .all(|name| {
+                    imports
+                        .iter()
+                        .filter(|import| import.contract == *name)
+                        .count()
+                        == 1
+                })
             || imports.iter().any(|import| import.opaque_handle.is_empty())
         {
             return Err(platform_error(

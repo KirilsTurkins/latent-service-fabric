@@ -16,7 +16,7 @@ pub(super) fn specification(name: &str) -> Option<&'static HostInterfaceSpec> {
         // Descriptive exact-WIT recognition only. CURRENT and actual provider
         // installation remain unchanged; the native host profile is explicit.
         .or_else(|| latent_core::PHASE3_HOST_ABI_V6.interface(name))
-        .or_else(|| latent_core::PHASE3_HOST_ABI_V7.interface(name))
+        .or_else(|| latent_core::PHASE3_HOST_ABI_V9.interface(name))
 }
 
 /// Classify only the exact phase dependency after the caller validates its
@@ -33,6 +33,18 @@ pub(super) fn validate(
     imports: &BTreeMap<String, InterfaceId>,
     limits: SemanticLimits,
 ) -> Result<(), PlatformError> {
+    if imports.contains_key("latent:network-nonblocking/streams@0.2.0")
+        && !imports.contains_key("latent:network/streams@0.1.0")
+    {
+        return Err(incompatible("missing-original-stream-authority"));
+    }
+    if imports.contains_key("latent:network-named-ipv4/addresses@0.1.0")
+        && !imports.contains_key("latent:network-nonblocking/streams@0.2.0")
+    {
+        return Err(incompatible(
+            "missing-original-nonblocking-stream-authority",
+        ));
+    }
     let mut trusted = Resolve::default();
     let mut loaded = BTreeSet::new();
     // One shared structural work allowance for non-callable type interfaces.
@@ -47,6 +59,30 @@ pub(super) fn validate(
             values.interface(*id, *id)?;
             continue;
         };
+        if matches!(
+            name.as_str(),
+            "latent:network-nonblocking/streams@0.2.0"
+                | "latent:network-named-ipv4/addresses@0.1.0"
+        ) {
+            let dependency = PHASE3_HOST_ABI_CURRENT
+                .interface("latent:network/streams@0.1.0")
+                .expect("pinned outbound stream resource owner");
+            if loaded.insert(dependency.wit) {
+                trusted
+                    .push_source(dependency.interface, dependency.wit)
+                    .map_err(|_| incompatible("invalid-pinned-host-wit"))?;
+            }
+        }
+        if name == "latent:network-named-ipv4/addresses@0.1.0" {
+            let dependency = latent_core::PHASE3_HOST_ABI_V8
+                .interface("latent:network-nonblocking/streams@0.2.0")
+                .expect("pinned connect attempt owner");
+            if loaded.insert(dependency.wit) {
+                trusted
+                    .push_source(dependency.interface, dependency.wit)
+                    .map_err(|_| incompatible("invalid-pinned-host-wit"))?;
+            }
+        }
         if name == "latent:http/phase-timing@0.4.0" {
             let dependency = PHASE3_HOST_ABI_CURRENT
                 .interface("latent:http/streaming@0.3.0")
@@ -114,6 +150,22 @@ pub(super) fn validate(
                 interface,
                 specification.resource_types(),
                 &["response"],
+            )?;
+        } else if name == "latent:network/streams@0.1.0"
+            && imports.contains_key("latent:network-nonblocking/streams@0.2.0")
+            && resolve.interfaces[*id].functions.is_empty()
+        {
+            comparison.host_type_owner(
+                *id,
+                interface,
+                specification.resource_types(),
+                &[
+                    "state",
+                    "interest",
+                    "shutdown-mode",
+                    "observation",
+                    "readiness",
+                ],
             )?;
         } else {
             comparison.host_interface(

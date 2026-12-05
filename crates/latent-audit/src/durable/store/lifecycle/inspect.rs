@@ -54,7 +54,7 @@ impl AuditMaintenance {
             head_digest: store.head.last_digest.clone(),
             retained_records: store.head.records,
             retained_bytes: store.head.bytes,
-            pending_attempts: usize::from(store.pending.is_some()),
+            pending_attempts: store.pending_count(),
             unknown_outcomes: store.unknown,
             previous_epoch: mode
                 .lineage

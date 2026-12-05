@@ -963,6 +963,12 @@
         "type": "uint64",
         "number": 4,
         "optional": true
+      },
+      {
+        "name": "stream_waiting_reads",
+        "type": "uint64",
+        "number": 5,
+        "optional": true
       }
     ],
     "ListCapabilitiesResponse": [
@@ -1892,7 +1898,8 @@
       "RUNTIME_NATIVE_OWNER_LIMIT": 23,
       "NATIVE_THREAD_START_LIMIT": 24,
       "NATIVE_MEMORY_EXHAUSTED": 25,
-      "GUEST_STACK_EXHAUSTED": 26
+      "GUEST_STACK_EXHAUSTED": 26,
+      "RUNTIME_OWNERS_OUTSTANDING": 27
     },
     "DiagnosticProfile": {
       "UNSPECIFIED": 0,

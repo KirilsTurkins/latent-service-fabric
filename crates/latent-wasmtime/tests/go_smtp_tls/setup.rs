@@ -4,6 +4,7 @@ use super::*;
 pub(super) fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
+        named_ipv4: false,
         profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
         limits: StreamLimits::default(),
         destinations: vec![StreamDestination {
@@ -180,7 +181,11 @@ pub(super) fn request(
     request
 }
 
-pub(super) fn returned(receipt: latent_node::ActivationReceipt, expected: &str, contacts: u32) {
+pub(super) fn returned(
+    receipt: latent_node::ActivationReceipt,
+    expected: &str,
+    contacts: u32,
+) -> u32 {
     let ActivationOutcome::Succeeded(success) = receipt.outcome else {
         panic!("{:?}", receipt.outcome);
     };
@@ -191,6 +196,7 @@ pub(super) fn returned(receipt: latent_node::ActivationReceipt, expected: &str, 
     assert_eq!(success.consumption.outbound_requests, contacts);
     assert!(success.consumption.cpu_fuel > 0);
     assert!(success.consumption.peak_memory_bytes <= packages::budget().memory_bytes);
+    success.consumption.outbound_requests
 }
 
 pub(super) async fn idle(f: &Fixture, label: &str) {

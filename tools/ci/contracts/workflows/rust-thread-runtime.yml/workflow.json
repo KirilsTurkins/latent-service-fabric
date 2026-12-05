@@ -15,7 +15,15 @@
           ".github/workflows/rust-thread-runtime.yml"
         ]
       },
-      "workflow_dispatch": null
+      "workflow_dispatch": {
+        "inputs": {
+          "qualify-normal-authoring": {
+            "default": false,
+            "description": "Build and execute the original, renamed and no_std/alloc projects with the current SDK. Leave false for the frozen replay.",
+            "type": "boolean"
+          }
+        }
+      }
     },
     "permissions": {
       "actions": "read",
@@ -23,9 +31,10 @@
     }
   },
   "requiredJobs": [
+    "normal-sdk-package",
     "signed-default-pools"
   ],
-  "reviewReason": "Use exact repaired native and compiler evidence for signed ThreadPool execution.",
+  "reviewReason": "Build and sign the original, renamed and captured no_std plus alloc applications with the same maintained Rust SDK.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

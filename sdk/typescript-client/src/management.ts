@@ -64,6 +64,7 @@ export const DiagnosticReason = {
   NativeThreadStartLimit: 24,
   NativeMemoryExhausted: 25,
   GuestStackExhausted: 26,
+  RuntimeOwnersOutstanding: 27,
 } as const;
 
 export type DiagnosticProfile = number;
@@ -377,6 +378,7 @@ export interface CapabilityResourceUsage {
   readonly counters: Readonly<Record<string, bigint>>;
   readonly unavailable: readonly string[];
   readonly streamQuarantinedConnections?: bigint;
+  readonly streamWaitingReads?: bigint;
 }
 
 export interface ListCapabilitiesResponse {

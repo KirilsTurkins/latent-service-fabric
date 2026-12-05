@@ -59,6 +59,12 @@ requires another capture and review; a failed attempt retains a bounded static
 receipt and never substitutes a new approval. Keep the captured object directory
 with the project for offline builds.
 
+For a direct dependency requested from public Maven Central, the failure receipt
+can report `java-public-maven-reported-rate-limit` (HTTP 429) or
+`java-public-maven-reported-service-unavailable` (HTTP 502, 503 or 504).
+The record preserves the static category and omits the coordinate, URL and
+Gradle output. To request another resolution, use a fresh candidate path.
+
 `compile` and `runtime` declarations participate in the captured runtime graph.
 Exact releases are required; changing/dynamic versions and snapshots fail.
 Gradle's selected conflict/exclusion decisions and variant attributes enter the
@@ -101,6 +107,14 @@ nested class identities, package paths and Unicode escapes without application
 initialization. Processor and source-ownership receipts enter build provenance;
 generated classes also enter the selected activation profile's source-origin
 and checkpoint classification.
+
+For the Java activation profile, a class initializer can pass a newly constructed
+`PrivilegedAction` to the pinned class library's `AccessController.doPrivileged`.
+The compiler checks that the wrapper only calls `run()` and returns its value.
+It then follows that specific action when checking the initializer for suspension.
+Other actions of the same interface can still yield to sibling workers in
+ordinary managed code. A reachable checkpoint inside the initializer's own
+action still fails the build.
 
 `tools/qualify_java_annotation_processors.py` rebuilds an unlisted developer
 processor and helper, checks actual contained execution and source-ownership
@@ -233,9 +247,22 @@ also compiles and signs a JAR resource fixture, then invokes its actual
 `Class.getResourceAsStream` and `ClassLoader.getResourceAsStream` lookups on the
 ordinary node. The direct classloader case checks a missing name, two independent
 stream owners, a partial read and the exact UTF-8 result from the captured JAR.
-These controls establish only their selected resource paths after the current
-signed-node job passes; other lookup APIs require their own emitted-component
-evidence.
+The signed Angus Mail programme also exercises standard URL enumeration for
+`META-INF/javamail.providers`, `META-INF/services/jakarta.mail.Provider` and
+`META-INF/services/jakarta.mail.util.StreamProvider`. The JDK and guest read
+214, 255 and 46 bytes respectively, with an independent second stream for
+each descriptor. Jakarta Mail session construction and SMTP have separate
+runtime requirements.
+
+Libraries may call the Java 25 legacy security-manager APIs during startup.
+The maintained TeaVM port returns null from `System.getSecurityManager()`.
+Both forms of `System.setSecurityManager`, including the null argument, throw
+`UnsupportedOperationException`. Calling `checkPackageAccess` on a constructed
+`SecurityManager` throws `SecurityException` for every package name, including
+a null argument. The signed Angus reader compares these results with the
+reference JDK. The full Angus SMTP factory currently reaches a scheduling
+checkpoint from the static initializer of `jakarta.mail.Session`, which the
+activation compiler refuses.
 
 This delivers captured JAR ingestion; it does not independently qualify every
 Java library API. The maintained controls cover their selected signed-node

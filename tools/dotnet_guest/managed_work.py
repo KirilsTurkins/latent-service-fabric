@@ -282,10 +282,28 @@ INLINE_PRIMARY_REWRITE_RECEIPT = {**INLINE_POP_REWRITE_RECEIPT,
     'inlinePrimaryCustody': 'sealed-continuation-root-context-and-original-task-owner-only'}
 
 
+# The previous producer remains usable to inspect its dated receipts.
+FAULT_HOLDER_REWRITE_RECEIPT = {**INLINE_PRIMARY_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v16',
+    'modifiedOriginalMethods': {**INLINE_PRIMARY_REWRITE_RECEIPT['modifiedOriginalMethods'],
+        'System.Void System.Threading.Tasks.Task::InternalRunSynchronously(System.Threading.Tasks.TaskScheduler,System.Boolean)':
+            'c547546ca33a97207717b5575496374536215d96f4b3a6b3fa987d831bf78f34',
+        'System.Void System.Threading.Tasks.TaskContinuation::InlineIfPossibleOrElseQueue(System.Threading.Tasks.Task,System.Boolean)':
+            'af8ad148f7900431cdf9142f7447f03e844729693273ee63ad58b68b286c1d6d',
+        'System.Void System.Threading.Tasks.TaskExceptionHolder::MarkAsUnhandled()':
+            'f18fab05a93189d509f202e3cdfa1dc07a1d42772af4f9dfc6dd94485a11df1d',
+    },
+    'copiedRegistryMethods': 72,
+    'unobservedFaults': 'installed-fault-holder-state-after-original-transition',
+    'faultProducerCustody': 'per-task-through-original-schedule-sync-and-inline-finally'}
+
+
 def validate_rewrite(value: dict) -> None:
     if type(value) is not dict:
         raise ValueError('dotnet-managed-work-rewrite-receipt')
-    expected_receipt = (INLINE_PRIMARY_REWRITE_RECEIPT
+    expected_receipt = (FAULT_HOLDER_REWRITE_RECEIPT
+        if value.get('patch') == FAULT_HOLDER_REWRITE_RECEIPT['patch']
+        else INLINE_PRIMARY_REWRITE_RECEIPT
         if value.get('patch') == INLINE_PRIMARY_REWRITE_RECEIPT['patch']
         else INLINE_POP_REWRITE_RECEIPT
         if value.get('patch') == INLINE_POP_REWRITE_RECEIPT['patch']

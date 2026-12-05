@@ -16,6 +16,17 @@ complete terminal/pending native and packaged qualification. The
 describes native action inputs, original source identities, destination custody
 and retained acceptance limits.
 
+## Observe state store pressure
+
+Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
+read the fixed `state-store-` entries in `data.inventory.topology.entries`.
+Phase 4 reports the backing-file length and configured cap, storage workers,
+and ordinary and recovery queue, accepted-job and retained-byte occupancy.
+The file length is an engine observation. Underlying filesystem space is a
+separate constraint. Ordinary retained bytes include the resident engine
+allocation. Accepted jobs keep their charge until their physical owners
+retire, even after a client disconnects.
+
 ## Run a command once
 
 Install the signed aggregate's `query` and `update` operations with their
@@ -116,6 +127,61 @@ permission to submit does not imply permission to receive a retained result.
 This bounded lookup neither starts another guest nor retries uncertain storage
 I/O. Keep the original command, abort fence, retry request and fingerprint.
 
+## Recover an original inbox delivery
+
+Install the transactional [JetStream trigger profile](../runtime/nats-triggers.md)
+with an input stream and protected input credentials separate from the outgoing
+effect publisher. [Enroll the original logical source](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+before accepting deliveries. Keep its stream incarnation, logical processing
+scope and enrolled namespace identity across compatible deployments.
+
+After an uncertain broker acknowledgement, stop the node and use the protected
+configuration for the same binding and publication. Put the following request
+in a private JSON file, substituting the original publication and binding IDs.
+
+```json
+{
+  "publication": "original-signed-publication",
+  "request": {"action": "inspect-inbox-broker", "binding": "original-input"}
+}
+```
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OperatorCredentialFile" --tenant "$Tenant" \
+  --request-file "$InboxInspection"
+```
+
+Compare `deliveredStreamSequence` with `acknowledgementFloorStreamSequence`
+and `latestDeliveryHistory`. A retained commit or business rejection confirms
+the node's original disposition. The broker progress confirms settlement
+separately. If the broker redelivers that sequence, the authorized input route
+can recover the same disposition and settle it without another business edit.
+
+To inspect an earlier delivery after the broker has advanced, include its
+original `streamSequence` as a positive decimal string in the same request.
+The response includes the current `brokerProgress` and the selected sequence
+and disposition under `selectedDelivery`. An unconfirmed disposition requires
+review under the original identity.
+
+When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
+and sequence. It reads the enrolled source's retained disposition from the node
+store. Read broker settlement separately when the broker is available.
+
+For a protected restart during review, set `transactionalTriggers.startPaused`
+to true. On a running native node that uses transactional inputs and has no
+development outbound-stream controls, the local service operator can send
+`SIGUSR2` to pause intake and `SIGUSR1` to resume it. Check the
+`inbox-control` record for `accepting` and `activeDeliveries`. A pause
+stops new pulls between poll steps while the current delivery finishes
+with its original owners.
+
+An unconfirmed or pending outcome requires resolution under the original
+identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
+only when inspection returns the original durable technical-abort selector.
+After restoring older history, complete its separate inbox reconciliation
+before resuming delivery.
+
 ## Inspect the commit and effect separately
 
 When an actual commit receipt or effect ID was returned, read it explicitly:
@@ -161,6 +227,35 @@ the effect ID, disposition and dispatch attempt under current `inspect-effect`
 permission. An unavailable result or a query that failed to return a view is
 insufficient grounds for another edit. [Transaction HTTP](../development/transaction-http-v1.md#original-request-facts)
 
+## Inspect unresolved effects before retiring a publication
+
+With the node stopped, use the protected **transaction-recovery** command and
+the original signed publication's current namespace-inspect grant. Set the outer
+request's `publication` to that installed publication. The first request uses
+this action.
+
+```json
+{"action":"inspect-publication-effects"}
+```
+
+Save the complete request to `Request` with your publication and use the
+credential file provisioned for this offline operator.
+
+```bash
+latentd transaction-recovery --config "$NodeConfig" \
+  --credential-file "$OfflineCredential" --tenant "$Tenant" \
+  --request-file "$Request"
+```
+
+
+Each result lists at most 16 unresolved effects with their original command,
+attempt, commit, binding, disposition and decoder profile. When `nextCursor`
+is present, send it as `cursor` in the next request for the same publication.
+A changed view, checkpoint generation or reviewed selection returns a
+conflict. Start again at the current view before drawing a retirement decision.
+Use each original effect's current status and separately authorized recovery
+plan for any disposition change.
+
 ## Choose operator actions deliberately
 
 To stop new dispatch while investigating an outage, use the authorized
@@ -196,15 +291,33 @@ latent --phase4 dispatcher resume --scope node --operation-id "$ResumeOperationI
 Restored histories require their own reconciliation and resume workflow.
 [Dispatcher control contract](../development/dispatcher-management-contract.md)
 
-`state plan-effect` prepares a checked redrive, reconcile or terminate plan with
-the inspected record version, policy digest, original operation ID and reason.
-`state apply-effect` submits its exact encoded plan once. After response loss,
-`state effect-operation` reads that plan's original receipt. Follow the
-[effect mutation contract](../development/effect-management-plans.md); preparing
-a plan proves no mutation or provider acknowledgement. A browser or ordinary
-application caller uses the authenticated
-[transaction HTTP boundary](../development/transaction-http-v1.md), not private
-management RPC or operator permissions.
+Use the operator's current authority and the effect's original command selector
+to plan a terminal disposition. Set `RecordVersion` to the exact
+`effect.recordVersion.data` from `transaction effect` and `PolicyDigest` to
+`namespace.namespacePolicyDigest` from `state inspect`.
+
+```bash
+latent --phase4 state plan-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --operation "$OriginalOperation" \
+  --entity "$Entity" --client-key "$OriginalKey" --effect-id "$EffectId" \
+  --operation-id "$ActionId" --action terminate --expected-version "$RecordVersion" \
+  --expected-policy-digest "$PolicyDigest" --reason "$Reason"
+```
+
+Set `Plan` to the returned `plan.encodedPlan.data` and submit it once. If the
+response is lost, read the receipt with the same plan.
+
+```bash
+latent --phase4 state apply-effect --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --plan "$Plan"
+latent --phase4 state effect-operation --namespace "$Namespace" --incarnation "$Incarnation" \
+  --authorization-publication "$Publication" --plan "$Plan"
+```
+
+The [effect mutation contract](../development/effect-management-plans.md)
+describes the separate operator grants, redrive and reconciliation, and which
+receipts establish provider acknowledgement. Application callers use the
+[authenticated transaction HTTP boundary](../development/transaction-http-v1.md).
 
 For restore or retirement, preserve the coupled catalog/store/receipt history
 and physically drain current owners before transferring custody. Older-history

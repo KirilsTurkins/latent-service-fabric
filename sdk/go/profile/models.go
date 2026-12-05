@@ -76,6 +76,7 @@ const (
 	DiagnosticReasonNativeThreadStartLimit      DiagnosticReason = 24
 	DiagnosticReasonNativeMemoryExhausted       DiagnosticReason = 25
 	DiagnosticReasonGuestStackExhausted         DiagnosticReason = 26
+	DiagnosticReasonRuntimeOwnersOutstanding    DiagnosticReason = 27
 )
 
 type DiagnosticProfile int32
@@ -395,6 +396,7 @@ type CapabilityResourceUsage struct {
 	Counters                     map[string]uint64
 	Unavailable                  []string
 	StreamQuarantinedConnections *uint64
+	StreamWaitingReads           *uint64
 }
 
 type ListCapabilitiesResponse struct {

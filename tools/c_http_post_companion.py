@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Four signed ordinary-libfetch cells, using existing HTTP peer/owner boundaries."""
+"""Five signed ordinary-libfetch cells, using existing HTTP peer/owner boundaries."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +19,7 @@ from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity, source_identity
 from tools.rust_capsule_project import ROOT, fresh, inventory, read_file, read_json, snapshot, write_json
 
-CASES = ('post-echo', 'post-uncertain', 'post-cancel', 'fresh-get')
+CASES = ('post-echo', 'post-uncertain', 'post-cancel', 'truncated-get', 'fresh-get')
 BODY = b'ordinary-post:value=42'
 MEDIA = 'text/plain; charset=utf-8'
 SELF = 'tools/c_http_post_companion.py'
@@ -45,7 +45,7 @@ def install(client, node, target, origin):
         'restriction': {'operations': []}})
     rules = []
     for method, paths in [('POST', ['/conformance/echo', '/conformance/mutation/close',
-                                   '/conformance/mutation/pending']), ('GET', ['/conformance/json'])]:
+                                   '/conformance/mutation/pending']), ('GET', ['/conformance/body/truncated', '/conformance/json'])]:
         rules.append({'id': 'ordinary-libfetch-' + method.lower(), 'effect': 'allow',
             'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
             'services': [target['service']], 'publications': [target['publication']],
@@ -91,8 +91,8 @@ def cell(client, node, probe, target, peer, output, case):
     from tools import c_thread_runtime_node as owner
     from tools.standard_http.observations import delta, require_one_committed_request, validate
     from tools.standard_http.vectors import DOMAIN, json_bytes
-    require(case in CASES, 'c-post-closed-four-cells')
-    vectors = dict(zip(CASES, ('method-bytes', 'commit-close', 'commit-pending', 'domain-json')))
+    require(case in CASES, 'c-post-closed-cells')
+    vectors = dict(zip(CASES, ('method-bytes', 'commit-close', 'commit-pending', 'truncated-body', 'domain-json')))
     before, revision = peer.observation(), owner.selected_revision(client, target)
     validate(before)
     activation = 'c-libfetch-' + case
@@ -133,11 +133,17 @@ def cell(client, node, probe, target, peer, output, case):
         elif case == 'post-uncertain':
             require(row['exitCode'] == 3 and row['decoded'] == [{'err': 'uncertain'}],
                     'c-post-original-library-uncertain-error')
+        elif case == 'truncated-get':
+            require(row['exitCode'] == 3 and row['decoded'] == [{'err': 'truncated:short'}],
+                    'c-http-truncated-response-preserves-prefix-and-stdio-error')
         else:
             expected = json_bytes(DOMAIN) if case == 'fresh-get' else json_bytes({
                 'method': 'POST', 'bodyBase64': base64.b64encode(BODY).decode('ascii'),
                 'contentLengthPresent': True, 'contentTypePresent': True, 'customHeaderBase64': None})
-            require(row['exitCode'] == 0 and row['decoded'] == [{'ok': checksum(expected)}],
+            result = checksum(expected)
+            if case == 'fresh-get':
+                result += f":id={DOMAIN['id']}"
+            require(row['exitCode'] == 0 and row['decoded'] == [{'ok': result}],
                     'c-post-exact-body-and-content-type-presence-result')
         consumed = response['data']['consumption']
         require(0 < owner.integer(consumed['cpuFuel']) <= 1_000_000_000
@@ -157,7 +163,7 @@ def cell(client, node, probe, target, peer, output, case):
                 and change['rejectedRequests'] == change['connectionBoundRejections'] == 0,
                 'c-post-one-contact-no-replay-no-live-peer-owner')
         request = change['requests'][0]
-        method = 'GET' if case == 'fresh-get' else 'POST'
+        method = 'GET' if case in ('truncated-get', 'fresh-get') else 'POST'
         body = b'' if method == 'GET' else BODY
         require(request['vector'] == vectors[case] and request['method'] == method
                 and request['role'] == 'primary' and request['authorizationPresent'] is True
@@ -209,18 +215,18 @@ def qualify(args):
     commands.environment.update(CARGO_TARGET_DIR=os.environ.get('CARGO_TARGET_DIR', str(ROOT / 'target')),
         CARGO_BUILD_JOBS='2', CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0')
     result = {'schemaVersion': 'latent.c.http-post.qualification.v1', 'status': 'incomplete',
-              'scope': 'four-original-libfetch-post-uncertain-cancel-fresh-get-cells',
+              'scope': 'ordinary-libfetch-post-uncertain-cancel-truncated-and-fresh-get',
               'full690Qualified': False, 'fullCCostModelQualified': False,
               'publisherAuthenticated': False, 'releasePublished': False,
               'contentTypePresenceOnly': True, 'exactContentTypeValueRuntimeQualified': False,
               'nativeBinaryBytesIndependentlyRetained': False,
               'limits': {'parentSeconds': 1320, 'commandSeconds': 900, 'cleanupReserveSeconds': 5,
-                         'jobs': 2, 'components': 1, 'cells': 4, 'clientCalls': 384,
+                         'jobs': 2, 'components': 1, 'cells': len(CASES), 'clientCalls': 384,
                          'clientRetentionBytes': 4 * 1024**2, 'clientSeconds': 240}}
     stage = 'source'
     def source_inputs(capture=False):
         rows = http_sources(commands, output, capture=capture, runtime_profile=FETCH_STANDARD_PROFILE)
-        for name in (SELF, PROBE, HISTORICAL, ".github/workflows/c-http-post-companion.yml"):
+        for name in (SELF, PROBE, HISTORICAL, 'tools/c_http_media_peer.py', ".github/workflows/c-http-post-companion.yml"):
             rows[name] = file_identity(ROOT / name, 4 * 1024**2)
             if capture:
                 q = output / 'owner-inputs' / name; q.parent.mkdir(parents=True, exist_ok=True)
@@ -261,20 +267,23 @@ def qualify(args):
         c_capsule_build.build(project, artifact, native['capsule_contracts'], native['package'],
             'https://github.com/KirilsTurkins/latent-service-fabric', installed=installed, _deadline=commands.deadline)
         result['build'] = http_build_evidence(artifact, original, runtime_profile=FETCH_STANDARD_PROFILE)
-        stage = 'four-signed-ordinary-post-cells'
+        stage = 'five-signed-ordinary-http-cells'
         state = {'calls': 0, 'controlAttempts': 0, 'retainedBytes': 0}
         result['node'] = node.run_http(artifact, native, output / 'node', deadline=commands.deadline,
             runtime_profile=FETCH_STANDARD_PROFILE, client_kind='libfetch-post', client_state=state,
             client_deadline=float(min(commands.deadline, time.monotonic() + 240)))
         require(result['node']['status'] == 'passed'
-                and [row['case'] for row in result['node']['cases']] == list(CASES), 'c-post-exact-four-outcomes')
+                and [row['case'] for row in result['node']['cases']] == list(CASES), 'c-post-exact-five-outcomes')
+        require(result['node']['requestMediaTypes'] == {'postContentType': MEDIA,
+                'exactPostMatches': 3, 'freshGetContentTypeAbsent': True, 'truncatedGetContentTypeAbsent': True}, 'c-post-media-coverage')
         require(helpers == source_inputs() and source_identity(ROOT) == source
                 and sdk == inventory(c_capsule_project.sdk_inputs(ROOT, threading=True))
                 and original == inventory(snapshot(project))
                 and result['nativeTuple'] == ordinary_tuple(receipt, native)
                 and tools == {n: file_identity(p, 512 * 1024**2) for n, p in installed.items()},
                 'c-post-all-actual-inputs-still-exact')
-        result.update(status='passed', sharedClientCounters=state, tools=tools, commands=commands.records)
+        result.update(status='passed', contentTypePresenceOnly=False, exactContentTypeValueRuntimeQualified=True,
+                      sharedClientCounters=state, tools=tools, commands=commands.records)
         commands.run('source-still-clean', 'git', 'diff', '--exit-code', 'HEAD', '--')
         require(time.monotonic() < commands.deadline, 'c-post-original-parent-deadline')
         write_json(output / 'qualified.json', result)

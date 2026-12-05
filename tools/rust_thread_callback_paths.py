@@ -101,7 +101,10 @@ def derive_plan(core: bytes, observation: dict, *, std_library: str,
         return found
 
     progress = ((0x7f,), (0x7f,))
-    release, notified = ((0x7f,), ()), ((0x7f, 0x7f), ())
+    release = ((0x7f,), ())
+    # The wasm32 receiver is a pointer. Worker generations use the PAL's u64
+    # across both TLS-drained and frames-exited notifications.
+    notified = ((0x7f, 0x7e), ())
     root = calls('root-progress', (progress, progress, release))
     # The actual selected enum branch explicitly distinguishes Captured1 from
     # genuine Source. Both progress branches preserve identical receiver/index
@@ -267,8 +270,8 @@ def _function_type(signature) -> bytes:
 
 def _helper(target: Target, target_type: int, signature, fallback: bool) -> bytes:
     params, results = signature
-    graph.require(all(value == 0x7f for value in params) and 1 <= len(params) <= 2
-                  and results in ((), (0x7f,)), 'rust-callback-target-signature')
+    graph.require((params in ((0x7f,), (0x7f, 0x7f)) and results in ((), (0x7f,)))
+                  or signature == ((0x7f, 0x7e), ()), 'rust-callback-target-signature')
     # Preserve each original receiver argument exactly. Only the callback index
     # is compared/consumed; a private callback cannot be reached via table0.
     args = b''.join(b'\x20' + unsigned(index) for index in range(len(params)))

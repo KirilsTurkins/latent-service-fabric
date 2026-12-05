@@ -1,8 +1,10 @@
 # Proposed companion contract for nonblocking outbound streams
 
-Status: **proposed, owner decision required**. The accompanying
-[WIT](nonblocking-v2/package.wit) is an uninstalled research contract, not an
-ABI recognition, runtime capability, policy grant, implementation or qualification.
+The repository owner approved this optional companion for implementation on
+2026-12-04. The [platform WIT](../../wit/platform/network-nonblocking/package.wit)
+specifies the new identity. Its [reviewed source](nonblocking-v2/package.wit)
+records the contract used for that decision. Runtime support and backend
+qualification are tracked in [#738](https://github.com/KirilsTurkins/latent-service-fabric/issues/738).
 The accepted
 [ADR-0061](../../adr/0061-bound-standard-outbound-streams.md), the
 [v1 profile](../../docs/runtime/outbound-stream-profile.md), its exact WIT and
@@ -149,9 +151,9 @@ literal-IP profile remains limited and cannot satisfy named-host libcurl.
 
 ## Decision and qualification gates
 
-Owner review must explicitly accept or reject the new identity, attempt and
-waiter lifecycle, event surface, timeout precedence, per-operation audit fences
-and unchanged resource/authority bounds. `priority` observation extends the
+The accepted design covers the new identity, attempt and waiter lifecycle,
+event surface, timeout precedence, per-operation audit fences and existing
+resource and authority bounds. `priority` observation extends the
 separate companion's event surface, not the frozen v1 interface. It does not
 authorize `MSG_OOB` data, raw sockets, UDP, listener/bind, ambient DNS, replay or
 a new TLS placement. The proposal does not convert v1 grants or authorize any

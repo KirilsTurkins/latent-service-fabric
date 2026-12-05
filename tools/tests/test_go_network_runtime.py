@@ -200,9 +200,20 @@ class GoNetworkRuntimeTests(unittest.TestCase):
         self.assertIn(b'\tcase 9:\n', source)
         begin = source.index(b'\tcase 9:\n')
         end = source.index(b'\n\t}\n\treturn "unexpected-result"', begin)
-        original = source[:begin] + source[end + 1:]
-        # Exact guarded main.go at the merged source before adding only mode9.
-        self.assertEqual(hashlib.sha256(original).hexdigest(), '4e8428e4adcddd1e192e734b27985446a889862bc575a222b230f713513c019f')
+        # The original unsupported-network and custom-resolver cases stay byte-exact.
+        guarded = (source[source.index(b'\tcase 0:\n'):source.index(b'\tcase 2:\n')] +
+                   source[source.index(b'\tcase 5, 6, 7, 8:\n'):begin])
+        # Remove only the new resolver assertion to recover the original cases byte for byte.
+        additional = (b'\t\tif result := standaloneResolverResults(ctx); result != "" {\n'
+                      b'\t\t\treturn result\n\t\t}\n')
+        self.assertEqual(guarded.count(additional), 1)
+        guarded = guarded.replace(additional, b'')
+        self.assertEqual(hashlib.sha256(guarded).hexdigest(),
+                         'ca3fa668b96dac0c4bacbfef1717af37f74e125a805c5a5280b2fee83b38c634')
+        for expression in (b'errors.Is(err, context.Canceled)', b'dialErrorAt(invalid, "")',
+                           b'dialErrorAt(named, "")', b'errors.Is(denied, os.ErrPermission)',
+                           b'errors.Is(err, context.DeadlineExceeded)', b'connection.RemoteAddr().(*net.TCPAddr)'):
+            self.assertIn(expression, source)
         added = source[begin:end]
         self.assertIn(b'net.DialTimeout("tcp", address, time.Second)', added)
         self.assertIn(b'interface{ CloseWrite() error }', added)

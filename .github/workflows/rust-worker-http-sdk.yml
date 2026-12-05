@@ -1,0 +1,89 @@
+name: Signed Rust worker HTTP through the ordinary SDK
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ['sdk/689-ordinary-two-pool-http-20261203']
+permissions:
+  contents: read
+concurrency:
+  group: rust-worker-http-sdk-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  signed-worker-http:
+    name: Build and execute the ordinary Cargo two-pool HTTP application
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.13.17
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.3
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-targets: true
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-all-crates: false
+          cache-on-failure: false
+          save-if: false
+      - name: Install existing pinned Python compiler recipe dependencies
+        run: python3 -m pip install -r tools/requirements.lock
+      - uses: bytecodealliance/actions/wasm-tools/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
+        with:
+          version: 1.256.0
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: '0.16.0'
+      - name: Prepare the existing captured compiler isolation and binding tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 tools/install_guest_bindgen.py "$RUNNER_TEMP/rust-thread-tools"
+          echo "$RUNNER_TEMP/rust-thread-tools" >> "$GITHUB_PATH"
+      - name: Check original compilation, WIT projection and separate provider grants
+        id: source-controls
+        run: >-
+          python3 -B -m unittest tools.tests.test_rust_owned_thread_application
+          tools.tests.test_rust_thread_http_combined_node tools.tests.test_rust_thread_http_sibling
+          tools.tests.test_rust_wasi_http_inputs_prepared -v
+      - name: Build the outside package and run the signed sibling programme
+        id: signed-application
+        run: >-
+          python3 -B tools/qualify_rust_worker_http.py
+          --rust-bin "$(dirname "$(rustup which rustc)")"
+          --cargo-target "$GITHUB_WORKSPACE/target"
+          --output "$RUNNER_TEMP/rust-worker-http"
+      - name: Retain the current source, exact package, peer ordering and retirement observations
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-worker-http-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/rust-worker-http/qualified.json
+            ${{ runner.temp }}/rust-worker-http/FAILED.json
+            ${{ runner.temp }}/rust-worker-http/http-install-failed.json
+            ${{ runner.temp }}/rust-worker-http/http-compiler-stderr.txt
+            ${{ runner.temp }}/rust-worker-http/application-build/BUILD-COMPLETE.json
+            ${{ runner.temp }}/rust-worker-http/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-worker-http/application-build/rust-thread-component.json
+            ${{ runner.temp }}/rust-worker-http/application-build/rust-http-composition.json
+            ${{ runner.temp }}/rust-worker-http/node/witness.json
+            ${{ runner.temp }}/rust-worker-http/node/FAILED.json
+            ${{ runner.temp }}/rust-worker-http/node/rust-thread-http-*.json
+            ${{ runner.temp }}/rust-worker-http/node/*-peer-final.json
+          if-no-files-found: error
+          retention-days: 7

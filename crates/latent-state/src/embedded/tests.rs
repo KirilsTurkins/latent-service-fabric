@@ -8,6 +8,80 @@ mod reclamation;
 mod writers;
 
 #[test]
+fn exhausted_backing_file_refuses_before_acceptance_and_keeps_preceding_commits() {
+    check_backing_file_pressure(4 * 1024 * 1024, None);
+}
+
+#[test]
+fn filesystem_full_or_over_quota_refuses_before_acceptance_and_requires_reopen() {
+    for kind in [ErrorKind::StorageFull, ErrorKind::QuotaExceeded] {
+        check_backing_file_pressure(32 * 1024 * 1024, Some(kind));
+    }
+}
+
+fn check_backing_file_pressure(maximum: u64, failing_growth: Option<ErrorKind>) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("capacity.redb");
+    let (store, file_status) =
+        EmbeddedStore::open_bounded_file(file(&path), StoreLimits::default(), maximum).unwrap();
+    let value = vec![7; 256 * 1024];
+    let history = key(Family::State, "fill/history");
+    let mut previous = None;
+    let mut refused = None;
+    for sequence in 0_u32..64 {
+        let data = key(Family::State, &format!("fill/{sequence:03}"));
+        let next = sequence.to_le_bytes().to_vec();
+        let batch = AtomicBatch {
+            expectations: vec![ExpectedRow {
+                key: history.clone(),
+                value: previous.clone(),
+            }],
+            mutations: vec![
+                RowMutation {
+                    key: history.clone(),
+                    value: Some(next.clone()),
+                },
+                RowMutation {
+                    key: data.clone(),
+                    value: Some(value.clone()),
+                },
+            ],
+        };
+        let mut accepted = false;
+        if let Some(kind) = failing_growth.filter(|_| sequence == 1) {
+            file_status.fail_next_growth(kind);
+        }
+        match store.apply_fenced(batch, || {
+            accepted = true;
+            Ok::<_, std::convert::Infallible>(())
+        }) {
+            Ok(()) => previous = Some(next),
+            Err(FencedStoreError::Store(StoreError::Capacity)) => {
+                assert!(!accepted);
+                refused = Some((sequence, data));
+                break;
+            }
+            Err(error) => panic!("unexpected write failure: {error:?}"),
+        }
+    }
+    let (sequence, data) = refused.expect("backing file growth was refused");
+    assert!(sequence > 0);
+    assert!(std::fs::metadata(&path).unwrap().len() <= maximum);
+    assert!(matches!(store.snapshot(), Err(StoreError::Unavailable)));
+    drop(store);
+    let (store, _) =
+        EmbeddedStore::open_bounded_file(file(&path), StoreLimits::default(), maximum).unwrap();
+    let view = store.snapshot().unwrap();
+    assert_eq!(view.get(&history).unwrap(), previous);
+    assert_eq!(view.get(&data).unwrap(), None);
+    assert_eq!(
+        view.get(&key(Family::State, &format!("fill/{:03}", sequence - 1)))
+            .unwrap(),
+        Some(value),
+    );
+}
+
+#[test]
 fn promised_disposition_capacity_cannot_be_consumed_by_unrelated_writers() {
     use crate::reservation::{reservation_key, LogicalReservation};
     let dir = tempfile::tempdir().unwrap();

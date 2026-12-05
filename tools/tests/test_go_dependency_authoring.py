@@ -195,6 +195,22 @@ class GoDependencyAuthoring(unittest.TestCase):
             self.assertFalse(list(cache.rglob('*.zip')))
             closure.check_unchanged()
 
+        verified = inputs.verify_inputs(self.owner, 'go')
+        environment = {'GOMODCACHE': str(self.root / 'empty-new-module-cache')}
+        owned = self.root / 'next-resolve'
+        policy = native.use_reviewed_downloads(verified, owned, environment, None)
+        proxy = owned / 'reviewed-downloads'
+        self.assertEqual(environment['GOPROXY'], proxy.as_uri())
+        self.assertEqual(environment['GOSUMDB'], 'off')
+        self.assertEqual(policy['inputIdentity'], verified.identity)
+        self.assertEqual((proxy / 'example.test/old-requirement/@v/v1.3.0.mod').read_bytes(), raw)
+        self.assertFalse(Path(environment['GOMODCACHE']).exists())
+        with self.assertRaisesRegex(DependencyError, 'require-one-source'):
+            native.use_reviewed_downloads(verified, owned, environment, self.root / 'other-policy.json')
+        verified.store.path(digest(raw)).write_bytes(b'changed')
+        with self.assertRaises(DependencyError):
+            native.use_reviewed_downloads(verified, self.root / 'tampered-resolve', {}, None)
+
     def test_graph_lookup_cannot_mutate_reviewed_sums_after_selected_download_validation(self):
         original = self.resolver_command
         def command(arguments, cwd, environment, seconds, maximum):

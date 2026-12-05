@@ -408,8 +408,13 @@ async fn bounded_engine_failure_keeps_original_blob_and_recovers_the_durable_out
         .unwrap();
     drop(view);
     assert!(matches!(
-        envelope.publish_with_payloads(&fixture.state, |_, _| Ok(())),
-        PreparedDisposition::RecoveryRequired { .. }
+        envelope.publish_with_payloads(&fixture.state, |_, _| {
+            panic!("file capacity refusal reached payload acceptance");
+        }),
+        PreparedDisposition::KnownNotCommitted {
+            reason: AtomicError::Limit,
+            ..
+        }
     ));
     assert!(fixture
         .provider
@@ -449,17 +454,9 @@ async fn bounded_engine_failure_keeps_original_blob_and_recovers_the_durable_out
     let view = state.snapshot().unwrap();
     let (command, result) = inspect(&view, &key, time(201), |_, _| Ok(())).unwrap();
     let count = latent_state::payload_references::physical_owner_count(&view, &physical).unwrap();
-    match command.outcome() {
-        Outcome::Pending => {
-            assert!(result.is_none());
-            assert_eq!(count, None);
-        }
-        Outcome::Committed => {
-            assert!(result.is_some());
-            assert_eq!(count, Some(1));
-        }
-        _ => panic!("unexpected recovered disposition"),
-    }
+    assert_eq!(command.outcome(), Outcome::Pending);
+    assert!(result.is_none());
+    assert_eq!(count, None);
     drop(view);
     let owner = latent_blobs::local::LocalBlobStore::open_durable(
         &root.path().join("blobs"),
@@ -1350,6 +1347,51 @@ async fn rejected_result_retains_real_blob_until_response_expiry() {
             .objects,
         1
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn authoritative_rejection_reads_verify_the_original_local_payload() {
+    let fixture = Fixture::new();
+    let name = "verify-result-blob";
+    let claim = fixture.claim(name);
+    let key = fixture.input(name).key;
+    let view = fixture.state.snapshot().unwrap();
+    let rejected =
+        CompleteEnvelope::rejection(&view, claim, "declined".into(), value(b"body"), time(200))
+            .unwrap()
+            .attach_verified_payloads(
+                &view,
+                &fixture.session,
+                vec![PayloadAttachment {
+                    target: PayloadAttachmentTarget::Result,
+                    payload: fixture.capture().await,
+                }],
+            )
+            .unwrap();
+    drop(view);
+    publish_payload_envelope(&fixture, rejected);
+    let view = fixture.state.snapshot().unwrap();
+    let (record, result) = inspect(&view, &key, time(201), |_, _| Ok(())).unwrap();
+    let store = fixture.provider.store().clone();
+    let verifier: &ResultPayloadVerifier = &move |view, key, bytes, checkpoint| {
+        checkpoint()?;
+        store
+            .verify_required_reference(view, key, bytes, &|| Ok(()))
+            .map_err(|_| AtomicError::Corrupt)
+    };
+    assert_eq!(
+        verify_retained_result_payload(&view, &record, result.as_ref(), None, &|| Ok(())),
+        Err(AtomicError::UnsupportedFormat)
+    );
+    assert_eq!(
+        verify_retained_result_payload(&view, &record, result.as_ref(), Some(verifier), &|| {
+            Err(AtomicError::PermissionDenied)
+        }),
+        Err(AtomicError::PermissionDenied)
+    );
+    verify_retained_result_payload(&view, &record, result.as_ref(), Some(verifier), &|| Ok(()))
+        .unwrap();
+    verify_retained_result_payload(&view, &record, None, None, &|| Ok(())).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -310,13 +310,7 @@ impl CallAudit {
                 &self.memory,
             )?;
         }
-        let ticket = self
-            .handle
-            .try_reserve_critical_with_memory(&self.record, &self.memory)?
-            .begin()
-            .wait();
-        tokio::pin!(ticket);
-        loop {
+        let check_deadline = || {
             core.check()?;
             if core.owner.clock.monotonic_now() >= deadline {
                 return Err(error(
@@ -324,6 +318,34 @@ impl CallAudit {
                     "capability-audit-deadline",
                 ));
             }
+            Ok(())
+        };
+        let reservation = loop {
+            check_deadline()?;
+            match self
+                .handle
+                .try_reserve_critical_with_memory(&self.record, &self.memory)
+            {
+                // The journal returns audit-busy before allocating its pending
+                // row. No record or provider operation exists to replay.
+                Err(failure)
+                    if failure.code == PlatformErrorCode::ResourceExhausted
+                        && failure.message == "audit-busy" =>
+                {
+                    tokio::time::sleep_until(
+                        deadline
+                            .min(core.owner.clock.monotonic_now() + Duration::from_millis(1))
+                            .into(),
+                    )
+                    .await;
+                }
+                result => break result?,
+            }
+        };
+        let ticket = reservation.begin().wait();
+        tokio::pin!(ticket);
+        loop {
+            check_deadline()?;
             tokio::select! {
                 result = &mut ticket => { self.attempt = Some(result?); return Ok(()); }
                 () = tokio::time::sleep(Duration::from_millis(10)) => {}

@@ -465,10 +465,11 @@ class Compiler:
         if runtime_profile in standard_facilities.STREAM_PROFILES:
             command.extend(['-include', str(self.sdk / standard_facilities.STREAM_HEADER)])
         if (runtime_profile in standard_facilities.FETCH_PROFILES or
-                runtime_profile == standard_facilities.STREAM_STDIO_PROFILE):
-            # Zig maps this to wasm-ld -s: omit debug/name metadata, not code.
-            # Keep the existing finite cooperative preimage bound for the
-            # combined stream/stdio profile with its actual socket calls.
+                runtime_profile in standard_facilities.STREAM_STDIO_PROFILES or
+                (threaded and runtime_profile == standard_facilities.PROFILE)):
+            # Exclude DWARF/name metadata from these original linked images.
+            # The cooperative verifier still checks the full code and data
+            # within its existing 1 MiB preimage envelope.
             command.append('-Wl,--strip-debug')
         thread_flags = []
         if threaded:

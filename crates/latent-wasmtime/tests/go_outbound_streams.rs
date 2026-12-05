@@ -42,6 +42,7 @@ const WORLD: &str = include_str!("../../../sdk/go-guest/runtime/network-conforma
 fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
+        named_ipv4: false,
         profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
         limits: StreamLimits::default(),
         destinations: vec![StreamDestination {
@@ -323,6 +324,8 @@ fn read_edge_observed(f: &Fixture, label: &str) -> bool {
 async fn signed_ordinary_go_declared_tcp_preserves_refusals_io_and_cancelled_owner_retirement() {
     assert_eq!(std::env::var("LSF_GUEST_SDK_LANGUAGE").as_deref(), Ok("go"));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let alternate = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let alternate_port = alternate.local_addr().unwrap().port();
     let port = listener.local_addr().unwrap().port();
     let root = tempfile::tempdir().unwrap();
     let mut f = configured(root.path(), port).await;
@@ -344,9 +347,10 @@ async fn signed_ordinary_go_declared_tcp_preserves_refusals_io_and_cancelled_own
         (7, "resolver-strict", "unsupported-custom-default-resolver"),
         (8, "resolver-dial", "unsupported-custom-default-resolver"),
     ] {
+        let selected = if mode == 2 { alternate_port } else { port };
         returned(
             f.manager
-                .start(request(&f, label, mode, port))
+                .start(request(&f, label, mode, selected))
                 .unwrap()
                 .await,
             output,
@@ -358,6 +362,13 @@ async fn signed_ordinary_go_declared_tcp_preserves_refusals_io_and_cancelled_own
                 .await
                 .is_err()
         );
+        if mode == 2 {
+            assert!(
+                tokio::time::timeout(Duration::from_millis(100), alternate.accept())
+                    .await
+                    .is_err()
+            );
+        }
         observed(label, mode, output, 0);
     }
     #[cfg(feature = "development-go-network-read-witness")]

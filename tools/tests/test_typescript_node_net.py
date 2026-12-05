@@ -60,6 +60,36 @@ function fixture(overrides={}) {
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_address_classification_agrees_with_node_without_opening_a_socket(self):
+        self.javascript("""
+const reference = await import('node:net');
+const {net, calls} = fixture();
+const values = [undefined, null, 0, true, {}, ['::1'], new String('127.0.0.1'), Symbol(),
+  '', 'localhost', '1.2.3', '255.255.255.255', '256.0.0.1', '00.1.2.3',
+  '::', '::1', '1::', '1:::2', '1:2:3:4:5:6:7:8', '1:2:3:4:5:6:7:8::',
+  '::ffff:192.0.2.128', 'fe80::1%eth0', '::%en-0.1:2', '::1%x/y', '::1%',
+  '::1%line\\n', '::%a_1', '[::1]', '127.0.0.1:80', '127.0.0.1/8', '1.2.3.4::1.2.3.4'];
+for (let parts=0; parts<=9; parts++) {
+  for (let first=0; first<=parts; first++) {
+    for (const tail of ['', '::', ':192.0.2.3', ':025.0.0.1']) {
+      const words = Array(parts).fill('a0');
+      values.push(words.slice(0, first).join(':') + '::' + words.slice(first).join(':') + tail);
+    }
+  }
+}
+function outcome(fn, v) { try {return [fn(v)];} catch (error) {return [error.name, error.code];} }
+for (const name of ['isIP', 'isIPv4', 'isIPv6']) {
+  for (const v of values) assert.deepEqual(outcome(net[name], v), outcome(reference[name], v));
+  const trace = fn => {
+    let count = 0;
+    const value = {[Symbol.toPrimitive](hint) {assert.equal(hint, 'string'); return ++count === 1 ? 'unknown' : '::1';}};
+    return [fn(value), count];
+  };
+  assert.deepEqual(trace(net[name]), trace(reference[name]));
+}
+assert.deepEqual(calls, []);
+""")
+
     def captured_source(self):
         return f"""
 import {{coreIntegerLowering}} from {json.dumps((ROOT/'tools/typescript_guest/signed64.mjs').as_uri())};
@@ -889,6 +919,128 @@ for(const retained of [false,true]) {
 }
 """)
 
+    def test_closed_and_ending_write_errors_share_the_original_record_allowance(self):
+        self.javascript(r"""
+const f=fixture(), sockets=[new f.net.Socket(),new f.net.Socket()], callbacks=[];
+for (const socket of sockets) socket.on('error', cause=>assert.equal(cause.code,'ERR_SOCKET_CLOSED'));
+for (let index=0;index<16;++index) {
+  assert.equal(sockets[index%2].write('x', cause=>{
+    assert.equal(cause.code,'ERR_SOCKET_CLOSED'); callbacks.push(index);
+    if (!index) assert.throws(()=>sockets[1].write('x'), /RESOURCE_EXHAUSTED/);
+  }),false);
+}
+assert.throws(()=>sockets[0].write('x'), /RESOURCE_EXHAUSTED/);
+assert.deepEqual(callbacks,[]); await turn();
+assert.deepEqual(callbacks,Array.from({length:16},(_,i)=>i));
+assert.equal(sockets[0].write('x', cause=>callbacks.push(cause.code)),false);
+await turn(); assert.equal(callbacks.at(-1),'ERR_SOCKET_CLOSED'); assert.deepEqual(f.calls,[]);
+
+const trace=[], finished=deferred();
+const active=fixture({write(){assert.fail('write after end must not reach the peer')}});
+const live=active.net.connect(12345,'127.0.0.1');
+live.on('error',cause=>{assert.equal(cause.code,'ERR_STREAM_WRITE_AFTER_END');trace.push('error')});
+live.once('close',hadError=>{assert.equal(hadError,true);trace.push('close');finished.resolve()});
+live.once('connect',()=>{
+  live.end(); assert.equal(live.write('x',cause=>{
+    assert.equal(cause.code,'ERR_STREAM_WRITE_AFTER_END');trace.push('callback');
+  }),false);
+});
+await finished.promise; assert.deepEqual(trace,['callback','error','close']); active.transport.assertEmpty();
+""")
+
+    def test_uncertain_closed_write_scheduling_retains_its_single_shared_slot(self):
+        self.javascript(r"""
+const t=target(), queued=[], fault=new Error('original scheduling refusal');
+let refuse=true, calls=0;
+t.queueMicrotask=action=>{queued.push(action);if(refuse){refuse=false;throw fault}};
+const transport=createNodeNetTransport({},t,()=>({}));
+const net=createNodeNetModule(transport,Buffer,()=>false,t), first=new net.Socket(), other=new net.Socket();
+assert.throws(()=>first.write('x',()=>++calls), cause=>cause===fault);
+queued.shift()();
+assert.equal(calls,0); assert.equal(first.destroyed,false);
+other.on('error',()=>{});
+for(let i=0;i<15;++i)assert.equal(other.write('x',()=>++calls),false);
+assert.throws(()=>other.write('x'), /RESOURCE_EXHAUSTED/);
+while(queued.length)queued.shift()();
+assert.equal(calls,15); transport.assertEmpty();
+""")
+
+    def test_active_empty_write_keeps_its_record_when_queue_admission_throws(self):
+        self.javascript(r"""
+const t = target(), refused = new Error('queue admission failed');
+const original = t.queueMicrotask.bind(t);
+let refuse = false, retained, deliveries = 0, writes = 0;
+t.queueMicrotask = job => {
+  if (!refuse) return original(job);
+  refuse = false;
+  retained = job;
+  throw refused;
+};
+const transport = createNodeNetTransport({
+  connect: () => settled({}),
+  write: (_, bytes) => { ++writes; return settled(bytes.length); },
+}, t, () => ({}));
+const net = createNodeNetModule(transport, Buffer, () => false, t);
+const open = net.createConnection(12345, '127.0.0.1');
+await new Promise(resolve => open.once('connect', resolve));
+refuse = true;
+assert.throws(() => open.write('', () => ++deliveries), error => error === refused);
+assert.equal(typeof retained, 'function');
+retained();
+assert.equal(deliveries, 0);
+assert.equal(writes, 0);
+const other = new net.Socket();
+other.on('error', () => {});
+for (let i = 0; i < 15; ++i) other.write('x', () => ++deliveries);
+assert.throws(() => other.write('x'), error => error.code === 'ERR_LSF_RESOURCE_EXHAUSTED');
+await turn();
+assert.equal(deliveries, 15);
+""")
+
+    def test_shared_queue_reserves_actual_bytes_before_either_socket_copies(self):
+        self.javascript(r"""
+const gate=deferred(),doneA=deferred(),doneB=deferred(),chunks=[];
+const f=fixture({connect(){return {promise:gate.promise,borrowReleased:Promise.resolve()}},
+ write(_,bytes){chunks.push([...bytes.subarray(0,2)]);return settled(bytes.length)}});
+const a=f.net.connect(12345,'127.0.0.1'),b=f.net.connect(12345,'127.0.0.1');
+a.on('error',doneA.reject).once('close',doneA.resolve);
+b.on('error',doneB.reject).once('close',doneB.resolve);
+const large=new Uint8Array(65535);large[0]=42;
+assert.equal(a.write(large),false);large[0]=10;
+let encodes=0;const encode=TextEncoder.prototype.encode;
+try {
+ TextEncoder.prototype.encode=function(...args){++encodes;return Reflect.apply(encode,this,args)};
+ assert.throws(()=>b.write('üü'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');
+ assert.equal(encodes,0);
+ // Node's byteLength estimate is three. The permissive decoder produces one.
+ assert.equal(Buffer.byteLength('61zzzz','hex'),3);
+ assert.equal(b.write('61zzzz','hex'),true);assert.equal(b.writableLength,1);
+ assert.equal(b.write('!!!!','base64'),true);assert.equal(b.writableLength,1);
+ assert.throws(()=>b.write('x'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');
+ assert.equal(encodes,0);
+} finally {TextEncoder.prototype.encode=encode;}
+gate.resolve(f.connection);a.resume();b.resume();a.end();b.end();
+await Promise.all([doneA.promise,doneB.promise]);assert(chunks.some(x=>x[0]===42));
+assert(chunks.some(x=>x[0]===97));f.transport.assertEmpty();
+
+const held=deferred(),g=fixture({connect(){return {promise:held.promise,borrowReleased:Promise.resolve()}}});
+const left=g.net.connect(12345,'127.0.0.1'),right=g.net.connect(12345,'127.0.0.1');
+const doneL=deferred(),doneR=deferred();left.on('error',doneL.reject).once('close',doneL.resolve);
+right.on('error',doneR.reject).once('close',doneR.resolve);
+const originalSet=Uint8Array.prototype.set,full=new Uint8Array(65536),fault=Error('copy-refused');let attempted=0;
+try {
+ Uint8Array.prototype.set=function(value,...args){
+  if(value===full){++attempted;assert.throws(()=>right.write('x'),e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');throw fault;}
+  return Reflect.apply(originalSet,this,[value,...args]);
+ };
+ assert.throws(()=>left.write(full),e=>e===fault);
+} finally {Uint8Array.prototype.set=originalSet;}
+assert.equal(attempted,1);assert.equal(left.writableLength,0);
+assert.equal(right.write(full),false);assert.equal(right.writableLength,65536);
+held.resolve(g.connection);left.resume();right.resume();left.end();right.end();
+await Promise.all([doneL.promise,doneR.promise]);g.transport.assertEmpty();
+""")
+
     def test_held_read_allows_sibling_partial_write_copy_then_normal_close(self):
         self.javascript(r"""
 const held=deferred(),ack=deferred(),started=deferred(),bytes=new Uint8Array([65,66]);
@@ -1104,6 +1256,34 @@ assert(modules.has(NET_PRIVATE));modules.get(NET_PRIVATE).assertEmpty();
 const token=modules.get(NET_PRIVATE).reserve();assert.throws(content.__lsfNodeNetRootCheck,/unclosed/);
 assert.throws(()=>{{content.__lsfNodeNetRootCheck=()=>{{}}}},TypeError);
 assert.equal(typeof token,'object');
+""", parser=True)
+
+    def test_direct_boolean_return_validates_both_canonical_lowerings(self):
+        self.javascript(r"""
+const {proof,original}=await capturedInitializer();
+const [name,indirect]=proof.exports[0];
+const syntax=parse(original,{ecmaVersion:'latest',sourceType:'module'});
+const fn=syntax.body.find(node=>node.id?.name===name);
+const originalTry=fn.body.body.find(node=>node.type==='TryStatement');
+// Reuse the captured initializer up through its original application call and
+// rejection handling. Use the pinned generator's direct bool success epilogue.
+const prefix=original.slice(fn.start,originalTry.end).replace(name+'(arg0, arg1, arg2)',name+'(arg0, arg1)');
+assert.notEqual(prefix,original.slice(fn.start,originalTry.end));
+const result='ret ? 1 : 0';
+const source=(resolve,returned)=>original.slice(0,fn.start)+prefix+
+  '\n  task.resolve(['+resolve+']);\n  task.exit();\n  return '+returned+';\n}'+original.slice(fn.end);
+const direct={...indirect,ret:'i32',retptr:false,retsize:0};
+const checked=(code,abi=direct)=>nodeNetBindings(code,parse,NET_PROFILE,[[name,abi]]);
+const integrated=checked(source(result,result));
+const body=parse(integrated,{ecmaVersion:'latest',sourceType:'module'}).body.find(node=>node.id?.name===name).body;
+const publishing=body.body.at(-1);
+assert.equal(publishing.type,'TryStatement');
+assert.equal(publishing.block.body.at(-1).argument.type,'ConditionalExpression');
+assert.equal(publishing.finalizer.body[0].expression.callee.property.name,'endRootReturn');
+for(const [resolve,returned] of [[result,'ret ? 0 : 1'],['ret ? 0 : 1',result],[result,'ret'],['ret',result]])
+  assert.throws(()=>checked(source(resolve,returned)),/binding-shape/);
+assert.throws(()=>checked(source(result,result),{...direct,ret:'i64'}),/binding-shape/);
+assert.throws(()=>checked(source(result,result),{...direct,retptr:true}),/binding-shape/);
 """, parser=True)
 
     def test_actual_lowering_and_original_resolve_callbacks_cannot_admit_sockets(self):
@@ -1388,6 +1568,12 @@ reentrant.transport.assertEmpty();
 const {Socket:NativeSocket}=await import('node:net');
 for(const make of [()=>new NativeSocket(),()=>new (fixture().net.Socket)()]) {
  const socket=make();assert.equal(socket.pending,true);assert.equal(socket.readyState,'open');
+ const state=()=>[socket.isPaused(),socket.readableFlowing,socket.readableLength,socket.writableNeedDrain];
+ assert.deepEqual(state(),[false,null,0,false]);
+ const listener=()=>{};socket.pause();assert.deepEqual(state(),[true,false,0,false]);
+ socket.on('data',listener);assert.deepEqual(state(),[true,false,0,false]);
+ socket.resume();assert.deepEqual(state(),[false,true,0,false]);
+ socket.removeListener('data',listener);assert.deepEqual(state(),[false,true,0,false]);
  assert.equal(socket.closed,false);assert.equal(socket.timeout,undefined);socket.setTimeout(0);assert.equal(socket.timeout,0);
  socket.destroy();assert.equal(socket.destroyed,true);assert.equal(socket.pending,true);assert.equal(socket.closed,true);
  assert.equal(socket.readyState,'closed');
@@ -1600,7 +1786,7 @@ class NodeNetOwningControls(unittest.TestCase):
             'runtimeLimitsConfiguration':'RuntimeLimits { tasks: 32, executors: 2, queued_work: 32, waits: 8, timers: 8, results: 8, native_owners: 128 }',
             'preparation':{'backend':'wasmtime-component-phase-1','release':'sha256:'+'1'*64,
                 'publication':'publication:sha256:'+'2'*64,'componentDigest':'sha256:'+'1'*64,
-                'engineConfigurationDigest':'blake3:'+'3'*64,'engineVersion':'48.0.10',
+                'engineConfigurationDigest':'blake3:'+'3'*64,'engineVersion':'48.0.11',
                 'targetTriple':'x86_64-unknown-linux-gnu','cpuFeatureSet':'host-baseline'}}
         for row in cases: row['referenceProfile']=copy.deepcopy(reference)
         complete = {'cases':8,'guestComponents':1,'gateComponent':False,'wholeAC7':False,

@@ -28,10 +28,10 @@ internal static class ManagedWorkPort
         }
         var changed = hooks.Changed.ToDictionary(method => method.FullName,
             method => originalBodies[method.DeclaringType.FullName + "#" + method.DeclaringType.Methods.IndexOf(method)]);
-        if (changed.Count != 24 || registry.Count != 70)
+        if (changed.Count != 27 || registry.Count != 72)
             throw new InvalidDataException("managed-work-selected-method-count");
         return (hooks.Changed, new {
-            patch = "latent.dotnet.managed-accepted-work.v15",
+            patch = "latent.dotnet.managed-accepted-work.v16",
             readiness = "original-prefetched-slot-or-counted-queues-and-polls",
             readinessControls = "four-actual-generated-slot-models",
             modifiedOriginalMethods = changed,
@@ -61,7 +61,8 @@ internal static class ManagedWorkPort
             contextSourceTypes = contextTypes,
             closing = "original-native-close-and-live-parent-only",
             join = "original-task-wait-dispatch-with-readiness-each-iteration",
-            unobservedFaults = "original-task-exception-retained-result-owner",
+            unobservedFaults = "installed-fault-holder-state-after-original-transition",
+            faultProducerCustody = "per-task-through-original-schedule-sync-and-inline-finally",
             privateRootBridge = "exact-Task-UnsafeAccessor-static-forwarders",
             structuralRecordLimit = 32, structuralQueueLimit = 64, structuralTimerLimit = 32,
             timerAdmission = "original-TimerQueueTimer-before-active-list-mutation",

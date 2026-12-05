@@ -8,6 +8,7 @@ pub(crate) const HTTP_ROWS: usize = 5;
 pub(crate) const POLICY_ROWS: usize = 2;
 pub(crate) const ROLLOUT_ROWS: usize = 2;
 pub(crate) const CANARY_ROWS: usize = 4;
+pub(crate) const STATE_STORAGE_ROWS: usize = 8;
 
 // The source arrays use these same lengths, so adding a fixed row requires
 // updating its precharged standalone capacity instead of silently truncating.
@@ -20,3 +21,4 @@ pub(crate) const MAXIMUM_ENTRIES: usize = NODE_ROWS
     + POLICY_ROWS
     + ROLLOUT_ROWS
     + CANARY_ROWS;
+pub(crate) const PHASE4_MAXIMUM_ENTRIES: usize = MAXIMUM_ENTRIES + STATE_STORAGE_ROWS;

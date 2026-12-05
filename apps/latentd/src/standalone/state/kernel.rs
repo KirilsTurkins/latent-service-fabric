@@ -282,6 +282,12 @@ impl StateKernel {
             .local_payload_selection
             .as_ref()
             .and_then(|selection| selection.inventory_payloads());
+        #[cfg(target_os = "linux")]
+        let payload_verifier = inventory_payloads.as_ref().map(|(store, provider)| {
+            super::validation::dispatch_payload_verifier(Arc::clone(store), provider.clone())
+        });
+        #[cfg(not(target_os = "linux"))]
+        let payload_verifier = None;
         let inventory = ProtectedInboxInventory::new(
             crate::config::state::STARTUP_VALIDATOR_BYTES,
             move |view| {
@@ -320,6 +326,7 @@ impl StateKernel {
             identity: settings.store_identity.clone(),
             preparation,
             inventory: Some(inventory),
+            payload_verifier,
             original_deadline: bootstrap.deadline,
             control_runtime,
         })
@@ -373,7 +380,46 @@ impl StateKernel {
             policy,
             effects.command_admission_source(),
         )
-        .map(Arc::new)
+        .map(|owner| {
+            Arc::new(
+                owner
+                    .with_result_payload_verifier(self.result_payload_verifier())
+                    .with_state_payload_verifier(self.state_payload_verifier()),
+            )
+        })
+    }
+
+    pub(super) fn result_payload_verifier(
+        &self,
+    ) -> Option<Arc<latent_commit::atomic::ResultPayloadVerifier>> {
+        #[cfg(not(target_os = "linux"))]
+        let _ = self;
+        #[cfg(target_os = "linux")]
+        if let Some((store, provider)) = self.inventory_payloads() {
+            return Some(super::validation::result_payload_verifier(store, provider));
+        }
+        None
+    }
+
+    fn state_payload_verifier(
+        &self,
+    ) -> Option<Arc<latent_node::transaction_runtime::StatePayloadVerifier>> {
+        #[cfg(not(target_os = "linux"))]
+        let _ = self;
+        #[cfg(target_os = "linux")]
+        if let Some((store, provider)) = self.inventory_payloads() {
+            return Some(super::validation::state_payload_verifier(store, provider));
+        }
+        None
+    }
+
+    #[cfg(target_os = "linux")]
+    fn inventory_payloads(&self) -> Option<super::store::InventoryPayloads> {
+        self.bootstrap
+            .as_ref()?
+            .local_payload_selection
+            .as_ref()?
+            .inventory_payloads()
     }
 
     /// Used only after the node has closed and positively retired its original

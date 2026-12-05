@@ -9,12 +9,13 @@ import sys
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools import dotnet_monitor_wait_fixture as monitor_wait, dotnet_task_runtime_periodic as periodic
 from tools import dotnet_task_runtime_context as event_context
 from tools.build_observation import build_environment
 from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import runtime_inputs
 from tools.dotnet_guest.task_wait import PROFILE, validate_current_receipt
-from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, expected, prepare, selected_fixture
+from tools.dotnet_task_runtime_fixture import EVENT_WAIT_MODE, FAULT_CASES, QUALIFICATION_CASES, RESET_NOTIFICATION_MODE, TIMER_CHANGE_CASES, WAIT_ANY_CASES, expected, prepare, selected_fixture
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_dotnet_standard_console import inherited
@@ -23,7 +24,8 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, TEMPLATES, digest, fresh, inventory, read_json, snapshot, write_json
 
 HELPERS = ('tools/dotnet_task_runtime_fixture.py', 'tools/dotnet_task_runtime_context.py',
-    'tools/dotnet_task_runtime_probe.py',
+    'tools/dotnet_monitor_cancel_fixture.py', 'tools/dotnet_monitor_wait_fixture.py', 'tools/dotnet_task_runtime_periodic.py',
+    'tools/dotnet_task_runtime_probe.py', 'tools/dotnet_standard_http_node.py',
     'tools/qualify_dotnet_task_runtime.py', 'tools/run_rust_capsule_workflow.py',
     'tools/dotnet_guest/task_wait.py', 'tools/dotnet_guest/async_exports.py',
     'tools/dotnet_guest/compiler.py', 'tools/dotnet_guest/entropy_grants.py')
@@ -39,7 +41,7 @@ def require_current_task_wait_receipt(port):
         require_finite_observation=True)
 
 
-def require_current_task_wait_binding(port):
+def require_current_task_wait_binding(port, *, require_monitor=False):
     """Bind this managed programme to the current receipt before signing.
 
     The shared validator owns version and helper identities. Requiring the
@@ -50,6 +52,8 @@ def require_current_task_wait_binding(port):
     selection = port.get('selection')
     native = port.get('nativeAotReferenceBinding')
     require(port.get('profile') == PROFILE and 'aggregateTaskWait' in port
+            and 'waitAny' in port['aggregateTaskWait']
+            and (not require_monitor or 'monitorWait' in port['aggregateTaskWait'])
             and type(selection) is dict
             and selection.get('requiredDeclarations') == sorted((
                 'latent:clock/monotonic@0.1.0', 'latent:runtime/activation@0.1.0',
@@ -68,13 +72,17 @@ def require_reset_notification_receipt(captured, observed):
             and all(type(row) is dict for row in cases)
             and [row.get('mode') for row in cases] == list(QUALIFICATION_CASES),
             'dotnet-tasks-exact-case-inventory')
-    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE):
+    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES, *WAIT_ANY_CASES, *monitor_wait.CASES, *periodic.CASES):
         witness = cases[QUALIFICATION_CASES.index(mode)]
         invocation = witness.get('invocation')
         retirement = witness.get('retirement')
-        require(type(invocation) is dict and invocation.get('processReaped') is True
-                and invocation.get('exitCode') == 0
-                and invocation.get('decoded') == [{'ok': expected(mode)}]
+        require(isinstance(invocation, dict), 'dotnet-tasks-runtime-witness-receipt')
+        if mode == 'attached-fault-at-root':
+            from tools.dotnet_standard_http_node import guest_trap
+            result_matches = guest_trap(invocation)
+        else:
+            result_matches = invocation.get('exitCode') == 0 and invocation.get('decoded') == [{'ok': expected(mode)}]
+        require(result_matches and invocation.get('processReaped') is True
                 and invocation.get('response', {}).get('outcomeKnown') is True
                 and type(retirement) is dict
                 and retirement.get('phase') == 'dotnet-ordinary-tasks-' + mode + '-retired',
@@ -109,6 +117,10 @@ def qualify(output: Path, tools: Path, native_qualification: Path):
         application, captured = prepare(output / 'project', output / 'outside', tools,
                                         reset_notification=True)
         record['captured'] = captured
+        reference = periodic.reference(output / 'periodic-reference', selected_fixture(reset_notification=True)[0])
+        require(reference['librarySource'] == captured['originalFiles']['Library.cs'],
+                'periodic-timer-same-captured-library')
+        record['periodicTimerReference'] = reference
         require(captured['originalLibraryAndFeedRemoved'], 'dotnet-tasks-originals-must-be-unavailable')
         before = inventory(snapshot(application))
         stage = 'offline-native-aot-component'
@@ -117,7 +129,7 @@ def qualify(output: Path, tools: Path, native_qualification: Path):
         require((greeting / 'source-inputs.json').read_bytes() == before, 'dotnet-tasks-source-capture-changed')
         record['build'] = read_json(greeting / 'BUILD-COMPLETE.json')
         port = read_json(greeting / 'task-wait-port.json')
-        require_current_task_wait_binding(port)
+        require_current_task_wait_binding(port, require_monitor=True)
         record['taskWaitPort'] = port
         stage = 'sign'
         builds = [greeting if template == 'greeting' else companions[template] for template in TEMPLATES]
@@ -141,6 +153,7 @@ def qualify(output: Path, tools: Path, native_qualification: Path):
                 and runtime_inputs(ROOT) == runtime and inventory(snapshot(application)) == before,
                 'dotnet-tasks-observed-inputs-changed')
         record.update(status='passed', invocations=len(observed['invocations']),
+            monitorWaitQualified=True, monitorWaitCases=list(monitor_wait.CASES), periodicTimerCases=list(periodic.CASES),
             component=file_identity(greeting / 'component.wasm', 64 * 1024 * 1024),
             workflow=file_identity(output / 'node/workflow.json'), commands=commands.records)
         write_json(output / 'qualified.json', record)

@@ -17,6 +17,25 @@ the [proposed v2 companion](../../research/standard-outbound/nonblocking-v2-deci
 describes a separate interface. V1 exposes bounded readable/writable readiness.
 The v2 WIT is research material and has no installed host binding.
 
+## Optional nonblocking TCP companion
+
+On Linux, a node built with `development-outbound-streams` can enable
+`providers.outboundStreams.nonblocking` in the protected provider configuration.
+The default is `false`. An opted-in node selects host ABI V8 and installs
+`latent:network-nonblocking/streams@0.2.0` on a development TCP provider that
+supports it. A signed consumer declares both interfaces and supplies its usual
+v1 stream binding, endpoint, transport and operation grants.
+
+A connect attempt owns the original request until `finish-connect` transfers its
+socket or `cancel-connect` retires it. `try-read` and `try-write` report
+`would-block` after a single physical transfer attempt. `observe` accepts one
+to eight ordered watches over at most two targets. It preserves duplicate
+entries and distinguishes connect completion, socket events and elapsed time.
+The signed Linux control exercises both interfaces on one socket and checks
+its physical closure, the cancelled attempt and denial of an undeclared port.
+Host TLS and protected kernel transports currently return `unsupported` for
+the companion operations. [Companion contract and limits](../../research/standard-outbound/nonblocking-v2-decision.md)
+
 ## ABI, operations and states
 
 Identity: `latent:network/streams@0.1.0`; feature/profile:

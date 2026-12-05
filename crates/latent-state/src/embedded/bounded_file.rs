@@ -9,6 +9,14 @@ use super::StoreError;
 mod compaction;
 use compaction::{IoKind, IoState};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreFileCapacity {
+    pub observed_bytes: u64,
+    pub limit_bytes: u64,
+    pub growth_headroom_bytes: u64,
+    pub compaction_active: bool,
+}
+
 /// Engine close observation only; worker retirement proves actual destruction.
 #[derive(Clone, Debug)]
 pub struct StoreFileStatus {
@@ -17,10 +25,28 @@ pub struct StoreFileStatus {
     #[cfg(test)]
     fail_sync: Arc<std::sync::atomic::AtomicBool>,
     #[cfg(test)]
+    fail_growth: Arc<Mutex<Option<io::ErrorKind>>>,
+    #[cfg(test)]
     delay_sync_millis: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl StoreFileStatus {
+    pub(crate) fn capacity(&self) -> Result<StoreFileCapacity, StoreError> {
+        let state = self.io.lock().map_err(|_| StoreError::Unavailable)?;
+        if self.close_observed() {
+            return Err(StoreError::Unavailable);
+        }
+        Ok(StoreFileCapacity {
+            observed_bytes: state.file_bytes,
+            limit_bytes: state.maximum_file_bytes,
+            growth_headroom_bytes: state
+                .maximum_file_bytes
+                .checked_sub(state.file_bytes)
+                .ok_or(StoreError::Capacity)?,
+            compaction_active: state.active.is_some(),
+        })
+    }
+
     #[must_use]
     pub fn close_failed(&self) -> bool {
         self.close.load(Ordering::Acquire) == 2
@@ -39,6 +65,11 @@ impl StoreFileStatus {
     #[cfg(test)]
     pub(crate) fn fail_next_compaction_sync(&self) {
         self.fail_sync.store(true, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_next_growth(&self, kind: io::ErrorKind) {
+        *self.fail_growth.lock().unwrap() = Some(kind);
     }
 
     #[cfg(test)]
@@ -75,6 +106,8 @@ impl BoundedFile {
             })),
             #[cfg(test)]
             fail_sync: Arc::default(),
+            #[cfg(test)]
+            fail_growth: Arc::default(),
             #[cfg(test)]
             delay_sync_millis: Arc::default(),
         };
@@ -126,6 +159,12 @@ impl StorageBackend for BoundedFile {
     fn set_len(&self, len: u64) -> Result<(), BackendError> {
         self.check(Some(len))?;
         self.status.charge(IoKind::Other, 0, Some(len))?;
+        #[cfg(test)]
+        if len > self.status.io.lock().unwrap().file_bytes {
+            if let Some(kind) = self.status.fail_growth.lock().unwrap().take() {
+                return Err(io::Error::from(kind).into());
+            }
+        }
         let result = self.inner.set_len(len);
         self.status.observed(Some((len, true)), result.is_ok())?;
         result

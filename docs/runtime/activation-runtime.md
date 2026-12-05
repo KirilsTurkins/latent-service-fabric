@@ -74,6 +74,13 @@ while its original accepted owner remains live, with the same authority and
 deadline. Draining never infers harmlessness from daemon status, sleeping, an
 empty queue or managed-idle-worker classification. Ordinary export completion
 with any accepted owner still outstanding produces `runtime-lifecycle-unproven`.
+An operator inspecting a failed logical retirement sees cleanup reason 27,
+`runtime-owners-outstanding`. The bound is zero and the calculated requirement
+is the number of original owners that still need to settle. Managed idle
+workers occupy one Task slot each. In the native-stack profile the count
+excludes physical stacks retained for later cleanup. An earlier guest trap
+keeps its own terminal diagnostic.
+
 Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.
@@ -198,3 +205,24 @@ durable representation for recreating an activation after Store destruction.
 A durable workflow needs an
 explicit checkpoint/wait transition, fresh host owners and an exclusive-resume
 protocol; this bridge does not supply them.
+
+## Runtime token settlement during stream I/O
+
+The synchronous guest operations `park`, `wake` and `settle` retain their
+original token across a temporary admission wait. The host applies the
+operation once after authorization. A rejected or cancelled wait leaves the
+token in its previous state. Binding and dispatch share the original deadline,
+128-byte result reservation and 100-fuel charge.
+
+The host prepares one bounded broker waiter before releasing its borrow of
+guest state. It borrows that state again to apply the authorized transition.
+Dropping the original session closes admission even if its waiter is still
+pending. The synchronous WIT import blocks its calling Wasmtime fiber until
+it returns. The canonical async timer imports release the Store while waiting
+and allow a runnable sibling to progress.
+
+A signed Java Socket programme previously trapped on `settle` during a fresh
+connection. With bounded settlement admission, 12 new nodes completed 72
+invocations of the same Java component. The peers accepted 36 connections.
+Each node rejected the ungranted, alternate-port and revoked calls, retained
+one audited timeout after the peer received its request, and shut down cleanly.

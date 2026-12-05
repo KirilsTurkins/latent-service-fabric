@@ -61,6 +61,7 @@ class BoundedTlsProviderReference(unittest.TestCase):
             "tests::tls::abort::abort_both_unpolled_tls_control_releases_slot_without_dispatch",
             "tests::tls::abort::abort_both_after_tls_peer_close_notify_retires_original_owner",
             "tests::tls::abort::abort_both_cancels_tls_ciphertext_flush_under_real_backpressure",
+            "tests::tls::abort::unavailable_completion_audit_preserves_accepted_tls_plaintext",
             "tests::tls::abort::dropped_write_with_synthetically_held_tls_ciphertext_retains_original_owners",
         }
         self.assertTrue(required <= reference.ABORT_CASES <= reference.REQUIRED_CASES)
@@ -107,6 +108,20 @@ class BoundedTlsProviderReference(unittest.TestCase):
                         b"x" * (4 * 1024 * 1024 + 1)):
             with self.subTest(bytes=len(changed)), self.assertRaises(ValueError):
                 reference.outcomes(changed, cases)
+
+    def test_both_real_tls_transports_must_fit_the_original_complete_buffer_allowance(self):
+        case = b"tests::tls::current_maximum_valid_chain_roots_and_stapled_extension_retire_actual_owners"
+        first = b"TLS_SOCKET_BUFFERS tls12=true send=32768 receive=65536 allowance=98304"
+        second = first.replace(b"true", b"false")
+        run = b"test " + case + b" ... ok\n" + first + b"\n" + second + b"\n"
+        values = reference.established_socket_buffers(run)
+        self.assertEqual(set(values), {"TLS 1.2", "TLS 1.3"})
+        self.assertEqual(values["TLS 1.2"], {"sendBytes": 32768, "receiveBytes": 65536, "allowanceBytes": 98304})
+        for invalid in (run.replace(second, b""), run + first, run.replace(b"... ok", b"... FAILED"),
+                        run.replace(b"32768", b"32769"), run.replace(b"98304", b"98305"),
+                        run.replace(b"65536", b"0"), run.replace(b"true", b"TLS"), run + bytes(65536)):
+            with self.subTest(length=len(invalid)), self.assertRaises(ValueError):
+                reference.established_socket_buffers(invalid)
 
     def test_exact_bounded_provider_and_separate_upstream_peer_are_both_compiled(self):
         with tempfile.TemporaryDirectory() as temporary:

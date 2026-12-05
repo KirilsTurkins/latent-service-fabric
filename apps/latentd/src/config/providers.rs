@@ -185,7 +185,7 @@ pub(super) fn derive(
         )
         || providers.format_version != 1
         || providers.no_installations()
-        || providers.bindings.is_empty()
+        || (providers.bindings.is_empty() && !providers.has_stateful_deferred_provider(config))
         || providers.bindings.capacity() > 16
     {
         return Err(invalid("providers"));
@@ -198,21 +198,7 @@ pub(super) fn derive(
     }
     providers.validate_http_streaming_installations()?;
     if let Some(runtime) = &providers.activation_runtime {
-        let native_profile = match config.engine.threading_profile {
-            super::model::EngineThreadingProfile::CContext144SyncCooperativeV1
-            | super::model::EngineThreadingProfile::RustContext40SyncCooperativeV1 => true,
-            #[cfg(feature = "development-rust-http-combined")]
-            super::model::EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => true,
-            _ => false,
-        };
-        if runtime.native_threads && !native_profile {
-            return Err(invalid("providers.activationRuntime.nativeThreads.profile"));
-        }
-        if config.security_profile != latent_wasmtime::ExecutionIsolationProfile::LocalExperimental
-        {
-            return Err(invalid("providers.activationRuntime.securityProfile"));
-        }
-        runtime.validate_installation(providers)?;
+        runtime.validate_installation(config, providers)?;
     }
     if let Some(blob) = &providers.blob {
         blob.identity.validate()?;
@@ -289,6 +275,19 @@ impl ProviderIdentity {
 }
 
 impl ConfiguredProviders {
+    fn has_stateful_deferred_provider(&self, config: &NodeConfig) -> bool {
+        matches!(config.budget_profile.profile(), BudgetProfile::Phase4)
+            && config.state.is_some()
+            && (self
+                .http
+                .as_ref()
+                .is_some_and(|http| !http.deferred.is_empty())
+                || self
+                    .events
+                    .as_ref()
+                    .is_some_and(|events| !events.deferred.is_empty()))
+    }
+
     fn no_installations(&self) -> bool {
         self.http.is_none()
             && self.activation_runtime.is_none()

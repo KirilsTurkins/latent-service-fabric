@@ -132,6 +132,61 @@ class JavaDependencyAuthoring(unittest.TestCase):
         self.assertEqual((self.owner / inputs.LOCK).read_bytes(), reviewed)
         self.assertEqual((self.app / 'sdk-lock.json').read_bytes(), self.sdk)
 
+    def test_public_maven_status_is_retained_without_coordinates_or_automatic_replay(self):
+        self.selected()
+        self.accept()
+        approved = (self.owner / inputs.LOCK).read_bytes()
+        authoring.edit(self.owner, 'add', coordinate='com.github.kevinsawicki:http-request:6.0')
+        url = ('https://repo.maven.apache.org/maven2/com/github/kevinsawicki/'
+               'http-request/6.0/http-request-6.0.pom').encode()
+        diagnostic = b"    > Could not GET '" + url + b"'.\n      > Received status code 429 from server: Too Many Requests\n"
+        binary = self.root / 'owned-tool'
+        binary.write_bytes(b'qualification-tool-identity')
+        candidate = self.root / 'public-candidate.json'
+        results = [subprocess.CompletedProcess([], 0, b'openjdk version "25.0.5.1+2"', b''),
+                   subprocess.CompletedProcess([], 0, b'Gradle 9.9.3', b''),
+                   subprocess.CompletedProcess([], 1, b'', diagnostic)]
+        with patch.object(native.shutil, 'which', return_value=str(binary)), \
+                patch.object(native, 'run_bounded_result', side_effect=results) as run:
+            code, _, error = self.command('resolve', self.owner, '--candidate', candidate)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(run.call_args_list), 3)
+        self.assertEqual(list(run.call_args.args[0])[-1], 'captureRuntime')
+        failed = candidate.with_name(candidate.name + '.failed.json')
+        receipt = json.loads(failed.read_bytes())
+        self.assertEqual(receipt['reason'], 'java-public-maven-reported-rate-limit')
+        self.assertFalse(receipt['automaticReplay'])
+        self.assertFalse(candidate.exists())
+        self.assertEqual((self.owner / inputs.LOCK).read_bytes(), approved)
+        self.assertNotIn('kevinsawicki', error + failed.read_text())
+        self.assertNotIn('repo.maven', error + failed.read_text())
+
+    def test_private_and_unrecognized_repository_failures_keep_their_static_category(self):
+        coordinate = {'group': 'outside.fixture', 'name': 'library', 'version': '2.0'}
+        origin = 'https://repo.maven.apache.org/maven2'
+        public = {'id': 'central', 'url': origin}
+        config = {'dependencies': [coordinate], 'repositories': [public]}
+        url = origin + '/outside/fixture/library/2.0/library-2.0.jar'
+        def failure(address, status, credentials=False, repositories=None, code=1):
+            notice = f"    > Could not HEAD '{address}'. Received status code {status} from server: response\n"
+            result = subprocess.CompletedProcess([], code, b'', notice.encode())
+            return native.resolution_failure(result, {**config, 'repositories': repositories or [public]}, credentials)
+        generic = 'java-maven-resolution-failed-private-diagnostics-discarded'
+        self.assertEqual(failure(url, 503), 'java-public-maven-reported-service-unavailable')
+        mirror = {'id': 'central-mirror', 'url': native.CENTRAL_MIRROR}
+        mirrored = url.replace(origin, native.CENTRAL_MIRROR)
+        self.assertEqual(failure(mirrored, 429, repositories=[mirror]), 'java-public-maven-reported-rate-limit')
+        self.assertEqual(failure(url, 429, repositories=[mirror]), generic)
+        self.assertEqual(failure(mirrored, 429), generic)
+        self.assertEqual(failure(mirrored, 429, credentials=True, repositories=[mirror]), generic)
+        self.assertEqual(failure(url, 404), generic)
+        self.assertEqual(failure(url, 429, credentials=True), generic)
+        self.assertEqual(failure(url, 503, repositories=[{**public, 'tlsTrust': ['private-ca']}]), generic)
+        self.assertEqual(failure(url, 503, repositories=[public, {'id': 'private', 'url': 'https://example.test/'}]), generic)
+        self.assertEqual(failure(url.replace('library-2.0.jar', 'undeclared.jar'), 503), generic)
+        self.assertEqual(failure(url.replace('repo.maven.apache.org', 'example.test'), 429), generic)
+        self.assertEqual(failure(url, 503, code=2), generic)
+
     def test_exact_candidate_review_rejects_tamper_and_preserves_prior_lock(self):
         self.selected(); self.accept()
         reviewed = (self.owner / inputs.LOCK).read_bytes()

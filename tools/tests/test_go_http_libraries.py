@@ -38,9 +38,16 @@ class AuditCleanupReadiness(unittest.TestCase):
         self.assertEqual(client.call.call_count, 3)
         uncertain = SimpleNamespace(deadline=time.monotonic() + 10,
             call=Mock(return_value=observation({**idle, 'audit_unknown_outcomes': '1'})))
-        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain'):
+        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain-audit_unknown_outcomes-observed-1'):
             audit_cleanup_ready(uncertain)
         self.assertEqual(uncertain.call.call_count, 1)
+        with patch('tools.go_standard_http_node.time.sleep'):
+            self.assertEqual(audit_cleanup_ready(uncertain, expected_unknown_outcomes=1)['audit_unknown_outcomes'], '1')
+        with self.assertRaisesRegex(WorkflowError, 'audit-owner-uncertain'):
+            audit_cleanup_ready(uncertain, expected_unknown_outcomes=2)
+        with self.assertRaisesRegex(WorkflowError, 'audit-expected-unknown-outcomes'):
+            audit_cleanup_ready(uncertain, expected_unknown_outcomes=True)
+
 
 
 class HttpLibraryCapture(unittest.TestCase):
@@ -379,7 +386,8 @@ class HttpLibraryCapture(unittest.TestCase):
         shared = next(step for step in steps if step.get('name') ==
             'Qualify ordinary net/http contexts and disposal on the signed node')
         self.assertEqual(normal['run'],
-            'python3 tools/qualify_go_capsules.py --output "$RUNNER_TEMP/go-capsule-authoring"\n')
+            'python3 tools/qualify_go_capsules.py --output "$RUNNER_TEMP/go-capsule-authoring" '
+            '--sdk-downloads-from "$RUNNER_TEMP/go-published-runtime/project"\n')
         self.assertNotIn('if',normal)
         self.assertEqual(boundaries['run'],'python3 -m unittest tools.tests.test_go_http_libraries -v')
         self.assertEqual(boundaries['if'],

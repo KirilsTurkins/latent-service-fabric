@@ -16,7 +16,10 @@ DEFAULT_PROFILE = "lsf-host-abi-phase3-v4"
 HOST_MANIFESTS = {
     DEFAULT_PROFILE: "wit/host-abi-phase3-v4.json",
     "lsf-host-abi-phase3-v5": "wit/host-abi-phase3-v5.json",
+    "lsf-host-abi-phase3-v6": "wit/host-abi-phase3-v6.json",
     "lsf-host-abi-phase3-v7": "wit/host-abi-phase3-v7.json",
+    "lsf-host-abi-phase3-v8": "wit/host-abi-phase3-v8.json",
+    "lsf-host-abi-phase3-v9": "wit/host-abi-phase3-v9.json",
     "lsf-host-abi-phase4-v1": "wit/host-abi-phase4-v1.json",
 }
 V5_INTERFACES = frozenset({
@@ -76,7 +79,7 @@ def host_abi(files: dict[str, bytes] | None = None) -> dict:
     return selected
 
 
-def declared_host_abi(surface: dict) -> str:
+def declared_host_abi(surface: dict, *, authenticated_native_threads: bool = False) -> str:
     """Select the frozen profile from authoritative declared WIT interfaces.
 
     Emitted imports, provider installation and grants cannot select a profile.
@@ -89,9 +92,25 @@ def declared_host_abi(surface: dict) -> str:
     for name in imports:
         compatibility.token(name)
     require(len(set(imports)) == len(imports), "compatibility-declared-import-limit")
+    if authenticated_native_threads:
+        require("latent:runtime-native/threads@0.1.0" in imports
+                and "latent:runtime/activation@0.1.0" in imports,
+                "compatibility-authenticated-native-thread-imports-required")
+        require(not TRANSACTION_INTERFACES.intersection(imports),
+                "compatibility-native-thread-transaction-profile-unsupported")
+    if "latent:network-named-ipv4/addresses@0.1.0" in imports:
+        require("latent:network-nonblocking/streams@0.2.0" in imports, "compatibility-named-ipv4-nonblocking-import-required")
+    if "latent:network-nonblocking/streams@0.2.0" in imports:
+        require("latent:network/streams@0.1.0" in imports,
+                "compatibility-nonblocking-original-stream-import-required")
+        require(not TRANSACTION_INTERFACES.intersection(imports),
+                "compatibility-nonblocking-transaction-profile-unsupported")
+        return ("lsf-host-abi-phase3-v9" if "latent:network-named-ipv4/addresses@0.1.0" in imports else "lsf-host-abi-phase3-v8")
     if "latent:http/phase-timing@0.4.0" in imports:
         require(not TRANSACTION_INTERFACES.intersection(imports), "compatibility-http-phase-transaction-profile-unsupported")
         return "lsf-host-abi-phase3-v7"
+    if authenticated_native_threads:
+        return "lsf-host-abi-phase3-v6"
     if TRANSACTION_INTERFACES.intersection(imports):
         return "lsf-host-abi-phase4-v1"
     return "lsf-host-abi-phase3-v5" if V5_INTERFACES.intersection(imports) else DEFAULT_PROFILE
@@ -104,21 +123,23 @@ def host_manifest(profile: str) -> dict:
     return host
 
 
-def capture_host_recipe(output: Path, files: dict[str, bytes], recorded: bytes, surface: dict) -> bytes:
+def capture_host_recipe(output: Path, files: dict[str, bytes], recorded: bytes, surface: dict, *,
+                        authenticated_native_threads: bool = False) -> bytes:
     """Capture a declared profile before its first use without extending V4 inputs.
 
     Some adapters derive authoritative staged WIT after compilation. The host
     manifest observes that surface; it does not influence guest compilation.
     An added manifest cannot hide changes to any originally captured recipe.
     """
-    selected = HOST_MANIFESTS[declared_host_abi(surface)]
+    profile = declared_host_abi(surface, authenticated_native_threads=authenticated_native_threads)
+    selected = HOST_MANIFESTS[profile]
     if selected in files:
         return recorded
     require(inventory({name: read_file(ROOT / name) for name in files}) == recorded,
             "compatibility-stale-recipe")
     raw = read_file(ROOT / selected)
     host = decode(raw, 8 * 1024 * 1024)
-    require(isinstance(host, dict) and host.get("id") == declared_host_abi(surface),
+    require(isinstance(host, dict) and host.get("id") == profile,
             "compatibility-host-profile-identity")
     updated = inventory({**files, selected: raw})
     (output / "recipe-inputs.json").write_bytes(updated)
@@ -391,6 +412,13 @@ def _failure_report(output: Path, language: str, stage: str, files: dict[str, by
         require(component is not None and inspection["componentDigest"] == digest(component)
                 and inspection["hostAbiDigest"] == digest(encode(host)), "compatibility-stale-inspection")
         findings = [*inspection["findings"], *findings]
+    profile, inputs = host["id"], []
+    if language == 'rust' and stage == 'component' and cause is not None:
+        from tools.rust_owned_thread_component import UnqualifiedLinkedProfile
+        if isinstance(cause, UnqualifiedLinkedProfile):
+            profile, inputs = cause.profile, cause.inputs
+            findings.insert(0, compatibility.finding('unqualified-profile', 'link', 'compiler',
+                operation='private-executor-and-canonical-abi', owner_issue=743))
     value = compatibility.report(language, digest(read_file(source_path)),
-        digest(component) if component is not None else None, host["id"], [], findings)
+        digest(component) if component is not None else None, profile, inputs, findings)
     retain_report(output, value, kind="failure")
