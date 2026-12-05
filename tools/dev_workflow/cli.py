@@ -68,7 +68,8 @@ def parser() -> argparse.ArgumentParser:
     for name in ("wsl-recover", "wsl-purge"):
         command = dev.add_parser(name)
         command.add_argument("--confirm-distribution", required=True)
-    for name in ("install", "install-tools", "up", "status", "logs", "down", "purge", "build", "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
+    for name in ("install", "install-tools", "prepare-state-roots", "up", "status", "logs", "down", "purge", "build",
+                 "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
         if name == "prepare-test":
@@ -332,6 +333,8 @@ def dispatch(args) -> dict:
                 from .assets import install_inputs
                 inputs = install_inputs(connection, inputs)
             return connection.call("install", inputs, timeout=180)
+        if args.command == "prepare-state-roots":
+            return connection.call("install", {"prepareStateRoots": True}, timeout=180)
         if args.command == "install-tools":
             from .tool_install import inputs as tool_inputs
             return tool_inputs(workspace, connection, decode(paths.read(args.tool_inputs.absolute().parent, args.tool_inputs.name)))

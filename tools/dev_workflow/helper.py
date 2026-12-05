@@ -209,8 +209,14 @@ def dispatch(request: dict) -> dict:
     if operation == "hello":
         members(arguments, set())
         return protocol.hello()
-    root = state.workspace(root_directory(create=False) if operation in {"preflight", "executable-approval-request"} else root_directory(),
-                           request["workspace"], create=operation in {"install", "asset-begin", "capture-begin", "purge"})
+    prepare_state_roots = operation == "install" and "prepareStateRoots" in arguments
+    if prepare_state_roots:
+        members(arguments, {"prepareStateRoots"})
+        require(arguments["prepareStateRoots"] is True, "explicit-state-root-preparation-required")
+    create = operation in {"install", "asset-begin", "capture-begin", "purge"} and not prepare_state_roots
+    existing_root = prepare_state_roots or operation in {"preflight", "executable-approval-request"}
+    controller = root_directory(create=False) if existing_root else root_directory()
+    root = state.workspace(controller, request["workspace"], create=create)
     if operation == "preflight":
         from .preflight_operation import packaged
         members(arguments, {"composition"})
@@ -262,6 +268,10 @@ def dispatch(request: dict) -> dict:
             from .assets import receive
             return receive(root, operation, arguments)
         if operation == "install":
+            if prepare_state_roots:
+                from tools.native_runtime import lifecycle
+                from tools.native_runtime.layout import Layout
+                return lifecycle.prepare_state_roots(Layout.local(root / "runtime"))
             return install(root, arguments)
         if operation == "install-tools":
             from .tool_install import install as install_tools
