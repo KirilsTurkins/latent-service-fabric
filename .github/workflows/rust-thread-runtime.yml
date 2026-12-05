@@ -73,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [original, outside, alloc]
+        project: [original, outside, alloc, waits]
     if: inputs.qualify-normal-authoring
     permissions:
       contents: read

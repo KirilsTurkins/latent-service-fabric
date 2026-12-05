@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "latent.rust.timed-worker-qualification.v1",
+  "observedOn": "2026-12-05",
+  "hostSource": "2fd494730ef75e06a574963b9a0fcada5fc10d38",
+  "profile": "rust-standard-owned-thread-v1",
+  "target": "wasm32-unknown-unknown",
+  "compiler": "1.97.1",
+  "compilerDistribution": "sha256:dcf4d8d34ba7a3d5994e5a54a945a75f3eb9fb405ac02dfcd664d347f839f578",
+  "originalSourceArchive": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b",
+  "sysroot": "sha256:3ef71ec0cb0d1912f9e13e355b9ad0c202c9f92485fe0ff8823ee982a2c7753d",
+  "preparedBuild": "sha256:3ef71ec0cb0d1912f9e13e355b9ad0c202c9f92485fe0ff8823ee982a2c7753d",
+  "core": "sha256:e8d2b77bd528ececbc9ea11390900da87249a10a834a889db0c306dc483b512d",
+  "component": "sha256:a19ca393859a7b10c465cad6801dbea64c677590ac3e96f6b310d78c4b1300a8",
+  "nativeTools": {
+    "latentd": {
+      "sha256": "sha256:fdf91686e3843ce79a8719fd009e36475d3f586cc03def91bcf23989fa30cca1",
+      "bytes": 211327640
+    },
+    "package": {
+      "sha256": "sha256:ffc76a7f0fb4763cd8e0eb4ce1c89207dda15b894404c163ce8c5a92514af27f",
+      "bytes": 16873376
+    },
+    "latent": {
+      "sha256": "sha256:0fafae99b2e7d8834035511521e6868545f4705ee327865a2723ba9e67645ccb",
+      "bytes": 74160488
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:110ce77870004201f192b73a0152439e738503d4aae9a7fe72afc075371e56df",
+      "bytes": 13534712
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:157629039f0613415c8c0985fa965e3655299b0970331819c9d71fa24e8ae87b",
+      "bytes": 24075728
+    }
+  },
+  "outsideCrate": {
+    "package": "timed-workers-c9af07f72d5fffe9",
+    "version": "1.0.0",
+    "artifact": "timed-workers-c9af07f72d5fffe9/1.0.0/bb7b4692c0949e3f",
+    "original": {
+      "digest": "sha256:8dbd1f1a860ce7b26eaddd1ad190582a010650c37d4422ebcb7f5c493f4a81e3",
+      "size": 234
+    },
+    "source": "sha256:38e35924b15867f4dbf991fe492bdf85adbe2d5a6e666ee9aa2c83186e23e0e5"
+  },
+  "reviewedCargoCandidate": "sha256:734dd8ac03fb056eef9fa34b6e7e1b84eb0dee47f16b3e473df596bdc13cc4ab",
+  "executorArtifact": "futures-executor/0.3.31/3282d16dc1969518",
+  "nativeReference": {
+    "source": "sha256:38e35924b15867f4dbf991fe492bdf85adbe2d5a6e666ee9aa2c83186e23e0e5",
+    "runs": [
+      88,
+      88,
+      88
+    ]
+  },
+  "signedCalls": [
+    {
+      "activation": "pools-cold",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "392842",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "7801442",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "1226778"
+      }
+    },
+    {
+      "activation": "pools-hot",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "392842",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "7801422",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "82420"
+      }
+    },
+    {
+      "activation": "declared-error",
+      "argument": "  ",
+      "typedResult": [
+        {
+          "err": "Please enter a name."
+        }
+      ],
+      "physicalRetirementObserved": true,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "2863",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "3442979",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "3224"
+      }
+    },
+    {
+      "activation": "after-error",
+      "argument": "  Ada  ",
+      "typedResult": [
+        {
+          "ok": "Hello, Ada!"
+        }
+      ],
+      "physicalRetirementObserved": true,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "3756",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "3442971",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "2994"
+      }
+    },
+    {
+      "activation": "pools-after-error",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "392842",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "7801554",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "78067"
+      }
+    }
+  ],
+  "nodeCliCalls": 27,
+  "cleanShutdown": true
+}
