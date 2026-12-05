@@ -1,0 +1,45 @@
+name: Rust runtime reference preparation
+
+on:
+  push:
+    branches: [feat/rust-runtime-timer-driver-743]
+    paths: [.github/workflows/lsf-rust-reference-bootstrap.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+        with:
+          components: rustfmt
+      - name: Retain tracked source and exact native reference compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reference-source" "$RUNNER_TEMP/reference-compiler"
+          git archive --format=tar HEAD | gzip -n > "$RUNNER_TEMP/reference-source/source.tar.gz"
+          git rev-parse HEAD > "$RUNNER_TEMP/reference-source/revision.txt"
+          rustc --version --verbose > "$RUNNER_TEMP/reference-compiler/compiler.txt"
+          root="$(rustc --print sysroot)"
+          tar -C "$root" --exclude='lib/rustlib/src' -czf "$RUNNER_TEMP/reference-compiler/compiler.tar.gz" bin lib
+          (cd "$RUNNER_TEMP/reference-source" && sha256sum source.tar.gz revision.txt > SHA256SUMS)
+          (cd "$RUNNER_TEMP/reference-compiler" && sha256sum compiler.tar.gz compiler.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-reference-source-${{ github.sha }}
+          path: ${{ runner.temp }}/reference-source
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-reference-compiler-${{ github.sha }}
+          path: ${{ runner.temp }}/reference-compiler
+          if-no-files-found: error
+          retention-days: 1
