@@ -11,7 +11,7 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -33,20 +33,23 @@ jobs:
           (root / 'selected-registry-record.json').write_text(json.dumps(row, indent=2) + '\n')
           names = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
           selected = [name for name in names if name and (
-              name.startswith('sdk/rust-standard-runtime/') or
-              name.startswith('sdk/profile/') or
-              name.startswith('tools/rust_') or
-              name.startswith('tools/tests/test_rust_') or
-              name.startswith('tools/qualify_rust_') or
-              name.startswith('tools/run_rust_') or
-              name.startswith('tools/dev_workflow/') or
-              name in ('rust-toolchain.toml', 'Cargo.toml', 'rustfmt.toml'))]
-          assert sum(pathlib.Path(name).stat().st_size for name in selected) < 32 * 1024 * 1024
+              name.startswith(('sdk/', 'wit/', 'schemas/')) or
+              (name.startswith('tools/') and name.endswith(('.py', '.json', '.toml', '.lock', '.rs', '.wit', '.wat', '.md'))) or
+              name in ('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'rustfmt.toml'))]
+          assert sum(pathlib.Path(name).stat().st_size for name in selected) < 64 * 1024 * 1024
           with tarfile.open(root / 'implementation-inputs.tar.gz', 'w:gz') as archive:
               for name in selected:
                   archive.add(name, recursive=False)
           print(json.dumps({'registry': row, 'implementationInputs': selected}, indent=2))
           PY
+      - name: Retain pinned native source-reference tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.97.1 --profile minimal --component rustfmt
+          sysroot="$(rustup run 1.97.1 rustc --print sysroot)"
+          rustup run 1.97.1 rustc -vV > "$RUNNER_TEMP/timer-source/native-rustc.txt"
+          tar -C "$sysroot" -czf "$RUNNER_TEMP/timer-source/native-reference-tools.tar.gz" bin/rustc bin/rustfmt lib
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: futures-timer-published-source-${{ github.sha }}
