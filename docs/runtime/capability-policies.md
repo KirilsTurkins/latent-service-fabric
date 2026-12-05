@@ -8,10 +8,12 @@ and [exact binding compiler](capability-bindings.md). Creating a policy does not
 provider, extend the current guest linker, or make a descriptive DTO executable.
 The [host ABI profile](host-abi-profile.md) defines the guest operations.
 Native transaction management also uses the closed host labels `effect-plan`,
-`effect-reconcile`, `effect-redrive`, `effect-terminate`, `state-checkpoint` and
-`purge-expired-payload` under an exact state resource policy. Recognizing these
-labels does not add guest imports or supply the current operator, publication,
-namespace or provider authority required by the host.
+`effect-reconcile`, `effect-redrive`, `effect-terminate`, `state-checkpoint`,
+`purge-expired-payload` and `reclaim-retired-payload` under an exact state
+resource policy. The host checks the current operator, publication, namespace
+and provider authority. Grant `reclaim-retired-payload` only to an offline
+administrator responsible for the tenant's installed local payload provider.
+[Installed transaction recovery](../testing/installed-transaction-recovery.md)
 
 ## Policy language
 

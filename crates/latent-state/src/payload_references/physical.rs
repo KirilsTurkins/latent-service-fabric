@@ -45,6 +45,56 @@ pub fn physical_owner_count(
         .transpose()
 }
 
+pub struct RetiredPayloadPage {
+    pub payloads: Vec<LocalPayloadIdentity>,
+    pub resume: Option<Vec<u8>>,
+}
+
+/// Visit at most one page of retention heads, including heads still in use.
+/// These candidates describe durable ownership only. The physical object,
+/// current scope, and every live pin must be checked before reclamation.
+pub fn retired_payload_heads(
+    view: &ReadView,
+    tenant: &latent_core::TenantId,
+    after: Option<&[u8]>,
+) -> Result<RetiredPayloadPage, StoreError> {
+    checked_text(&tenant.0)?;
+    if let Some(after) = after {
+        if after.len() != PREFIX.len() + 32 || !after.starts_with(PREFIX) {
+            return Err(StoreError::Conflict);
+        }
+        let key = key(PREFIX, &after[PREFIX.len()..]);
+        let bytes = view
+            .get_bounded(&key, MAX_REFERENCE_BYTES)?
+            .ok_or(StoreError::Conflict)?;
+        validate_head(&key, &bytes)?;
+        if decode(&bytes)?.payload.tenant != tenant.0 {
+            return Err(StoreError::Conflict);
+        }
+    }
+    let rows = view.scan_after(
+        Family::PayloadReference,
+        PREFIX,
+        after,
+        16,
+        16 * MAX_REFERENCE_BYTES,
+    )?;
+    let mut payloads = Vec::new();
+    for (key, bytes) in rows.rows {
+        let head = decode(&bytes)?;
+        if head_key(&head.payload)? != key || head.payload.tenant != tenant.0 {
+            return Err(StoreError::Corrupt);
+        }
+        if head.owners == 0 {
+            payloads.push(head.payload);
+        }
+    }
+    Ok(RetiredPayloadPage {
+        payloads,
+        resume: rows.resume,
+    })
+}
+
 /// Inspect one bounded page against the durable generation of a physical object.
 /// A continuation from a changed head is refused even when the owner count is
 /// unchanged. The caller must enforce tenant and namespace authorization.

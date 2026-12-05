@@ -117,7 +117,8 @@ class HttpPhaseContract(unittest.TestCase):
                 properties = properties['restriction']['properties']
             operations = properties['operations']['items']['enum']
             # Independently added state operations do not alter the frozen baseline.
-            for operation in ('namespace-enroll-inbox-source', 'read-delegated-result'):
+            for operation in ('namespace-enroll-inbox-source', 'read-delegated-result',
+                              'reclaim-retired-payload'):
                 self.assertEqual(operations.count(operation), 1)
                 operations.remove(operation)
             stream = next(row for row in subject['allOf']

@@ -230,6 +230,7 @@ fn operation(contract: &str, name: &str) -> bool {
             "effect-terminate",
             "state-checkpoint",
             "purge-expired-payload",
+            "reclaim-retired-payload",
         ],
         "latent:intents/staging@0.1.0" => &["stage"],
         _ => return false,
