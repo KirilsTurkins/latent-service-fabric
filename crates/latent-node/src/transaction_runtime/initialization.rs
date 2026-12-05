@@ -150,7 +150,10 @@ pub(super) fn initialize(
     Ok(Ok(SessionPayload {
         session,
         view_token,
-        intents: Vec::with_capacity(128),
+        intents: match mode {
+            Mode::Command => Vec::with_capacity(128),
+            Mode::Query => Vec::new(),
+        },
         memory,
     }))
 }

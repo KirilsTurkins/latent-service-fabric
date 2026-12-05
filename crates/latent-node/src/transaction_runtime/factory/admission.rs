@@ -221,8 +221,10 @@ impl NativeTransactionAdmission {
                 budget,
             ),
         )?;
-        let retention =
-            observation::platform(Phase::Retention, self.reserve_retention(envelope, budget))?;
+        let retention = observation::platform(
+            Phase::Retention,
+            self.reserve_retention(envelope, budget, selection.mode),
+        )?;
         let bytes = retention.request_bytes();
         *self.retention.lock().map_err(|_| authorization::denied())? = Some(Arc::clone(&retention));
         let mut claim_changes = None;
