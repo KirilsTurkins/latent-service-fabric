@@ -34,7 +34,7 @@ Angular qualification profiles. [The private package](../../website/package.json
 root Cargo and SDK manifests. Docusaurus 3.10.2, React 19.3.1 and TypeScript 7.0.2
 are exact pins, not floating recommendations. There is no root npm workspace.
 
-The explicit `npm-12.2.3-lsf-bundle-v9` derivation replaces npm's bundled
+The explicit `npm-12.2.3-lsf-bundle-v10` derivation replaces npm's bundled
 `ip-address`/`undici`/`brace-expansion`/`http-cache-semantics`/`postcss-selector-parser`
 with 10.7.7/6.29.1/5.1.2/4.3.0/7.2.1 and adapts npm and its consumers to tar 8.0.5 before executing the package manager.
 Preparation authenticates thirteen registry archives and four SHA-bound source repair
@@ -58,6 +58,9 @@ follow-redirects 1.16.3 and qs 6.17.1. The source/lock and authenticated distrib
 own the exact graph; older build receipts keep their v4 identity.
 This is not an upstream npm release. The [toolchain instructions](../../website/README.md)
 describe offline inputs and the explicit maintainer-only refresh path.
+Both public glob entrypoints load the authenticated unbundled implementation
+and its private dependencies in this archive. Glob rejects an expansion above
+its configured pattern limit before traversing the filesystem.
 
 From the repository checkout in a POSIX shell:
 

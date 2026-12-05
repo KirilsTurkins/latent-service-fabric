@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "npm-12.2.3-lsf-bundle-v9",
+  "profile": "npm-12.2.3-lsf-bundle-v10",
   "base": {
     "name": "npm",
     "version": "12.2.3",

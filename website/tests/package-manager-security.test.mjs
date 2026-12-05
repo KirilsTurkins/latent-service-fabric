@@ -27,7 +27,7 @@ function child(args) {
 test('npm consumes the exact prepared ip-address, Undici, brace-expansion and HTTP cache bundles', () => {
   const source = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/source.json')));
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'toolchain/package-lock.json')));
-  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v9');
+  assert.equal(source.profile, 'npm-12.2.3-lsf-bundle-v10');
   assert.deepEqual(Object.fromEntries(source.patches.map(pin => [pin.name, pin.version])), {
     'ip-address': '10.7.7', undici: '6.29.1', 'brace-expansion': '5.1.2', 'http-cache-semantics': '4.3.0',
     'postcss-selector-parser': '7.2.1', tar: '8.0.5',
@@ -65,6 +65,7 @@ test('npm consumers load the pinned glob and its private dependency graph', () =
   for (const name of ['npm-packlist', 'cacache', '@npmcli/map-workspaces', '@npmcli/package-json']) {
     assert.equal(createRequire(npmRequire.resolve(name)).resolve('glob'), npmRequire.resolve('glob'));
   }
+  assert.equal(npmRequire('glob').Glob, npmRequire('glob/raw').Glob);
   assert.deepEqual(npmRequire('glob').globSync('toolchain/package.json', {cwd: root}), ['toolchain/package.json']);
 });
 

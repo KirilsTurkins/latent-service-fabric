@@ -106,7 +106,7 @@ normalized file digest to one of two reviewed historical trees; adding transport
 code cannot silently preserve that allowance. NuGet source configuration files
 and custom `dependencies.lock.json` files participate in manifest discovery.
 
-The documentation package manager's `npm-12.2.3-lsf-bundle-v9` distribution and
+The documentation package manager's `npm-12.2.3-lsf-bundle-v10` distribution and
 the two application locks select explicit maintained source repairs for
 `http-cache-semantics` 4.3.0 and `braces` 3.0.3. The
 [repair policy](../../.github/security/npm-source-repairs.json) pins the upstream
