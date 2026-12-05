@@ -141,6 +141,9 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
+            journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
+                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS)
+            write_json(output / (case + '-failed-journal.json'), journal)
         require(matches, 'java-socket-outcome-' + case)
         if case == 'duplex':
             require(overlap is not None, 'java-socket-duplex-original-pending-read')

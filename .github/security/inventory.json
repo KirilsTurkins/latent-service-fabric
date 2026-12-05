@@ -24,7 +24,7 @@
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj",
       "reason": "Compiler-only helper with no PackageReference; its digest-pinned Mono.Cecil assembly belongs to the scanned Microsoft.NET.ILLink.Tasks 10.0.0 graph in sdk/dotnet-guest/probes/smoke/packages.lock.json.",
-      "sha256": "aece2967bedd46e2540c797f977db18bf2383a1dbe198004f46d546e310800f7"
+      "sha256": "ca7d2f996a815eecb492a6c1e693657e83f4bca09c562bdfa6ac6c7fca9d3a61"
     },
     {
       "kind": "cargo",

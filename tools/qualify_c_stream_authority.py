@@ -22,6 +22,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.c_guest import standard_facilities
 from tools.c_guest.threading import PROFILE as THREADING
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.java_http_release_preparation import prepare
 from tools.guest_runtime_profiles import profiles
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.phase2_operator_process import require, stopped_record, write_json
@@ -189,6 +190,7 @@ def execute(artifact, native, output, *, nonblocking=False):
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'c-stream-signed-publication')
+        preparation = prepare(client, publication, 'examples', component['sha256'], output)
         descriptors = {d['capability']: d for d in node.startup_record['providers']}
         grants = runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
@@ -257,7 +259,8 @@ def execute(artifact, native, output, *, nonblocking=False):
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-stream-clean-stop')
-    return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
+    return {'status': 'passed', 'component': component, 'publication': publication, 'preparation': preparation,
+            'httpPolicy': decisions,
             'cases': cases, 'allowedContacts': sum(case['contacts'] for case in cases), 'alternateContacts': 0, 'cleanShutdown': True}
 
 
