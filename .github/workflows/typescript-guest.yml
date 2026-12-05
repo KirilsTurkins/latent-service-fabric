@@ -28,6 +28,7 @@ on:
       - 'tools/tests/test_typescript_record_retirement.py'
       - 'tools/tests/fixtures/typescript_record_retirement/**'
       - 'tools/tests/test_typescript_event_ownership.py'
+      - 'tools/tests/test_typescript_buffer_globals*.py'
       - 'tools/tests/fixtures/typescript_abort_failure.cpp'
       - 'tools/tests/fixtures/typescript_event_publication.cpp'
       - 'tools/tests/fixtures/typescript_event_clone_ownership.cpp'
@@ -169,6 +170,7 @@ on:
       - 'tools/tests/test_typescript_record_retirement.py'
       - 'tools/tests/fixtures/typescript_record_retirement/**'
       - 'tools/tests/test_typescript_event_ownership.py'
+      - 'tools/tests/test_typescript_buffer_globals*.py'
       - 'tools/tests/fixtures/typescript_abort_failure.cpp'
       - 'tools/tests/fixtures/typescript_event_publication.cpp'
       - 'tools/tests/fixtures/typescript_event_clone_ownership.cpp'
@@ -368,6 +370,15 @@ jobs:
         run: python3 -m unittest tools.tests.test_typescript_splicer_build tools.tests.test_typescript_splicer_input tools.tests.test_typescript_import_source -v
       - name: Install the original locked compiler namespace
         run: python3 tools/typescript_capsule.py install-tools "$RUNNER_TEMP/typescript-splicer-tools"
+      - name: Verify unselected global Buffer bundles with the pinned compiler
+        env:
+          LSF_TYPESCRIPT_FRONTEND: ${{ runner.temp }}/typescript-splicer-tools
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            95b8d8b16c29d94755262345a305401ee99a801f \
+            570ab481ad0d802704cf3c553f520eb1be20af04 \
+            53d7752544408a9ce8344b8fbf3846f84a3027c1
+          python3 -m unittest -v tools.tests.test_typescript_buffer_globals tools.tests.test_typescript_buffer_globals_qualification
       - name: Compile and transpile the actual derived source splicer
         run: python3 tools/build_typescript_source_splicer.py --tools "$RUNNER_TEMP/typescript-splicer-tools" --output "$RUNNER_TEMP/typescript-source-splicer"
       - name: Freeze reusable source compiler products
@@ -767,8 +778,8 @@ jobs:
           python3 tools/typescript_capsule.py review-lock "$app" --candidate "$work/candidate.json" --expect "sha256:$digest"
           python3 tools/typescript_capsule.py dependencies "$app"
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
-      - name: Exercise the grant, denial, revocation and cleanup on two controlled peers
-        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result"
+      - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
+        run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider
       - name: Retain the public guest results and compiler inputs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -777,6 +788,20 @@ jobs:
           path: |
             ${{ runner.temp }}/result/*.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json
+            ${{ runner.temp }}/artifact/build-observation.json
+            ${{ runner.temp }}/artifact/source-inputs.json
+            ${{ runner.temp }}/artifact/package-source.json
+            ${{ runner.temp }}/artifact/package-inputs.json
+            ${{ runner.temp }}/artifact/capsule.json
+            ${{ runner.temp }}/artifact/deployment.json
+            ${{ runner.temp }}/artifact/contracts.json
+            ${{ runner.temp }}/artifact/wit-lock.json
+            ${{ runner.temp }}/artifact/compatibility-report.json
+            ${{ runner.temp }}/artifact/typescript-runtime-selection.json
+            ${{ runner.temp }}/artifact/typescript-entropy-selection.json
+            ${{ runner.temp }}/artifact/typescript-buffer-selection.json
+            ${{ runner.temp }}/artifact/typescript-net-selection.json
+            ${{ runner.temp }}/artifact/wit/**/*.wit
             ${{ runner.temp }}/artifact/bundle-selected-inputs.json
             ${{ runner.temp }}/artifact/component.wasm
           if-no-files-found: warn

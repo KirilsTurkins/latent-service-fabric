@@ -2,7 +2,7 @@ use super::{
     closed, codec, error, invalid, store, ticket, unavailable, AtomicBool, AtomicU64,
     AuditAppendTicket, AuditArc, AuditBeginTicket, AuditCallMemory, AuditHandle,
     AuditOperationAttempt, AuditOperationConclusion, AuditOperationResult, AuditOwned, AuditReason,
-    AuditRecordData, Finish, Heap, Ordering, Pending, Result,
+    AuditRecordData, Finish, Heap, Operation, Ordering, Pending, Result, MAX_PENDING,
 };
 pub struct AuditCriticalReservation {
     pending: Option<AuditArc<Pending>>,
@@ -87,12 +87,28 @@ impl AuditHandle {
         mut s: std::sync::MutexGuard<'_, super::State>,
     ) -> Result<AuditCriticalReservation> {
         self.shared.queue_room(&s, 1, super::RECORD_QUEUE_BYTES)?;
-        if s.pending.is_some() {
-            return Err(error(
-                latent_core::PlatformErrorCode::ResourceExhausted,
-                "audit-critical-pending",
-            ));
-        }
+        let operation = Operation::of(attempt);
+        let limit = if self.shared.stream_observations {
+            self.shared
+                .limits
+                .maximum_queued_operations
+                .min(MAX_PENDING)
+        } else {
+            1
+        };
+        let allowed = s
+            .pending()
+            .all(|p| !p.recovered && operation.can_overlap(Operation::of(&p.attempt)));
+        let slot = s.slots[..limit]
+            .iter()
+            .position(|row| row.pending.is_none())
+            .filter(|_| allowed)
+            .ok_or_else(|| {
+                error(
+                    latent_core::PlatformErrorCode::ResourceExhausted,
+                    "audit-critical-pending",
+                )
+            })?;
         self.shared.record_room(&s, 2)?;
         let prepared = memory.prepare_arc::<Pending>(AuditCallMemory::owned_heap_bound(
             self.shared.limits.maximum_record_bytes,
@@ -107,6 +123,7 @@ impl AuditHandle {
         let heap = attempt.heap_bytes()?;
         let pending = prepared.allocate(
             Pending {
+                slot,
                 shared: self.shared.downgrade(),
                 attempt,
                 sequence: AtomicU64::new(0),
@@ -122,7 +139,7 @@ impl AuditHandle {
         s.reserved_records += 2;
         s.reserved_bytes += 2 * self.shared.limits.maximum_record_bytes;
         s.queued_bytes += super::RECORD_QUEUE_BYTES;
-        s.pending = Some(pending.clone());
+        s.slots[slot].pending = Some(pending.clone());
         Ok(AuditCriticalReservation {
             pending: Some(pending),
         })
@@ -140,11 +157,12 @@ impl AuditHandle {
             if s.closed || s.summary.recovery_pending {
                 return Err(unavailable());
             }
-            s.pending
-                .as_ref()
-                .filter(|p| p.recovered && p.sequence.load(Ordering::Acquire) == sequence)
+            let recovered = s
+                .pending()
+                .find(|p| p.recovered && p.sequence.load(Ordering::Acquire) == sequence)
                 .cloned()
-                .ok_or_else(invalid)?
+                .ok_or_else(invalid)?;
+            recovered
         };
         Ok(finish(p, conclusion))
     }
@@ -169,7 +187,8 @@ impl AuditCriticalReservation {
                 abandon(&pending);
                 reply.send(Err(closed()));
             } else {
-                s.begin = Some((pending, reply));
+                let slot = pending.slot;
+                s.slots[slot].begin = Some((pending, reply));
                 drop(s);
                 shared.wake.notify_one();
             }
@@ -208,7 +227,10 @@ impl AuditAttempt {
             || s.summary.recovery_pending
             || p.finishing.load(Ordering::Acquire)
             || p.sequence.load(Ordering::Acquire) == 0
-            || !s.pending.as_ref().is_some_and(|o| AuditArc::ptr_eq(o, p))
+            || !s.slots[p.slot]
+                .pending
+                .as_ref()
+                .is_some_and(|o| AuditArc::ptr_eq(o, p))
         {
             return Err(unavailable());
         }
@@ -268,8 +290,11 @@ fn finish(p: AuditArc<Pending>, conclusion: AuditOperationConclusion) -> AuditAp
         codec::capability_pair(&p.attempt, &conclusion)?;
         let mut s = shared.state.lock().map_err(|_| unavailable())?;
         if s.summary.recovery_pending
-            || s.finish.is_some()
-            || !s.pending.as_ref().is_some_and(|o| AuditArc::ptr_eq(o, &p))
+            || s.slots[p.slot].finish.is_some()
+            || !s.slots[p.slot]
+                .pending
+                .as_ref()
+                .is_some_and(|o| AuditArc::ptr_eq(o, &p))
             || p.finishing.load(Ordering::Acquire)
         {
             return Err(unavailable());
@@ -289,7 +314,7 @@ fn finish(p: AuditArc<Pending>, conclusion: AuditOperationConclusion) -> AuditAp
         )?;
         p.finishing.store(true, Ordering::Release);
         let heap = conclusion.heap_bytes()?;
-        s.finish = Some(Finish {
+        s.slots[p.slot].finish = Some(Finish {
             pending: p.clone(),
             conclusion: AuditOwned::new(conclusion, part, heap),
             reply,

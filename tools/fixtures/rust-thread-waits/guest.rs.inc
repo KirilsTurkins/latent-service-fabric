@@ -1,0 +1,12 @@
+    if name == "pools" {
+        let first = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
+        let second = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
+        let exchange = std::sync::Arc::new(application_dependency::Exchange::default());
+        let waiter = std::sync::Arc::clone(&exchange);
+        let (entered, observe) = std::sync::mpsc::channel();
+        let (result_send, result_receive) = std::sync::mpsc::channel();
+        first.spawn_ok(async move { result_send.send(waiter.wait(entered)).unwrap(); });
+        second.spawn_ok(async move { exchange.signal(observe); });
+        let value = result_receive.recv().map_err(|e| e.to_string())?;
+        return Ok(format!("outside-timed-workers:{value}"));
+    }

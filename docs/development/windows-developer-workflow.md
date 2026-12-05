@@ -560,7 +560,7 @@ The Windows bundle contains the standalone frontend, helper and release-mode
 portable host, with the existing Rust SPDX/license inventory and the actual
 Python/bootloader license texts. The Ubuntu image pins both OCI input digests and
 additional Ubuntu package versions against the
-[Ubuntu snapshot](https://snapshot.ubuntu.com/) `20261129T120000Z`, retains its observed package licenses, and
+[Ubuntu snapshot](https://snapshot.ubuntu.com/) `20261204T140000Z`, retains its observed package licenses, and
 disables automatic drive mounts and Windows executable interop. It does not
 contain an LSF runtime, guest compiler, kernel or user credentials. Docker is a
 contributor image-build tool; the end-user Windows backend uses WSL2 directly.

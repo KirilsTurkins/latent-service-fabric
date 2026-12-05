@@ -134,12 +134,12 @@ class SdkGraphTests(unittest.TestCase):
         covered, record = wasmtime_inventory(root, entry, paths)
         self.assertEqual(covered, {bounded.PROVIDER + "/Cargo.toml", bounded.PROVIDER + "/Cargo.lock"})
         self.assertEqual(record["name"], "wasmtime")
-        self.assertEqual(record["version"], "48.0.10")
-        self.assertEqual(record["upstreamArchiveSha256"], "8f47e5ae0d077a8415d626b028a1701fd4d4b3ed4d57e21a0b5daefe99ae81f1")
+        self.assertEqual(record["version"], "48.0.11")
+        self.assertEqual(record["upstreamArchiveSha256"], "3059629769d95e301589c3211149aa64f76e5792556e0b6dad5d45c9c62cb1d8")
         self.assertEqual(record["buildLock"], "Cargo.lock")
         self.assertEqual(record["upstreamSourceLockSha256"], digest(read_file(root, entry["lock"])))
         packages, records = inventory(root)
-        self.assertIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
+        self.assertIn(Package("crates.io", "wasmtime", "48.0.11", entry["path"]), packages)
         self.assertIn(record, records)
         for altered in ({**entry, "lock": "Cargo.lock"}, {**entry, "kind": "cargo"}):
             with self.subTest(entry=altered), self.assertRaisesRegex(SecurityError, "unreviewed-bounded-wasmtime-inventory"):
@@ -160,7 +160,7 @@ class SdkGraphTests(unittest.TestCase):
         legacy = [path for path in paths if not path.startswith(bounded.PROVIDER + "/")]
         with patch("tools.security_inventory.tracked_paths", return_value=legacy):
             packages, records = inventory(root)
-        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.10", entry["path"]), packages)
+        self.assertNotIn(Package("crates.io", "wasmtime", "48.0.11", entry["path"]), packages)
         self.assertEqual(next(row for row in records if row["path"] == entry["path"])["coverage"], "not-shipped-at-source-revision")
         for orphan in ("Cargo.toml", "README.latent.md", "extra/Cargo.toml"):
             with self.subTest(orphan=orphan), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, bounded.PROVIDER + "/" + orphan]), \
@@ -515,7 +515,7 @@ class SdkGraphTests(unittest.TestCase):
         expected = {
             context: "cdd6f0b4e4b9c72196431282fc7f42508e52e0f6a10b88a948a157bbdabd220b",
             il: "5bf4549e9c5a199e345ceed8aedfe7432ce19062b0b561ff63202b19afcf1043",
-            cmake: "880c1b4916c53920caebe4094711b3af11e5c7c1c42f0b80e04a0ed76205e453",
+            cmake: "70969017b26755cdffc4f87aca345f69b90abbdbafd21bb1b3d055d883a56aa8",
         }
         configuration = json.loads(read_file(POLICY, "inventory.json"))
         for path, checksum in expected.items():
@@ -556,7 +556,7 @@ class SdkGraphTests(unittest.TestCase):
             "sdk/dotnet-guest/probes/http-errors/HttpErrorsProbe.csproj":
                 "766809881ad0b7ff2ce3a59edf7a24de0a86d4869b455e27d3f3e9368fde1546",
             "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj":
-                "3c17ef53bfdf5525340e1e0e0e33fe72dab97e5327621e37b10fdd01866a2ff7",
+                "aece2967bedd46e2540c797f977db18bf2383a1dbe198004f46d546e310800f7",
             "sdk/dotnet-guest/tests/fixtures/managed-work-state-control/Control.csproj":
                 "e6a82918ae0965ae9267a2e167fd90001fdc02195874d76b6cbf94046d6e0ffd",
             "sdk/dotnet-guest/tests/fixtures/http-abort-control/Control.csproj":
@@ -579,7 +579,7 @@ class SdkGraphTests(unittest.TestCase):
         packages, records = inventory(root)
         helper = xml.fromstring(read_file(root, "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj"))
         self.assertEqual([item.attrib for item in helper.iter("Compile")],
-                         [{"Include": "Program.cs"}, {"Include": "TaskWait.cs"}, {"Include": "AggregateTaskWait.cs"}, {"Include": "IdleTimerDriver.cs"}, {"Include": "ClosedFilesystem.cs"}, {"Include": "ManagedWorkRuntime.cs"}, {"Include": "ManagedWorkTimers.cs"}, {"Include": "ManagedWorkBindings.cs"}, {"Include": "ManagedWorkCopy.cs"}, {"Include": "ManagedWorkContext.cs"}, {"Include": "ManagedWorkHooks.cs"}, {"Include": "ManagedWorkPort.cs"}, {"Include": "ManagedHttpWork.cs"}])
+                         [{"Include": "Program.cs"}, {"Include": "TaskWait.cs"}, {"Include": "AggregateTaskWait.cs"}, {"Include": "MonitorCondition.cs"}, {"Include": "IdleTimerDriver.cs"}, {"Include": "ClosedFilesystem.cs"}, {"Include": "ManagedWorkRuntime.cs"}, {"Include": "ManagedWorkTimers.cs"}, {"Include": "ManagedWorkBindings.cs"}, {"Include": "ManagedWorkCopy.cs"}, {"Include": "ManagedWorkContext.cs"}, {"Include": "ManagedWorkHooks.cs"}, {"Include": "ManagedWorkPort.cs"}, {"Include": "ManagedHttpWork.cs"}])
         references = [item.attrib for item in helper.iter("Reference")]
         self.assertEqual(references, [{"Include": "Mono.Cecil", "HintPath": "$(LsfCecilPath)"}])
         self.assertIn(Package("NuGet", "Microsoft.NET.ILLink.Tasks", "10.0.0",

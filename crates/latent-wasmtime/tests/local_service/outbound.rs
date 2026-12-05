@@ -28,6 +28,7 @@ mod cross_tenant;
 fn configuration(port: u16) -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
+        named_ipv4: false,
         profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
         destinations: vec![StreamDestination {
             tls: None,

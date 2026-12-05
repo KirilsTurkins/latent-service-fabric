@@ -66,6 +66,10 @@ impl NamespaceLedger {
         self.accounted
     }
 
+    pub(super) const fn reserved_bytes(&self) -> u64 {
+        self.values[5]
+    }
+
     #[must_use]
     pub const fn durable_format(&self) -> (&'static str, u32) {
         (

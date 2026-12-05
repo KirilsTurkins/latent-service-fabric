@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "latent.dotnet.periodic-timer.v1",
+  "environment": "Linux x86_64, .NET SDK 10.0.100 NativeAOT, isolated local demo signing",
+  "component": {
+    "sha256": "sha256:7e11764c78d6430a99de8cbf3b0090c41b1f5d55d7a3e3ee7df04db98e004224",
+    "bytes": 3360195
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:905a7c056df7cf6fc516cd34ac53f6fc318db3b377368192b6ce629e52a739f9",
+      "bytes": 77072496
+    },
+    "latentd": {
+      "sha256": "sha256:897e2838e8e287cba02110658b1c4dd01ff3191acd64ee5cb6a9922f91737f01",
+      "bytes": 215372016
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:aad43944955740a04b6ecada0b81773d7a674b83fb07c2a2f64ceef745efd939",
+      "bytes": 26985472
+    }
+  },
+  "compilerObservation": {
+    "sha256": "sha256:310f3da58e20a18edd15156b22d25d189cc4c01b4f32d2b18a82e54d8ccb6a63",
+    "bytes": 8803
+  },
+  "originalLibrarySource": "sha256:f8acc53d6c4c634c0b7a50e856b3893f26ca849074b1367240a2428fb79cd62b",
+  "capturedLibraryAssembly": "sha256:aaf740202e0ab939cd62d8b77fc22a93d6a5d7daa09d3d4a4efba20626e89923",
+  "capturedPackage": "sha256:837bd74a45ecd1606c3e48fa440496deda3d2aa07194f61f2040bd59729fbb9b",
+  "originalLibraryAndFeedRemoved": true,
+  "compilerProfile": "dotnet-stackful-task-wait-v1",
+  "frameworkInput": {
+    "name": "task-wait-original-corelib",
+    "digest": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+    "size": 5694976
+  },
+  "selectedCoreLib": {
+    "profile": "dotnet-closed-filesystem-v1",
+    "intermediateDigest": "sha256:6f8cc2e0bc308ee91b8a768af0c625cac750d309fde6b387e377aa07ea5a6c46",
+    "selectedDigest": "sha256:c9ce7f240c2ad417bb4f3a732b017d742f755424253807d28bfdc6d37dedbe54"
+  },
+  "qualificationSources": {
+    "tools/dotnet_task_runtime_periodic.py": {
+      "sha256": "sha256:d69da27c8c4a2e2965fffbb3767a84abdaabf1cc6b4cba04a842df46ce58989b",
+      "bytes": 4821
+    },
+    "tools/dotnet_task_runtime_fixture.py": {
+      "sha256": "sha256:5a84a5004995d65965f2867645e00e42fc37271aa6e9e86a984438aed613d8c3",
+      "bytes": 34247
+    },
+    "tools/dotnet_task_runtime_probe.py": {
+      "sha256": "sha256:076290e5cb823ce0e3ed8d965b4274fdb92e9ac34fe381728897cd3817eb9afe",
+      "bytes": 10250
+    },
+    "tools/qualify_dotnet_task_runtime.py": {
+      "sha256": "sha256:ee144bd9c8f6f5ed3c040cd3bd6cc63f12166d05b437e66764767f39a117c1f9",
+      "bytes": 13783
+    }
+  },
+  "stockSdk": "10.0.100",
+  "signedCalls": 69,
+  "managedCases": 37,
+  "allManagedCasesRetired": true,
+  "cases": [
+    {
+      "mode": "periodic-tick-and-rearm",
+      "stockClr": "ordinary-tasks:periodic-tick-and-rearm|fresh=1",
+      "signedResult": [
+        {
+          "ok": "ordinary-tasks:periodic-tick-and-rearm|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51773581",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "56906611",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "102839"
+      },
+      "cellsAfter": [
+        {
+          "active": 0,
+          "quarantined": 0,
+          "queueDepth": 0,
+          "available": 1
+        }
+      ],
+      "quotaAfter": {
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": "0",
+        "reservedMemoryBytes": "0"
+      }
+    },
+    {
+      "mode": "periodic-cancel-and-reuse",
+      "stockClr": "ordinary-tasks:periodic-cancel-and-reuse|fresh=1",
+      "signedResult": [
+        {
+          "ok": "ordinary-tasks:periodic-cancel-and-reuse|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "55776657",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57174400",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "107719"
+      },
+      "cellsAfter": [
+        {
+          "active": 0,
+          "quarantined": 0,
+          "queueDepth": 0,
+          "available": 1
+        }
+      ],
+      "quotaAfter": {
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": "0",
+        "reservedMemoryBytes": "0"
+      }
+    },
+    {
+      "mode": "periodic-dispose-pending",
+      "stockClr": "ordinary-tasks:periodic-dispose-pending|fresh=1",
+      "signedResult": [
+        {
+          "ok": "ordinary-tasks:periodic-dispose-pending|fresh=1"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "51354418",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "57174398",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "37425"
+      },
+      "cellsAfter": [
+        {
+          "active": 0,
+          "quarantined": 0,
+          "queueDepth": 0,
+          "available": 1
+        }
+      ],
+      "quotaAfter": {
+        "activeActivations": 0,
+        "queuedActivations": 0,
+        "reservedCpuFuel": "0",
+        "reservedMemoryBytes": "0"
+      }
+    }
+  ],
+  "cleanShutdown": true,
+  "scope": "System.Threading.PeriodicTimer with the default TimeProvider on the activation-owned managed task profile."
+}

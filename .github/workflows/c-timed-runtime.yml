@@ -55,6 +55,8 @@ on:
       - 'tools/c_guest/bindings.py'
       - 'tools/c_guest/closed_filesystem.py'
       - 'tools/c_guest/compiler.py'
+      - 'tools/c_guest/cooperative_feature_compile.cmake'
+      - 'tools/c_guest/cooperative_toolchain.cmake'
       - 'tools/c_guest/feature_detection.py'
       - 'tools/c_guest/feature_loader.cmake'
       - 'tools/c_guest/language.py'

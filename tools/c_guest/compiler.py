@@ -465,7 +465,7 @@ class Compiler:
         if runtime_profile in standard_facilities.STREAM_PROFILES:
             command.extend(['-include', str(self.sdk / standard_facilities.STREAM_HEADER)])
         if (runtime_profile in standard_facilities.FETCH_PROFILES or
-                runtime_profile == standard_facilities.STREAM_STDIO_PROFILE or
+                runtime_profile in standard_facilities.STREAM_STDIO_PROFILES or
                 (threaded and runtime_profile == standard_facilities.PROFILE)):
             # Exclude DWARF/name metadata from these original linked images.
             # The cooperative verifier still checks the full code and data

@@ -66,7 +66,7 @@ pub(super) async fn install(
         0,
         config.configuration.clone(),
         vec![NatsCredential {
-            username: None,
+            username: config.credential_username.clone(),
             secret,
         }],
     )

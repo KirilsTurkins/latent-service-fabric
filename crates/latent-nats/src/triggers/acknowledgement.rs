@@ -42,6 +42,7 @@ pub(super) async fn finish(
     if *stop.borrow() {
         return (Acknowledgement::NotSent, Some(EventError::Cancelled));
     }
+    let mut send_started = false;
     let mut operation = Box::pin(consumer::acknowledge(
         pending.connection.resource(),
         pending.request,
@@ -49,15 +50,14 @@ pub(super) async fn finish(
         ack,
         pending.delay_millis,
         pending.inbox,
+        &mut send_started,
     ));
     let guarded = poll_fn(|cx| {
         if let Some(authority) = pending.authority {
             let mut result = Poll::Pending;
-            if authority
-                .with_current(&mut || result = operation.as_mut().poll(cx))
-                .is_err()
+            if let Err(error) = authority.with_current(&mut || result = operation.as_mut().poll(cx))
             {
-                return Poll::Ready(Err(EventError::Uncertain));
+                return Poll::Ready(Err(error.into()));
             }
             result
         } else {
@@ -66,7 +66,7 @@ pub(super) async fn finish(
     });
     let result = tokio::select! {
         biased;
-        ()=stopped(stop)=>Err(EventError::Uncertain),
+        ()=stopped(stop)=>Err(EventError::Cancelled),
         result=guarded=>result,
     };
     drop(operation);
@@ -82,7 +82,7 @@ pub(super) async fn finish(
             tick(counter);
             (acknowledgement, None)
         }
-        Err(EventError::Uncertain) => {
+        Err(_) if send_started => {
             tick(&counters.uncertain);
             (Acknowledgement::Uncertain, Some(EventError::Uncertain))
         }

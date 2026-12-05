@@ -2,6 +2,19 @@ name: Signed Go v7 stack ceiling and initializer retirement
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [development]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'tools/go_guest/stacks.py'
+      - 'tools/go_guest/runtime.py'
+      - 'tools/go_guest/compiler.py'
+      - 'tools/go_capsule_build.py'
+      - 'tools/go_capsule_project.py'
+      - 'tools/tests/test_go_stack_ceiling.py'
+      - 'tools/fixtures/go-managed-stacks/**'
+      - 'tools/qualify_go_managed_stacks.py'
+      - '.github/workflows/go-stack-ceiling-runtime.yml'
   push:
     branches: ['feat/go-stack-ceiling-v7-20261024']
 
@@ -14,18 +27,29 @@ concurrency:
 
 jobs:
   runtime:
-    name: Seven source-bound signed Go v7 stack attempts
+    name: Signed individual and aggregate Go stack limits
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 65
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: 3.13.17
       - name: Install pinned source controls
-        run: python3 -m pip install -r tools/requirements.lock
+        run: |
+          python3 -m pip install -r tools/requirements.lock
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install --yes protobuf-compiler pkg-config libssl-dev
+          python3 -B -m unittest tools.tests.test_go_stack_ceiling
       - name: Check exact input ownership cancellation and fail-closed selection
         run: |
           python3 -B - <<'PY'
@@ -57,10 +81,10 @@ jobs:
           curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/go.tar.gz" https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz
           echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  $out/go.tar.gz" | sha256sum --check --strict
           tar -xzf "$out/go.tar.gz" -C "$out"
-          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/componentize-go.tar.gz" https://github.com/bytecodealliance/componentize-go/releases/download/v0.4.3/componentize-go-linux-amd64.tar.gz
+          curl --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output "$out/componentize-go.tar.gz" "$(python3 -c 'from tools.dev_go_distribution import SOURCES; print(SOURCES["componentize-go"]["url"])')"
           echo "51083f38c1a4b50887e6e53b94aa14fe3b55c3f18faaee0c47c7f136f7417486  $out/componentize-go.tar.gz" | sha256sum --check --strict
           tar -xzf "$out/componentize-go.tar.gz" -C "$out" componentize-go
-          echo "b41803a645e54845bc8eacef9a69e0eeb8c2c4a9a61964c831ed544e85c137cb  $out/componentize-go" | sha256sum --check --strict
+          echo "caf5d44c57623c295488cfb880fe7f550f22cd4263de8497a18cf6536115076c  $out/componentize-go" | sha256sum --check --strict
           chmod 755 "$out/componentize-go"
           test "$("$out/componentize-go" --version)" = 'componentize-go 0.5.4'
           test "$(wasm-tools --version | cut -d ' ' -f 1,2)" = 'wasm-tools 1.256.0'
@@ -68,12 +92,40 @@ jobs:
           echo "$out" >> "$GITHUB_PATH"
           echo "$out/go-async/bin" >> "$GITHUB_PATH"
       - name: Build two normal Go v7 sources and a source-matched signer then execute seven attempts
-        run: python3 tools/qualify_go_stack_ceiling_runtime.py --source-commit "${{ github.sha }}" --output "$RUNNER_TEMP/go-stack-ceiling-runtime"
+        run: python3 tools/qualify_go_stack_ceiling_runtime.py --source-commit "${{ github.event.pull_request.head.sha || github.sha }}" --output "$RUNNER_TEMP/go-stack-ceiling-runtime"
+      - name: Exercise fifteen signed stack calls and four pre-execution denials on the standalone node
+        run: |
+          set -euo pipefail
+          cargo build --locked -p latent --bin latent -p latentd --bin latentd
+          cargo build --locked -p latent-policy --example capsule_authoring
+          native="$RUNNER_TEMP/go-stack-native"
+          mkdir -m 700 "$native"
+          cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$native/"
+          modules="$RUNNER_TEMP/go-stack-module-inputs"
+          mkdir "$modules"
+          cp sdk/go-guest/runtime-deps/{go.mod,go.sum} "$modules"
+          (cd "$modules" && GOTOOLCHAIN=local GOWORK=off GOMODCACHE="$RUNNER_TEMP/go-stack-cache" go mod download all)
+          cmp sdk/go-guest/runtime-deps/go.mod "$modules/go.mod"
+          cmp sdk/go-guest/runtime-deps/go.sum "$modules/go.sum"
+          python3 -B tools/qualify_go_managed_stacks.py --native "$native" --offline-cache "$RUNNER_TEMP/go-stack-cache/cache/download" --output "$RUNNER_TEMP/go-stack-spans"
+      - name: Retain standalone stack limits, source identities and observed retirement
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-aggregate-stack-spans-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/go-stack-spans/*/signed.json
+            ${{ runner.temp }}/go-stack-spans/*/package/BUILD-*.json
+            ${{ runner.temp }}/go-stack-spans/*/package/go-runtime-transformations.json
+            ${{ runner.temp }}/go-stack-spans/*/package/standard-runtime-selection.json
+            ${{ runner.temp }}/go-stack-spans/*/project/capsule-project.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Retain bounded compiler and owner evidence including failures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: go-stack-ceiling-runtime-${{ github.sha }}
+          name: go-stack-ceiling-runtime-${{ github.event.pull_request.head.sha || github.sha }}
           include-hidden-files: true
           path: |
             ${{ runner.temp }}/go-stack-ceiling-runtime/*.json

@@ -16,8 +16,26 @@ from tools.phase2_operator_process import require
 from tools.qualify_rust_standard_clocks import source_archive
 from tools.qualify_rust_thread_runtime import build_worker_host
 from tools.rust_capsule_build import Commands
-from tools.rust_capsule_project import ROOT, fresh, read_json, write_json
+from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.rust_thread_runtime_node import run_normal
+
+
+def library_reference(work: Path, output: Path, rustc: Path, captured: dict, project: str) -> dict:
+    source = work / 'source-after-capture/src/lib.rs'
+    require(digest(read_file(source)) == captured['source'], 'rust-thread-reference-original-source')
+    commands = Commands(ROOT, fresh(output / 'reference-commands'), build_environment(work),
+                        deadline_seconds=90, command_seconds=60)
+    library = work / 'libapplication_dependency.rlib'
+    binary = work / 'reference-workers'
+    commands.run('ordinary-native-rlib', rustc, '--edition=2021', '--crate-type=rlib',
+                 '--crate-name=application_dependency', source, '-o', library)
+    commands.run('ordinary-native-threads', rustc, '--edition=2021',
+                 ROOT / 'tools/fixtures' / ('rust-thread-' + project) / 'reference.rs', '--extern',
+                 'application_dependency=' + str(library), '-o', binary)
+    result = commands.run('native-worker-result', binary)
+    expected = 88 if project == 'waits' else 126
+    require(result == f'{expected}\n'.encode(), 'rust-thread-reference-result')
+    return {'source': captured['source'], 'result': expected, 'commands': commands.records}
 
 
 def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
@@ -32,16 +50,23 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             source_archive(archive)
             prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
             stage = 'capture-outside-project'
-            if project_kind == 'original':
+            native_reference = None
+            if project_kind in ('alloc', 'waits'):
+                name, expected = (('outside-timed-workers', 'outside-timed-workers:88') if project_kind == 'waits' else
+                                  ('outside-allocated-samples', 'outside-allocated-sum:126'))
+                application, capture = fixture.prepare_worker_library(work / 'application', rust_bin / 'cargo', project_kind)
+                stage = 'native-library-reference'
+                native_reference = library_reference(work, output, rust_bin / 'rustc', capture['outsideCrate'], project_kind)
+            elif project_kind in ('original', 'outside'):
                 name, body, expected = 'ordinary-thread-inputs', fixture.BODY, 'ordinary-default-pools:42'
-            elif project_kind == 'outside':
-                name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
-                body = fixture.BODY.replace(b'send.send(41)', b'send.send(83)')
-                body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+                if project_kind == 'outside':
+                    name, expected = 'neighbourhood-quantities', 'outside-quantities:84'
+                    body = body.replace(b'send.send(41)', b'send.send(83)')
+                    body = body.replace(b'ordinary-default-pools:', b'outside-quantities:')
+                application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
+                                                       name=name, body=body)
             else:
                 raise ValueError('rust-normal-authoring-project')
-            application, capture = fixture.prepare(work / 'application', rust_bin / 'cargo',
-                                                    name=name, body=body)
             project_path = application / 'capsule-project.json'
             project = read_json(project_path)
             project['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
@@ -64,6 +89,9 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                 'build': read_json(package / 'BUILD-COMPLETE.json'),
                 'component': read_json(package / 'rust-thread-component.json'),
                 'signedCalls': node['programme'], 'cliCalls': node['cliCalls']}
+            if native_reference is not None:
+                record['outsideCrate'] = capture['outsideCrate']
+                record['nativeTimedWaitReference' if project_kind == 'waits' else 'nativeAllocatorReference'] = native_reference
             write_json(output / 'qualified.json', record)
             return record
     except BaseException:
@@ -76,6 +104,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--rust-bin', type=Path, required=True)
     parser.add_argument('--cargo-target', type=Path, required=True)
-    parser.add_argument('--project', choices=('original', 'outside'), default='outside')
+    parser.add_argument('--project', choices=('original', 'outside', 'alloc', 'waits'), default='outside')
     args = parser.parse_args()
     print(qualify(args.output, args.rust_bin, args.cargo_target, project_kind=args.project)['status'])

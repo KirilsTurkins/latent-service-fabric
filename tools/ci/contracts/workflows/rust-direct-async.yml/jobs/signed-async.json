@@ -1,0 +1,85 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "Direct Rust async binding on the signed worker host",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain",
+        "with": {
+          "targets": "wasm32-unknown-unknown"
+        }
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Install the pinned WIT generator and test the Rust target contract",
+        "run": "set -euo pipefail\npython3 -m pip install -r tools/requirements.lock\nsudo apt-get -o Acquire::Retries=3 update\nsudo apt-get -o Acquire::Retries=3 install --yes protobuf-compiler pkg-config libssl-dev\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/rust-direct-bindgen\"\necho \"$RUNNER_TEMP/rust-direct-bindgen\" >> \"$GITHUB_PATH\"\npython3 -B -m unittest tools.tests.test_rust_component_target tools.tests.test_rust_capsule_authoring tools.tests.test_rust_application_dependencies\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Build this checkout's thread-enabled daemon, CLI, packager and signer",
+        "run": "set -euo pipefail\ncargo --config .cargo/managed-guest.toml --config 'profile.dev.package.latent-component-threading.opt-level=3' \\\n  build --locked -p latent -p latentd -p latent-component-threading --bins \\\n  -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring \\\n  --features latent-component-threading/rust-thread-worker-u64-catalogue\nmkdir \"$RUNNER_TEMP/rust-direct-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/rust-direct-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "name": "Run signed async calls with the default, closed and owned-thread standard libraries",
+        "run": "set -euo pipefail\nrust_bin=\"$(dirname \"$(rustup which rustc --toolchain 1.97.1)\")\"\npython3 -c 'from pathlib import Path; import sys; from tools.qualify_rust_standard_clocks import source_archive; source_archive(Path(sys.argv[1]))' \"$RUNNER_TEMP/rust-src.tar.xz\"\npython3 -B tools/rust_standard_sysroot_build.py --source-archive \"$RUNNER_TEMP/rust-src.tar.xz\" \\\n  --rust-bin \"$rust_bin\" --output \"$RUNNER_TEMP/rust-direct-std\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/default\" --rust-bin \"$rust_bin\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/closed\" --rust-bin \"$rust_bin\" --standard-runtime \"$RUNNER_TEMP/rust-direct-std\"\npython3 -B tools/rust_standard_sysroot_build.py --source-archive \"$RUNNER_TEMP/rust-src.tar.xz\" \\\n  --rust-bin \"$rust_bin\" --threads --output \"$RUNNER_TEMP/rust-thread-std\"\npython3 -B tools/qualify_rust_direct_async.py --native \"$RUNNER_TEMP/rust-direct-native\" \\\n  --output \"$RUNNER_TEMP/rust-direct-async/owned-thread\" --rust-bin \"$rust_bin\" --standard-runtime \"$RUNNER_TEMP/rust-thread-std\"\n",
+        "shell": "bash"
+      },
+      {
+        "if": "always()",
+        "name": "Retain the canonical ABI, original budgets and signed outcomes",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "rust-direct-async-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/rust-direct-async/*/signed.json\n${{ runner.temp }}/rust-direct-async/*/package/BUILD-*.json\n${{ runner.temp }}/rust-direct-async/*/package/build-observation.json\n${{ runner.temp }}/rust-direct-async/*/package/standard-runtime-selection.json\n${{ runner.temp }}/rust-direct-async/owned-thread/package/rust-single-root-member.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/BUILD-FAILED.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/raw-core-observation.json\n${{ runner.temp }}/rust-direct-async/owned-thread/undeclared-*/package/rust-direct-async-required-operations.json\n${{ runner.temp }}/rust-direct-async/*/inspection/logs/*emitted-wit.stdout.txt\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 65
+  },
+  "jobId": "signed-async",
+  "kind": "job",
+  "reviewReason": "Compile direct Rust async exports with each standard-library selection, verify original worker refusals, and exercise signed cancellation, deadlines and fresh activation state.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/rust-direct-async.yml"
+}

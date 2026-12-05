@@ -637,9 +637,11 @@ binary InputStream and OutputStream operations, bounded partial transfers,
 read timeouts, EOF, half-close and close. A read deadline raises
 `SocketTimeoutException` with its transferred-byte count. A refusal reports the
 confirmed prefix and whether earlier operations may have reached the peer.
-The profile permits one concurrent operation per socket and a 16 KiB transfer
-window. DNS resolution, TLS and simultaneous use of a socket have separate
-qualification requirements.
+A socket permits one read and one write at the same time, with one operation
+per direction and a 16 KiB transfer window. The socket retains both canonical
+borrows until their own calls settle. A competing operation in the same
+direction or a consuming close while a borrow is live raises a socket error.
+DNS and TLS have separate qualification requirements.
 
 Twelve fresh nodes ran the same signed component through an allowed exchange,
 a denied second destination, a read timeout after a confirmed write, another
@@ -647,3 +649,28 @@ successful exchange and publication-grant denials before guest execution.
 All 36 connections reached the permitted port. After the timeout, each node
 retained one uncertain audit outcome through its final two invocations.
 [Component, native binaries and all six measured outcomes](../testing/evidence/java-standard-socket-2026-12-03.json)
+
+A client can also construct `new Socket()`, set `SO_TIMEOUT` and connect later
+with `connect(address)` or `connect(address, timeoutMillis)`. The two-stage
+client accepts canonical dotted IPv4 addresses. `createUnresolved` produces
+an unresolved address value. Connecting it raises `UnknownHostException` and
+closes the socket before provider contact. A positive connect timeout applies
+to the dial and leaves the configured read timeout intact. After a successful
+connection, `isConnected()`, `isBound()` and `getPort()` retain their values
+after close, as on Temurin 25.
+
+The comparison used the same application source on Temurin and in the signed
+component. Four of eight runs on development hit a guest trap during a socket
+operation. With the idle-stream policy observation from PR #2305, all eight
+fresh nodes passed all ten cases, with 40 permitted connections and zero
+alternate contacts. Each node retained one unknown read outcome after the
+deliberate read timeout and shut down cleanly.
+[Signed cases, original failures and JDK comparison](../testing/evidence/java-socket-connect-lifecycle-2026-12-03.json)
+
+Two fresh standalone nodes ran 11 cases each with the signed duplex fixture.
+The peer received byte 46 from a sibling thread while authenticated provider
+inspection showed one physical connection still waiting for its read. The
+peer then released byte 47 to that reader. Both nodes finished with six
+permitted connections, zero alternate connections and a clean shutdown.
+The same ordinary Java fixture produced the same byte exchange on Temurin 25.
+[Component, JDK comparison and per-case outcomes](../testing/evidence/java-socket-duplex-2026-12-05.json)

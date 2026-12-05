@@ -182,7 +182,7 @@ class FrozenHostProfiles(unittest.TestCase):
                 self.assertIn("unknown-import", [row["classification"] for row in retained["findings"]])
 
     def test_unknown_profile_is_rejected_before_tool_dispatch(self):
-        for profile in (None, {}, "lsf-host-abi-phase3-v8", "../host-abi-phase3-v5.json"):
+        for profile in (None, {}, "lsf-host-abi-phase3-unknown", "../host-abi-phase3-v5.json"):
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temporary:
                 path = output(temporary)
                 commands = EmittedGraph((RUNTIME,))

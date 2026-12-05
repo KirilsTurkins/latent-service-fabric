@@ -352,3 +352,5 @@ fn native_thread_audit_retains_identity_outcome_and_redaction_boundaries() {
     json["identities"]["capability"]["childPointer"] = "must-not-be-recorded".into();
     assert!(serde_json::from_value::<AuditObservation>(json).is_err());
 }
+
+mod pending_streams;

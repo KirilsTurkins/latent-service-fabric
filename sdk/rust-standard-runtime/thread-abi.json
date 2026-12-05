@@ -11,7 +11,7 @@
     "observedWitComponentProducer": "0.256.0",
     "qualifiedOwnedRustComponent": false
   },
-  "engine": "48.0.10",
+  "engine": "48.0.11",
   "contextSlot": 1,
   "preservedWitBindgenContextSlot": 0,
   "contextPrefix": {

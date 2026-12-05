@@ -71,9 +71,9 @@ class HttpPhaseContract(unittest.TestCase):
 
     def test_v7_never_changes_the_frozen_default_or_old_manifest(self):
         raw = (ROOT/'wit/host-abi-phase3-v6.json').read_bytes()
-        self.assertEqual(json.loads(raw)['wasmtimeVersion'], '48.0.10')
-        self.assertEqual(raw.count(b'48.0.10'), 1)
-        self.assertEqual(hashlib.sha256(raw.replace(b'48.0.10', b'48.0.6')).hexdigest(),
+        self.assertEqual(json.loads(raw)['wasmtimeVersion'], '48.0.11')
+        self.assertEqual(raw.count(b'48.0.11'), 1)
+        self.assertEqual(hashlib.sha256(raw.replace(b'48.0.11', b'48.0.6')).hexdigest(),
             '64464b6e67fc84d6fa18495bfe8a8c00b08135aa7f8fe49bcb00039809275632')
         core=(ROOT/'crates/latent-core/src/host_profile.rs').read_text()
         self.assertIn('pub const PHASE3_HOST_ABI_CURRENT: HostAbiProfile = PHASE3_HOST_ABI_V5;',core)
@@ -120,6 +120,15 @@ class HttpPhaseContract(unittest.TestCase):
             for operation in ('namespace-enroll-inbox-source', 'read-delegated-result'):
                 self.assertEqual(operations.count(operation), 1)
                 operations.remove(operation)
+            stream = next(row for row in subject['allOf']
+                          if row['if']['properties']['capability']['const'] == 'latent:network/streams@0.1.0')
+            stream_properties = stream['then']['properties']
+            if name == 'capability-provider-binding':
+                stream_properties = stream_properties['restriction']['properties']
+            stream_ops = stream_properties['operations']['items']['enum']
+            self.assertEqual(stream_ops.count('resolve-ipv4'), 1)
+            self.assertEqual(stream_ops.index('resolve-ipv4'), stream_ops.index('connect') + 1)
+            stream_ops.remove('resolve-ipv4')
             canonical=json.dumps(value,sort_keys=True,separators=(',',':')).encode()
             self.assertEqual(hashlib.sha256(canonical).hexdigest(),identity)
 

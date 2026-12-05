@@ -17,6 +17,49 @@ public final class Capsule {
     private static int rootPhase;
     private static volatile int childPhase;
 
+    private static volatile boolean actionStarted;
+    private static volatile boolean actionReleased;
+
+    private static final class InitialAction implements java.security.PrivilegedAction<String> {
+        public String run() { return "initial"; }
+    }
+
+    private static final class WaitingAction implements java.security.PrivilegedAction<String> {
+        public String run() {
+            actionStarted = true;
+            while (!actionReleased) { /* The sibling publishes the volatile flag. */ }
+            return "managed";
+        }
+    }
+
+    @SuppressWarnings("removal")
+    private static final class InitialValue {
+        static final String VALUE = java.security.AccessController.doPrivileged(new InitialAction());
+    }
+
+    private static final class ReleaseAction implements Runnable {
+        public void run() {
+            while (!actionStarted) { /* The managed callback publishes the volatile flag. */ }
+            actionReleased = true;
+        }
+    }
+
+    @SuppressWarnings("removal")
+    private static String actions() {
+        String initial = InitialValue.VALUE;
+        Thread sibling = new Thread(new ReleaseAction());
+        sibling.start();
+        String managed = java.security.AccessController.doPrivileged(new WaitingAction());
+        try {
+            sibling.join();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(error);
+        }
+        require(actionStarted && actionReleased && !sibling.isAlive());
+        return initial + "/" + managed;
+    }
+
     private static final class Held {
         final int[] values;
         final Throwable error;
@@ -50,7 +93,7 @@ public final class Capsule {
     private Result<String, String> checked(String mode) {
         rootPhase = 1;
         require(++invocation == 1 && !started && !readerReady && local.get() == null);
-        if (mode.equals("fresh")) return Result.ok("checkpoint|fresh=1");
+        if (mode.equals("fresh")) return Result.ok("checkpoint|fresh=1|actions=" + actions());
         require(mode.equals("dependency") || mode.equals("monitor"));
         Object rendezvous = new Object();
         Object guard = new Object();

@@ -696,6 +696,49 @@ async fn connect_dropped_during_audit_retires_original_socket() {
     connect_audit_interrupted(ConnectAuditInterruption::Abandoned).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connect_hands_off_the_original_socket_after_registry_contention() {
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let registry = fixture.provider.inner.connections.clone();
+    let (reached, resume) = registry.pause_next_registration();
+    let (held, wait) = tokio::sync::oneshot::channel();
+    let before_open = registry.clone();
+    let snapshot = tokio::task::spawn_blocking(move || {
+        let _snapshot = before_open.lock_for_test();
+        held.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+    });
+    wait.await.unwrap();
+    let opening = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .expect("opening after snapshot");
+    snapshot.await.unwrap();
+    let connecting = tokio::spawn(opening);
+    let (mut peer, _) = tokio::time::timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        reached.recv_timeout(Duration::from_secs(2)).unwrap();
+        let _snapshot = registry.lock_for_test();
+        resume.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+    })
+    .await
+    .unwrap();
+
+    let handle = connecting.await.unwrap().expect("handoff after snapshot");
+    peer.write_all(b"K").await.unwrap();
+    let chunk = handle.read(1, None).unwrap().await.unwrap().unwrap();
+    assert_eq!(chunk.bytes(), b"K");
+    drop((chunk, handle, peer, session));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
 async fn connect_registration_interrupted(interruption: ConnectAuditInterruption) {
     let (fixture, listener) = fixture().await;
     let (session, control) = fixture.session(5000);
@@ -1454,9 +1497,17 @@ async fn abort_both_wakes_read_and_keeps_the_held_write_owner_until_drop() {
     peer.read_exact(&mut received).await.unwrap();
     assert_eq!(&received, b"PAID");
     let mut read = stream.read(1, None).unwrap();
-    assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
-        .await
-        .is_pending());
+    assert_eq!(fixture.provider.usage().unwrap().waiting_reads, 0);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while fixture.provider.usage().unwrap().waiting_reads == 0 {
+            assert!(poll_fn(|cx| Poll::Ready(Pin::new(&mut read).poll(cx)))
+                .await
+                .is_pending());
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("authorized read reaches its original socket");
     // The accepted but unpolled write owns its input and the original socket;
     // it never reaches the peer and holds the ordinary write slot.
     let write = stream.write(b"NEVER".to_vec(), None).unwrap();
@@ -1474,6 +1525,7 @@ async fn abort_both_wakes_read_and_keeps_the_held_write_owner_until_drop() {
         .unwrap();
     assert_eq!(failure.code, StreamErrorCode::Cancelled);
     assert!(failure.may_have_applied);
+    assert_eq!(fixture.provider.usage().unwrap().waiting_reads, 0);
     assert_eq!(fixture.provider.usage().unwrap().pending_operations, 1);
     assert_eq!(fixture.pools.snapshot().unwrap().connections, 1);
     assert!(control.budget.host_memory_bytes() > baseline);
@@ -1769,6 +1821,67 @@ async fn send_shutdown_future_uses_the_original_budget_before_dispatch() {
     assert_eq!(pending, 0);
     assert_eq!(state, StreamState::Open);
     assert_eq!(&bytes, b"LIVE");
+}
+
+#[tokio::test]
+async fn read_reserves_both_original_buffers_before_consuming_peer_bytes() {
+    let (fixture, listener) = fixture().await;
+    let (session, control) = fixture.session(5000);
+    let session_bytes = control.native_session_bytes();
+    let stream = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut peer, _) = listener.accept().await.unwrap();
+    let baseline = control.budget.host_memory_bytes();
+    let paid = |width| {
+        let read = stream.read(width, None).unwrap();
+        let delta = control.budget.host_memory_bytes() - baseline;
+        drop(read);
+        assert_eq!(control.budget.host_memory_bytes(), baseline);
+        delta
+    };
+    let small = paid(256);
+    let large = paid(16 * 1024);
+    assert_eq!(large - small, 2 * (16 * 1024 - 256));
+
+    // The peer supplies this byte only once. The refused preparation must leave it available.
+    peer.write_all(b"K").await.unwrap();
+    let available = control.budget.remaining_at(Instant::now()).memory_bytes;
+    let padding = control
+        .budget
+        .reserve_host_memory(available - (large - 1))
+        .unwrap();
+    let before = control.budget.host_memory_bytes();
+    let rejected = stream.read(16 * 1024, None).err().unwrap();
+    assert_eq!(rejected.code, StreamErrorCode::Exhausted);
+    assert_eq!(rejected.accepted_prefix_bytes, 0);
+    assert!(!rejected.may_have_applied);
+    assert_eq!(control.budget.host_memory_bytes(), before);
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 0);
+    assert_eq!(stream.inspect().state, StreamState::Open);
+    let admitted = stream.read(256, None).unwrap();
+    assert_eq!(control.budget.host_memory_bytes(), before + small);
+    drop(admitted);
+    drop(padding);
+
+    let mut chunk = stream
+        .read(16 * 1024, None)
+        .unwrap()
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&*chunk.copy_bytes().unwrap(), b"K");
+    drop(chunk);
+    stream.close().await.unwrap();
+    drop(peer);
+    assert_eq!(control.budget.host_memory_bytes(), session_bytes);
+    drop(session);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -4,6 +4,9 @@
  */
 #ifndef LSF_C_STANDARD_STREAMS_H
 #define LSF_C_STANDARD_STREAMS_H
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+#include <lsf/named-ipv4.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/socket.h>
@@ -50,6 +53,20 @@ int __lsf_c_net_setsockopt(int, int, int, const void *, socklen_t);
 #define MSG_NOSIGNAL 0x4000
 #elif MSG_NOSIGNAL != 0x4000
 #error incompatible MSG_NOSIGNAL value for the C stream profile
+#endif
+
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+/* WASI preview1 omits these names; values match the pinned musl socket ABI. */
+#ifndef SO_ERROR
+#define SO_ERROR 4
+#elif SO_ERROR != 4
+#error incompatible SO_ERROR value for the nonblocking C stream profile
+#endif
+#ifndef MSG_DONTWAIT
+#define MSG_DONTWAIT 0x0040
+#elif MSG_DONTWAIT != 0x0040
+#error incompatible MSG_DONTWAIT value for the nonblocking C stream profile
+#endif
 #endif
 
 /* These absent WASI declarations can be named but are never silently served. */

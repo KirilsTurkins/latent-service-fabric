@@ -1,0 +1,55 @@
+name: Qualify the optional nonblocking stream companion
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/nonblocking-streams.yml'
+      - 'wit/platform/network*/**'
+      - 'wit/host-abi-phase3-v8.json'
+      - 'crates/latent-streams/**'
+      - 'crates/latent-capabilities/src/broker/network*'
+      - 'crates/latent-capabilities/src/broker/network/**'
+      - 'crates/latent-wasmtime/src/host/networking*'
+      - 'crates/latent-wasmtime/src/host/networking/**'
+      - 'crates/latent-wasmtime/tests/outbound_streams*'
+      - 'crates/latent-wasmtime/tests/outbound_streams/**'
+
+permissions:
+  contents: read
+
+jobs:
+  signed-companion:
+    name: Signed original-socket handoff, immediate transfers and poll
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: lsf-ci-dependencies-v2
+          shared-key: host-correctness
+          key: ubuntu-24.04
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-targets: true
+      - name: Exercise the bounded physical TCP provider and original v1 controls
+        run: cargo test --locked -p latent-streams --features development-outbound --lib
+      - name: Check the exact nominal resources and signed package inputs
+        run: cargo test --locked -p latent-packaging --lib companion_requires_exact_original_authority_flag_order_and_affine_handles
+      - name: Execute the signed mixed-version guest with real TCP peers
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked -p latent-wasmtime --test outbound_streams -- --nocapture 2>&1 | tee "$RUNNER_TEMP/nonblocking-streams.log"
+      - name: Retain the original signed invocation and peer outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nonblocking-streams-${{ github.sha }}
+          path: ${{ runner.temp }}/nonblocking-streams.log
+          if-no-files-found: warn
+          retention-days: 7

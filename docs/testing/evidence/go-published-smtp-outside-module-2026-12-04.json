@@ -1,0 +1,247 @@
+{
+  "issue": 740,
+  "compilerSource": "3a0aa86c899502b58aca93a5a6dd63f80e62934a",
+  "referenceCompilerSource": "8efc44ca39f66656405479608e194d5d26734964",
+  "nativeSource": "58c11f86b1423936209c6cd38c872df9874d18c7",
+  "nativeFeature": "development-outbound-streams",
+  "reportDigest": "sha256:79dea1bdd0d05e9e1ca57691e10adcd39e21638109ba16a20b2582a70da5b708",
+  "hostProfile": "Go 1.27.4 / go-component-activation-v7",
+  "build": "Local source directory removed following dependency review and before offline compilation. Each component has its own original build identity.",
+  "perVariant": {
+    "moduleSources": [
+      {
+        "module": "github.com/emersion/go-smtp",
+        "version": "v0.26.0",
+        "path": "client.go",
+        "digest": "sha256:a1d60f1e4499c13ea5195e89067ea067d98d4024892cf67063950f7555f1e19b",
+        "size": 27753
+      },
+      {
+        "module": "github.com/emersion/go-sasl",
+        "version": "v0.0.0-20241020182733-b788ff22d5a6",
+        "path": "sasl.go",
+        "digest": "sha256:8ebb9e2fa76be5f335df941f439d3dcd8e438f3433b5e2b4830c04905efc1897",
+        "size": 1760
+      },
+      {
+        "module": "github.com/reactivex/rxgo/v2",
+        "version": "v2.5.0",
+        "path": "observable_operator.go",
+        "digest": "sha256:ea8113d12a6cee90ad0de05dbf4c8d680091ef931b77b68226cb7f238b8e786b",
+        "size": 79102
+      },
+      {
+        "module": "github.com/cenkalti/backoff/v4",
+        "version": "v4.3.0",
+        "path": "timer.go",
+        "digest": "sha256:573cf5acb47aed687ec55dededb00a18ad82429ee9ad0e9ca60c4872197a2c89",
+        "size": 750
+      }
+    ],
+    "nativeBinaries": {
+      "latent": "sha256:43f3629139af3d28e0e20341c6b2039928a119b7c99803262ca59ff539405625",
+      "latentd": "sha256:bff769bea80601c8d75bf591d8e1143e8e84f9c7e5cdd70dd1c270df8c17f40a",
+      "capsule_authoring": "sha256:831efc94db8cb884d3fd13b1bd12db7ce314c9d29eaa13d9e1703370b127a0aa"
+    },
+    "runtimeLimits": {
+      "tasks": 16,
+      "executors": 2,
+      "queuedWork": 16,
+      "waits": 4,
+      "timers": 2,
+      "results": 2,
+      "nativeOwners": 2
+    },
+    "cases": [
+      {
+        "case": "missing-grant",
+        "value": null,
+        "errorCode": "permission-denied",
+        "exitCode": 4,
+        "peerContacts": [
+          0,
+          0
+        ],
+        "chargedRequests": 0
+      },
+      {
+        "case": "http-get-only",
+        "value": [
+          "published-smtp-stream-denied"
+        ],
+        "errorCode": null,
+        "exitCode": 0,
+        "peerContacts": [
+          0,
+          0
+        ],
+        "chargedRequests": 0
+      },
+      {
+        "case": "allowed",
+        "value": [
+          "published-smtp-plain"
+        ],
+        "errorCode": null,
+        "exitCode": 0,
+        "peerContacts": [
+          1,
+          0
+        ],
+        "chargedRequests": 1
+      },
+      {
+        "case": "alternate",
+        "value": [
+          "published-smtp-stream-denied"
+        ],
+        "errorCode": null,
+        "exitCode": 0,
+        "peerContacts": [
+          0,
+          0
+        ],
+        "chargedRequests": 0
+      },
+      {
+        "case": "fresh-allowed",
+        "value": [
+          "published-smtp-plain"
+        ],
+        "errorCode": null,
+        "exitCode": 0,
+        "peerContacts": [
+          1,
+          0
+        ],
+        "chargedRequests": 1
+      },
+      {
+        "case": "revoked",
+        "value": null,
+        "errorCode": "permission-denied",
+        "exitCode": 4,
+        "peerContacts": [
+          0,
+          0
+        ],
+        "chargedRequests": 0
+      }
+    ],
+    "acceptedConnections": 2,
+    "alternateConnections": 0,
+    "streamOwners": 0,
+    "quarantinedConnections": 0,
+    "cleanShutdown": true
+  },
+  "variants": {
+    "original": {
+      "library": {
+        "module": "outside.example.test/mail-client",
+        "version": "v0.0.0",
+        "artifact": "go-module/551e121aea9f9580b4941099",
+        "sourceDigest": "sha256:bde007ec0648a211572047814c404117b860c4f57499e6b1850edcc439ecbf8e",
+        "moduleManifestDigest": "sha256:dd14ac6eb7cbfdebe95572f98c52b47b9b0f2e7a631a2624fdcd9b3d522c6dad",
+        "entrySourceDigest": "sha256:a1d3f4d66e33a7b8b7016278dca685cc7b6741cf1a45bb447c060da01cc4b476",
+        "originalDirectoryRemovedBeforeBuild": true
+      },
+      "component": "sha256:976976d0c851eb62884b46780f241cc90c45a2d103ef8a1500d209657bd6e9fb",
+      "componentBytes": 10495039,
+      "nativeGraphDigest": "sha256:7c58b27f09ad1ca95c729469abf54ea85b576e195f933fa291965da99c835a24",
+      "dependencyLockDigest": "sha256:c324d233f2dc7247fe8b886fff3e07b88af7e6c0a8466d1a3ee83f134ab308be",
+      "transitiveEdges": [
+        {
+          "dependency": "github.com/emersion/go-sasl@v0.0.0-20241020182733-b788ff22d5a6",
+          "minimumVersion": "v0.0.0-20241020182733-b788ff22d5a6",
+          "nativeToolchainDirective": false,
+          "owner": "github.com/emersion/go-smtp@v0.26.0",
+          "selected": "go-module/3029a45dfbeb46ffac5456df"
+        },
+        {
+          "dependency": "github.com/cenkalti/backoff/v4@v4.0.0",
+          "minimumVersion": "v4.0.0",
+          "nativeToolchainDirective": false,
+          "owner": "github.com/reactivex/rxgo/v2@v2.5.0",
+          "selected": "go-module/4af80b5daac8f64f9ef4b2cd"
+        },
+        {
+          "dependency": "github.com/emersion/go-smtp@v0.26.0",
+          "minimumVersion": "v0.26.0",
+          "nativeToolchainDirective": false,
+          "owner": "outside.example.test/mail-client@v0.0.0",
+          "selected": "go-module/e8c301e6537ac1ae491986be"
+        },
+        {
+          "dependency": "github.com/reactivex/rxgo/v2@v2.5.0",
+          "minimumVersion": "v2.5.0",
+          "nativeToolchainDirective": false,
+          "owner": "outside.example.test/mail-client@v0.0.0",
+          "selected": "go-module/ba869f0334fb902d63e2a41c"
+        },
+        {
+          "dependency": "github.com/cenkalti/backoff/v4@v4.3.0",
+          "minimumVersion": "v4.3.0",
+          "nativeToolchainDirective": false,
+          "owner": "outside.example.test/mail-client@v0.0.0",
+          "selected": "go-module/4af80b5daac8f64f9ef4b2cd"
+        }
+      ],
+      "authoringObservationDigest": "sha256:9369d7b9365e60ab5eff30969ccab52973cc131a98832168a0844c3c1a4d4412",
+      "previousIndependentComponent": "sha256:81b61247ed4e4043e8eafcd1db3877fe1568de1a434b4baf1024c7620f4a9053"
+    },
+    "renamed": {
+      "library": {
+        "module": "owner.invalid/renamed-smtp",
+        "version": "v0.0.0",
+        "artifact": "go-module/d1b067947f2684a439c3dd20",
+        "sourceDigest": "sha256:bde007ec0648a211572047814c404117b860c4f57499e6b1850edcc439ecbf8e",
+        "moduleManifestDigest": "sha256:83a40a74e2d4d8f3e796871a97fda10b71f3f3e7d519a2494e97ff8c2403ab76",
+        "entrySourceDigest": "sha256:5c72196fd4608b4d13d2655cfa7baa423e71bb74a21eff7fcdba118689f0baa0",
+        "originalDirectoryRemovedBeforeBuild": true
+      },
+      "component": "sha256:80245b8e78fdd1f01683b57c9e9b52a5be457d8912b7e1d86976137804e01a86",
+      "componentBytes": 10494974,
+      "nativeGraphDigest": "sha256:c4919cd9e17c391a783546c1698edc8eef78fdd86f8a49f051d0c39099cf1fae",
+      "dependencyLockDigest": "sha256:8bbe0174939cc84a12f95bd5732dd9207c0d4d72ad5aa7034034492382a70e8b",
+      "transitiveEdges": [
+        {
+          "dependency": "github.com/emersion/go-sasl@v0.0.0-20241020182733-b788ff22d5a6",
+          "minimumVersion": "v0.0.0-20241020182733-b788ff22d5a6",
+          "nativeToolchainDirective": false,
+          "owner": "github.com/emersion/go-smtp@v0.26.0",
+          "selected": "go-module/3029a45dfbeb46ffac5456df"
+        },
+        {
+          "dependency": "github.com/cenkalti/backoff/v4@v4.0.0",
+          "minimumVersion": "v4.0.0",
+          "nativeToolchainDirective": false,
+          "owner": "github.com/reactivex/rxgo/v2@v2.5.0",
+          "selected": "go-module/4af80b5daac8f64f9ef4b2cd"
+        },
+        {
+          "dependency": "github.com/emersion/go-smtp@v0.26.0",
+          "minimumVersion": "v0.26.0",
+          "nativeToolchainDirective": false,
+          "owner": "owner.invalid/renamed-smtp@v0.0.0",
+          "selected": "go-module/e8c301e6537ac1ae491986be"
+        },
+        {
+          "dependency": "github.com/reactivex/rxgo/v2@v2.5.0",
+          "minimumVersion": "v2.5.0",
+          "nativeToolchainDirective": false,
+          "owner": "owner.invalid/renamed-smtp@v0.0.0",
+          "selected": "go-module/ba869f0334fb902d63e2a41c"
+        },
+        {
+          "dependency": "github.com/cenkalti/backoff/v4@v4.3.0",
+          "minimumVersion": "v4.3.0",
+          "nativeToolchainDirective": false,
+          "owner": "owner.invalid/renamed-smtp@v0.0.0",
+          "selected": "go-module/4af80b5daac8f64f9ef4b2cd"
+        }
+      ],
+      "authoringObservationDigest": "sha256:8e049229268f5400738a52eb07c127d3f19829eb5b9f420681a2354939553a12",
+      "previousIndependentComponent": "sha256:c7abd0cc0ff24ee4526d71e44d45a57ad6685c71670d5ec69683e511efaab9eb"
+    }
+  }
+}

@@ -121,10 +121,29 @@ def pending_deadline_contract(connection: bytes) -> None:
         raise ValueError('go-network-deadline-pending-drift')
     # The exception must not move to Go's read or write operation. Checking the
     # actual caller bindings also prevents a direction renumbering from passing.
-    for operation, direction in (('read', 0), ('write_from', 1), ('ready', 2)):
-        bodies = re.findall(rb'(?ms)^    fn ' + operation.encode() + rb'\(\n.*?^    \}', connection)
+    def method_body(name):
+        pattern = rb'(?ms)^    fn ' + name + rb'(?:<[^\n()]+>)?\([^\n]*\n.*?^    \}'
+        matches = re.findall(pattern, connection)
+        if len(matches) != 1:
+            raise ValueError('go-network-deadline-pending-directions')
+        return matches[0]
+
+    callers = (b'read', b'write_from', b'ready')
+    if re.search(rb'(?m)^    fn (?:read_with|write_with)<', connection):
+        # Both blocking entry points must pass the caller's timeout and disable
+        # would-block handling before the shared v1/v2 code acquires Pending.
+        for method, forwarded in (
+                (b'read', b'self.read_with(maximum, timeout, std::convert::identity, None)'),
+                (b'write_from', b'self.write_with(maximum, timeout, produce, std::convert::identity, None)')):
+            body = method_body(method).split(b'{', 1)[-1].rsplit(b'}', 1)[0].strip()
+            if body != forwarded:
+                raise ValueError('go-network-deadline-pending-directions')
+        callers = (b'read_with', b'write_with', b'ready')
+
+    for direction, method in enumerate(callers):
+        body = method_body(method)
         marker = f'let pending = self.connection.pending({direction}, timeout)?;'.encode()
-        if len(bodies) != 1 or bodies[0].count(marker) != 1:
+        if body.count(marker) != 1 or body.count(b'self.connection.pending(') != 1:
             raise ValueError('go-network-deadline-pending-directions')
 
 

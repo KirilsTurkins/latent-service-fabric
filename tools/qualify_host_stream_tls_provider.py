@@ -49,6 +49,7 @@ ABORT_CASES = frozenset("tests::sockets::" + name for name in (
     "abort_both_unpolled_tls_control_releases_slot_without_dispatch",
     "abort_both_after_tls_peer_close_notify_retires_original_owner",
     "abort_both_cancels_tls_ciphertext_flush_under_real_backpressure",
+    "unavailable_completion_audit_preserves_accepted_tls_plaintext",
     "dropped_write_with_synthetically_held_tls_ciphertext_retains_original_owners",
 ))
 KERNEL_CASE = 'tests::kernel::current_linux_pressure_and_active_close_distinguish_kernel_tail_from_fd_refund'

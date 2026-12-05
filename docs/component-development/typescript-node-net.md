@@ -58,6 +58,16 @@ A positive accepted prefix conservatively sets the public possible-effect flag;
 the original native prefix and flag remain available separately. `bytesWritten`
 counts WIT-confirmed accepted bytes rather than promising Node's intermediate
 queued/dispatched counter implementation.
+A new socket reports `readableFlowing === null` and `isPaused() === false`.
+Explicit `pause()` keeps the socket paused when another data listener is
+registered. `readableLength` exposes the bytes held for the consumer.
+The signed paused-read case observed one buffered byte until `resume()` and
+zero bytes as the listener received that byte. `writableNeedDrain` reports
+pressure on the socket whose outgoing queue reached its high-water mark.
+The signed pair sent 65,535 bytes and one byte on separate sockets and
+observed the pressure clear before the first socket's write callback.
+[Component identity and observed socket states](../testing/evidence/typescript-socket-flow-state-2026-12-05.json)
+
 When backpressure clears, `drain` precedes the callback for the final write that
 emptied the buffer. Calling `end()` while that write is pending suppresses the
 late `drain`; neither event order releases the original operation or borrow early.
@@ -84,7 +94,9 @@ operations per Socket, 16 shared queued write and pending end-callback records
 transfer. End callbacks hold their original record through callback return;
 throws or uncertain scheduling retain it with the quarantined socket. Queued
 empty-write callback records remain reserved until their actual callback job
-returns. Original runtime budgets can refuse earlier than these port ceilings.
+returns. If scheduling an empty or failed write callback throws after retaining
+its job, later delivery of that job releases its socket tail. The user callback
+stays inactive and the original write record stays charged. Original runtime budgets can refuse earlier than these port ceilings.
 If the built-in resume job is refused and that same refusal escapes listener
 registration without a later successful resume, the new data listener is
 removed. Overridden resume methods that replace the exception retain the
@@ -102,6 +114,13 @@ sockets before encoding a string or copying a byte view. Truncated hex and
 base64 inputs use their actual decoded length. When a copy fails before the
 record enters the queue, the next caller can use the reservation. A failure
 with an uncertain queue insertion keeps the charge through close.
+
+A write attempted on a closed socket or after end reserves one of the same
+16 records before scheduling its error notification. A full queue reports
+`ERR_LSF_RESOURCE_EXHAUSTED` immediately. An admitted notification holds the
+record while the callback runs, including reentrant writes. If the scheduler
+throws after retaining a job, its callback stays inactive and the original
+slot stays charged for the activation.
 
 A signed guest filled the shared queue with 65,535 bytes on one stream and
 one decoded byte on its sibling. With one byte free, the sibling refused a
@@ -411,6 +430,17 @@ client connects, half-closes and reads peer EOF. The same client receives
 revocation, the driver checks the original destination again, deletes the
 deployment and verifies clean shutdown. The run writes its measured outcomes
 and component digest to `$work/result/result.json`.
+
+Pass `--drain-provider` to the same command to hold the peer open after the
+client's send half-close. The driver waits for the signed invocation's read
+attempt in the tenant audit and for a live pending operation in node usage
+before it sends `SIGUSR2`. It records the interrupted read, the original
+invocation's charge, the drain status and the refusal of a fresh invocation
+while the provider is stopped. It then stops the node, waits for its configured
+clock lease and reopens the same protected configuration. The original signed
+publication must reach the peer again under its existing grant before revocation.
+The per-read observations are in `operator-drain.json` and the successful
+restart is recorded in `result.json`.
 
 The [standalone run](../testing/evidence/stream-operator-standard-client-2026-12-03.json)
 records the selected npm source, signed publication and native executable

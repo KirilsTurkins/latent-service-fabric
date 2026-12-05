@@ -296,3 +296,64 @@ grant. A synchronous public WIT entry is refused for the selected HTTP profile.
 The default pure templates keep their original synchronous contract. Follow the
 profile guide for preparation, explicit `--http-runtime` selection and current
 qualification limits; generator controls alone do not establish HTTP execution.
+
+## Captured allocation on a logical worker
+
+A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside
+the ordinary thread profile. Declare and review the library through Cargo
+before building offline. The normal qualification programme captures a fresh
+crate name, moves the source directory, then builds from the accepted bytes.
+
+The signed example uses two default `futures_executor::ThreadPool` instances.
+One worker waits on a standard channel. The other sends 41. The first worker
+allocates a vector containing 41, 42 and 43, returns their sum and drops the
+vector. The host Rust reference returns the same 126. Cold, warm and fresh
+signed calls use the original activation budgets.
+
+## Direct Rust async exports
+
+A standalone Rust component can declare an async WIT export and implement it
+with an ordinary Rust `async fn`. The pinned `wit_bindgen::generate!` macro
+generates the callback for the component model. Local variables can live across
+an await. A caller cancels an invocation through its original activation ID.
+
+The maintained target is `wasm32-unknown-unknown`. The owned-thread template
+records it in the `target` field of `capsule-project.json`. Older projects can
+omit the field. Cargo resolution and compilation both reject an unsupported
+target. The build observation records the actual target and component digest.
+
+The signed example reverses Unicode scalar values across two yields. It also
+returns a declared error, cancels an observed running call, expires a separate
+call at 50 ms and checks fresh state after both interruptions. Both the default
+guest profile and the source-built `rust-standard-closed-v1` library pass all
+seven invocations on a daemon built with support for logical workers.
+
+An owned standard library prepared with `tools/rust_standard_sysroot_build.py
+--threads` includes a single-root member for worlds whose exports are all async
+and which have no imports. The ordinary SDK selects it from the resolved WIT.
+`rust-single-root-member.json` records the library actually linked, including
+its compiler, source and prepared build identities. Each signed activation can
+retain ordinary scalar thread-local state across canonical callbacks.
+
+Thread creation, blocking waits and thread-local values that need a destructor
+require the worker runtime. If the compiled direct export or a dependency
+reaches one of those operations, the SDK records the original core digest and
+the `rust-owned-direct-async-requires-worker` refusal before packaging.
+The `rust-direct-async-required-operations.json` receipt lists every worker
+operation retained in that core, including `thread-spawn` for an ordinary
+`std::thread::spawn` call. The signed default
+ThreadPool programme uses the worker member and its catalogue.
+
+The [qualification record](../testing/evidence/rust-direct-canonical-async-2026-12-03.json)
+from the earlier two-profile run includes the signed components, emitted
+callback and measured root budgets. The current [signed workflow](../../.github/workflows/rust-direct-async.yml)
+retains the three build results and the compiler evidence for each refused worker operation.
+
+The worker profile also runs a captured application-owned Cargo library on two
+ordinary `futures_executor::ThreadPool` instances. One worker releases a mutex
+through `Condvar::wait_timeout_while` and the other acquires it, publishes a
+value, and signals the first. A second wait times out and `std::thread::sleep`
+uses a monotonic lower bound. The workers observe distinct thread IDs and
+independent scalar thread-local values across the waits. Cold, warm and
+post-error invocations returned the same result and physically retired.
+[Signed worker and native-library results](../testing/evidence/rust-timed-workers-2026-12-05.json)

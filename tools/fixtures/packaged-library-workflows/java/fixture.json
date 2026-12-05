@@ -1,0 +1,119 @@
+{
+  "entry": "dev/latent/app/Capsule.java",
+  "upstream": {
+    "repository": "ralfstx/minimal-json",
+    "revision": "5518c876226ae07f8291d6b41209bc3c979f4a55"
+  },
+  "files": {
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/Json.java": {
+      "target": "com/eclipsesource/json/Json.java",
+      "sha256": "49d75151dd6088bba85b277e2b37191b398d5fd5792c0b67d77aa63baa3c2128"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonArray.java": {
+      "target": "com/eclipsesource/json/JsonArray.java",
+      "sha256": "853cba66af501a12f45da1c84511c3dccbd2d743db0c265e432ca65f32846c97"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonHandler.java": {
+      "target": "com/eclipsesource/json/JsonHandler.java",
+      "sha256": "ab3cdf979eec4161b078cbb6a3adbc0d7f754b18e6a2324bafa98bfc5283ebc7"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonLiteral.java": {
+      "target": "com/eclipsesource/json/JsonLiteral.java",
+      "sha256": "1f8f22672c646af742fb79c2599ed12eabb403cb631666852e0d6c58243bb060"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonNumber.java": {
+      "target": "com/eclipsesource/json/JsonNumber.java",
+      "sha256": "f3fa7514aeef953203c6e76198a1a55dc7cb24b91ae64681da6926c9f8de7240"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonObject.java": {
+      "target": "com/eclipsesource/json/JsonObject.java",
+      "sha256": "b9f587851059abe6990ce77b1f8cf2b7c349915d873123517387f0f1e680f319"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonParser.java": {
+      "target": "com/eclipsesource/json/JsonParser.java",
+      "sha256": "615e22b22b29bed8d3daa0f875c90e86a7bcc15f5e8edd65554eebe8f1434ab4"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonString.java": {
+      "target": "com/eclipsesource/json/JsonString.java",
+      "sha256": "d26a4554f6d3b34a3879b8deb4bf31003ac3e68c3a07c5d32802c2b97a97140c"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonValue.java": {
+      "target": "com/eclipsesource/json/JsonValue.java",
+      "sha256": "d54682b517cc77b7acf0e1352ddebbda6929e9b8a6008a8fb3d571cc557f5e7c"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/JsonWriter.java": {
+      "target": "com/eclipsesource/json/JsonWriter.java",
+      "sha256": "a49c34970a7bfd89f645f8126fcc5b03ac5f9b5e6406fca6506e88438410f23a"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/Location.java": {
+      "target": "com/eclipsesource/json/Location.java",
+      "sha256": "7675bdc0c39b38c6538869436f94e5b681669f6d27a9d9abcd3f06fdceaad801"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/ParseException.java": {
+      "target": "com/eclipsesource/json/ParseException.java",
+      "sha256": "40a8bd5b0cca8b2d6836e100d568548bf1eaad3be734037966a8b48105b495f1"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/PrettyPrint.java": {
+      "target": "com/eclipsesource/json/PrettyPrint.java",
+      "sha256": "c9e0dd9c289230653ce782082a69638fc629e79be3bb9ac14ee9c3a63853e6cc"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/WriterConfig.java": {
+      "target": "com/eclipsesource/json/WriterConfig.java",
+      "sha256": "afe02304ceb148cd8b44aed907116c58dc6ea2e42da8d8885acf9b7b5c482c4b"
+    },
+    "com.eclipsesource.json/src/main/java/com/eclipsesource/json/WritingBuffer.java": {
+      "target": "com/eclipsesource/json/WritingBuffer.java",
+      "sha256": "f6e43e23eae43128022b82fd3bddb1946eea44bf664254f0a02db0c65d0d10da"
+    }
+  },
+  "payloads": {
+    "tests/0-input.json": [
+      "[\"Ada\"]"
+    ],
+    "tests/0-expected.json": [
+      {
+        "ok": "Ada"
+      }
+    ],
+    "tests/1-input.json": [
+      "[\"Grüße\"]"
+    ],
+    "tests/1-expected.json": [
+      {
+        "ok": "Grüße"
+      }
+    ],
+    "tests/2-input.json": [
+      "{\"unclosed\":"
+    ],
+    "tests/2-expected.json": [
+      {
+        "err": "Provide one JSON string."
+      }
+    ],
+    "tests/outside-0-input.json": [
+      "[\"Lyon\"]"
+    ],
+    "tests/outside-0-expected.json": [
+      {
+        "ok": "Lyon"
+      }
+    ],
+    "tests/outside-1-input.json": [
+      "[\"Zoë\"]"
+    ],
+    "tests/outside-1-expected.json": [
+      {
+        "ok": "Zoë"
+      }
+    ],
+    "tests/outside-2-input.json": [
+      "[\"東京\"]"
+    ],
+    "tests/outside-2-expected.json": [
+      {
+        "ok": "東京"
+      }
+    ]
+  }
+}

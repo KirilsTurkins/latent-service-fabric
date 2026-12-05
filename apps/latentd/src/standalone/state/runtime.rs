@@ -215,6 +215,12 @@ impl StandaloneStateRuntime {
         ))
     }
 
+    pub(in crate::standalone) fn storage_observer(
+        &self,
+    ) -> std::sync::Weak<latent_state::protected_store::ProtectedStoreOwner> {
+        Arc::downgrade(&self.kernel.store)
+    }
+
     pub(in crate::standalone) fn transaction_http(
         &self,
     ) -> Option<super::super::http::transaction::Services> {

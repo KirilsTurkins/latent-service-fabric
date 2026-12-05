@@ -147,6 +147,7 @@ tasks.register('captureRuntime') {
 
 
 _CENTRAL = "https://repo.maven.apache.org/maven2"
+CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2"
 _PUBLIC_HTTP_STATUS = re.compile(
     rb"(?m)^[ \t]*> Could not (?:GET|HEAD) '([^'\s]+)'\.(?: |[\r]?\n[ \t]*> )"
     rb"Received status code (429|502|503|504) from server:[^\r\n]*\r?$"
@@ -159,15 +160,16 @@ def resolution_failure(result, config, authenticated):
     repositories = config["repositories"]
     if (result.returncode != 1 or authenticated or len(repositories) != 1
             or set(repositories[0]) != {"id", "url"}
-            or repositories[0]["url"] not in (_CENTRAL, _CENTRAL + "/")):
+            or repositories[0]["url"].removesuffix("/") not in (_CENTRAL, CENTRAL_MIRROR)):
         return generic
 
     # Only an explicitly requested artifact on the selected public origin can
     # produce a public category. Diagnostics from other feeds stay private.
+    origin = repositories[0]["url"].removesuffix("/")
     declared = set()
     for dep in config["dependencies"]:
         group, name, version = dep["group"].replace(".", "/"), dep["name"], dep["version"]
-        stem = f"{_CENTRAL}/{group}/{name}/{version}/{name}-{version}"
+        stem = f"{origin}/{group}/{name}/{version}/{name}-{version}"
         declared.update((stem + suffix).encode("ascii") for suffix in (".jar", ".pom", ".module"))
     statuses = set()
     for output in (result.stdout, result.stderr):

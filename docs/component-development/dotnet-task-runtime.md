@@ -1,5 +1,31 @@
 # Ordinary managed tasks without HTTP authority
 
+An ordinary `System.Threading.PeriodicTimer` can start disabled, accept a new
+period, and deliver its next tick to a pending caller. Cancelling one wait
+returns its original cancellation token. The next wait can still receive a
+tick. Only one consumer can wait at a time. Disposing from a queued sibling
+completes the pending wait with `false`, and later waits also return `false`.
+
+These three cases ran from identical C# library source on the stock .NET
+10.0.100 SDK and the signed NativeAOT component. The combined workload
+executed 69 node calls, including 37 managed cases. Each released its observed
+cell, queue and reserved quota. [Signed PeriodicTimer observations](../testing/evidence/dotnet-periodic-timer-2026-12-05.json)
+
+Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
+acquisitions while it waits. A queued task can take the same lock and call
+`Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth
+before returning. Each pending waiter has its own signal in CoreLib's condition
+queue. A pulse with no waiting caller expires, and a finite timeout returns
+`false` after reacquisition.
+
+On December 4 the captured NuGet application passed 34 managed Task cases in
+66 signed node calls. Four cases covered a single pulse, a 25 ms timeout with a
+runnable sibling, two waiters receiving `PulseAll`, and lock ownership and
+argument validation. Each managed case released its observed cells, queue and
+reserved quota. The earlier component returned a declared error from the
+single-pulse case. The [signed results and CoreLib identities](../testing/evidence/dotnet-monitor-condition-2026-12-04.json)
+include both components and the measured cost of each monitor call.
+
 The selected NativeAOT profile supports synchronous `Task.WaitAny` over
 ordinary managed tasks. A pending sibling can finish or fault, a requested
 timeout returns `-1`, and cancelling a pending wait propagates the caller's
@@ -236,7 +262,7 @@ relabel this historical CLR reference or its v1 candidate.
 
 [#746](https://github.com/KirilsTurkins/latent-service-fabric/issues/746) remains
 open. This finite queue/join programme does not establish compiler-safe CPU
-preemption without yields, parked Monitor.Wait or Thread behavior, logical
+preemption without yields, general Thread behavior, logical
 ThreadLocal isolation, complete periodic/reset/disposal races, accepted background
 work after root return, cross-tenant late-wake fences, or complete queue/GC/stack
 admission and exhaustion costs. Standard sockets/DNS/TLS retain their separate

@@ -28,7 +28,7 @@ from tools.build_process_signals import owned_cancellation
 SOURCE_ALLOWLIST = (
     ".cargo", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml",
     "apps", "crates", "tools", "schemas", "wit", "api", "sdk/rust", "sdk/rust-guest",
-    "sdk/rust-standard-stdio", "examples",
+    "sdk/rust-standard-stdio", "sdk/rust-standard-network", "examples",
 )
 REVISION = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 SEGMENT = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")

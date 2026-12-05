@@ -27,7 +27,7 @@ SOURCE = 'examples/java-http-fiber-lifecycle/Capsule.java'
 WORLD = 'examples/java-standard-http/world.wit'
 MAX_SECONDS = 1800
 MATERIALS = tuple(dict.fromkeys((*RECIPE, SOURCE, WORLD, 'tools/java_standard_http_library.py',
-    'tools/java_standard_http_project.py', 'tools/java_standard_http_node.py',
+    'tools/java_standard_http_project.py', 'tools/java_standard_http_node.py', 'tools/java_public_maven_fixture.py',
     'tools/java_http_fiber_node.py', 'tools/qualify_java_http_fibers.py',
     'tools/java_replay_materials.py', 'tools/java_fiber_native_products.py',
     'tools/java_http_refusal_diagnostic.py', 'tools/standard_http/peer.py', 'tools/standard_http/protocol.py',

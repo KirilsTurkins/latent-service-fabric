@@ -31,6 +31,9 @@ pub struct StreamUsage {
     pub owners: usize,
     pub connections: usize,
     pub pending_operations: usize,
+    /// Authorized blocking reads waiting for readiness on their original socket.
+    #[serde(skip)]
+    pub waiting_reads: usize,
     pub retained_chunks: usize,
     pub accepted_write_bytes: u64,
     /// Cumulative ORIGINAL IoTransfer input credit, not peer-delivered bytes.

@@ -265,8 +265,39 @@ WAIT_ANY_CLEANUP_EXPECTED = {
     },
 }
 
+MONITOR_WAIT_EXPECTED = {
+    **WAIT_ANY_CLEANUP_EXPECTED,
+    'patch': 'latent.dotnet.wait-all.v9',
+    'profile': 'dotnet-aggregate-task-wait-candidate-v9',
+    'monitorWait': {'originalMethods': [{'method': 'System.Threading.Condition/Waiter '
+                                    'System.Threading.Condition::GetWaiterForCurrentThread()',
+                          'ilBytes': 28,
+                          'ilSha256': 'sha256:ceea793be05815d685d768a551baaeae72f8b7b297b0bfb8459718f46b353ba6'},
+                         {'method': 'System.Void System.Threading.Condition/Waiter::.ctor()',
+                          'ilBytes': 19,
+                          'ilSha256': 'sha256:0e0f0c75839e25267fa2a4c24a45bfd5158bd301bbc5eeeb43a74fe6f0fba631'},
+                         {'method': 'System.Boolean System.Threading.Condition::Wait(System.Int32,System.Object)',
+                          'ilBytes': 158,
+                          'ilSha256': 'sha256:df50a90102cc8dc7607d7ca40489b6882373061e0d39495f45d6ab215aa760b4'},
+                         {'method': 'System.Void System.Threading.Condition::SignalOne()',
+                          'ilBytes': 56,
+                          'ilSha256': 'sha256:d30fd3016e67686684930010dc18e09d519ca36f517043abcf71f4244c2e02fd'}],
+     'rewrittenBodies': {'System.Threading.Condition/Waiter System.Threading.Condition::GetWaiterForCurrentThread()': '504b73c854f8b86e217bc584c6dfda3cd20a41706c35bea36407e56852b4a60a',
+                         'System.Void System.Threading.Condition/Waiter::.ctor()': '504cd9c7bc68b8b61dad04de56e1315ac8f12d0a94761a4e9f9c5226795462d8',
+                         'System.Boolean System.Threading.Condition::Wait(System.Int32,System.Object)': 'cf452cbc39d57247a05a9bc84157d2e8b689983f981110090d918f8235a70d64',
+                         'System.Void System.Threading.Condition::SignalOne()': 'ace2a50173eb18b5dc25205c1d9d2b1f162cd6b04b101240bf76966d867dcb2d'},
+     'signalField': 'System.Threading.ManualResetEventSlim System.Threading.Condition/Waiter::LsfMonitorSignal',
+     'wait': 'System.Boolean '
+             'Lsf.CompilerOwned.ManagedWorkRuntime::LsfWaitForMonitor(System.Threading.Condition/Waiter,System.Int32)',
+     'waitBody': 'f0140d071993293d962a9376c5ba8ff6409f748f517bc02248648214658a58b9',
+     'dispatchBody': '15c023ecbf213a78f37737b0f2ccb7c61be4918a1d8ce02414be1c56354b58a6'},
+}
+
+
 def validate(value):
-    expected = (WAIT_ANY_CLEANUP_EXPECTED if type(value) is dict
+    expected = (MONITOR_WAIT_EXPECTED if type(value) is dict
+                and value.get('patch') == MONITOR_WAIT_EXPECTED['patch'] else
+                WAIT_ANY_CLEANUP_EXPECTED if type(value) is dict
                 and value.get('patch') == WAIT_ANY_CLEANUP_EXPECTED['patch'] else
                 PREFETCH_POLL_EXPECTED if type(value) is dict
                 and value.get('patch') == PREFETCH_POLL_EXPECTED['patch'] else

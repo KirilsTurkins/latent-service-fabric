@@ -157,6 +157,69 @@ async fn required_calls_have_exact_redacted_records_and_no_synchronous_bypass() 
 }
 
 #[tokio::test]
+async fn required_audit_waits_for_bookkeeping_before_reserving_once() {
+    use std::cell::Cell;
+
+    let journal = Journal::new(32);
+    let fixture = Fixture::audited(
+        CapabilityBrokerLimits::default(),
+        journal.handle.clone(),
+        true,
+        false,
+    );
+    let (request, control) = fixture.request("contended-audit");
+    let session = fixture.session(&request, &control);
+    let handle = session.bind(CAP, "read", resource()).unwrap();
+    let dispatches = Cell::new(0);
+    let call = session.call(
+        handle,
+        "read",
+        resource(),
+        b"request",
+        output(),
+        |mut call| {
+            dispatches.set(dispatches.get() + 1);
+            async move {
+                call.record_provider_outcome(AuditProviderOutcome::SecretResolved)?;
+                call.complete(b"result")
+            }
+        },
+    );
+    tokio::pin!(call);
+    journal
+        .handle
+        .with_bookkeeping_lock_for_test(|| pending(call.as_mut()));
+    assert_eq!(dispatches.get(), 0);
+    let response = call.await.unwrap();
+    assert_eq!(response.bytes(), b"result");
+
+    let cancelled =
+        session.dispatch_audited(handle, "read", resource(), b"second", output(), |_| {
+            dispatches.set(dispatches.get() + 1);
+        });
+    tokio::pin!(cancelled);
+    journal.handle.with_bookkeeping_lock_for_test(|| {
+        pending(cancelled.as_mut());
+        control.probe.0.store(true, Ordering::Release);
+    });
+    assert_eq!(
+        cancelled.await.unwrap_err().code,
+        PlatformErrorCode::Cancelled
+    );
+    assert_eq!(dispatches.get(), 1);
+    let page = journal.query("a").await;
+    assert_eq!(page.records().len(), 2);
+    assert!(matches!(
+        page.records()[0].data,
+        AuditRecordData::Attempt(_)
+    ));
+    assert!(matches!(
+        page.records()[1].data,
+        AuditRecordData::Outcome { .. }
+    ));
+}
+
+#[tokio::test]
 async fn full_audit_sink_refuses_new_effects_and_refunds_uncommitted_cost() {
     let journal = Journal::new(2);
     let f = Fixture::audited(
