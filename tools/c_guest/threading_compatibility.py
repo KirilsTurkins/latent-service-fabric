@@ -45,13 +45,13 @@ def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
         and derivation['canonicalComponentAuthenticated'] is False
         and derivation['standardRuntimeQualified'] is False, 'c-compatibility-original-derivation')
     host_profile = base.declared_host_abi(surface)
-    require(host_profile in ('lsf-host-abi-phase3-v5', 'lsf-host-abi-phase3-v8'),
+    require(host_profile in ('lsf-host-abi-phase3-v5', 'lsf-host-abi-phase3-v8', 'lsf-host-abi-phase3-v9'),
             'c-compatibility-fixed-base-profile')
     unresolved = {'classification': 'unresolved-behavior', 'phase': 'invocation', 'evidence': 'not-evaluated'}
     unknown_thread = {'classification': 'unknown-import', 'phase': 'link',
                       'evidence': 'final-component', 'operation': PORT}
-    if host_profile == 'lsf-host-abi-phase3-v8':
-        # The v8 manifest includes the native thread port. Preserve its base
+    if host_profile in ('lsf-host-abi-phase3-v8', 'lsf-host-abi-phase3-v9'):
+        # These manifests include the native thread port. Preserve its base
         # inspection and independently authenticate the full C transformation.
         base.inspect(commands, wasm, output, surface, host_abi_profile=host_profile)
         expected = [unresolved]

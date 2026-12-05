@@ -146,8 +146,13 @@ class CStreamProfile(unittest.TestCase):
             self.assertIn(v1, imports)
             self.assertIn(v2, imports)
             self.assertIn('LSF_C_STREAM_NONBLOCKING=1', standard_facilities.compiler_defines(profile, ()))
+            named = profile == standard_facilities.NAMED_IPV4_PROFILE
+            self.assertEqual(standard_facilities.NAMED_IPV4_IMPORT in imports, named)
+            self.assertEqual('LSF_C_NAMED_IPV4=1' in standard_facilities.compiler_defines(profile, ()), named)
             self.assertEqual(guest_compatibility_build.declared_host_abi({'imports': list(imports)}),
-                             'lsf-host-abi-phase3-v8')
+                             'lsf-host-abi-phase3-v9' if named else 'lsf-host-abi-phase3-v8')
+        with self.assertRaisesRegex(ValueError, 'named-ipv4-nonblocking-import-required'):
+            guest_compatibility_build.declared_host_abi({'imports': [v1, standard_facilities.NAMED_IPV4_IMPORT]})
         for profile in standard_facilities.STREAM_PROFILES:
             with self.assertRaisesRegex(ValueError, 'compiler-owned-symbol'):
                 standard_facilities.compiler_defines(profile, ('LSF_C_STREAM_NONBLOCKING=1',))

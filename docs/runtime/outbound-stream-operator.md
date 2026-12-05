@@ -42,6 +42,17 @@ Set `nonblocking` to `true` on the installation to select the optional guest
 companion. A connect may then remain in flight while the guest observes its
 readiness.
 
+For opted-in C clients using named IPv4 endpoints, set
+`installation.configuration.namedIpv4` and `installation.nonblocking` to
+`true`. Give the publication an explicit canonical TCP name and port and
+include `resolve-ipv4` and `connect` in its stream operations. Each successful
+lookup and each admitted connection consumes its own outbound request. DNS
+uses the configured resolver, validates the answer set, and retains the
+selected IPv4 address through the shorter of its TTL and the provider deadline.
+The connection revalidates the original publication grant and provider generation
+before using that address. The development installation supports this profile.
+[Named IPv4 workload and authority checks](../testing/evidence/c-named-ipv4-2026-12-05.json)
+
 Installing the v1 TCP provider enables bounded journal overlap for ordinary
 simultaneous reads and writes. The optional nonblocking companion uses the
 same journal owner. The journal reserves an attempt and a terminal record

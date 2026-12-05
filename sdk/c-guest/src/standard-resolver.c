@@ -8,6 +8,9 @@
 #ifdef getnameinfo
 #error "getnameinfo is owned by the selected numeric resolver"
 #endif
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+#include <lsf/named-ipv4.h>
+#endif
 #include <netdb.h>
 #include <netinet/in.h>
 #include <stdint.h>
@@ -79,19 +82,49 @@ int getaddrinfo(const char *restrict name, const char *restrict service,
     if (hints && hints->ai_protocol && hints->ai_protocol != IPPROTO_TCP) return EAI_SOCKTYPE;
     uint8_t bytes[4] = {0};
     uint16_t port;
-    if (name) {
-        if (!numeric_ipv4(name, bytes)) return EAI_NONAME;
-    } else if (!(flags & AI_PASSIVE)) {
+    int named = name && !numeric_ipv4(name, bytes);
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+    if (named && (flags & AI_NUMERICHOST)) return EAI_NONAME;
+#else
+    if (named) return EAI_NONAME;
+#endif
+    if (!name && !(flags & AI_PASSIVE)) {
         bytes[0] = 127;
         bytes[3] = 1;
     }
     int service_error = numeric_port(service, flags, &port);
     if (service_error) return service_error;
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+    char canonical[254];
+    struct __lsf_ipv4_reference reference = {0};
+    size_t name_length = 0;
+    if (named) {
+        if (!port || !hints || hints->ai_socktype != SOCK_STREAM) return EAI_NONAME;
+        int all_numbers_and_dots = 1;
+        while (name_length < sizeof(canonical) - 1 && name[name_length]) {
+            char ch = name[name_length];
+            if (ch != '.' && (ch < '0' || ch > '9')) all_numbers_and_dots = 0;
+            canonical[name_length++] = ch;
+        }
+        if (!name_length || name[name_length] || all_numbers_and_dots) return EAI_NONAME;
+        canonical[name_length] = '\0';
+    }
+    size_t canonical_length = named ? ((flags & AI_CANONNAME) ? name_length + 1 : 0) :
+#else
     char canonical[16];
-    size_t canonical_length = name && (flags & AI_CANONNAME) ? numeric_canonical_name(bytes, canonical) : 0;
+    size_t canonical_length =
+#endif
+        name && (flags & AI_CANONNAME) ? numeric_canonical_name(bytes, canonical) : 0;
     struct numeric_address *owned = malloc(sizeof(*owned) + canonical_length);
     if (!owned) return EAI_MEMORY;
     *owned = (struct numeric_address){0};
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+    if (named) {
+        int failure = __lsf_c_resolve_named_ipv4(canonical, name_length, port, bytes, &reference);
+        if (failure) { free(owned); return failure; }
+        owned->address.__lsf_reference = reference;
+    }
+#endif
     if (canonical_length) {
         owned->info.ai_canonname = (char *)(owned + 1);
         for (size_t index = 0; index < canonical_length; ++index)

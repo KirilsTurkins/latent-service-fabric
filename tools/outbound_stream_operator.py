@@ -27,6 +27,7 @@ from tools.dev_workflow.common import MAX_DOCUMENT, DevError, decode, digest, en
 CAPABILITY = "latent:network/streams@0.1.0"
 PROFILE = "lsf-outbound-streams-v1"
 OPERATIONS = ["connect", "read", "write", "ready", "inspect", "shutdown", "close", "chunk-bytes"]
+NAMED_OPERATIONS = [*OPERATIONS, "resolve-ipv4"]
 MAXIMUM_DESTINATIONS = 8
 MAXIMUM_RECORDS = 32
 # Same bound as latent_policy::capability::MAX_DOCUMENT_BYTES.
@@ -134,6 +135,10 @@ def configure(settings, installation, bindings, *, development_profile=False):
         providers["bindings"].append(copy.deepcopy(binding))
     providers["outboundStreams"] = selected
     configuration = selected["configuration"]
+    if isinstance(configuration, dict) and 'namedIpv4' in configuration:
+        require(type(configuration['namedIpv4']) is bool and
+                (not configuration['namedIpv4'] or selected.get('nonblocking') is True),
+                'stream-operator-named-ipv4-requires-nonblocking')
     require(isinstance(configuration, dict) and isinstance(configuration.get("destinations"), list)
             and 0 < len(configuration["destinations"]) <= MAXIMUM_DESTINATIONS, "stream-operator-destination-bound")
     for destination in configuration["destinations"]:
@@ -403,10 +408,10 @@ class StreamOperator:
         for value in (node, tenant, consumer, publication, binding_id, policy_id):
             _token(value)
         require(binding_id != policy_id, "stream-operator-distinct-record-identities")
-        require(isinstance(operations, (list, tuple)) and 1 <= len(operations) <= len(OPERATIONS)
-                and all(type(operation) is str and operation in OPERATIONS for operation in operations)
+        require(isinstance(operations, (list, tuple)) and 1 <= len(operations) <= len(NAMED_OPERATIONS)
+                and all(type(operation) is str and operation in NAMED_OPERATIONS for operation in operations)
                 and len(set(operations)) == len(operations), "stream-operator-invalid-operations")
-        selected = [operation for operation in OPERATIONS if operation in operations]
+        selected = [operation for operation in NAMED_OPERATIONS if operation in operations]
         require(isinstance(ceiling, Mapping) and ceiling.keys() == CEILING.keys()
                 and all(type(ceiling[key]) is int and 0 <= ceiling[key] <= maximum
                         for key, maximum in CEILING.items()), "stream-operator-invalid-ceiling")

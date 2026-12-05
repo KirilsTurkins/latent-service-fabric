@@ -618,8 +618,31 @@ impl StreamProvider {
             "sha256:{:x}",
             latent_core::digest::HexDigest(hash.finalize())
         );
+        let mut operations = vec![
+            "connect",
+            "read",
+            "write",
+            "ready",
+            "inspect",
+            "shutdown",
+            "close",
+            "chunk-bytes",
+        ];
+        let mut charges = vec![ProviderBudgetRequirement {
+            operation: "connect",
+            dimension: BudgetDimension::OutboundRequests,
+            minimum: 1,
+        }];
+        if config.named_ipv4 {
+            operations.push(latent_capabilities::broker::network::named_ipv4::RESOLVE);
+            charges.push(ProviderBudgetRequirement {
+                operation: latent_capabilities::broker::network::named_ipv4::RESOLVE,
+                dimension: BudgetDimension::OutboundRequests,
+                minimum: 1,
+            });
+        }
         let restriction = serde_json::to_vec(&serde_json::json!({
-            "operations":["connect","read","write","ready","inspect","shutdown","close","chunk-bytes"],
+            "operations":operations,
             "resources":{"kind":"stream","endpoints":config.destinations.iter().map(|d| &d.endpoint).collect::<Vec<_>>()}
         })).map_err(|_| error(StreamErrorCode::InvalidInput))?;
         let mut resolvers = Vec::with_capacity(config.destinations.len());
@@ -669,11 +692,7 @@ impl StreamProvider {
                 configuration_digest: &digest,
                 configuration_epoch: epoch,
                 restriction_json: &restriction,
-                minimum_call_charges: &[ProviderBudgetRequirement {
-                    operation: "connect",
-                    dimension: BudgetDimension::OutboundRequests,
-                    minimum: 1,
-                }],
+                minimum_call_charges: &charges,
             },
         };
         let installed = match completion {
@@ -827,6 +846,22 @@ impl OutboundStreamInvoker for StreamProvider {
         }
     }
 
+    fn supports_named_ipv4(&self) -> bool {
+        self.inner.config.named_ipv4
+            && self.supports_nonblocking()
+            && !self.inner.kernel_mode.retains_unproved()
+    }
+
+    fn resolve_ipv4(
+        &self,
+        session: &CapabilitySession,
+        endpoint: &latent_policy::capability::StreamEndpoint,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress>,
+    > {
+        connection::named_ipv4::resolve(self, session, endpoint)
+    }
+
     fn observe(
         &self,
         session: &CapabilitySession,
@@ -873,7 +908,7 @@ impl OutboundStreamInvoker for StreamProvider {
         session: &CapabilitySession,
         request: StreamConnectRequest,
     ) -> Result<StreamInvocation, StreamError> {
-        self.start_opening(session, request, None)
+        self.start_opening(session, request, None, None)
     }
 
     fn begin_connect(
@@ -883,7 +918,7 @@ impl OutboundStreamInvoker for StreamProvider {
     ) -> latent_capabilities::broker::network::StreamOperation<
         Box<dyn latent_capabilities::broker::network::nonblocking::ConnectAttempt>,
     > {
-        connection::attempt::begin(self, session, request)
+        connection::attempt::begin(self, session, request, None)
     }
 }
 impl StreamProvider {
@@ -892,6 +927,7 @@ impl StreamProvider {
         session: &CapabilitySession,
         request: StreamConnectRequest,
         notice: Option<connection::attempt::Notice>,
+        pinned: Option<connection::named_ipv4::Pinned>,
     ) -> Result<StreamInvocation, StreamError> {
         request.endpoint.validate()?;
         if self.inner.installed.is_retired() || !session.uses_provider(&self.reference())? {
@@ -945,6 +981,7 @@ impl StreamProvider {
                             connection::attempt::Opening {
                                 ticket: opening,
                                 notice,
+                                pinned,
                             },
                         ),
                         custody,

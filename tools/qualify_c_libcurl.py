@@ -33,7 +33,7 @@ SOURCE = 'https://github.com/KirilsTurkins/latent-service-fabric'
 
 def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: bytes = BODY,
                   declared_length: int | None = None, await_timeout: bool = False,
-                  listener=None, path='/status', location=None, authorization=False) -> dict:
+                  listener=None, path='/status', location=None, authorization=False, hostname='127.0.0.1') -> dict:
     listener = peers[0] if listener is None else listener
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == [listener], 'c-libcurl-expected-peer')
@@ -47,7 +47,7 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             request.extend(chunk)
         headers, body = bytes(request).split(b'\r\n\r\n', 1)
         lines = headers.split(b'\r\n')
-        host = b'host: 127.0.0.1:' + str(listener.getsockname()[1]).encode('ascii')
+        host = ('host: ' + hostname + ':' + str(listener.getsockname()[1])).encode('ascii')
         require(lines[0] == f'GET {path} HTTP/1.1'.encode('ascii') and host in [v.lower() for v in lines[1:]]
                 and not body, 'c-libcurl-request')
         auth = [line.partition(b':')[2].strip() for line in lines[1:]
@@ -83,15 +83,16 @@ def redirect_exchange(peers, destination, *, follow, repeat=False):
     return {'requests': requests, 'contacts': len(requests)}
 
 
-def stream_operator(client, native, work, descriptor, publication, destinations):
+def stream_operator(client, native, work, descriptor, publication, destinations, *, named_ipv4=False,
+                    service=authority.SERVICE):
     state = work / 'stream-state'
     state.mkdir(mode=0o700)
     selected = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                             'configurationDigest', 'configurationEpoch')}
     return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state, deadline=client.deadline),
-        node=NODE_ID, tenant='examples', consumer=authority.SERVICE, provider=selected, publication=publication,
+        node=NODE_ID, tenant='examples', consumer=service, provider=selected, publication=publication,
         principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id='curl-tcp',
-        operations=['connect', 'ready', 'read', 'write', 'close'],
+        operations=['connect', 'ready', 'read', 'write', 'close', *(['resolve-ipv4'] if named_ipv4 else [])],
         ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': 5000})
 
 
@@ -204,16 +205,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('archive', 'native', 'zig', 'wit-bindgen', 'wasm-tools', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--named-ipv4', action='store_true', help='Qualify the optional address ABI and host resolver')
     args = parser.parse_args()
     output = fresh(args.output)
     installed = {'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools}
-    project = c_libcurl_fixture.create(output / 'project')
+    project = c_libcurl_fixture.create(output / 'project', named_ipv4=args.named_ipv4)
     configured = c_libcurl_configure.configure(args.archive, project, output, installed)
     selected = c_libcurl_fixture.capture(project, args.archive, configured)
     write_json(output / 'release-selection.json', selected)
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
                                      args.native / 'package', SOURCE, installed=installed)
-    result = execute(artifact, args.native, output)
+    if args.named_ipv4:
+        from tools.c_libcurl_named_ipv4 import execute_named
+        result = execute_named(artifact, args.native, output)
+    else:
+        result = execute(artifact, args.native, output)
     write_json(output / 'qualification.json', {**result, 'selection': selected})
     print(f"Passed {len(result['cases'])} signed libcurl controls.")
 

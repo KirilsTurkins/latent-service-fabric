@@ -8,6 +8,8 @@ mod authority;
 mod currentness;
 #[cfg(target_os = "linux")]
 mod dns;
+#[cfg(target_os = "linux")]
+mod named_ipv4;
 #[cfg(unix)]
 pub(crate) mod fixture;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -30,6 +32,7 @@ mod uncertainty;
 pub(crate) fn config() -> StreamProviderConfig {
     StreamProviderConfig {
         format_version: 1,
+        named_ipv4: false,
         profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
         destinations: vec![StreamDestination {
             tls: None,

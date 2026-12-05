@@ -46,6 +46,11 @@ pub(super) fn wasmtime(
         maximum_preparation_document_bytes: preparation_documents(config)?,
         // Capture remains positive even if the effective grant denies logging.
         invocation_log_maximum_bytes: 16 * 1024,
+        named_outbound_ipv4: config
+            .providers
+            .as_ref()
+            .and_then(|p| p.outbound_streams.as_ref())
+            .is_some_and(|s| s.configuration.named_ipv4),
         nonblocking_outbound_streams: config
             .providers
             .as_ref()

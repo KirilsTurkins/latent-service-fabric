@@ -1,0 +1,28 @@
+// Optional IPv4 lookup and pinned connect over the original TCP stream grant.
+package latent:network-named-ipv4@0.1.0;
+
+interface addresses {
+    use latent:network/streams@0.1.0.{connection, stream-error};
+    use latent:network-nonblocking/streams@0.2.0.{connect-attempt};
+
+    // Both words identify one host-owned record within the original Store.
+    record address-reference {
+        high: u64,
+        low: u64,
+    }
+
+    record resolved-ipv4 {
+        // The first IPv4 octet occupies the most significant eight bits.
+        address: u32,
+        reference: address-reference,
+    }
+
+    // Only named plain TCP endpoints with a numeric, nonzero port are eligible.
+    resolve: async func(host: string, port: u16) -> result<resolved-ipv4, stream-error>;
+    connect: async func(target: resolved-ipv4, port: u16) -> result<connection, stream-error>;
+    begin-connect: async func(target: resolved-ipv4, port: u16) -> result<connect-attempt, stream-error>;
+}
+
+world contract-probe {
+    import addresses;
+}

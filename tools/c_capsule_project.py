@@ -135,6 +135,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
     from tools.c_guest.standard_facilities import selected_profile, STREAM_PROFILES, STREAM_STDIO_PROFILES, NONBLOCKING_PROFILES
+    from tools.c_guest.standard_facilities import NAMED_IPV4_HEADER, NAMED_IPV4_PROFILE
     runtime = selected_profile(project)
     if runtime in STREAM_PROFILES:
         if project.get('threadingProfile', 'single-threaded') != 'c-context144-sync-cooperative-v1':
@@ -148,6 +149,11 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
                 'vendor/lsf/wit/platform/network-nonblocking/package.wit',
                 'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h')):
             raise ValueError('c-nonblocking-streams-require-captured-companion')
+        if runtime == NAMED_IPV4_PROFILE and not all(path in files for path in (
+                'vendor/lsf/sdk/c-guest/' + NAMED_IPV4_HEADER,
+                'vendor/lsf/sdk/c-guest/src/standard-resolver.c',
+                'vendor/lsf/wit/platform/network-named-ipv4/package.wit')):
+            raise ValueError('c-named-ipv4-requires-captured-source-abi')
         if runtime in STREAM_STDIO_PROFILES and not all(path in files for path in (
                 'vendor/lsf/sdk/c-guest/src/standard-stdio.c',
                 'vendor/lsf/wit/platform/log/package.wit')):

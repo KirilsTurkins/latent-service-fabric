@@ -181,6 +181,29 @@ connection limits throughout. The signed qualification exchanges `PING` and
 `PONG` on two fresh activations and checks denial under an HTTP-only grant and
 on an undeclared port.
 
+### Name-bound IPv4 sockets
+
+Select `c-stream-named-ipv4-stdio-v1` when every translation unit that exchanges
+socket addresses can be built from source. On the pinned wasm32-wasi target,
+this profile uses a 32-byte `struct sockaddr_in` with 16-byte alignment.
+The numeric ABI uses 16 bytes. Both place the family, port and IPv4 address at
+offsets 0, 2 and 4. The named profile adds two opaque words at offset 16.
+The captured compiler applies the same header and ABI to application code,
+CMake feature checks, upstream library units and the SDK adapters.
+
+Use `getaddrinfo` with the granted canonical name, a nonzero decimal service
+and `SOCK_STREAM`. A successful lookup returns a real IPv4 address. A complete
+structure copy retains the hostname association after `freeaddrinfo`. The
+binding expires at the earlier of the resolver TTL and the provider deadline.
+An activation can hold four name records within the eight-entry stream table.
+A numeric address needs a separate literal grant.
+
+The signed libcurl check uses two names at the same address and port, observes
+their distinct HTTP Host headers, and connects copied addresses in reverse
+order. It also checks DNS traffic, request charges, retirement, and denials
+after changing the tuple or moving the address to another invocation.
+[Signed named IPv4 evidence](../testing/evidence/c-named-ipv4-2026-12-05.json)
+
 ## Configuring a published CMake dependency
 
 For cooperative C sources, pass the installed
