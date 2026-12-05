@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-12.2.3-lsf-bundle-v9"
+PROFILE = "npm-12.2.3-lsf-bundle-v10"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -398,6 +398,17 @@ def replace_glob(files: dict, pins: list, offline: bool) -> dict:
                 or any(path.startswith("package/node_modules/") for path in members)
                 or "package/package-lock.json" in members or "package/npm-shrinkwrap.json" in members):
             raise ValueError("unexpected glob package graph")
+        if name == "glob":
+            # The upstream minified entrypoints embed dependencies from its own build.
+            # Route both formats to these authenticated packages in npm's private tree.
+            for fmt, entry in (("commonjs", b'module.exports = require("./index.js");\n'),
+                               ("esm", b'export * from "./index.js";\n')):
+                directory = "package/dist/" + fmt + "/"
+                public = directory + "index.min.js"
+                if not all(directory + file in members for file in ("index.js", "index.min.js", "index.min.js.map")):
+                    raise ValueError("incomplete glob distribution entrypoints")
+                members[public] = entry, members[public][1]
+                del members[public + ".map"]
         location = prefix if name == "glob" else prefix + "node_modules/" + name + "/"
         files.update({location + path.removeprefix("package/"): value for path, value in members.items()})
     for path, original in GLOB_CONSUMERS.items():

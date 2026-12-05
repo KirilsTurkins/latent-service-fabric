@@ -33,18 +33,27 @@ for (const format of ['commonjs', 'esm']) {
       }
     }
   });
-  test(`bounded minimatch expansion in standalone and glob bundle (${format})`, async () => {
+  test(`bounded minimatch expansion in standalone and glob bundle (${format})`, async t => {
     const minimatch = await load('minimatch', format, 'index.js');
     const glob = await load('glob', format, 'index.min.js');
     const pattern = Array(7).fill('**/../a/b').join('/');
     const options = {optimizationLevel: 2, braceExpandMax: 64};
     assert.equal(new minimatch.Minimatch(pattern, options).set.length, 64);
-    assert.equal(new glob.Glob(pattern, {...options, cwd: website}).patterns.length, 64);
+    // The pinned glob matcher rejects a partial expansion at its configured ceiling.
+    assert.throws(() => new glob.Glob(pattern, {...options, cwd: website}),
+      {name: 'RangeError', message: /too many patterns/});
     const notDeduped = new minimatch.Minimatch('{x,*}/{0..999}', {optimizationLevel: 2});
     assert.equal(notDeduped.set.length, 2000);
     assert.equal(notDeduped.match('x/5'), true);
     assert.equal(notDeduped.match('y/999'), true);
-    assert.equal(new glob.Glob('{x,*}/{0..999}', {optimizationLevel: 2, cwd: website}).patterns.length, 2000);
+    const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), 'lsf-glob-ranges-'));
+    t.after(() => fsp.rm(cwd, {recursive: true, force: true}));
+    for (const dir of ['x', 'y', 'z']) await fsp.mkdir(path.join(cwd, dir));
+    for (const file of ['x/5', 'y/999', 'z/1000', 'x/name']) {
+      await fsp.writeFile(path.join(cwd, file), 'fixture');
+    }
+    const matches = new glob.Glob('{x,*}/{0..999}', {cwd, nodir: true, posix: true}).walkSync();
+    assert.deepEqual(matches.sort(), ['x/5', 'y/999']);
   });
   for (const entry of ['index.js', 'index.min.js']) {
     test(`glob stops traversal after cancellation (${format}, ${entry})`, async () => {

@@ -212,14 +212,19 @@ class NpmSourceRepairTests(unittest.TestCase):
         encoded_bundle = (json.dumps(bundle_repair) + "\n").encode()
         (root / "website/toolchain/repairs/npm-glob-minimatch.json").write_bytes(encoded_bundle)
         derived = sources.bundle_source_repair(derived, bundle_repair, base_pin)
-        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v9", "patches": patches,
+        source = {"schema": 1, "profile": "npm-12.2.3-lsf-bundle-v10", "patches": patches,
                   "libraries": libraries, "repairs": repairs,
                   "base": base_pin,
                   "bundleRepair": {"path": "repairs/npm-glob-minimatch.json", "sha256": sources.digest(encoded_bundle)}}
         source["globReleases"] = []
         for name, (version, dependencies) in sources.GLOB_RELEASES.items():
-            raw = tarball({"package/package.json": (json.dumps({"name": name, "version": version,
-                                                                "dependencies": dependencies}).encode(), 0o644)})
+            release = {"package/package.json": (json.dumps({"name": name, "version": version,
+                                                             "dependencies": dependencies}).encode(), 0o644)}
+            if name == "glob":
+                for fmt in ("commonjs", "esm"):
+                    for entry in ("index.js", "index.min.js", "index.min.js.map"):
+                        release[f"package/dist/{fmt}/{entry}"] = b"fixture", 0o644
+            raw = tarball(release)
             raw_inputs["release-" + name] = raw
             source["globReleases"].append({"name": name, "version": version, "integrity": sources.integrity(raw)})
         def fetch(pin):

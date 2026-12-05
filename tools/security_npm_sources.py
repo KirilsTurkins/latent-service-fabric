@@ -219,6 +219,16 @@ def upstream_glob(bundle: dict, pins: list, fetch) -> dict:
         require(pin.get("version") == version and integrity(raw) == pin["integrity"], "npm-glob-upstream-integrity")
         files = members(raw)
         manifest(files, name, version, dependencies)
+        if name == "glob":
+            entrypoints = {
+                "package/dist/commonjs/index.min.js": b'module.exports = require("./index.js");\n',
+                "package/dist/esm/index.min.js": b'export * from "./index.js";\n',
+            }
+            for path, wrapper in entrypoints.items():
+                source = path.replace("index.min.js", "index.js")
+                require(path in files and path + ".map" in files and source in files, "npm-glob-entrypoint-coverage")
+                files[path] = wrapper, files[path][1]
+                del files[path + ".map"]
         target = prefix if name == "glob" else prefix + "node_modules/" + name + "/"
         bundle.update({target + path.removeprefix("package/"): value for path, value in files.items()})
     for path, original in GLOB_CONSUMERS.items():
@@ -247,7 +257,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
     require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair", "globReleases"}
-            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v9"
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v10"
             and isinstance(source["patches"], list) and len(source["patches"]) == 6
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
