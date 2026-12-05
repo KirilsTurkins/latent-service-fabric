@@ -116,7 +116,7 @@ def rendezvous(client, control, name):
     require((control / name).read_bytes() == b"observed\n", "authoring-provider-marker")
 
 
-def http_cases(client, node, fixture, target, publication, port, control, probe, result, population, *, deadline_millis):
+def http_cases(client, node, fixture, target, publication, port, control, probe, result, population):
     target = grant_http(client, node, fixture, publication, target, port)
     allowed = f"http://localhost:{port}/allowed"
     denied = f"http://localhost:{port}/denied"
@@ -126,11 +126,14 @@ def http_cases(client, node, fixture, target, publication, port, control, probe,
         assert_value(client, row, [{"err": {"case": "permission-denied"}}] if ordinal == 1 else [{"ok": 201}],
                      3 if ordinal == 1 else 0)
         result["providerIdle"].append(provider_idle(client))
+    # NativeAOT can spend over 100 ms dispatching a warm call. Its one-second
+    # test deadline stays below the peer's three-second physical-close limit.
+    deadline_millis = min(target["budget"]["wallTimeLimitMillis"], 1000 if result["language"] == "dotnet" else 100)
     for kind in ("deadline", "cancel", "disconnect"):
         selected = "hold-" + kind
         mode(control, selected)
         process = start_call(client, target, "http-status", "check", [allowed], "authoring-" + kind,
-                             wall=min(deadline_millis, target["budget"]["wallTimeLimitMillis"]) if kind == "deadline" else None)
+                             wall=deadline_millis if kind == "deadline" else None)
         try:
             rendezvous(client, control, "started-" + selected)
             if kind != "deadline":

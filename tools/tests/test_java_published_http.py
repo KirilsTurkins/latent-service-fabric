@@ -6,6 +6,7 @@ from unittest import mock
 
 from tools import qualify_java_published_http as campaign
 from tools.application_dependency_store import DependencyError, Store
+from tools.java_public_maven_fixture import CENTRAL_MIRROR
 from tools.phase2_operator_process import WorkflowError
 from tools.rust_capsule_project import read_json, write_json
 
@@ -21,6 +22,7 @@ class PublishedJavaHttp(unittest.TestCase):
                          if step.get('name') == 'Retain diagnostics, generated source and component candidates')
         self.assertEqual(retention['if'], 'always()')
         paths = retention['with']['path'].splitlines()
+        self.assertIn('${{ runner.temp }}/java-published-http/FAILED.json', paths)
         for branch in ('http-request/provider', 'webb-node'):
             prefix = '${{ runner.temp }}/java-published-http/campaign/' + branch + '/'
             for leaf in ('FAILED.json', 'controls/042.json', 'controls/timing-042.json',
@@ -32,6 +34,17 @@ class PublishedJavaHttp(unittest.TestCase):
                          'controls/raw.log', 'controls/0042.json'):
                 with self.subTest(branch=branch, excluded=leaf):
                     self.assertFalse(any(fnmatchcase(prefix + leaf, pattern) for pattern in paths), leaf)
+
+    def test_resolution_diagnostics_keep_only_fixed_public_reasons_and_attempt_numbers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            self.assertEqual(campaign.webb_resolution_failures(directory), [])
+            public = {'stage': 'java-resolve', 'status': 'failed', 'reason': 'java-public-maven-reported-rate-limit'}
+            write_json(directory / 'webb-candidate.json.failed.json', public)
+            write_json(directory / 'webb-candidate-attempt-2.json.failed.json', dict(public, reason='untrusted detail'))
+            (directory / 'webb-candidate-attempt-3.json.failed.json').write_bytes(b'x' * 4097)
+            self.assertEqual(campaign.webb_resolution_failures(directory), [
+                {'attempt': 1, 'reason': public['reason']}, {'attempt': 2, 'reason': 'unclassified'}])
 
     def test_published_http_evidence_job_matches_its_reviewed_contract(self):
         from tools.ci_lane_inventory import structural_workflow, workflow_model
@@ -89,6 +102,7 @@ class PublishedJavaHttp(unittest.TestCase):
             app = campaign.project(root / 'application')
             declared = read_json(app / 'java-dependencies.json')
             self.assertEqual(declared['localJars'], [])
+            self.assertEqual(declared['repositories'], [{'id': 'central-mirror', 'url': CENTRAL_MIRROR}])
             self.assertEqual([(r['group'], r['name'], r['version']) for r in declared['dependencies']],
                              [('com.goebl', 'david-webb', '1.3.0')])
             self.assertEqual((app / 'src/dev/latent/app/Capsule.java').read_bytes(),
@@ -116,13 +130,15 @@ class PublishedJavaHttp(unittest.TestCase):
             candidate = root / 'candidate.json'
             write_json(candidate, selected)
             commands = mock.Mock()
-            with mock.patch.object(campaign, 'review') as review:
+            with mock.patch.object(campaign, 'resolve_candidate', return_value=candidate) as resolve, \
+                    mock.patch.object(campaign, 'review') as review:
                 with self.assertRaisesRegex(WorkflowError, 'published-original-changed-review-required'):
                     campaign.resolve_review(commands, app, candidate)
                 review.assert_not_called()
             self.assertEqual(accepted.read_bytes(), b'unchanged accepted closure')
             self.assertEqual((app / 'sdk-lock.json').read_bytes(), b'unchanged sdk input')
-            self.assertEqual(commands.run.call_count, 1)
+            resolve.assert_called_once_with(commands, app, candidate, coordinate=campaign.PRIMARY,
+                                            stage_name='webb-native-resolve')
 
     def test_sha256_cas_refusal_precedes_published_checksum_or_lock_review(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -142,7 +158,8 @@ class PublishedJavaHttp(unittest.TestCase):
                 for name, edges in ((campaign.PRIMARY, [campaign.CHILD]), (campaign.CHILD, []))]}
             candidate = root / 'candidate.json'
             write_json(candidate, selected)
-            with mock.patch.object(campaign, 'review') as review:
+            with mock.patch.object(campaign, 'resolve_candidate', return_value=candidate), \
+                    mock.patch.object(campaign, 'review') as review:
                 with self.assertRaises(DependencyError):
                     campaign.resolve_review(mock.Mock(), app, candidate)
                 review.assert_not_called()
