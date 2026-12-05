@@ -8,7 +8,16 @@ HTTP = "latent:http/streaming@0.3.0"
 RANDOM = "latent:random/random@0.1.0"
 LOG = "latent:log/log@0.1.0"
 WASI_STDIO = frozenset({"wasi:cli/stdout@0.2.6", "wasi:cli/stderr@0.2.6"})
+SOCKET_PROFILE = 'dotnet-standard-tcp-v1'
+STREAM = 'latent:network/streams@0.1.0'
+NONBLOCKING = 'latent:network-nonblocking/streams@0.2.0'
+WASI_TCP = frozenset('wasi:sockets/' + name + '@0.2.6' for name in
+                     ('instance-network', 'network', 'tcp', 'tcp-create-socket'))
+WASI_SOCKETS = WASI_TCP | {'wasi:sockets/udp@0.2.6', 'wasi:sockets/udp-create-socket@0.2.6'}
+SOCKET_WORLD = 'sdk/dotnet-guest/runtime/socket/wit/world.wit'
+SOCKET_EXAMPLE = 'tools/toolchain-smoke/examples/dotnet_socket_runtime.rs'
 ADAPTERS = {
+    'socket': ('dotnet-socket-runtime', 'socket-runtime.wasm'),
     "closed": ("dotnet-closed-runtime", "runtime.wasm"),
     "runtime": ("dotnet-activation-runtime", "activation-runtime.wasm"),
     "http": ("dotnet-http-runtime", "http-runtime.wasm"),
@@ -54,7 +63,11 @@ def select(declared: list[str], emitted: list[str], *, managed_work: bool = Fals
         raise ValueError("dotnet-runtime-requires-declared-monotonic-clock")
     if any(name.startswith("wasi:") for name in declarations):
         raise ValueError("dotnet-runtime-source-cannot-declare-ambient-wasi")
+    socket = bool(actual & WASI_SOCKETS)
+    socket_authority = {STREAM, NONBLOCKING} <= declarations
     for name in sorted(actual):
+        if name in WASI_SOCKETS and socket_authority:
+            continue
         if name.startswith("wasi:"):
             if name not in WASI_IMPORTS:
                 raise ValueError("dotnet-runtime-unsupported-wasi-import:" + name)
@@ -71,12 +84,17 @@ def select(declared: list[str], emitted: list[str], *, managed_work: bool = Fals
             raise ValueError("dotnet-runtime-unsupported-log-version:" + name)
         if name.startswith("latent:clock/wall@") and name != WALL:
             raise ValueError("dotnet-runtime-unsupported-wall-clock-version:" + name)
+    if socket and (not WASI_TCP <= actual or managed_work or ACTIVATION in declarations
+                   or LOG in declarations and WASI_STDIO & actual or WASI_HTTP_IMPORTS & actual):
+        raise ValueError('dotnet-socket-unsupported-runtime-combination')
     if WASI_INSECURE_IMPORTS & actual and RANDOM not in declarations:
         raise ValueError("dotnet-runtime-noncrypto-entropy-requires-declaration")
     # Generated SDK calls already import typed HTTP directly and do not require
     # the default BCL adapter or its activation-owned pending-call machinery.
     # Select that adapter only for its declared authority AND the actual emitted
     # outgoing WASI HTTP graph. Declarations alone are not evidence of BCL use.
+    if socket:
+        return 'socket'
     if HTTP in declarations and ACTIVATION in declarations and WASI_HTTP_IMPORTS <= actual:
         if WASI_WALL in actual and WALL not in declarations:
             raise ValueError("dotnet-runtime-http-wall-clock-requires-declaration")

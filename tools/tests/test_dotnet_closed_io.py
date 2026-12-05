@@ -119,6 +119,17 @@ class ClosedIO(unittest.TestCase):
         self.assertEqual(selected.count('(canon lift'), 4)
 
 
+class ResourceShapeTests(unittest.TestCase):
+    def test_tuple_resource_indices_compare_their_declared_types(self):
+        def graph(pad, resource):
+            return {'packages': [{'name': 'wasi:io@0.2.6'}],
+                    'interfaces': [{'name': 'streams', 'package': 0}],
+                    'types': [None] * pad + [{'name': resource, 'kind': 'resource', 'owner': {'interface': 0}}]}
+        a = internal_io.shape(graph(1, 'input-stream'), {'tuple': {'types': [1]}})
+        self.assertEqual(a, internal_io.shape(graph(3, 'input-stream'), {'tuple': {'types': [3]}}))
+        self.assertNotEqual(a, internal_io.shape(graph(3, 'output-stream'), {'tuple': {'types': [3]}}))
+
+
 class CodecVersionSpelling(unittest.TestCase):
     def test_only_the_exact_pinned_bare_and_official_build_forms_are_accepted(self):
         from unittest.mock import patch
