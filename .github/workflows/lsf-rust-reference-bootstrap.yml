@@ -13,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Retain the published crate and its registry checksum
         shell: bash
         run: |
@@ -21,13 +24,28 @@ jobs:
           curl --fail --location --retry 2 --max-time 60 https://static.crates.io/crates/futures-timer/futures-timer-3.0.4.crate -o "$RUNNER_TEMP/timer-source/futures-timer-3.0.4.crate"
           curl --fail --location --retry 2 --max-time 60 https://index.crates.io/fu/tu/futures-timer -o "$RUNNER_TEMP/timer-source/registry-index.jsonl"
           python3 - "$RUNNER_TEMP/timer-source" <<'PY'
-          import hashlib, json, pathlib, sys
+          import hashlib, json, pathlib, subprocess, sys, tarfile
           root = pathlib.Path(sys.argv[1])
           rows = [json.loads(line) for line in (root / 'registry-index.jsonl').read_text().splitlines()]
           row, = [row for row in rows if row['vers'] == '3.0.4']
           assert not row['yanked']
           assert hashlib.sha256((root / 'futures-timer-3.0.4.crate').read_bytes()).hexdigest() == row['cksum']
           (root / 'selected-registry-record.json').write_text(json.dumps(row, indent=2) + '\n')
+          names = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
+          selected = [name for name in names if name and (
+              name.startswith('sdk/rust-standard-runtime/') or
+              name.startswith('sdk/profile/') or
+              name.startswith('tools/rust_') or
+              name.startswith('tools/tests/test_rust_') or
+              name.startswith('tools/qualify_rust_') or
+              name.startswith('tools/run_rust_') or
+              name.startswith('tools/dev_workflow/') or
+              name in ('rust-toolchain.toml', 'Cargo.toml', 'rustfmt.toml'))]
+          assert sum(pathlib.Path(name).stat().st_size for name in selected) < 32 * 1024 * 1024
+          with tarfile.open(root / 'implementation-inputs.tar.gz', 'w:gz') as archive:
+              for name in selected:
+                  archive.add(name, recursive=False)
+          print(json.dumps({'registry': row, 'implementationInputs': selected}, indent=2))
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
