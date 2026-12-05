@@ -12,14 +12,22 @@ def writer(graph: Graph, value, expression: str, target="output") -> str:
     return "write" + graph.codec(value) + "(" + target + ", " + expression + ");"
 
 
-def definitions(graph: Graph) -> list[str]:
+def definitions(graph: Graph, *, fiber_io_profile: bool = False) -> list[str]:
     output = []
     for index in sorted(graph.live):
         item = graph.types[index]
         name, kind = graph.name(index), item["kind"]
         if kind == "resource":
             operation = -1 - graph.resources.index(index)
-            output.append(f"public static final class {name} extends Resource {{ private {name}(int handle) {{ super(handle, {operation}); }} }}")
+            arguments = str(operation)
+            owner = item.get("owner") or {}
+            if fiber_io_profile and item.get("name") == "connection" and "interface" in owner:
+                interface = graph.data["interfaces"][owner["interface"]]
+                package = graph.data["packages"][interface["package"]]["name"]
+                if package == "latent:network@0.1.0" and interface["name"] == "streams":
+                    # One pending borrower in each direction on the same connection.
+                    arguments += ", 2"
+            output.append(f"public static final class {name} extends Resource {{ private {name}(int handle) {{ super(handle, {arguments}); }} }}")
             continue
         form, body = next(iter(kind.items()))
         if form in ("record", "tuple"):
@@ -130,7 +138,7 @@ def generate(graph: Graph, *, activation_profile: bool = False, fiber_io_profile
               "package dev.latent.generated;", "import dev.latent.guest.*;", "import org.teavm.interop.Address;",
               "import org.teavm.interop.Export;", "import org.teavm.interop.Function;",
               "public final class Bindings {", "private Bindings() { }"]
-    output.extend(definitions(graph))
+    output.extend(definitions(graph, fiber_io_profile=fiber_io_profile))
     output.append("public interface Exports {")
     for function in graph.exports:
         arguments = ", ".join(graph.jtype(p["type"]) + " arg" + str(i) for i, p in enumerate(function["params"]))

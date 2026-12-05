@@ -289,8 +289,7 @@ impl Catalogs {
             settings
                 .providers
                 .as_ref()
-                .and_then(|providers| providers.outbound_streams.as_ref())
-                .is_some_and(|installation| installation.nonblocking),
+                .is_some_and(|providers| providers.outbound_streams.is_some()),
         )
         .await
         .inspect_err(|error| record_platform(Stage::AuditCatalog, error))?;

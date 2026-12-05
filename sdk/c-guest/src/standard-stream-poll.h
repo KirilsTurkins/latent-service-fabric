@@ -28,7 +28,10 @@ static int collect_poll(struct stream_poll *polling, const struct pollfd *fds, n
             continue;
         }
         if (slot->busy) return fail(EBUSY);
-        if (item.events & ~(POLLIN | POLLOUT | POLLPRI | POLLERR | POLLHUP | POLLNVAL))
+        /* Linux TCP exposes normal bytes and urgent data. STREAMS read/write
+         * bands never become ready on this transport, even when requested. */
+        if (item.events & ~(POLLIN | POLLRDNORM | POLLRDBAND | POLLOUT | POLLWRNORM |
+                            POLLWRBAND | POLLPRI | POLLERR | POLLHUP | POLLNVAL))
             return fail(ENOTSUP);
         if (slot->socket_error) {
             polling->returned[i] = POLLERR;
@@ -54,17 +57,17 @@ static int collect_poll(struct stream_poll *polling, const struct pollfd *fds, n
 
 static latent_network_nonblocking_streams_interest_t poll_interest(short flags) {
     latent_network_nonblocking_streams_interest_t result = 0;
-    if (flags & POLLIN) result |= LATENT_NETWORK_NONBLOCKING_STREAMS_INTEREST_READABLE;
-    if (flags & POLLOUT) result |= LATENT_NETWORK_NONBLOCKING_STREAMS_INTEREST_WRITABLE;
+    if (flags & (POLLIN | POLLRDNORM)) result |= LATENT_NETWORK_NONBLOCKING_STREAMS_INTEREST_READABLE;
+    if (flags & (POLLOUT | POLLWRNORM)) result |= LATENT_NETWORK_NONBLOCKING_STREAMS_INTEREST_WRITABLE;
     if (flags & POLLPRI) result |= LATENT_NETWORK_NONBLOCKING_STREAMS_INTEREST_PRIORITY;
     return result;
 }
 
-static short poll_events(latent_network_nonblocking_streams_events_t events) {
+static short poll_events(latent_network_nonblocking_streams_events_t events, short requested) {
     short result = 0;
-    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_READABLE) result |= POLLIN;
-    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_WRITABLE) result |= POLLOUT;
-    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_PRIORITY) result |= POLLPRI;
+    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_READABLE) result |= requested & (POLLIN | POLLRDNORM);
+    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_WRITABLE) result |= requested & (POLLOUT | POLLWRNORM);
+    if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_PRIORITY) result |= requested & POLLPRI;
     if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_ERROR) result |= POLLERR;
     if (events & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_HANGUP) result |= POLLHUP;
     return result;
@@ -151,7 +154,7 @@ static int observe_poll(struct stream_poll *polling, int timeout) {
                     changed = true;
                 }
             } else {
-                short ready = poll_events(events[i]);
+                short ready = poll_events(events[i], polling->requested[n]);
                 polling->returned[polling->indices[n]] |= ready;
                 if (ready) polling->immediate = true;
             }

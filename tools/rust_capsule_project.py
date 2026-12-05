@@ -20,7 +20,7 @@ AUTHORING_TEMPLATES = (*TEMPLATES, "transactional-aggregate")
 MAX_FILES = 4096
 MAX_FILE = 4 * 1024 * 1024
 MAX_SOURCE = 32 * 1024 * 1024
-SDK_DIRECTORIES = ("sdk/rust-guest", "sdk/rust-standard-stdio", "crates/latent-component-bindings",
+SDK_DIRECTORIES = ("sdk/rust-guest", "sdk/rust-standard-stdio", "sdk/rust-standard-network", "crates/latent-component-bindings",
                    "wit/platform", "examples/echo-contract/wit")
 
 
@@ -258,7 +258,7 @@ def sdk_files() -> dict[str, bytes]:
         if tables.count(block) != 1:
             raise ValueError("host bytes registry projection drift")
         tables = tables.replace(block, "", 1)
-    files["Cargo.toml"] = ("[workspace]\nresolver = \"2\"\nmembers = [\"sdk/rust-guest\", \"sdk/rust-standard-stdio\", \"crates/latent-component-bindings\"]\n\n" + tables).encode()
+    files["Cargo.toml"] = ("[workspace]\nresolver = \"2\"\nmembers = [\"sdk/rust-guest\", \"sdk/rust-standard-stdio\", \"sdk/rust-standard-network\", \"crates/latent-component-bindings\"]\n\n" + tables).encode()
     for name in ("rust-toolchain.toml", "LICENSE", "NOTICE"):
         files[name] = read_file(ROOT / name)
     if not root["workspace"]["dependencies"]["wit-bindgen"].startswith("="):
@@ -304,6 +304,9 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     transaction_features = ', features = ["transaction"]' if template == "transactional-aggregate" else ""
     if standard.has_logging(selected_runtime):
         features = ['transaction', 'standard-logging'] if template == 'transactional-aggregate' else ['standard-logging']
+        transaction_features = ', features = ' + json.dumps(features)
+    if selected_runtime == standard.TCP:
+        features = ['transaction', 'standard-tcp'] if template == 'transactional-aggregate' else ['standard-tcp']
         transaction_features = ', features = ' + json.dumps(features)
     files["Cargo.toml"] = f'''[package]
 name = "{name}"
@@ -363,6 +366,9 @@ panic = "abort"
         else:
             binding_source = binding_source.replace(opening, opening + ' with: { ' + mapping + ' },', 1)
         files['src/lib.rs'] = binding_source.encode()
+    if selected_runtime == standard.TCP:
+        from tools.rust_standard_tcp import declare
+        declare(files)
     if standard.has_entropy(selected_runtime):
         marker = b'world service {'
         current_world = files['wit/world.wit']

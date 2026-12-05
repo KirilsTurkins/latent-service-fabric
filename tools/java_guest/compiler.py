@@ -376,7 +376,7 @@ class Compiler:
                     raise ValueError("Java standard Socket requires the exact outbound-stream contract")
                 standard_socket = {"profile": "java-net-socket-tcp-v1", "transport": "tcp",
                     "interface": "latent:network/streams@0.1.0", "maximumTransferBytes": 16384,
-                    "simultaneousOperationsPerSocket": 1, "implicitGrant": False}
+                    "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False}
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)

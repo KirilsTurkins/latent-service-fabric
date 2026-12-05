@@ -256,6 +256,10 @@ impl super::super::PreparationContext {
                 streaming_http: self.streaming_http().is_some(),
                 phase_http: self.phase_http().is_some(),
                 outbound_streams: self.outbound_streams().is_some(),
+                named_outbound_ipv4: self.config.named_outbound_ipv4
+                    && self
+                        .outbound_streams()
+                        .is_some_and(|p| p.supports_named_ipv4()),
                 nonblocking_outbound_streams: self.config.nonblocking_outbound_streams
                     && self
                         .outbound_streams()
@@ -300,10 +304,13 @@ impl super::super::PreparationContext {
             .imports
             .iter()
             .filter(|import| {
-                import.contract.0 != latent_capabilities::broker::network::nonblocking::INTERFACE
-                    && (!surface.phase_type_owner
-                        || import.contract.0
-                            != latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY)
+                !matches!(
+                    import.contract.0.as_str(),
+                    latent_capabilities::broker::network::nonblocking::INTERFACE
+                        | latent_capabilities::broker::network::named_ipv4::INTERFACE
+                ) && (!surface.phase_type_owner
+                    || import.contract.0
+                        != latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY)
             })
             .map(|import| import.contract.clone())
             .collect();

@@ -637,9 +637,11 @@ binary InputStream and OutputStream operations, bounded partial transfers,
 read timeouts, EOF, half-close and close. A read deadline raises
 `SocketTimeoutException` with its transferred-byte count. A refusal reports the
 confirmed prefix and whether earlier operations may have reached the peer.
-The profile permits one concurrent operation per socket and a 16 KiB transfer
-window. DNS resolution, TLS and simultaneous use of a socket have separate
-qualification requirements.
+A socket permits one read and one write at the same time, with one operation
+per direction and a 16 KiB transfer window. The socket retains both canonical
+borrows until their own calls settle. A competing operation in the same
+direction or a consuming close while a borrow is live raises a socket error.
+DNS and TLS have separate qualification requirements.
 
 Twelve fresh nodes ran the same signed component through an allowed exchange,
 a denied second destination, a read timeout after a confirmed write, another
@@ -664,3 +666,11 @@ fresh nodes passed all ten cases, with 40 permitted connections and zero
 alternate contacts. Each node retained one unknown read outcome after the
 deliberate read timeout and shut down cleanly.
 [Signed cases, original failures and JDK comparison](../testing/evidence/java-socket-connect-lifecycle-2026-12-03.json)
+
+Two fresh standalone nodes ran 11 cases each with the signed duplex fixture.
+The peer received byte 46 from a sibling thread while authenticated provider
+inspection showed one physical connection still waiting for its read. The
+peer then released byte 47 to that reader. Both nodes finished with six
+permitted connections, zero alternate connections and a clean shutdown.
+The same ordinary Java fixture produced the same byte exchange on Temurin 25.
+[Component, JDK comparison and per-case outcomes](../testing/evidence/java-socket-duplex-2026-12-05.json)

@@ -22,6 +22,14 @@ pub(crate) fn install(
 ) -> wasmtime::Result<()> {
     let mut host = linker.instance(native::INTERFACE)?;
     resources(&mut host)?;
+    attempt_resource(&mut host)?;
+    begin(&mut host, Arc::clone(&invoker))?;
+    attempts(&mut host)?;
+    immediate(&mut host)?;
+    watch::install(&mut host, invoker)
+}
+
+pub(super) fn attempt_resource(host: &mut LinkerInstance<'_, HostState>) -> wasmtime::Result<()> {
     host.resource(
         "connect-attempt",
         ResourceType::host::<abi::ConnectAttempt>(),
@@ -34,13 +42,10 @@ pub(crate) fn install(
                 .map_err(trap)
         },
     )?;
-    begin(&mut host, Arc::clone(&invoker))?;
-    attempts(&mut host)?;
-    immediate(&mut host)?;
-    watch::install(&mut host, invoker)
+    Ok(())
 }
 
-fn checked<T>(
+pub(super) fn checked<T>(
     mut store: StoreContextMut<'_, HostState>,
     operation: impl FnOnce(&mut StoreContextMut<'_, HostState>) -> Result<T, StreamError>,
 ) -> wasmtime::Result<Result<T, StreamError>> {

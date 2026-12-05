@@ -75,13 +75,13 @@ def prepare(destination: Path, cargo: Path, *, name="ordinary-thread-inputs", bo
     if outside_crate is not None:
         rows = [row for row in lock['artifacts'] if row['metadata'].get('package') == package
                 and row['metadata'].get('version') == version and row['role'] == 'application']
-        require(len(rows) == 1, 'rust-thread-alloc-reviewed-application-dependency')
+        require(len(rows) == 1, 'rust-thread-reviewed-application-dependency')
         store = Store(app / 'dependency-inputs/objects')
         original = json.loads(store.get(**rows[0]['original']))
         sources = snapshot(path)
         require(len(original) == len(sources) and all(
             item['path'] in sources and store.get(item['digest'], item['size']) == sources[item['path']]
-            for item in original), 'rust-thread-alloc-reviewed-source-bytes')
+            for item in original), 'rust-thread-reviewed-source-bytes')
         outside = {'outsideCrate': {'package': package, 'version': version, 'artifact': rows[0]['id'],
                    'original': rows[0]['original'], 'source': digest(sources['src/lib.rs'])}}
     return app, {**outside, 'sourceDigest': digest(inventory(snapshot(app))),
@@ -90,25 +90,33 @@ def prepare(destination: Path, cargo: Path, *, name="ordinary-thread-inputs", bo
                  'actualGuestExecuted': False, 'ordinaryThreadPoolQualified': False}
 
 
-def prepare_alloc(destination: Path, cargo: Path):
+def prepare_worker_library(destination: Path, cargo: Path, project: str):
     # A new Cargo identity on every run exercises the ordinary path capture
     # and makes a checked-in package-specific admission rule insufficient.
-    package, version = 'weighted-samples-' + secrets.token_hex(8), '1.0.0'
+    require(project in ('waits', 'alloc'), 'rust-thread-outside-library-project')
+    prefix = 'timed-workers-' if project == 'waits' else 'weighted-samples-'
+    package, version = prefix + secrets.token_hex(8), '1.0.0'
     source = destination.parent / 'source-before-capture'
     (source / 'src').mkdir(parents=True)
     (source / 'Cargo.toml').write_bytes((
         f'[package]\nname = "{package}"\nversion = "{version}"\nedition = "2021"\n'
         'license = "Apache-2.0"\n').encode())
-    (source / 'src/lib.rs').write_bytes(read_file(ROOT / 'tools/fixtures/rust-thread-alloc/lib.rs'))
+    fixture = ROOT / 'tools/fixtures' / ('rust-thread-' + project)
+    (source / 'src/lib.rs').write_bytes(read_file(fixture / 'lib.rs'))
     library = package.replace('-', '_').encode()
-    body = BODY.replace(b'value + 1', library + b'::weighted_sum(value)')
-    body = body.replace(b'ordinary-default-pools:', b'outside-allocated-sum:')
-    app, capture = prepare(destination, cargo, name='outside-allocated-samples', body=body,
+    if project == 'waits':
+        name = 'outside-timed-workers'
+        body = read_file(fixture / 'guest.rs.inc').replace(b'application_dependency', library)
+    else:
+        name = 'outside-allocated-samples'
+        body = BODY.replace(b'value + 1', library + b'::weighted_sum(value)')
+        body = body.replace(b'ordinary-default-pools:', b'outside-allocated-sum:')
+    app, capture = prepare(destination, cargo, name=name, body=body,
                            outside_crate=(package, version, source))
     # The offline compiler receives the reviewed copy. Keep the original in
     # this private temporary directory until the caller finishes.
     source.rename(source.with_name('source-after-capture'))
-    require(not source.exists(), 'rust-thread-alloc-original-path-still-present')
+    require(not source.exists(), 'rust-thread-original-path-still-present')
     return app, capture
 
 

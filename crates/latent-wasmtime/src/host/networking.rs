@@ -15,6 +15,7 @@ use wasmtime::{
     component::{Linker, Resource, ResourceType, WasmList, WasmStr},
     AsContextMut,
 };
+pub(crate) mod named_ipv4;
 pub(crate) mod nonblocking;
 pub(super) mod table;
 use table::{Kind, Value};

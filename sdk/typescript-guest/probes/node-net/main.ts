@@ -10,6 +10,9 @@ function heldPausedPayload(port: number): Promise<string> {
     const done = () => {
       if (++closed === 2) resolve('node-net:paused-payload:pass');
     };
+    if (primary.isPaused() || primary.readableFlowing !== null || primary.readableLength !== 0)
+      throw new Error('node-net:initial-read-state');
+    primary.pause();
     primary.on('error', reject);
     control.on('error', reject);
     primary.once('connect', () => {
@@ -31,11 +34,19 @@ function heldPausedPayload(port: number): Promise<string> {
       done();
     });
     control.once('data', bytes => {
-      if (bytes.length !== 1 || bytes[0] !== 114 || primary.bytesRead !== 1 || ended) {
+      if (bytes.length !== 1 || bytes[0] !== 114 || primary.bytesRead !== 1 || ended ||
+          !primary.isPaused() || primary.readableFlowing !== false || primary.readableLength !== 1) {
         reject(new Error('node-net:missing-paused-payload')); return;
       }
       resumed = true;
-      primary.on('data', chunk => { received += chunk.toString('utf8'); });
+      primary.on('data', chunk => {
+        if (primary.isPaused() || primary.readableFlowing !== true || primary.readableLength !== 0)
+          throw new Error('node-net:resumed-buffer-state');
+        received += chunk.toString('utf8');
+      });
+      if (!primary.isPaused() || primary.readableLength !== 1)
+        throw new Error('node-net:listener-resumed-explicitly-paused-socket');
+      primary.resume();
       control.destroy();
     });
     primary.connect(port, '127.0.0.1');
@@ -49,7 +60,7 @@ function sharedWriteBudget(port: number): Promise<string> {
     for (const socket of [primary, sibling]) {
       socket.on('error', reject);
       socket.once('close', hadError => {
-        if (hadError || socket.writableLength !== 0 ||
+        if (hadError || socket.writableLength !== 0 || socket.writableNeedDrain ||
             socket.bytesWritten !== (socket === primary ? 65535 : 1)) {
           reject(new Error('node-net:shared-write-close')); return;
         }
@@ -59,7 +70,11 @@ function sharedWriteBudget(port: number): Promise<string> {
     primary.once('connect', () => {
       sibling.connect(port, '127.0.0.1');
       const payload = new Uint8Array(65535).fill(90);
-      if (primary.write(payload, error => { if (error) reject(error); else primary.destroy(); }))
+      if (primary.write(payload, error => {
+        if (error) reject(error);
+        else if (primary.writableNeedDrain) reject(new Error('node-net:drain-state-after-write'));
+        else primary.destroy();
+      }) || !primary.writableNeedDrain || sibling.writableNeedDrain)
         throw new Error('node-net:missing-write-backpressure');
       payload.fill(33);
       let refused = false;

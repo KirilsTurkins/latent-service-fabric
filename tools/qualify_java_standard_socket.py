@@ -27,7 +27,8 @@ from tools.java_resource_runtime_node import OPERATIONS, _grant
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
-from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, selected_revision
+from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
+from tools.stream_reachability_drain import node_usage
 from tools.rust_capsule_project import ROOT, fresh
 
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
@@ -92,9 +93,27 @@ def operator_arguments(client, work, node, endpoint, publication, service):
 def invoke(client, target, component, allowed, alternate, case, port, expected, events, output):
     start = len(allowed.events)
     revision = selected_revision(client, target)
-    tagged = case in ('timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect')
+    tagged = case in ('duplex', 'timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect')
     argument = (case + '/' if tagged else '') + str(port)
-    row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+    overlap = None
+    if case == 'duplex':
+        process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+        try:
+            while not process.owner.exited() and time.monotonic() < client.deadline:
+                if not allowed.duplex_written.wait(0.01):
+                    continue
+                usage = node_usage(client, target)
+                if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
+                        and int(usage['counters']['stream_connections']) == 1):
+                    overlap = {'waitingReads': 1, 'connections': 1, 'writerByteReceived': 46}
+                    break
+            allowed.duplex_release.set()
+            row = finish_call(client, process)
+        finally:
+            allowed.duplex_release.set()
+            process.close()
+    else:
+        row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
     response = row['response']
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
@@ -112,6 +131,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'expectedResultMatched': row['decoded'] == expected,
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
         require(matches, 'java-socket-outcome-' + case)
+        if case == 'duplex':
+            require(overlap is not None, 'java-socket-duplex-original-pending-read')
     end = time.monotonic() + 2
     while len(allowed.events) < start + len(events) and time.monotonic() < end:
         time.sleep(0.01)
@@ -129,6 +150,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
                    'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
+    if overlap is not None:
+        observation['duplex'] = overlap
     write_json(output / (case + '.json'), observation)
     return observation
 
@@ -139,7 +162,7 @@ def execute(artifact, native, output):
     profile = read_json(artifact / 'java-socket-profile.json')
     require(profile['profile'] == fixture.PROFILE and profile['implicitGrant'] is False
             and profile['transport'] == 'tcp' and profile['maximumTransferBytes'] == 16384
-            and profile['simultaneousOperationsPerSocket'] == 1
+            and profile['simultaneousOperationsPerSocket'] == 2 and profile['operationsPerDirection'] == 1
             and read_json(artifact / 'package/layers/java-socket-profile.json') == profile,
             'java-socket-source-profile-must-match-package')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
@@ -186,6 +209,8 @@ def execute(artifact, native, output):
         observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
+        observe('duplex', allowed.port, [{'ok': 'concurrent read 47 and sibling write 46'}],
+                ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof'])
         observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
         observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)

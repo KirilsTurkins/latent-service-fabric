@@ -21,9 +21,10 @@ CLOSED = 'rust-standard-closed-v1'
 PROFILE = 'rust-standard-logging-v1'
 ENTROPY = 'rust-standard-entropy-v1'
 LOGGING_ENTROPY = 'rust-standard-logging-entropy-v1'
+TCP = 'rust-standard-tcp-v1'
 THREAD = 'rust-standard-owned-thread-v1'
 SINGLE_ROOT = 'rust-standard-single-root-async-v1'  # Internal member of an explicitly prepared thread runtime.
-PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD})
+PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP})
 LOG = 'latent:log/log@0.1.0'
 # Workspace metadata authenticates the explicit std source build. It is not
 # a required input to the normal compiler recipe or its minimal offline CLI.
@@ -55,6 +56,9 @@ def has_threads(profile):
 
 def source_build_inputs(profile):
     selection({'runtimeProfile': profile})
+    if profile == TCP:
+        from tools import rust_standard_tcp
+        return (*SOURCE_BUILD_METADATA, *rust_standard_tcp.RECIPE)
     if has_threads(profile):
         from tools import rust_standard_thread_capture as capture, rust_owned_thread_component as component
         return (*SOURCE_BUILD_METADATA, *capture.RECIPE, *component.RECIPE)
@@ -72,7 +76,7 @@ class Prepared:
         value = read_json(self.path / 'std-sysroot-build.json', 1024 * 1024)
         require(isinstance(value, dict) and value.get('schemaVersion') == 'latent.rust.std-built-source.v1'
                 and value.get('profile') == (built.SINGLE_ROOT_PROFILE if profile == SINGLE_ROOT else
-                    built.THREAD_PROFILE if has_threads(profile) else
+                    built.TCP_PROFILE if profile == TCP else built.THREAD_PROFILE if has_threads(profile) else
                     ((built.LOGGING_ENTROPY_PROFILE if has_logging(profile) else built.ENTROPY_PROFILE)
                     if has_entropy(profile) else (built.LOGGING_PROFILE if has_logging(profile) else built.PROFILE)))
                 and value.get('standardStdio') == ('typed-log-v1' if has_logging(profile) else 'explicit-unsupported-v1')
@@ -90,11 +94,14 @@ class Prepared:
                     and value.get('standardThreadSourceSelected') is True
                     and value.get('standardThreadRuntimeQualified') is False,
                     'rust-standard-thread-source-profile')
+        if profile == TCP:
+            from tools.rust_standard_tcp import CAPABILITY
+            require(value.get('standardTcp') == CAPABILITY, 'rust-standard-tcp-prepared-profile')
         if profile == SINGLE_ROOT:
             from tools.rust_single_root_std import MARKER
             require(value.get('unsupportedWorkerImports') == MARKER, 'rust-single-root-guard-identity')
         require(value.get('recipeDigest') == digest(inventory({n: read_file(ROOT / n)
-                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT))})),
+                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT, tcp=profile == TCP))})),
                 'rust-standard-runtime-recipe-drift')
         require(isinstance(value.get('tools'), dict)
                 and value['tools'].get('rustc') == file_identity(self.rustc, 'rustc'),

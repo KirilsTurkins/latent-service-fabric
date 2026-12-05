@@ -9,7 +9,7 @@ import sys
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import dotnet_monitor_wait_fixture as monitor_wait
+from tools import dotnet_monitor_wait_fixture as monitor_wait, dotnet_task_runtime_periodic as periodic
 from tools import dotnet_task_runtime_context as event_context
 from tools.build_observation import build_environment
 from tools.dotnet_guest.build import build
@@ -24,7 +24,7 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, TEMPLATES, digest, fresh, inventory, read_json, snapshot, write_json
 
 HELPERS = ('tools/dotnet_task_runtime_fixture.py', 'tools/dotnet_task_runtime_context.py',
-    'tools/dotnet_monitor_cancel_fixture.py', 'tools/dotnet_monitor_wait_fixture.py',
+    'tools/dotnet_monitor_cancel_fixture.py', 'tools/dotnet_monitor_wait_fixture.py', 'tools/dotnet_task_runtime_periodic.py',
     'tools/dotnet_task_runtime_probe.py', 'tools/dotnet_standard_http_node.py',
     'tools/qualify_dotnet_task_runtime.py', 'tools/run_rust_capsule_workflow.py',
     'tools/dotnet_guest/task_wait.py', 'tools/dotnet_guest/async_exports.py',
@@ -72,7 +72,7 @@ def require_reset_notification_receipt(captured, observed):
             and all(type(row) is dict for row in cases)
             and [row.get('mode') for row in cases] == list(QUALIFICATION_CASES),
             'dotnet-tasks-exact-case-inventory')
-    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES, *WAIT_ANY_CASES, *monitor_wait.CASES):
+    for mode in (EVENT_WAIT_MODE, *event_context.CASES, *TIMER_CHANGE_CASES, RESET_NOTIFICATION_MODE, *FAULT_CASES, *WAIT_ANY_CASES, *monitor_wait.CASES, *periodic.CASES):
         witness = cases[QUALIFICATION_CASES.index(mode)]
         invocation = witness.get('invocation')
         retirement = witness.get('retirement')
@@ -117,6 +117,10 @@ def qualify(output: Path, tools: Path, native_qualification: Path):
         application, captured = prepare(output / 'project', output / 'outside', tools,
                                         reset_notification=True)
         record['captured'] = captured
+        reference = periodic.reference(output / 'periodic-reference', selected_fixture(reset_notification=True)[0])
+        require(reference['librarySource'] == captured['originalFiles']['Library.cs'],
+                'periodic-timer-same-captured-library')
+        record['periodicTimerReference'] = reference
         require(captured['originalLibraryAndFeedRemoved'], 'dotnet-tasks-originals-must-be-unavailable')
         before = inventory(snapshot(application))
         stage = 'offline-native-aot-component'
@@ -149,7 +153,7 @@ def qualify(output: Path, tools: Path, native_qualification: Path):
                 and runtime_inputs(ROOT) == runtime and inventory(snapshot(application)) == before,
                 'dotnet-tasks-observed-inputs-changed')
         record.update(status='passed', invocations=len(observed['invocations']),
-            monitorWaitQualified=True, monitorWaitCases=list(monitor_wait.CASES),
+            monitorWaitQualified=True, monitorWaitCases=list(monitor_wait.CASES), periodicTimerCases=list(periodic.CASES),
             component=file_identity(greeting / 'component.wasm', 64 * 1024 * 1024),
             workflow=file_identity(output / 'node/workflow.json'), commands=commands.records)
         write_json(output / 'qualified.json', record)

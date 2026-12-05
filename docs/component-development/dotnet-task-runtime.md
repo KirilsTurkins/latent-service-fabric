@@ -1,5 +1,16 @@
 # Ordinary managed tasks without HTTP authority
 
+An ordinary `System.Threading.PeriodicTimer` can start disabled, accept a new
+period, and deliver its next tick to a pending caller. Cancelling one wait
+returns its original cancellation token. The next wait can still receive a
+tick. Only one consumer can wait at a time. Disposing from a queued sibling
+completes the pending wait with `false`, and later waits also return `false`.
+
+These three cases ran from identical C# library source on the stock .NET
+10.0.100 SDK and the signed NativeAOT component. The combined workload
+executed 69 node calls, including 37 managed cases. Each released its observed
+cell, queue and reserved quota. [Signed PeriodicTimer observations](../testing/evidence/dotnet-periodic-timer-2026-12-05.json)
+
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
 `Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth

@@ -96,6 +96,12 @@ static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, cha
     stage = "empty-poll";
     struct pollfd idle = {.fd = fd, .events = POLLIN | POLLPRI};
     if (poll(&idle, 1, 0) != 0 || idle.revents) goto done;
+    stage = "normal-and-band-write-poll";
+    struct pollfd bands[3] = {{.fd = fd, .events = POLLWRNORM},
+                              {.fd = fd, .events = POLLOUT | POLLWRNORM | POLLWRBAND},
+                              {.fd = fd, .events = POLLRDBAND | POLLWRBAND}};
+    if (poll(bands, 3, 0) != 2 || bands[0].revents != POLLWRNORM ||
+        bands[1].revents != (POLLOUT | POLLWRNORM) || bands[2].revents) goto done;
     stage = "would-block";
     char data[4];
     if (recv(fd, data, sizeof(data), 0) != -1 || errno != EAGAIN) goto done;
@@ -107,9 +113,10 @@ static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, cha
     if (send(fd, "PING", 4, MSG_NOSIGNAL) != 4) goto done;
     stage = "duplicate-read-poll";
     struct pollfd watches[3] = {{.fd = fd, .events = POLLIN}, {.fd = -1, .events = POLLOUT},
-                                {.fd = fd, .events = POLLIN | POLLPRI}};
+                                {.fd = fd, .events = POLLRDNORM | POLLRDBAND | POLLPRI}};
     if (poll(watches, 3, 2000) != 2 || !(watches[0].revents & POLLIN) || watches[1].revents ||
-        !(watches[2].revents & POLLIN) || (watches[2].revents & POLLPRI)) goto done;
+        !(watches[2].revents & POLLRDNORM) || (watches[2].revents & (POLLPRI | POLLRDBAND)) ||
+        (POLLIN != POLLRDNORM && (watches[2].revents & POLLIN))) goto done;
     stage = "read";
     size_t used = 0;
     while (used < sizeof(data)) {

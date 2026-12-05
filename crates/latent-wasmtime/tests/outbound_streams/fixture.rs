@@ -229,6 +229,7 @@ impl Fixture {
         );
         let config = StreamProviderConfig {
             format_version: 1,
+            named_ipv4: false,
             profile: latent_capabilities::broker::network::STREAM_PROFILE.into(),
             limits: StreamLimits::default(),
             destinations: vec![StreamDestination {

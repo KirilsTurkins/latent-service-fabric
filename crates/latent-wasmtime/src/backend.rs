@@ -997,15 +997,19 @@ impl WasmtimeBackend {
         imports: &[latent_executor::BoundImport],
         required: &BTreeSet<String>,
     ) -> Result<(), PlatformError> {
-        use latent_capabilities::broker::network::{nonblocking::INTERFACE, STREAM_CAPABILITY};
+        use latent_capabilities::broker::network::{
+            named_ipv4, nonblocking::INTERFACE, STREAM_CAPABILITY,
+        };
         // The signed companion and its original stream owner share one scoped
         // binding. A separate or substitute companion grant cannot satisfy it.
         let companion = required.contains(INTERFACE);
-        if (companion && !required.contains(STREAM_CAPABILITY))
-            || imports.len() != required.len() - usize::from(companion)
+        let named = required.contains(named_ipv4::INTERFACE);
+        if (named && !companion)
+            || (companion && !required.contains(STREAM_CAPABILITY))
+            || imports.len() != required.len() - usize::from(companion) - usize::from(named)
             || !required
                 .iter()
-                .filter(|name| name.as_str() != INTERFACE)
+                .filter(|name| !matches!(name.as_str(), INTERFACE | named_ipv4::INTERFACE))
                 .all(|name| {
                     imports
                         .iter()

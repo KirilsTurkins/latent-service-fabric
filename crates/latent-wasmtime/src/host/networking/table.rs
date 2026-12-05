@@ -15,11 +15,16 @@ static NEXT_REP: AtomicU32 = AtomicU32::new(1);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Attempt,
+    NamedAddress,
     Connection,
     Chunk,
 }
 pub(super) enum Value {
     Attempt(Box<dyn ConnectAttempt>),
+    NamedAddress(
+        super::named_ipv4::Reference,
+        Box<dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress>,
+    ),
     Connection(Box<dyn OutboundStream>),
     Chunk {
         value: IoOutputChunk,
@@ -164,6 +169,7 @@ impl Table {
             (Value::Attempt(_), Kind::Attempt)
                 | (Value::Connection(_), Kind::Connection)
                 | (Value::Chunk { .. }, Kind::Chunk)
+                | (Value::NamedAddress(..), Kind::NamedAddress)
         ) {
             return Err(invalid());
         }
@@ -196,6 +202,46 @@ impl Table {
             })
             .ok_or_else(invalid)
     }
+    /// Keep room for v1 resources. Pending lookups count until the original
+    /// future's guard is dropped, including when a guest cancels its waiter.
+    pub(super) fn reserve_address(&mut self) -> Result<Reservation, StreamError> {
+        let now = std::time::Instant::now();
+        let owner = self.owner.as_ref().ok_or_else(invalid)?;
+        let mut occupied = 0;
+        for (index, row) in self.entries.iter_mut().enumerate() {
+            if row.kind != Kind::NamedAddress || row.rep == 0 {
+                continue;
+            }
+            if matches!(&row.value, Some(Value::NamedAddress(_, record)) if now >= record.valid_until())
+            {
+                row.value = None;
+                row.rep = 0;
+            } else if row.value.is_some() || owner.pending[index].load(Ordering::Acquire) != 0 {
+                occupied += 1;
+            }
+        }
+        if occupied >= CAPACITY / 2 {
+            return Err(StreamError::new(StreamErrorCode::Exhausted));
+        }
+        self.reserve_guarded(Kind::NamedAddress)
+    }
+
+    pub(super) fn address(
+        &self,
+        reference: super::named_ipv4::Reference,
+    ) -> Result<&dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress, StreamError>
+    {
+        self.entries
+            .iter()
+            .find_map(|row| match &row.value {
+                Some(Value::NamedAddress(key, record)) if *key == reference => {
+                    Some(record.as_ref())
+                }
+                _ => None,
+            })
+            .ok_or_else(|| StreamError::new(StreamErrorCode::Denied))
+    }
+
     pub(super) fn take_attempt(
         &mut self,
         rep: u32,

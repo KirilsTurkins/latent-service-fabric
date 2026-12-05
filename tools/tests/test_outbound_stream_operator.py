@@ -133,6 +133,52 @@ class StreamOperator(unittest.TestCase):
         self.assertTrue(policy["requireAudit"])
         self.assertEqual(policy["ceiling"], stream.CEILING)
 
+    def test_exact_endpoint_set_survives_reopen_recovery_and_revocation(self):
+        first = self.options["destination"]
+        second = {**first, "port": first["port"] + 1}
+        selected = {"destination": None, "destinations": [second, first]}
+        self.operator(**selected).grant()
+        owner = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        rule = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(rule["resources"], {"kind": "stream", "endpoints": [first, second]})
+        with self.assertRaisesRegex(DevError, "owner-changed"):
+            self.operator()
+        reordered = self.operator(destination=None, destinations=[first, second])
+        reordered.grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), owner)
+        self.assertEqual(len(self.mutations()), 2)
+        self.client.uncertain = True
+        with self.assertRaises(DevError):
+            reordered.revoke()
+        pending = reordered.journal.read()["pending"]
+        self.assertEqual(pending["intent"]["recordKind"], "policy")
+        self.assertEqual(pending["intent"]["document"]["rules"], [{**rule, "effect": "deny"}])
+        self.client.uncertain = False
+        recovered = self.operator(**selected)
+        recovered.recover()
+        self.assertIsNone(recovered.journal.read()["pending"])
+        self.assertEqual(len(self.mutations()), 3)
+        denied = self.client.records["policy:stream-allow"]["document"]["rules"][0]
+        self.assertEqual(denied, {**rule, "effect": "deny"})
+
+    def test_one_element_list_reopens_the_original_single_destination_owner(self):
+        self.operator().grant()
+        owner = (self.operator_root / "stream-operator-owner.json").read_bytes()
+        self.operator(destination=None, destinations=[self.options["destination"]]).grant()
+        self.assertEqual((self.operator_root / "stream-operator-owner.json").read_bytes(), owner)
+        self.assertEqual(len(self.mutations()), 2)
+
+    def test_invalid_destination_sets_refuse_before_a_policy_mutation(self):
+        first = self.options["destination"]
+        for values in ([], [first, first], [None], [dict(first, port=True)],
+                       [dict(first, port=port) for port in range(1, 10)]):
+            with self.subTest(values=values), self.assertRaises(DevError):
+                self.operator(destination=None, destinations=values)
+        with self.assertRaisesRegex(DevError, "select-destinations"):
+            self.operator(destinations=[first])
+        self.assertEqual(self.client.calls, [])
+        self.assertFalse((self.operator_root / "stream-operator-owner.json").exists())
+
     def test_explicit_operations_bind_grant_revoke_and_reopen_to_the_same_selection(self):
         root = self.root / "read-only-owner"
         paths.new_directory(root)

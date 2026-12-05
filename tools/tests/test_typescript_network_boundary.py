@@ -117,16 +117,18 @@ for(const enabled of [false,true]) {
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'controls-incomplete'):
                 require_complete_controls(result)
 
-    def test_signed_socket_source_gate_requires_all_35_clean_controls(self):
+    def test_signed_socket_source_gate_requires_all_current_clean_controls(self):
         from tools.phase2_operator_process import WorkflowError
         from tools.typescript_guest.borrow_signed_controls import require_node_net_source_controls
-        complete = {'testsRun': 35, 'skipped': 0, 'failures': 0, 'errors': 0}
+        complete = {'testsRun': 38, 'skipped': 0, 'failures': 0, 'errors': 0}
+        suite = unittest.defaultTestLoader.loadTestsFromName('tools.tests.test_typescript_node_net')
+        self.assertEqual(suite.countTestCases(), complete['testsRun'])
         require_node_net_source_controls(complete)
-        for changed in ({**complete, 'testsRun': 34}, {**complete, 'testsRun': 36},
+        for changed in ({**complete, 'testsRun': 37}, {**complete, 'testsRun': 39},
                         {**complete, 'skipped': 1}, {**complete, 'failures': 1},
                         {**complete, 'errors': 1}, {**complete, 'skipped': False},
-                        {**complete, 'extra': 0}, {'testsRun': 35}, None):
-            with self.subTest(changed=changed), self.assertRaisesRegex(WorkflowError, 'node-net-all-thirty-five-no-skips'):
+                        {**complete, 'extra': 0}, {'testsRun': 38}, None):
+            with self.subTest(changed=changed), self.assertRaisesRegex(WorkflowError, 'node-net-all-source-controls-required'):
                 require_node_net_source_controls(changed)
 
     def test_pinned_frontend_rejects_missing_node_wrong_version_and_changed_lock(self):
@@ -399,16 +401,18 @@ for(const fault of [undefined,null,false,0,'']) {
  assert(caught);assert.equal(original,f.fault);assert.equal(socket.listenerCount('data'),0);
  for(const task of f.retained.splice(0))task();f.setMode('normal');await finish(f,socket);
 }
-// An existing paused data listener survives refusal; only the attempted row
-// is removed and no extra read is started. A prior admitted job may still run.
+// Explicit pause accepts listener registrations without scheduling a read.
+// Even a scheduler that refuses new jobs cannot invalidate these registrations.
 {
  const f=controlled(),socket=new f.net.Socket(),connected=deferred(),events=[];
  socket.on('data',value=>events.push('old:'+value));socket.pause();
- f.setMode('after');assert.throws(()=>socket.once('data',()=>events.push('new')),error=>error===f.fault);
- assert.equal(socket.listenerCount('data'),1);f.setMode('normal');
+ f.setMode('after');socket.once('data',value=>events.push('new:'+value));
+ assert.equal(socket.listenerCount('data'),2);assert.equal(f.retained.length,0);
+ assert.equal(socket.isPaused(),true);f.setMode('normal');
  socket.once('connect',connected.resolve).connect(32123,'127.0.0.1');await connected.promise;await turn();
- for(const task of f.retained.splice(0))task();await turn();assert.equal(f.reads,0);
- socket.emit('data','manual');assert.deepEqual(events,['old:manual']);await finish(f,socket);
+ assert.equal(f.reads,0);
+ socket.emit('data','manual');socket.emit('data','again');
+ assert.deepEqual(events,['old:manual','new:manual','old:again']);await finish(f,socket);
 }
 // Refusing an additional listener must not pause an already-flowing socket or
 // lose the original read/cancellation acknowledgements used by close.

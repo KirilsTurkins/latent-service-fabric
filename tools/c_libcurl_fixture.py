@@ -11,7 +11,7 @@ RELEASE = 'curl-8.23.0'
 ARCHIVE = 'sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5'
 
 
-def compile_inputs(configured):
+def compile_inputs(configured, *, named_ipv4=False):
     commands = read_json(configured / 'compile_commands.json')
     sources = []
     flags = {'-DBUILDING_LIBCURL', '-DCURL_HIDDEN_SYMBOLS', '-DHAVE_CONFIG_H',
@@ -26,21 +26,28 @@ def compile_inputs(configured):
         if command[:3] != ['/zig/zig', 'cc', '--target=wasm32-wasi'] or {
                 flag for flag in command if flag.startswith(('-D', '-I'))} != flags:
             raise ValueError('c-libcurl-upstream-compile-selection')
+        forced = [command[i + 1] for i, flag in enumerate(command[:-1]) if flag == '-include']
+        expected = ['/project/vendor/lsf/sdk/c-guest/' + standard_facilities.NAMED_IPV4_HEADER] if named_ipv4 else []
+        if forced != expected:
+            raise ValueError('c-libcurl-upstream-address-abi')
         sources.append(RELEASE + '/' + source.relative_to('/curl').as_posix())
     if len(sources) != 195 or len(set(sources)) != len(sources):
         raise ValueError('c-libcurl-upstream-source-count')
     return sources
 
 
-def create(project: Path) -> Path:
-    runtime = standard_facilities.NONBLOCKING_STDIO_PROFILE
+def create(project: Path, *, named_ipv4=False) -> Path:
+    runtime = (standard_facilities.NAMED_IPV4_PROFILE if named_ipv4 else standard_facilities.NONBLOCKING_STDIO_PROFILE)
     project = c_capsule_project.create(project, 'greeting', threading_profile=threading.PROFILE,
                                        header_profile=closed_headers.PROFILE, runtime_profile=runtime)
     cfg = read_json(project / 'capsule-project.json')
     cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
-                         cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=1)
+                         cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=4 if named_ipv4 else 2)
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
+    if named_ipv4:
+        for header in ('named-ipv4-cases.h', 'smtp-transfer.h'):
+            (project / 'src' / header).write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl' / header))
     return project
 
 
@@ -54,8 +61,10 @@ def capture(project: Path, archive: Path, configured: Path) -> dict:
         raise ValueError('c-libcurl-cooperative-target-atomics')
     if digest(read_file(archive, 4 * 1024 * 1024)) != ARCHIVE:
         raise ValueError('c-libcurl-release-changed')
-    sources = compile_inputs(configured)
-    runtime = standard_facilities.NONBLOCKING_STDIO_PROFILE
+    runtime = standard_facilities.selected_profile(read_json(project / 'capsule-project.json'))
+    if runtime not in (standard_facilities.NAMED_IPV4_PROFILE, standard_facilities.NONBLOCKING_STDIO_PROFILE):
+        raise ValueError('c-libcurl-stream-profile')
+    sources = compile_inputs(configured, named_ipv4=runtime == standard_facilities.NAMED_IPV4_PROFILE)
     declarations = [
         {'id': 'curl/libcurl/8.23.0', 'role': 'application', 'format': 'tar', 'mount': 'dependencies/curl',
          'source': {'path': str(archive)}, 'dependencies': ['curl/config/8.23.0'],

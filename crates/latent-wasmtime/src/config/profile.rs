@@ -159,7 +159,11 @@ impl WasmtimeConfig {
                     "http-phase-timing".into(),
                     self.http_phase_timing.to_string(),
                 );
-                latent_core::PHASE3_HOST_ABI_V8
+                if self.named_outbound_ipv4 {
+                    latent_core::PHASE3_HOST_ABI_V9
+                } else {
+                    latent_core::PHASE3_HOST_ABI_V8
+                }
             } else if self.http_phase_timing {
                 latent_core::PHASE3_HOST_ABI_V7
             } else if self.owned_native_threads {

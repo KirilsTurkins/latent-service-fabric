@@ -19,11 +19,13 @@ class RotationReadAuditTests(unittest.TestCase):
 
     def observe(self, records, unknown):
         client = Mock()
+        coverage = {"epoch": "test-epoch", "retainedFloor": "1", "highWatermark": "7",
+                    "unknownOutcomes": str(unknown)}
         client.call.side_effect = [
             {"data": {"records": [records[0]], "page": {"nextPageToken": "continuation"},
-                      "coverage": {"unknownOutcomes": str(unknown)}}},
+                      "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_BYTE_LIMIT"}}},
             {"data": {"records": records[1:], "page": {"nextPageToken": None},
-                      "coverage": {"unknownOutcomes": str(unknown)}}}]
+                      "coverage": {**coverage, "stop": "AUDIT_PAGE_STOP_END"}}}]
         result = rotation.rotation_read_outcome(client, "held", 10, 20)
         self.assertEqual(client.call.call_args.args[-2:], ("--page-token", "continuation"))
         return result

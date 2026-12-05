@@ -19,6 +19,9 @@ GUEST = "tools/angular-renderer-adapter"
 # lint; this does not grant another host loader or handwritten memory operation.
 STANDARD_STDIO = "sdk/rust-standard-stdio"
 STANDARD_STDIO_SHA256 = "e62d4a4f666199e96d10908125c7a8181657ead199942b2cc5049476a1ba0731"
+# Only four same-compiler symbol exports. All socket calls use generated typed bindings.
+STANDARD_NETWORK = "sdk/rust-standard-network"
+STANDARD_NETWORK_SHA256 = "11e7341fd1a401111a9514c115bb925bc7504f5fd06948ea4cf6f8399233cb78"
 # Fixed protected factory ioctl only: reviewed OwnedFd adoption, no generic
 # syscall interface. Deny remains mandatory outside its one pinned FFI module.
 STREAM_FACTORY = "crates/latent-stream-factory-native"
@@ -297,8 +300,8 @@ def validate(root: Path) -> list[str]:
             if lints != {"rust": {"unsafe_code": "deny"}, "clippy": workspace["lints"]["clippy"]}:
                 errors.append("Angular guest must retain deny and all workspace Clippy lints")
             errors.extend(validate_guest(root))
-        elif member == STANDARD_STDIO:
-            errors.extend(validate_standard_stdio(root, workspace["lints"]["clippy"]))
+        elif member in (STANDARD_STDIO, STANDARD_NETWORK):
+            errors.extend(validate_standard_bridge(root, workspace["lints"]["clippy"], member))
         elif member == STREAM_FACTORY:
             errors.extend(validate_stream_factory(root, workspace["lints"]["clippy"]))
         elif lints != {"workspace": True}:
@@ -415,15 +418,20 @@ def validate_stream_factory(root: Path, clippy: dict) -> list[str]:
 
 
 def validate_standard_stdio(root: Path, clippy: dict) -> list[str]:
+    return validate_standard_bridge(root, clippy, STANDARD_STDIO)
+
+
+def validate_standard_bridge(root: Path, clippy: dict, member: str) -> list[str]:
+    digests = {STANDARD_STDIO: STANDARD_STDIO_SHA256, STANDARD_NETWORK: STANDARD_NETWORK_SHA256}
     errors = []
-    crate = root / STANDARD_STDIO
+    crate = root / member
     manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
     if manifest.get("lints") != {"rust": {"unsafe_code": "deny"}, "clippy": clippy}:
-        errors.append("standard stdio must retain deny and all workspace Clippy lints")
+        errors.append(f"{member} must retain deny and all workspace Clippy lints")
     sources = sorted(path.relative_to(crate).as_posix() for path in (crate / "src").rglob("*.rs"))
     source = (crate / "src/lib.rs").read_text(encoding="utf-8")
-    if sources != ["src/lib.rs"] or hashlib.sha256(source.encode("utf-8")).hexdigest() != STANDARD_STDIO_SHA256:
-        errors.append("audited standard stdio bridge changed; review its wasm-only Rust-ABI export and typed log ownership")
+    if sources != ["src/lib.rs"] or hashlib.sha256(source.encode("utf-8")).hexdigest() != digests[member]:
+        errors.append(f"{member} changed its audited Rust-ABI bridge or source inventory")
     return errors
 
 

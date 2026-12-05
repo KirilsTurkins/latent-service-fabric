@@ -523,6 +523,21 @@ impl StreamLifecycle {
 }
 
 impl OutboundStreamInvoker for StreamLifecycle {
+    fn supports_named_ipv4(&self) -> bool {
+        self.accepting_provider()
+            .is_ok_and(|provider| provider.supports_named_ipv4())
+    }
+
+    fn resolve_ipv4(
+        &self,
+        session: &CapabilitySession,
+        endpoint: &latent_policy::capability::StreamEndpoint,
+    ) -> latent_capabilities::broker::network::StreamOperation<
+        Box<dyn latent_capabilities::broker::network::named_ipv4::ResolvedAddress>,
+    > {
+        self.accepting_provider()?.resolve_ipv4(session, endpoint)
+    }
+
     fn supports_nonblocking(&self) -> bool {
         self.accepting_provider()
             .is_ok_and(|provider| provider.supports_nonblocking())

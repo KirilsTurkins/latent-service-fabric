@@ -1756,6 +1756,7 @@ name = "latent-guest"
 version = "0.1.0-alpha.5"
 dependencies = [
  "latent-component-bindings",
+ "latent-standard-network",
  "latent-standard-stdio",
  "zeroize",
 ]
@@ -2175,6 +2176,13 @@ dependencies = [
  "serde",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "latent-standard-network"
+version = "0.1.0-alpha.5"
+dependencies = [
+ "wit-bindgen",
 ]
 
 [[package]]

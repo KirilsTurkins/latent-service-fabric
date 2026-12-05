@@ -247,6 +247,21 @@ compiled or executed. Retain hosted signed-node results before crediting those
 rows. Report missing runs as pending, not successful skips. Original historical
 receipts stay attributed to their original source.
 
+## Released C SMTP client
+
+The named IPv4 C profile builds the published libcurl 8.23.0 SMTP client. The application supplies the
+URL, envelope sender, recipients and a seven-byte upload callback through libcurl's public easy API.
+The same application source runs against a stock Linux build of that release. A local SMTP peer checks
+the entire envelope, dot-stuffing, message terminator and committed bytes. The signed client observed
+250 on acceptance, 550 and zero uploaded bytes after recipient rejection, and a receive error after the
+peer committed all 42 bytes and closed before the final reply. Each transfer opened one connection.
+One cold hostname resolution issued two DNS queries. A denied hostname and the unsupported SMTPS
+scheme each produced zero queries and zero contacts.
+
+Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wire comparison. The
+separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
+their target aliases and the absence of unsupported STREAMS band events. [Signed SMTP and stock results](evidence/c-libcurl-smtp-2026-12-05.json)
+
 ## Remaining completion gates
 
 The full issue still requires implementation-backed language/default-path

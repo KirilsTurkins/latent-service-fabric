@@ -69,11 +69,21 @@ SOCKET_REFERENCE = (b'#include <netinet/in.h>\n#include <lsf/standard-streams.h>
                     b'int main(void) { return socket(AF_INET, SOCK_STREAM, 0) + lsf_socket_mapping(); }\n')
 
 
+def resolver_imports(profile: str) -> set[tuple[str, str]]:
+    names = {'__linear_memory', '__stack_pointer', 'malloc', 'free'}
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        names.add('__lsf_c_resolve_named_ipv4')
+    return {('env', name) for name in names}
+
+
 def socket_sources(files: dict[str, bytes], profile: str) -> dict[str, dict[str, str]]:
     sources = {'source': SOCKET_SOURCE, 'header': SOCKET_HEADER, 'wit': SOCKET_WIT}
     if profile in standard_facilities.NONBLOCKING_PROFILES:
         sources['companion'] = 'vendor/lsf/wit/platform/network-nonblocking/package.wit'
         sources['poll'] = standard_facilities.SDK_SOURCE_PREFIX + 'standard-stream-poll.h'
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        sources['namedAddresses'] = 'vendor/lsf/wit/platform/network-named-ipv4/package.wit'
+        sources['addressLayout'] = 'vendor/lsf/sdk/c-guest/' + standard_facilities.NAMED_IPV4_HEADER
     return {name: {'path': path, 'digest': digest(files[path])} for name, path in sources.items()}
 
 
@@ -87,10 +97,14 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
     if profile in standard_facilities.NONBLOCKING_PROFILES:
         world = workspace / 'socket-world'
         world.mkdir()
-        (world / 'world.wit').write_bytes(
-            b'package lsf:socket-probe; world contract-probe { import latent:network/streams@0.1.0; '
-            b'import latent:network-nonblocking/streams@0.2.0; }\n')
-        for name in ('network', 'network-nonblocking'):
+        imports = ['latent:network/streams@0.1.0', 'latent:network-nonblocking/streams@0.2.0']
+        packages = ['network', 'network-nonblocking']
+        if profile == standard_facilities.NAMED_IPV4_PROFILE:
+            imports.append(standard_facilities.NAMED_IPV4_IMPORT)
+            packages.append('network-named-ipv4')
+        (world / 'world.wit').write_text('package lsf:socket-probe; world contract-probe { ' +
+                                        ''.join('import ' + value + '; ' for value in imports) + '}\n')
+        for name in packages:
             copy_wit_tree(platform / name, world / 'deps' / name)
     compiler.run('wit-bindgen', 'c', str(world),
                  '--world', 'contract-probe', '--rename-world', 'probe', '--async=-all',
@@ -114,6 +128,8 @@ def prepare_socket(work: Path, workspace: Path, compiler: Compiler, output: Path
              '-I', str(sdk / 'include'), '-I', str(workspace)]
     if profile in standard_facilities.NONBLOCKING_PROFILES:
         flags.append('-DLSF_C_STREAM_NONBLOCKING=1')
+    if profile == standard_facilities.NAMED_IPV4_PROFILE:
+        flags.extend(['-DLSF_C_NAMED_IPV4=1', '-include', str(sdk / standard_facilities.NAMED_IPV4_HEADER)])
     if profile in standard_facilities.STREAM_STDIO_PROFILES:
         flags.append('-DLSF_C_STREAM_STDIO=1')
     for family in ('wasm-wasi-musl', 'generic-musl'):
@@ -192,6 +208,9 @@ def prepare(project_path: Path, output: Path, *, installed: dict[str, Path] | No
             obj, depfile, wat = workspace / 'numeric-resolver.o', workspace / 'inputs.d', workspace / 'numeric-resolver.wat'
             flags = ('cc', '-std=c11', '-target', 'wasm32-wasi', '-O2', '-Wall', '-Wextra', '-Werror',
                      '-D_POSIX_C_SOURCE=200809L', '-D_DEFAULT_SOURCE')
+            if profile == standard_facilities.NAMED_IPV4_PROFILE:
+                flags += ('-DLSF_C_NAMED_IPV4=1', '-I', str(compiler.sdk / 'include'),
+                          '-include', str(compiler.sdk / standard_facilities.NAMED_IPV4_HEADER))
             compiler.run('zig', *flags, '-M', '-MT', 'lsf-inputs', '-MF', str(depfile), str(source))
             compiler.isolation.receipt['preprocessorInputs'] = compiler.isolation.observe_inputs(depfile)
             compiler.run('zig', *flags, '-c', str(source), '-o', str(obj))
@@ -200,7 +219,7 @@ def prepare(project_path: Path, output: Path, *, installed: dict[str, Path] | No
             body = read_file(obj, 1024 * 1024)
             observed = wasm_object(body, include_all_symbols=True)
             imports = re.findall(r'\(import "([^"\n]+)" "([^"\n]+)" ', read_file(wat, 4 * 1024 * 1024).decode())
-            allowed = {('env', '__linear_memory'), ('env', '__stack_pointer'), ('env', 'malloc'), ('env', 'free')}
+            allowed = resolver_imports(profile)
             if (not resolver_interface(observed)
                     or set(imports) != allowed or len(imports) != len(allowed)):
                 raise ValueError('c-feature-probe-unexpected-object-interface')
@@ -263,8 +282,7 @@ def verify(project_path: Path, kit: Path, expected: str, zig: Path) -> str:
         if not isinstance(obj, dict) or set(obj) != {'digest', 'size', 'imports'}:
             raise ValueError('c-feature-probe-object-invalid')
         body = read_file(kit / 'numeric-resolver.o', 1024 * 1024)
-        allowed = sorted(map(list, {('env', '__linear_memory'), ('env', '__stack_pointer'),
-                                    ('env', 'malloc'), ('env', 'free')}))
+        allowed = sorted(map(list, resolver_imports(profile)))
         if obj['digest'] != digest(body) or obj['size'] != len(body) or obj['imports'] != allowed:
             raise ValueError('c-feature-probe-object-changed')
         observed = wasm_object(body, include_all_symbols=True)

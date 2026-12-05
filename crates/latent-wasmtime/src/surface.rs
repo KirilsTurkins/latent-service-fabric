@@ -119,6 +119,7 @@ pub(crate) struct Providers {
     pub phase_http: bool,
     pub outbound_streams: bool,
     pub nonblocking_outbound_streams: bool,
+    pub named_outbound_ipv4: bool,
     pub blobs: bool,
     pub secrets: bool,
     pub events: bool,
@@ -141,6 +142,8 @@ impl Providers {
                 && name == latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY)
             || (self.phase_http
                 && name == latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY)
+            || (self.named_outbound_ipv4
+                && name == latent_capabilities::broker::network::named_ipv4::INTERFACE)
             || (self.nonblocking_outbound_streams
                 && name == latent_capabilities::broker::network::nonblocking::INTERFACE)
             || (self.outbound_streams
@@ -315,6 +318,8 @@ fn validate_imports(
     }
     let profile = if transactional {
         latent_core::PHASE4_HOST_ABI_V1
+    } else if config.named_outbound_ipv4 {
+        latent_core::PHASE3_HOST_ABI_V9
     } else if config.nonblocking_outbound_streams {
         latent_core::PHASE3_HOST_ABI_V8
     } else if config.http_phase_timing {
@@ -401,7 +406,7 @@ fn validate_imports(
                             latent_capabilities::broker::blob::BLOB_CAPABILITY => blob::validate(name, &function, &interface, engine)?,
                             latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
                             latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
-                            latent_capabilities::broker::network::nonblocking::INTERFACE | latent_capabilities::broker::network::STREAM_CAPABILITY => networking::validate(name, &function, &interface, engine)?,
+                            latent_capabilities::broker::network::named_ipv4::INTERFACE | latent_capabilities::broker::network::nonblocking::INTERFACE | latent_capabilities::broker::network::STREAM_CAPABILITY => networking::validate(name, &function, &interface, engine)?,
                             transaction::STATE | transaction::INTENTS => transaction::validate(specification.interface, name, &function, &interface, engine, transaction_resource)?,
                             _ => return Err(incompatible("unsupported host resource interface")),
                         }
@@ -427,6 +432,9 @@ fn validate_imports(
             imports.insert(name.to_owned());
         }
     }
+    if imports.contains(latent_capabilities::broker::network::named_ipv4::INTERFACE) {
+        imports.insert(latent_capabilities::broker::network::nonblocking::INTERFACE.to_owned());
+    }
     if imports.contains(latent_capabilities::broker::network::nonblocking::INTERFACE) {
         // Even a compiled subset that prunes every v1 function requires the
         // original signed stream provider, including its endpoint permissions.
@@ -442,6 +450,9 @@ fn validate_imports(
     if declared_imports.len() != artifact.manifest.imports.len()
         || (imports.contains(latent_capabilities::broker::network::nonblocking::INTERFACE)
             && declared_imports.get(latent_capabilities::broker::network::STREAM_CAPABILITY)
+                != Some(&false))
+        || (imports.contains(latent_capabilities::broker::network::named_ipv4::INTERFACE)
+            && declared_imports.get(latent_capabilities::broker::network::nonblocking::INTERFACE)
                 != Some(&false))
         || (phase_type_owner && !declared_imports.contains_key(nominal_owner))
         || imports

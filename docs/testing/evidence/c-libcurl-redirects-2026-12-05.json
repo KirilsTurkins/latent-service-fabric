@@ -1,0 +1,646 @@
+{
+  "schemaVersion": "latent.c.libcurl-qualification.v1",
+  "environment": "Linux x86_64, development outbound stream provider, local demo signing",
+  "upstream": "libcurl 8.23.0, HTTP-only CMake configuration",
+  "native": {
+    "source": "2d892a0fbe14052049023a70c262ccd5dcbd21d1",
+    "tree": "bf872bf785cdd4dada3707511836e18f028787e1",
+    "files": {
+      "latent": "0256dbfd7d3c938ecf8cdb4544a156b0df9ba2d7d88cf3f5f9f06457b0b37a89",
+      "latentd": "7ffa42e9d02a4a2977fa846774714b5097ecf8ef11f6f492a5c674954bd6c439",
+      "capsule_authoring": "9ae56aa3476d57a2fc7d63cb367b375bec02ca7291da4f1c49c6c08e2f280aaa",
+      "capsule_contracts": "d076af23256379a5d138c0923c770b1a2c32755a5c7dcd23dece36081e49cc59",
+      "package": "f32e6798b77002ae61ab571a4d1e360f1e6be3cef94ceec6f6b689b46f4bb840"
+    }
+  },
+  "qualificationSources": {
+    "tools/fixtures/c-libcurl/main.c": "sha256:030e04fe2cb7e996940566ca4b79ca22976d2a3b08c27ebd08bf669904843f25",
+    "tools/c_libcurl_fixture.py": "sha256:aa215909a188cfd525447ac2ab8705cc22c10427cae0db98a1dcf6de82c94cd1",
+    "tools/qualify_c_libcurl.py": "sha256:060e7b37d8a7409e8d84ec99b0380adb34b9cfb2a4215ad27f59c1651a15f790",
+    "tools/qualify_c_stream_authority.py": "sha256:aaa7b33526f1bac540d375cc0151e1e14439593db080932c70889b9f02a1bfa3",
+    "tools/outbound_stream_operator.py": "sha256:3b4d5ed425cd307cbf77f2e3f4b5192bab3289850e49b8e8bb994bfda2861703"
+  },
+  "status": "passed",
+  "component": {
+    "sha256": "sha256:2034925c87e353c754f51ec278f11b92f952a2ea984b09c93458e87ab205da9e",
+    "bytes": 793304
+  },
+  "publication": "publication:sha256:e4bce914b7d5f9ecc580ff787b3c58a57db06236e1e8382fe8d3e43673a3c279",
+  "httpPolicy": {
+    "GET": "allow",
+    "POST": "deny"
+  },
+  "cases": [
+    {
+      "case": "missing",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "1911775"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 0,
+      "peer": null
+    },
+    {
+      "case": "http-only",
+      "value": [
+        {
+          "err": "curl-error-7"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "286088",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "6887952",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "15132"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 0,
+      "peer": null
+    },
+    {
+      "case": "alternate",
+      "value": [
+        {
+          "err": "curl-error-7"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "305329",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "6953488",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "14376"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 0,
+      "peer": null
+    },
+    {
+      "case": "easy",
+      "value": [
+        {
+          "ok": "easy-qualified-body"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "356022",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953510",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "413209"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "qualified-body",
+        "declaredLength": 14,
+        "millisUntilClientClose": 103
+      }
+    },
+    {
+      "case": "multi",
+      "value": [
+        {
+          "ok": "multi-qualified-body"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "375336",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "7019048",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "398362"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "qualified-body",
+        "declaredLength": 14,
+        "millisUntilClientClose": 100
+      }
+    },
+    {
+      "case": "http-error-response",
+      "value": [
+        {
+          "ok": "http-404/missing"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "359402",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953504",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "401577"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 404,
+        "responseBody": "missing",
+        "declaredLength": 7,
+        "millisUntilClientClose": 94
+      }
+    },
+    {
+      "case": "fail-on-http-error",
+      "value": [
+        {
+          "err": "curl-error-22/http-404/"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "351190",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953520",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "358107"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 404,
+        "responseBody": "",
+        "declaredLength": 0,
+        "millisUntilClientClose": 60
+      }
+    },
+    {
+      "case": "partial-response",
+      "value": [
+        {
+          "err": "curl-error-18/http-200/first"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "375139",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "7019066",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "407458"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "first",
+        "declaredLength": 14,
+        "millisUntilClientClose": 108
+      }
+    },
+    {
+      "case": "callback-abort",
+      "value": [
+        {
+          "err": "curl-error-23/http-200/stop"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "353324",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953528",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "370376"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "stop",
+        "declaredLength": 4,
+        "millisUntilClientClose": 64
+      }
+    },
+    {
+      "case": "requested-timeout",
+      "value": [
+        {
+          "err": "curl-error-28/http-0/"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "341198",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953520",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "428271"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": null,
+        "responseBody": null,
+        "declaredLength": null,
+        "millisUntilClientClose": 110
+      }
+    },
+    {
+      "case": "redirect-default",
+      "value": [
+        {
+          "ok": "http-302/moved"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "441147",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953500",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "405406"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 100
+          }
+        ],
+        "contacts": 1
+      }
+    },
+    {
+      "case": "redirect-same-origin",
+      "value": [
+        {
+          "ok": "http-200/followed"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "611999",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 2,
+        "peakMemoryBytes": "6953506",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "785686"
+      },
+      "outboundRequestBudget": 2,
+      "contacts": 2,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 101
+          },
+          {
+            "requestLine": "GET /final HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 200,
+            "responseBody": "followed",
+            "declaredLength": 8,
+            "millisUntilClientClose": 99
+          }
+        ],
+        "contacts": 2
+      }
+    },
+    {
+      "case": "redirect-other-origin",
+      "value": [
+        {
+          "ok": "http-200/followed"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "604979",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 2,
+        "peakMemoryBytes": "6953506",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "795406"
+      },
+      "outboundRequestBudget": 2,
+      "contacts": 2,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 103
+          },
+          {
+            "requestLine": "GET /final HTTP/1.1",
+            "authorizationPresent": false,
+            "status": 200,
+            "responseBody": "followed",
+            "declaredLength": 8,
+            "millisUntilClientClose": 105
+          }
+        ],
+        "contacts": 2
+      }
+    },
+    {
+      "case": "redirect-ungranted",
+      "value": [
+        {
+          "err": "curl-error-7/http-302/"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "531264",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953520",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "459138"
+      },
+      "outboundRequestBudget": 2,
+      "contacts": 1,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 101
+          }
+        ],
+        "contacts": 1
+      }
+    },
+    {
+      "case": "redirect-one-request",
+      "value": [
+        {
+          "err": "curl-error-7/http-302/"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "531765",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953520",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "410792"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 111
+          }
+        ],
+        "contacts": 1
+      }
+    },
+    {
+      "case": "redirect-limit",
+      "value": [
+        {
+          "err": "curl-error-47/http-302/"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "690567",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 2,
+        "peakMemoryBytes": "6953520",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "765972"
+      },
+      "outboundRequestBudget": 2,
+      "contacts": 2,
+      "peer": {
+        "requests": [
+          {
+            "requestLine": "GET /status HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "moved",
+            "declaredLength": 5,
+            "millisUntilClientClose": 101
+          },
+          {
+            "requestLine": "GET /final HTTP/1.1",
+            "authorizationPresent": true,
+            "status": 302,
+            "responseBody": "",
+            "declaredLength": 0,
+            "millisUntilClientClose": 93
+          }
+        ],
+        "contacts": 2
+      }
+    },
+    {
+      "case": "fresh-easy",
+      "value": [
+        {
+          "ok": "easy-qualified-body"
+        }
+      ],
+      "error": null,
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "356022",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "6953510",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "378865"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 1,
+      "peer": {
+        "requestLine": "GET /status HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "qualified-body",
+        "declaredLength": 14,
+        "millisUntilClientClose": 95
+      }
+    },
+    {
+      "case": "revoked",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "959"
+      },
+      "outboundRequestBudget": 1,
+      "contacts": 0,
+      "peer": null
+    }
+  ],
+  "allowedContacts": 17,
+  "alternateContacts": 0,
+  "cleanShutdown": true,
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fe37c6336f946c870622496def0a04ea61ccaed8034a6a26f4170cc43c8a18cb",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:7ef1ef21da6a824c52c53fc0ba3f94c124b6966cbc867307602ec06ae1bb0ce9",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:b50312522324b31eaaf4b20806e4ed359f36b0939c936cf078fd0144268fcb4c",
+    "compileCommandsDigest": "sha256:d7c08aeaa808509efb0f82acb233a6c9759561505580630723f70ee7bee427b1",
+    "translationUnits": 195,
+    "lockDigest": "sha256:63cf77a21287a2a6fb0430d67b67bca914653f47e40403ddecc80ad2d9be80ac"
+  }
+}

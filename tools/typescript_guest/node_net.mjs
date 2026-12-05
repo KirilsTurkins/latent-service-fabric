@@ -128,7 +128,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #progressing = false; #stopReady = false; #stopUncertain = false; #closeStarted = false; #nativeClosed = false;
     #cleanupFailed = false; #notificationQueued = false; #notificationDone = false;
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
-    #ending = false; #finished = false; #eof = false; #flowing = false; #buffered;
+    #ending = false; #finished = false; #eof = false; #flowing = null; #buffered;
     #needDrain = false; #error; #bytesRead = 0; #bytesWritten = 0; #queued = 0;
     #halfOpen = false; #highWaterMark = windowBytes;
     #timeout; #timer; #remotePort; #writeAttempted = false;
@@ -287,7 +287,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         ? {listener, once, admissionFailed: false, admissionFault: undefined}
         : {listener, once};
       this.#writableListeners(group).push(row);
-      if (name === 'data') {
+      if (name === 'data' && this.#flowing !== false) {
         const previous = this.#dataAdmission;
         this.#dataAdmission = row;
         try { this.resume(); }
@@ -390,6 +390,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       }
       return this;
     }
+    isPaused() { return this.#flowing === false; }
     pause() { this.#flowing = false; return this; }
     resume() {
       // A callback retained by an enqueue-then-throw implementation remains
@@ -819,9 +820,12 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     get readable() { return !this.#destroyed && !this.#eof; }
     get writable() { return !this.#destroyed && !this.#ending; }
     get readableEnded() { return this.#eof; }
+    get readableFlowing() { return this.#flowing; }
+    get readableLength() { return this.#buffered?.length ?? 0; }
     get writableEnded() { return this.#ending; }
     get writableFinished() { return this.#finished; }
     get writableLength() { return this.#queued; }
+    get writableNeedDrain() { return this.#needDrain && !this.#destroyed && !this.#ending; }
     get writableHighWaterMark() { return this.#highWaterMark; }
     get bytesRead() { return this.#bytesRead; }
     get bytesWritten() { return this.#bytesWritten; }

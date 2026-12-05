@@ -78,7 +78,11 @@ impl CheckedSurface {
     pub fn capability_imports(&self) -> impl Iterator<Item = &str> {
         self.imports.iter().map(AsRef::as_ref).filter(move |name| {
             host::recognizes(name)
-                && *name != "latent:network-nonblocking/streams@0.2.0"
+                && !matches!(
+                    *name,
+                    "latent:network-nonblocking/streams@0.2.0"
+                        | "latent:network-named-ipv4/addresses@0.1.0"
+                )
                 && !(self.phase_type_owner && *name == "latent:http/streaming@0.3.0")
         })
     }

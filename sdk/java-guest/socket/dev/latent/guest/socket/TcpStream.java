@@ -22,10 +22,12 @@ import java.util.Objects;
 /** One Java close obligation. The provider owns its physical socket independently. */
 public final class TcpStream {
     private static final int WINDOW = 16384;
+    private static final int READ = 1, WRITE = 2;
     private LatentNetworkStreamsConnection connection;
     private Activation.Lease owner;
     private int timeoutMillis;
-    private boolean connecting, connected, closed, active, eof, inputShutdown, outputShutdown;
+    private boolean connecting, connected, closed, eof, inputShutdown, outputShutdown;
+    private int activeDirections;
     private int remotePort;
     private InputStream input;
     private OutputStream output;
@@ -113,12 +115,14 @@ public final class TcpStream {
         if (!connected) throw new SocketException("Socket is not connected");
     }
 
-    private synchronized void enter() throws SocketException {
+    private synchronized void enter(int directions) throws SocketException {
         requireConnected();
-        if (active) throw new SocketException("Concurrent use of the same Java socket is unsupported");
-        active = true;
+        if ((activeDirections & directions) != 0)
+            throw new SocketException("Socket operation in progress in this direction");
+        activeDirections |= directions;
     }
-    private synchronized void leave() { active = false; }
+
+    private synchronized void leave(int directions) { activeDirections &= ~directions; }
 
     public synchronized void setTimeout(int millis) throws SocketException {
         open();
@@ -165,7 +169,7 @@ public final class TcpStream {
 
     private int read(byte[] bytes, int offset, int length) throws IOException {
         Objects.checkFromIndexSize(offset, length, bytes.length);
-        enter();
+        enter(READ);
         try {
             if (length == 0) return 0;
             if (eof || inputShutdown) return -1;
@@ -181,12 +185,12 @@ public final class TcpStream {
                 System.arraycopy(payload, 0, bytes, offset, payload.length);
                 return payload.length;
             }
-        } finally { leave(); }
+        } finally { leave(READ); }
     }
 
     private void write(byte[] bytes, int offset, int length) throws IOException {
         Objects.checkFromIndexSize(offset, length, bytes.length);
-        enter();
+        enter(WRITE);
         try {
             if (outputShutdown) throw new SocketException("Socket output is shut down");
             int sent = 0;
@@ -203,24 +207,26 @@ public final class TcpStream {
                     }
                 }
             }
-        } finally { leave(); }
+        } finally { leave(WRITE); }
     }
 
     public void shutdown(boolean send) throws IOException {
-        enter();
+        int direction = send ? WRITE : READ;
+        enter(direction);
         try {
             if (send ? outputShutdown : inputShutdown) throw new SocketException("Socket already shut down");
             value("shutdown", LatentNetworkStreams.shutdown(connection, send ?
                 LatentNetworkStreamsShutdownMode.Send : LatentNetworkStreamsShutdownMode.Receive), 0);
             if (send) outputShutdown = true; else inputShutdown = true;
-        } finally { leave(); }
+        } finally { leave(direction); }
     }
 
     public void close() throws IOException {
         synchronized (this) {
             if (closed) return;
             if (!connected) { closed = true; return; }
-            enter();
+            // Consuming the WIT handle requires both outstanding borrows to finish.
+            enter(READ | WRITE);
             closed = true;
         }
         try {
@@ -231,6 +237,6 @@ public final class TcpStream {
         } catch (IOException | RuntimeException | Error uncertain) {
             Activation.fenceUncertainCompletion();
             throw uncertain;
-        } finally { leave(); }
+        } finally { leave(READ | WRITE); }
     }
 }
