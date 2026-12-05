@@ -133,7 +133,7 @@ transport remains a separate public extension and cannot qualify a default path.
 | --- | --- | --- | --- |
 | Java #688 | `URL.openConnection()` / `HttpURLConnection` through the compiler-owned connection factory; unchanged callers keep that factory | Maintained TeaVM connection implementation; synchronous acquisition/body ownership, with #741 owning wider logical-thread/timer semantics | Actual standard and published `http-request` signed subsets, plus private captured wrappers; complete two-client/options/async/TLS matrix remains with #688 |
 | Rust #689 | Planned `reqwest::Client::new()`, `Client::builder().build()` and `RequestBuilder::send().await` through reqwest's ordinary native backend | Planned Tokio runtime, timer and reactor integration beneath unchanged dependency code; #743 owns runtime support | Named reference plan below; no maintained default reqwest backend or qualified LSF runtime profile is claimed |
-| C #690 | libcurl 8.23.0 HTTP-only easy and multi APIs through their ordinary initialization and request paths | CMake-selected cooperative POSIX sockets, poll and callback ownership through the explicit stream grant. #744 owns wider runtime support | Signed HTTP status/body, callback, timeout, redirect, credential stripping, denial and budget controls. The [libfetch and libucl pair](evidence/c-http-pair-signed-2026-10-31.json) separately qualified the typed HTTP backend. HTTPS on the libcurl socket backend remains open. [Signed cases](evidence/c-libcurl-redirects-2026-12-05.json) |
+| C #690 | libcurl 8.23.0 HTTP-only easy and multi APIs through their ordinary initialization and request paths | CMake-selected cooperative POSIX sockets, poll and callback ownership through the explicit stream grant. #744 owns wider runtime support | Signed HTTP status/body, callback, timeout, redirect, credential stripping, borrowed and copied POST buffers, lost replies and queued/dispatched cancellation. The [libfetch and libucl pair](evidence/c-http-pair-signed-2026-10-31.json) separately qualified the typed HTTP backend. HTTPS on the libcurl socket backend remains open. [Signed cases](evidence/c-libcurl-redirects-2026-12-05.json) |
 | TypeScript #691 | `globalThis.fetch`, `Request`, `Response`, `Headers`, `AbortSignal`; maintained compiler-owned global implementation, without injected transport | App-realm promises, body/abort continuation and #745 microtask/runtime owner | Actual parsed UTF-8/HTTP-error/fresh signed subset; complete browser-compatible options/body/async matrix remains with #691 |
 | Go #692 | `http.Client`, `http.DefaultClient`, `http.DefaultTransport` and advertised `Transport` members through the maintained standard-library backend | Maintained Go activation/net-poll/context ownership; #742 owns the wider runtime | Actual normal, standard and adversarial signed subsets including redirect/credential and root-retirement controls; complete standard-client contract remains with #692 |
 | .NET #693 | Ordinary `HttpClient` / BCL handler through the selected `dotnet-http-runtime` composition, without application handler replacement | Activation-owned WASI HTTP/poll/stream adapter; #746 owns the wider managed runtime | Actual original, synchronous `Send` and async/pre-cancel signed subsets; complete handler/options/managed-runtime contract remains with #693 |
@@ -175,10 +175,15 @@ write/header callbacks, result codes and cleanup. Asynchronous use selects the
 and compiles the released C sources against the cooperative C socket profile.
 The signed fixture verifies per-hop socket authority and charges each accepted
 connection to the original request budget. The fixture also exercises denial
-under the typed HTTP policy. FreeBSD libfetch and libucl previously passed five signed cases apiece through
-the typed HTTP backend. Socket-based HTTPS, cancellation and uncertain POST
-outcomes remain open. [Typed HTTP client pair](evidence/c-http-pair-signed-2026-10-31.json)
-[Release, configuration and peer observations](evidence/c-libcurl-redirects-2026-12-05.json)
+under the typed HTTP policy. The peer records borrowed and copied binary POST
+bodies, a committed POST with a lost reply, and root cancellation on either
+side of dispatch. The queued cancellation consumes zero outbound requests.
+The dispatched cancellation consumes one and the peer retains its four bytes.
+Socket-based HTTPS remains open. [Signed POST and cancellation cases](evidence/c-libcurl-post-2026-12-05.json)
+[Redirect and credential cases](evidence/c-libcurl-redirects-2026-12-05.json)
+
+FreeBSD libfetch and libucl previously passed five signed cases apiece through
+the typed HTTP backend. [Typed HTTP client pair](evidence/c-http-pair-signed-2026-10-31.json)
 
 For both plans, record reference defaults and explicit option changes for
 redirects, retries, proxies, authentication, cookies, pooling, decompression,

@@ -17,6 +17,7 @@ if __package__ in ('', None):
 
 from tools import c_capsule_build, c_libcurl_configure, c_libcurl_fixture, c_thread_runtime_node
 from tools import outbound_stream_operator as stream, qualify_c_stream_authority as authority
+from tools.c_libcurl_post import cancellation_cases, post_exchange, receive_headers
 from tools.build_process_signals import owned_cancellation
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.go_standard_http_node import audit_cleanup_ready
@@ -40,13 +41,7 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
     connection, _ = listener.accept()
     with connection:
         connection.settimeout(4)
-        request = bytearray()
-        while b'\r\n\r\n' not in request:
-            chunk = connection.recv(min(1024, 4096 - len(request)))
-            require(bool(chunk), 'c-libcurl-incomplete-or-oversized-request')
-            request.extend(chunk)
-        headers, body = bytes(request).split(b'\r\n\r\n', 1)
-        lines = headers.split(b'\r\n')
+        lines, body = receive_headers(connection)
         host = ('host: ' + hostname + ':' + str(listener.getsockname()[1])).encode('ascii')
         require(lines[0] == f'GET {path} HTTP/1.1'.encode('ascii') and host in [v.lower() for v in lines[1:]]
                 and not body, 'c-libcurl-request')
@@ -189,6 +184,14 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             for label, mode, destination, requests, follow, repeat, expected in redirects:
                 response = peer.submit(redirect_exchange, peers, destination, follow=follow, repeat=repeat)
                 observe(label, mode, allowed, expected, response, requests=requests)
+            for label, mode, body, reply, expected in (
+                ('post-borrowed', 'u', b'Z\x00B\xff', 'created', {'ok': 'http-201/saved'}),
+                ('post-copied', 'k', b'A\x00B\xff', 'created', {'ok': 'http-201/saved'}),
+                ('post-lost-response', 'u', b'Z\x00B\xff', 'lost', {'err': 'curl-error-52/http-0/'}),
+            ):
+                response = peer.submit(post_exchange, peers, work / label, body, reply)
+                observe(label, mode, allowed, expected, response, requests=2)
+            cases.extend(cancellation_cases(client, target, peers, work / 'committed-before-cancel'))
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)

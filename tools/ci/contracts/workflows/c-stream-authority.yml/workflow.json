@@ -35,6 +35,7 @@
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",
           "tools/c_libcurl_named_ipv4.py",
+          "tools/c_libcurl_post.py",
           "tools/qualify_c_libcurl.py",
           "tools/fixtures/c-libcurl/**",
           "tools/qualify_c_stream_authority.py",

@@ -236,6 +236,21 @@ A second redirect returns `CURLE_TOO_MANY_REDIRECTS` before a third connection.
 The signed run used 17 connections across 18 cases, with clean node shutdown.
 [Signed libcurl qualification](../testing/evidence/c-libcurl-redirects-2026-12-05.json)
 
+For a binary POST, `CURLOPT_POSTFIELDSIZE_LARGE` selects four bytes, including
+an embedded NUL. The peer receives the caller's later mutation with
+`CURLOPT_POSTFIELDS` and the original bytes with `CURLOPT_COPYPOSTFIELDS`.
+Both successful replies expose HTTP 201 and the body `saved`. When the peer
+commits the mutation and loses its reply, libcurl returns `CURLE_GOT_NOTHING`
+and a response code of zero. The peer counts one connection with two requests
+available in the invocation budget.
+
+The one-cell cancellation check waits for the four-byte mutation to be recorded by
+the peer and waits for a second invocation to enter the node queue. Cancelling
+the queued invocation consumes zero guest fuel, memory and outbound requests.
+Cancelling the original invocation closes the connection after one charged
+request. The committed bytes remain at the peer and a fresh GET succeeds.
+[Signed POST and cancellation results](../testing/evidence/c-libcurl-post-2026-12-05.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
@@ -250,6 +265,6 @@ comments or strings fail before a derived directory is published.
 The pinned generator and component validator enforce the derived contract.
 The lexical controls cover source selection. The published libcurl component
 above exercises the derived socket world. The separate libfetch and libucl
-components exercised the typed HTTP backend. The full #690 callback,
-cancellation and uncertain-POST matrix remains open.
+components exercised the typed HTTP backend. Broader callback and TLS coverage
+is tracked in #690.
 [Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)

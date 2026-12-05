@@ -85,7 +85,7 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
-    const char *modes = "emhfpatdr";
+    const char *modes = "emhfpatdruk";
 #endif
     if ((!mode || !strchr(modes, mode)) || !port || port > 65535) {
         probe_string_dup(error, "invalid-request");
@@ -97,7 +97,9 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
                            mode == 'x' ? "denied.test" : "127.0.0.1";
     snprintf(url, sizeof(url), "http://%s:%u/status", hostname, port);
 #else
-    snprintf(url, sizeof(url), "http://127.0.0.1:%u/status", port);
+    bool posting = mode == 'u' || mode == 'k';
+    char post[] = {'A', '\0', 'B', (char)0xff};
+    snprintf(url, sizeof(url), "http://127.0.0.1:%u/%s", port, posting ? "submit" : "status");
 #endif
     struct body body = {.reject_body = mode == 'a'};
     CURLcode result = curl_global_init(CURL_GLOBAL_DEFAULT);
@@ -117,6 +119,18 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
             headers = curl_slist_append(NULL, "Authorization: SDK-Fixture");
             result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;
         }
+#ifndef LSF_C_NAMED_IPV4
+        if (result == CURLE_OK && posting) {
+            headers = curl_slist_append(NULL, "Content-Type: application/octet-stream");
+            result = headers ? curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers) : CURLE_OUT_OF_MEMORY;
+            if (result == CURLE_OK)
+                result = curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)sizeof(post));
+            if (result == CURLE_OK)
+                result = mode == 'u' ? curl_easy_setopt(easy, CURLOPT_POSTFIELDS, post)
+                                     : curl_easy_setopt(easy, CURLOPT_COPYPOSTFIELDS, post);
+            post[0] = 'Z';
+        }
+#endif
         if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
         if (result == CURLE_OK && mode == 'r') result = curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 1L);
         if (result == CURLE_OK && mode == 'f') result = curl_easy_setopt(easy, CURLOPT_FAILONERROR, 1L);
