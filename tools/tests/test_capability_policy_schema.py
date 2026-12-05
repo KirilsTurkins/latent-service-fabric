@@ -87,7 +87,7 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
             expected[entry["interface"]] = operations
         # These independently enumerated host-domain labels are current policy
         # operations, never extra guest WIT imports or guest commit authority.
-        host_operations = {"commit", "read-result", "inspect-effect", "cancel-command",
+        host_operations = {"commit", "read-result", "read-delegated-result", "inspect-effect", "cancel-command",
                            "namespace-create", "namespace-inspect", "namespace-list",
                            "namespace-quiesce", "namespace-retire", "namespace-destroy", "namespace-recreate",
                            "namespace-snapshot", "namespace-inspect-restore", "namespace-restore",

@@ -17,6 +17,7 @@ use super::{HttpError, Method};
 
 pub const PROFILE: &str = "transaction-http-v1";
 pub const VERSION_TOKEN_BYTES: usize = 67;
+pub const CONFIGURATION_FIELDS: std::ops::RangeInclusive<usize> = 13..=16;
 
 /// Closed configuration limits shared by persisted and wire route validation.
 #[must_use]
@@ -25,7 +26,8 @@ pub fn configuration_limit(name: &str) -> Option<usize> {
         "profile" | "scheme" | "pathMatch" | "method" | "transactionMode" => 32,
         "host" => 255,
         "path" => super::MAX_TARGET_BYTES,
-        "namespace" | "stateBinding" | "resultPolicy" | "entity" => contract::IDENTITY_BYTES,
+        "namespace" | "stateBinding" | "resultPolicy" | "entity" | "resultOwner"
+        | "resultDelegate" => contract::IDENTITY_BYTES,
         "incarnation" => 20,
         "stateSchema" | "companionDigest" => 71,
         "preconditionKey" => contract::KEY_BYTES.div_ceil(3) * 4,
@@ -53,6 +55,35 @@ pub struct TransactionRoute {
     result_policy: String,
     entity: Option<String>,
     precondition_key: Option<Vec<u8>>,
+    result_delegation: Option<ResultDelegation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ResultDelegation {
+    owner: String,
+    delegate: String,
+}
+
+impl ResultDelegation {
+    fn from_route_fields(
+        fields: &BTreeMap<String, Value>,
+        mode: RouteMode,
+    ) -> Result<Option<Self>, HttpError> {
+        match (fields.get("resultOwner"), fields.get("resultDelegate")) {
+            (None, None) => Ok(None),
+            (Some(owner), Some(delegate)) if mode == RouteMode::Result => {
+                let owner = owner.as_str().ok_or(HttpError::InvalidTarget)?;
+                let delegate = delegate.as_str().ok_or(HttpError::InvalidTarget)?;
+                identifier(owner)?;
+                identifier(delegate)?;
+                Ok(Some(Self {
+                    owner: owner.to_owned(),
+                    delegate: delegate.to_owned(),
+                }))
+            }
+            _ => Err(HttpError::InvalidTarget),
+        }
+    }
 }
 
 impl TransactionRoute {
@@ -74,7 +105,7 @@ impl TransactionRoute {
                 .and_then(Value::as_str)
                 .ok_or(HttpError::InvalidTarget)
         };
-        if text("profile")? != PROFILE || !(13..=15).contains(&fields.len()) {
+        if text("profile")? != PROFILE || !CONFIGURATION_FIELDS.contains(&fields.len()) {
             return Err(HttpError::InvalidTarget);
         }
         for name in ["scheme", "host", "path", "pathMatch", "method"] {
@@ -138,6 +169,7 @@ impl TransactionRoute {
                 decode_canonical(value, contract::KEY_BYTES, None)
             })
             .transpose()?;
+        let result_delegation = ResultDelegation::from_route_fields(fields, mode)?;
         let [namespace, binding, result_policy, state_schema, companion_digest] = owned;
         Ok(Self {
             mode,
@@ -149,6 +181,7 @@ impl TransactionRoute {
             result_policy,
             entity,
             precondition_key,
+            result_delegation,
         })
     }
 
@@ -203,6 +236,23 @@ impl TransactionRoute {
     #[must_use]
     pub fn precondition_key(&self) -> Option<&[u8]> {
         self.precondition_key.as_deref()
+    }
+
+    /// Installed delegation selects only an original user for result lookup.
+    /// The caller still needs current application result-read permission.
+    pub fn delegated_result_owner(
+        &self,
+        principal: &latent_core::InvocationPrincipal,
+    ) -> Result<Option<&str>, HttpError> {
+        let Some(delegation) = &self.result_delegation else {
+            return Ok(None);
+        };
+        if principal.kind != latent_core::PrincipalKind::User
+            || principal.subject != delegation.delegate
+        {
+            return Err(HttpError::Forbidden);
+        }
+        Ok(Some(&delegation.owner))
     }
 }
 
