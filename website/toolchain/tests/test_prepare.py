@@ -292,7 +292,12 @@ class PreparationTests(unittest.TestCase):
             root = Path(temporary)
             cache = root / 'inputs'
             cache.mkdir()
-            base = archive(self.base)
+            original = dict(self.base)
+            for path, version in prepare.GLOB_CONSUMERS.items():
+                manifest = dict(original.get(path, {}))
+                manifest.setdefault('dependencies', {})['glob'] = version
+                original[path] = manifest
+            base = archive(list(original.items()))
             (cache / 'npm-12.2.3.tgz').write_bytes(base)
             for pin, raw in self.patches:
                 (cache / f'{pin["name"]}-{pin["version"]}.tgz').write_bytes(raw)
@@ -326,6 +331,11 @@ class PreparationTests(unittest.TestCase):
             config = {'schema': 1, 'profile': prepare.PROFILE,
                       'base': {'name': 'npm', 'version': '12.2.3', 'integrity': prepare.integrity(base)},
                       'patches': [pin for pin, _ in self.patches], 'libraries': libraries, 'repairs': repairs}
+            config['globReleases'] = []
+            for name, (version, dependencies) in prepare.GLOB_RELEASES.items():
+                raw = archive([('package/package.json', {'name': name, 'version': version, 'dependencies': dependencies})])
+                (cache / (name.replace('/', '-') + '-' + version + '.tgz')).write_bytes(raw)
+                config['globReleases'].append({'name': name, 'version': version, 'integrity': prepare.integrity(raw)})
             bundle_document = {'schema': 1, 'profile': 'npm-12.2.3-lsf-glob-minimatch-source-v1',
                 'name': 'npm', 'version': '12.2.3', 'upstreamIntegrity': prepare.integrity(base),
                 'files': [{'path': path, 'beforeSha256': hashlib.sha256(b'fixture original bytes').hexdigest(),

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3",
-  "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
+  "source_sha256": "240ac1d4fbeb51d10f1fcd378573d5fa4220baded8731e0249f89b25038e269f",
+  "builder_sha256": "243f09da7de1c59b9803487d378660c23995a8cd33781c27dee3b1bf91e9cf19",
   "repairs": {
     "braces": {
       "version": "3.0.3",
@@ -39,16 +39,6 @@
     "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
     "repair_sha256": "0fb8bbc479394f3b49ab6cb4296cbc14b1f3fba8a7897a655f6a63af539a59c9",
     "advisories": {
-      "glob": [
-        {
-          "id": "GHSA-3g3m-2fjr-6pw4",
-          "modified": "2026-11-30T16:00:17.656153Z"
-        },
-        {
-          "id": "GHSA-qxr8-q827-836c",
-          "modified": "2026-12-01T01:45:03.942946Z"
-        }
-      ],
       "minimatch": [
         {
           "id": "GHSA-c859-jr93-m5j4",

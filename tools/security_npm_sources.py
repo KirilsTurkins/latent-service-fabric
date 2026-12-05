@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import re
 import tarfile
 import urllib.request
@@ -28,12 +29,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("unexpected npm repair registry redirect")
 
 
+GLOB_RELEASES = {
+    "glob": ("14.0.7", {"minimatch": "^11.0.5", "minipass": "^7.1.3", "path-scurry": "^3.0.0"}),
+    "minimatch": ("11.0.10", {"brace-expansion": "^5.0.12", "@isaacs/nonrecursive-glob-match": "^1.1.0"}),
+    "path-scurry": ("3.0.3", {"lru-cache": "^11.0.0", "minipass": "^7.1.2"}),
+    "@isaacs/nonrecursive-glob-match": ("1.1.0", {}),
+}
+GLOB_CONSUMERS = {
+    "package/package.json": "^13.0.6",
+    "package/node_modules/npm-packlist/package.json": "^13.0.6",
+    "package/node_modules/cacache/package.json": "^13.0.0",
+    "package/node_modules/@npmcli/map-workspaces/package.json": "^13.0.0",
+    "package/node_modules/@npmcli/package-json/package.json": "^13.0.0",
+}
+
+
 def registry_archive(pin: dict) -> bytes:
     name, version = pin["name"], pin["version"]
-    require(re.fullmatch(r"[a-z][a-z0-9-]*", name) is not None
+    require((name == "@isaacs/nonrecursive-glob-match" or re.fullmatch(r"[a-z][a-z0-9-]*", name) is not None)
             and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is not None,
             "invalid-npm-repair-upstream-identity")
-    url = f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"
+    url = f"https://registry.npmjs.org/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(url, timeout=30) as response:
         require(response.status == 200 and response.url == url, "npm-repair-upstream-unavailable")
@@ -191,6 +207,29 @@ def distribution(files: dict) -> bytes:
     return output.getvalue()
 
 
+def upstream_glob(bundle: dict, pins: list, fetch) -> dict:
+    """Independently attest the package bytes, private dependency locations and npm consumers."""
+    require([p.get("name") for p in pins] == list(GLOB_RELEASES), "npm-glob-release-coverage")
+    prefix = "package/node_modules/glob/"
+    bundle = {path: value for path, value in bundle.items() if not path.startswith(prefix)}
+    for pin in pins:
+        name = pin["name"]
+        version, dependencies = GLOB_RELEASES[name]
+        raw = fetch(pin)
+        require(pin.get("version") == version and integrity(raw) == pin["integrity"], "npm-glob-upstream-integrity")
+        files = members(raw)
+        manifest(files, name, version, dependencies)
+        target = prefix if name == "glob" else prefix + "node_modules/" + name + "/"
+        bundle.update({target + path.removeprefix("package/"): value for path, value in files.items()})
+    for path, original in GLOB_CONSUMERS.items():
+        raw, mode = bundle[path]
+        owner = decode_json(raw)
+        require(owner.get("dependencies", {}).get("glob") == original, "npm-glob-consumer")
+        owner["dependencies"]["glob"] = GLOB_RELEASES["glob"][0]
+        bundle[path] = (json.dumps(owner, indent=2, ensure_ascii=False) + "\n").encode(), mode
+    return bundle
+
+
 def verify_sources(repo: Path, packages: list, configuration: dict, fetch=registry_archive) -> list[dict]:
     """Produce receipts only after every selected source/lock byte is verified."""
     selected = [entry for entry in configuration["manifests"]
@@ -207,8 +246,8 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
         require(digest(read_file(repo, path).replace(b"\r\n", b"\n")) == policy[field],
                 "npm-repair-control-input-drift")
     source = decode_json(read_file(repo, "website/toolchain/source.json"))
-    require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}
-            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v8"
+    require(set(source) == {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair", "globReleases"}
+            and source["schema"] == 1 and source["profile"] == "npm-12.2.3-lsf-bundle-v9"
             and isinstance(source["patches"], list) and len(source["patches"]) == 6
             and isinstance(source["libraries"], list)
             and [pin.get("name") for pin in source["libraries"]] == ["braces", "deepmerge"], "npm-repair-source-profile")
@@ -259,7 +298,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
     reviewed = policy["bundle_repair"]
     require(set(reviewed) == {"profile", "repair_sha256", "advisories"}
             and reviewed["profile"] == "npm-12.2.3-lsf-glob-minimatch-source-v1"
-            and set(reviewed["advisories"]) == {"glob", "minimatch"}, "npm-bundle-repair-policy")
+            and set(reviewed["advisories"]) == {"minimatch"}, "npm-bundle-repair-policy")
     repair_path = "website/toolchain/repairs/npm-glob-minimatch.json"
     repair_raw = read_file(repo, repair_path).replace(b"\r\n", b"\n")
     require(len(repair_raw) <= 65536 and digest(repair_raw) == reviewed["repair_sha256"]
@@ -285,6 +324,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
         bundle = {key: value for key, value in bundle.items() if not key.startswith(prefix)}
         bundle.update({prefix + key.removeprefix("package/"): value for key, value in material[name].items()})
     bundle = bundle_source_repair(bundle, decode_json(repair_raw), base)
+    bundle = upstream_glob(bundle, source["globReleases"], fetch)
     bundle_integrity = integrity(distribution(bundle))
     for entry in selected:
         lock = decode_json(read_file(repo, entry["lock"]))
@@ -295,21 +335,29 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             require(bundle_integrity == profile["integrity"]
                     and lock["packages"]["node_modules/npm"]["integrity"] == bundle_integrity,
                     "npm-repair-bundle-distribution-drift")
-            for name, version, advisory_ids in (("glob", "13.0.6", {"GHSA-3g3m-2fjr-6pw4", "GHSA-qxr8-q827-836c"}),
-                                                ("minimatch", "10.2.5", {"GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"})):
-                rows = [(key, value) for key, value in lock["packages"].items()
-                        if key.rsplit("node_modules/", 1)[-1] == name]
-                require(len(rows) == 1 and rows[0][0] == f"node_modules/npm/node_modules/{name}"
-                        and rows[0][1].get("version") == version and rows[0][1].get("inBundle") is True
-                        and not rows[0][1].get("resolved"), "npm-bundle-repair-lock-identity")
-                advisories = reviewed["advisories"][name]
-                require(isinstance(advisories, list) and len(advisories) == len(advisory_ids)
-                        and {a["id"] for a in advisories} == advisory_ids
-                        and all(set(a) == {"id", "modified"} and isinstance(a["modified"], str) for a in advisories), "npm-bundle-repair-advisory")
-                receipts.append({"name": name, "version": version, "profile": reviewed["profile"],
-                                 "upstream_integrity": base["integrity"], "derived_integrity": bundle_integrity,
-                                 "repair_sha256": reviewed["repair_sha256"], "files": len(BUNDLE_REPAIR_FILES),
-                                 "locks": [entry["lock"]], "advisories": advisories})
+            prefix = "node_modules/npm/node_modules/glob"
+            for package, (version, dependencies) in GLOB_RELEASES.items():
+                key = prefix if package == "glob" else prefix + "/node_modules/" + package
+                row = lock["packages"].get(key, {})
+                require(row.get("version") == version and row.get("dependencies", {}) == dependencies
+                        and row.get("inBundle") is True and not row.get("resolved"), "npm-bundle-repair-lock-identity")
+            require([k for k in lock["packages"] if k.rsplit("node_modules/", 1)[-1] == "glob"] == [prefix],
+                    "npm-bundle-repair-lock-identity")
+            name, version = "minimatch", "10.2.5"
+            advisory_ids = {"GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"}
+            rows = [(key, value) for key, value in lock["packages"].items()
+                    if key.rsplit("node_modules/", 1)[-1] == name and not key.startswith(prefix + "/")]
+            require(len(rows) == 1 and rows[0][0] == f"node_modules/npm/node_modules/{name}"
+                    and rows[0][1].get("version") == version and rows[0][1].get("inBundle") is True
+                    and not rows[0][1].get("resolved"), "npm-bundle-repair-lock-identity")
+            advisories = reviewed["advisories"][name]
+            require(isinstance(advisories, list) and len(advisories) == len(advisory_ids)
+                    and {a["id"] for a in advisories} == advisory_ids
+                    and all(set(a) == {"id", "modified"} and isinstance(a["modified"], str) for a in advisories), "npm-bundle-repair-advisory")
+            receipts.append({"name": name, "version": version, "profile": reviewed["profile"],
+                             "upstream_integrity": base["integrity"], "derived_integrity": bundle_integrity,
+                             "repair_sha256": reviewed["repair_sha256"], "files": len(BUNDLE_REPAIR_FILES),
+                             "locks": [entry["lock"]], "advisories": advisories})
             for receipt in receipts:
                 if receipt["name"] == "http-cache-semantics":
                     receipt["locks"].append(entry["lock"])

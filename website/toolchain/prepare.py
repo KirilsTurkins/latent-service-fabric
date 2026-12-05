@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LIMIT = 16 * 1024 * 1024
 EXPANDED_LIMIT = 64 * 1024 * 1024
-PROFILE = "npm-12.2.3-lsf-bundle-v8"
+PROFILE = "npm-12.2.3-lsf-bundle-v9"
 OUTPUT = ROOT / "target/website-package-manager" / (PROFILE + ".tar")
 CACHE = OUTPUT.parent / "inputs"
 NETWORK_TIMEOUT = 30.0
@@ -98,12 +98,27 @@ def download(opener, url: str) -> bytes:
     raise AssertionError("unreachable registry acquisition")
 
 
+GLOB_RELEASES = {
+    "glob": ("14.0.7", {"minimatch": "^11.0.5", "minipass": "^7.1.3", "path-scurry": "^3.0.0"}),
+    "minimatch": ("11.0.10", {"brace-expansion": "^5.0.12", "@isaacs/nonrecursive-glob-match": "^1.1.0"}),
+    "path-scurry": ("3.0.3", {"lru-cache": "^11.0.0", "minipass": "^7.1.2"}),
+    "@isaacs/nonrecursive-glob-match": ("1.1.0", {}),
+}
+GLOB_CONSUMERS = {
+    "package/package.json": "^13.0.6",
+    "package/node_modules/npm-packlist/package.json": "^13.0.6",
+    "package/node_modules/cacache/package.json": "^13.0.0",
+    "package/node_modules/@npmcli/map-workspaces/package.json": "^13.0.0",
+    "package/node_modules/@npmcli/package-json/package.json": "^13.0.0",
+}
+
+
 def acquire(pin: dict, cache: Path, offline: bool) -> bytes:
     name, version = pin["name"], pin["version"]
-    if not re.fullmatch(r"[a-z][a-z0-9-]*", name) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if (name != "@isaacs/nonrecursive-glob-match" and not re.fullmatch(r"[a-z][a-z0-9-]*", name)) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("invalid package identity")
-    filename = f"{name}-{version}.tgz"
-    cached = cache / filename
+    filename = f"{name.rsplit('/', 1)[-1]}-{version}.tgz"
+    cached = cache / (name.replace("/", "-") + "-" + version + ".tgz")
     if cached.exists():
         with cached.open("rb") as source:
             raw = source.read(LIMIT + 1)
@@ -295,7 +310,8 @@ def repair_bundle(files: dict[str, tuple[bytes, int]], repair: dict, base: dict)
 
 
 def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | None = None,
-            bundle_repair: dict | None = None, base_pin: dict | None = None) -> bytes:
+            bundle_repair: dict | None = None, base_pin: dict | None = None,
+            glob_releases: list | None = None, offline: bool = False) -> bytes:
     files = unpack(base)
     manifest = package(files)
     if manifest["name"] != "npm" or manifest["version"] != "12.2.3":
@@ -358,12 +374,45 @@ def compose(base: bytes, patches: list[tuple[dict, bytes]], *, repair: dict | No
         if base_pin is None or integrity(base) != base_pin["integrity"]:
             raise ValueError("bundle repair upstream identity")
         files = repair_bundle(files, bundle_repair, base_pin)
+    if glob_releases is not None:
+        files = replace_glob(files, glob_releases, offline)
     return packed(files)
+
+
+def replace_glob(files: dict, pins: list, offline: bool) -> dict:
+    """Replace npm's glob and place its incompatible major dependencies under glob."""
+    if [p["name"] for p in pins] != list(GLOB_RELEASES):
+        raise ValueError("incomplete glob distribution")
+    prefix = "package/node_modules/glob/"
+    files = {path: item for path, item in files.items() if not path.startswith(prefix)}
+    for pin in pins:
+        name = pin["name"]
+        version, dependencies = GLOB_RELEASES[name]
+        if pin["version"] != version:
+            raise ValueError("glob distribution version")
+        members = unpack(acquire(pin, CACHE, offline))
+        selected = package(members)
+        if (selected.get("name") != name or selected.get("version") != version
+                or selected.get("dependencies", {}) != dependencies
+                or any(selected.get(k) for k in ("bundleDependencies", "bundledDependencies", "optionalDependencies", "peerDependencies"))
+                or any(path.startswith("package/node_modules/") for path in members)
+                or "package/package-lock.json" in members or "package/npm-shrinkwrap.json" in members):
+            raise ValueError("unexpected glob package graph")
+        location = prefix if name == "glob" else prefix + "node_modules/" + name + "/"
+        files.update({location + path.removeprefix("package/"): value for path, value in members.items()})
+    for path, original in GLOB_CONSUMERS.items():
+        raw, mode = files[path]
+        owner = json.loads(raw)
+        if owner.get("dependencies", {}).get("glob") != original:
+            raise ValueError("unexpected glob consumer")
+        owner["dependencies"]["glob"] = GLOB_RELEASES["glob"][0]
+        files[path] = (json.dumps(owner, indent=2, ensure_ascii=False) + "\n").encode(), mode
+    return files
 
 
 def library_material(pins: dict, acquired: list[tuple[dict, bytes]], *, offline: bool) -> tuple[dict, dict]:
     """Authenticate the three fixed repair documents and their upstream archives."""
-    if set(pins) != {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair"}:
+    if set(pins) != {"schema", "profile", "base", "patches", "libraries", "repairs", "bundleRepair", "globReleases"}:
         raise ValueError("source repair profile fields")
     if not isinstance(pins["libraries"], list) or [pin.get("name") for pin in pins["libraries"]] != ["braces", "deepmerge"]:
         raise ValueError("source repair library selection")
@@ -422,7 +471,8 @@ def prepare(*, offline: bool = False, refresh: bool = False) -> str:
     acquired = [(pin, acquire(pin, CACHE, offline)) for pin in pins["patches"]]
     libraries, repairs = library_material(pins, acquired, offline=offline)
     raw = compose(acquire(pins["base"], CACHE, offline), acquired, repair=repairs["http-cache-semantics"],
-                  bundle_repair=bundle_material(pins), base_pin=pins["base"])
+                  bundle_repair=bundle_material(pins), base_pin=pins["base"],
+                  glob_releases=pins["globReleases"], offline=offline)
     actual = integrity(raw)
     if not refresh:
         lock = json.loads((HERE / "package-lock.json").read_text(encoding="utf-8"))

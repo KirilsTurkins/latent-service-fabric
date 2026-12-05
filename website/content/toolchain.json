@@ -11,7 +11,7 @@
   "npmSource": {
     "repository": "npm/cli",
     "commit": "7aa36da5c867b71fc7ea905f0392fc872f769cc6",
-    "reason": "The explicit npm-12.2.3-lsf-bundle-v8 derivation authenticates npm 12.2.3 and replaces its complete ip-address, undici, brace-expansion, http-cache-semantics postcss-selector-parser and tar bundles with pinned 10.7.7, 6.29.1, 5.1.2, 4.3.0 7.2.1 and 8.0.5 archives before execution. SHA-bound source repairs prevent security-zeroed HTTP cache reuse and bound braces parsing and all AST walkers and apply the reviewed glob cancellation, ignore-pattern bounds, and minimatch expansion and escaping fixes to the complete default and raw npm bundle entry points while preserving upstream package names, versions, graphs and licenses. The toolchain and application locks authenticate the deterministic derived archives. This is a maintained source derivation, not an upstream npm release.",
+    "reason": "The v9 package manager authenticates npm 12.2.3 and its maintained bundled libraries. The five glob consumers use the published glob 14.0.7 with private minimatch 11.0.10, path-scurry 3.0.3 and @isaacs/nonrecursive-glob-match 1.1.0. Other npm consumers retain the maintained minimatch 10.2.5. The three lockfiles authenticate the deterministic archives.",
     "distribution": "toolchain/source.json"
   },
   "docusaurus": {

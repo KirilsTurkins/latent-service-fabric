@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
+        "builder_sha256": "243f09da7de1c59b9803487d378660c23995a8cd33781c27dee3b1bf91e9cf19",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -89,8 +89,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "eceb8e96682bdcacbfc6346a4c412c215e5e2a929624f561baf16ad79cfdfb3a",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "lock_sha256": "94c523aa29220e2b7c9596bea197ce3a017d944b9be4482a726af11da9e790e2",
+        "source_sha256": "240ac1d4fbeb51d10f1fcd378573d5fa4220baded8731e0249f89b25038e269f"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
+        "builder_sha256": "243f09da7de1c59b9803487d378660c23995a8cd33781c27dee3b1bf91e9cf19",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -117,8 +117,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "ecaa0b6c9a0142a103555cc7869e81a3fa4f312815d55e7107d4413ff75df797",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "lock_sha256": "859d630366528440129bd08813f53529cfb815ae01c1e87c426b0976396d258a",
+        "source_sha256": "240ac1d4fbeb51d10f1fcd378573d5fa4220baded8731e0249f89b25038e269f"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
-        "integrity": "sha512-eD0zOCiJqdCLH2G0GYnzsQGpMQu9B4lj5ttS9mbFwpPMncErSL6f6XDnokpCk+h5lYJBICyJSiBZbVUTZKCwaA==",
-        "lock_sha256": "94bd6c0c1dee5e1fa778e86475c1aefc023600060b2d4e13a2591a9fcfa8a459",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "builder_sha256": "243f09da7de1c59b9803487d378660c23995a8cd33781c27dee3b1bf91e9cf19",
+        "integrity": "sha512-PEZ1eWwGCdp0qx+7kx9pc6d9IWi/SDdSXrwDmHlLg9n/7L3brrZGZJUTfQlDKfUiUdIOrTAKSwRf6hTaQF0vsQ==",
+        "lock_sha256": "a274f640f4acfa821cad564116f951b3ff6a0df23058658b6cb8ddaca66f272f",
+        "source_sha256": "240ac1d4fbeb51d10f1fcd378573d5fa4220baded8731e0249f89b25038e269f"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
