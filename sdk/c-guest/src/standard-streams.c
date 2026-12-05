@@ -606,6 +606,10 @@ int __lsf_c_net_close(int fd) {
     return closed ? 0 : fail(error_number(error.code));
 }
 
+extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+#include "standard-stream-poll.h"
+#else
 /* The authenticated WASI fd_set is a bounded list, not a native bitmap.
  * Exceptional descriptors and more than one distinct descriptor are refused
  * before entering the provider. Entries at or above nfds are ignored.
@@ -671,14 +675,6 @@ int __lsf_c_net_pselect(int nfds, fd_set *readfds, fd_set *writefds,
         return fail(EINVAL);
     return fail(ENOTSUP);
 }
-
-/* The current stream WIT does not identify POLLPRI, POLLERR or POLLHUP.
- * Refuse every descriptor poll, rather than silently erase requested events.
- * The existing libc path remains available for descriptor-free timer polls.
- */
-extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
-#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
-#include "standard-stream-poll.h"
 #endif
 
 int __lsf_c_net_poll(struct pollfd *fds, nfds_t count, int timeout) {

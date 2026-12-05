@@ -11,6 +11,7 @@
 #include "smtp-transfer.h"
 #else
 #include "http-upload.h"
+#include "socket-select.h"
 #endif
 
 struct body {
@@ -100,6 +101,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && port <= 65535 && mode == 'S') {
+        char url[64];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/", port);
+        const char *reason = socket_selection(url);
+        probe_string_dup(reason ? error : value, reason ? reason : "fast-then-held-and-eof");
+        return reason == NULL;
+    }
     if (port && port <= 65535 && mode && strchr("VWZ", mode)) {
         char url[64], result[96];
         snprintf(url, sizeof(url), "http://127.0.0.1:%u/upload", port);
