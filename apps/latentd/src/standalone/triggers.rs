@@ -11,7 +11,10 @@ use tokio::{sync::watch, task::JoinHandle};
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Copy, Debug, serde::Serialize)]
+// Leave space for the other owners in the standalone status line.
+const MAX_REPORTED_INBOX_HOLDS: usize = 16;
+
+#[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TriggerStatus {
     pub configuration_epoch: u64,
@@ -26,8 +29,11 @@ pub struct TriggerStatus {
     pub delivery_errors: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_step: Option<TriggerStep>,
+    pub inbox_hold_count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inbox_holds: Vec<TriggerStep>,
 }
-#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TriggerShutdownReport {
     pub clean: bool,
@@ -106,6 +112,8 @@ impl TriggerOwner {
     }
     pub fn snapshot(&self) -> TriggerStatus {
         let snapshot = self.monitor.snapshot();
+        let (last_step, inbox_hold_count, inbox_holds) =
+            self.monitor.delivery_observations(MAX_REPORTED_INBOX_HOLDS);
         TriggerStatus {
             configuration_epoch: snapshot.configuration_epoch,
             triggers: snapshot.triggers,
@@ -117,7 +125,9 @@ impl TriggerOwner {
             acknowledged: snapshot.acknowledged,
             uncertain_acknowledgements: snapshot.uncertain_acknowledgements,
             delivery_errors: snapshot.delivery_errors,
-            last_step: self.monitor.last_step(),
+            last_step,
+            inbox_hold_count,
+            inbox_holds,
         }
     }
     pub fn is_finished(&self) -> bool {
