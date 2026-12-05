@@ -46,19 +46,22 @@ def client(root: Path, *, deadline: float | None = None, runtime_root: Path | No
 def install(root: Path, arguments: dict) -> dict:
     from tools.native_runtime import lifecycle, verify
     from tools.native_runtime.layout import Layout
+    from .assets import INSTALL_OPTIONS, install_options
+
     members(arguments, {"releaseDirectory", "version", "publisherPolicy", "trustedRoot", "verifier",
-                        "profile", "allowCandidate", "consent", "port"}, {"trustPolicy", "resume"})
+                        "profile", "allowCandidate", "consent", "port"}, {"trustPolicy"} | INSTALL_OPTIONS)
     require(arguments["consent"] is True, "explicit-runtime-install-consent-required")
     require(arguments["profile"] in {"local-experimental-v1", "external-capsule-v1"}, "explicit-node-profile-required")
-    require(type(arguments.get("resume", False)) is bool, "explicit-installer-resume-required")
+    options = install_options(arguments)
     require(Path("/usr/bin/python3").is_file(), "native-installer-system-python-required")
     trust = verify.PublisherTrust(Path(arguments["publisherPolicy"]), Path(arguments["trustedRoot"]),
                                   Path(arguments["verifier"]), arguments["allowCandidate"])
     with verify.release(Path(arguments["releaseDirectory"]), arguments["version"], trust) as release:
         return lifecycle.install(Layout.local(root / "runtime"), release, profile=arguments["profile"],
             policy=Path(arguments["trustPolicy"]) if arguments.get("trustPolicy") else None,
-            port=arguments["port"], start=False, enable=False, upgrade=False, resume=arguments.get("resume", False),
-            acknowledge=arguments["profile"] == "local-experimental-v1", approved_compiler=None)
+            port=arguments["port"], start=False, enable=False, upgrade=options.get("upgrade", False),
+            resume=options.get("resume", False), acknowledge=arguments["profile"] == "local-experimental-v1",
+            approved_compiler=options.get("approveCompilerSha256"))
 
 
 def sync(root: Path, arguments: dict) -> dict:

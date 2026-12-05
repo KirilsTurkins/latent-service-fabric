@@ -196,6 +196,7 @@ def install(layout: Layout, release: VerifiedRelease, *, profile: str, policy: P
         if state is not None and state["status"] == "purged":
             require(all(not os.path.lexists(path) for path in layout.roots().values()), "purged-installation-has-untracked-roots")
             state = None
+        require(not upgrade or state is not None, "upgrade-requires-installed-predecessor")
         if state:
             require(state["status"] != "removing-stopped", "finish-interrupted-removal-before-installation")
             compatible(state, release, upgrade, profile)

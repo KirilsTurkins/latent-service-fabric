@@ -161,12 +161,28 @@ def transfer(connection, sources: dict[str, Path], *, domain: str | None = None)
     return completed
 
 
+INSTALL_OPTIONS = frozenset({"upgrade", "resume", "approveCompilerSha256"})
+
+
+def install_options(value: dict) -> dict:
+    from tools.native_runtime.verify import SHA256
+
+    for key in ("upgrade", "resume"):
+        require(type(value.get(key, False)) is bool, f"explicit-installer-{key}-required")
+    if "approveCompilerSha256" in value:
+        compiler = value["approveCompilerSha256"]
+        require(value.get("upgrade") is True and isinstance(compiler, str) and SHA256.fullmatch(compiler),
+                "compiler-approval-must-match-exact-upgrade-release")
+    return {key: value[key] for key in INSTALL_OPTIONS if key in value}
+
+
 def install_inputs(connection, value: dict) -> dict:
     from tools.native_runtime.verify import TARGET, version
     members(value, {"schemaVersion", "releaseDirectory", "version", "publisherPolicy", "trustedRoot", "verifier",
-                   "verifierSha256", "profile", "allowCandidate", "consent", "port"}, {"trustPolicy", "resume"})
+                   "verifierSha256", "profile", "allowCandidate", "consent", "port"}, {"trustPolicy"} | INSTALL_OPTIONS)
     require(value["schemaVersion"] == "latent.dev.install-inputs.v1" and value["consent"] is True,
             "explicit-offline-install-inputs-required")
+    options = install_options(value)
     selected_version = version(value["version"])
     release = paths.absolute(Path(value["releaseDirectory"]))
     sources = {"release/" + name: release / name for name in (
@@ -183,7 +199,5 @@ def install_inputs(connection, value: dict) -> dict:
                   trustedRoot=guest + "/trust/trusted_root.jsonl", verifier=guest + "/trust/gh")
     if "trustPolicy" in value:
         result["trustPolicy"] = guest + "/trust/capsule-policy.json"
-    if "resume" in value:
-        require(type(value["resume"]) is bool, "explicit-installer-resume-required")
-        result["resume"] = value["resume"]
+    result.update(options)
     return result

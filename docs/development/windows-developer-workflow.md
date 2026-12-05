@@ -72,6 +72,15 @@ requirements are described below.
   allowed; changed bytes and gaps fail. Installer execution follows final hashes
   and its existing publisher verification. Set `resume: true` explicitly to use
   the existing installer's interrupted-install recovery.
+  For an upgrade, stop the workspace with `dev down` and select the separately
+  authenticated candidate files and publisher policy in the runtime input
+  document. Set `upgrade` to `true`. If the reviewed release changes the
+  external compiler, set `approveCompilerSha256` to the exact `compilerSha256`
+  from the authenticated release manifest. The installer checks the original
+  predecessor, current profile and retained state before it selects a new
+  version. For an interrupted upgrade, use the same input document with
+  `resume` set to `true`. Start the existing workspace after installation
+  and verify the current publication and namespace before issuing a new command.
 - `dev install-tools --workspace NAME --tool-inputs PATH` transfers a selected
   compiler bundle and authenticates it inside the workspace before extraction.
   The JSON input has `schemaVersion: "latent.dev.tool-inputs.v1"`, the explicit
