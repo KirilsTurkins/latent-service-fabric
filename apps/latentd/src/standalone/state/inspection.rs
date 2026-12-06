@@ -5,6 +5,25 @@ use latent_core::{InvocationPrincipal, PlatformError, PrincipalKind};
 use latent_policy::capability::RecoveryScopeKind;
 use serde::Serialize;
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(in crate::standalone) fn host_failure(reason: &'static str) -> PlatformError {
+    super::super::error(latent_core::PlatformErrorCode::Unavailable, reason)
+}
+
+/// Only fixed local diagnostics reach the protected command's stderr.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) fn host_failure_reason(error: &PlatformError) -> Option<&'static str> {
+    if error.code != latent_core::PlatformErrorCode::Unavailable {
+        return None;
+    }
+    match error.message.as_str() {
+        "catalog-retirement-unconfirmed" => Some("catalog-retirement-unconfirmed"),
+        "artifact-worker-failed" => Some("artifact-worker-failed"),
+        "artifact-capture-deadline" => Some("artifact-capture-deadline"),
+        _ => None,
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeTransactionHostInspection {
