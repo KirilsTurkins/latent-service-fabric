@@ -66,6 +66,12 @@ async fn signed_normal_node_net_socket_uses_original_stream_owners_and_close_eve
     node_net::run().await;
 }
 
+#[tokio::test]
+#[ignore = "requires the normal built Socket and byte-transform package"]
+async fn signed_socket_pipes_forward_original_tcp_bytes_and_drain() {
+    node_net::pipes().await;
+}
+
 fn read(path: &Path, maximum: usize) -> Vec<u8> {
     assert!(std::fs::symlink_metadata(path)
         .unwrap()

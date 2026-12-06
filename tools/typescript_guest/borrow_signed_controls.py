@@ -266,11 +266,16 @@ def qualify(tools, material_directory, output, *, programme='borrow', prepared_n
 NET_PREFIX = 'sdk/typescript-guest/probes/node-net/'
 NET_WORLD = 'tenant-a:typescript-node-net/service@1.0.0'
 NET_TEST = 'signed_normal_node_net_socket_uses_original_stream_owners_and_close_events'
+NET_PIPE_TEST = 'signed_socket_pipes_forward_original_tcp_bytes_and_drain'
 NET_INPUTS = {'src/main.ts': NET_PREFIX+'main.ts', 'wit/world.wit': NET_PREFIX+'world.wit',
               'wit/deps/network/package.wit': 'wit/platform/network/package.wit'}
+NET_PIPE_INPUTS = {**NET_INPUTS, 'src/main.ts': NET_PREFIX + 'pipe.ts'}
 NET_LIMITS = {'cpuFuel':1_000_000_000,'memoryBytes':134217728,'wallTimeLimitMillis':120000,
     'logBytes':0,'outboundRequests':8,'childCalls':0,'effectCount':0,'blobReadBytes':0,
     'blobWriteBytes':0,'stateReadBytes':0,'stateWriteBytes':0}
+# The transform application declares its own package budget. Its signed controls
+# also exercise the original one-billion-fuel request on the same component.
+NET_PIPE_LIMITS = {**NET_LIMITS, 'cpuFuel': 2_000_000_000}
 NET_RUNTIME_LIMITS = {'tasks':32,'executors':2,'queuedWork':32,'waits':8,'timers':8,'results':8,'native':128}
 NET_REFERENCE_PROFILE = 'node-net-reference-t32-q32-n128-v1'
 NET_RUNTIME_CONFIGURATION = ('RuntimeLimits { tasks: 32, executors: 2, queued_work: 32, waits: 8, '
@@ -282,40 +287,44 @@ NET_RECIPE = tuple(dict.fromkeys((*RECIPE, *NET_INPUTS.values(),
     'tools/typescript_net_client_fixture.py', 'tools/typescript_application_dependencies.py',
     'tools/typescript_dependency_authoring.py', 'tools/application_dependencies.py',
     'tools/application_dependency_store.py', 'tools/typescript_registry_tls.py',
-    NET_PREFIX+'application-native-lock.json',
+    NET_PREFIX+'application-native-lock.json', NET_PIPE_INPUTS['src/main.ts'],
+    'tools/typescript_guest/socket_pipe_reference.mjs',
     'crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs',
     'tools/java_phase_native_products.py', 'tools/tests/test_typescript_node_net.py',
     'tools/tests/fixtures/typescript_node_net_generated.json',
     'tools/guest_compatibility_outcomes.py', 'tools/dev_workflow/node_diagnostics.py')))
 
 
-def node_net_project(directory):
+def node_net_project(directory, *, pipe_transforms=False):
     from tools.typescript_guest.project import validate
     source = create(directory, 'greeting', 'caller', runtime_profile=IMPORT_PROFILE)
-    for name, maintained in NET_INPUTS.items():
+    inputs = NET_PIPE_INPUTS if pipe_transforms else NET_INPUTS
+    for name, maintained in inputs.items():
         path = source/name; path.parent.mkdir(parents=True,exist_ok=True)
         path.write_bytes(read_file(ROOT/maintained))
     value = json.loads(read_file(source/'capsule-project.json'))
-    value.update(tenant='tenant-a',service='caller',world=NET_WORLD,limits=dict(NET_LIMITS))
+    value.update(tenant='tenant-a',service='caller',world=NET_WORLD,
+                 limits=dict(NET_PIPE_LIMITS if pipe_transforms else NET_LIMITS))
     (source/'capsule-project.json').write_bytes((json.dumps(value,indent=2)+'\n').encode())
     lock = json.loads(read_file(source/'sdk-lock.json'))
     lock['template'] = {'name':'typescript-node-net','sourceDigest':digest(read_file(source/'src/main.ts')),
                         'witDigest':digest(read_file(source/'wit/world.wit'))}
     (source/'sdk-lock.json').write_bytes((json.dumps(lock,indent=2)+'\n').encode())
-    validate(snapshot(source)); verify_node_net_project(source)
+    validate(snapshot(source)); verify_node_net_project(source, pipe_transforms=pipe_transforms)
     return source
 
 
-def verify_node_net_project(source):
+def verify_node_net_project(source, *, pipe_transforms=False):
     from tools.typescript_guest.project import validate
     files = snapshot(source); project, _lock, _pins = validate(files)
     require(project['name']=='caller' and project['tenant']=='tenant-a' and project['service']=='caller'
             and project['world']==NET_WORLD and project['runtimeProfile']==IMPORT_PROFILE
-            and json.dumps(project['limits'],sort_keys=True)==json.dumps(NET_LIMITS,sort_keys=True),
+            and json.dumps(project['limits'],sort_keys=True)==json.dumps(NET_PIPE_LIMITS if pipe_transforms else NET_LIMITS,sort_keys=True),
             'node-net-exact-normal-project')
     selected = {name for name in files if name.startswith(('src/','wit/'))}
-    require(selected == set(NET_INPUTS) and all(files[name]==read_file(ROOT/path)
-            for name,path in NET_INPUTS.items()), 'node-net-exact-ordinary-source')
+    inputs = NET_PIPE_INPUTS if pipe_transforms else NET_INPUTS
+    require(selected == set(inputs) and all(files[name]==read_file(ROOT/path)
+            for name,path in inputs.items()), 'node-net-exact-ordinary-source')
     require('gate' not in files['wit/world.wit'].decode() and 'lsf:' not in files['src/main.ts'].decode(),
             'node-net-no-gate-or-private-application-import')
     return files
@@ -426,7 +435,7 @@ def node_net_records(raw):
 
 
 def qualify_node_net(tools, material_directory, output, prepared_native):
-    """The existing owner, one normal build, one exact test in its SAME target."""
+    """Qualify the numeric socket client and byte transforms in the existing native test target."""
     from tools import java_phase_native_products as host
     from tools.typescript_guest import net_profile
     from tools import typescript_net_client_fixture as client
@@ -497,11 +506,13 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
             env={**environment,'LSF_TYPESCRIPT_FRONTEND':str(tools)},seconds=60))
         require_node_net_source_controls(controls)
         record['sourceControls']=controls
-        stage='one-normal-build-and-package'
-        artifact=build(source,prepared/'typescript-node-net-service',binaries['capsule_contracts'],binaries['package'],
-            'https://github.com/KirilsTurkins/latent-service-fabric',tools=tools,
-            runtime_engine=material_directory/'engine/engine.wasm',runtime_engine_receipt=material_directory/'engine/engine-input.json',
-            runtime_splicer=material_directory/'splicer/splicer',runtime_splicer_receipt=material_directory/'splicer/splicer-input.json')
+        def package(project, directory):
+            return build(project, directory/'typescript-node-net-service', binaries['capsule_contracts'], binaries['package'],
+                'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
+                runtime_engine=material_directory/'engine/engine.wasm', runtime_engine_receipt=material_directory/'engine/engine-input.json',
+                runtime_splicer=material_directory/'splicer/splicer', runtime_splicer_receipt=material_directory/'splicer/splicer-input.json')
+        stage='normal-client-build-and-package'
+        artifact=package(source, prepared)
         record['guestComponentBuildCount']=1
         record['publishedClientBuild']=client.build_evidence(artifact,dependency)
         selection_raw=read_file(artifact/'typescript-net-selection.json',65536)
@@ -579,14 +590,42 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                     and observation.get('outboundRequests') == observation.get('peerConnections') == 1
                     and observation.get('acknowledgement') == ord('n'), 'node-net-signed-text-read-' + mode)
         record['encodedReads'] = text_reads[0]
-        pipes = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_PIPE '))
-                 for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_PIPE ')]
-        require(len(pipes) == 1 and set(pipes[0]) == {'end', 'detach'}, 'node-net-signed-pipe-record')
-        for mode, observation in pipes[0].items():
-            require(observation.get('guestResult') == 'node-net:pipe:' + mode
-                    and observation.get('outboundRequests') == observation.get('peerConnections') == 1
-                    and observation.get('acknowledgement') == ord('n'), 'node-net-signed-pipe-' + mode)
-        record['pipedReads'] = pipes[0]
+        stage='socket-pipe-stock-and-signed-component'
+        pipe_directory = output/'prepared-pipes'
+        pipe_directory.mkdir()
+        pipe_project = node_net_project(pipe_directory/'project', pipe_transforms=True)
+        pipe_before = inventory(snapshot(pipe_project))
+        stock_entry = pipe_directory/'stock.mts'
+        stock_entry.write_bytes(read_file(pipe_project/'src/main.ts'))
+        stock = json.loads(run('stock-socket-pipes', 'node', ROOT/'tools/typescript_guest/socket_pipe_reference.mjs',
+                               stock_entry, seconds=30))
+        require(stock == {mode: {'guestResult': 'node-net:pipe:' + mode, 'acknowledgement': ord('n'),
+                                 'peerConnections': 1} for mode in ('end', 'detach')}, 'node-net-stock-pipe-results')
+        pipe_artifact = package(pipe_project, pipe_directory)
+        record['guestComponentBuildCount'] += 1
+        pipe_component = file_identity(pipe_artifact/'component.wasm', 64*1024**2)
+        pipe_raw = run('signed-node-socket-pipes', 'cargo', 'test', '--locked', '-p', 'latent-wasmtime', '--features',
+                       'development-test-host', '--test', TARGET, NET_PIPE_TEST, '--', '--ignored', '--exact',
+                       '--nocapture', '--test-threads=1', seconds=600,
+                       env={**environment, 'LSF_GUEST_SDK_LANGUAGE':'typescript',
+                            'LSF_TYPESCRIPT_BORROW_FIXTURE':str(pipe_directory), 'LSF_GUEST_CAPSULES':str(pipe_directory)})
+        pipe_reports = [json.loads(line.split('TYPESCRIPT_NODE_NET_PIPE ', 1)[1])
+                        for line in pipe_raw.decode().splitlines() if 'TYPESCRIPT_NODE_NET_PIPE ' in line]
+        require(len(pipe_reports) == 1 and set(pipe_reports[0]) == {'end', 'detach', 'limited', 'referenceProfile'}
+                and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in pipe_raw.decode(), 'node-net-signed-pipe-record')
+        observed = pipe_reports[0]
+        require(observed['referenceProfile']['preparation']['componentDigest'] == pipe_component['sha256']
+                and pipe_before == inventory(verify_node_net_project(pipe_project, pipe_transforms=True)),
+                'node-net-original-pipe-component')
+        limited = observed['limited']
+        require(limited.get('cpuFuel') == NET_LIMITS['cpuFuel'] and limited.get('outboundRequests') == 1
+                and limited.get('dimension') == 'cpu-fuel' and limited.get('peerConnections') == 1,
+                'node-net-limited-pipe-original-request')
+        for mode, reference in stock.items():
+            case = observed[mode]
+            require(all(case.get(key) == value for key, value in reference.items()) and case.get('outboundRequests') == 1,
+                    'node-net-signed-pipe-' + mode)
+        record['pipedReads'] = {'stock':stock, 'signed':observed, 'component':pipe_component}
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')
