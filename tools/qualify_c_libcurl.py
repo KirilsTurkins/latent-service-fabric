@@ -243,7 +243,7 @@ def main():
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
                                      args.native / 'package', SOURCE, installed=installed)
     if args.guest_tls is not None:
-        from tools import c_libcurl_https, c_libcurl_starttls
+        from tools import c_libcurl_https, c_libcurl_https_responses, c_libcurl_starttls
         from tools.c_libcurl_named_ipv4 import execute_named
         stock_crypto = c_libcurl_mbedtls.build(crypto_source, output / 'native-crypto')
         require(file_identity(stock_crypto / 'include/mbedtls/mbedtls_config.h')['sha256'] ==
@@ -253,6 +253,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='lsf-curl-https-peer-') as private:
             materials = c_libcurl_https.materials(Path(private))
             stock = c_libcurl_https.stock_cases(binary, materials)
+            responses = c_libcurl_https_responses.stock_cases(binary, materials['endpoint'])
             smtp = c_libcurl_starttls.stock(binary, materials)
             result = execute_named(artifact, args.native, output, tls_materials=materials)
         observed = {row['case']: row for row in result['cases']}
@@ -261,6 +262,16 @@ def main():
             require(row['value'] == next(iter(guest['value'][0].values()))
                     and row['peer']['authenticatedRequest'] == guest['peer']['authenticatedRequest'],
                     'c-libcurl-https-stock-guest-agreement')
+        for reference in responses:
+            guest = observed[reference['case']]
+            if reference['case'] == 'https-redirect-denied':
+                require(reference['peer']['contacts'] == 2 and guest['peer']['contacts'] == 1
+                        and guest['dnsQueries'] == 0, 'c-libcurl-redirect-authority-before-resolution')
+            else:
+                require(reference['value'] == next(iter(guest['value'][0].values()))
+                        and reference['peer'] == guest['peer'], 'c-libcurl-https-response-stock-guest-agreement')
+        result['nativeHttpsResponses'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                          'cases': responses}
         for reference in smtp:
             guest = observed[reference['case']]
             require(reference['value'] == next(iter(guest['value'][0].values()))

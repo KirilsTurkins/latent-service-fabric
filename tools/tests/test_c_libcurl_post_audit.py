@@ -96,7 +96,7 @@ class SmtpLostReplyAudit(unittest.TestCase):
         from pathlib import Path
         import tempfile
         from unittest.mock import patch
-        from tools.c_libcurl_named_ipv4 import record_starttls_failure
+        from tools.c_libcurl_named_ipv4 import record_tls_failure
         from tools.phase2_operator_process import read_json
 
         row = {'activation': 'named-curl-starttls-fresh', 'startedAtUnixMillis': 7}
@@ -109,7 +109,7 @@ class SmtpLostReplyAudit(unittest.TestCase):
             (output / 'controls').mkdir()
             with patch('tools.c_libcurl_named_ipv4.audit_usage', return_value=occupancy), patch(
                     'tools.installed_smtp_rotation.original_stream_operations', return_value=journal) as original:
-                record_starttls_failure(None, row, failure, output)
+                record_tls_failure(None, row, failure, output)
             self.assertEqual(original.call_args.args[1:3], (row['activation'], 7))
             report = read_json(output / 'controls/named-curl-starttls-fresh-diagnostics.json')
         self.assertEqual(report, {'peer': {'error': 'libcurl-smtp-wire-recipient'}, 'audit': occupancy,

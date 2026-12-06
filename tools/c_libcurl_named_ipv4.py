@@ -46,7 +46,7 @@ def audit_usage(client):
                                                'audit_reserved_records', 'audit_node_metadata_maximum_bytes')}
 
 
-def record_starttls_failure(client, row, peer, output):
+def record_tls_failure(client, row, peer, output):
     from tools.installed_smtp_rotation import original_stream_operations
 
     report = {}
@@ -61,35 +61,41 @@ def record_starttls_failure(client, row, peer, output):
             report[key] = observe()
         except Exception as error:
             reason = str(error)
-            report[key] = {'error': reason if re.fullmatch(r'(?:smtp-starttls|libcurl-smtp)-[a-z-]+', reason)
+            report[key] = {'error': reason if re.fullmatch(r'(?:smtp-starttls|libcurl-smtp|c-libcurl-https-response|c-libcurl-response)-[a-z-]+', reason)
                            else type(error).__name__}
     write_json(output / 'controls' / (row['activation'] + '-diagnostics.json'), report)
 
 
 def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=None) -> dict:
-    primary = named_node(artifact, native, output, tls_materials=tls_materials, starttls_only=False)
+    primary = named_node(artifact, native, output, tls_materials=tls_materials, suite='baseline')
     if tls_materials is None:
         return primary
-    # The physical node admits 4,096 journal records. Qualify the entire ordered SMTP upgrade
-    # on a fresh node with the same signed component and independently enforced destination grant.
-    destination = output / 'starttls'
-    destination.mkdir(mode=0o700)
-    smtp = named_node(artifact, native, destination, tls_materials=tls_materials, starttls_only=True)
-    require(primary['component'] == smtp['component'] and primary['compilerObservation'] == smtp['compilerObservation']
-            and primary['cleanShutdown'] and smtp['cleanShutdown'], 'named-curl-identical-admitted-component')
-    upgrade = [row for row in smtp['cases'] if row['case'] not in ('starttls-missing-grant', 'starttls-revoked')]
-    index = next(i for i, row in enumerate(primary['cases']) if row['case'] == 'issue-reference')
-    primary['cases'][index:index] = upgrade
-    primary['allowedContacts'] += smtp['allowedContacts']
-    primary['alternateContacts'] += smtp['alternateContacts']
-    primary['starttlsNode'] = {key: smtp[key] for key in ('component', 'publication', 'packagingObservation',
-                                                         'audit', 'cleanShutdown')}
-    primary['starttlsNode']['cases'] = [row['case'] for row in upgrade]
-    primary['starttlsNode']['grantControls'] = [row for row in smtp['cases'] if row not in upgrade]
+    # Each complete conversation has its own installed grant and bounded journal.
+    # Preserve the order of the lost SMTP reply and the fresh delivery on their original node.
+    for suite, key in (('starttls', 'starttlsNode'), ('https-responses', 'httpsResponseNode')):
+        destination = output / suite
+        destination.mkdir(mode=0o700)
+        selected = named_node(artifact, native, destination, tls_materials=tls_materials, suite=suite)
+        require(primary['component'] == selected['component']
+                and primary['compilerObservation'] == selected['compilerObservation']
+                and primary['cleanShutdown'] and selected['cleanShutdown'], 'named-curl-identical-admitted-component')
+        controls = {suite + '-missing-grant', suite + '-revoked'}
+        verified = [row for row in selected['cases'] if row['case'] not in controls]
+        index = next(i for i, row in enumerate(primary['cases']) if row['case'] == 'issue-reference')
+        primary['cases'][index:index] = verified
+        primary['allowedContacts'] += selected['allowedContacts']
+        primary['alternateContacts'] += selected['alternateContacts']
+        primary[key] = {field: selected[field] for field in ('component', 'publication', 'packagingObservation',
+                                                              'audit', 'cleanShutdown')}
+        primary[key]['cases'] = [row['case'] for row in verified]
+        primary[key]['grantControls'] = [row for row in selected['cases'] if row['case'] in controls]
     return primary
 
 
-def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, starttls_only: bool) -> dict:
+
+def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, suite: str) -> dict:
+    require(suite in ('baseline', 'starttls', 'https-responses') and (suite == 'baseline' or tls_materials),
+            'named-curl-installed-suite')
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     built = read_json(artifact / 'BUILD-COMPLETE.json')
@@ -122,6 +128,8 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sta
         port = peers[0].getsockname()[1]
         endpoints = [{'host': name, 'port': port, 'transport': 'tcp'}
                      for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1', 'mail.test')]
+        if suite == 'https-responses':
+            endpoints.append({'host': 'redirect.test', 'port': port, 'transport': 'tcp'})
         dns = DnsFixture()
         owners.callback(dns.close)
         mail_dns = DnsFixture(hostname='mail.test', ttl_seconds=5)
@@ -174,8 +182,8 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sta
             else:
                 revision = selected_revision(client, target)
                 matched = row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
-                if not matched and starttls_only and peer is not None:
-                    record_starttls_failure(client, row, peer, output)
+                if not matched and peer is not None and (suite != 'baseline' or label.startswith('https-')):
+                    record_tls_failure(client, row, peer, output)
                 require(matched
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256'],
                         f"named-ipv4-client-result-{label}: exit={row['exitCode']} "
@@ -198,14 +206,21 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sta
             if audit is not None:
                 cases[-1]['streamAudit'] = audit(client, row, seen)
 
-        observe('starttls-missing-grant' if starttls_only else 'missing-grant', 'n', None, 0, dns_count=0)
+        label_prefix = '' if suite == 'baseline' else suite + '-'
+        observe(label_prefix + 'missing-grant', 'n', None, 0, dns_count=0)
+        destinations = [endpoints[1], endpoints[5]] if suite == 'https-responses' else [*endpoints[:2], endpoints[4]]
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
-                                   publication, [*endpoints[:2], endpoints[4]], named_ipv4=True, service=service,
+                                   publication, destinations, named_ipv4=True, service=service,
                                    wall_time_millis=10000 if tls_materials else 5000)
         tcp = operator.grant()
         target = deploy(client, manifest_path, publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
-        if starttls_only:
+        if suite == 'https-responses':
+            from tools import c_libcurl_https_responses
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                c_libcurl_https_responses.signed_cases(observe, worker, peers, tls_materials['endpoint'])
+            require(dns.count + mail_dns.count == 0, 'https-redirect-static-grants-and-denied-name')
+        elif suite == 'starttls':
             from tools import c_libcurl_starttls
             with ThreadPoolExecutor(max_workers=1) as worker:
                 c_libcurl_starttls.signed_cases(observe, worker, peers, tls_materials)
@@ -269,7 +284,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sta
                               'streamOwnersAfter': int(usage['counters']['stream_owners']),
                               'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
         operator.revoke()
-        observe('starttls-revoked' if starttls_only else 'revoked', 'n', None, 0, dns_count=0)
+        observe(label_prefix + 'revoked', 'n', None, 0, dns_count=0)
         unknown = sum(case.get('streamAudit', {}).get('unknownOutcomes', 0) for case in cases)
         audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(foreign, [foreign_target['name']])

@@ -293,6 +293,14 @@ URL hostname before it writes the HTTP request. The deployment grants the
 destination as a TCP endpoint because the guest library performs the TLS
 handshake. The guest obtains entropy and time from the standard C runtime.
 
+With the ordinary libcurl redirect option enabled, a relative or same-origin HTTPS redirect
+retains a caller's Authorization header. A redirect to a second granted origin omits it.
+A target outside the grant returns curl error 6 before DNS or a second connection.
+The stock and signed clients returned the HTTP 418 status and its body, curl error 18
+for an incomplete body with a TLS close notification, error 56 after an abrupt TLS close,
+and error 23 when the response callback refused a 17-byte body. A subsequent transfer
+succeeded on a fresh connection. [Stock, signed and peer observations](../testing/evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json)
+
 This build selects `c-context144-sync-cooperative-large-library-v1` during
 authoring. Enable the corresponding development node feature and reserve the
 96 MiB of verification capacity before preparation. The qualification command
