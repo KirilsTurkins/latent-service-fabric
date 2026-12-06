@@ -1,0 +1,247 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "e3aecad1685aa84e7ae550b49fcf3bb87aee371d",
+  "sources": {
+    "tools/c_libcurl_fixture.py": {
+      "sha256": "sha256:b6c14a718ff4d863f9037820fc9057291ca5e2f90e1b27b29ec6842669d1a254",
+      "bytes": 7037
+    },
+    "tools/c_libcurl_receive.py": {
+      "sha256": "sha256:dfa5fe0a38cbe1e794e9b0b8113d7b029612e45ad6a7ff5178ee76be9cd68ab1",
+      "bytes": 5104
+    },
+    "tools/fixtures/c-libcurl/http-allocation.h": {
+      "sha256": "sha256:43fdd0868814a7444291bea303723c247d67ba960cd6b215a5965f3564e30250",
+      "bytes": 3357
+    },
+    "tools/fixtures/c-libcurl/main.c": {
+      "sha256": "sha256:91bd00cbd739ca08d9bf229b6c1eeea62a12779ca29a1a26c72fc3e6ae3f2872",
+      "bytes": 13556
+    },
+    "tools/fixtures/c-libcurl/upload-reference.c": {
+      "sha256": "sha256:c533d604c53ae4e8a56a302b3fa8d14bec6cedd4b618e925ffbf6f123fe6a457",
+      "bytes": 1631
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:1567286497259759f4e8613ec7426655bc2cb76dcfdebda06c8e5208d770f837",
+      "bytes": 26577
+    }
+  },
+  "library": "libcurl 8.23.0",
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fe37c6336f946c870622496def0a04ea61ccaed8034a6a26f4170cc43c8a18cb",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:180ed74365a5e7ac7537c5f7117d34b37af0fa73a8a6156302e8ca11173c3c8b",
+    "compileCommandsDigest": "sha256:d7c08aeaa808509efb0f82acb233a6c9759561505580630723f70ee7bee427b1",
+    "translationUnits": 195,
+    "lockDigest": "sha256:05c485f5d8d9e74a56b7737fcacf768ee4a85062c36e7750bceafb257f8707c0"
+  },
+  "guestBuild": {
+    "component": {
+      "sha256": "sha256:9a13f250189dceea5b9ec4d0fa5612a3dbdc8fed019d830ca836789a06fd0c15",
+      "bytes": 824684
+    },
+    "publication": "publication:sha256:f8dc31039190e45c3d13368149949bd62c5339ed63d39b3aec0da1541df32ff8",
+    "compilerObservation": {
+      "sha256": "sha256:49aeba13d983df0b5f402754e235f5132cf54ce61619675ef1e406dbb69f90f5",
+      "bytes": 10842
+    },
+    "guestMemoryLimitBytes": 33554432,
+    "outboundRequestBudget": 1
+  },
+  "stockBuild": {
+    "library": {
+      "sha256": "sha256:baaec19f00c8669bab057ab090fcfe9ffe75b5d00b7c9f9cc7d1f56bfaedbf54",
+      "bytes": 1779956
+    },
+    "executable": {
+      "sha256": "sha256:de7339db1e8ab86c4bcd8b407fd9455c9b05c3befc481c5422e4a04ad0f7b17c",
+      "bytes": 903936
+    },
+    "linuxDataLimitBytes": 33554432
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "cases": [
+    {
+      "case": "copied-4mib",
+      "stockResult": "copy-0/source-4194304/send-0/http-201",
+      "stockPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff59",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestResult": [
+        {
+          "ok": "copy-0/source-4194304/send-0/http-201"
+        }
+      ],
+      "guestFailure": null,
+      "failureDimension": null,
+      "exitCode": 0,
+      "processReaped": true,
+      "outcomeKnown": true,
+      "guestPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff59",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestOutboundRequests": 1,
+      "guestPeakMemoryBytes": 22602266,
+      "guestFuel": 9555986,
+      "guestWallMicros": 517426
+    },
+    {
+      "case": "held-8mib",
+      "stockResult": "held/source-8388608/send-0/http-201",
+      "stockPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff48",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestResult": [
+        {
+          "ok": "held/source-8388608/send-0/http-201"
+        }
+      ],
+      "guestFailure": null,
+      "failureDimension": null,
+      "exitCode": 0,
+      "processReaped": true,
+      "outcomeKnown": true,
+      "guestPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff48",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestOutboundRequests": 1,
+      "guestPeakMemoryBytes": 22602262,
+      "guestFuel": 9554866,
+      "guestWallMicros": 481892
+    },
+    {
+      "case": "copy-8mib",
+      "stockResult": "copy-0/source-8388608/send-0/http-201",
+      "stockPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff51",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestResult": null,
+      "guestFailure": "resource-exhausted",
+      "failureDimension": "memory-bytes",
+      "exitCode": 4,
+      "processReaped": true,
+      "outcomeKnown": true,
+      "guestPeer": null,
+      "guestOutboundRequests": 0,
+      "guestPeakMemoryBytes": 19378953,
+      "guestFuel": 8454151,
+      "guestWallMicros": 9796
+    },
+    {
+      "case": "copy-18mib",
+      "stockResult": "copy-27/source-18874368/send-0/http-201",
+      "stockPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff52",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestResult": null,
+      "guestFailure": "resource-exhausted",
+      "failureDimension": "memory-bytes",
+      "exitCode": 4,
+      "processReaped": true,
+      "outcomeKnown": true,
+      "guestPeer": null,
+      "guestOutboundRequests": 0,
+      "guestPeakMemoryBytes": 2601747,
+      "guestFuel": 64751,
+      "guestWallMicros": 5692
+    },
+    {
+      "case": "fresh-copy-after-exhaustion",
+      "stockResult": "copy-0/source-4194304/send-0/http-201",
+      "stockPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff59",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestResult": [
+        {
+          "ok": "copy-0/source-4194304/send-0/http-201"
+        }
+      ],
+      "guestFailure": null,
+      "failureDimension": null,
+      "exitCode": 0,
+      "processReaped": true,
+      "outcomeKnown": true,
+      "guestPeer": {
+        "requestLine": "POST /submit HTTP/1.1",
+        "contentType": "application/octet-stream",
+        "committedBodyHex": "4300ff59",
+        "responseStatus": 201,
+        "peerObservedClientClose": true,
+        "contacts": 1
+      },
+      "guestOutboundRequests": 1,
+      "guestPeakMemoryBytes": 22602266,
+      "guestFuel": 9555976,
+      "guestWallMicros": 480782
+    }
+  ],
+  "fullSignedCases": 43,
+  "foreignSignedCases": 4,
+  "permittedPeerContacts": 48,
+  "alternatePeerContacts": 0,
+  "cleanShutdown": true,
+  "measurements": "Peak memory is the node activation meter. Linux RLIMIT_DATA bounds the reference process data segment. The two meters account different physical allocations."
+}
