@@ -17,7 +17,7 @@ from tools.go_standard_http_node import audit_cleanup_ready
 from tools.harbor_registry.dns import Fixture as DnsFixture
 from tools.java_http_release_preparation import prepare
 from tools.phase2_operator_process import require, stopped_record, write_json
-from tools.phase2_operator_scenario import connect, stop
+from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.qualify_c_libcurl import http_exchange, stream_operator
 from tools.qualify_resource_tenants import client_for_foreign, signed_inputs
@@ -39,7 +39,57 @@ def copied_connections(listeners):
     return {'copiedAddresses': seen, 'contacts': len(seen)}
 
 
+def audit_usage(client):
+    entries = client.call('node', 'get', NODE_ID)['data']['inventory']['topology']['entries']
+    journal, = [entry['attributes'] for entry in entries if entry['kind'] == 'store' and entry['name'] == 'audit-journal']
+    return {key: int(journal[key]) for key in ('maximumRecords', 'audit_retained_records', 'audit_unknown_outcomes',
+                                               'audit_reserved_records', 'audit_node_metadata_maximum_bytes')}
+
+
+def record_starttls_failure(client, row, peer, output):
+    from tools.installed_smtp_rotation import original_stream_operations
+
+    report = {}
+    observations = {
+        'peer': lambda: peer.result(timeout=12),
+        'audit': lambda: audit_usage(client),
+        'stream': lambda: original_stream_operations(client, row['activation'], row['startedAtUnixMillis'],
+            time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, max_pages=48),
+    }
+    for key, observe in observations.items():
+        try:
+            report[key] = observe()
+        except Exception as error:
+            reason = str(error)
+            report[key] = {'error': reason if re.fullmatch(r'(?:smtp-starttls|libcurl-smtp)-[a-z-]+', reason)
+                           else type(error).__name__}
+    write_json(output / 'controls' / (row['activation'] + '-diagnostics.json'), report)
+
+
 def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=None) -> dict:
+    primary = named_node(artifact, native, output, tls_materials=tls_materials, starttls_only=False)
+    if tls_materials is None:
+        return primary
+    # The physical node admits 4,096 journal records. Qualify the entire ordered SMTP upgrade
+    # on a fresh node with the same signed component and independently enforced destination grant.
+    destination = output / 'starttls'
+    destination.mkdir(mode=0o700)
+    smtp = named_node(artifact, native, destination, tls_materials=tls_materials, starttls_only=True)
+    require(primary['component'] == smtp['component'] and primary['compilerObservation'] == smtp['compilerObservation']
+            and primary['cleanShutdown'] and smtp['cleanShutdown'], 'named-curl-identical-admitted-component')
+    upgrade = [row for row in smtp['cases'] if row['case'] not in ('starttls-missing-grant', 'starttls-revoked')]
+    index = next(i for i, row in enumerate(primary['cases']) if row['case'] == 'issue-reference')
+    primary['cases'][index:index] = upgrade
+    primary['allowedContacts'] += smtp['allowedContacts']
+    primary['alternateContacts'] += smtp['alternateContacts']
+    primary['starttlsNode'] = {key: smtp[key] for key in ('component', 'publication', 'packagingObservation',
+                                                         'audit', 'cleanShutdown')}
+    primary['starttlsNode']['cases'] = [row['case'] for row in upgrade]
+    primary['starttlsNode']['grantControls'] = [row for row in smtp['cases'] if row not in upgrade]
+    return primary
+
+
+def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, starttls_only: bool) -> dict:
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     built = read_json(artifact / 'BUILD-COMPLETE.json')
@@ -123,7 +173,10 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
                 require_denied_before_guest(row)
             else:
                 revision = selected_revision(client, target)
-                require(row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
+                matched = row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
+                if not matched and starttls_only and peer is not None:
+                    record_starttls_failure(client, row, peer, output)
+                require(matched
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256'],
                         f"named-ipv4-client-result-{label}: exit={row['exitCode']} "
                         f"value={str(row['decoded'])[:120]} error={(response.get('error') or {}).get('code')}")
@@ -145,79 +198,87 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
             if audit is not None:
                 cases[-1]['streamAudit'] = audit(client, row, seen)
 
-        observe('missing-grant', 'n', None, 0, dns_count=0)
+        observe('starttls-missing-grant' if starttls_only else 'missing-grant', 'n', None, 0, dns_count=0)
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
                                    publication, [*endpoints[:2], endpoints[4]], named_ipv4=True, service=service,
                                    wall_time_millis=10000 if tls_materials else 5000)
         tcp = operator.grant()
         target = deploy(client, manifest_path, publication, generation=str(target['generation']),
                         grants=[*grants, tcp])
-        observe('denied-before-dns', 'x', {'err': 'curl-error-6/http-0/'}, 0, dns_count=0)
-        observe('ungranted-literal', 'e', {'err': 'curl-error-7'}, 0, dns_count=0)
-        with ThreadPoolExecutor(max_workers=1) as worker:
-            observe('unchanged-easy-dns', 'n', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=2,
-                    peer=worker.submit(http_exchange, peers, hostname='harbor.test'))
-            observe('unchanged-multi-static', 'q', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=0,
-                    peer=worker.submit(http_exchange, peers, hostname='second.test'))
-            observe('budget-used-by-lookup', 'q', {'err': 'curl-error-7/http-0/'}, 1, budget=1, dns_count=0)
-            observe('interleaved-early-free', 'I', {'ok': 'named-copy-checked'}, 4,
-                    peer=worker.submit(copied_connections, peers))
-            observe('changed-port-ip-truncated-and-literal', 'C', {'ok': 'named-copy-checked'}, 1)
-            observe('four-retained-addresses', 'L', {'ok': 'named-copy-checked'}, 4)
-            c_libcurl_smtp.observe_cases(observe, worker, peers, plain_profile=tls_materials is None)
-            if tls_materials is not None:
-                from tools import c_libcurl_https, c_libcurl_starttls
-                c_libcurl_https.signed_cases(observe, worker, peers, tls_materials)
+        if starttls_only:
+            from tools import c_libcurl_starttls
+            with ThreadPoolExecutor(max_workers=1) as worker:
                 c_libcurl_starttls.signed_cases(observe, worker, peers, tls_materials)
-            require(mail_dns.count == 2, 'smtp-one-approved-address-lookup')
-        # Issue a valid address in one Store. Only aggregate observations leave this temporary scope.
-        before = dns.count
-        original_evidence = client.evidence
-        client.evidence = work / 'reference-controls'
-        client.evidence.mkdir(mode=0o700)
-        try:
-            issued = call(client, target, 'greeting', 'greet', ['R' + str(port)], 'named-curl-issue-reference')
-            require(issued['exitCode'] == 0 and issued['processReaped'] and issued['response']['outcomeKnown']
-                    and issued['response']['data']['consumption']['outboundRequests'] == 1
-                    and issued['response']['data']['resolvedRevision'] == selected_revision(client, target),
-                    'named-ipv4-issued-reference')
-            reference = issued['decoded'][0]['ok']
-            require(isinstance(reference, str) and re.fullmatch('[a-f0-9]{32}', reference),
-                    'named-ipv4-complete-address-reference')
-            argument = 'F' + reference + str(port)
-            fresh = call(client, target, 'greeting', 'greet', [argument], 'named-curl-fresh-store')
-            require(fresh['exitCode'] == 0 and fresh['processReaped'] and fresh['response']['outcomeKnown']
-                    and fresh['decoded'] == [{'ok': 'previous-reference-denied'}]
-                    and fresh['response']['data']['consumption']['outboundRequests'] == 1
-                    and fresh['response']['data']['resolvedRevision'] == selected_revision(client, target),
-                    'named-ipv4-old-reference-with-current-grant-and-own-record')
-            other = call(foreign, foreign_target, 'greeting', 'greet', [argument], 'named-curl-foreign-tenant')
-            require_denied_before_guest(other)
-        finally:
-            client.evidence = original_evidence
-        require(dns.count == before and not select.select(peers, [], [], 0.1)[0], 'named-ipv4-store-peer-isolation')
-        for label, row, summary in [('issue-reference', issued, 'reference-issued'),
-                                    ('fresh-granted-store', fresh, 'previous-reference-denied'),
-                                    ('foreign-tenant-publication', other, None)]:
-            use = row['response']['data']['consumption']
-            same_tenant = row is not other
-            usage = c_thread_runtime_node.usage(client if same_tenant else foreign,
-                target if same_tenant else foreign_target, idle=True)['nodeUsage']
-            require(int(usage['counters']['stream_owners']) == int(usage['streamQuarantinedConnections']) == 0,
-                    'named-ipv4-fresh-store-retirement')
-            cases.append({'case': label, 'value': [{'ok': summary}] if summary else None,
-                          'error': (row['response'].get('error') or {}).get('code'), 'consumption': use,
-                          'outboundRequestBudget': 4, 'dnsQueries': 0, 'contacts': 0, 'peer': None,
-                          'streamOwnersAfter': int(usage['counters']['stream_owners']),
-                          'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
+            require(dns.count + mail_dns.count == 0, 'starttls-static-destination')
+        else:
+            observe('denied-before-dns', 'x', {'err': 'curl-error-6/http-0/'}, 0, dns_count=0)
+            observe('ungranted-literal', 'e', {'err': 'curl-error-7'}, 0, dns_count=0)
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                observe('unchanged-easy-dns', 'n', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=2,
+                        peer=worker.submit(http_exchange, peers, hostname='harbor.test'))
+                observe('unchanged-multi-static', 'q', {'ok': 'http-200/qualified-body'}, 2, budget=2, dns_count=0,
+                        peer=worker.submit(http_exchange, peers, hostname='second.test'))
+                observe('budget-used-by-lookup', 'q', {'err': 'curl-error-7/http-0/'}, 1, budget=1, dns_count=0)
+                observe('interleaved-early-free', 'I', {'ok': 'named-copy-checked'}, 4,
+                        peer=worker.submit(copied_connections, peers))
+                observe('changed-port-ip-truncated-and-literal', 'C', {'ok': 'named-copy-checked'}, 1)
+                observe('four-retained-addresses', 'L', {'ok': 'named-copy-checked'}, 4)
+                c_libcurl_smtp.observe_cases(observe, worker, peers, plain_profile=tls_materials is None)
+                if tls_materials is not None:
+                    from tools import c_libcurl_https
+                    c_libcurl_https.signed_cases(observe, worker, peers, tls_materials)
+                require(mail_dns.count == 2, 'smtp-one-approved-address-lookup')
+            # Issue a valid address in one Store. Only aggregate observations leave this temporary scope.
+            before = dns.count
+            original_evidence = client.evidence
+            client.evidence = work / 'reference-controls'
+            client.evidence.mkdir(mode=0o700)
+            try:
+                issued = call(client, target, 'greeting', 'greet', ['R' + str(port)], 'named-curl-issue-reference')
+                require(issued['exitCode'] == 0 and issued['processReaped'] and issued['response']['outcomeKnown']
+                        and issued['response']['data']['consumption']['outboundRequests'] == 1
+                        and issued['response']['data']['resolvedRevision'] == selected_revision(client, target),
+                        'named-ipv4-issued-reference')
+                reference = issued['decoded'][0]['ok']
+                require(isinstance(reference, str) and re.fullmatch('[a-f0-9]{32}', reference),
+                        'named-ipv4-complete-address-reference')
+                argument = 'F' + reference + str(port)
+                fresh = call(client, target, 'greeting', 'greet', [argument], 'named-curl-fresh-store')
+                require(fresh['exitCode'] == 0 and fresh['processReaped'] and fresh['response']['outcomeKnown']
+                        and fresh['decoded'] == [{'ok': 'previous-reference-denied'}]
+                        and fresh['response']['data']['consumption']['outboundRequests'] == 1
+                        and fresh['response']['data']['resolvedRevision'] == selected_revision(client, target),
+                        'named-ipv4-old-reference-with-current-grant-and-own-record')
+                other = call(foreign, foreign_target, 'greeting', 'greet', [argument], 'named-curl-foreign-tenant')
+                require_denied_before_guest(other)
+            finally:
+                client.evidence = original_evidence
+            require(dns.count == before and not select.select(peers, [], [], 0.1)[0], 'named-ipv4-store-peer-isolation')
+            for label, row, summary in [('issue-reference', issued, 'reference-issued'),
+                                        ('fresh-granted-store', fresh, 'previous-reference-denied'),
+                                        ('foreign-tenant-publication', other, None)]:
+                use = row['response']['data']['consumption']
+                same_tenant = row is not other
+                usage = c_thread_runtime_node.usage(client if same_tenant else foreign,
+                    target if same_tenant else foreign_target, idle=True)['nodeUsage']
+                require(int(usage['counters']['stream_owners']) == int(usage['streamQuarantinedConnections']) == 0,
+                        'named-ipv4-fresh-store-retirement')
+                cases.append({'case': label, 'value': [{'ok': summary}] if summary else None,
+                              'error': (row['response'].get('error') or {}).get('code'), 'consumption': use,
+                              'outboundRequestBudget': 4, 'dnsQueries': 0, 'contacts': 0, 'peer': None,
+                              'streamOwnersAfter': int(usage['counters']['stream_owners']),
+                              'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
         operator.revoke()
-        observe('revoked', 'n', None, 0, dns_count=0)
+        observe('starttls-revoked' if starttls_only else 'revoked', 'n', None, 0, dns_count=0)
         unknown = sum(case.get('streamAudit', {}).get('unknownOutcomes', 0) for case in cases)
         audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(foreign, [foreign_target['name']])
         delete_all(client, [target['name']])
+        audit = audit_usage(client)
+        require(0 < audit['audit_retained_records'] < audit['maximumRecords']
+                and audit['audit_reserved_records'] == 0, 'named-curl-original-audit-capacity')
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'named-ipv4-clean-shutdown')
     return {'status': 'passed', 'component': component, 'publication': publication, 'foreignPublication': foreign_publication,
             'preparations': preparations, 'compilerObservation': original_identity, 'packagingObservation': packaging_identity,
-            'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0, 'cleanShutdown': True}
+            'audit': audit, 'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0, 'cleanShutdown': True}

@@ -321,6 +321,11 @@ journal paired all 69 original stream operations. It recorded one uncertain
 final write and a committed close. The peer had already accepted all 42 bytes.
 [Stock and signed STARTTLS measurements](../testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json)
 
+The HTTPS and STARTTLS qualifications each use a node with a 4,096-record journal and an 8 MiB
+node metadata allowance. All eight SMTP upgrade cases run together, including the lost reply and
+the subsequent fresh delivery. The two nodes retained 2,680 and 2,891 records after cleanup.
+[Journal usage and signed deliveries](../testing/evidence/c-libcurl-signed-audit-capacity-2026-12-06.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

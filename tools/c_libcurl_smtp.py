@@ -13,7 +13,10 @@ MESSAGE = b'Subject: standard socket\r\n\r\n.first\r\nlast\r\n'
 
 
 def command(wire, expected):
-    require(wire.readline(192) == expected + b'\r\n', 'libcurl-smtp-wire-command')
+    if wire.readline(192) != expected + b'\r\n':
+        stage = {b'EHLO': 'greeting', b'STARTTLS': 'upgrade', b'MAIL': 'sender', b'RCPT': 'recipient',
+                 b'DATA': 'data', b'.': 'terminator'}.get(expected.partition(b' ')[0], 'content')
+        require(False, 'libcurl-smtp-wire-' + stage)
 
 
 def deliver(connection, wire, disposition):
