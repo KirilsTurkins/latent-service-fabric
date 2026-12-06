@@ -302,7 +302,7 @@ impl NamespaceAuthority {
             operation,
             namespace,
             expected_operation,
-            (retained_response, self.metadata_dependency.as_deref()),
+            (retained_response, self.metadata_dependency.as_deref(), None),
             action,
         )
     }
@@ -322,7 +322,7 @@ impl NamespaceAuthority {
             operation,
             namespace,
             metadata.0,
-            (false, Some(metadata.1)),
+            (false, Some(metadata.1), None),
             action,
         )
     }
@@ -333,10 +333,14 @@ impl NamespaceAuthority {
         operation: &SealedPolicyDecision<'_>,
         namespace: &NamespaceRead,
         expected_operation: &str,
-        fence: (bool, Option<&OwnedPolicyDecision>),
+        fence: (
+            bool,
+            Option<&OwnedPolicyDecision>,
+            Option<&SealedPolicyDecision<'_>>,
+        ),
         action: impl FnOnce() -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
-        let (retained_response, dependency) = fence;
+        let (retained_response, dependency, payload) = fence;
         let mut action = Some(action);
         let mut check = |inputs: &[&EvaluationInput<'_>]| {
             if retained_response {
@@ -356,6 +360,24 @@ impl NamespaceAuthority {
                 }
                 self.check_target(inputs.get(2).ok_or_else(denied)?, "cancel-command")?;
                 if inputs[2].service != actual.service {
+                    return Err(denied());
+                }
+            }
+            if payload.is_some() {
+                let blob = inputs
+                    .get(2 + usize::from(dependency.is_some()))
+                    .ok_or_else(denied)?;
+                if expected_operation != "commit"
+                    || blob.capability != crate::broker::blob::BLOB_CAPABILITY
+                    || blob.operation != "open"
+                    || blob.publication != actual.publication
+                    || blob.service != actual.service
+                    || blob.principal.tenant != actual.principal.tenant
+                    || blob.principal.kind != actual.principal.kind
+                    || blob.principal.subject != actual.principal.subject
+                    || blob.principal.service != actual.principal.service
+                    || !matches!(blob.resource, ResourceTarget::Blob { .. })
+                {
                     return Err(denied());
                 }
             }
@@ -379,6 +401,15 @@ impl NamespaceAuthority {
                 result.map_err(|_| denied())
             }
         };
+        if let Some(payload) = payload {
+            return store.with_captured_and_payload(
+                &self.initial,
+                operation,
+                dependency,
+                payload,
+                &mut check,
+            );
+        }
         match dependency {
             Some(dependency) => {
                 store.with_captured_and_retained(&self.initial, operation, dependency, &mut check)

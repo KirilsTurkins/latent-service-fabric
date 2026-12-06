@@ -7,7 +7,8 @@ mod handles;
 use crate::local::{LocalBlobError, LocalBlobStore};
 use latent_capabilities::broker::{
     blob::{
-        BlobError, BlobFuture, BlobInvoker, BlobReader, BlobReference, BlobWriter, BLOB_CAPABILITY,
+        BlobError, BlobFuture, BlobInvoker, BlobReader, BlobReference, BlobWriter,
+        DurableBlobOwner, BLOB_CAPABILITY,
     },
     pools::{
         InstalledProvider, PoolAdmission, ProviderClient, ProviderMetadata, ProviderPools,
@@ -19,7 +20,7 @@ use latent_capabilities::broker::{
 use latent_core::{BudgetDimension, PlatformError};
 use std::sync::Arc;
 
-pub const LOCAL_BLOB_PROFILE: &str = "linux-immutable-blobs-v1";
+pub use latent_capabilities::broker::blob::LOCAL_BLOB_PROFILE;
 #[derive(Clone)]
 pub struct LocalBlobProvider {
     inner: Arc<Inner>,
@@ -92,6 +93,20 @@ impl Inner {
     }
 }
 impl BlobInvoker for LocalBlobProvider {
+    fn capture_durable(
+        &self,
+        session: &CapabilitySession,
+        reference: BlobReference,
+    ) -> Result<Option<BlobFuture<'static, DurableBlobOwner>>, BlobError> {
+        self.capture_reference_as(
+            session,
+            reference,
+            Some(latent_core::BudgetDimension::StateReadBytes),
+            |payload| Box::new(payload) as DurableBlobOwner,
+        )
+        .map(Some)
+    }
+
     fn create(
         &self,
         session: &CapabilitySession,

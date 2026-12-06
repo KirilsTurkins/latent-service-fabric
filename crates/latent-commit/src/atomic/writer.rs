@@ -3,7 +3,7 @@
 #[cfg(target_os = "linux")]
 mod payloads;
 #[cfg(target_os = "linux")]
-pub use payloads::{PayloadAttachment, PayloadAttachmentTarget};
+pub use payloads::{CapturedLocalPayload, PayloadAttachment, PayloadAttachmentTarget};
 
 use super::{
     codec::{Decoder, Encoder, METADATA_BYTES},
@@ -64,6 +64,8 @@ pub struct CompleteEnvelope {
     state_detach_only: bool,
     #[cfg(target_os = "linux")]
     payloads: Vec<latent_blobs::provider::CapturedLocalPayload>,
+    #[cfg(target_os = "linux")]
+    retired_payload_session: Option<latent_capabilities::broker::RetiredCapabilitySession>,
 }
 
 /// Verify an already-published source against the authenticated inbox identity
@@ -1402,6 +1404,8 @@ impl CompleteEnvelope {
             state_detach_only: false,
             #[cfg(target_os = "linux")]
             payloads: Vec::new(),
+            #[cfg(target_os = "linux")]
+            retired_payload_session: None,
         })
     }
 }

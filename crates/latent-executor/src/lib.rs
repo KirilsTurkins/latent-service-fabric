@@ -191,7 +191,12 @@ pub trait ExecutionCancellation: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExecutionCleanup {
     Reusable,
-    Quarantine { reason: String },
+    /// The original cell stays occupied until the transaction retires the
+    /// capability custody that the backend transferred out of the guest Store.
+    AwaitingTransactionCompletion,
+    Quarantine {
+        reason: String,
+    },
 }
 
 /// Host observation of the actual guest return, independent of diagnostics.

@@ -164,6 +164,26 @@ impl PolicyStore {
         )
     }
 
+    /// Include current local-payload authority in the same commit fence.
+    pub fn with_captured_and_payload(
+        &self,
+        captured: &OwnedPolicyDecision,
+        operation: &SealedPolicyDecision<'_>,
+        retained: Option<&OwnedPolicyDecision>,
+        payload: &SealedPolicyDecision<'_>,
+        action: &mut dyn FnMut(&[&EvaluationInput<'_>]) -> Result<(), PlatformError>,
+    ) -> Result<(), PlatformError> {
+        let captured = captured.borrowed();
+        if let Some(retained) = retained {
+            self.with_current_decisions(
+                &[&captured, operation, &retained.borrowed(), payload],
+                action,
+            )
+        } else {
+            self.with_current_decisions(&[&captured, operation, payload], action)
+        }
+    }
+
     /// Recheck the original retained owner, row stamps and publication under the
     /// existing short currentness fence. This does not acquire a replacement
     /// grant or expose a reusable borrowed authorization object. The callback

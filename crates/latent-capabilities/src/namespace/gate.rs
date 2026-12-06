@@ -107,14 +107,29 @@ impl CommitIoAcceptance<'_> {
         revalidate: impl FnOnce() -> Result<R, NamespaceError>,
         accept_original: impl FnOnce() -> Result<(), NamespaceError>,
     ) -> Result<(), NamespaceError> {
+        self.accept_with_payload_policy(None, revalidate, accept_original)
+    }
+
+    /// Check the exact original blob read alongside namespace commit policy.
+    pub fn accept_with_payload_policy<R>(
+        self,
+        payload: Option<&crate::broker::RetainedBlobPolicy<'_, '_>>,
+        revalidate: impl FnOnce() -> Result<R, NamespaceError>,
+        accept_original: impl FnOnce() -> Result<(), NamespaceError>,
+    ) -> Result<(), NamespaceError> {
         let mut revalidate = Some(revalidate);
         let mut accept_original = Some(accept_original);
         let mut detailed = None;
-        let result = self.authority.with_operation(
+        let result = self.authority.with_operation_fenced_dependency(
             self.store,
             self.operation,
             self.namespace,
             "commit",
+            (
+                false,
+                self.authority.metadata_dependency.as_deref(),
+                payload.map(|policy| policy.0),
+            ),
             || {
                 let guard = match revalidate.take().ok_or_else(denied)?() {
                     Ok(guard) => guard,

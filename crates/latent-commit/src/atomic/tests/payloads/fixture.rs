@@ -41,12 +41,19 @@ impl Fixture {
         Self::with_state_limit(None)
     }
     pub fn with_state_limit(maximum_file_bytes: Option<u64>) -> Self {
-        Self::with_limits(maximum_file_bytes, false)
+        Self::with_limits(maximum_file_bytes, false).0
     }
     pub fn for_standalone_recovery() -> Self {
-        Self::with_limits(None, true)
+        Self::with_limits(None, true).0
     }
-    fn with_limits(maximum_file_bytes: Option<u64>, standalone: bool) -> Self {
+    pub fn with_budget() -> (Self, latent_core::ActivationBudget) {
+        Self::with_limits(None, false)
+    }
+
+    fn with_limits(
+        maximum_file_bytes: Option<u64>,
+        standalone: bool,
+    ) -> (Self, latent_core::ActivationBudget) {
         let authority = authority::Fixture::new(CapabilityBrokerLimits::default());
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("state.redb");
@@ -257,15 +264,18 @@ impl Fixture {
                 enabled: true,
             })
             .unwrap();
-        Self {
-            authority,
-            provider,
-            state,
-            blob,
-            session,
-            effects,
-            _root: root,
-        }
+        (
+            Self {
+                authority,
+                provider,
+                state,
+                blob,
+                session,
+                effects,
+                _root: root,
+            },
+            control.budget,
+        )
     }
     pub fn input(&self, key: &str) -> AdmissionInput {
         let mut request = input(key);

@@ -7,7 +7,7 @@ use std::task::{Context, Poll};
 use latent_core::{
     ActivationBudget, BoxFuture, BudgetProfile, HostMemoryReservation, PlatformError,
 };
-use latent_executor::{ExecutionCancellation, ExecutionReport, ExecutionRequest};
+use latent_executor::{ExecutionCancellation, ExecutionCleanup, ExecutionReport, ExecutionRequest};
 
 use crate::invocation_input_observer::{InputTrace, InvocationObservation, RawGuard};
 use crate::{InvocationInputDropReason, InvocationInputObserver, Phase0InvocationTiming};
@@ -93,7 +93,21 @@ impl WasmtimeBackend {
         // either observer publishes the final reusable proof.
         let native_retirement_failed =
             native_stack_observer.is_some_and(|owner| owner.after_store_dropped().is_err());
+        let deferred = capability_observer.as_ref().and_then(|observer| {
+            if native_retirement_failed
+                || !runtime_retirement.retained_payload_handoff
+                || !observer.can_wait_for_completion()
+            {
+                return None;
+            }
+            let observer = observer.clone();
+            cancellation.transaction_host().and_then(|host| {
+                host.defer_guest_cleanup(Box::new(move || observer.retire_after_completion()))
+                    .ok()
+            })
+        });
         let report = match capability_observer {
+            Some(_) if deferred.is_some() => ExecutionReport::reusable(outcome),
             Some(observer) => observer.after_store_dropped(outcome),
             None => ExecutionReport::reusable(outcome),
         };
@@ -104,7 +118,24 @@ impl WasmtimeBackend {
         };
         report.host_result = host_result;
         runtime_retirement.after_store_dropped();
-        runtime_retirement.apply(report)
+        let mut report = runtime_retirement.apply(report);
+        if deferred.is_some() && report.cleanup == ExecutionCleanup::Reusable {
+            report.cleanup = ExecutionCleanup::AwaitingTransactionCompletion;
+        } else if runtime_retirement.retained_payload_handoff
+            && matches!(
+                report.outcome,
+                Ok(latent_executor::GuestOutcome::Returned { .. }
+                    | latent_executor::GuestOutcome::DeclaredError { .. })
+            )
+        {
+            report.outcome = Err(latent_core::PlatformError {
+                code: latent_core::PlatformErrorCode::Unavailable,
+                message: "transaction payload retirement unproven".into(),
+                retryable: false,
+                details: Vec::new(),
+            });
+        }
+        report
     }
 }
 

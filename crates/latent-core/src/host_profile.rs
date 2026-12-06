@@ -55,7 +55,8 @@ impl HostInterfaceSpec {
                 &["connection", "chunk", "connect-attempt"]
             }
             "latent:state/key-value@0.2.0" => &["transaction", "query-view", "page"],
-            "latent:intents/staging@0.1.0" => &["transaction"],
+            "latent:intents/staging@0.1.0"
+            | crate::transaction_contract::RESULT_PAYLOAD_RETENTION => &["transaction"],
             _ => &[],
         }
     }
@@ -459,6 +460,18 @@ pub const PHASE4_HOST_ABI_V1: HostAbiProfile = HostAbiProfile {
             asynchronous: true,
         },
     ],
+};
+
+/// Optional companion for a command using the original scoped blob binding.
+pub const PHASE4_RESULT_PAYLOAD_ABI: HostAbiProfile = HostAbiProfile {
+    id: "lsf-host-abi-phase4-result-payload-v1",
+    interfaces: &[HostInterfaceSpec {
+        interface: crate::transaction_contract::RESULT_PAYLOAD_RETENTION,
+        package: "latent:payloads",
+        binding: HostInterfaceBinding::Provider,
+        wit: include_str!("../../../wit/platform/payload-retention/package.wit"),
+        asynchronous: true,
+    }],
 };
 
 #[cfg(test)]

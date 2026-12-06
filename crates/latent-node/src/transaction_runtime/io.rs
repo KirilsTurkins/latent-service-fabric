@@ -188,6 +188,10 @@ impl StateTransactionHost {
             scope,
             view_token,
             authorization,
+            #[cfg(target_os = "linux")]
+            local_payloads: read_payload
+                .as_ref()
+                .map(|_| Arc::new(Mutex::new(Default::default()))),
             read_payload,
             store,
             session: Mutex::new(Some(owned)),
@@ -202,6 +206,7 @@ impl StateTransactionHost {
             guest_closed: AtomicBool::new(false),
             technical_fault: AtomicBool::new(false),
             result_unavailable_after_return: AtomicBool::new(false),
+            deferred_guest_cleanup: Mutex::new(None),
             context,
             command: info,
             staging_identity,
