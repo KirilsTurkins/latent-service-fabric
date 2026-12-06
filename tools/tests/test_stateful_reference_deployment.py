@@ -17,7 +17,8 @@ class StatefulReferenceDeployment(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.owned = tempfile.TemporaryDirectory()
-        cls.project = create(Path(cls.owned.name) / "alice", "c", draft_id="alice")
+        cls.project = create(Path(cls.owned.name) / "alice", "c", draft_id="alice",
+                             http_profile="qualified-http-v1:" + "a" * 64, event_profile="js-window-v1:" + "b" * 64)
         cls.companion = (cls.project / "transaction-binding.json").read_bytes()
         cls.published = {"componentDigest": "sha256:" + "a" * 64,
             "publication": "publication:sha256:" + "b" * 64, "revision": "revision-v1:sha256:" + "c" * 64,
@@ -53,6 +54,60 @@ class StatefulReferenceDeployment(unittest.TestCase):
         self.assertEqual(base64.b64decode(routes[0]["preconditionKey"], validate=True), b"drafts/alice/draft")
         self.assertEqual([(value["function"], value["entity"]) for value in value["stateOperations"]],
                          [("edit", "alice"), ("query", "alice")])
+
+    def test_effect_pins_select_only_edit_and_keep_the_exact_assembled_bytes(self):
+        from unittest.mock import patch
+
+        assets, bindings = self.effect_source()
+        protected = self.project / "effect-bindings.json"
+        published = self.project / "publication-input.json"
+        output = self.project / "deployment-output.json"
+        protected.write_text(json.dumps(bindings), encoding="utf-8")
+        published.write_text(json.dumps(self.published), encoding="utf-8")
+        arguments = ["stateful_reference_deployment", "--companion", str(self.project / "transaction-binding.json"),
+                     "--published", str(published), "--entity", "alice", "--incarnation", "1",
+                     "--result-policy", "alice-results", "--state-policy", "alice-state", "--effect-bindings", str(protected),
+                     "--output", str(output)]
+        with patch("sys.argv", arguments):
+            self.assertEqual(deployment.main(), 0)
+        plan = json.loads(output.read_bytes())
+        command, query = plan["stateOperations"]
+        self.assertEqual(command["deferredHttp"], {**bindings["deferredHttp"],
+                        "requirementsDigest": deployment.digest(assets[deployment.HTTP_REQUIREMENTS])})
+        self.assertEqual(command["deferredEvent"], {**bindings["deferredEvent"],
+                        "requirementsDigest": deployment.digest(assets[deployment.EVENT_REQUIREMENTS])})
+        self.assertFalse({"deferredHttp", "deferredEvent"} & query.keys())
+        self.assertFalse(plan["createsGrants"])
+
+    def test_effect_pins_refuse_wrong_companion_or_implicit_dispatch_authority(self):
+        assets, bindings = self.effect_source()
+        for name in assets:
+            with self.subTest(asset=name), self.assertRaisesRegex(ValueError, "selected companion"):
+                document = json.loads(assets[name])
+                document["namespace"] = "order-drafts-bob"
+                self.derive(effect_bindings=bindings, effect_assets={**assets, name: json.dumps(document).encode()})
+        for field in ("dispatchAuthority", "stagingPolicies"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "closed order-draft provider"):
+                invalid = copy.deepcopy(bindings)
+                del invalid["deferredEvent"][field]
+                self.derive(effect_bindings=invalid, effect_assets=assets)
+        with self.assertRaisesRegex(ValueError, "closed order-draft provider"):
+            invalid = copy.deepcopy(bindings)
+            invalid["deferredHttp"]["credential"] = "unexpected-inline-value"
+            self.derive(effect_bindings=invalid, effect_assets=assets)
+        with self.assertRaisesRegex(ValueError, "require captured assets"):
+            self.derive(effect_bindings=bindings)
+
+    def effect_source(self):
+        assets = {name: (self.project / name).read_bytes() for name in
+                  (deployment.HTTP_REQUIREMENTS, deployment.EVENT_REQUIREMENTS)}
+        bindings = {name: {"providerId": family, "providerIncarnation": letter * 64,
+                           "credentialReference": f"{family}-reference", "stagingBinding": f"{family}-stage",
+                           "dispatchBinding": f"{family}-dispatch", "stagingPolicies": [f"{family}-stage-policy"],
+                           "dispatchPolicies": [f"{family}-dispatch-policy"],
+                           "dispatchAuthority": {"formatVersion": 1, "mode": "signed-service-integration"}}
+                    for name, family, letter in (("deferredHttp", "http", "c"), ("deferredEvent", "event", "d"))}
+        return assets, bindings
 
     def test_identity_mismatch_and_non_u64_incarnation_refuse_before_emitting_constraints(self):
         for incarnation in ("0", "01", "+1", "-1", "18446744073709551616", "1\n", 1, True):

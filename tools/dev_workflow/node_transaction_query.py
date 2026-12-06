@@ -11,30 +11,38 @@ from .common import DevError, integer, members, require
 MEDIA_TYPE = "application/vnd.latent.wit-values.v1+json"
 
 
-def validate(case: dict) -> None:
-    selection = members(case["transactionQuery"], {"namespace", "incarnation"},
-                        {"route", "entity", "minimumViewVersion"})
+def validate_scope(case: dict, mode: str, optional: set[str]) -> dict:
+    selection = members(case[mode], {"namespace", "incarnation"}, {"route", "entity"} | optional)
+    label = "transaction-query" if mode == "transactionQuery" else "transaction-command"
     for key in ("namespace", "route", "entity"):
         if key in selection:
             value = selection[key]
             require(isinstance(value, str) and 0 < len(value.encode("utf-8")) <= 256
                     and not any(unicodedata.category(char) == "Cc" for char in value),
-                    "transaction-query-scope")
+                    label + "-scope")
     incarnation = selection["incarnation"]
     require(isinstance(incarnation, str) and re.fullmatch(r"[1-9][0-9]{0,19}", incarnation),
-            "transaction-query-incarnation")
+            label + "-incarnation")
     integer(int(incarnation), 1, 2**64 - 1)
-    if "minimumViewVersion" in selection:
-        token = selection["minimumViewVersion"]
-        require(isinstance(token, str) and 0 < len(token) <= 344, "transaction-query-view")
-        try:
-            raw = base64.b64decode(token, validate=True)
-        except ValueError:
-            raise DevError("transaction-query-view") from None
-        require(0 < len(raw) <= 256 and base64.b64encode(raw).decode("ascii") == token,
-                "transaction-query-view")
     require(case["mediaType"] == MEDIA_TYPE and "transactional-state" in case["requires"]
-            and "execution" not in case, "transaction-query-profile")
+            and "execution" not in case, label + "-profile")
+    return selection
+
+
+def canonical_bytes(value: str, maximum: int, code: str) -> bytes:
+    require(isinstance(value, str) and 0 < len(value) <= ((maximum + 2) // 3) * 4, code)
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except ValueError:
+        raise DevError(code) from None
+    require(0 < len(raw) <= maximum and base64.b64encode(raw).decode("ascii") == value, code)
+    return raw
+
+
+def validate(case: dict) -> None:
+    selection = validate_scope(case, "transactionQuery", {"minimumViewVersion"})
+    if "minimumViewVersion" in selection:
+        canonical_bytes(selection["minimumViewVersion"], 256, "transaction-query-view")
 
 
 def execute(root, cli, case: dict, raw: bytes, budget: dict) -> dict:
@@ -55,10 +63,13 @@ def execute(root, cli, case: dict, raw: bytes, budget: dict) -> dict:
     data = result["data"]
     if not isinstance(data.get("invocation"), dict):
         return result
-    invocation = data["invocation"]
-    source = data["source"]
+    return {**result, "data": {**project_invocation(data["invocation"], data["source"]),
+                              "transactionView": data["view"]}}
+
+
+def project_invocation(invocation: dict, source: dict) -> dict:
     result_data = {"activationId": invocation["activationId"], "consumption": invocation["consumption"],
-                   "transactionView": data["view"], "resolvedRevision": {
+                   "resolvedRevision": {
                        "publicationId": source["publicationId"], "revisionId": source["revisionId"],
                        "releaseDigest": source["componentDigest"], "routeGeneration": source["routeGeneration"],
                    }}
@@ -72,4 +83,4 @@ def execute(root, cli, case: dict, raw: bytes, budget: dict) -> dict:
             result_data["payload"] = projected
         else:
             result_data["declaredError"] = {"code": value["code"], "payload": projected}
-    return {**result, "data": result_data}
+    return result_data
