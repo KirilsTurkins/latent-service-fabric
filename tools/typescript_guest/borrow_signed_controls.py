@@ -322,7 +322,7 @@ def verify_node_net_project(source):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':45,'skipped':0,'failures':0,'errors':0}
+    require(type(controls) is dict and controls=={'testsRun':47,'skipped':0,'failures':0,'errors':0}
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
@@ -579,6 +579,14 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                     and observation.get('outboundRequests') == observation.get('peerConnections') == 1
                     and observation.get('acknowledgement') == ord('n'), 'node-net-signed-text-read-' + mode)
         record['encodedReads'] = text_reads[0]
+        pipes = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_PIPE '))
+                 for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_PIPE ')]
+        require(len(pipes) == 1 and set(pipes[0]) == {'end', 'detach'}, 'node-net-signed-pipe-record')
+        for mode, observation in pipes[0].items():
+            require(observation.get('guestResult') == 'node-net:pipe:' + mode
+                    and observation.get('outboundRequests') == observation.get('peerConnections') == 1
+                    and observation.get('acknowledgement') == ord('n'), 'node-net-signed-pipe-' + mode)
+        record['pipedReads'] = pipes[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')

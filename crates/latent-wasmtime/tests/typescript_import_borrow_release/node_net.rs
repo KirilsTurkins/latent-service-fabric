@@ -45,6 +45,7 @@ async fn configured_socket(
     assert_eq!(selected["pausedEndRead"], "one-window-until-resume");
     assert_eq!(selected["maximumTransferWindowBytes"], 16 * 1024);
     assert_eq!(selected["maximumPendingIteratorRequests"], 16);
+    assert_eq!(selected["maximumPipeRegistrations"], 16);
     assert_eq!(selected["maximumDecoderCarryBytes"], 3);
     assert_eq!(
         selected["readEncodings"],
@@ -507,6 +508,13 @@ pub(super) async fn run() {
         "TYPESCRIPT_NODE_NET_ENCODED_READ {}",
         json!({"events":events,"iterator":strings})
     );
+    let automatic_end = read_exchange(&f, &listener, &budget, 15).await;
+    let detached = read_exchange(&f, &listener, &budget, 16).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 18);
+    println!(
+        "TYPESCRIPT_NODE_NET_PIPE {}",
+        json!({"end":automatic_end,"detach":detached})
+    );
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
     println!(
@@ -710,6 +718,8 @@ async fn read_exchange(
         12 => ("node-net-iterator-break", "node-net:async-iteration:break"),
         13 => ("node-net-text-events", "node-net:text:events"),
         14 => ("node-net-text-iterator", "node-net:text:iterator"),
+        15 => ("node-net-pipe-end", "node-net:pipe:end"),
+        16 => ("node-net-pipe-detach", "node-net:pipe:detach"),
         _ => unreachable!("unknown read exchange"),
     };
     let mut request = f.request(name, mode);
@@ -732,7 +742,7 @@ async fn read_exchange(
             eof(&mut socket).await;
             None
         } else {
-            let (first, last): (&[u8], &[u8]) = if mode == 11 {
+            let (first, last): (&[u8], &[u8]) = if matches!(mode, 11 | 15 | 16) {
                 (b"a", b"b")
             } else {
                 (b"A\xe2", b"\x82\xac\xf0\x9f\x98\x80\xe2\x82")

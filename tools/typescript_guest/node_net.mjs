@@ -114,7 +114,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
   const setTimer = target.setTimeout.bind(target), clearTimer = target.clearTimeout.bind(target);
-  let queuedBytes = 0, queuedRecords = 0, iteratorCalls = 0;
+  let queuedBytes = 0, queuedRecords = 0, iteratorCalls = 0, pipeRegistrations = 0;
   const ReadPromise = target.Promise ?? Promise;
   const observedIteratorError = () => {};
   const maxQueuedBytes = 65536, maxQueuedRecords = 16, windowBytes = 16384;
@@ -185,7 +185,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #invalidEndCallbacks; #nextInvalidEndCallback = 0; #invalidEndError;
     #invalidEndQueued = false; #invalidEndAdmitted = false;
     #readBusy = false; #writeBusy = false; #connectBusy = false; #chunk;
-    #readWaiters; #observesIteratorErrors = false; #decoder;
+    #readWaiters; #observesIteratorErrors = false; #decoder; #pipes;
     #progressing = false; #stopReady = false; #stopUncertain = false; #closeStarted = false; #nativeClosed = false;
     #cleanupFailed = false; #notificationQueued = false; #notificationDone = false;
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
@@ -336,8 +336,9 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     on(name, listener) { return this.#add(name, listener, false); }
     addListener(name, listener) { return this.on(name, listener); }
     once(name, listener) { return this.#add(name, listener, true); }
-    #add(name, listener, once) {
-      if (!['connect', 'ready', 'data', 'drain', 'end', 'finish', 'error', 'close', 'timeout'].includes(name) ||
+    prependListener(name, listener) { return this.#add(name, listener, false, true); }
+    #add(name, listener, once, prepend = false) {
+      if (!['connect', 'ready', 'data', 'drain', 'end', 'finish', 'error', 'close', 'timeout', 'pipe', 'unpipe'].includes(name) ||
           typeof listener !== 'function') throw error('ERR_INVALID_ARG_VALUE', 'listener');
       let group = this.#listeners.get(name);
       if (!group) {
@@ -347,7 +348,9 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       const row = name === 'data'
         ? {listener, once, admissionFailed: false, admissionFault: undefined}
         : {listener, once};
-      this.#writableListeners(group).push(row);
+      const rows = this.#writableListeners(group);
+      if (prepend) rows.unshift(row);
+      else rows.push(row);
       if (name === 'data' && this.#flowing !== false) {
         const previous = this.#dataAdmission;
         this.#dataAdmission = row;
@@ -1052,7 +1055,99 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     setKeepAlive() { throw unsupported('setKeepAlive'); }
     ref() { throw unsupported('ref'); }
     unref() { throw unsupported('unref'); }
-    pipe() { throw unsupported('pipe'); }
+    pipe(destination, options = {}) {
+      object(options, ['end']);
+      if (options.end !== undefined && typeof options.end !== 'boolean')
+        throw error('ERR_INVALID_ARG_VALUE', 'pipe');
+      for (const name of ['write', 'end', 'on', 'prependListener', 'removeListener', 'emit', 'listenerCount']) {
+        if (typeof destination?.[name] !== 'function') throw error('ERR_INVALID_ARG_TYPE', 'pipe');
+      }
+      // A third-party writable can retain callbacks after removing its event
+      // listeners. Bound all accepted registrations in the original activation.
+      if (pipeRegistrations >= maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'pipe');
+      ++pipeRegistrations;
+      const endDestination = options.end !== false;
+      const route = {destination, active: true, blocked: false, observesDrain: false};
+      const onDrain = () => {
+        if (!route.active || !route.blocked) return;
+        route.blocked = false;
+        if (!this.#pipes.some(other => other.blocked)) this.resume();
+      };
+      const waitForDrain = () => {
+        if (!route.active) return;
+        route.blocked = true;
+        this.pause();
+        if (!route.observesDrain) {
+          route.observesDrain = true;
+          destination.on('drain', onDrain);
+        }
+      };
+      const onData = chunk => {
+        if (route.active && destination.write(chunk) === false) waitForDrain();
+      };
+      const onEnd = () => {
+        if (!route.active) return;
+        if (endDestination) destination.end();
+        else detach();
+      };
+      const onError = cause => {
+        if (!route.active) return;
+        detach();
+        // Leave the original event dispatch to invoke its other listeners.
+        // An unhandled destination error keeps its original identity.
+        if (destination.listenerCount('error') === 0) throw cause;
+      };
+      const detach = () => this.#detachPipe(route, true);
+      route.cleanup = () => {
+        this.removeListener('data', onData);
+        this.removeListener('end', onEnd);
+        destination.removeListener('error', onError);
+        destination.removeListener('close', detach);
+        destination.removeListener('finish', detach);
+        if (route.observesDrain) destination.removeListener('drain', onDrain);
+      };
+      (this.#pipes ??= []).push(route);
+      try {
+        destination.prependListener('error', onError);
+        destination.on('close', detach);
+        destination.on('finish', detach);
+        if (this.#eof) this.#queuedUser(onEnd, []);
+        else this.once('end', onEnd);
+        this.on('data', onData);
+        destination.emit('pipe', this);
+        if (route.active) {
+          if (destination.writableNeedDrain === true) waitForDrain();
+          else if (!this.#flowing && !this.#pipes.some(other => other.blocked)) this.resume();
+        }
+      } catch (cause) {
+        this.#detachPipe(route, false);
+        throw cause;
+      }
+      return destination;
+    }
+    #detachPipe(route, notify) {
+      if (!route.active) return;
+      route.active = false;
+      this.#pipes.splice(this.#pipes.indexOf(route), 1);
+      const remaining = this.#pipes.length;
+      if (!remaining) { this.#pipes = undefined; this.pause(); }
+      route.cleanup();
+      if (notify) route.destination.emit('unpipe', this, {hasUnpiped: true});
+      if (remaining && route.blocked && this.#pipes?.length && !this.#pipes.some(other => other.blocked))
+        this.resume();
+    }
+    unpipe(destination) {
+      const routes = this.#pipes;
+      if (!routes) return this;
+      if (destination === undefined) {
+        // A listener can install another pipe while processing unpipe.
+        for (const route of routes.slice()) this.#detachPipe(route, true);
+      } else {
+        const route = routes.find(candidate => candidate.destination === destination);
+        if (route) this.#detachPipe(route, true);
+      }
+      return this;
+    }
   }
   const originalSocketWrite = Socket.prototype.write;
   function createConnection(...args) { return new Socket().connect(...args); }

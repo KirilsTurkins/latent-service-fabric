@@ -2,6 +2,7 @@
 // callback or job pump. The owning host supplies the real read-entry barrier.
 import net, {isIP, isIPv4, isIPv6, Socket} from 'node:net';
 import isPortReachable from 'is-port-reachable';
+import {PassThrough, Transform} from 'node:stream';
 
 function heldPausedPayload(port: number): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -213,6 +214,54 @@ async function encodedSocket(port: number, iterate: boolean): Promise<string> {
   return iterate ? 'node-net:text:iterator' : 'node-net:text:events';
 }
 
+async function pipeSocket(port: number, leaveOpen: boolean): Promise<string> {
+  const socket = new Socket(), chunks: Buffer[] = [];
+  let attachments = 0, detachments = 0, first = true, held = false;
+  const target = new Transform({highWaterMark: 1, transform(chunk, _encoding, done) {
+    if (!first) { done(null, chunk); return; }
+    first = false;
+    Promise.resolve().then(() => {
+      held = socket.isPaused();
+      if (!held) { done(new Error('node-net:pipe-pressure')); return; }
+      socket.write('n');
+      done(null, chunk);
+    });
+  }});
+  target.on('data', (chunk: Uint8Array) => chunks.push(Buffer.from(chunk)));
+  target.on('pipe', source => { if (source === socket) ++attachments; });
+  target.on('unpipe', source => { if (source === socket) ++detachments; });
+  const finished = new Promise<void>((resolve, reject) => {
+    target.once('error', reject);
+    target.once('finish', resolve);
+  });
+  const closed = new Promise<boolean>((resolve, reject) => {
+    socket.once('error', reject);
+    socket.once('close', resolve);
+  });
+  let firstOnly = '';
+  if (leaveOpen) {
+    const observer = new PassThrough({highWaterMark: 1});
+    observer.once('data', (chunk: Buffer) => {
+      firstOnly += chunk.toString();
+      socket.unpipe(observer);
+      observer.end();
+    });
+    socket.pipe(observer);
+  }
+  if (socket.pipe(target, {end: !leaveOpen}) !== target) throw new Error('node-net:pipe-identity');
+  socket.connect(port, '127.0.0.1');
+  if (await closed) throw new Error('node-net:pipe-close');
+  if (leaveOpen) {
+    if (target.writableEnded || firstOnly !== 'a') throw new Error('node-net:pipe-detached');
+    target.end();
+  }
+  await finished;
+  if (!held || attachments !== 1 || detachments !== 1 || Buffer.concat(chunks).toString() !== 'ab' ||
+      socket.bytesRead !== 2 || socket.bytesWritten !== 1 || socket.listenerCount('data') !== 0)
+    throw new Error('node-net:pipe-result');
+  return leaveOpen ? 'node-net:pipe:detach' : 'node-net:pipe:end';
+}
+
 function classifyAddressLiterals(): string {
   const cases: [string, number][] = [
     ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
@@ -236,6 +285,7 @@ export const api = {
     if (mode === 11) return iterateSocket(port);
     if (mode === 12) return stopSocketIteration(port);
     if (mode === 13 || mode === 14) return encodedSocket(port, mode === 14);
+    if (mode === 15 || mode === 16) return pipeSocket(port, mode === 16);
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)
