@@ -120,6 +120,14 @@ _Static_assert(offsetof(struct __lsf_unix_address, sun_family) == offsetof(struc
 #define SOL_IP 0
 #endif
 
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+/* Path operations on this filesystem-free profile report an unsupported operation. */
+int __lsf_c_closed_rename(const char *, const char *);
+int __lsf_c_closed_unlink(const char *);
+#define rename __lsf_c_closed_rename
+#define unlink __lsf_c_closed_unlink
+#endif
+
 #define socket __lsf_c_net_socket
 #define connect __lsf_c_net_connect
 #define bind __lsf_c_net_bind

@@ -71,6 +71,8 @@ def capture(project: Path, archive: Path, configured: Path, *, tls_dependencies=
     if runtime not in (standard_facilities.NAMED_IPV4_PROFILE, standard_facilities.NONBLOCKING_STDIO_PROFILE):
         raise ValueError('c-libcurl-stream-profile')
     with_tls = tls_dependencies is not None
+    if with_tls == (b'#define CURL_DISABLE_COOKIES 1' in configuration.splitlines()):
+        raise ValueError('c-libcurl-in-memory-cookie-configuration')
     if with_tls != (b'#define USE_MBEDTLS 1' in configuration.splitlines()):
         raise ValueError('c-libcurl-guest-tls-configuration')
     sources = compile_inputs(configured, named_ipv4=runtime == standard_facilities.NAMED_IPV4_PROFILE,

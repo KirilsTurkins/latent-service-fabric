@@ -26,7 +26,7 @@ static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_
     size_t length = input->len;
     char pair = 0;
     if (length && data[0] == '^') {
-        if (length < 4 || data[1] == 0 || !strchr("rcfad", data[1])) goto invalid;
+        if (length < 4 || data[1] == 0 || !strchr(LSF_TLS_PAIR_MODES, data[1])) goto invalid;
         pair = data[1];
         ++data;
         --length;
@@ -161,6 +161,15 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     if (end > start) port = parse_port(input->ptr + start, end - start);
     probe_string_free(input);
 #ifdef LSF_C_NAMED_IPV4
+    if (port && mode == 'U') {
+        int renamed = rename("session-a", "session-b");
+        int rename_error = errno;
+        errno = 0;
+        int removed = unlink("session-a");
+        bool closed = renamed == -1 && rename_error == ENOTSUP && removed == -1 && errno == ENOTSUP;
+        probe_string_dup(closed ? value : error, closed ? "closed-file-operations" : "unexpected-file-result");
+        return closed;
+    }
     if (port && port <= 65535 && mode && strchr("STXA", mode)) {
         const char *host = mode == 'X' ? "denied.test" : mode == 'T' ? "second.test" : "mail.test";
         char url[96];
