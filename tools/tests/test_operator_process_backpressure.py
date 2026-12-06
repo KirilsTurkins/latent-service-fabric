@@ -5,18 +5,22 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
+
+from tools import build_process
 
 from tools.build_process_signals import owned_cancellation
 from tools.phase2_operator_process import Process, WorkflowError
 
 
-@unittest.skipUnless(sys.platform == "linux", "owned subprocess groups use Linux pipes")
 class ServiceOutputTests(unittest.TestCase):
     def exchange(self, byte_count, limit):
         producer = """
-import fcntl, os, sys
+import sys
 from pathlib import Path
-fcntl.fcntl(2, fcntl.F_SETPIPE_SZ, 4096)
+if sys.platform == "linux":
+    import fcntl
+    fcntl.fcntl(2, fcntl.F_SETPIPE_SZ, 4096)
 sys.stderr.buffer.write(b"x" * int(sys.argv[1]))
 sys.stderr.buffer.flush()
 Path("answered").touch()
@@ -26,9 +30,10 @@ import time
 from pathlib import Path
 while not Path("answered").is_file():
     time.sleep(0.005)
-print("reply")
+print("reply", end="")
 """
-        with tempfile.TemporaryDirectory() as work, owned_cancellation() as cancellation:
+        with (tempfile.TemporaryDirectory() as work, owned_cancellation() as cancellation,
+              patch("tools.phase2_operator_process.OwnedProcess", build_process._new_owner)):
             directory = Path(work)
             deadline = time.monotonic() + 5
             service = Process([sys.executable, "-c", producer, str(byte_count)],
@@ -54,7 +59,7 @@ print("reply")
 
     def test_request_can_complete_after_the_service_fills_its_diagnostic_pipe(self):
         reply, diagnostics = self.exchange(32768, 32768)
-        self.assertEqual(reply, b"reply\n")
+        self.assertEqual(reply, b"reply")
         self.assertEqual(diagnostics, b"x" * 32768)
 
     def test_service_output_still_obeys_its_own_cumulative_limit(self):
