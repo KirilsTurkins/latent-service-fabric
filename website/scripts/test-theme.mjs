@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {chromium} from '@playwright/test';
+import {chromium, expect} from '@playwright/test';
 import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {assetRoute, readSource, repositoryRoot, sha256, websiteRoot} from '../lib/repository.mjs';
 import {loadPalette, palettePath, validatePalette} from '../lib/palette.mjs';
@@ -19,8 +20,9 @@ const zoomReflow = [];
 const illustrations = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
 
-async function visit(page, url) {
-  assert.equal((await page.goto(url, {waitUntil: 'networkidle', timeout: 15000})).status(), 200);
+async function visitSite(page, url) {
+  assert.equal((await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 15000})).status(), 200);
+  await waitForHydration(page);
 }
 
 async function screenshot(page, name) {
@@ -71,7 +73,7 @@ try {
           assert.equal(cssHex(firstFrame.background), palette.modes[mode].canvas);
           allowHydration = true;
           for (const resume of hydrationRequests.splice(0)) resume();
-          await page.waitForLoadState('networkidle', {timeout: 15000});
+          await waitForHydration(page);
           const actual = await page.evaluate(() => Object.fromEntries(Array.from(getComputedStyle(document.documentElement)).filter(name => name.startsWith('--lsf-')).map(name => [name, getComputedStyle(document.documentElement).getPropertyValue(name).trim()])));
           for (const [token, value] of Object.entries(palette.modes[mode])) assert.equal(actual[`--lsf-${token.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`].toUpperCase(), value, token);
           const reading = assertTextContrast(await textSamples(page));
@@ -118,9 +120,9 @@ try {
           }
           await page.getByRole('tab', {name: 'Contract', exact: true}).focus();
           await page.keyboard.press('ArrowRight');
-          assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Evidence');
+          await expect(page.getByRole('tab', {name: 'Evidence', exact: true})).toBeFocused();
           await page.keyboard.press('Enter');
-          assert.equal(await page.getByRole('tab', {name: 'Evidence', exact: true}).getAttribute('aria-selected'), 'true');
+          await expect(page.getByRole('tab', {name: 'Evidence', exact: true})).toHaveAttribute('aria-selected', 'true');
           assertControlContrast(await controlSamples(page, controlSelector));
           await assertFocus(page);
           await page.getByRole('button', {name: 'Exercise control', exact: true}).focus();
@@ -136,7 +138,7 @@ try {
           await assertFocus(page);
           await page.keyboard.press('Space');
           assert.equal(await checkbox.isChecked(), false);
-          await visit(page, `${prefix}/components/`);
+          await visitSite(page, `${prefix}/components/`);
           let keyboardStops = 0;
           for (let step = 0; step < 32; step += 1) {
             await page.keyboard.press('Tab');
@@ -151,7 +153,8 @@ try {
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
           await page.keyboard.press('Enter');
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-          await page.reload({waitUntil: 'networkidle'});
+          await page.reload({waitUntil: 'domcontentloaded'});
+          await waitForHydration(page);
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
           await page.waitForFunction(() => window.__lsfFirstPaint !== undefined);
           assert.equal((await page.evaluate(() => window.__lsfFirstPaint)).theme, 'dark', 'Persisted theme initializes before first contentful paint');
@@ -159,15 +162,15 @@ try {
           await page.keyboard.press('Enter');
           await page.emulateMedia({colorScheme: mode});
           assert.equal(await page.locator('html').getAttribute('data-theme'), mode);
-          await visit(page, `${prefix}/`);
+          await visitSite(page, `${prefix}/`);
           assertTextContrast(await textSamples(page));
           await screenshot(page, `${variant}-${mode}-home`);
-          await visit(page, `${prefix}/docs/architecture/overview/`);
+          await visitSite(page, `${prefix}/docs/architecture/overview/`);
           assertTextContrast(await textSamples(page));
           const overviewDiagrams = [...inventory.outputs, ...inventory.maintained].filter(entry => entry.consumers.includes('docs/architecture/overview.md'));
           assert.equal(await page.locator('article img').count(), overviewDiagrams.length);
           for (const entry of overviewDiagrams) assert.equal(await page.locator(`article img[src$="/${path.basename(entry.path)}"]`).count(), 1);
-          await visit(page, `${prefix}/docs/development/website/`);
+          await visitSite(page, `${prefix}/docs/development/website/`);
           await page.locator('.docusaurus-mermaid-container svg').waitFor({state: 'visible'});
           assert.equal(await page.locator('.docusaurus-mermaid-container foreignObject').count(), 0);
           const mermaid = await page.locator('.docusaurus-mermaid-container').evaluate(element => ({color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor}));
@@ -180,7 +183,7 @@ try {
             assertColorPair(color, palette.modes.dark.raised);
           }
           await page.locator('.docusaurus-mermaid-container').screenshot({path: path.join(directory, `${variant}-${mode}-mermaid.png`), animations: 'disabled'});
-          await visit(page, `${prefix}/components/`);
+          await visitSite(page, `${prefix}/components/`);
           await page.setViewportSize({width: 390, height: 844});
           await assertReflow(page);
           assertTextContrast(await textSamples(page, 'main'));
@@ -225,7 +228,8 @@ try {
           if (entry.source) assert.ok(original);
           const beforeAfter = [];
           for (const [label, selected] of [...(original ? [['before', original]] : []), ['after', asset]]) {
-            await visit(page, `${prefix}${assetRoute(selected)}`);
+            const svgResponse = await page.goto(`${prefix}${assetRoute(selected)}`, {waitUntil: 'load', timeout: 15000});
+            assert.equal(svgResponse.status(), 200);
             const geometry = await page.evaluate(() => {
               const svg = document.querySelector('svg');
               const viewBox = svg.viewBox.baseVal;
