@@ -218,6 +218,14 @@ actual restore receipt's `destinationIdentity` to match, then select that actual
 identity as the restored node's `state.storeIdentity`. Successful inspection
 does not approve restoration or replace the reviewed window acknowledgement.
 
+Copy the current catalog data into the separate staged installation after the
+original node's `restore` action succeeds and its catalogs retire. That action
+advances the source admission floor used to seal the restored checkpoint. A
+catalog copy taken before it can have an older supply-chain floor and cause the
+restored node to refuse clock continuity. Keep the original node stopped during
+the handoff. Preserve the staged business files and checkpoint produced by
+native restore, then revalidate current authority before recovery review.
+
 The requested publication must match a configured current operation and its
 actual current deployment. Each extra source independently captures eligible
 signed package bytes and the reviewed component, companion, contract and schema.
