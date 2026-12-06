@@ -38,7 +38,7 @@ const forbidden = [...config.users.map(user => user.token), alice.rotatedToken];
 const {chromium} = createRequire(path.join(path.resolve(config.toolchain), 'package.json'))('playwright-core');
 const browser = await chromium.launch({executablePath: config.chrome, headless: true,
   args: ['--host-resolver-rules=MAP stateful.localhost 127.0.0.1', '--no-proxy-server']});
-const deadline = setTimeout(() => { process.exitCode = 1; void browser.close(); }, 240000);
+let deadline;
 const observations = [], failures = [], assets = [], contexts = [];
 let requests = 0;
 const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
@@ -50,8 +50,18 @@ function emit(value) {
   process.stdout.write(data + '\n');
 }
 function nextBackend(language) {
-  return new Promise(resolve => {
-    process.once('SIGUSR1', resolve);
+  return new Promise((resolve, reject) => {
+    // Two application components and the renderer can each need 120 seconds
+    // of native preparation. Their time is separate from the browser journey.
+    const waiting = setTimeout(() => {
+      process.off('SIGUSR1', selected);
+      reject(new Error('Timed out waiting for the selected backend'));
+    }, 420000);
+    function selected() {
+      clearTimeout(waiting);
+      resolve();
+    }
+    process.once('SIGUSR1', selected);
     emit({event: 'waiting', phase: 'backend-selected', language});
   });
 }
@@ -250,6 +260,7 @@ async function readOriginalEffects(page, original) {
 try {
   for (const backend of config.backends) {
     await nextBackend(backend.language);
+    deadline = setTimeout(() => { process.exitCode = 1; void browser.close(); }, 240000);
     const first = await context(alice), second = await context(alice);
     const a = await hydrate(first, 'alice'), b = await hydrate(second, 'alice');
     assert.equal(a.original, b.original);
@@ -336,6 +347,7 @@ try {
       originalEffectDispositions, bobSsrDigest: own.ssrDigest, sameTenantForeignResultStatus: denied.status(),
       sameTenantForeignEffectStatus: deniedEffect.status(), tokenRotationSameCommand: true});
     for (const selected of [first, second, bob]) await selected.close();
+    clearTimeout(deadline);
     emit({event: 'complete', phase: 'backend-browser', language: backend.language,
       originalCommandIds: [lostCommit.observed.commandId, lostRejection.observed.commandId]});
   }

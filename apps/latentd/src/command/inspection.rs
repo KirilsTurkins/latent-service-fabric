@@ -61,7 +61,7 @@ fn run_mode(path: &std::path::Path, mode: Mode) -> Result<(), Failure> {
             eprintln!("latentd: deferred-event-binding: {reason}");
         }
         if let Some(reason) = crate::standalone::transaction_host_failure_reason(&error)
-            .or_else(|| crate::standalone::admission_restart_floor_reason(&error))
+            .or_else(|| crate::standalone::protected_startup_reason(&error))
         {
             eprintln!("latentd: transaction-host-inspection: {reason}");
         }

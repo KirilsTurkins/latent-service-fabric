@@ -55,7 +55,7 @@ pub use rollouts::RolloutShutdownReport;
 pub use shutdown::ShutdownReport;
 pub use startup_observation::StartupFailureReport;
 pub(crate) use startup_observation::{
-    admission_restart_floor_reason, deferred_event_binding_reason, observe_startup,
+    deferred_event_binding_reason, observe_startup, protected_startup_reason,
 };
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) use state::check_retained;
