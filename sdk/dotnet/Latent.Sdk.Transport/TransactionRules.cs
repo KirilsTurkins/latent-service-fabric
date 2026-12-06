@@ -13,11 +13,22 @@ internal sealed class TransactionWireValueException(string field, string value) 
 
 internal static partial class TransactionRules
 {
-    private static readonly HashSet<string> PlatformCodes = new(StringComparer.Ordinal)
+    internal static int PlatformStatus(string code) => code switch
     {
-        "unavailable", "deadline-exceeded", "cancelled", "resource-exhausted", "permission-denied", "unauthenticated",
-        "invalid-argument", "not-found", "already-exists", "incompatible-contract", "state-conflict", "dependency-failed",
-        "guest-trap", "corrupt-artifact", "route-unavailable", "admission-rejected", "internal"
+        "cancelled" => 1,
+        "invalid-argument" => 3,
+        "deadline-exceeded" => 4,
+        "not-found" => 5,
+        "already-exists" => 6,
+        "permission-denied" => 7,
+        "resource-exhausted" or "admission-rejected" => 8,
+        "incompatible-contract" or "dependency-failed" => 9,
+        "state-conflict" => 10,
+        "internal" or "guest-trap" => 13,
+        "unavailable" or "route-unavailable" => 14,
+        "corrupt-artifact" => 15,
+        "unauthenticated" => 16,
+        _ => 0
     };
 
     internal static void Require(bool valid) { if (!valid) throw new FormatException("invalid bounded transaction value"); }
@@ -226,7 +237,7 @@ internal static partial class TransactionRules
     }
     private static void Failure(Profile.PlatformError value)
     {
-        Text(value.Code); if (!PlatformCodes.Contains(value.Code)) throw new TransactionWireValueException("platform_error.code", value.Code);
+        Text(value.Code); if (PlatformStatus(value.Code) == 0) throw new TransactionWireValueException("platform_error.code", value.Code);
         Text(value.Message, 1024, false, false); Require(value.DetailItems.Count <= 16);
         foreach (var detail in value.DetailItems) { Text(detail.Kind); Metadata(detail.Fields); }
     }

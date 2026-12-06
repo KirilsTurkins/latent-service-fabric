@@ -341,8 +341,17 @@ impl RpcClient {
                 // A gRPC status/cancellation describes transport, never durable
                 // business abort. Only a validated record supplies that proof.
                 error.outcome_known = observed.as_ref().is_some_and(responses::known);
-                if error.grpc_code == Some(tonic::Code::DataLoss as i32) {
-                    error.kind = FailureKind::InvalidResponse;
+                if error.grpc_code == Some(tonic::Code::DataLoss as i32)
+                    && error.kind == FailureKind::Connection
+                {
+                    error.kind = if error.platform.is_some() {
+                        FailureKind::Rejected
+                    } else {
+                        FailureKind::InvalidResponse
+                    };
+                }
+                if let Some(platform) = &mut error.platform {
+                    platform.retryable = false;
                 }
                 return Err(model::ClientFailure {
                     transport: Box::new(error.into()),

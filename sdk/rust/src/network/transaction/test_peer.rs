@@ -1,5 +1,5 @@
 //! Serialization/transport peer only; this is not a node transaction executor.
-use latent_rpc::{invocation::v1 as i, transaction::v1 as t};
+use latent_rpc::{control::v1 as c, invocation::v1 as i, transaction::v1 as t};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
@@ -207,6 +207,19 @@ impl t::transaction_service_server::TransactionService for Service {
             request.metadata().get("authorization").unwrap(),
             "Bearer LSF-PUBLIC-SDK-TRANSPORT-FIXTURE-ONLY"
         );
+        if request.get_ref().attempt_id.as_deref() == Some("typed-corruption") {
+            let detail = c::PlatformError {
+                code: "corrupt-artifact".into(),
+                message: "captured-format-unavailable".into(),
+                retryable: true,
+                detail_items: Vec::new(),
+            };
+            return Err(Status::with_details(
+                tonic::Code::DataLoss,
+                "captured-format-unavailable",
+                prost::Message::encode_to_vec(&detail).into(),
+            ));
+        }
         if !self.fail_audit {
             return Err(Status::aborted("transport fixture abort"));
         }

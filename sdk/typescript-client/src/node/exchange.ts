@@ -135,7 +135,13 @@ export function exchange<Response>(stream: ClientHttp2Stream, frame: Buffer, opt
           acknowledgement = audit(headers);
           const error = rpcFailure(code, headers, options.identity,
             options.operation === "getActivation" || options.operation === "getPolicyOperation" || transactional);
-          finish(transactional ? new RpcError({ ...error.failure, transactionIdentity, outcome: profile.OutcomeKnowledge.Unknown }) : error);
+          const platform = error.failure.platformError;
+          finish(transactional ? new RpcError({
+            ...error.failure,
+            ...(platform === undefined ? {} : { platformError: { ...platform, retryable: false } }),
+            transactionIdentity,
+            outcome: profile.OutcomeKnowledge.Unknown,
+          }) : error);
           return;
         }
         if (!transactional) acknowledgement = audit(headers);

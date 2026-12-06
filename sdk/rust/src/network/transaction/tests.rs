@@ -610,6 +610,37 @@ async fn command_wait_can_cancel_before_or_after_dispatch_with_original_identity
 }
 
 #[tokio::test]
+async fn typed_rpc_refusal_preserves_original_key_without_proving_abort() {
+    use model::TransactionClient;
+    let peer = peer(false).await;
+    let mut request = lookup();
+    request.attempt_id = Some("typed-corruption".into());
+    let error = peer
+        .client
+        .lookup_command(request.into(), model::CallOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.transport.category,
+        crate::management::FailureCategory::RPC
+    );
+    assert_eq!(
+        error.transport.outcome,
+        crate::management::OutcomeKnowledge::UNKNOWN
+    );
+    let refusal = error.transport.platform_error.unwrap();
+    assert_eq!(refusal.code, "corrupt-artifact");
+    assert!(!refusal.retryable);
+    assert_eq!(
+        error.identity.command.unwrap().client_key,
+        "original-client-key"
+    );
+    assert!(error.observed.is_none());
+    assert_eq!(peer.calls.load(Ordering::Acquire), 1);
+    peer.shutdown().await;
+}
+
+#[tokio::test]
 async fn actual_unary_keeps_durable_rejection_through_later_audit_failure_and_never_resubmits() {
     use model::TransactionClient;
     for fail_audit in [false, true] {
