@@ -802,6 +802,46 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallError, "no-refused-rootless-upgrade"):
                 cli.dispatch(recover)
 
+    def test_refused_systemd_upgrade_starts_only_the_verified_original_running_service(self):
+        with selected(self.root) as release:
+            self.install(release)
+            original = self.layout.state.read_bytes()
+            installed = lifecycle.read_state(self.layout)
+            layout = Layout(self.layout.prefix, self.layout.config, self.layout.data, self.layout.cache, True)
+            unit = self.root / "lsf.service"
+            unit_bytes = (checks.current(layout) / "systemd" / "lsf.service").read_bytes()
+            unit.write_bytes(unit_bytes)
+            pending = {"target": "unchanged-candidate"}
+            layout.transaction.write_bytes(encode(pending))
+            identity = (os.geteuid(), os.getegid())
+
+            def preflight(_layout, _identity, command, candidate=None, *, retained_state=False):
+                self.assertEqual(os.readlink(layout.current), "releases/" + release.metadata["version"])
+                if candidate is not None:
+                    self.assertTrue(retained_state)
+                    raise InstallError(lifecycle.RETAINED_PREFLIGHT_REFUSED)
+                self.assertEqual(retained_state, command == "preflight")
+                return {"syntheticCheck": True}
+
+            self.probe.side_effect = preflight
+            with patch.object(lifecycle, "UNIT", unit), patch.object(lifecycle, "require_retired_service") as retired, \
+                    patch.object(lifecycle, "systemctl", return_value=(0, b"")) as service:
+                with self.assertRaisesRegex(InstallError, "systemd-original-restarted"):
+                    lifecycle.retained_upgrade_preflight(layout, installed, identity, "0.1.0-test.2", pending, True)
+                retired.assert_called_once_with()
+                service.assert_called_once_with("start", "lsf.service")
+                self.probe.assert_called_with(layout, identity, "readiness")
+                self.assertEqual(layout.state.read_bytes(), original)
+                self.assertEqual(layout.transaction.read_bytes(), encode(pending))
+
+                service.reset_mock()
+                with self.assertRaisesRegex(InstallError, "^" + lifecycle.RETAINED_PREFLIGHT_REFUSED + "$"):
+                    lifecycle.retained_upgrade_preflight(layout, installed, identity, "0.1.0-test.2", pending, False)
+                unit.write_bytes(b"edited")
+                with self.assertRaisesRegex(InstallError, "refused-upgrade-original-unit-changed"):
+                    lifecycle.retained_upgrade_preflight(layout, installed, identity, "0.1.0-test.2", pending, True)
+                service.assert_not_called()
+
     def test_first_state_provisioning_creates_private_roots_and_preserves_existing_data(self):
         with selected(self.root) as release:
             self.install(release)
