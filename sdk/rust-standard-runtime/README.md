@@ -171,6 +171,24 @@ guest execution. An eight-byte operation ceiling admitted the stock word request
 A four-byte ceiling stopped the invocation before it returned a value. All eight
 cases finished with zero outbound contacts. [Signed observations](../../docs/testing/evidence/rust-wasi-granted-clock-entropy-2026-12-06.json)
 
+### Required STARTTLS with lettre and rustls
+
+Enable lettre's `smtp-transport` and `rustls-tls` features and configure `Tls::Required`.
+The application connects to its granted numeric TCP endpoint. Its TLS parameters carry the
+certificate name and trust root. The peer must complete certificate verification before the
+client sends the envelope or message.
+
+Build this profile with `tools/rust_capsule.py build` and pass `--wasi-sdk` the unpacked
+WASI SDK 29 directory alongside `--standard-runtime`. The build binds the target C compiler,
+archiver and headers to the executable-input approval for the captured Cargo graph. This lets
+ring compile its C objects for WASIp2 inside the reviewed build environment.
+
+Two independently named Cargo libraries used lettre 0.11.25, rustls 0.23.48 and ring 0.17.14.
+Each signed client matched seven native SMTP exchanges, including TLS 1.2 and 1.3, a missing
+or refused upgrade, a certificate name mismatch and a missing final reply. After the peer
+accepted the message and disconnected, the next invocation delivered over a fresh connection.
+[Signed and stock results](../../docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json)
+
 ## Owned std build and ordinary clock control
 
 `tools/rust_standard_sysroot_build.py` now executes the clock-only overlay's

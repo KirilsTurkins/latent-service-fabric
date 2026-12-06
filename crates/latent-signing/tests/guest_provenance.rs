@@ -438,8 +438,8 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         .find(|row| row.name == "rust-wasi-socket-provider")
         .unwrap();
     secure_provider.digest =
-        "sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a".into();
-    secure_provider.size = 155_031;
+        "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f".into();
+    secure_provider.size = 154_963;
     let secure_evidence = signed(&signer, &secure);
     assert_eq!(
         verifier(&policy)

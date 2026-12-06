@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from tools.build_observation import file_identity
 from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
-from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, observe
+from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, observe
 
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
            for name, operations in internal_io.SOCKET_TARGETS.items()}
@@ -67,8 +67,12 @@ class Runtime:
         if not private or any(not name.endswith('@' + WASI) for name in private):
             raise ValueError('rust-wasi-socket-pinned-private-interface-required')
         compiler = SimpleNamespace(wasm=self.wasm, commands=self.commands, run=run)
+        targets = TARGETS
+        if self.profile == WASI_WALL_ENTROPY:
+            streams = 'wasi:io/streams@' + WASI
+            targets = {**TARGETS, streams: TARGETS[streams] | {'[method]output-stream.blocking-write-and-flush'}}
         selected, projection = internal_io.prepare(compiler, module, supplied, output / 'wasi-private-io',
-            original, targets=TARGETS, profile=self.profile)
+            original, targets=targets, profile=self.profile)
         final = output / 'component.wasm'
         run('wasi-compose', self.path / 'wac', 'plug', selected, '--plug', supplied, '-o', final)
         run('wasi-validate', self.wasm, 'validate', '--features', 'all', final)

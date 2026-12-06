@@ -33,7 +33,7 @@ def expected(mode):
     return {'ok' if code == 0 else 'err': f'curl-{code}/smtp-{status}/upload-{count}'}
 
 
-def session(peers, mode, version, server):
+def session(peers, mode, version, server, *, greeting=b'EHLO client.example.test', message=smtp.MESSAGE):
     require(select.select(peers, [], [], 10)[0] == [peers[0]], 'smtp-starttls-permitted-peer')
     connection, _ = peers[0].accept()
     report = {'contacts': 1, 'plaintextGreeting': False, 'upgradeRequested': False,
@@ -43,7 +43,7 @@ def session(peers, mode, version, server):
         connection.settimeout(12)
         with connection.makefile('rb') as wire:
             connection.sendall(b'220 peer.example.test ESMTP\r\n')
-            smtp.command(wire, b'EHLO client.example.test')
+            smtp.command(wire, greeting)
             report['plaintextGreeting'] = True
             if mode == 'not-offered':
                 connection.sendall(b'250 peer.example.test\r\n')
@@ -79,10 +79,10 @@ def session(peers, mode, version, server):
                     first = b''
                 require(not first, 'smtp-starttls-pin-before-authenticated-envelope')
                 return report
-            smtp.command(wire, b'EHLO client.example.test')
+            smtp.command(wire, greeting)
             report['authenticatedGreeting'] = True
             channel.sendall(b'250 peer.example.test\r\n')
-            delivery = smtp.deliver(channel, wire, mode)
+            delivery = smtp.deliver(channel, wire, mode, message=message)
             report.update((key, delivery[key]) for key in ('dataCommitted', 'messageBytes', 'replyAfterCommit'))
     return report
 

@@ -12,6 +12,14 @@ from tools.phase3_resource_identity import file_identity
 
 CASES = (('accepted', 'accepted'), ('recipient-refused', 'rejected'),
          ('lost-final-reply', 'lost'), ('fresh-delivery', 'accepted'))
+TLS_MESSAGE = b'Subject: ordinary client\r\n\r\nmessage\r\n'
+TLS_CASES = (
+    ('tls12', 'accepted', '2', 'valid'), ('tls13', 'accepted', '3', 'valid'),
+    ('not-offered', 'not-offered', '3', 'valid'), ('refused', 'refused', '3', 'valid'),
+    ('wrong-name', 'trust-refused', '3', 'wrong'), ('lost-after-data', 'response-lost', '3', 'valid'),
+    ('fresh', 'accepted', '3', 'valid'),
+)
+
 EXPECTED = {'accepted': {'ok': '250'}, 'rejected': {'err': 'permanent error (550): recipient refused'},
             'lost': {'err': 'response error: incomplete response'}}
 
@@ -51,7 +59,37 @@ def exchange(peers, disposition):
             'confirmed': disposition == 'accepted'}
 
 
-def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *, cache: Path, target: Path):
+def stock_tls_cases(binary, materials):
+    from tools.c_libcurl_starttls import session
+    rows = []
+    with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(max_workers=1) as pool:
+        for label, mode, version, material in TLS_CASES:
+            pending = pool.submit(session, [listener], mode, version, materials[material],
+                                  greeting=b'EHLO [127.0.0.1]', message=TLS_MESSAGE)
+            result = subprocess.run([binary, str(listener.getsockname()[1])], capture_output=True, timeout=16, check=True)
+            kind, _, value = result.stdout.decode('utf-8').strip().partition(':')
+            peer = pending.result(timeout=12)
+            require(kind == ('ok' if mode == 'accepted' else 'err') and (value == '250' if kind == 'ok' else bool(value))
+                    and peer['dataCommitted'] == (mode in ('accepted', 'response-lost'))
+                    and peer['replyAfterCommit'] == (mode == 'accepted')
+                    and not select.select([listener], [], [], 0.1)[0], 'rust-starttls-stock-result-' + label)
+            if mode == 'trust-refused':
+                require('not valid for name "mail.sdk.test"' in value, 'rust-starttls-certificate-identity')
+            rows.append({'case': label, 'value': {kind: value}, 'peer': peer})
+    return rows
+
+
+def tls_materials(directory):
+    from tools.run_oci_registry_tests import tls_certificates
+    valid, wrong = directory / 'valid', directory / 'wrong'
+    valid.mkdir(mode=0o700)
+    wrong.mkdir(mode=0o700)
+    tls_certificates(valid, dns_names=('mail.sdk.test',))
+    tls_certificates(wrong, dns_names=('wrong.sdk.test',), authority=valid)
+    return {'valid': valid, 'wrong': wrong}
+
+
+def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *, cache: Path, target: Path, tls=None):
     from tools.rust_capsule_build import Commands
 
     work.mkdir(mode=0o700)
@@ -78,15 +116,18 @@ def stock(work: Path, application: Path, outside: Path, package: str, cargo: Pat
             and (outside / 'src/lib.rs').read_bytes() == (work / 'outside-developer-library/src/lib.rs').read_bytes(),
             'rust-smtp-stock-original-inputs')
     binary = target / 'release/smtp-reference'
-    rows = []
-    with socket.create_server(('127.0.0.1', 0), backlog=3) as sock, ThreadPoolExecutor(max_workers=1) as pool:
-        for label, disposition in CASES:
-            pending = pool.submit(exchange, [sock], disposition)
-            result = subprocess.run([binary, str(sock.getsockname()[1])], capture_output=True, timeout=12, check=True)
-            kind, _, message = result.stdout.decode('utf-8').strip().partition(':')
-            require({kind: message} == EXPECTED[disposition], 'rust-smtp-stock-result-' + label)
-            peer = pending.result(timeout=8)
-            require(not select.select([sock], [], [], 0.1)[0], 'rust-smtp-stock-no-reconnect')
-            rows.append({'case': label, 'value': {kind: message}, 'peer': peer})
+    if tls is not None:
+        rows = stock_tls_cases(binary, tls)
+    else:
+        rows = []
+        with socket.create_server(('127.0.0.1', 0), backlog=3) as sock, ThreadPoolExecutor(max_workers=1) as pool:
+            for label, disposition in CASES:
+                pending = pool.submit(exchange, [sock], disposition)
+                result = subprocess.run([binary, str(sock.getsockname()[1])], capture_output=True, timeout=12, check=True)
+                kind, _, message = result.stdout.decode('utf-8').strip().partition(':')
+                require({kind: message} == EXPECTED[disposition], 'rust-smtp-stock-result-' + label)
+                peer = pending.result(timeout=8)
+                require(not select.select([sock], [], [], 0.1)[0], 'rust-smtp-stock-no-reconnect')
+                rows.append({'case': label, 'value': {kind: message}, 'peer': peer})
     return {'lock': file_identity(project / 'Cargo.lock'), 'source': file_identity(outside / 'src/lib.rs'),
             'binary': file_identity(binary), 'cases': rows}

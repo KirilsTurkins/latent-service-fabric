@@ -3,11 +3,11 @@
   "observedOn": "2026-12-06",
   "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
   "target": "wasm32-wasip2",
-  "recipeDigest": "sha256:4c68dc8bc0eb43f13f0c36f44aa0bee3e133416ddb08c5c5a36958ec398b9bde",
+  "recipeDigest": "sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8",
   "provider": {
     "name": "socket-runtime",
-    "digest": "sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a",
-    "size": 155031
+    "digest": "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+    "size": 154963
   },
   "composer": {
     "name": "component-composer",
@@ -27,8 +27,8 @@
   },
   "buildType": "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1",
   "component": {
-    "sha256": "sha256:399f2539953fb739a05cd0912c68ae57d98c9d59708a691f6d73ef32c006b962",
-    "bytes": 281482
+    "sha256": "sha256:676aa3681fd93b33bd11f05acfa02f86b842288107d82083365cd7de31bfd3bb",
+    "bytes": 281510
   },
   "imports": [
     "latent:clock/monotonic@0.1.0",
@@ -64,7 +64,7 @@
       "withinHostInterval": true,
       "randomBytes": 16,
       "randomU64Bits": 64,
-      "sampleSha256": "96a42a32adb12e099450ef7336c85ebe2c7cf5745b05922a2900ee4d13907aab"
+      "sampleSha256": "2fd15dd6c1a7cd661eda99ff3051f6dbec9f0648a71b9a09bacda2bda98768d8"
     },
     {
       "case": "fresh-sample",
@@ -76,7 +76,7 @@
       "withinHostInterval": true,
       "randomBytes": 16,
       "randomU64Bits": 64,
-      "sampleSha256": "03c7c6cde94170f8332cdf3795c469c02ed4c9f3714d24661060c6ae6d9f3dde"
+      "sampleSha256": "d3fa0b5e72f7479d44c19473711cf56bba053be15d2a5bee6450e83476f13490"
     },
     {
       "case": "eight-byte-budget",
@@ -88,7 +88,7 @@
       "withinHostInterval": true,
       "randomBytes": 16,
       "randomU64Bits": 64,
-      "sampleSha256": "82bbdf3f8f12cd1845ecc17fa076c0a2fa9382d688da280e030143e4716132fa"
+      "sampleSha256": "753d3a66ccde8b784392d0a12264436836a0c6cfa91ffffa21404f5472719724"
     },
     {
       "case": "four-byte-ceiling",
@@ -108,7 +108,7 @@
       "withinHostInterval": true,
       "randomBytes": 16,
       "randomU64Bits": 64,
-      "sampleSha256": "c584f15e0f5328adbd1a31b62472af84fd0e6f42d1aed2dc521dc343869837d8"
+      "sampleSha256": "6f085c5946f1ddc3a58e91b226f614db3aa30ee7f0ff88f743896712ff104e7a"
     },
     {
       "case": "revoked-stream",
@@ -121,5 +121,5 @@
   ],
   "cleanShutdown": true,
   "outboundContacts": 0,
-  "scope": "The selected getrandom WASIp2 backend obtains 16 bytes and one u64 with word-sized secure random calls. The eight-byte call ceiling allowed these operations. The four-byte call ceiling trapped before returning a value. Direct WASI byte-list requests and a TLS connection need their own observations."
+  "scope": "The stock getrandom WASIp2 backend obtains sixteen bytes and a u64 using word-sized secure random calls. The eight-byte budget admitted those calls. The four-byte budget trapped before returning a value."
 }

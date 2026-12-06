@@ -229,8 +229,8 @@ fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<(
             150_597,
         ),
         RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE => (
-            "sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a",
-            155_031,
+            "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+            154_963,
         ),
         _ => return Err(SignatureFailure::UnsupportedProfile.into()),
     };

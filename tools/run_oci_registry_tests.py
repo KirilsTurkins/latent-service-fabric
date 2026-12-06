@@ -68,15 +68,21 @@ def openssl_path() -> str:
     raise RuntimeError("OpenSSL is required to generate short-lived test certificates")
 
 
-def tls_certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> None:
+def tls_certificates(directory: Path, *, dns_names: tuple[str, ...] = (), authority: Path | None = None) -> None:
     if len(dns_names) > 8 or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?', name) for name in dns_names):
         raise RuntimeError('invalid fixture certificate DNS name')
     executable = openssl_path()
-    command([executable, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", str(directory / "ca.key"), "-out", str(directory / "ca.pem"),
-             "-days", "2", "-sha256", "-subj", "/CN=LSF PUBLIC TEST ONLY CA",
-             "-addext", "basicConstraints=critical,CA:TRUE",
-             "-addext", "keyUsage=critical,keyCertSign,cRLSign"])
+    if authority is None:
+        authority = directory
+        serial = '2'
+        command([executable, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                 "-keyout", str(directory / "ca.key"), "-out", str(directory / "ca.pem"),
+                 "-days", "2", "-sha256", "-subj", "/CN=LSF PUBLIC TEST ONLY CA",
+                 "-addext", "basicConstraints=critical,CA:TRUE",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign"])
+    else:
+        import secrets
+        serial = str(3 + secrets.randbits(127))
     command([executable, "req", "-new", "-newkey", "rsa:2048", "-nodes",
              "-keyout", str(directory / "server.key"), "-out", str(directory / "server.csr"),
              "-subj", "/CN=LSF PUBLIC TEST ONLY REGISTRY"])
@@ -87,10 +93,10 @@ def tls_certificates(directory: Path, *, dns_names: tuple[str, ...] = ()) -> Non
                           + ''.join(',DNS:' + name for name in dns_names) + '\n',
                           encoding="ascii")
     command([executable, "x509", "-req", "-in", str(directory / "server.csr"),
-             "-CA", str(directory / "ca.pem"), "-CAkey", str(directory / "ca.key"),
-             "-set_serial", "2", "-out", str(directory / "server.pem"), "-days", "1",
+             "-CA", str(authority / "ca.pem"), "-CAkey", str(authority / "ca.key"),
+             "-set_serial", serial, "-out", str(directory / "server.pem"), "-days", "1",
              "-sha256", "-extfile", str(extensions)])
-    command([executable, "x509", "-in", str(directory / "ca.pem"), "-outform", "DER",
+    command([executable, "x509", "-in", str(authority / "ca.pem"), "-outform", "DER",
              "-out", str(directory / "ca.der")])
 
 

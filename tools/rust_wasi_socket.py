@@ -28,8 +28,8 @@ RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py',
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
 RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
 RUNTIME_SIZE = 150_597
-SECURE_RUNTIME_DIGEST = 'sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a'
-SECURE_RUNTIME_SIZE = 155_031
+SECURE_RUNTIME_DIGEST = 'sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f'
+SECURE_RUNTIME_SIZE = 154_963
 # The original numeric recipe retains its pinned provider and composer identities.
 ORIGINAL_NUMERIC_RECIPE = 'sha256:974365955a718f8fe2032de47275ece2d7fd6044888827df28b678b34ecdb138'
 
@@ -38,7 +38,7 @@ def recipe_files(profile=PROFILE):
     if profile not in WASI_SOCKETS:
         raise ValueError('rust-wasi-socket-profile')
     if profile == WASI_WALL_ENTROPY:
-        return (*RECIPE, SDK + '/granted_time_random.rs')
+        return (*RECIPE, SDK + '/granted_time_random.rs', SDK + '/blocking_write.rs.in')
     return RECIPE
 
 
@@ -61,6 +61,10 @@ def stage_granted_support(src: Path):
     (src / 'closed_support.rs').write_text(
         support[:begin] + 'include!("granted_time_random.rs");\n' + support[end:], encoding='utf-8')
     shutil.copyfile(ROOT / SDK / 'granted_time_random.rs', src / 'granted_time_random.rs')
+    streams = src / 'streams.rs'
+    streams.write_text(insert_once(streams.read_text(encoding='utf-8'),
+        '    fn blocking_flush(&self) -> Result<(), WasiError> {',
+        read_file(ROOT / SDK / 'blocking_write.rs.in').decode()), encoding='utf-8')
 
 
 def stage(directory: Path, *, profile=PROFILE):
@@ -88,6 +92,9 @@ def stage(directory: Path, *, profile=PROFILE):
             text += '\ninterface insecure-seed { insecure-seed: func() -> tuple<u64, u64>; }\n'
         if profile == WASI_WALL_ENTROPY and name == 'random':
             text = insert_once(text, '    get-random-bytes:', '    get-random-u64: func() -> u64;\n')
+        if profile == WASI_WALL_ENTROPY and name == 'io':
+            text = insert_once(text, '      blocking-flush: async func()',
+                '      blocking-write-and-flush: async func(contents: list<u8>) -> result<_, stream-error>;\n')
         if profile == WASI_WALL_ENTROPY and name == 'clocks':
             text = insert_once(text, '    now: func() -> datetime;', '    resolution: func() -> datetime;\n')
         if name == 'sockets':

@@ -16,7 +16,7 @@ def command(wire, expected):
     require(wire.readline(192) == expected + b'\r\n', 'libcurl-smtp-wire-command')
 
 
-def deliver(connection, wire, disposition):
+def deliver(connection, wire, disposition, *, message=MESSAGE):
     command(wire, b'MAIL FROM:<sender@example.test>')
     connection.sendall(b'250 sender accepted\r\n')
     command(wire, b'RCPT TO:<recipient@example.test>')
@@ -27,8 +27,10 @@ def deliver(connection, wire, disposition):
         connection.sendall(b'250 recipient accepted\r\n')
         command(wire, b'DATA')
         connection.sendall(b'354 Send content\r\n')
-        for line in (b'Subject: standard socket', b'', b'..first', b'last', b'.'):
-            command(wire, line)
+        require(message.endswith(b'\r\n') and len(message) <= 4096, 'smtp-fixture-message-bound')
+        for line in message[:-2].split(b'\r\n'):
+            command(wire, b'.' + line if line.startswith(b'.') else line)
+        command(wire, b'.')
         committed = True
         if disposition == 'accepted':
             connection.sendall(b'250 enqueued\r\n')
@@ -38,7 +40,7 @@ def deliver(connection, wire, disposition):
         if remaining:
             connection.sendall(b'221 closing\r\n')
     return {'case': disposition, 'contacts': 1, 'recipientAccepted': disposition != 'rejected',
-            'dataCommitted': committed, 'messageBytes': len(MESSAGE) if committed else 0,
+            'dataCommitted': committed, 'messageBytes': len(message) if committed else 0,
             'replyAfterCommit': disposition == 'accepted'}
 
 
