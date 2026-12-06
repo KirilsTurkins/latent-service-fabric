@@ -1,14 +1,14 @@
 {
-  "sourceCommit": "98aa82ef4a41c4fef7a140bf044a1e69f5847564",
+  "sourceCommit": "2876e51d94c518f7888fa6d51c492da9601d74ad",
   "sources": {
     ".github/workflows/c-stream-authority.yml": "sha256:4d0e0cbe0fa01dd01df6da6de69e95132b761c3bc1c747495dd4ac9d31902df1",
     "tools/c_libcurl_fixture.py": "sha256:678c636d86070206377c7820263cd47b51f55ca9a8a560e5c2aa20e9c0d3ad97",
-    "tools/c_libcurl_receive.py": "sha256:0a9b98331f733a2a96bdf6bb16f1c739c8bcfffc6f1f3232b8048d49c9d96f07",
+    "tools/c_libcurl_receive.py": "sha256:decd83dbf855ec2de9aa4548749f14d2b664657b383960c732931715b8856ac9",
     "tools/ci/contracts/workflows/c-stream-authority.yml/workflow.json": "sha256:5043d3cbbeef0a357031fce6631eb7a5041afa8ab6cef3bcd1775040eeee0ae0",
     "tools/fixtures/c-libcurl/http-receive.h": "sha256:953e9f9be0960735cd6e068fdd613f293ebd5d72777e999867e433a27abeefac",
     "tools/fixtures/c-libcurl/main.c": "sha256:93aeeceeb75d961d0e03b75d612e2b39f2374724ec207100b59e5bbf3e6fd86d",
     "tools/fixtures/c-libcurl/upload-reference.c": "sha256:90e4da262c16704ed15c97e400127ed7a28927e489cb348984dcf3d847716460",
-    "tools/qualify_c_libcurl.py": "sha256:8d2aa630cd0bdb3db2c9e0c469742c7a60e4c1f6d86277e14052e3e1d8f1be5e"
+    "tools/qualify_c_libcurl.py": "sha256:4595166d0616e794235f48cdcce786453203a3eaf7450213f6fb568a1896fce9"
   },
   "release": "curl-8.23.0",
   "buildSelection": {
@@ -20,10 +20,10 @@
       "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
       "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
     },
-    "featureKitDigest": "sha256:805483659fe532b03923d4b7abcc5a719ceedb84361779c54f735ccbf5b68591",
+    "featureKitDigest": "sha256:6088f48e164a9a8c6204f997f1cf4f09ce9b42fc02fa30a903916a24baabd8b8",
     "compileCommandsDigest": "sha256:d7c08aeaa808509efb0f82acb233a6c9759561505580630723f70ee7bee427b1",
     "translationUnits": 195,
-    "lockDigest": "sha256:395eeb676c3c9f4aebf9110cb3513deee606c346bf78ec0be90884f8b53878c6"
+    "lockDigest": "sha256:ce0b6185a621dfa1ac774fade4990dfd72f3462c5dae1972170c48afcbfecfac"
   },
   "component": {
     "sha256": "sha256:b259ba3d87a42a79ea63f571b5ae8e9737aba42492d65b0cbefeea2526dbd78d",
@@ -63,6 +63,7 @@
           "authorizationPresent": false,
           "status": 200,
           "responseBodyHex": "00ff41805a",
+          "callbackRefusalClose": "eof",
           "declaredLength": 5,
           "millisUntilClientClose": 0
         }
@@ -82,14 +83,14 @@
         "blobReadBytes": "0",
         "blobWriteBytes": "0",
         "childCalls": 0,
-        "cpuFuel": "371800",
+        "cpuFuel": "371810",
         "effectCount": 0,
         "logBytes": "0",
         "outboundRequests": 1,
         "peakMemoryBytes": "5694026",
         "stateReadBytes": "0",
         "stateWriteBytes": "0",
-        "wallTimeMicros": "400326"
+        "wallTimeMicros": "482188"
       },
       "outboundRequestBudget": 1,
       "contacts": 1,
@@ -99,7 +100,7 @@
         "status": 200,
         "responseBodyHex": "00ff41805a",
         "declaredLength": 5,
-        "millisUntilClientClose": 100
+        "millisUntilClientClose": 129
       }
     },
     {
@@ -114,14 +115,14 @@
         "blobReadBytes": "0",
         "blobWriteBytes": "0",
         "childCalls": 0,
-        "cpuFuel": "365906",
+        "cpuFuel": "365896",
         "effectCount": 0,
         "logBytes": "0",
         "outboundRequests": 1,
         "peakMemoryBytes": "5694032",
         "stateReadBytes": "0",
         "stateWriteBytes": "0",
-        "wallTimeMicros": "372706"
+        "wallTimeMicros": "424937"
       },
       "outboundRequestBudget": 1,
       "contacts": 1,
@@ -130,8 +131,9 @@
         "authorizationPresent": false,
         "status": 200,
         "responseBodyHex": "00ff41805a",
+        "callbackRefusalClose": "eof",
         "declaredLength": 5,
-        "millisUntilClientClose": 68
+        "millisUntilClientClose": 76
       }
     }
   ],
@@ -149,7 +151,7 @@
     "streamOwners": 0,
     "quarantinedConnections": 0
   },
-  "secondTenantComponent": "sha256:eb716042b569a18017a3b5b9b392ea5083a273214b23ac21302b194e7de72149",
+  "secondTenantComponent": "sha256:43804363438c925650fa301c1f09d4a108a3f6f7071ca63e09cdf96123f3bc78",
   "suite": {
     "signedPrimaryCalls": 38,
     "permittedContacts": 45,
@@ -157,5 +159,13 @@
     "secondTenantCalls": 4,
     "secondTenantContacts": 0,
     "cleanShutdown": true
+  },
+  "repeatedPairedReference": {
+    "stockRuns": 24,
+    "stockCalls": 48,
+    "nativeRefusalTerminals": {
+      "eof": 24
+    },
+    "signedRefusalTerminal": "eof"
   }
 }
