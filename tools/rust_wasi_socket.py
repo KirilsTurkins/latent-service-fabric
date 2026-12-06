@@ -23,7 +23,7 @@ WIT = {'io': 'socket/wit/deps/io.wit', 'sockets': 'socket/wit/deps/sockets.wit',
 PLATFORM = ('clock', 'network', 'network-nonblocking', 'random')
 RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py', 'tools/rust_standard_clock_profile.py',
           'tools/dotnet_guest/internal_io.py', 'tools/dotnet_guest/composer.py',
-          'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs', 'ip-name-lookup.wit.in')),
+          'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs')),
           SHARED + '/socket/wit/world.wit', *(SHARED + '/' + f for f in (*MODULES.values(), *WIT.values())),
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
 RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
@@ -97,16 +97,11 @@ def stage(directory: Path, *, profile=PROFILE):
                 '      blocking-write-and-flush: async func(contents: list<u8>) -> result<_, stream-error>;\n')
         if profile == WASI_WALL_ENTROPY and name == 'clocks':
             text = insert_once(text, '    now: func() -> datetime;', '    resolution: func() -> datetime;\n')
-        if name == 'sockets':
-            text = insert_once(text, '  enum ip-address-family {',
-                '  variant ip-address {\n    ipv4(ipv4-address),\n    ipv6(ipv6-address),\n  }\n\n')
-            text += '\n' + read_file(ROOT / SDK / 'ip-name-lookup.wit.in').decode()
         (deps / (name + '.wit')).write_text(text, encoding='utf-8')
     world = read_file(ROOT / SHARED / 'socket/wit/world.wit').decode()
     world = world.replace('latent:dotnet-socket-runtime', 'latent:rust-wasi-socket-runtime').replace('@0.2.6', '@' + WASI)
-    world = insert_once(world, '    export wasi:io/poll',
-        '    import latent:random/random@0.1.0;\n    export wasi:random/insecure-seed@0.2.9;\n'
-        '    export wasi:sockets/ip-name-lookup@0.2.9;\n')
+    world = insert_once(world, '    export wasi:sockets/ip-name-lookup',
+        '    import latent:random/random@0.1.0;\n    export wasi:random/insecure-seed@0.2.9;\n')
     if profile == WASI_WALL_ENTROPY:
         world = insert_once(world, '    export wasi:io/poll', '    import latent:clock/wall@0.1.0;\n')
     (directory / 'wit/world.wit').write_text(world, encoding='utf-8')

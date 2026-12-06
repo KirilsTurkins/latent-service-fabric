@@ -4,6 +4,7 @@ world socket {
     import latent:clock/monotonic@0.1.0;
     import latent:network/streams@0.1.0;
     import latent:network-nonblocking/streams@0.2.0;
+    export wasi:sockets/ip-name-lookup@0.2.6;
     export wasi:io/poll@0.2.6;
     export wasi:clocks/monotonic-clock@0.2.6;
     export wasi:io/error@0.2.6;
