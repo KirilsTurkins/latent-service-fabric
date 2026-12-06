@@ -204,7 +204,7 @@ payload/identity expiry and remaining recovery; purge cannot remove a dependency
 still needed by a result, deduplication tombstone, intent or checkpoint.
 Independent record formats do not add a workflow, timer or continuation engine.
 
-The native store keeps independently decoded command (`LCM3`/`LCM4`), result
+The native store keeps independently decoded command (`LCM3`/`LCM4`/`LCM5`), result
 (`LCR3`, pending `LCP1`, expired `LCE1`), namespace accounting (`LCU1`/`LCU2`),
 reservation (`LSR1`/`LSR2`) and retry (`LCT1`/`LCT2`) formats. An inspection reports
 the format of the actual decoded row. Selecting a newer guest ABI does not
@@ -212,6 +212,10 @@ rewrite old rows, reconstruct counters or authorize replay. Legacy command and
 retry readers remain explicit; installing tenant declarations over an existing
 business store requires a separately approved accounting migration. Accounted
 retention refuses legacy rows instead of guessing their ownership.
+
+`LCM5` records a reviewed poison settlement for an enrolled inbox attempt.
+It preserves the original technical abort, result digest, and retention
+horizon. Older command records keep their original binary format.
 
 Explicit tenant declarations bound twelve independent usage categories: live
 state keys/bytes, tombstone keys/bytes, result rows/bytes, effect rows/bytes,

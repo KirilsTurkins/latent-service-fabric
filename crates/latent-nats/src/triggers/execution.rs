@@ -174,7 +174,13 @@ pub(super) fn transaction_outcome(
     };
     let disposition = record
         .filter(|record| delivery.matches(record))
-        .and_then(|record| terminal_broker_disposition(record.outcome()));
+        .and_then(|record| {
+            if record.inbox_poison_review().is_some() {
+                Some((TriggerTerminal::ReviewedPoison, Ack::Terminate))
+            } else {
+                terminal_broker_disposition(record.outcome())
+            }
+        });
     if let Some((terminal, acknowledgement)) = disposition {
         if completion.authority.with_current(&mut || {}).is_ok() {
             return DeliveryOutcome {
@@ -194,8 +200,8 @@ pub(super) fn transaction_outcome(
             ..
         } => Some(command),
         // A newly persisted technical abort has the same positive disposition
-        // as a recovered abort. Both still require original identity and
-        // current authority, and neither permits a terminal acknowledgement.
+        // as a recovered abort. Without the separate operator review they
+        // still require no broker acknowledgement.
         _ => record.filter(|command| command.outcome() == Outcome::Aborted),
     };
     if aborted.is_some_and(|command| delivery.matches(command))

@@ -96,6 +96,14 @@ pub(super) enum Action {
         expected_view: Vec<u8>,
         expected_checkpoint_generation: u64,
     },
+    ReviewInboxPoison {
+        binding: String,
+        operation_id: String,
+        expected_scope: String,
+        expected_view: Vec<u8>,
+        expected_checkpoint_generation: u64,
+        expected_abort: InboxAbort,
+    },
     InspectRestore {
         file: File,
         destination_root: PathBuf,
@@ -174,6 +182,38 @@ pub(super) enum Action {
 pub(super) struct File {
     pub root: PathBuf,
     pub name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct InboxAbort {
+    #[serde(deserialize_with = "inbox_stream_sequence")]
+    pub stream_sequence: u64,
+    command_id: String,
+    #[serde(deserialize_with = "inbox_stream_sequence")]
+    attempt_generation: u64,
+    transaction_id: String,
+    owner_fence: String,
+}
+
+impl InboxAbort {
+    pub(super) fn selector(
+        &self,
+    ) -> Result<latent_commit::atomic::InboxAbortSelector, PlatformError> {
+        use latent_commit::atomic::{Identity, InboxAbortSelector};
+        let parse = |value: &str| {
+            Identity::parse_hex(value)
+                .ok()
+                .filter(|value| value.bytes() != [0; 32])
+                .ok_or_else(super::denied)
+        };
+        Ok(InboxAbortSelector {
+            command: parse(&self.command_id)?,
+            attempt_generation: self.attempt_generation,
+            transaction: parse(&self.transaction_id)?,
+            owner_fence: parse(&self.owner_fence)?,
+        })
+    }
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -329,7 +369,8 @@ impl Action {
             Self::InspectInboxSource { binding }
             | Self::InspectInboxBroker { binding, .. }
             | Self::InspectInboxDelivery { binding, .. }
-            | Self::EnrollInboxSource { binding, .. } => Some(binding),
+            | Self::EnrollInboxSource { binding, .. }
+            | Self::ReviewInboxPoison { binding, .. } => Some(binding),
             _ => None,
         }
     }
@@ -379,9 +420,10 @@ impl Action {
             Self::StageMigration { .. } | Self::CompleteMigration { .. } => {
                 &["namespace-schema-migrate"]
             }
-            Self::Review { .. } | Self::InspectCloseEffects { .. } | Self::CloseEffects { .. } => {
-                &["namespace-review-recovery"]
-            }
+            Self::Review { .. }
+            | Self::ReviewInboxPoison { .. }
+            | Self::InspectCloseEffects { .. }
+            | Self::CloseEffects { .. } => &["namespace-review-recovery"],
             Self::Resume { .. }
             | Self::ResumeMigration { .. }
             | Self::ResumeRestoredMigration { .. } => &["namespace-resume"],
@@ -509,20 +551,34 @@ impl Action {
             Self::InspectInboxSource { binding }
             | Self::InspectInboxBroker { binding, .. }
             | Self::InspectInboxDelivery { binding, .. } => identity(binding),
+            Self::ReviewInboxPoison {
+                binding,
+                operation_id,
+                expected_scope,
+                expected_view,
+                expected_checkpoint_generation,
+                expected_abort,
+            } => {
+                identity(operation_id)?;
+                expected_abort.selector()?;
+                inbox_boundary(
+                    binding,
+                    expected_scope,
+                    expected_view,
+                    *expected_checkpoint_generation,
+                )
+            }
             Self::EnrollInboxSource {
                 binding,
                 expected_scope,
                 expected_view,
                 expected_checkpoint_generation,
-            } => {
-                identity(binding)?;
-                view(expected_view)?;
-                if *expected_checkpoint_generation == 0 || expected_scope.len() != 64 {
-                    return Err(super::denied());
-                }
-                super::assets::digest_bytes(&format!("sha256:{expected_scope}"))?;
-                Ok(())
-            }
+            } => inbox_boundary(
+                binding,
+                expected_scope,
+                expected_view,
+                *expected_checkpoint_generation,
+            ),
             Self::InspectCloseEffects {
                 operation_id,
                 effect_ids,
@@ -669,6 +725,21 @@ fn inspect_close(operation: &str, effects: &[String], reason: &str) -> Result<()
     }
     Ok(())
 }
+fn inbox_boundary(
+    binding: &str,
+    scope: &str,
+    expected_view: &[u8],
+    generation: u64,
+) -> Result<(), PlatformError> {
+    latent_core::transaction_contract::identity(binding).map_err(|_| super::denied())?;
+    view(expected_view)?;
+    if generation == 0 || scope.len() != 64 {
+        return Err(super::denied());
+    }
+    super::assets::digest_bytes(&format!("sha256:{scope}"))?;
+    Ok(())
+}
+
 fn view(bytes: &[u8]) -> Result<(), PlatformError> {
     if bytes.len() == 67 && bytes.starts_with(b"NV\x02") {
         Ok(())

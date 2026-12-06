@@ -176,6 +176,7 @@ pub(super) fn inbox_row_key(
 pub struct CommandRecord {
     pub(super) accounted: bool,
     pub(super) retention_review: Vec<u8>,
+    pub(super) inbox_poison_review: Option<InboxPoisonReview>,
     pub(super) key: CommandKey,
     pub(super) id: Identity,
     pub(super) fingerprint: Identity,
@@ -197,12 +198,42 @@ pub struct CommandRecord {
     pub(super) inbox: Option<InboxIdentity>,
     pub(super) abort_proof: Option<Identity>,
 }
+
+/// A separate operator decision about broker settlement. The original command
+/// result, technical abort fence and attempt history retain their meaning.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InboxPoisonReview {
+    pub(super) operation: Identity,
+    pub(super) reviewed_at: u64,
+}
+
+impl InboxPoisonReview {
+    #[must_use]
+    pub const fn operation(&self) -> Identity {
+        self.operation
+    }
+
+    #[must_use]
+    pub const fn reviewed_at(&self) -> u64 {
+        self.reviewed_at
+    }
+}
+
 impl CommandRecord {
     /// Actual supported decoded command format. This metadata supplies no
     /// replay, recovery, mutation or result-read authority.
     #[must_use]
     pub const fn durable_format(&self) -> (&'static str, u32) {
-        ("latent.command.v1", if self.accounted { 4 } else { 3 })
+        (
+            "latent.command.v1",
+            if self.inbox_poison_review.is_some() {
+                5
+            } else if self.accounted {
+                4
+            } else {
+                3
+            },
+        )
     }
     #[must_use]
     pub fn key(&self) -> &CommandKey {
@@ -225,6 +256,10 @@ impl CommandRecord {
     #[must_use]
     pub fn inbox_identity(&self) -> Option<&InboxIdentity> {
         self.inbox.as_ref()
+    }
+    #[must_use]
+    pub const fn inbox_poison_review(&self) -> Option<InboxPoisonReview> {
+        self.inbox_poison_review
     }
     #[must_use]
     pub fn result_read_policy(&self) -> &str {
@@ -309,7 +344,9 @@ impl CommandRecord {
     }
     pub fn encode(&self) -> Result<Vec<u8>, AtomicError> {
         self.validate()?;
-        let mut out = Encoder::new(if self.accounted {
+        let mut out = Encoder::new(if self.inbox_poison_review.is_some() {
+            b"LCM\0\x05"
+        } else if self.accounted {
             b"LCM\0\x04"
         } else {
             b"LCM\0\x03"
@@ -370,13 +407,20 @@ impl CommandRecord {
             );
             out.0.extend_from_slice(&self.retention_review);
         }
+        if let Some(review) = self.inbox_poison_review {
+            out.identity(review.operation);
+            out.number(review.reviewed_at);
+        }
         out.finish(METADATA_BYTES)
     }
     pub fn decode(bytes: &[u8]) -> Result<Self, AtomicError> {
-        let accounted = bytes.starts_with(b"LCM\0\x04");
+        let reviewed = bytes.starts_with(b"LCM\0\x05");
+        let accounted = reviewed || bytes.starts_with(b"LCM\0\x04");
         let mut input = Decoder::new(
             bytes,
-            if accounted {
+            if reviewed {
+                b"LCM\0\x05"
+            } else if accounted {
                 b"LCM\0\x04"
             } else {
                 b"LCM\0\x03"
@@ -444,10 +488,19 @@ impl CommandRecord {
         } else {
             vec![]
         };
+        let inbox_poison_review = if reviewed {
+            Some(InboxPoisonReview {
+                operation: input.identity()?,
+                reviewed_at: input.number()?,
+            })
+        } else {
+            None
+        };
         input.finish()?;
         let record = Self {
             accounted,
             retention_review,
+            inbox_poison_review,
             key,
             id,
             fingerprint,
@@ -539,6 +592,17 @@ impl CommandRecord {
         }
         if let Some(inbox) = &self.inbox {
             inbox.validate()?;
+        }
+        if let Some(review) = self.inbox_poison_review {
+            if !self.accounted
+                || self.inbox.is_none()
+                || self.outcome != Outcome::Aborted
+                || review.operation == Identity([0; 32])
+                || review.reviewed_at < self.completed_at
+                || review.reviewed_at >= self.identity_expires
+            {
+                return Err(AtomicError::Invalid);
+            }
         }
         Ok(())
     }

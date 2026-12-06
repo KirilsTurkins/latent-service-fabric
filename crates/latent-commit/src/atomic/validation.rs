@@ -205,6 +205,7 @@ fn validate_linked(view: &ReadView, key: &RowKey, bytes: &[u8]) -> Result<(), At
 pub struct InboxDeliveryInspection {
     pub outcome: Outcome,
     pub abort: Option<InboxAbortSelector>,
+    pub poison_review: Option<super::InboxPoisonReview>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,6 +294,7 @@ pub fn inspect_inbox_delivery_status(
             InboxDeliveryInspection {
                 outcome: record.outcome(),
                 abort: None,
+                poison_review: None,
             },
         )))
     })();
@@ -347,6 +349,7 @@ fn inspect_inbox_attempt(
                 transaction: record.transaction_id(),
                 owner_fence,
             }),
+            poison_review: record.inbox_poison_review(),
         },
     )))
 }
@@ -371,7 +374,10 @@ fn linked_inbox_attempt(
     Ok(record)
 }
 
-fn command_metadata_bytes(view: &ReadView, key: &RowKey) -> Result<Option<Vec<u8>>, StoreError> {
+pub(super) fn command_metadata_bytes(
+    view: &ReadView,
+    key: &RowKey,
+) -> Result<Option<Vec<u8>>, StoreError> {
     match view.get_bounded(key, METADATA_BYTES) {
         // The engine may enforce an even smaller value bound.
         Err(StoreError::Invalid) => view.get(key),
