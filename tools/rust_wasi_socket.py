@@ -16,14 +16,14 @@ TARGET = 'wasm32-wasip2'
 WASI = '0.2.9'
 SDK = 'sdk/rust-wasi-socket'
 SHARED = 'sdk/dotnet-guest/runtime'
-MODULES = {'poll.rs': 'socket/poll.rs', 'quota.rs': 'http/quota.rs', 'streams.rs': 'socket/streams.rs',
+MODULES = {'quota.rs': 'http/quota.rs', 'streams.rs': 'socket/streams.rs',
            'tcp.rs': 'socket/tcp.rs', 'udp.rs': 'socket/udp.rs', 'closed_support.rs': 'closed_support.rs'}
 WIT = {'io': 'socket/wit/deps/io.wit', 'sockets': 'socket/wit/deps/sockets.wit',
        **{name: 'wit/deps/' + name + '.wit' for name in ('clocks', 'cli', 'filesystem', 'random')}}
 PLATFORM = ('clock', 'network', 'network-nonblocking', 'random')
 RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py', 'tools/rust_standard_clock_profile.py',
           'tools/dotnet_guest/internal_io.py', 'tools/dotnet_guest/composer.py',
-          'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs')),
+          'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs', 'poll.rs')),
           SHARED + '/socket/wit/world.wit', *(SHARED + '/' + f for f in (*MODULES.values(), *WIT.values())),
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
 RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
@@ -76,7 +76,9 @@ def stage(directory: Path, *, profile=PROFILE):
     deps.mkdir(parents=True)
     shutil.copyfile(ROOT / SDK / 'Cargo.toml.in', directory / 'Cargo.toml')
     shutil.copyfile(ROOT / SDK / 'Cargo.lock', directory / 'Cargo.lock')
-    shutil.copyfile(ROOT / SDK / 'lib.rs', src / 'lib.rs')
+    # The Rust WASI ABI owns its blocking Pollable. CLR profiles drive their own timer pump.
+    for name in ('lib.rs', 'poll.rs'):
+        shutil.copyfile(ROOT / SDK / name, src / name)
     for name, original in MODULES.items():
         shutil.copyfile(ROOT / SHARED / original, src / name)
     if profile == WASI_WALL_ENTROPY:
