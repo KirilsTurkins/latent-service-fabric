@@ -43,7 +43,7 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service, *, hostname):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='java')
     imports = capsule['imports']
@@ -67,7 +67,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
                 for host in ('127.0.0.1', 'peer.sdk.test', 'alias.sdk.test')],
-                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
@@ -99,32 +99,56 @@ def operator_arguments(client, work, node, endpoint, publication, service, *, ho
     return ('--cli', client.executable, '--client-config', client.config, '--state-dir', state, '--specification', spec)
 
 
-def invoke(client, target, component, allowed, alternate, case, port, expected, events, output):
+def pending_close(events, direction):
+    attempts = {row['sequence']: row for row in events if row['kind'] == 'attempt'}
+    unknown = [row for row in events if row.get('result') == 'AUDIT_OPERATION_RESULT_UNKNOWN']
+    shutdown = [row for row in events if row.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED'
+                and row['operation'] == 'shutdown']
+    close = [row for row in attempts.values() if row['operation'] == 'close']
+    require(len(unknown) == len(shutdown) == len(close) == 1, 'java-mail-one-original-close-' + direction)
+    original, wake = unknown[0], shutdown[0]
+    require(original['operation'] == direction and original['reason'] == 'mutation-uncertain'
+            and attempts.get(original['attemptSequence'], {}).get('operation') == direction
+            and attempts.get(wake['attemptSequence'], {}).get('operation') == 'shutdown'
+            and int(original['attemptSequence']) < int(wake['attemptSequence']) < int(original['sequence'])
+            and max(int(original['sequence']), int(wake['sequence'])) < int(close[0]['sequence']),
+            'java-mail-pending-operation-retired-before-consuming-close-' + direction)
+
+
+def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes):
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
     tagged = (case.startswith(('named', 'address-', 'mail-')) or case in
               ('duplex', 'timeout', 'unopened', 'values', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
-    argument = (case + '/' if tagged else '') + str(port)
+    entry = 'mail-write-deadline' if case == 'mail-write-budget' else case
+    argument = (entry + '/' if tagged else '') + str(port)
     overlap = None
-    if case == 'duplex':
+    if case in ('duplex', 'mail-read-close'):
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+        gate = allowed.duplex_written if case == 'duplex' else allowed.held_read
         try:
             while not process.owner.exited() and time.monotonic() < client.deadline:
-                if not allowed.duplex_written.wait(0.01):
+                if not gate.wait(0.01):
                     continue
                 usage = node_usage(client, target)
                 if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
                         and int(usage['counters']['stream_connections']) == 1):
-                    overlap = {'waitingReads': 1, 'connections': 1, 'writerByteReceived': 46}
+                    overlap = {'waitingReads': 1, 'connections': 1}
+                    if case == 'duplex':
+                        overlap['writerByteReceived'] = 46
                     break
-            allowed.duplex_release.set()
+            if case == 'duplex':
+                allowed.duplex_release.set()
             row = finish_call(client, process)
         finally:
-            allowed.duplex_release.set()
+            if case == 'duplex':
+                allowed.duplex_release.set()
             process.close()
     else:
         row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+    if case == 'mail-write-deadline':
+        allowed.drain_write.set()
     response = row['response']
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
@@ -142,11 +166,11 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS)
+                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
             write_json(output / (case + '-failed-journal.json'), journal)
         require(matches, 'java-socket-outcome-' + case)
-        if case == 'duplex':
-            require(overlap is not None, 'java-socket-duplex-original-pending-read')
+        if case in ('duplex', 'mail-read-close'):
+            require(overlap is not None, 'java-socket-original-pending-read-' + case)
     end = time.monotonic() + 2
     while len(allowed.events) < start + len(events) and time.monotonic() < end:
         time.sleep(0.01)
@@ -155,10 +179,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     require(allowed.events[start:] == events and not alternate.events
             and allowed.failure is None and alternate.failure is None
             and int(consumption['outboundRequests']) == expected_requests, 'java-socket-peer-' + case)
-    # The peer received the request before the timed-out read. The journal
-    # retains that single unknown outcome across fresh and revoked invocations.
-    count = int(case in ('timeout', 'fresh', 'revoked'))
-    audit = audit_cleanup_ready(client, expected_unknown_outcomes=count)
+    audit = audit_cleanup_ready(client, expected_unknown_outcomes=unknown_outcomes)
     usage = tenants.provider_idle(client, target)
     require(int(usage['streamQuarantinedConnections']) == 0, 'java-socket-quarantine-' + case)
     observation = {'case': case, 'result': row['decoded'], 'exitCode': row['exitCode'], 'consumption': consumption,
@@ -168,7 +189,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
     if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS)
+                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
         committed = [event['operation'] for event in journal['events']
                      if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
         if resolved:
@@ -182,17 +203,31 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
             require(committed.count('connect') == 1 and committed.count('write') == 1
                     and 'read' in committed and committed.count('close') == 1,
                     'java-mail-original-stream-operations-' + case)
+        if case == 'mail-write-budget':
+            require(committed.count('write') == 1 and committed.count('close') == 1 and 'shutdown' not in committed,
+                    'java-mail-small-grant-refuses-before-payload')
+        if case in ('mail-read-close', 'mail-write-deadline'):
+            require(committed.count('connect') == 1 and committed.count('shutdown') == 1
+                    and committed.count('close') == 1, 'java-mail-original-shutdown-' + case)
+            pending_close(journal['events'], 'read' if case == 'mail-read-close' else 'write')
+            observation['originalStreamEvents'] = journal['events']
         if case in ('mail-missing', 'mail-revoked'):
             require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
         observation['committedStreamOperations'] = committed
     if overlap is not None:
-        observation['duplex'] = overlap
+        observation['duplex' if case == 'duplex' else 'pendingRead'] = overlap
+    if case == 'mail-write-deadline':
+        observation['peerPrefixBytes'] = allowed.write_prefix_bytes
     write_json(output / (case + '.json'), observation)
     return observation
 
 
-def execute(artifact, native, output, *, hostname=False, published_mail=False):
+def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False):
     output = fresh(output)
+    require(not write_pressure or published_mail and not hostname, 'java-socket-mail-pressure-profile')
+    # The general workload retains its original lifetime transfer limit. The
+    # separately installed peer can fill the Linux send queue before expiry.
+    transfer_bytes = 65536 if write_pressure else 16384
     component = identity(artifact / 'component.wasm')
     profile = read_json(artifact / 'java-socket-profile.json')
     require(profile['profile'] == fixture.PROFILE and profile['implicitGrant'] is False
@@ -215,9 +250,11 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False):
                 'java-socket-original-outbound-budget')
         manifest = work / 'deployment.json'
         write_json(manifest, deployment)
-        allowed, alternate = (owners.enter_context(fixture.Peer()) for _ in range(2))
+        allowed = owners.enter_context(fixture.Peer(mail_deadlines=published_mail))
+        alternate = owners.enter_context(fixture.Peer())
         directory = work / 'node'
-        config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'), service, hostname=hostname)
+        config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'),
+                                     service, hostname=hostname, transfer_bytes=transfer_bytes)
         client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
@@ -236,20 +273,34 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False):
         selected = {**endpoint, 'host': 'peer.sdk.test'} if hostname else endpoint
         arguments = operator_arguments(client, work, node, selected, publication, service, hostname=hostname)
 
-        def observe(case, port, expected=None, events=()):
-            rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events), output))
+        unknown_outcomes = 0
+
+        def observe(case, port, expected=None, events=(), *, unknown=0):
+            nonlocal unknown_outcomes
+            unknown_outcomes += unknown
+            rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events),
+                               output, unknown_outcomes))
 
         scope = 'mail-' if published_mail else 'named-' if hostname else ''
         observe(scope + 'missing', allowed.port)
         grant = operator('grant', arguments)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
-        if published_mail:
-            echo = ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']
+        echo = ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']
+        if write_pressure:
+            observe('mail-write-deadline', allowed.port, [{'ok': 'Angus closed pending write'}],
+                    ['connected', 'mail-write-prefix', 'mail-write-closed'], unknown=1)
+            observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
+        elif published_mail:
             observe('mail-echo', allowed.port, [{'ok': 'echoed'}], echo)
             observe('mail-denied', alternate.port,
                     [{'err': 'java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('mail-lost', allowed.port, [{'err': 'java.io.EOFException/missing reply'}],
                     ['connected', 'mail-request-0150ff0d', 'mail-reply-lost'])
+            observe('mail-write-budget', allowed.port,
+                    [{'err': 'java.net.SocketException/write: Exhausted, confirmed bytes 0, possible effects false'}],
+                    ['connected', 'mail-write-budget-eof'])
+            observe('mail-read-close', allowed.port, [{'ok': 'sibling closed pending read'}],
+                    ['connected', 'mail-read-held', 'mail-read-closed'], unknown=1)
             observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif hostname:
             denied = [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}]
@@ -272,7 +323,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False):
             observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('duplex', allowed.port, [{'ok': 'concurrent read 47 and sibling write 46'}],
                     ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof'])
-            observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
+            observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'], unknown=1)
             observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)
         observe(scope + 'revoked', allowed.port)
@@ -283,7 +334,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False):
     record = {'status': 'passed', 'component': component, 'componentBytes': (artifact / 'component.wasm').stat().st_size,
               'profile': profile, 'native': {path.name: identity(path) for path in (cli, binary, signer)},
               'cases': rows, 'permittedContacts': allowed.events.count('connected'), 'alternateContacts': len(alternate.events),
-              'cleanShutdown': True}
+              'maximumTransferBytes': transfer_bytes, 'cleanShutdown': True}
     write_json(output / 'result.json', record)
     return record
 
@@ -318,8 +369,9 @@ def main():
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
                  read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True)
+    pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True, write_pressure=True)
     for case, stock in reference['cases'].items():
-        check = result if case == 'values' else mail_result
+        check = {'values': result, 'write-deadline': pressure}.get(case, mail_result)
         label = 'values' if case == 'values' else 'mail-' + case
         guest = next(row for row in check['cases'] if row['case'] == label)
         require(next(iter(guest['result'][0].values())) == stock['value'] and guest['peerEvents'] == stock['events'],
