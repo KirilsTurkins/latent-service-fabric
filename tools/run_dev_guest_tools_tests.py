@@ -15,18 +15,29 @@ import time
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools.dev_workflow import build, build_cache, paths, project, snapshot, state
-from tools.dev_workflow.common import DevError, decode, digest, encode, require
+from tools.dev_workflow import build, build_cache, paths, project, snapshot, state, tool_inventory
+from tools.dev_workflow.common import DevError, GUEST_HOST_ABIS, HOST_ABI, TRANSACTION_HOST_ABI, decode, digest, encode, guest_host_abi, require
 
 
-def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None) -> dict:
+def exercise(payload: Path, packager: Path, output: Path, language: str, *, source_node: Path | None = None,
+             host_abi: str = HOST_ABI) -> dict:
     require(language in project.LANGUAGES, "unsupported-application-build-test-language")
     require(sys.platform == "linux" and os.geteuid() != 0 and not output.exists(), "unprivileged-linux-and-new-test-output-required")
+    host_abi = guest_host_abi(host_abi)
+    phase4 = host_abi == TRANSACTION_HOST_ABI
+    require(not phase4 or source_node is None, "phase4-node-scenarios-require-separately-configured-transaction-node")
+    raw_inventory = paths.read(payload, "guest-tools.json", tool_inventory.MAX_DOCUMENT)
+    tool_inventory.validate(decode(raw_inventory, tool_inventory.MAX_DOCUMENT), language, project.LANGUAGES[language],
+                            "linux-x86_64", host_abi=host_abi)
+    index = decode(paths.read(payload, "templates.json"))
+    expected_templates = {"transactional-aggregate"} if phase4 else {"greeting", "word-count", "shipping"}
+    require(set(index["templates"]) == expected_templates, "maintained-templates-for-selected-abi-required")
     output.mkdir(mode=0o700, parents=True)
     temporary = Path(tempfile.mkdtemp(prefix="lsf-" + language + "-dev-tests-"))
     require(not temporary.is_relative_to(Path(__file__).resolve().parents[1]), "application-test-must-be-outside-checkout")
     require(not temporary.is_relative_to(payload), "application-test-must-be-outside-tool-prefix")
-    receipt = {"schemaVersion": "latent.dev." + language + "-tools-test.v1", "language": language, "passed": False, "cleanup": "unconfirmed",
+    receipt = {"schemaVersion": "latent.dev." + language + "-tools-test.v1", "language": language, "hostAbi": host_abi,
+               "passed": False, "cleanup": "unconfirmed",
                "publisherAuthenticated": False, "wslQualified": False, "templates": {},
                "host": {"os": sys.platform, "architecture": platform.machine(), "kernel": platform.release(),
                         "effectiveUser": os.geteuid(), "libc": list(platform.libc_ver())}}
@@ -39,8 +50,6 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
         if source_node is not None:
             require(paths.digest_file(source_node, "bin/latent", 256 * 1024 * 1024)[0] == receipt["packager"],
                     "source-node-requires-the-same-observed-packager")
-        index = decode(paths.read(payload, "templates.json"))
-        require(set(index["templates"]) == {"greeting", "word-count", "shipping"}, "maintained-language-tutorials-required")
         for name, entry in index["templates"].items():
             case = temporary / (name + " spaces-\u00fc")
             case.mkdir(mode=0o700)
@@ -54,7 +63,8 @@ def exercise(payload: Path, packager: Path, output: Path, language: str, *, sour
             manifest = decode(paths.read(template, "template.json"))
             project.scaffold(template, author, manifest, entry["identity"])
             descriptor = manifest["project"]
-            require(descriptor["language"] == language, "maintained-language-template-required")
+            require(descriptor["language"] == language and descriptor["hostAbi"] == host_abi,
+                    "maintained-template-language-and-abi-required")
             trusted = project.trust_identity(descriptor)
             def compile_current():
                 record, content = snapshot.observe(author, descriptor["inputRoots"], tuple(descriptor["exclude"]))
@@ -165,12 +175,13 @@ def main() -> int:
     parser.add_argument("--packager", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--language", choices=sorted(project.LANGUAGES), required=True)
+    parser.add_argument("--host-abi", choices=sorted(GUEST_HOST_ABIS), default=HOST_ABI)
     parser.add_argument("--source-node", type=Path, help="Explicit contributor node binaries/helper; never installed-artifact qualification")
     args = parser.parse_args()
     receipt = exercise(args.payload.resolve(strict=True), args.packager.resolve(strict=True), args.output.absolute(), args.language,
-                       source_node=args.source_node.resolve(strict=True) if args.source_node else None)
+                       source_node=args.source_node.resolve(strict=True) if args.source_node else None, host_abi=args.host_abi)
     print(json.dumps({"passed": receipt["passed"], "cleanup": receipt["cleanup"], "templates": list(receipt["templates"]),
-                      "publisherAuthenticated": False, "wslQualified": False}))
+                      "hostAbi": receipt["hostAbi"], "publisherAuthenticated": False, "wslQualified": False}))
     return 0 if receipt["passed"] else 1
 
 
