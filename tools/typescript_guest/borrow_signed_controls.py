@@ -335,6 +335,42 @@ def require_node_net_source_controls(controls):
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
+def qualify_piped_reads(pipe_directory, package, run, environment, test_command):
+    """Run the same stock and signed transforms with fresh per-invocation limits."""
+    pipe_directory.mkdir()
+    pipe_project = node_net_project(pipe_directory/'project', pipe_transforms=True)
+    pipe_before = inventory(snapshot(pipe_project))
+    stock_entry = pipe_directory/'stock.mts'
+    stock_entry.write_bytes(read_file(pipe_project/'src/main.ts'))
+    stock = json.loads(run('stock-socket-pipes', 'node', ROOT/'tools/typescript_guest/socket_pipe_reference.mjs',
+                           stock_entry, seconds=30))
+    require(stock == {mode: {'guestResult': 'node-net:pipe:' + mode, 'acknowledgement': ord('n'),
+                             'peerConnections': 1} for mode in ('end', 'detach')}, 'node-net-stock-pipe-results')
+    pipe_artifact = package(pipe_project, pipe_directory)
+    pipe_component = file_identity(pipe_artifact/'component.wasm', 64*1024**2)
+    pipe_raw = run('signed-node-socket-pipes', *test_command, NET_PIPE_TEST, '--ignored', '--exact',
+                   '--nocapture', '--test-threads=1', seconds=600,
+                   env={**environment, 'LSF_GUEST_SDK_LANGUAGE':'typescript',
+                        'LSF_TYPESCRIPT_BORROW_FIXTURE':str(pipe_directory), 'LSF_GUEST_CAPSULES':str(pipe_directory)})
+    pipe_reports = [json.loads(line.split('TYPESCRIPT_NODE_NET_PIPE ', 1)[1])
+                    for line in pipe_raw.decode().splitlines() if 'TYPESCRIPT_NODE_NET_PIPE ' in line]
+    require(len(pipe_reports) == 1 and set(pipe_reports[0]) == {'end', 'detach', 'limited', 'referenceProfile'}
+            and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in pipe_raw.decode(), 'node-net-signed-pipe-record')
+    observed = pipe_reports[0]
+    require(observed['referenceProfile']['preparation']['componentDigest'] == pipe_component['sha256']
+            and pipe_before == inventory(verify_node_net_project(pipe_project, pipe_transforms=True)),
+            'node-net-original-pipe-component')
+    limited = observed['limited']
+    require(limited.get('cpuFuel') == NET_LIMITS['cpuFuel'] and limited.get('outboundRequests') == 1
+            and limited.get('dimension') == 'cpu-fuel' and limited.get('peerConnections') == 1,
+            'node-net-limited-pipe-original-request')
+    for mode, reference in stock.items():
+        case = observed[mode]
+        require(all(case.get(key) == value for key, value in reference.items()) and case.get('outboundRequests') == 1,
+                'node-net-signed-pipe-' + mode)
+    return {'stock': stock, 'signed': observed, 'component': pipe_component}
+
+
 def node_net_records(raw):
     from tools.dev_workflow import node_diagnostics
     cases = []
@@ -591,41 +627,10 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                     and observation.get('acknowledgement') == ord('n'), 'node-net-signed-text-read-' + mode)
         record['encodedReads'] = text_reads[0]
         stage='socket-pipe-stock-and-signed-component'
-        pipe_directory = output/'prepared-pipes'
-        pipe_directory.mkdir()
-        pipe_project = node_net_project(pipe_directory/'project', pipe_transforms=True)
-        pipe_before = inventory(snapshot(pipe_project))
-        stock_entry = pipe_directory/'stock.mts'
-        stock_entry.write_bytes(read_file(pipe_project/'src/main.ts'))
-        stock = json.loads(run('stock-socket-pipes', 'node', ROOT/'tools/typescript_guest/socket_pipe_reference.mjs',
-                               stock_entry, seconds=30))
-        require(stock == {mode: {'guestResult': 'node-net:pipe:' + mode, 'acknowledgement': ord('n'),
-                                 'peerConnections': 1} for mode in ('end', 'detach')}, 'node-net-stock-pipe-results')
-        pipe_artifact = package(pipe_project, pipe_directory)
+        record['pipedReads'] = qualify_piped_reads(output/'prepared-pipes', package, run, environment,
+            ('cargo', 'test', '--locked', '-p', 'latent-wasmtime', '--features', 'development-test-host',
+             '--test', TARGET, '--'))
         record['guestComponentBuildCount'] += 1
-        pipe_component = file_identity(pipe_artifact/'component.wasm', 64*1024**2)
-        pipe_raw = run('signed-node-socket-pipes', 'cargo', 'test', '--locked', '-p', 'latent-wasmtime', '--features',
-                       'development-test-host', '--test', TARGET, NET_PIPE_TEST, '--', '--ignored', '--exact',
-                       '--nocapture', '--test-threads=1', seconds=600,
-                       env={**environment, 'LSF_GUEST_SDK_LANGUAGE':'typescript',
-                            'LSF_TYPESCRIPT_BORROW_FIXTURE':str(pipe_directory), 'LSF_GUEST_CAPSULES':str(pipe_directory)})
-        pipe_reports = [json.loads(line.split('TYPESCRIPT_NODE_NET_PIPE ', 1)[1])
-                        for line in pipe_raw.decode().splitlines() if 'TYPESCRIPT_NODE_NET_PIPE ' in line]
-        require(len(pipe_reports) == 1 and set(pipe_reports[0]) == {'end', 'detach', 'limited', 'referenceProfile'}
-                and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in pipe_raw.decode(), 'node-net-signed-pipe-record')
-        observed = pipe_reports[0]
-        require(observed['referenceProfile']['preparation']['componentDigest'] == pipe_component['sha256']
-                and pipe_before == inventory(verify_node_net_project(pipe_project, pipe_transforms=True)),
-                'node-net-original-pipe-component')
-        limited = observed['limited']
-        require(limited.get('cpuFuel') == NET_LIMITS['cpuFuel'] and limited.get('outboundRequests') == 1
-                and limited.get('dimension') == 'cpu-fuel' and limited.get('peerConnections') == 1,
-                'node-net-limited-pipe-original-request')
-        for mode, reference in stock.items():
-            case = observed[mode]
-            require(all(case.get(key) == value for key, value in reference.items()) and case.get('outboundRequests') == 1,
-                    'node-net-signed-pipe-' + mode)
-        record['pipedReads'] = {'stock':stock, 'signed':observed, 'component':pipe_component}
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')

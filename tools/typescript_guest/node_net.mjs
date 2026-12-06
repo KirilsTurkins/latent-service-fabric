@@ -1126,10 +1126,8 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         else this.once('end', onEnd);
         this.#add('data', onData, false, false, false);
         destination.emit('pipe', this);
-        if (route.active) {
-          if (destination.writableNeedDrain === true) waitForDrain();
-          else if (!this.#flowing) this.#resumePipe();
-        }
+        if (route.active && destination.writableNeedDrain === true) waitForDrain();
+        else if (route.active && !this.#flowing) this.#resumePipe();
       } catch (cause) {
         this.#detachPipe(route, false);
         throw cause;

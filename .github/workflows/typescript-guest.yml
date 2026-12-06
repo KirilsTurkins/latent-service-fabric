@@ -16,6 +16,7 @@ on:
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe/**'
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
+      - 'tools/qualify_typescript_socket_pipes.py'
       - 'tools/fixtures/typescript-nodemailer-mime/**'
       - 'tools/typescript_capsule.py'
       - 'tools/typescript*dependencies.py'
@@ -160,6 +161,7 @@ on:
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe/**'
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
+      - 'tools/qualify_typescript_socket_pipes.py'
       - 'tools/fixtures/typescript-nodemailer-mime/**'
       - 'tools/typescript_capsule.py'
       - 'tools/typescript*dependencies.py'
@@ -1016,6 +1018,22 @@ jobs:
         run: cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime --test random
       - name: Sign approved and undeclared Math.random components with the exact normal products
         run: python3 -B tools/qualify_typescript_standard_entropy.py --prepared-qualification "$RUNNER_TEMP/typescript-capsule-dependencies" --tools "$RUNNER_TEMP/typescript-guest-tools" --output "$RUNNER_TEMP/typescript-standard-entropy"
+      - name: Build the signed Socket test harness alongside the current native products
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/typescript-capsule-dependencies/socket-harness"
+          mkdir -m 700 "$directory"
+          cargo --config .cargo/managed-guest.toml test --locked -p latent-wasmtime \
+            --features development-test-host --test typescript_import_borrow_release --no-run \
+            --message-format=json > "$RUNNER_TEMP/socket-harness-build.jsonl"
+          harness=$(jq -ers 'map(select(.reason == "compiler-artifact" and .profile.test and
+            .target.kind == ["test"] and .target.name == "typescript_import_borrow_release"))
+            | if length == 1 then .[0].executable else error("expected one Socket test executable") end' \
+            "$RUNNER_TEMP/socket-harness-build.jsonl")
+          install -s -m 700 "$harness" "$directory/socket-tests"
+          sha256sum "$directory/socket-tests" | cut -d' ' -f1 > "$directory/sha256"
+          git rev-parse HEAD > "$directory/source"
       - name: Freeze exact-source existing native products for signed Fetch
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1029,6 +1047,7 @@ jobs:
             ${{ runner.temp }}/typescript-capsule-dependencies/native-binaries/examples-capsule_contracts
             ${{ runner.temp }}/typescript-capsule-dependencies/native-binaries/examples-package
             ${{ runner.temp }}/typescript-capsule-dependencies/native-binaries/examples-capsule_authoring
+            ${{ runner.temp }}/typescript-capsule-dependencies/socket-harness/*
           if-no-files-found: error
           retention-days: 7
       - name: Preserve attempted runtime test evidence
@@ -1173,6 +1192,14 @@ jobs:
             --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
             --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
             --output "$RUNNER_TEMP/typescript-signed-mime"
+      - name: Compare stock and signed TCP socket pipes with both requested fuel budgets
+        run: |
+          python3 tools/qualify_typescript_socket_pipes.py \
+            --tools "$RUNNER_TEMP/typescript-signed-fetch-tools" \
+            --engine "$RUNNER_TEMP/typescript-signed-fetch-engine" \
+            --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
+            --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
+            --output "$RUNNER_TEMP/typescript-signed-socket-pipes"
       - name: Retain finite signed Fetch attempts and exact input identities
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1188,6 +1215,11 @@ jobs:
             ${{ runner.temp }}/typescript-signed-mime/*.json
             ${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json
             ${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json
+            ${{ runner.temp }}/typescript-signed-socket-pipes/qualification.json
+            ${{ runner.temp }}/typescript-signed-socket-pipes/*.stdout
+            ${{ runner.temp }}/typescript-signed-socket-pipes/*.stderr
+            ${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/BUILD-COMPLETE.json
+            ${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/typescript-net-selection.json
           if-no-files-found: warn
           retention-days: 7
   fetch-failure-frames:
