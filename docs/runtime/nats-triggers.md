@@ -147,6 +147,10 @@ as decimal strings. For an observed transactional pull, `deliveryAllowanceRemain
 records the configured delivery allowance left for that consumer and sequence.
 Zero means the observed count reached the configured limit. An authenticated
 broker inspection also reports the qualified consumer's `maximumDeliveries`.
+When the current trigger can recover the original durable technical abort with
+an `invalid-argument` reason, its hold reports `poison-input-retained`. The
+original input stays unsettled in JetStream and the durable command stays a
+technical abort. The observation grants no retry or terminal acknowledgement.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker

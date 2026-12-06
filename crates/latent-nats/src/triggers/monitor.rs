@@ -34,6 +34,7 @@ pub enum InboxHoldReason {
     AdmissionRefused,
     DeliveryLimit,
     AbortProven,
+    PoisonInputRetained,
     OutcomeUnconfirmed,
     SettlementRefused,
     AcknowledgementUnconfirmed,

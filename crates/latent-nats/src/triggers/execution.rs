@@ -159,18 +159,19 @@ pub(super) fn transaction_outcome(
     let Some(completion) = completion else {
         return DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed);
     };
-    let record = match &completion.result {
+    let (record, retained) = match &completion.result {
         TransactionCompletionResult::Command(CommandCompletionDisposition::Durable {
             command,
+            result,
             cleanup_failure: None,
             ..
-        })
-        | TransactionCompletionResult::Existing {
+        }) => (Some(command), Some(result.as_ref())),
+        TransactionCompletionResult::Existing {
             command,
-            result: Ok(_),
+            result: Ok(result),
             ..
-        } => Some(command),
-        _ => None,
+        } => (Some(command), result.as_deref()),
+        _ => (None, None),
     };
     let disposition = record
         .filter(|record| delivery.matches(record))
@@ -198,12 +199,21 @@ pub(super) fn transaction_outcome(
         // current authority, and neither permits a terminal acknowledgement.
         _ => record.filter(|command| command.outcome() == Outcome::Aborted),
     };
-    if aborted.is_some_and(|command| delivery.matches(command))
-        && completion.authority.with_current(&mut || {}).is_ok()
-    {
-        DeliveryOutcome::hold(InboxHoldReason::AbortProven)
-    } else {
-        DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed)
+    if let Some(command) = aborted.filter(|command| {
+        delivery.matches(command) && completion.authority.with_current(&mut || {}).is_ok()
+    }) {
+        return DeliveryOutcome::hold(abort_hold_reason(
+            command.outcome(),
+            retained.and_then(latent_commit::atomic::DurableResult::code),
+        ));
+    }
+    DeliveryOutcome::hold(InboxHoldReason::OutcomeUnconfirmed)
+}
+
+pub(super) fn abort_hold_reason(outcome: Outcome, retained_code: Option<&str>) -> InboxHoldReason {
+    match (outcome, retained_code) {
+        (Outcome::Aborted, Some("invalid-argument")) => InboxHoldReason::PoisonInputRetained,
+        _ => InboxHoldReason::AbortProven,
     }
 }
 

@@ -491,6 +491,31 @@ fn durable_business_rejection_selects_terminal_broker_acknowledgement() {
 }
 
 #[test]
+fn retained_poison_is_a_hold_and_requires_an_original_durable_invalid_input_abort() {
+    use super::super::{
+        consumer::Ack,
+        execution::{abort_hold_reason, DeliveryOutcome},
+        InboxHoldReason,
+    };
+    use latent_commit::atomic::Outcome;
+
+    let reason = abort_hold_reason(Outcome::Aborted, Some("invalid-argument"));
+    assert_eq!(reason, InboxHoldReason::PoisonInputRetained);
+    assert_eq!(DeliveryOutcome::hold(reason).acknowledgement, Ack::Hold);
+    for (outcome, code) in [
+        (Outcome::Aborted, None),
+        (Outcome::Aborted, Some("unavailable")),
+        (Outcome::Aborted, Some("state-conflict")),
+        (Outcome::Pending, Some("invalid-argument")),
+    ] {
+        assert_eq!(
+            abort_hold_reason(outcome, code),
+            InboxHoldReason::AbortProven
+        );
+    }
+}
+
+#[test]
 fn simultaneous_scope_cannot_claim_different_stream_origins() {
     let mut config = config();
     let mut duplicate = config.bindings[0].clone();
