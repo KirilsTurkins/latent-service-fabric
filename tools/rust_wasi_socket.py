@@ -9,9 +9,9 @@ import tomllib
 
 from tools.build_observation import file_identity
 from tools.dotnet_guest import composer
+from tools.rust_standard_logging_inputs import WASI_SOCKETS, WASI_TCP as PROFILE, WASI_WALL_ENTROPY
 from tools.rust_capsule_project import ROOT, checked_path, digest, fresh, inventory, read_file, write_json
 
-PROFILE = 'rust-wasi-p2-tcp-v1'
 TARGET = 'wasm32-wasip2'
 WASI = '0.2.9'
 SDK = 'sdk/rust-wasi-socket'
@@ -28,10 +28,22 @@ RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py',
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
 RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
 RUNTIME_SIZE = 150_597
+SECURE_RUNTIME_DIGEST = 'sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a'
+SECURE_RUNTIME_SIZE = 155_031
+# The original numeric recipe retains its pinned provider and composer identities.
+ORIGINAL_NUMERIC_RECIPE = 'sha256:974365955a718f8fe2032de47275ece2d7fd6044888827df28b678b34ecdb138'
 
 
-def source_inventory():
-    return inventory({name: read_file(ROOT / name) for name in RECIPE})
+def recipe_files(profile=PROFILE):
+    if profile not in WASI_SOCKETS:
+        raise ValueError('rust-wasi-socket-profile')
+    if profile == WASI_WALL_ENTROPY:
+        return (*RECIPE, SDK + '/granted_time_random.rs')
+    return RECIPE
+
+
+def source_inventory(profile=PROFILE):
+    return inventory({name: read_file(ROOT / name) for name in recipe_files(profile)})
 
 
 def insert_once(text, marker, addition):
@@ -40,7 +52,20 @@ def insert_once(text, marker, addition):
     return text.replace(marker, addition + marker, 1)
 
 
-def stage(directory: Path):
+def stage_granted_support(src: Path):
+    support = (src / 'closed_support.rs').read_text(encoding='utf-8')
+    begin = support.index('impl clocks::wall_clock::Guest for ClosedRuntime {')
+    end = support.index('impl filesystem::preopens::Guest for ClosedRuntime {', begin)
+    if digest(support[begin:end].encode()) != 'sha256:070bf719619bedf1a88ee34e46564d38d45de446f8d139e5e89914365f6fac03':
+        raise ValueError('rust-wasi-socket-clock-and-random-preimage')
+    (src / 'closed_support.rs').write_text(
+        support[:begin] + 'include!("granted_time_random.rs");\n' + support[end:], encoding='utf-8')
+    shutil.copyfile(ROOT / SDK / 'granted_time_random.rs', src / 'granted_time_random.rs')
+
+
+def stage(directory: Path, *, profile=PROFILE):
+    if profile not in WASI_SOCKETS:
+        raise ValueError('rust-wasi-socket-profile')
     src = directory / 'src'
     deps = directory / 'wit/deps'
     src.mkdir(parents=True)
@@ -50,6 +75,8 @@ def stage(directory: Path):
     shutil.copyfile(ROOT / SDK / 'lib.rs', src / 'lib.rs')
     for name, original in MODULES.items():
         shutil.copyfile(ROOT / SHARED / original, src / name)
+    if profile == WASI_WALL_ENTROPY:
+        stage_granted_support(src)
     for name in PLATFORM:
         shutil.copyfile(ROOT / 'wit/platform' / name / 'package.wit', deps / ('latent-' + name + '.wit'))
     for name, original in WIT.items():
@@ -59,6 +86,10 @@ def stage(directory: Path):
         text = text.replace('@0.2.6', '@' + WASI)
         if name == 'random':
             text += '\ninterface insecure-seed { insecure-seed: func() -> tuple<u64, u64>; }\n'
+        if profile == WASI_WALL_ENTROPY and name == 'random':
+            text = insert_once(text, '    get-random-bytes:', '    get-random-u64: func() -> u64;\n')
+        if profile == WASI_WALL_ENTROPY and name == 'clocks':
+            text = insert_once(text, '    now: func() -> datetime;', '    resolution: func() -> datetime;\n')
         if name == 'sockets':
             text = insert_once(text, '  enum ip-address-family {',
                 '  variant ip-address {\n    ipv4(ipv4-address),\n    ipv6(ipv6-address),\n  }\n\n')
@@ -69,13 +100,15 @@ def stage(directory: Path):
     world = insert_once(world, '    export wasi:io/poll',
         '    import latent:random/random@0.1.0;\n    export wasi:random/insecure-seed@0.2.9;\n'
         '    export wasi:sockets/ip-name-lookup@0.2.9;\n')
+    if profile == WASI_WALL_ENTROPY:
+        world = insert_once(world, '    export wasi:io/poll', '    import latent:clock/wall@0.1.0;\n')
     (directory / 'wit/world.wit').write_text(world, encoding='utf-8')
 
 
-def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wasm: Path, cargo_home: Path, fetch=False):
+def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wasm: Path, cargo_home: Path, fetch=False, profile=PROFILE):
     from tools.rust_capsule_build import Commands
 
-    stage(project)
+    stage(project, profile=profile)
     pins = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml').decode())
     environment = {'PATH': os.pathsep.join((str(rustc.parent), str(wasm.parent), os.defpath)),
         'HOME': str(output), 'CARGO_HOME': str(cargo_home), 'RUSTC': str(rustc),
@@ -102,27 +135,31 @@ def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wa
     return file_identity(component, 'socket-runtime')
 
 
-def observe(directory: Path):
-    component = file_identity(checked_path(directory / 'socket-runtime.wasm'), 'socket-runtime', RUNTIME_SIZE)
+def observe(directory: Path, *, profile=PROFILE):
+    if profile not in WASI_SOCKETS:
+        raise ValueError('rust-wasi-socket-profile')
+    expected_digest, expected_size = ((SECURE_RUNTIME_DIGEST, SECURE_RUNTIME_SIZE)
+                                      if profile == WASI_WALL_ENTROPY else (RUNTIME_DIGEST, RUNTIME_SIZE))
+    component = file_identity(checked_path(directory / 'socket-runtime.wasm'), 'socket-runtime', expected_size)
     wac = file_identity(checked_path(directory / 'wac'), 'component-composer', composer.SIZE)
-    if component['digest'] != RUNTIME_DIGEST or component['size'] != RUNTIME_SIZE:
+    if component['digest'] != expected_digest or component['size'] != expected_size:
         raise ValueError('rust-wasi-socket-runtime-identity')
     if wac['digest'] != composer.DIGEST or wac['size'] != composer.SIZE:
         raise ValueError('rust-wasi-socket-composer-identity')
-    return {'formatVersion': 1, 'profile': PROFILE, 'target': TARGET,
-            'recipeDigest': digest(source_inventory()), 'component': component, 'composer': wac}
+    return {'formatVersion': 1, 'profile': profile, 'target': TARGET,
+            'recipeDigest': digest(source_inventory(profile)), 'component': component, 'composer': wac}
 
 
-def prepare(output: Path, *, cargo: Path, rustc: Path, wasm: Path, wac: Path, cargo_home: Path, fetch=False):
+def prepare(output: Path, *, cargo: Path, rustc: Path, wasm: Path, wac: Path, cargo_home: Path, fetch=False, profile=PROFILE):
     original = file_identity(checked_path(wac), 'component-composer', composer.SIZE)
     if original['digest'] != composer.DIGEST or original['size'] != composer.SIZE:
         raise ValueError('rust-wasi-socket-composer-identity')
     output = fresh(checked_path(output))
     with tempfile.TemporaryDirectory(prefix='lsf-prepared-wasi-socket-') as work:
         build_component(Path(work), output, cargo=checked_path(cargo), rustc=checked_path(rustc),
-                        wasm=checked_path(wasm), cargo_home=checked_path(cargo_home), fetch=fetch)
+                        wasm=checked_path(wasm), cargo_home=checked_path(cargo_home), fetch=fetch, profile=profile)
     shutil.copyfile(wac, output / 'wac')
     (output / 'wac').chmod(0o700)
-    receipt = observe(output)
+    receipt = observe(output, profile=profile)
     write_json(output / 'INSTALL-COMPLETE.json', receipt)
     return receipt
