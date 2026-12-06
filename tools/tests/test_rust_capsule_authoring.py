@@ -139,6 +139,24 @@ class RustProjectTests(unittest.TestCase):
         self.assertEqual(value["limits"]["outboundRequests"], 0)
         self.assertEqual(json.loads(self.inputs["capsule-project.json"])["limits"]["memoryBytes"], 4_194_304)
 
+    def test_only_the_transaction_template_can_opt_in_to_result_retention(self):
+        slot = b'latent-guest = { path = "vendor/lsf/sdk/rust-guest"'
+        opted_in = b', features = ["transaction", "result-payload"] }'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = project.create(Path(temporary) / "project", "transactional-aggregate")
+            files = project.snapshot(root)
+            files["Cargo.toml"] = files["Cargo.toml"].replace(slot + b', features = ["transaction"] }', slot + opted_in)
+            self.assertIn(slot + opted_in, files["Cargo.toml"])
+            build.validate_project(files)
+        files["Cargo.toml"] = files["Cargo.toml"].replace(b'"result-payload"', b'"result-payload", "unreviewed"')
+        with self.assertRaisesRegex(ValueError, "pinned authoring recipe"):
+            build.validate_project(files)
+        stateless = self.files()
+        stateless["Cargo.toml"] = stateless["Cargo.toml"].replace(slot + b" }", slot + opted_in)
+        self.assertIn(slot + opted_in, stateless["Cargo.toml"])
+        with self.assertRaisesRegex(ValueError, "pinned authoring recipe"):
+            build.validate_project(stateless)
+
     def changed(self, filename, change):
         files = self.files()
         value = json.loads(files[filename])

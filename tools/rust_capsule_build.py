@@ -40,7 +40,7 @@ RECIPE += ("tools/guest_dependency_inputs.py", "tools/dev_workflow/__init__.py",
            "tools/dev_workflow/snapshot.py", "tools/dev_workflow/paths.py", "tools/dev_workflow/state.py",
            "tools/dev_workflow/windows.py")
 RECIPE += ("tools/transaction_guest_project.py", "tools/dev_workflow/transaction_binding.py")
-RECIPE += guest_compatibility_build.RECIPE
+RECIPE += (*guest_compatibility_build.RECIPE, guest_compatibility_build.RETENTION_SOURCE)
 RECIPE += guest_compatibility_context_build.RECIPE
 RECIPE += ('tools/guest_runtime_receipts.py',)
 RECIPE += ('tools/dev_workflow/executable_approval.py', 'tools/rust_compiler_environment.py')
@@ -333,14 +333,21 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
         raise ValueError("dependency patches and replacements cannot override the pinned SDK")
     expected = {"wit-bindgen": "=" + pins["toolchain"]["rust"]["dependencies"]["wit-bindgen"],
                 "latent-guest": {"path": "vendor/lsf/sdk/rust-guest"}}
+    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
+    if not isinstance(maintained, dict):
+        raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     if pins["template"]["name"] == "transactional-aggregate":
-        expected["latent-guest"]["features"] = ["transaction"]
+        sdk = maintained.get("latent-guest")
+        selected = sdk.get("features") if isinstance(sdk, dict) else None
+        features = ["transaction"]
+        if isinstance(selected, list) and "result-payload" in selected:
+            features.append("result-payload")
+        expected["latent-guest"]["features"] = features
     if standard.has_logging(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append('standard-logging')
     if standard.has_tcp(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append(standard.tcp_feature(runtime_profile))
-    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
-    if (not isinstance(maintained, dict) or any(maintained.get(name) != value for name, value in expected.items())
+    if (any(maintained.get(name) != value for name, value in expected.items())
             or not captured and maintained != expected):
         raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     # Other registry dependencies are allowed with exact direct versions and a

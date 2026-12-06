@@ -4,9 +4,17 @@ Typed Rust capability and ownership helpers inside a WebAssembly component. Publ
 
 The `transaction` feature selects the separately admitted transaction guest ABI. Application WIT imports, exact profile selection and deployment policy must all match the host.
 
-The optional `result-payload` feature exposes `Command::retain_local_result`.
-Import `latent:payloads/retention@0.1.0` and map it to
-`latent_guest::bindings::retention` in the application's bindings. Pass the
+Use `latent_guest::state::local_payload(value)` before passing a state value to
+`Command::put` or using it as an `Intent` payload. The host verifies the existing
+sealed object under the original command's local blob grant and stores the
+underlying value with its own durable reference. Give the same helper the
+original media type, metadata and bytes you would use for an inline value.
+
+Add the optional `result-payload` feature alongside `transaction` in the
+generated aggregate project's Cargo dependency to expose `Command::retain_local_result`.
+Import `latent:blob/blob@0.2.0` and `latent:payloads/retention@0.1.0`. Map them
+to `latent_guest::bindings::blob` and `latent_guest::bindings::retention` in the
+application's bindings. Pass the
 reference to an existing local immutable object containing the exact encoded
 terminal result. The host checks custody under the original command's authority
 and verifies the result before committing. See the
