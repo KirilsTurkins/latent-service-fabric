@@ -140,7 +140,7 @@ class SdkGraphTests(unittest.TestCase):
         stock = next(row for row in records if row["path"] == smtp)
         packages = tomllib.loads(read_file(root, smtp).decode())["package"]
         self.assertEqual((stock["coverage"], stock["packages"]), ("RustSec", len(packages)))
-        self.assertIn(("lettre", "0.11.23"), {(p["name"], p["version"]) for p in packages})
+        self.assertIn(("lettre", "0.11.25"), {(p["name"], p["version"]) for p in packages})
         paths = tracked_paths(root)
         for missing in (runtime, entry["lock"], smtp):
             with self.subTest(missing=missing), patch("tools.security_inventory.tracked_paths",
