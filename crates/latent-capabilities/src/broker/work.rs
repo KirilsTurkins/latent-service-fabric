@@ -1,7 +1,7 @@
 use super::session::{HandleEntryOwner, SessionCoreOwner, StatsOwner};
 use super::{
     busy, capacity, denied, error, stopped, CapabilitySession, Charge, GuestCapabilityHandle, Kind,
-    PlatformError,
+    PlatformError, RetiredCapabilitySession,
 };
 use latent_core::{ActivationBudget, BudgetDimension, BudgetReservationGroup, PlatformErrorCode};
 use latent_policy::capability::ResourceTarget;
@@ -242,6 +242,47 @@ impl Work {
 pub struct ProviderCall {
     work: Option<Work>,
 }
+
+/// Retains the exact completed blob read's source for command acceptance.
+/// It can only check current authority over bytes the provider already opened.
+pub struct RetainedBlobRead {
+    session: SessionCoreOwner,
+    row: HandleEntryOwner,
+    dimensions: (u64, u64),
+    deadline: Instant,
+}
+
+impl RetainedBlobRead {
+    pub fn check_retired(&self, retired: &RetiredCapabilitySession) -> Result<(), PlatformError> {
+        let core = &self.session;
+        retired.check(core)?;
+        let ResourceTarget::Blob { namespace } = self.row.resource.target() else {
+            return Err(denied());
+        };
+        let live = core.owner.live.try_read().map_err(|_| busy())?;
+        let binding = &core.plan.bindings[self.row.binding];
+        let installed = binding.provider.live.try_read().map_err(|_| busy())?;
+        let _scope = core.active_call_scope.try_read().map_err(|_| busy())?;
+        if !*live || !*installed || core.state.is_poisoned() {
+            return Err(denied());
+        }
+        let decision = core.retired_blob_decision(self.row.binding, namespace, self.dimensions)?;
+        core.plan.with_routes(&mut || {
+            let dependencies = core.plan.dependencies_for(self.row.binding);
+            core.owner
+                .policies
+                .observe_current_dependencies(&decision, dependencies)?;
+            retired.check(core)?;
+            if core.owner.clock.monotonic_now() >= self.deadline {
+                return Err(error(
+                    PlatformErrorCode::DeadlineExceeded,
+                    "capability-call-deadline",
+                ));
+            }
+            Ok(())
+        })
+    }
+}
 /// Bounded owned preparation for asynchronous host adapters. Only `dispatch`
 /// exposes the affine provider call, after any required journal admission and
 /// the final authority recheck. No public DTO can construct this owner.
@@ -331,6 +372,29 @@ impl OwnedCapabilityResponse {
     }
 }
 impl ProviderCall {
+    pub(super) fn retain_completed_blob_read(&mut self) -> Result<RetainedBlobRead, PlatformError> {
+        self.check()?;
+        let work = self.work.as_ref().expect("affine call");
+        let binding = &work.session.plan.bindings[work.row.binding];
+        if binding.provider.capability != super::blob::BLOB_CAPABILITY
+            || work.row.operation != "open"
+            || !matches!(work.row.resource.target(), ResourceTarget::Blob { .. })
+            || work.stream_budget.is_some()
+            || work.pending_budget.is_some()
+        {
+            return Err(denied());
+        }
+        Ok(RetainedBlobRead {
+            session: work.session.clone(),
+            row: work.row.clone(),
+            dimensions: super::stream_budget::policy_bytes(
+                work.input_size,
+                work.maximum_output_bytes,
+                None,
+            )?,
+            deadline: work.deadline,
+        })
+    }
     pub(super) fn is_original_stream_connect(&self) -> bool {
         let work = self.work.as_ref().expect("affine call");
         let provider = &work.session.plan.bindings[work.row.binding].provider;

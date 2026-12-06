@@ -4,7 +4,10 @@ use super::{
     checkpoint, execute, map, reference_digest, validate_reference, Arc, BlobError, BlobFuture,
     BlobReference, CapabilityCallCost, CapabilitySession, Inner, LocalBlobProvider,
 };
-use latent_capabilities::broker::{pools::PoolAdmission, SessionResourceTableReservation};
+use latent_capabilities::broker::{
+    pools::PoolAdmission, RetainedBlobRead, RetiredCapabilitySession,
+    SessionResourceTableReservation,
+};
 use latent_state::payload_references::LocalPayloadIdentity;
 
 pub struct CapturedLocalPayload {
@@ -12,6 +15,7 @@ pub struct CapturedLocalPayload {
     pin: crate::local::LocalDurablePin,
     inner: Arc<Inner>,
     binding: SessionResourceTableReservation,
+    original_read: RetainedBlobRead,
     identity: LocalPayloadIdentity,
 }
 impl CapturedLocalPayload {
@@ -66,6 +70,14 @@ impl CapturedLocalPayload {
     pub fn matches_provider(&self, session: &CapabilitySession) -> Result<bool, BlobError> {
         Ok(session.uses_provider(&self.inner.installed.reference())?)
     }
+
+    pub fn check_retired_custody(
+        &self,
+        session: &RetiredCapabilitySession,
+    ) -> Result<(), BlobError> {
+        self.original_read.check_retired(session)?;
+        Ok(())
+    }
 }
 impl LocalBlobProvider {
     /// The existing open operation authorizes and audits exact caller/binding,
@@ -109,6 +121,7 @@ impl LocalBlobProvider {
                 })
                 .await?;
                 let pin = completed.value?;
+                let original_read = completed.call.io().retain_completed_blob_read()?;
                 let identity = pin
                     .identity(
                         &inner.logical_id,
@@ -119,6 +132,7 @@ impl LocalBlobProvider {
                     pin,
                     inner,
                     binding,
+                    original_read,
                     identity,
                 })
             })?;

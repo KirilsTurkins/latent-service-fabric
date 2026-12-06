@@ -2110,6 +2110,96 @@ async fn closed_bound_session_cannot_cross_final_payload_acceptance() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
+    use latent_policy::capability::{MutationRequest, RecordKind};
+    use std::time::{Duration, Instant};
+
+    for revoke in [false, true] {
+        let fixture = Fixture::new();
+        let claim = fixture.claim("retired-guest-payload");
+        let view = fixture.state.snapshot().unwrap();
+        let envelope = CompleteEnvelope::success(
+            &view,
+            claim,
+            None,
+            vec![],
+            value(b"body"),
+            &fixture.effects,
+            time(200),
+        )
+        .unwrap();
+        let payload = fixture.capture().await;
+        let identity = payload.identity().clone();
+        let observer = fixture.session.observer();
+        let retired = fixture.session.retire_for_completion().unwrap();
+        let envelope = envelope
+            .attach_retired_payloads(
+                &view,
+                retired,
+                vec![PayloadAttachment {
+                    target: PayloadAttachmentTarget::Result,
+                    payload,
+                }],
+            )
+            .unwrap();
+        drop(view);
+        assert!(observer.retained_handles() > 0);
+        if revoke {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let revision = fixture
+                .authority
+                .policies
+                .get("a", RecordKind::Policy, "payload-policy", 4096, deadline)
+                .unwrap()
+                .value()
+                .as_ref()
+                .unwrap()
+                .revision;
+            fixture
+                .authority
+                .policies
+                .mutate(
+                    MutationRequest {
+                        tenant: "a",
+                        actor: "operator",
+                        id: "payload-policy",
+                        kind: RecordKind::Policy,
+                        operation_id: "revoke-completed-open",
+                        expected_revision: revision,
+                        document: None,
+                    },
+                    deadline,
+                    |_| Ok(()),
+                )
+                .unwrap();
+        }
+        let disposition = envelope.publish_with_payloads(&fixture.state, |_, payloads| {
+            assert!(!revoke, "revoked original blob grant reached acceptance");
+            assert_eq!(payloads[0].identity(), &identity);
+            Ok(())
+        });
+        if revoke {
+            assert!(matches!(
+                disposition,
+                PreparedDisposition::KnownNotCommitted {
+                    reason: AtomicError::PermissionDenied,
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(disposition, PreparedDisposition::Confirmed { .. }));
+        }
+        drop(disposition);
+        let view = fixture.state.snapshot().unwrap();
+        assert_eq!(
+            latent_state::payload_references::physical_owner_count(&view, &identity).unwrap(),
+            (!revoke).then_some(1)
+        );
+        assert!(observer.is_quiescent());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn same_store_label_does_not_bind_a_different_engine_view() {
     let fixture = Fixture::new();
     let claim = fixture.claim("foreign-store-view");

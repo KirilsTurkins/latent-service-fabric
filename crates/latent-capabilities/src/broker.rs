@@ -56,10 +56,12 @@ pub use provider::{
 };
 pub use runtime::ActivationCapabilityRuntime;
 pub use session::{
-    CapabilitySession, CapabilitySessionObserver, GuestCapabilityHandle,
+    CapabilitySession, CapabilitySessionObserver, GuestCapabilityHandle, RetiredCapabilitySession,
     SessionResourceTableReservation,
 };
-pub use work::{CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall};
+pub use work::{
+    CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall, RetainedBlobRead,
+};
 
 use ownership::{Charge, Counters, Kind};
 
