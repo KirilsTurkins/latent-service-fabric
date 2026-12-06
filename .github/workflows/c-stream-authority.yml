@@ -62,6 +62,9 @@ on:
       - 'tools/c_libcurl_mbedtls.py'
       - 'tools/c_libcurl_configure.py'
       - 'tools/c_libcurl_fixture.py'
+      - 'tools/qualify_c_hiredis.py'
+      - 'tools/c_hiredis_*.py'
+      - 'tools/fixtures/c-hiredis/**'
       - 'tools/c_libcurl_named_ipv4.py'
       - 'tools/c_libcurl_smtp.py'
       - 'tools/c_libcurl_starttls.py'
@@ -170,6 +173,17 @@ jobs:
           python3 -B tools/qualify_c_libcurl.py --guest-tls "$crypto" --archive "$archive" --native "$RUNNER_TEMP/c-stream-native" \
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-libcurl-guest-https"
+      - name: Compare stock and signed hiredis clients on the installed stream node
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/hiredis-v1.5.1.tar.gz"
+          curl --proto '=https' --tlsv1.2 --fail --show-error --silent --location --retry 3 \
+            --max-time 120 --max-filesize 1048576 --output "$archive" \
+            https://codeload.github.com/redis/hiredis/tar.gz/644e39907c7722a992a51e54f892f4d416a910bd
+          python3 -B tools/qualify_c_hiredis.py --archive "$archive" --native "$RUNNER_TEMP/c-stream-native" \
+            --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
+            --output "$RUNNER_TEMP/c-hiredis"
       - name: Build the ordinary C application and run both policy interfaces on the installed node
         shell: bash
         run: |
@@ -209,6 +223,10 @@ jobs:
             ${{ runner.temp }}/rust-wasi-smtp/*/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-wasi-smtp/*/authoring/rust-wasi-socket-composition.json
             ${{ runner.temp }}/rust-wasi-smtp/*/signed/controls/rust-smtp-*.json
+            ${{ runner.temp }}/c-hiredis/qualification.json
+            ${{ runner.temp }}/c-hiredis/client-*/stock.json
+            ${{ runner.temp }}/c-hiredis/client-*/node/*.json
+            ${{ runner.temp }}/c-hiredis/client-*/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/qualified.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/controls/rust-tcp-*.json

@@ -80,14 +80,14 @@ def redirect_exchange(peers, destination, *, follow, repeat=False):
 
 
 def stream_operator(client, native, work, descriptor, publication, destinations, *, named_ipv4=False,
-                    service=authority.SERVICE, wall_time_millis=5000):
+                    service=authority.SERVICE, wall_time_millis=5000, policy_id='curl-tcp'):
     state = work / 'stream-state'
     state.mkdir(mode=0o700)
     selected = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                             'configurationDigest', 'configurationEpoch')}
     return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state, deadline=client.deadline),
         node=NODE_ID, tenant='examples', consumer=service, provider=selected, publication=publication,
-        principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id='curl-tcp',
+        principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id=policy_id,
         operations=['connect', 'ready', 'read', 'write', 'close', *(['resolve-ipv4'] if named_ipv4 else [])],
         ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': wall_time_millis})
 

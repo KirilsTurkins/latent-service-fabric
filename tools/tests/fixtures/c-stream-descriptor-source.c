@@ -197,6 +197,14 @@ __attribute__((export_name("descriptor_controls"))) int descriptor_controls(void
     CHECK(getsockopt(current_fd,SOL_SOCKET,SO_RCVTIMEO,&socket_type,&socket_type_len)==-1 && lsf_test_errno==ENOTSUP);
     CHECK(host_calls==calls_before);
     CHECK(setsockopt(-1,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==-1 && lsf_test_errno==EBADF);
+    int nodelay = 1;
+    CHECK(setsockopt(current_fd,IPPROTO_TCP,TCP_NODELAY,&nodelay,sizeof(nodelay))==0);
+    nodelay=0;
+    CHECK(setsockopt(current_fd,IPPROTO_TCP,TCP_NODELAY,&nodelay,sizeof(nodelay))==-1 && lsf_test_errno==ENOTSUP);
+    CHECK(setsockopt(current_fd,IPPROTO_TCP,TCP_NODELAY,&nodelay,1)==-1 && lsf_test_errno==EINVAL);
+    socklen_t opt_size=sizeof(nodelay);
+    CHECK(getsockopt(current_fd,IPPROTO_TCP,TCP_NODELAY,&nodelay,&opt_size)==0 && nodelay==1);
+    CHECK(host_calls==calls_before);
     struct sockaddr_in observed_peer = {0};
     socklen_t peer_length = 1;
     CHECK(getpeername(current_fd, (struct sockaddr *)&observed_peer, &peer_length) == -1 &&
