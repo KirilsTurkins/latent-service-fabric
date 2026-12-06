@@ -408,27 +408,63 @@ static int sync_rw_try(void *object,int writer,int blocking) {
     }
     sync_rw_write(object,value);__atomic_signal_fence(__ATOMIC_ACQUIRE);return 0;
 }
+static int sync_rw_queue(void *object,struct sync_rw_wait *node) {
+    struct sync_rwlock value=sync_rw_read(object);
+    if (!sync_rw_valid(value)) return EINVAL;
+    if (value.waiters>=RECORD_LIMIT+1u) return EAGAIN;
+    node->wait.linked=1;
+    if (value.tail) value.tail->next=&node->wait;else value.head=&node->wait;
+    value.tail=&node->wait;++value.waiters;
+    sync_rw_write(object,value);
+    return 0;
+}
+
+/* Commit exactly one grant before exposing the continuation. A timer stop
+ * can suspend, so never retain the next waiter's stack address across it. */
+static void sync_rw_notify_head(void *object,struct sync_rwlock value) {
+    struct sync_rw_wait *node=(struct sync_rw_wait *)value.head;
+    require(node && value.waiters && !value.writer);
+    value.head=node->wait.next;
+    if (!value.head) value.tail=NULL;
+    --value.waiters;
+    node->wait.next=NULL;node->wait.linked=0;
+    if (node->writer) {
+        require(!value.readers);
+        value.writer=(uint32_t)(uintptr_t)node->wait.thread;
+    } else {
+        require(value.readers<UINT32_MAX);
+        ++value.readers;
+    }
+    sync_rw_write(object,value);
+    sync_notify(&node->wait);
+}
+
+static void sync_rw_acquired(void *object,int writer) {
+    struct sync_rwlock value=sync_rw_read(object);
+    require(sync_rw_valid(value) &&
+        (writer ? value.writer==sync_identity() : value.readers!=0));
+    __atomic_signal_fence(__ATOMIC_ACQUIRE);
+    /* The current reader owns the lock until its caller can unlock. Offer
+     * the next queued reader shared ownership before returning to that caller.
+     * Each new reader sees the current queue after any intervening timeout. */
+    if (!writer && value.head && !((struct sync_rw_wait *)value.head)->writer &&
+            value.readers<UINT32_MAX)
+        sync_rw_notify_head(object,value);
+}
+
 static int sync_rw_lock(void *object,int writer) {
     int error=sync_rw_try(object,writer,1);
     if (error!=EBUSY) return error;
     struct sync_rw_wait node={.writer=(unsigned)writer};
     error=sync_begin(&node.wait);
     if (error) return error;
-    /* Admission can suspend: recheck the actual lock before publishing. */
     error=sync_rw_try(object,writer,1);
     if (error==EBUSY) {
-        struct sync_rwlock value=sync_rw_read(object);
-        if (!sync_rw_valid(value)) error=EINVAL;
-        else if (value.waiters>=RECORD_LIMIT+1u) error=EAGAIN;
-        else {
-            node.wait.next=NULL;node.wait.linked=1;node.wait.notified=0;
-            if (value.tail) value.tail->next=&node.wait;else value.head=&node.wait;
-            value.tail=&node.wait;++value.waiters;sync_rw_write(object,value);
+        error=sync_rw_queue(object,&node);
+        if (!error) {
             sync_await(&node.wait);
-            value=sync_rw_read(object);
-            require(!node.wait.linked && sync_rw_valid(value) &&
-                (writer ? value.writer==sync_identity() : value.readers!=0));
-            __atomic_signal_fence(__ATOMIC_ACQUIRE);error=0;
+            require(node.wait.notified && !node.wait.linked);
+            sync_rw_acquired(object,writer);
         }
     }
     sync_end(&node.wait);return error;
@@ -443,30 +479,8 @@ static int sync_rw_unlock(void *object) {
     } else if (value.readers) --value.readers;
     else return EPERM;
     __atomic_signal_fence(__ATOMIC_RELEASE);
-    struct sync_wait *ready=NULL,*last=NULL;
-    if (!value.writer && !value.readers && value.head) {
-        unsigned writer=((struct sync_rw_wait *)value.head)->writer;
-        do {
-            struct sync_wait *next=value.head;
-            if (!next || ((struct sync_rw_wait *)next)->writer!=writer) break;
-            value.head=next->next;require(value.waiters);--value.waiters;
-            next->next=NULL;next->linked=0;
-            if (last) last->next=next;else ready=next;
-            last=next;
-            if (writer) { value.writer=(uint32_t)(uintptr_t)next->thread;break; }
-            ++value.readers;
-        } while (value.head);
-        if (!value.head) value.tail=NULL;
-    }
-    sync_rw_write(object,value);
-    while (ready) {
-        struct sync_wait *next=ready->next;ready->next=NULL;
-#if LSF_C_TIMED_CLOCK
-        /* This port admits untimed rwlock waiters only. */
-        require(!token_live(ready->timer));
-#endif
-        sync_notify(ready);ready=next;
-    }
+    if (!value.readers && value.head) sync_rw_notify_head(object,value);
+    else sync_rw_write(object,value);
     return 0;
 }
 int pthread_rwlock_init(pthread_rwlock_t *restrict object,const pthread_rwlockattr_t *restrict attr) {
@@ -490,15 +504,25 @@ int pthread_rwlock_wrlock(pthread_rwlock_t *object) { int saved=errno,error=sync
 int pthread_rwlock_tryrdlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_try(object,0,0);errno=saved;return error; }
 int pthread_rwlock_trywrlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_try(object,1,0);errno=saved;return error; }
 int pthread_rwlock_unlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_unlock(object);errno=saved;return error; }
-/* An immediately available lock does not require clock or Wait authority.
- * A contended timed wait is still unsupported; never advertise a timeout. */
+#if LSF_C_TIMED_CLOCK
+static int sync_rw_timed_wait(void *,int,const struct timespec *);
+#endif
+static int sync_rw_timed(void *object,int writer,const struct timespec *deadline) {
+    int saved=errno,error=sync_rw_try(object,writer,1);
+    if (error==EBUSY) {
+#if LSF_C_TIMED_CLOCK
+        error=sync_rw_timed_wait(object,writer,deadline);
+#else
+        (void)deadline;error=ENOTSUP;
+#endif
+    }
+    errno=saved;return error;
+}
 int pthread_rwlock_timedrdlock(pthread_rwlock_t *restrict object,const struct timespec *restrict deadline) {
-    (void)deadline;int saved=errno,error=sync_rw_try(object,0,1);errno=saved;
-    return error==EBUSY?ENOTSUP:error;
+    return sync_rw_timed(object,0,deadline);
 }
 int pthread_rwlock_timedwrlock(pthread_rwlock_t *restrict object,const struct timespec *restrict deadline) {
-    (void)deadline;int saved=errno,error=sync_rw_try(object,1,1);errno=saved;
-    return error==EBUSY?ENOTSUP:error;
+    return sync_rw_timed(object,1,deadline);
 }
 #endif
 
@@ -901,6 +925,48 @@ static void sync_remove(struct sync_wait **head,struct sync_wait **tail,uint32_t
     if (*tail==node) *tail=previous;
     --*count;node->linked=0;node->next=NULL;
 }
+#if defined(LSF_C_RWLOCKS) && LSF_C_RWLOCKS
+static int sync_rw_timed_wait(void *object,int writer,const struct timespec *deadline) {
+    if (!deadline) return EINVAL;
+    struct timespec limit=*deadline;
+    uint64_t nanos;
+    int error=sync_remaining(0,&limit,&nanos);
+    if (error || !nanos) return error?error:ETIMEDOUT;
+
+    struct sync_rw_wait node={.writer=(unsigned)writer};
+    error=sync_begin(&node.wait);
+    if (error) return error;
+    error=sync_rw_try(object,writer,1);
+    if (error!=EBUSY) goto done;
+    error=sync_remaining(0,&limit,&nanos);
+    if (error) goto done;
+    if (!nanos) { error=ETIMEDOUT;goto done; }
+    error=sync_timer_start(&node.wait,nanos);
+    if (error) goto done;
+    error=sync_rw_try(object,writer,1);
+    if (error!=EBUSY) goto done;
+    error=sync_rw_queue(object,&node);
+    if (error) goto done;
+
+    int parked;
+    error=sync_timer_outcome(&node.wait,&parked);
+    if (error) {
+        require(error==ETIMEDOUT || error==EAGAIN);
+        struct sync_rwlock value=sync_rw_read(object);
+        require(sync_rw_valid(value));
+        sync_remove(&value.head,&value.tail,&value.waiters,&node.wait);
+        sync_rw_write(object,value);
+        /* A reader can acquire shared ownership while an earlier reader is
+         * still completing its handoff. No expired node remains in the queue. */
+        if (error==ETIMEDOUT && !writer && !value.writer)
+            error=sync_rw_try(object,0,1);
+    } else require(node.wait.notified && !node.wait.linked);
+    if (!error) sync_rw_acquired(object,writer);
+    if (parked) wake(node.wait.thread->task);
+done:
+    sync_end(&node.wait);return error;
+}
+#endif
 #if defined(LSF_C_SEMAPHORES) && LSF_C_SEMAPHORES
 static int sync_sem_timed(sem_t *object,const struct timespec *deadline) {
     if (!deadline) return EINVAL;
