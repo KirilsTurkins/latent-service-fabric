@@ -280,6 +280,18 @@ retained native binary bytes were not independently rehashed. These finite
 programmes do not qualify the full #690 HTTP/lifecycle/cancellation/uncertain-POST
 matrix or the complete C cost model.
 
+## Paused libcurl response callbacks
+
+The receive callback may return `CURL_WRITEFUNC_PAUSE` to suspend delivery.
+When the progress callback calls `curl_easy_pause(handle, CURLPAUSE_CONT)`,
+libcurl can invoke the receive callback again before `curl_easy_pause` returns.
+Keep its userdata and destination buffer alive through that call. In the signed
+and native clients, the callback accepted the same five binary bytes exactly
+once after resumption. When it rejected the redelivery, `curl_easy_pause`
+returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
+and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
+[Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash
@@ -492,15 +504,3 @@ commands. These are pre-compilation input-validation observations, labelled
 `model`; they do not claim guest execution. Unknown compiler failures and guest
 process/syscall assumptions remain unresolved rather than inferred from names.
 This reporting does not qualify general C++, POSIX, sockets or the full C runtime.
-
-### Paused libcurl response callbacks
-
-The receive callback may return `CURL_WRITEFUNC_PAUSE` to suspend delivery.
-When the progress callback calls `curl_easy_pause(handle, CURLPAUSE_CONT)`,
-libcurl can invoke the receive callback again before `curl_easy_pause` returns.
-Keep its userdata and destination buffer alive through that call. In the signed
-and native clients, the callback accepted the same five binary bytes exactly
-once after resumption. When it rejected the redelivery, `curl_easy_pause`
-returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
-and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
-[Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
