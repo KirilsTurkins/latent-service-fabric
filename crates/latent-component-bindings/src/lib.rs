@@ -110,6 +110,12 @@ pub mod transaction_guest {
     include!(concat!(env!("OUT_DIR"), "/transaction_guest.rs"));
 }
 
+#[cfg(all(target_arch = "wasm32", feature = "guest-result-payload"))]
+pub mod result_payload_guest {
+    //! Optional result retention borrows the existing nominal transaction resource.
+    include!(concat!(env!("OUT_DIR"), "/result_payload_guest.rs"));
+}
+
 #[cfg(target_arch = "wasm32")]
 pub mod web_guest {
     //! Exact inbound application records and the existing trusted context API.

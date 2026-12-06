@@ -13,6 +13,7 @@ workspace = true
 [features]
 default = []
 transaction = ["latent-component-bindings/guest-transaction"]
+result-payload = ["transaction", "latent-component-bindings/guest-result-payload"]
 standard-logging = ["dep:latent-standard-stdio"]
 standard-tcp = ["dep:latent-standard-network"]
 standard-tcp-nonblocking = ["standard-tcp", "latent-standard-network/nonblocking"]

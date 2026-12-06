@@ -29,6 +29,26 @@ impl Command {
         raw::put(&self.0, key, value).await
     }
 
+    /// Attach an existing local immutable object to the original command's result.
+    /// The host verifies the object against the exact terminal value at commit.
+    #[cfg(feature = "result-payload")]
+    pub async fn retain_local_result(
+        &mut self,
+        reference: crate::blob::BlobReference,
+    ) -> Result<(), StateError> {
+        use crate::bindings::retention::{retain_result, LocalResult};
+
+        retain_result(
+            &self.0,
+            LocalResult {
+                digest: reference.digest,
+                size: reference.size,
+                media_type: reference.media_type,
+            },
+        )
+        .await
+    }
+
     pub async fn delete(&mut self, key: Vec<u8>) -> Result<(), StateError> {
         raw::delete(&self.0, key).await
     }
