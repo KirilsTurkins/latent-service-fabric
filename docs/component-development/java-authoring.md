@@ -684,3 +684,19 @@ CompletableFuture/shutdown-rejection calls. All returned `42`, created fresh
 Stores and retired the seven reported idle counters. Actual JDK/source/model
 controls passed. The exercised scheduling paths passed; broader scheduler
 APIs, GC, full cost/profile qualification and whole #741 remain open.
+
+### Buffer lifetime across a scheduled mail task
+
+A scheduled callback can retain an application buffer while it waits on an
+ordinary Angus Mail socket. The stock JDK 25 and the signed TeaVM component
+both retained a 256 KiB array through a collection while the task was queued.
+After the peer released the read, the callback verified all 262,144 bytes.
+Once the future completed and the executor shut down, another collection
+cleared the weak reference to the array. Each collection also cleared its
+own independent weak reference.
+
+The node observed one pending read, one granted connection and four committed
+stream operations. Its activation memory meter peaked at 14,776,854 bytes.
+Broker, I/O and connection counters returned to zero. The measured process
+memory, compiler heap setting and peer events are recorded alongside the
+stock result. [Scheduled buffer measurements](../testing/evidence/java-scheduled-mail-buffer-lifetime-2026-12-06.json)
