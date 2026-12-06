@@ -50,7 +50,12 @@ final class CapturedMailBuffer {
 
     private static Pending submit(ScheduledExecutorService executor, Gate gate, String host, int port) {
         byte[] retained = new byte[256 * 1024];
-        for (int i = 0; i < retained.length; i++) retained[i] = (byte)(31 * i + 7);
+        // The byte pattern repeats every 256 entries. Copying initialized bytes
+        // keeps the queued buffer identical across different host CPU speeds.
+        for (int i = 0; i < 256; i++) retained[i] = (byte)(31 * i + 7);
+        for (int filled = 256; filled < retained.length; filled *= 2) {
+            System.arraycopy(retained, 0, retained, filled, filled);
+        }
         WeakReference<byte[]> observer = new WeakReference<>(retained);
         ScheduledFuture<String> result = executor.schedule(() -> {
             gate.await();
@@ -58,8 +63,8 @@ final class CapturedMailBuffer {
                 socket.setSoTimeout(3500);
                 socket.getOutputStream().write(new byte[]{45, 46});
                 if (socket.getInputStream().read() != 47) throw new IOException("missing gate reply");
-                return SocketSchedulerCost.checksum(retained);
             }
+            return SocketSchedulerCost.checksum(retained);
         }, 20, TimeUnit.MILLISECONDS);
         return new Pending(result, observer);
     }
@@ -80,13 +85,13 @@ final class CapturedMailBuffer {
             return pending.bytes;
         } finally {
             executor.shutdown();
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS))
+                throw new IllegalStateException("scheduled worker did not terminate");
         }
     }
 
     static String run(String host, int port) throws Exception {
         WeakReference<byte[]> bytes = runWorker(host, port);
-        // Let the completion callback return on the selected single-cell scheduler.
-        Thread.sleep(1);
         collect();
         if (bytes.get() != null) throw new IllegalStateException("completed capture retained");
         return "queued-live/retired-cleared/262144/33423360";
