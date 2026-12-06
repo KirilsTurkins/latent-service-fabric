@@ -12,7 +12,7 @@ use latent_ingress::http::{self, Delivery, DeliveryFence, HttpError, Invocation,
 use latent_node::{
     transaction_runtime::{
         NativeTransactionAdmission, TransactionAdmissionOwners, TransactionIngressFence,
-        TransactionInstallation, TransactionOutcomeValidator,
+        TransactionInstallation, TransactionOutcomeValidator, DEFERRED_GUEST_CLEANUP_DISPOSITION,
     },
     ActivationReceipt,
 };
@@ -408,7 +408,10 @@ fn success(value: i::Success) -> Result<ResultValue, u16> {
 fn host_metadata<'a>(values: impl IntoIterator<Item = (&'a String, &'a String)>) -> bool {
     values.into_iter().all(|(key, value)| match key.as_str() {
         "cell-id" => value.len() <= 256 && !value.chars().any(char::is_control),
-        "cell-disposition" => matches!(value.as_str(), "released" | "quarantined"),
+        "cell-disposition" => matches!(
+            value.as_str(),
+            "released" | "quarantined" | DEFERRED_GUEST_CLEANUP_DISPOSITION
+        ),
         _ => false,
     })
 }

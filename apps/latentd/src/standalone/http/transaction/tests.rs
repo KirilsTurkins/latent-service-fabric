@@ -44,6 +44,48 @@ fn promised_http_result_rejects_unrepresentable_body_media_and_headers() {
 }
 
 #[test]
+fn http_commit_and_recovery_accept_deferred_guest_cleanup_metadata() {
+    let mut outcome = success(2);
+    let ActivationOutcome::Succeeded(value) = &mut outcome else {
+        unreachable!()
+    };
+    value.metadata.insert("cell-id".into(), "cell-1".into());
+    value.metadata.insert(
+        "cell-disposition".into(),
+        DEFERRED_GUEST_CLEANUP_DISPOSITION.into(),
+    );
+    let retained = i::Success {
+        payload: value.output.as_ref().to_vec().into(),
+        media_type: value.output_media_type.clone(),
+        metadata: value.metadata.clone().into_iter().collect(),
+        ..Default::default()
+    };
+    assert!(HttpResultValidator.validate(&outcome).is_ok());
+
+    let (status, body) = project(
+        t::LookupCommandResponse {
+            command: Some(t::CommandInspection {
+                command_id: "c".repeat(64),
+                attempt_id: "1".into(),
+                outcome: t::CommandOutcome::Committed as i32,
+                retained_result: Some(t::command_inspection::RetainedResult::Success(retained)),
+                ..Default::default()
+            }),
+        }
+        .into(),
+    )
+    .unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(
+        body.result.as_ref().unwrap().body_base64,
+        STANDARD.encode(b"  ")
+    );
+    assert!(!serde_json::to_string(&body)
+        .unwrap()
+        .contains(DEFERRED_GUEST_CLEANUP_DISPOSITION));
+}
+
+#[test]
 fn durable_receipt_status_is_independent_of_application_body_availability() {
     for (outcome, status, disposition) in [
         (t::CommandOutcome::Committed, 200, "committed"),
