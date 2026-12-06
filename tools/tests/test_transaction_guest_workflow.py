@@ -114,7 +114,7 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(selected["hostAbi"], common.TRANSACTION_HOST_ABI)
                 self.assertEqual(selected["artifacts"]["transactionBinding"], "output/transaction-binding.json")
                 cases = json.loads((captured / "tests/scenarios.json").read_bytes())["scenarios"]
-                self.assertEqual(len(cases), 2)
+                self.assertEqual(len(cases), 3)
                 self.assertIn("transactional-state", cases[0]["requires"])
                 self.assertEqual(cases[0]["transactionQuery"]["namespace"], "transactional-aggregate")
                 self.assertEqual(cases[0]["transactionQuery"]["incarnation"], "1")
@@ -124,6 +124,12 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertIn("transactional-command", command["requires"])
                 self.assertEqual(command["transactionCommand"]["expectedEffectCount"], 1)
                 self.assertEqual(json.loads((captured / command["input"]).read_bytes()), [{"delta": 1, "reject": False}])
+                rejected = cases[2]
+                self.assertEqual(rejected["id"], "transactional-aggregate-reject")
+                self.assertFalse(rejected["required"])
+                self.assertEqual(rejected["expect"], {"category": "declared-error"})
+                self.assertEqual(rejected["transactionCommand"]["expectedEffectCount"], 0)
+                self.assertEqual(json.loads((captured / rejected["input"]).read_bytes()), [{"delta": 1, "reject": True}])
                 self.assertNotIn("execution", cases[0])
                 if language == "rust":
                     other = payload / "default"
@@ -267,6 +273,32 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             self.assertIsNone(journal.read()["pending"])
             self.assertEqual(len(journal.read()["history"]), 1)
 
+    def test_rejection_case_requires_a_durable_rejection_without_business_writes_or_effects(self):
+        from tools.dev_workflow import node_transaction_command as tx
+
+        case = transaction_command_case()
+        case["expect"] = {"category": "declared-error"}
+        case["transactionCommand"]["expectedEffectCount"] = 0
+        record = synthetic_transaction({"id": "original-key"})["data"]["command"]
+        rejected = {**record, "outcome": tx.REJECTED, "applicationStateCommitted": False, "commit": None}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "invoke.json").write_bytes(b"[]")
+            plan = {"schemaVersion": "latent.dev.scenarios.v1", "scenarios": [case]}
+            for command, passes in (
+                (rejected, True),
+                ({**rejected, "metadataDurable": False}, False),
+                ({**rejected, "applicationStateCommitted": True}, False),
+                ({**rejected, "outcome": tx.ABORTED}, False),
+                ({**rejected, "commit": record["commit"]}, False),
+            ):
+                with self.subTest(disposition=command["outcome"], passes=passes):
+                    response = {"category": "declared-error", "outcomeKnown": True,
+                                "data": {"transactionCommand": tx.summarize(command)}}
+                    report = scenarios.run(plan, root, "node", [case["id"]], lambda *_: response, {},
+                                           supported=set(case["requires"]))
+                    self.assertEqual(report["passed"], passes)
+
     def test_transaction_recovery_uses_the_original_key_without_resubmitting(self):
         from tools.dev_workflow import effects, node_transaction_command as tx, paths
         from tools.dev_workflow.journal import Journal
@@ -347,24 +379,54 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(cli.call.call_args.args[-3:], (pending["id"], "--entity", "alice"))
                 self.assertIsNone(journal.read()["pending"])
 
-    def test_command_scenario_requires_the_installed_original_signed_operation(self):
-        from tools.dev_workflow import node_transaction_command as tx
-
+    def test_phase4_scenarios_require_the_installed_original_signed_operation(self):
         raw = declaration()
         selected = json.loads(raw)
-        case = transaction_command_case()
-        case["transactionCommand"].update(namespace=selected["namespace"], route="aggregate")
         deployment = {"deployment": "aggregate", "publication": "original-publication", "componentDigest": "original-component"}
-        installed = {**deployment, "tenant": "examples", "contract": case["contract"], "function": "update",
-                     "companionDigest": common.digest(raw), "binding": selected["binding"],
-                     "incarnation": 2, "entity": "alice", "route": "aggregate"}
-        tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
-        for field in ("entity", "route", "publication", "companionDigest"):
-            with self.subTest(field=field), self.assertRaisesRegex(common.DevError, "installation-mismatch"):
-                tx.require_installation(case, "examples", deployment, {"operations": [{**installed, field: "other"}]}, raw)
-        case["function"] = "query"
-        with self.assertRaisesRegex(common.DevError, "outside-signed-companion"):
-            tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+        for label, selection, operation, other in (
+            ("transaction-command", "transactionCommand", "update", "query"),
+            ("transaction-query", "transactionQuery", "query", "update"),
+        ):
+            case = transaction_command_case()
+            case.pop("transactionCommand")
+            case["function"] = operation
+            case[selection] = {"namespace": selected["namespace"], "incarnation": str(2**64 - 1),
+                               "entity": "alice", "route": "aggregate"}
+            installed = {**deployment, "tenant": "examples", "contract": case["contract"], "function": operation,
+                         "companionDigest": common.digest(raw), "binding": selected["binding"],
+                         "incarnation": 2**64 - 1, "entity": "alice", "route": "aggregate"}
+            transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+            for field in ("entity", "route", "publication", "companionDigest", "incarnation"):
+                with self.subTest(mode=label, field=field), self.assertRaisesRegex(common.DevError, f"{label}-scenario-installation-mismatch"):
+                    transaction_binding.require_installation(case, "examples", deployment,
+                                                             {"operations": [{**installed, field: "other"}]}, raw)
+            with self.assertRaisesRegex(common.DevError, f"{label}-scenario-installation-mismatch"):
+                transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed, installed]}, raw)
+            case["function"] = other
+            with self.assertRaisesRegex(common.DevError, f"{label}-scenario-outside-signed-companion"):
+                transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+
+    def test_stale_edit_requires_the_original_durable_abort_without_business_writes(self):
+        from tools.dev_workflow import node_transaction_command as tx
+
+        expected = {"category": "platform-failure", "platformCode": "state-conflict"}
+        command = synthetic_transaction({"id": "original-key"})["data"]["command"]
+        command.update(outcome=tx.ABORTED, applicationStateCommitted=False, commit=None)
+        self.assertFalse(tx.matches_durable_outcome(expected, tx.summarize(command)))
+        command["provenAbort"] = {"commandId": command["commandId"], "attemptId": command["attemptId"],
+                                  "transactionId": "a1" * 32,
+                                  "ownerFence": {"data": base64.b64encode(bytes(range(32))).decode("ascii"),
+                                                 "encoding": "base64"}}
+        self.assertTrue(tx.matches_durable_outcome(expected, tx.summarize(command)))
+        for altered in (
+            {**command, "metadataDurable": False},
+            {**command, "outcome": tx.REJECTED},
+            {**command, "provenAbort": {**command["provenAbort"], "attemptId": "foreign-attempt"}},
+            {**command, "provenAbort": {**command["provenAbort"], "ownerFence": {"data": "YQ==", "encoding": "base64"}}},
+            {**command, "applicationStateCommitted": True},
+            {**command, "commit": {"receiptId": "unexpected", "effectIds": ["unexpected"]}},
+        ):
+            self.assertFalse(tx.matches_durable_outcome(expected, tx.summarize(altered)))
 
     def test_command_preconditions_must_be_exact_and_cannot_use_query_controls(self):
         case = transaction_command_case()
@@ -408,7 +470,8 @@ def synthetic_transaction(operation):
     command = {"key": {"namespace": {"tenant": "examples", "namespace": "orders", "incarnation": "2"},
                        "operation": "update", "entity": "alice", "clientKey": operation["id"]},
                "commandId": "command-1", "attemptId": "attempt-1", "outcome": "COMMAND_OUTCOME_COMMITTED",
-               "metadataDurable": True, "commit": {"receiptId": "receipt-1", "effectIds": ["effect-1"]}}
+               "metadataDurable": True, "applicationStateCommitted": True,
+               "commit": {"receiptId": "receipt-1", "effectIds": ["effect-1"]}}
     invocation = {"activationId": "activation-1", "consumption": None, "publicationId": "original-publication",
                   "revisionId": "revision-1", "componentDigest": "component", "routeGeneration": "1",
                   "result": {"kind": "success", "value": {"mediaType": node_transaction_query.MEDIA_TYPE,

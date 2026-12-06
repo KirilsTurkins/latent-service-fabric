@@ -239,13 +239,20 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                     entries[-1]["requires"].append("random")
         if host_abi == TRANSACTION_HOST_ABI:
             count_key = base64.b64encode(b"aggregate/count").decode("ascii")
-            (directory / "tests/update-input.json").write_bytes(b'[{"delta":1,"reject":false}]')
-            entries.append({**entries[0], "id": name + "-update", "function": "update", "required": False,
-                            "input": "tests/update-input.json", "requires": ["transactional-state", "transactional-command"],
-                            "transactionCommand": {**entries[0]["transactionQuery"],
-                                "expectedVersions": [{"key": count_key, "absent": True}],
-                                "expectedEffectCount": 1}})
-            del entries[-1]["transactionQuery"]
+            command = {**entries[0], "function": "update", "required": False,
+                       "requires": ["transactional-state", "transactional-command"]}
+            scope = command.pop("transactionQuery")
+            for suffix, reject, category, effects in (
+                ("update", False, "success", 1),
+                ("reject", True, "declared-error", 0),
+            ):
+                input_path = f"tests/{suffix}-input.json"
+                (directory / input_path).write_bytes(encode([{"delta": 1, "reject": reject}]))
+                entries.append({**command, "id": name + "-" + suffix, "input": input_path,
+                                "expect": {"category": category},
+                                "transactionCommand": {**scope,
+                                    "expectedVersions": [{"key": count_key, "absent": True}],
+                                    "expectedEffectCount": effects}})
         if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required
