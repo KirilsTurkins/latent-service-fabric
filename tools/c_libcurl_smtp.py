@@ -70,9 +70,10 @@ def native_reference(source, work, cases):
             'cases': observations}
 
 
-def observe_cases(observe, worker, peers):
+def observe_cases(observe, worker, peers, *, plain_profile=True):
     observe('smtp-denied-before-dns', 'X', {'err': 'curl-6/smtp-0/upload-0'}, 0, dns_count=0)
-    observe('smtps-unavailable', 'A', {'err': 'curl-1/smtp-0/upload-0'}, 0, dns_count=0)
+    if plain_profile:
+        observe('smtps-unavailable', 'A', {'err': 'curl-1/smtp-0/upload-0'}, 0, dns_count=0)
     for disposition, expected in (
         ('accepted', {'ok': 'curl-0/smtp-250/upload-42'}),
         ('rejected', {'err': 'curl-55/smtp-550/upload-0'}),

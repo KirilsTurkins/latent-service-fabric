@@ -10,6 +10,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.c_capsule_project import ROOT, AUTHORING_TEMPLATES, create
 from tools.c_capsule_build import build
+from tools.c_guest import threading
 from tools.c_guest.standard_facilities import STREAM_PROFILES
 
 
@@ -20,7 +21,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
-    new.add_argument('--threading-profile', choices=('c-context144-sync-cooperative-v1',),
+    new.add_argument('--threading-profile', choices=threading.PROFILES,
                      help='Explicit finite C context profile; does not grant runtime authority')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     new.add_argument('--header-profile', choices=('c-closed-signal-jump-headers-v1',),

@@ -20,7 +20,7 @@ from tools import c_thread_runtime_fixture, c_thread_runtime_node, guest_runtime
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.c_guest import standard_facilities
-from tools.c_guest.threading import PROFILE as THREADING
+from tools.c_guest.threading import LARGE_LIBRARY_PROFILE, PROFILE as THREADING
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.java_http_release_preparation import prepare
 from tools.guest_runtime_profiles import profiles
@@ -39,7 +39,7 @@ SERVICE = 'examples/my-greeting'
 
 
 def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
-                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=()):
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=(), threading_profile=THREADING):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -49,7 +49,11 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
     guest_runtime_grants.configure(settings, ['greeting'], 'c')
     c_standard_logging_probe.configure(settings)
     settings['audit']['queuedOperations'] = 64
-    settings.setdefault('engine', {})['threadingProfile'] = THREADING
+    settings.setdefault('engine', {})['threadingProfile'] = threading_profile
+    if threading_profile == LARGE_LIBRARY_PROFILE:
+        # Fund one 96 MiB verification and both bounded 8 MiB inputs in
+        # this two-entry fixture. The engine still reserves the real bytes.
+        settings['cache']['sourceBytes'] = (96 + 2 * 8) * 1024 * 1024
     providers['activationRuntime'] = {
         'identity': {'id': 'c-activation', 'service': 'c-runtime-host', 'tenant': 'examples', 'epoch': 1},
         'limits': dict(c_thread_runtime_fixture.LIMITS), 'nativeThreads': True}

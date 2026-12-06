@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 
+from tools.c_guest import threading
 from tools import c_libcurl_smtp
 from tools import c_thread_runtime_node, outbound_stream_operator as stream, qualify_c_stream_authority as authority
 from tools.build_process_signals import owned_cancellation
@@ -38,7 +39,7 @@ def copied_connections(listeners):
     return {'copiedAddresses': seen, 'contacts': len(seen)}
 
 
-def execute_named(artifact: Path, native: Path, output: Path) -> dict:
+def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=None) -> dict:
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     built = read_json(artifact / 'BUILD-COMPLETE.json')
@@ -82,6 +83,7 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
             named_resolvers={'harbor.test': resolver, 'denied.test': resolver,
                              'mail.test': {'kind': 'dns', 'server': mail_dns.address, 'maximumTtlSeconds': 5}},
             consumer_service=service,
+            threading_profile=threading.LARGE_LIBRARY_PROFILE if tls_materials else threading.PROFILE,
             extra_credentials=[{'tenant': 'foreign', 'role': 'operator', 'subject': SUBJECTS['foreign'],
                                 'token': FOREIGN_TOKEN}])
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
@@ -111,10 +113,10 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
         grants = authority.runtime_grants(client, node, descriptors, publication, service=service)
         target = deploy(client, manifest_path, publication, grants=grants)
 
-        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None):
+        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix=''):
             before = dns.count + mail_dns.count
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': budget}}
-            row = call(client, invocation, 'greeting', 'greet', [mode + str(port)], 'named-curl-' + label)
+            row = call(client, invocation, 'greeting', 'greet', [mode + str(port) + suffix], 'named-curl-' + label)
             response = row['response']
             require(row['processReaped'] and response['outcomeKnown'], 'named-ipv4-original-result-' + label)
             if expected is None:
@@ -158,7 +160,10 @@ def execute_named(artifact: Path, native: Path, output: Path) -> dict:
                     peer=worker.submit(copied_connections, peers))
             observe('changed-port-ip-truncated-and-literal', 'C', {'ok': 'named-copy-checked'}, 1)
             observe('four-retained-addresses', 'L', {'ok': 'named-copy-checked'}, 4)
-            c_libcurl_smtp.observe_cases(observe, worker, peers)
+            c_libcurl_smtp.observe_cases(observe, worker, peers, plain_profile=tls_materials is None)
+            if tls_materials is not None:
+                from tools import c_libcurl_https
+                c_libcurl_https.signed_cases(observe, worker, peers, tls_materials)
             require(mail_dns.count == 2, 'smtp-one-approved-address-lookup')
         # Issue a valid address in one Store. Only aggregate observations leave this temporary scope.
         before = dns.count

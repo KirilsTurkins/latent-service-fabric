@@ -1,0 +1,234 @@
+{
+  "schemaVersion": "latent.c.libcurl-guest-https.v1",
+  "observedOn": "2026-12-06",
+  "curl": "8.23.0",
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:8d83217a35c2dcb720d579672752c4de26cf925e98c1d876c753ec7a10f5d300",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:4f867e885d9d0360385988e1fb06124456d9cbb0589edc9c58999dbf68a93451",
+    "compileCommandsDigest": "sha256:4d02b8557d2a18752efc174f65921a18908a4a2455908040231bdcfdb171840c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:2523031c5b96586077a68dbb6c0b2aad12d515ba17c636f8573c33df3324d8ab",
+    "guestTls": {
+      "release": "mbedtls-3.6.8",
+      "releaseDigest": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+      "translationUnits": 113,
+      "platformSource": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+      "configurationRecipe": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+      "generatedConfiguration": "sha256:114e1b7426c3d1fca7caa05d8456e58604d0a72ce5945c023511a640fcd3777c",
+      "publicHeaders": 112,
+      "platformArchive": "sha256:93ce9df3ab80c28e2377b105d23159ac3c314a0ea8ec4b82b76c295f2eeee41b"
+    }
+  },
+  "sources": {
+    "tools/c_libcurl_https.py": "sha256:68317ab34968c73a92a83ccbd807cf30245ce70e809fa3ab7435ef02e70c2e6b",
+    "tools/c_libcurl_mbedtls.py": "sha256:a7ec66fbad570b663043976e84c4c1472160f2dea1b4fee149f1764c9f26e78b",
+    "tools/c_libcurl_fixture.py": "sha256:afa63496786a41c9aae2d0892f33ff1ecc28ce819c9672b323282bb1bb0e64a7",
+    "tools/c_libcurl_named_ipv4.py": "sha256:122efbbb910542cddcd659a8a1d1a579e4533efcfdb69ce838015b6a004a1f81",
+    "tools/qualify_c_libcurl.py": "sha256:34c0b16da9bf24475bb0e0f88b61bb1df4cb093cd16232b6b38bb5c5e2a3ea0b",
+    "tools/qualify_c_stream_authority.py": "sha256:16e57d927a1b928a11d609fb6bbb61b9209123c0e33640d4e0ed9384762ed686",
+    "sdk/c-guest/ports/mbedtls/platform.c": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+    "sdk/c-guest/ports/mbedtls/configure.cmake": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+    "tools/fixtures/c-libcurl/tls-transfer.h": "sha256:bc496fcf217fa86aad67dfc650f19f02ba413433e6fa203f654a03ecf9aead96",
+    "tools/fixtures/c-libcurl/tls-reference.c": "sha256:d3358d6d096afff77e251de6c29586d2553faa9c1e5de1fcd389dc898e82d78a"
+  },
+  "nativeSource": "fa568c6bb16d31b10d284504697d660776b3f859",
+  "nativeFeatures": [
+    "latentd/development-outbound-streams",
+    "latentd/development-c-library-verification"
+  ],
+  "nativeBinaries": {
+    "capsule_contracts": {
+      "sha256": "sha256:d7c341cddf5a972474eb64e3028b4653839005fa479e88880fb4b9bb2bf02568",
+      "bytes": 18351128
+    },
+    "package": {
+      "sha256": "sha256:c5dc2c9d5c3a4a2f0a985de916d5c1e4c7962dd596a608bc6b24c9e1c5499a5c",
+      "bytes": 22336864
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:dd47278c70df42fdd385081dca94ec943369eb4a79e87018f2f82459fd631e95",
+      "bytes": 29367664
+    },
+    "latent": {
+      "sha256": "sha256:445614f9d925f99b79ef3cc00e087912b7596f06575bcfeb190613691a0e22b4",
+      "bytes": 79491392
+    },
+    "latentd": {
+      "sha256": "sha256:95463580bc6565115c2f5eae41a40d9c5cdb68c0e71240545c849a4ba4457e6a",
+      "bytes": 219309520
+    }
+  },
+  "stockBinaries": {
+    "binary": {
+      "sha256": "sha256:64afa2c5404df739c642d1bde1edeb659d0ebf24020ca49a2ecc73de112ed02a",
+      "bytes": 1352304
+    },
+    "libcurl": {
+      "sha256": "sha256:b0ba08381642d616dc063dd3b0c205bff2a03af003226e42f8384b0ca7867b2f",
+      "bytes": 1930178
+    }
+  },
+  "component": {
+    "sha256": "sha256:10b377b0fdb3bc9b602f7ebbd5f597a7f4c86b68557042b317669508bcac3c1f",
+    "bytes": 1323511
+  },
+  "compilerObservation": {
+    "sha256": "sha256:6ce195ad284aad8ca03dbe53d1a2245e6afa35e75324b45651bded10af9d9fb7",
+    "bytes": 10845
+  },
+  "packagingObservation": {
+    "sha256": "sha256:21d5e57cb7715e2f8e2f2ceb28d48c6dde87f799f6f8709f50c7c5563c3a82cd",
+    "bytes": 8901
+  },
+  "profile": "c-context144-sync-cooperative-large-library-v1",
+  "verifierBytesReserved": 100663296,
+  "fixtureCacheSourceBytes": 117440512,
+  "guestLimits": {
+    "blobReadBytes": 0,
+    "blobWriteBytes": 0,
+    "childCalls": 0,
+    "cpuFuel": 1000000000,
+    "effectCount": 0,
+    "logBytes": 4096,
+    "memoryBytes": 33554432,
+    "outboundRequests": 4,
+    "stateReadBytes": 0,
+    "stateWriteBytes": 0,
+    "wallTimeLimitMillis": 5000
+  },
+  "preparations": {
+    "examples": {
+      "prepared": true,
+      "elapsedNanos": "3349020928",
+      "observation": "sha256:f3709b303430c1d4bbce9c2a98b55c4e323e208ff92351281bab58daccd2bd55"
+    },
+    "foreign": {
+      "prepared": true,
+      "elapsedNanos": "3414049464",
+      "observation": "sha256:aa705cfeac4589c1fa5640ed4fd8ae2295be8dbc3b1d5a9897ef31564aabb33d"
+    }
+  },
+  "https": [
+    {
+      "case": "https-tls12",
+      "native": "curl-0/http-200/tls-ok",
+      "signed": {
+        "ok": "curl-0/http-200/tls-ok"
+      },
+      "negotiatedTls": "TLSv1.2",
+      "httpRequestReceived": true,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 95054267,
+      "peakGuestBytes": 6730268,
+      "wallTimeMicros": 1233571
+    },
+    {
+      "case": "https-tls13",
+      "native": "curl-0/http-200/tls-ok",
+      "signed": {
+        "ok": "curl-0/http-200/tls-ok"
+      },
+      "negotiatedTls": "TLSv1.3",
+      "httpRequestReceived": true,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 97348839,
+      "peakGuestBytes": 6795804,
+      "wallTimeMicros": 1276072
+    },
+    {
+      "case": "https-wrong-root",
+      "native": "curl-60/http-0/",
+      "signed": {
+        "err": "curl-60/http-0/"
+      },
+      "negotiatedTls": null,
+      "httpRequestReceived": false,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 15879448,
+      "peakGuestBytes": 7084560,
+      "wallTimeMicros": 556773
+    },
+    {
+      "case": "https-wrong-hostname",
+      "native": "curl-60/http-0/",
+      "signed": {
+        "err": "curl-60/http-0/"
+      },
+      "negotiatedTls": null,
+      "httpRequestReceived": false,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 15879931,
+      "peakGuestBytes": 7084560,
+      "wallTimeMicros": 555891
+    },
+    {
+      "case": "https-wrong-pin",
+      "native": "curl-90/http-0/",
+      "signed": {
+        "err": "curl-90/http-0/"
+      },
+      "negotiatedTls": "TLSv1.3",
+      "httpRequestReceived": false,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 96972038,
+      "peakGuestBytes": 6310384,
+      "wallTimeMicros": 973569
+    },
+    {
+      "case": "https-fresh",
+      "native": "curl-0/http-200/tls-ok",
+      "signed": {
+        "ok": "curl-0/http-200/tls-ok"
+      },
+      "negotiatedTls": "TLSv1.3",
+      "httpRequestReceived": true,
+      "contacts": 1,
+      "outboundRequests": 2,
+      "cpuFuel": 97368954,
+      "peakGuestBytes": 6795804,
+      "wallTimeMicros": 1371503
+    }
+  ],
+  "signedCases": 23,
+  "permittedPeerContacts": 13,
+  "alternateContacts": 0,
+  "cleanShutdown": true,
+  "caseNames": [
+    "missing-grant",
+    "denied-before-dns",
+    "ungranted-literal",
+    "unchanged-easy-dns",
+    "unchanged-multi-static",
+    "budget-used-by-lookup",
+    "interleaved-early-free",
+    "changed-port-ip-truncated-and-literal",
+    "four-retained-addresses",
+    "smtp-denied-before-dns",
+    "smtp-accepted",
+    "smtp-rejected",
+    "smtp-response-lost",
+    "https-tls12",
+    "https-tls13",
+    "https-wrong-root",
+    "https-wrong-hostname",
+    "https-wrong-pin",
+    "https-fresh",
+    "issue-reference",
+    "fresh-granted-store",
+    "foreign-tenant-publication",
+    "revoked"
+  ],
+  "ordinaryControlCasesReportingReleasedStreamOwners": 23
+}

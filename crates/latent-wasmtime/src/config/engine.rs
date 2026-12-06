@@ -32,6 +32,9 @@ pub enum NativeThreadProfile {
     RustContext40SoleConsumerOneTaskStartV1,
     #[serde(rename = "c-context144-sync-cooperative-v1")]
     CContext144SyncCooperativeV1,
+    #[cfg(feature = "development-c-library-verification")]
+    #[serde(rename = "c-context144-sync-cooperative-large-library-v1")]
+    CContext144LargeLibraryV1,
     #[serde(rename = "rust-context40-sync-cooperative-v1")]
     RustContext40SyncCooperativeV1,
     #[cfg(feature = "development-rust-http-combined")]
@@ -47,6 +50,8 @@ impl NativeThreadProfile {
         match self {
             Self::RustContext40SoleConsumerOneTaskStartV1 => crate::component_threading::PROFILE,
             Self::CContext144SyncCooperativeV1 => crate::component_threading::C_PROFILE,
+            #[cfg(feature = "development-c-library-verification")]
+            Self::CContext144LargeLibraryV1 => crate::component_threading::C_LARGE_LIBRARY_PROFILE,
             Self::RustContext40SyncCooperativeV1 => crate::component_threading::RUST_SYNC_PROFILE,
             #[cfg(feature = "development-rust-http-combined")]
             Self::RustContext40CombinedHttpDiagnosticV1 => {
@@ -61,6 +66,10 @@ impl NativeThreadProfile {
             Self::RustContext40SoleConsumerOneTaskStartV1 => 0,
             Self::CContext144SyncCooperativeV1 => {
                 latent_component_threading::c_preimage::C_VERIFICATION_WORK_BYTES
+            }
+            #[cfg(feature = "development-c-library-verification")]
+            Self::CContext144LargeLibraryV1 => {
+                latent_component_threading::c_preimage::C_LARGE_LIBRARY_VERIFICATION_WORK_BYTES
             }
             Self::RustContext40SyncCooperativeV1 => {
                 latent_component_threading::rust_component::RUST_VERIFICATION_WORK_BYTES

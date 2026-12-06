@@ -46,6 +46,13 @@
           "tools/c_guest/standard_facilities.py",
           "tools/fixtures/c-stream-authority/**",
           "tools/c_guest/cooperative*.cmake",
+          "sdk/c-guest/ports/mbedtls/**",
+          "sdk/c-guest/src/standard-clock-entropy.c",
+          "crates/latent-component-threading/src/c_preimage.rs",
+          "tools/c_application_dependencies.py",
+          "tools/c_guest/compiler.py",
+          "tools/c_libcurl_https.py",
+          "tools/c_libcurl_mbedtls.py",
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",
           "tools/c_libcurl_named_ipv4.py",
@@ -76,7 +83,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Run signed C and Rust stream qualification when either socket port, the released SMTP client or its controlled DNS peer changes.",
+  "reviewReason": "Run the shared native stream suite for the reviewed C library, compiler, socket, TLS and authority source selections.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }
