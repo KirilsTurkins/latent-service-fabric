@@ -3,7 +3,7 @@
 Version 4 records eleven package observations across all six SDK languages.
 Each entry identifies the original workflow and binds its claims to retained
 documents. The three new entries cover the FreeBSD libfetch source profile and
-the published Rust clients Waki and Golem WASI HTTP. The edition retains 40
+the published Rust clients Waki and Golem WASI HTTP. The edition retains 41
 original documents. [Read the catalogue](v4/README.md) ·
 [Machine-readable entries](v4/catalogue.json)
 
