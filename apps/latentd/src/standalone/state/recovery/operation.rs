@@ -178,6 +178,7 @@ async fn prepare(
                 | Action::ExpireResultBody { .. }
                 | Action::InspectPublicationEffects { .. }
                 | Action::Snapshot { .. }
+                | Action::InspectSnapshot { .. }
                 | Action::InspectRestore { .. }
                 | Action::Restore { .. }
                 | Action::InspectCloseEffects { .. }
