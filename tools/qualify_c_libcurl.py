@@ -22,6 +22,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.java_http_release_preparation import prepare
+from tools import socket_client_tenant_recovery
 from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -114,7 +115,7 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
         directory = work / 'node'
         config = authority.configuration(directory, signed, native / 'latentd', endpoint, nonblocking=True,
                                          additional_endpoints=endpoints[1:], extra_credentials=(
-                                             [c_libcurl_tenant_recovery.credential()] if recovery_artifact else []),
+                                             [socket_client_tenant_recovery.credential()] if recovery_artifact else []),
                                          recovery_runtime=recovery_artifact is not None)
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
