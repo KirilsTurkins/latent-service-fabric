@@ -30,6 +30,20 @@ pub fn inspect_inbox(
         }
         Ok(())
     });
+    if let Ok((record, _)) = &result {
+        if let Some(review) = record.inbox_poison_review() {
+            time.check(review.reviewed_at())?;
+            if time.unix_millis >= record.identity_expires() {
+                return Err(AtomicError::Expired);
+            }
+            let key = super::attempt_row_key(record.id(), record.attempt());
+            let bytes = super::validation::command_metadata_bytes(view, &key)?
+                .ok_or(AtomicError::Corrupt)?;
+            if CommandRecord::decode(&bytes)? != *record {
+                return Err(AtomicError::Corrupt);
+            }
+        }
+    }
     // In particular, inspect may return Pending or an expired body without a
     // final payload read. Neither a positive reply nor absence may outlive the
     // original coherent view after authorization and source validation.

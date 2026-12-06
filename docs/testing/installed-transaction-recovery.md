@@ -44,6 +44,7 @@ Current action fields are:
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding`, optional `streamSequence` |
 | `inspect-inbox-delivery` | `binding`, `streamSequence` |
+| `review-inbox-poison` | `binding`, `operationId`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration`, `expectedAbort` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -305,6 +306,28 @@ same attempt on repeated delivery. Pending or unconfirmed history remains
 held for review. Remove the retry selector when recovery is complete. If the
 consumer has exhausted its configured deliveries, this declaration does not
 rewind its position or grant another delivery.
+
+### Review an invalid inbox delivery
+
+Stop the node and run `inspect-inbox-delivery` for the original binding and
+sequence. If the retained technical abort proves malformed input and you have
+decided to discard it, submit a protected `review-inbox-poison` request for the
+same signed publication using the existing `namespace-review-recovery`
+permission. Copy `inputBinding`, `view`, `checkpointGeneration`, and the entire
+`selectedDelivery.abort` into `expectedScope`, `expectedView`,
+`expectedCheckpointGeneration`, and `expectedAbort` respectively. Supply a
+stable operator `operationId`. The request requires the original durable
+`invalid-argument` result within its body retention window. Repeat the exact
+request under the same operator if the response is lost.
+
+The review and a new explicit retry both compare the original attempt at
+acceptance, so only one can win. Remove any stale retry selection before
+restarting the node. Inspection reports `reviewed-poison` and the review digest.
+On the next qualified redelivery of the same original input, the node recovers
+the review and sends a terminal JetStream acknowledgement without entering the
+guest. The review does not publish to another stream or rewind exhausted
+deliveries. Confirm settlement through protected broker inspection and keep
+the original input scope until its approved retention horizon ends.
 
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
