@@ -1,5 +1,8 @@
 use super::{ClientLimits, FailureKind, RpcFailure};
-use std::{future::Future, sync::Arc};
+use std::{
+    future::Future,
+    sync::{atomic::AtomicBool, Arc},
+};
 use tokio::sync::{watch, Notify, OwnedSemaphorePermit, Semaphore};
 
 pub(super) struct Resources {
@@ -73,6 +76,7 @@ impl Resources {
             .try_acquire_many_owned(reserved)
             .map_err(|_| RpcFailure::local(FailureKind::Capacity))?;
         Ok(Arc::new(Lease {
+            dispatched: AtomicBool::new(false),
             slot: Some(slot),
             bytes: Some(bytes),
             resources: Arc::clone(self),
@@ -92,6 +96,7 @@ impl Resources {
 }
 
 pub(super) struct Lease {
+    pub dispatched: AtomicBool,
     slot: Option<OwnedSemaphorePermit>,
     bytes: Option<OwnedSemaphorePermit>,
     resources: Arc<Resources>,

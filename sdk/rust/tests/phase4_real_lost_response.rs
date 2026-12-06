@@ -101,6 +101,39 @@ async fn lost_committed_response_reports_unknown() {
         retry_attempt: None,
     };
     let client = client();
+    if env::var("LSF_401_CANCEL_AFTER_DISPATCH").as_deref() == Ok("1") {
+        use latent_sdk::management::FailureCategory;
+
+        let options = CallOptions::default();
+        let early = client
+            .invoke_command_cancellable(request.clone(), options.clone(), std::future::ready(()))
+            .await
+            .expect_err("already cancelled before submission");
+        assert_eq!(early.transport.category, FailureCategory::LOCAL_CANCELLED);
+        assert_eq!(early.transport.outcome, OutcomeKnowledge::NOT_DISPATCHED);
+        assert_eq!(client.usage().sockets, 0);
+
+        let command = request.command.clone();
+        let preconditions = request.expected_versions.clone();
+        let late = client
+            .invoke_command_cancellable(
+                request,
+                options,
+                tokio::time::sleep(Duration::from_secs(5)),
+            )
+            .await
+            .expect_err("the response must be held until the caller cancels");
+        assert_eq!(late.transport.category, FailureCategory::LOCAL_CANCELLED);
+        assert_eq!(late.transport.outcome, OutcomeKnowledge::UNKNOWN);
+        assert!(late.transport.dispatched);
+        assert!(late.observed.is_none());
+        assert_eq!(late.identity.command, command);
+        assert_eq!(late.identity.expected_versions, preconditions);
+        retire(&client).await;
+        println!("CANCELLED_COMMIT_UNKNOWN");
+        println!("LOST_RESPONSE_UNKNOWN");
+        return;
+    }
     if env::var("LSF_401_DROP_AFTER_DISPATCH").as_deref() == Ok("1") {
         assert!(
             tokio::time::timeout(

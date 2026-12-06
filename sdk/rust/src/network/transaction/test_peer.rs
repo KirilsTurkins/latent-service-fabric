@@ -146,6 +146,7 @@ impl latent_rpc::control::v1::state_service_server::StateService for State {
 pub(super) struct Service {
     pub calls: Arc<AtomicUsize>,
     pub fail_audit: bool,
+    pub command_entered: Option<Arc<tokio::sync::Notify>>,
 }
 
 #[tonic::async_trait]
@@ -160,6 +161,10 @@ impl t::transaction_service_server::TransactionService for Service {
             "original-client-key"
         );
         assert_eq!(request.get_ref().expected_versions.len(), 1);
+        if let Some(entered) = &self.command_entered {
+            entered.notify_one();
+            std::future::pending::<()>().await;
+        }
         Err(Status::aborted("transport fixture abort"))
     }
     async fn query(
