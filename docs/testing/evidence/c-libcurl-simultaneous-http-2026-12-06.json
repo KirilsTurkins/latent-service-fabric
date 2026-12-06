@@ -1,0 +1,149 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "4ba906251836b8369f0dde025f00878dfc7ffb67",
+  "qualifiedCheckout": "046315ceadae4c6c7650f5b9b359b55e864b3a28",
+  "nativeSource": "2a2e407012c86f6762f19c85748620bcd5cf84bb",
+  "developmentBase": "43b0f5eb85326a9e34df73556ef310794e629d02",
+  "release": "curl-8.23.0",
+  "inputs": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fe37c6336f946c870622496def0a04ea61ccaed8034a6a26f4170cc43c8a18cb",
+    "featureKitDigest": "sha256:11a85dbe586c7baf38f64aae9899b631c8fa133dd72f688fe3ff515312667078",
+    "compileCommandsDigest": "sha256:d7c08aeaa808509efb0f82acb233a6c9759561505580630723f70ee7bee427b1",
+    "translationUnits": 195,
+    "lockDigest": "sha256:60707e49109bf9b9864155a1cdff3ca63651a1187c2bb3b688d29c54092e32c0"
+  },
+  "sources": {
+    "tools/fixtures/c-libcurl/main.c": {
+      "sha256": "sha256:7685cec1a083017e4e90b6dba71d8cf55fce7655860373334e6210db457a4ceb",
+      "bytes": 11709
+    },
+    "tools/fixtures/c-libcurl/multi-http.h": {
+      "sha256": "sha256:510f6eb80da2452f055f9e5054a5e7b0d4cc5a2503a1d6c32ff52377bb7e2344",
+      "bytes": 4647
+    },
+    "tools/fixtures/c-libcurl/upload-reference.c": {
+      "sha256": "sha256:19071bb8c9eb8afd5d3df6b802700f70e6bf905751e26f1d56653136b4dfdb01",
+      "bytes": 869
+    },
+    "tools/c_libcurl_multi_http.py": {
+      "sha256": "sha256:29efcb5917fb936739e43a2cde6f90bc6ac46592edf041124d6111396a253315",
+      "bytes": 3534
+    },
+    "tools/c_libcurl_fixture.py": {
+      "sha256": "sha256:9c9eecc98ee8e9335b3fa4e032405c244d6dee891b779e58e81d5bec002e224b",
+      "bytes": 6979
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:eba27c89d47f8684eff07b5eccfb4e12e334ebf889e5ec89edaa015ee2d978c1",
+      "bytes": 21800
+    }
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:4a46e1329b0d74a78b32673065a1b57169dc8fc02e1fb0cab5316b66cdd5cbf2",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:f03a444ceabf314bb5b14354fc38b983395b47d8faec4cd141a9f689bea55f08",
+      "bytes": 220803080
+    },
+    "package": {
+      "sha256": "sha256:25f3c22242628aefa69fc83dfb99670a03f236c166411e53d17dea4604d9129b",
+      "bytes": 22342568
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5680bb2a65e23e6eba786be5d40d3f0b47a088a2eb83ef029e9f88112e153dc",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:737e1c14adeba64a6a575a147d4ac98359d6ed2dbdf39cbee67cb663721bbbb7",
+      "bytes": 29384824
+    }
+  },
+  "stockExecutable": {
+    "sha256": "sha256:c5689df195ed5524541be90e4e99f503a2b5f2605fb23865888b2375e446a9ac",
+    "bytes": 899128
+  },
+  "application": {
+    "sha256": "sha256:510f6eb80da2452f055f9e5054a5e7b0d4cc5a2503a1d6c32ff52377bb7e2344",
+    "bytes": 4647
+  },
+  "component": {
+    "sha256": "sha256:3aeae8f1e10ef9892856dea721edbc989d051b37e0988d9df10c76b960953527",
+    "bytes": 816248
+  },
+  "publication": "publication:sha256:c43647fae98f4454815f9e771e253656d3da63d84d3ed415ee6e44b11d1a75bc",
+  "signedSuite": {
+    "cases": 31,
+    "permittedPeerContacts": 34,
+    "ungrantedPeerContacts": 0,
+    "cleanShutdown": true
+  },
+  "comparisons": [
+    {
+      "case": "multi-two-completions",
+      "stockValue": "fast-0-201-fast/held-0-200-slow",
+      "signedValue": "fast-0-201-fast/held-0-200-slow",
+      "outboundRequests": 2,
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      }
+    },
+    {
+      "case": "multi-callback-refusal",
+      "stockValue": "fast-23-201-fast/held-0-200-slow",
+      "signedValue": "fast-23-201-fast/held-0-200-slow",
+      "outboundRequests": 2,
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      }
+    },
+    {
+      "case": "multi-remove-pending",
+      "stockValue": "fast-0-201-fast/held-removed-0",
+      "signedValue": "fast-0-201-fast/held-removed-0",
+      "outboundRequests": 2,
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 0
+      }
+    },
+    {
+      "case": "multi-fresh-pair",
+      "stockValue": "fast-0-201-fast/held-0-200-slow",
+      "signedValue": "fast-0-201-fast/held-0-200-slow",
+      "outboundRequests": 2,
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      }
+    }
+  ]
+}
