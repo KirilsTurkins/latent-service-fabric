@@ -62,6 +62,21 @@ grants in that entity's browser conductor plan. See the
 [standalone provider configuration](../../docs/reference/standalone-providers.md)
 for the provider identity and binding fields.
 
+For each draft, the deployment helper can emit the runtime provider bindings,
+caller policies and deployment grants. Add `--runtime-language "$GuestLanguage"`,
+`--runtime-surface "$CompletedBuild/surface.json"` and `--runtime-providers
+runtime-providers.json` to the ordinary draft route command. The last file is
+the selected `configuredProviders` array from `latentd inspect-transaction-hosts`.
+Include one matching `examples` provider for each clock or randomness import.
+
+In each `runtimeAccess` entry, `hostBinding` describes the node configuration,
+`providerBinding` and `policy` are the documents to apply with `latent policy`,
+and `grant` belongs in the signed publication's deployment and conductor plan.
+The host binding name and `providerBinding` ID are `<deployment>-<facility>-runtime`,
+where the facility is `clockmonotonic`, `clockwall` or `random`. Configure these
+host bindings before the node first starts. The rules name the draft user and
+the internal read subject `ref-ssr-<draft-id>` and apply only to that publication.
+
 For the paired browser run, create Bob's project with `--draft-id bob` and a separate name such as
 `--name order-draft-c-bob`. Then sign both
 completed builds together with
