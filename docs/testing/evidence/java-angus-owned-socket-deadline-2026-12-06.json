@@ -1,0 +1,310 @@
+{
+  "schemaVersion": "latent.java.angus-owned-socket-deadline.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_java_standard_socket.py",
+  "jars": {
+    "jakarta.activation:jakarta.activation-api:2.1.4": {
+      "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "size": 67380
+    },
+    "jakarta.mail:jakarta.mail-api:2.1.5": {
+      "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+      "size": 237267
+    },
+    "org.eclipse.angus:angus-activation:2.0.3": {
+      "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "size": 26729
+    },
+    "org.eclipse.angus:angus-mail:2.0.5": {
+      "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+      "size": 501288
+    }
+  },
+  "sourceDigests": {
+    "tools/fixtures/java-angus-socket/PublishedMailSocket.java": {
+      "sha256": "sha256:25e046b1422c61a4034cb09feaf5c619b95f08379cf5a5561643259020cf2e3b",
+      "bytes": 1389
+    },
+    "tools/fixtures/java-angus-socket/Capsule.java": {
+      "sha256": "sha256:bbe79354e6b0b36d4c513fb80ac9d576956ef8d9781ec87d6bb0a031f5a540bb",
+      "bytes": 622
+    },
+    "tools/fixtures/java-standard-socket/AddressValues.java": {
+      "sha256": "sha256:8543cb0be86e44bba0d74bb0f2da7192cdfa0cca18da5a7089e411d60ad47bb9",
+      "bytes": 1339
+    },
+    "tools/java_angus_socket_reference.py": {
+      "sha256": "sha256:91186919b15f3b4660c01073603ca88ac2d26c6cc363d6b83bdcc049199575ac",
+      "bytes": 2328
+    },
+    "tools/java_standard_socket_fixture.py": {
+      "sha256": "sha256:882392581a18cd4cc6c3e5cd82d80a2bbc0d43a4ca4eb9193d77283311b17160",
+      "bytes": 7476
+    },
+    "tools/qualify_java_standard_socket.py": {
+      "sha256": "sha256:5f1871673c6dec0db420bb3ea7622435b187fe50d5a81956607cc60f30db775f",
+      "bytes": 21948
+    }
+  },
+  "native": {
+    "latent": "sha256:445614f9d925f99b79ef3cc00e087912b7596f06575bcfeb190613691a0e22b4",
+    "latentd": "sha256:95463580bc6565115c2f5eae41a40d9c5cdb68c0e71240545c849a4ba4457e6a",
+    "capsule_authoring": "sha256:dd47278c70df42fdd385081dca94ec943369eb4a79e87018f2f82459fd631e95"
+  },
+  "publications": [
+    {
+      "selection": "numeric",
+      "profile": {
+        "profile": "java-net-socket-tcp-v1",
+        "transport": "tcp",
+        "interface": "latent:network/streams@0.1.0",
+        "maximumTransferBytes": 16384,
+        "simultaneousOperationsPerSocket": 2,
+        "operationsPerDirection": 1,
+        "implicitGrant": false,
+        "stringHostConstructor": "publication-scoped-endpoint",
+        "resolvedSocketAddress": "numeric-ipv4",
+        "sourceDigest": "sha256:7d02f68b929b5fab167787f18a379273377778f129e49131ebb7146da74378a4",
+        "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+      },
+      "component": {
+        "sha256": "sha256:29906fbe054c1d4a91c49ef2b172bb315d98956ee62f989d68c97de57a1650a6",
+        "bytes": 8636304
+      },
+      "buildObservation": {
+        "sha256": "sha256:3dd6afe22bbecca2d6bf62e6c055822cfe08611a03cfe7a95385768d7c819cb1",
+        "bytes": 3962
+      },
+      "publishedPreparation": {
+        "sha256": "sha256:8623d743e878632cab7938e52f1b2a04a2fb66bea3d86215c1c718a365848c6a",
+        "bytes": 949
+      },
+      "signedCases": 12,
+      "permittedContacts": 6,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    {
+      "selection": "hostname",
+      "profile": {
+        "profile": "java-net-socket-tcp-v1",
+        "transport": "tcp",
+        "interface": "latent:network/streams@0.1.0",
+        "maximumTransferBytes": 16384,
+        "simultaneousOperationsPerSocket": 2,
+        "operationsPerDirection": 1,
+        "implicitGrant": false,
+        "stringHostConstructor": "publication-scoped-endpoint",
+        "resolvedSocketAddress": "publication-scoped-named-ipv4",
+        "sourceDigest": "sha256:0564b00dc1fc78bd0164249a4631010ef99a4d824e5ecbfd1a5a0c1165a35290",
+        "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+      },
+      "component": {
+        "sha256": "sha256:0498c64279939d59a58146f4bcb920b5c113e15d7eeb340ad88481e8892ebdf6",
+        "bytes": 10561517
+      },
+      "buildObservation": {
+        "sha256": "sha256:333961dc53ebcae164b7553f0fa1bc5e92837bc9710e0a9841f953b5c75d433a",
+        "bytes": 3963
+      },
+      "publishedPreparation": {
+        "sha256": "sha256:ebac8b4849951db0f5206530364474c98f111b3e3c75fd92eb57e68b61ff8fa5",
+        "bytes": 949
+      },
+      "signedCases": 11,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    {
+      "selection": "angus",
+      "profile": {
+        "profile": "java-net-socket-tcp-v1",
+        "transport": "tcp",
+        "interface": "latent:network/streams@0.1.0",
+        "maximumTransferBytes": 16384,
+        "simultaneousOperationsPerSocket": 2,
+        "operationsPerDirection": 1,
+        "implicitGrant": false,
+        "stringHostConstructor": "publication-scoped-endpoint",
+        "resolvedSocketAddress": "numeric-ipv4",
+        "sourceDigest": "sha256:7d02f68b929b5fab167787f18a379273377778f129e49131ebb7146da74378a4",
+        "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+      },
+      "component": {
+        "sha256": "sha256:0e8727a247d0900ad7a99a6dda66ea929b9feda4cc4fa629dc055db5142374c6",
+        "bytes": 14508149
+      },
+      "buildObservation": {
+        "sha256": "sha256:a83e8212f9e7db4ed3c08b39ecef078b69e3fba9b010620e1931f010ca942525",
+        "bytes": 4135
+      },
+      "publishedPreparation": {
+        "sha256": "sha256:0babca8cd97a8e3de50e760efa797c9d927a890731997dde820f139e59d1f64f",
+        "bytes": 949
+      },
+      "signedCases": 6,
+      "permittedContacts": 3,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  ],
+  "stockJdk25": {
+    "values": {
+      "value": "numeric addresses and factory permission",
+      "events": []
+    },
+    "echo": {
+      "value": "echoed",
+      "events": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ]
+    },
+    "lost": {
+      "value": "java.io.EOFException/missing reply",
+      "events": [
+        "connected",
+        "mail-request-0150ff0d",
+        "mail-reply-lost"
+      ]
+    },
+    "fresh": {
+      "value": "echoed",
+      "events": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ]
+    }
+  },
+  "signedPublishedSocket": [
+    {
+      "case": "mail-missing",
+      "result": null,
+      "exitCode": 4,
+      "peerEvents": [],
+      "committedStreamOperations": [],
+      "outboundRequests": 0,
+      "cpuFuel": 0,
+      "peakMemoryBytes": 0
+    },
+    {
+      "case": "mail-echo",
+      "result": [
+        {
+          "ok": "echoed"
+        }
+      ],
+      "exitCode": 0,
+      "peerEvents": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ],
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "outboundRequests": 1,
+      "cpuFuel": 7845673,
+      "peakMemoryBytes": 16390672
+    },
+    {
+      "case": "mail-denied",
+      "result": [
+        {
+          "err": "java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false"
+        }
+      ],
+      "exitCode": 3,
+      "peerEvents": [],
+      "committedStreamOperations": [],
+      "outboundRequests": 0,
+      "cpuFuel": 7156260,
+      "peakMemoryBytes": 16390824
+    },
+    {
+      "case": "mail-lost",
+      "result": [
+        {
+          "err": "java.io.EOFException/missing reply"
+        }
+      ],
+      "exitCode": 3,
+      "peerEvents": [
+        "connected",
+        "mail-request-0150ff0d",
+        "mail-reply-lost"
+      ],
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "outboundRequests": 1,
+      "cpuFuel": 7794752,
+      "peakMemoryBytes": 16390726
+    },
+    {
+      "case": "mail-fresh",
+      "result": [
+        {
+          "ok": "echoed"
+        }
+      ],
+      "exitCode": 0,
+      "peerEvents": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ],
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "outboundRequests": 1,
+      "cpuFuel": 7844966,
+      "peakMemoryBytes": 16390672
+    },
+    {
+      "case": "mail-revoked",
+      "result": null,
+      "exitCode": 4,
+      "peerEvents": [],
+      "committedStreamOperations": [],
+      "outboundRequests": 0,
+      "cpuFuel": 0,
+      "peakMemoryBytes": 0
+    }
+  ],
+  "zeroAfterEachPublishedCall": [
+    "broker_buffer_bytes",
+    "broker_calls",
+    "broker_handles",
+    "broker_results",
+    "broker_sessions",
+    "io_buffers",
+    "io_calls",
+    "io_occupied_running_slots",
+    "io_queued_calls",
+    "io_result_bytes",
+    "io_staged_bytes",
+    "io_streams",
+    "pool_active_connections",
+    "pool_cleanup_jobs",
+    "pool_connecting_connections",
+    "pool_pending_requests",
+    "pool_running_requests",
+    "pool_workers",
+    "streamQuarantinedConnections",
+    "unknownAuditOutcomes"
+  ],
+  "scope": "WriteTimeoutSocket creates and closes its own scheduled executor. These calls cover scheduling and cancellation during ordinary writes. A fired write deadline and the full default SMTP transport require further qualification."
+}

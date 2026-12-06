@@ -16,10 +16,16 @@ PROFILE = 'java-net-socket-tcp-v1'
 APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
 
 
-def project(directory: Path, *, named=False) -> Path:
+def project(directory: Path, *, named=False, published_mail=False) -> Path:
     app = create(directory, 'greeting')
-    source = APPLICATION.read_bytes()
-    shutil.copyfile(APPLICATION.with_name('HostnameClient.java'), app / 'src/dev/latent/app/HostnameClient.java')
+    mail = APPLICATION.parent.with_name('java-angus-socket')
+    source = ((mail / 'Capsule.java') if published_mail else APPLICATION).read_bytes()
+    target = app / 'src/dev/latent/app'
+    if published_mail:
+        shutil.copyfile(mail / 'PublishedMailSocket.java', target / 'PublishedMailSocket.java')
+    else:
+        for name in ('AddressValues.java', 'HostnameClient.java'):
+            shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
     world = app / 'wit/world.wit'
     original = world.read_text(encoding='utf-8')
@@ -95,7 +101,19 @@ class Peer(AbstractContextManager):
                     self.events.append('connected')
                     connection.settimeout(4)
                     command = connection.recv(1)
-                    if command == bytes([44]):
+                    if command in (b'\x00', b'\x01'):
+                        with connection.makefile('rb') as wire:
+                            request = command + wire.read(3)
+                            require(request[1:] == bytes((80, 255, 13)), 'java-mail-socket-binary-command')
+                            self.events.append('mail-request-' + request.hex())
+                            if command == b'\x01':
+                                self.events.append('mail-reply-lost')
+                            else:
+                                connection.sendall(request[:1])
+                                connection.sendall(request[1:])
+                                require(wire.read(1) == b'', 'java-mail-socket-eof')
+                                self.events.append('mail-echo-eof')
+                    elif command == bytes([44]):
                         self.events.append('held-response')
                         require(connection.recv(1) == b'', 'java-socket-timeout-close')
                         self.events.append('timeout-peer-eof')

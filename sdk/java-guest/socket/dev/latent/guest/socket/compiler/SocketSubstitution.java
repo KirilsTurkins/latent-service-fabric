@@ -7,7 +7,7 @@ import org.teavm.extension.spi.substitution.SubstitutionSink;
 public final class SocketSubstitution implements SubstitutionPolicy {
     @Override public void contribute(SubstitutionSink sink) {
         sink.selectClasses(name -> name.equals("java.net.Socket") || name.equals("java.net.SocketException")
-                || name.equals("java.net.UnknownHostException"))
+                || name.equals("java.net.InetAddress") || name.equals("java.net.UnknownHostException"))
             .replacePackage("java.net", "dev.latent.guest.socket.net")
             .dontFallbackWhenNoSubstitution();
     }
