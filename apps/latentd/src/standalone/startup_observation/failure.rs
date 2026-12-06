@@ -19,7 +19,9 @@ pub(in crate::standalone) enum Failure {
 }
 impl From<&latent_core::PlatformError> for Failure {
     fn from(error: &latent_core::PlatformError) -> Self {
-        if let Some(reason) = deferred_event_binding_reason(error) {
+        if let Some(reason) =
+            deferred_event_binding_reason(error).or_else(|| admission_restart_floor_reason(error))
+        {
             return Self::Authority(reason);
         }
         Self::Platform(error.code.wire_code())
@@ -80,10 +82,45 @@ pub(crate) fn deferred_event_binding_reason(
     .find(|reason| actual.as_str() == *reason)
 }
 
+pub(crate) fn admission_restart_floor_reason(
+    error: &latent_core::PlatformError,
+) -> Option<&'static str> {
+    (error.code == latent_core::PlatformErrorCode::Unavailable
+        && error.message == "admission-restart-clock-floor"
+        && error.details.is_empty())
+    .then_some("admission-restart-clock-floor")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{deferred_event_binding_reason, DeferredEventRefusal, Failure};
+    use super::{
+        admission_restart_floor_reason, deferred_event_binding_reason, DeferredEventRefusal,
+        Failure,
+    };
     use latent_core::{PlatformError, PlatformErrorCode};
+
+    #[test]
+    fn only_the_original_restart_floor_reason_reaches_the_operator_diagnostic() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::Unavailable,
+            message: "admission-restart-clock-floor".into(),
+            retryable: false,
+            details: vec![],
+        };
+        assert_eq!(
+            admission_restart_floor_reason(&error),
+            Some("admission-restart-clock-floor")
+        );
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("admission-restart-clock-floor")
+        );
+        error.message = "admission-restart-clock-floor with private state path".into();
+        assert_eq!(admission_restart_floor_reason(&error), None);
+        error.message = "admission-restart-clock-floor".into();
+        error.code = PlatformErrorCode::PermissionDenied;
+        assert_eq!(admission_restart_floor_reason(&error), None);
+    }
 
     #[test]
     fn only_a_closed_binding_reason_reaches_the_operator_diagnostic() {

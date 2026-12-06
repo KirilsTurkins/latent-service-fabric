@@ -411,6 +411,9 @@ Their supply-chain epoch and restart floor are real control writes. A collector
 waits the original admission lease interval after either catalog-owning
 inspection before starting another owner; an inspection result cannot waive
 that floor or renew its deadline.
+The `admission-restart-clock-floor` diagnostic identifies an owner that tried
+to reopen the catalogs before that lease interval elapsed. It appears in
+protected inspection or private startup output without the floor timestamp.
 
 If the configured deferred JetStream binding is refused, the command can
 report a fixed `deferred-event-binding` reason on standard error. Use
