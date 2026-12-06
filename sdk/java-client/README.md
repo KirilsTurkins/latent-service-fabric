@@ -334,3 +334,31 @@ byte-bounded page contains fewer entries than its requested limit.
 standalone `build.py test` and Gradle test tasks. This establishes codec and
 transport behavior. The separate-node Phase 4 matrix and authenticated artifact
 workflow remain required for issue #401.
+
+### Recover an Order Draft after restart
+
+The [Java recovery example](src/example/java/dev/latent/sdk/examples/OrderDraftRecovery.java)
+connects to the installed signed Rust Order Draft node. It looks up the original
+commit by key and receipt ID, verifies that both notifications belong to the
+original attempt, recovers a separate durable rejection, and checks that another
+subject in the same tenant cannot recover the commit. The final query uses the
+opaque committed version as its minimum and sends no durable command key.
+
+Run the [signed Order Draft workflow](../../docs/operations/run-stateful-order-draft.md)
+with the Rust guest first. Keep the Alice namespace incarnation,
+current authorization publication, original commit and rejection keys, the
+committed record's command and attempt IDs, and the installed Alice route name.
+Supply the two client tokens in
+order (Alice, then Bob) through private standard input, one LF-terminated line
+each. Keep that input out of logs, process arguments, and source control.
+
+```sh
+python3 sdk/java-client/tools/build.py build
+java -cp sdk/java-client/build/latent-java-client.jar dev.latent.sdk.examples.OrderDraftRecovery \
+  "$ENDPOINT" "$INCARNATION" "$PUBLICATION" "$COMMITTED_KEY" "$REJECTED_KEY" \
+  "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
+Use the node's numeric loopback management endpoint with the `http://` scheme.
+The [C example](../c/README.md#recover-an-order-draft-after-restart) accepts the
+same inputs.
