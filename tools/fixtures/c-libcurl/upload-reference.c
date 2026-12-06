@@ -2,10 +2,19 @@
 #include "http-upload.h"
 #include "socket-select.h"
 #include "multi-http.h"
+#include "threaded-http.h"
 #include <stdio.h>
 
 int main(int argc, char **argv) {
-    if (argc != 3 || !strchr("MJKSVWZ", argv[1][0]) || argv[1][1]) return 2;
+    if (argc < 3 || !argv[1][0] || !strchr("MJKSVWZPEB", argv[1][0]) || argv[1][1]) return 2;
+    if (strchr("PEB", argv[1][0])) {
+        if (argc != 4) return 2;
+        char result[96];
+        if (!threaded_http(argv[2], argv[3], argv[1][0], result, sizeof(result))) return 1;
+        puts(result);
+        return 0;
+    }
+    if (argc != 3) return 2;
     if (strchr("MJK", argv[1][0])) {
         char result[96];
         if (!simultaneous_http(argv[2], argv[1][0], result, sizeof(result))) return 1;

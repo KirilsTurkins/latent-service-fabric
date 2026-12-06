@@ -205,6 +205,10 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                     peer.submit(c_libcurl_select.exchange, peers), requests=2)
             for label, mode, expected in c_libcurl_multi_http.CASES:
                 observe(label, mode, allowed, {'ok': expected}, peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
+            thread_ports = f"{allowed},{endpoints[1]['port']}"
+            for label, mode, expected in c_libcurl_multi_http.THREAD_CASES:
+                observe(label, mode, thread_ports, {'ok': expected},
+                        peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
@@ -308,6 +312,8 @@ def main():
                                                           output / 'stock-upload', result['cases'])
         result['nativeMultiReference'] = c_libcurl_multi_http.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'])
+        result['nativeThreadReference'] = c_libcurl_multi_http.stock_reference(
+            output / 'stock-upload/upload-reference', result['cases'], threaded=True)
         result['nativeSelectReference'] = c_libcurl_select.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'])
     write_json(output / 'qualification.json', {**result, 'selection': selected})

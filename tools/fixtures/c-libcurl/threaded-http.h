@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef LSF_LIBCURL_THREADED_HTTP_H
+#define LSF_LIBCURL_THREADED_HTTP_H
+
+#include <curl/curl.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct thread_response {
+    char url[96];
+    char body[8];
+    size_t received;
+    long status;
+    CURLcode outcome;
+    pthread_t caller;
+    pthread_t self;
+    bool reject;
+    bool identity_ok;
+};
+
+/* A callback sees its own worker, its original user pointer, and the same TLS
+ * value after a real socket wait. The root does not set this pointer. */
+static _Thread_local struct thread_response *active_transfer;
+
+static size_t threaded_receive(char *bytes, size_t size, size_t count, void *owner) {
+    struct thread_response *response = owner;
+    if (active_transfer != response || !pthread_equal(pthread_self(), response->self)) {
+        response->identity_ok = false;
+        return CURL_WRITEFUNC_ERROR;
+    }
+    if (size && count > (sizeof(response->body) - 1 - response->received) / size)
+        return CURL_WRITEFUNC_ERROR;
+    size_t length = size * count;
+    memcpy(response->body + response->received, bytes, length);
+    response->received += length;
+    return response->reject && response->received >= 4 ? CURL_WRITEFUNC_ERROR : length;
+}
+
+static void *easy_worker(void *argument) {
+    struct thread_response *response = argument;
+    response->self = pthread_self();
+    response->identity_ok = !pthread_equal(response->self, response->caller) && active_transfer == NULL;
+    active_transfer = response;
+    CURL *easy = curl_easy_init();
+    response->outcome = CURLE_FAILED_INIT;
+    if (easy) {
+        if (curl_easy_setopt(easy, CURLOPT_URL, response->url) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, 3500L) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, threaded_receive) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_WRITEDATA, response) == CURLE_OK &&
+            curl_easy_setopt(easy, CURLOPT_PRIVATE, response) == CURLE_OK) {
+            char *original = NULL;
+            response->outcome = curl_easy_perform(easy);
+            if (curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &response->status) != CURLE_OK ||
+                curl_easy_getinfo(easy, CURLINFO_PRIVATE, &original) != CURLE_OK || (void *)original != response)
+                response->identity_ok = false;
+        }
+        curl_easy_cleanup(easy);
+    }
+    if (active_transfer != response || !pthread_equal(response->self, pthread_self()))
+        response->identity_ok = false;
+    active_transfer = NULL;
+    return response;
+}
+
+static bool threaded_http(const char *held_origin, const char *fast_origin, char mode,
+                          char *summary, size_t capacity) {
+    struct thread_response held = {.caller = pthread_self()}, fast = {.caller = pthread_self(), .reject = mode == 'E'};
+    int held_bytes = snprintf(held.url, sizeof(held.url), "%sheld", held_origin);
+    int fast_bytes = snprintf(fast.url, sizeof(fast.url), "%sfast", fast_origin);
+    if (held_bytes < 0 || (size_t)held_bytes >= sizeof(held.url) ||
+        fast_bytes < 0 || (size_t)fast_bytes >= sizeof(fast.url) || active_transfer != NULL)
+        return false;
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) return false;
+
+    pthread_t held_thread, fast_thread;
+    bool held_started = pthread_create(&held_thread, NULL, easy_worker, &held) == 0;
+    bool fast_started = held_started && pthread_create(&fast_thread, NULL, easy_worker, &fast) == 0;
+    void *held_result = NULL, *fast_result = NULL;
+    /* Both stack records stay live through the last join, even if admission
+     * refused the second worker. Returning with a live borrower is invalid. */
+    if (held_started && pthread_join(held_thread, &held_result) != 0) abort();
+    if (fast_started && pthread_join(fast_thread, &fast_result) != 0) abort();
+    curl_global_cleanup();
+    if (!fast_started || held_result != &held || fast_result != &fast ||
+        !held.identity_ok || !fast.identity_ok || active_transfer != NULL)
+        return false;
+    int length = snprintf(summary, capacity, "fast-%d-%ld-%s/held-%d-%ld-%s",
+                          (int)fast.outcome, fast.status, fast.body, (int)held.outcome, held.status, held.body);
+    return length >= 0 && (size_t)length < capacity;
+}
+
+#endif
