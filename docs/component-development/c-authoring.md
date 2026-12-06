@@ -324,6 +324,25 @@ returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
 and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
 [Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
 
+### Request body copies and the activation memory limit
+
+Libcurl's `CURLOPT_POSTFIELDS` borrows the caller's buffer until the transfer
+finishes or the application replaces it. `CURLOPT_COPYPOSTFIELDS` allocates
+its own copy when the option is set. Both buffers draw on the activation's
+memory budget before any request reaches the peer.
+
+With a 32 MiB activation limit, libcurl copied a 4 MiB buffer and accepted an
+8 MiB borrowed buffer. Replacing either with a four-byte copied POST body sent
+one request and returned HTTP 201. Copying that same 8 MiB buffer exhausted the
+activation's memory budget before dispatch. The caller received
+`resource-exhausted` for `memory-bytes` and the peer received zero requests.
+A fresh activation then sent the four-byte body successfully.
+
+On stock Linux with a 32 MiB data limit, the 8 MiB copy succeeded. The 18 MiB
+copy returned `CURLE_OUT_OF_MEMORY`, and the same handle then sent a small POST.
+On the signed node the 18 MiB case reached the activation memory limit before
+dispatch. [Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash
