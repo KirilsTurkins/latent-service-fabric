@@ -1,0 +1,227 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "41a6919ecc745c01dcb9618cac520a13cd5e31bb",
+  "qualifiedCheckout": "046315ceadae4c6c7650f5b9b359b55e864b3a28",
+  "nativeSource": "2a2e407012c86f6762f19c85748620bcd5cf84bb",
+  "developmentBase": "43b0f5eb85326a9e34df73556ef310794e629d02",
+  "sources": {
+    "tools/fixtures/dotnet-mailkit-host-name/MessageDelivery.cs": {
+      "sha256": "sha256:b43bf053113b0d9506bcd33ca051a329fc6451e1c49ee75dc41b81ccec1f6ee9",
+      "bytes": 1870
+    },
+    "tools/fixtures/dotnet-mailkit-host-name/Delivery.cs": {
+      "sha256": "sha256:f10c0746a2f56a1d8090de672d51f96bd35b04e9f2db080312c61b8d9f495a41",
+      "bytes": 2040
+    },
+    "tools/fixtures/dotnet-mailkit-host-name/Main.cs": {
+      "sha256": "sha256:34f2307b09f530b7568920c519fc8f6700bf9e9a72acc8cc31a50190d74f0d18",
+      "bytes": 1615
+    },
+    "tools/qualify_dotnet_mailkit_host.py": {
+      "sha256": "sha256:e9664c1141bd5b7752b4012b6bc8fe5e698bb0c3c6dfcb92493e50e54661e9b2",
+      "bytes": 19723
+    },
+    "tools/dotnet_mailkit_message_peer.py": {
+      "sha256": "sha256:3653faf10c22393010429947b1f47b7fb52b949763f3182d9bcd01088a1ce68f",
+      "bytes": 3105
+    }
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:4a46e1329b0d74a78b32673065a1b57169dc8fc02e1fb0cab5316b66cdd5cbf2",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:f03a444ceabf314bb5b14354fc38b983395b47d8faec4cd141a9f689bea55f08",
+      "bytes": 220803080
+    },
+    "package": {
+      "sha256": "sha256:25f3c22242628aefa69fc83dfb99670a03f236c166411e53d17dea4604d9129b",
+      "bytes": 22342568
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5680bb2a65e23e6eba786be5d40d3f0b47a088a2eb83ef029e9f88112e153dc",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:737e1c14adeba64a6a575a147d4ac98359d6ed2dbdf39cbee67cb663721bbbb7",
+      "bytes": 29384824
+    }
+  },
+  "stockSdk": "10.0.100",
+  "capturedDependencies": {
+    "packages": {
+      "mailkit": {
+        "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+        "size": 6551006
+      },
+      "mimekit.core": {
+        "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+        "size": 8637112
+      }
+    },
+    "lockDigest": "sha256:dd17bcd7929d01977b07ca104d14b252e6f259bf526b70c5bd2bd7eb6a6c1640",
+    "manifestDigest": "sha256:2161169ad6b05aebe54c79d0fa9b40f07875d0824db0c01d7eb7e8ecae390929"
+  },
+  "guestHostName": "client.capsule.test",
+  "runtimeProfile": "dotnet-standard-tcp-v1",
+  "surface": {
+    "exports": [
+      "examples:greeting/api@1.0.0"
+    ],
+    "imports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:network-nonblocking/streams@0.2.0",
+      "latent:network/streams@0.1.0",
+      "latent:random/random@0.1.0"
+    ],
+    "world": "examples:greeting/service@1.0.0"
+  },
+  "frameworks": {
+    "network-properties": {
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:015bd083cd416be157b544210a3a03d891fc819debd1cc81fdf4ed54becf6df7",
+        "size": 32256
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:210c159e48f64d5413eeb848fbed27dfa6a037ce24c06c047e07cbfaebd9df92",
+        "size": 31232
+      }
+    },
+    "dns-host-name": {
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:f22a81156e6d1388c15d43f6248422f56a810082341e8a5f6adb67c7d7dede1e",
+        "size": 42496
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:5bfc0ae603e442dd4014086617cae3f50030a463dce8d87eadf2ffa97e40645b",
+        "size": 41984
+      }
+    },
+    "sockets": {
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8",
+        "size": 226304
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:f28dfd8bd9c75902068e1eeb8b2f6d6879506d122c0368a41f8fd4907a819159",
+        "size": 225792
+      }
+    }
+  },
+  "component": {
+    "sha256": "sha256:6c23a6382bb321cd38db8abbf9968d2993b2af7ba8bf12dbe3b2038ecd5dd6bc",
+    "bytes": 7625135
+  },
+  "signedSuite": {
+    "cases": [
+      "identity",
+      "construct",
+      "allowed",
+      "unbuffered",
+      "deadline",
+      "write-deadline",
+      "recipient-rejected",
+      "message-rejected",
+      "reply-lost",
+      "message-accepted",
+      "alternate",
+      "fresh"
+    ],
+    "missingGrant": "permission-denied",
+    "revokedGrant": "permission-denied",
+    "cleanShutdown": true
+  },
+  "delivery": [
+    {
+      "case": "recipient-rejected",
+      "stockResult": "RecipientNotAccepted 550",
+      "signedResult": "client.capsule.test RecipientNotAccepted 550",
+      "outboundRequests": 1,
+      "peer": {
+        "commands": [
+          "EHLO",
+          "MAIL",
+          "RCPT",
+          "RSET",
+          "QUIT"
+        ],
+        "dataBytes": 0,
+        "dataSha256": null,
+        "contacts": 1,
+        "acceptedMessages": 0
+      },
+      "streamOwnersAfter": 0,
+      "quarantinedAfter": 0
+    },
+    {
+      "case": "message-rejected",
+      "stockResult": "MessageNotAccepted 554",
+      "signedResult": "client.capsule.test MessageNotAccepted 554",
+      "outboundRequests": 1,
+      "peer": {
+        "commands": [
+          "EHLO",
+          "MAIL",
+          "RCPT",
+          "DATA",
+          "RSET",
+          "QUIT"
+        ],
+        "dataBytes": 268,
+        "dataSha256": "6674a3593b398ccca49752aac75b46313dc8494ce938a1a4ba5e3c73a5da5639",
+        "contacts": 1,
+        "acceptedMessages": 0
+      },
+      "streamOwnersAfter": 0,
+      "quarantinedAfter": 0
+    },
+    {
+      "case": "reply-lost",
+      "stockResult": "SmtpProtocolException",
+      "signedResult": "client.capsule.test SmtpProtocolException",
+      "outboundRequests": 1,
+      "peer": {
+        "commands": [
+          "EHLO",
+          "MAIL",
+          "RCPT",
+          "DATA"
+        ],
+        "dataBytes": 268,
+        "dataSha256": "6674a3593b398ccca49752aac75b46313dc8494ce938a1a4ba5e3c73a5da5639",
+        "contacts": 1,
+        "acceptedMessages": 1
+      },
+      "streamOwnersAfter": 0,
+      "quarantinedAfter": 0
+    },
+    {
+      "case": "message-accepted",
+      "stockResult": "accepted queued sdk-1",
+      "signedResult": "client.capsule.test accepted queued sdk-1",
+      "outboundRequests": 1,
+      "peer": {
+        "commands": [
+          "EHLO",
+          "MAIL",
+          "RCPT",
+          "DATA",
+          "QUIT"
+        ],
+        "dataBytes": 268,
+        "dataSha256": "6674a3593b398ccca49752aac75b46313dc8494ce938a1a4ba5e3c73a5da5639",
+        "contacts": 1,
+        "acceptedMessages": 1
+      },
+      "streamOwnersAfter": 0,
+      "quarantinedAfter": 0
+    }
+  ]
+}

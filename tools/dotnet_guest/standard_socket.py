@@ -11,7 +11,7 @@ from tools.rust_capsule_project import digest, inventory, read_file, snapshot, w
 
 ORIGINAL = 'sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8'
 ASSEMBLY = 'System.Net.Sockets.dll'
-PATCH = 'latent.dotnet.wasi-standard-socket.v3'
+PATCH = 'latent.dotnet.wasi-standard-socket.v4'
 
 
 @dataclass
@@ -87,7 +87,7 @@ def prepare(compiler, project, output):
     proof = json.loads(read_file(result, http_errors.MAX_RECEIPT))
     selected = file_identity(assembly, 'dotnet-standard-socket-derived')
     if (set(proof) != {'original', 'derived', 'methods', 'unchangedMethods'} or proof['original'] != ORIGINAL
-            or proof['derived'] != selected['digest'] or type(proof['methods']) is not dict or len(proof['methods']) != 24
+            or proof['derived'] != selected['digest'] or type(proof['methods']) is not dict or len(proof['methods']) != 33
             or type(proof['unchangedMethods']) is not int or proof['unchangedMethods'] <= 0):
         raise ValueError('dotnet-socket-framework-rewrite-receipt')
     retained = compiler.commands.output / ('derived-standard-socket-' + ASSEMBLY)

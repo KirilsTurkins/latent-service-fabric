@@ -264,6 +264,28 @@ class PreparedNpmQualification(unittest.TestCase):
         (root / 'qualification.json').write_bytes(canonical(qualified))
         return inputs, qualified
 
+    def test_downloaded_products_become_private_executables_after_identity_verification(self):
+        import os
+        from unittest.mock import patch
+        from tools.phase2_operator_process import WorkflowError
+        from tools.qualify_typescript_dependencies import prepared_native, stage_native
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inputs, _ = self.fixture(root)
+            with patch('tools.qualify_typescript_dependencies.inputs', return_value=inputs):
+                originals, identity = prepared_native(root)
+            for original in originals.values():
+                original.chmod(0o644)
+            copied = stage_native(originals, root / 'selected', identity['nativeProducts'])
+            for name, original in originals.items():
+                self.assertEqual(copied[name].read_bytes(), original.read_bytes())
+                if os.name == 'posix':
+                    self.assertEqual(original.stat().st_mode & 0o777, 0o644)
+                    self.assertEqual(copied[name].stat().st_mode & 0o777, 0o700)
+            originals['latent'].write_bytes(b'changed after the qualification was read')
+            with self.assertRaisesRegex(WorkflowError, 'native-capture-changed'):
+                stage_native(originals, root / 'changed', identity['nativeProducts'])
+
     def test_exact_completed_source_and_five_products_are_required(self):
         from unittest.mock import patch
         from tools.phase2_operator_process import WorkflowError

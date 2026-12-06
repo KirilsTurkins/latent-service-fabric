@@ -1,0 +1,319 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "8321973f8fa8d32f1299028165a20ead6fac1c96",
+  "sourceFiles": {
+    "sdk/dotnet-guest/tools/http-errors/StandardSocket.cs": "sha256:eaf9c18fe6f52792288854d0626a46c16b33d75d1a55d1e0b3a8131f175005b4",
+    "tools/dotnet_guest/standard_socket.py": "sha256:e6d5d3a80f969c06129e0b252589126e8cfd4640722e14b21ee0849ffb4e02c0",
+    "tools/fixtures/dotnet-mailkit-host-name/Deadlines.cs": "sha256:2ca97c0721666dbc10ee25fb3435c9aaa4fa79b6e24db6d754167fbe03df0028",
+    "tools/fixtures/dotnet-mailkit-host-name/Delivery.cs": "sha256:f10c0746a2f56a1d8090de672d51f96bd35b04e9f2db080312c61b8d9f495a41",
+    "tools/fixtures/dotnet-mailkit-host-name/Main.cs": "sha256:144a877da6b1ce5ba682a4c876954f179e2f1f8040dddb762c31f0235bd787ea",
+    "tools/qualify_dotnet_mailkit_host.py": "sha256:5e861786922e4c3e7942fb98aafd731d5949921ead01137a189746501bcc189b"
+  },
+  "guestHostName": "client.capsule.test",
+  "runtimeProfile": "dotnet-standard-tcp-v1",
+  "component": "sha256:19986bd79c8851da06f23079ffc4d5ea1b8c35a8fa433395e6d834354b856ff0",
+  "componentBytes": 5309973,
+  "surface": {
+    "exports": [
+      "examples:greeting/api@1.0.0"
+    ],
+    "imports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:network-nonblocking/streams@0.2.0",
+      "latent:network/streams@0.1.0",
+      "latent:random/random@0.1.0"
+    ],
+    "world": "examples:greeting/service@1.0.0"
+  },
+  "stockSdk": "10.0.100",
+  "release": "MailKit 5.0.0",
+  "originalPackages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "nodeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+  "nodeBinaries": {
+    "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+    "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+    "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+    "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+    "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+  },
+  "framework": {
+    "patch": "latent.dotnet.wasi-standard-socket.v4",
+    "original": {
+      "name": "dotnet-wasi-socket-framework",
+      "digest": "sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8",
+      "size": 226304
+    },
+    "derived": {
+      "name": "dotnet-standard-socket-derived",
+      "digest": "sha256:f28dfd8bd9c75902068e1eeb8b2f6d6879506d122c0368a41f8fd4907a819159",
+      "size": 225792
+    },
+    "changedMethods": 33,
+    "preservedMethods": 1240,
+    "timeoutMethods": [
+      "System.Int32 System.Net.Sockets.NetworkStream::get_ReadTimeout()",
+      "System.Int32 System.Net.Sockets.NetworkStream::get_WriteTimeout()",
+      "System.Int32 System.Net.Sockets.Socket::get_ReceiveTimeout()",
+      "System.Int32 System.Net.Sockets.Socket::get_SendTimeout()",
+      "System.Void System.Net.Sockets.NetworkStream::SetSocketTimeoutOption(System.Net.Sockets.SocketShutdown,System.Int32,System.Boolean)",
+      "System.Void System.Net.Sockets.NetworkStream::set_ReadTimeout(System.Int32)",
+      "System.Void System.Net.Sockets.NetworkStream::set_WriteTimeout(System.Int32)",
+      "System.Void System.Net.Sockets.Socket::set_ReceiveTimeout(System.Int32)",
+      "System.Void System.Net.Sockets.Socket::set_SendTimeout(System.Int32)"
+    ]
+  },
+  "limits": {
+    "readMilliseconds": 200,
+    "writeMilliseconds": 300,
+    "socketSendBufferBytes": 16384,
+    "peerReceiveBufferBytes": 4096,
+    "writeWindowBytes": 16384,
+    "grantByteCeiling": 65536
+  },
+  "stock": {
+    "direct": {
+      "result": "accepted NOOP and QUIT",
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ]
+    },
+    "buffered": {
+      "result": "accepted NOOP and QUIT",
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ]
+    },
+    "plain": {
+      "result": "accepted NOOP and QUIT",
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ]
+    },
+    "deadline": {
+      "result": "finite read timed out and recovered",
+      "observation": {
+        "request": "RTU",
+        "reply": "GPI",
+        "elapsedSeconds": 0.20752495999840903
+      }
+    },
+    "write": {
+      "result": "finite write timed out",
+      "observation": {
+        "prefixBytes": 26624,
+        "elapsedSeconds": 0.33491057099672616
+      }
+    }
+  },
+  "signed": [
+    {
+      "case": "identity",
+      "value": [
+        {
+          "ok": "client.capsule.test"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "construct",
+      "value": [
+        {
+          "ok": "client.capsule.test"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "allowed",
+      "value": [
+        {
+          "ok": "client.capsule.test accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "unbuffered",
+      "value": [
+        {
+          "ok": "client.capsule.test accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "deadline",
+      "value": [
+        {
+          "ok": "client.capsule.test finite read timed out and recovered"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "RTU",
+        "reply": "GPI",
+        "elapsedSeconds": 0.22627223200106528
+      }
+    },
+    {
+      "case": "write-deadline",
+      "value": [
+        {
+          "ok": "client.capsule.test finite write timed out"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "prefixBytes": 32768,
+        "elapsedSeconds": 0.3584285879987874
+      }
+    },
+    {
+      "case": "alternate",
+      "value": [
+        {
+          "err": "System.Net.Sockets.SocketException/Permission denied"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "fresh",
+      "value": [
+        {
+          "ok": "client.capsule.test accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    }
+  ],
+  "missingGrant": "permission-denied",
+  "revokedGrant": "permission-denied",
+  "cleanShutdown": true,
+  "directConnectionDiagnostics": {
+    "component": "sha256:7df5d202ab2100072614a94075da4f91cd5137e0dd27ecd5f8d3f67ca1fc619f",
+    "source": "sha256:775ee95ad1461ef52181827da1390d0138d23a5fbe479c30ed801e6607e14c02",
+    "entryPoints": {
+      "identity": {
+        "outcome": "returned",
+        "exitCode": 0,
+        "value": [
+          {
+            "ok": "client.capsule.test"
+          }
+        ],
+        "peerConnections": 0
+      },
+      "numeric-dns": {
+        "outcome": "returned",
+        "exitCode": 0,
+        "value": [
+          {
+            "ok": "127.0.0.1"
+          }
+        ],
+        "peerConnections": 0
+      },
+      "elapsed": {
+        "outcome": "returned",
+        "exitCode": 0,
+        "value": [
+          {
+            "ok": "clock"
+          }
+        ],
+        "peerConnections": 0
+      },
+      "ordinary-cancel": {
+        "outcome": "returned",
+        "exitCode": 0,
+        "value": [
+          {
+            "ok": "propagated"
+          }
+        ],
+        "peerConnections": 0
+      },
+      "infinite-source": {
+        "outcome": "guest-trap",
+        "exitCode": 4,
+        "value": null,
+        "peerConnections": 0
+      },
+      "timed-source": {
+        "outcome": "guest-trap",
+        "exitCode": 4,
+        "value": null,
+        "peerConnections": 0
+      },
+      "after": {
+        "outcome": "guest-trap",
+        "exitCode": 4,
+        "value": null,
+        "peerConnections": 0
+      },
+      "begin": {
+        "outcome": "returned",
+        "exitCode": 3,
+        "value": [
+          {
+            "err": "System.PlatformNotSupportedException/Operation is not supported on this platform."
+          }
+        ],
+        "peerConnections": 1
+      }
+    }
+  }
+}

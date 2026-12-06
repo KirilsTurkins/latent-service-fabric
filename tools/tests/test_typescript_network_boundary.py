@@ -780,8 +780,15 @@ def compiler_controls(frontend: Path) -> dict:
                 cwd=work, capture_output=True, text=True, timeout=20)
             self.assertEqual(observed.returncode, 0, observed.stderr)
             self.assertEqual(observed.stdout, 'local bytes')
+        for name in ('stream/promises', 'node:stream/promises'):
+            _, observation = bundle('direct-' + name,
+                f'import {{pipeline, finished}} from {json.dumps(name)}; export {{pipeline, finished}};')
+            receipt = stream_profile.selection(observation, ROOT)
+            self.assertEqual(receipt['modules'], ['node:stream/promises'])
+            self.assertEqual(receipt['authority'], 'none')
+            self.assertNotIn('standardNetModules', observation)
         for name in ('tls', 'node:tls', 'dns', 'node:dns/promises', '_stream_readable',
-                     'node:stream/promises', 'node:stream/web', 'stream/consumers'):
+                     'node:stream/web', 'stream/consumers'):
             message = bundle('direct-' + name, f'import * as api from {json.dumps(name)}; export const value=api;', passed=False)
             canonical = name.removeprefix('node:')
             self.assertIn('standard-node-network-module-unavailable:node:' + canonical, message)
@@ -807,6 +814,19 @@ def compiler_controls(frontend: Path) -> dict:
         self.assertIn('node_modules/outer/index.js', observation['inputs'])
         self.assertIn('node_modules/inner/index.cjs', observation['inputs'])
         self.assertNotIn('browser-fallback-must-not-run', transitive)
+        for name in ('stream/promises', 'node:stream/promises'):
+            (packages/'inner/index.cjs').write_text('module.exports = require(' + json.dumps(name) + ');', encoding='utf-8')
+            source = ("import api from 'outer'; import {promises, PassThrough} from 'node:stream'; "
+                      "export async function echo() { const stream = new PassThrough(); stream.resume(); "
+                      "const ended = api.finished(stream, {cleanup:true}); stream.end(); await ended; "
+                      "return api === promises && Object.keys(api).sort().join(',') === 'finished,pipeline'; }")
+            _, observation = bundle('transitive-' + name, source, captured)
+            self.assertEqual(stream_profile.selection(observation, ROOT)['modules'], ['node:stream', 'node:stream/promises'])
+            result = subprocess.run([node, '--input-type=module', '-e',
+                "import {echo} from './application.mjs'; process.stdout.write(String(await echo()));"],
+                cwd=work, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, 'true')
         for name in ('dns', 'node:tls', 'node:stream/consumers'):
             (packages/'inner/index.cjs').write_text('module.exports = require(' + json.dumps(name) + ');', encoding='utf-8')
             message = bundle('transitive-' + name, "import api from 'outer'; export const value=api;", captured, passed=False)
@@ -824,6 +844,9 @@ def compiler_controls(frontend: Path) -> dict:
         message = bundle('stream-outside-activation-profile', "import {PassThrough} from 'stream'; export {PassThrough};",
                          {'runtimeProfile': 'spidermonkey-public-sync-v1'}, passed=False)
         self.assertIn('standard-node-network-module-unavailable:node:stream', message)
+        message = bundle('promises-outside-activation-profile', "import {finished} from 'stream/promises'; export {finished};",
+                         {'runtimeProfile': 'spidermonkey-public-sync-v1'}, passed=False)
+        self.assertIn('standard-node-network-module-unavailable:node:stream/promises', message)
         # The selected package can shadow a builtin name only as a file, never
         # as standard net. Profile disablement applies at transitive depth too.
         (packages/'inner/index.cjs').write_text("module.exports = require('net');", encoding='utf-8')

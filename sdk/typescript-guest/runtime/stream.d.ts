@@ -37,3 +37,4 @@ export function finished(stream: Transform, callback: CompletionCallback): () =>
 export function finished(stream: Transform, options: FinishedOptions, callback: CompletionCallback): () => void;
 export function pipeline(streams: readonly Transform[], callback: CompletionCallback): Transform;
 export function pipeline<T extends Transform>(first: Transform, ...rest: [...Transform[], T, CompletionCallback]): T;
+export const promises: Pick<typeof import('node:stream/promises'), 'finished' | 'pipeline'>;

@@ -19,7 +19,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.qualify_stream_reachability import RUNTIME_PROVIDERS, runtime_grants, runtime_node_configuration
-from tools.qualify_typescript_dependencies import prepared_native
+from tools.qualify_typescript_dependencies import prepared_native, stage_native
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.typescript_application_dependencies import resolve
@@ -45,7 +45,11 @@ CASES = (
     ('nested-events', 2, 0), ('passthrough', 3, 0), ('write-byte-limit', 4, 0),
     ('write-record-limit', 5, 0), ('read-record-limit', 6, 0),
     ('smtp-data-split', 7, 0), ('smtp-data-joined', 7, 1), ('smtp-data-empty', 7, 2),
-    ('pipeline-error', 8, 0), ('observer-capacity', 9, 0), ('attachment-mime-types', 10, 0), ('fresh', 0, 0),
+    ('pipeline-error', 8, 0), ('observer-capacity', 9, 0), ('attachment-mime-types', 10, 0),
+    ('promise-mail-variadic', 11, 0), ('promise-mail-array', 11, 1),
+    ('promise-abort-before', 12, 0), ('promise-abort-pending', 12, 1),
+    ('promise-end-false', 13, 0), ('promise-upstream-error', 14, 0), ('shared-observer-limit', 15, 0),
+    ('fresh', 0, 0),
 )
 
 
@@ -105,12 +109,24 @@ def reference(app, out):
     require(attachment['mime'][0] == 'application/pdf' and attachment['mime'][2] == 'image/png'
             and attachment['joined'] == 'mail/Invoice.PDF' and attachment['suffix'] == 'Invoice'
             and attachment['identity'], 'mime-stock-path-and-attachment-types')
+    for case in ('promise-mail-variadic', 'promise-mail-array'):
+        result = rows[case]
+        require(result['aliases'] and result['fulfilled'] and result['wire'] == '..part\r\nnext\r\n.\r\n'
+                and result['input'] == 11 and result['output'] == len(result['wire']), 'mime-stock-' + case)
+    for case in ('promise-abort-before', 'promise-abort-pending'):
+        require(rows[case] == {'values': ['AbortError', 'AbortError'], 'sourceClosed': True, 'destinationClosed': True},
+                'mime-stock-' + case)
+    require(rows['promise-end-false'] == {'value': 'first second', 'open': True, 'ended': True}
+            and rows['promise-upstream-error'] == {'message': 'mail bytes failed', 'closed': [True] * 3}
+            and rows['shared-observer-limit'] == {'result': 'accepted'}, 'mime-stock-promise-lifecycle')
     closure.check_unchanged()
     write_json(out / 'stock-results.json', rows)
     return rows
 
 
 def expected_guest(label, mode, stock):
+    if mode == 15:
+        return {'result': 'ERR_LSF_RESOURCE_EXHAUSTED'}
     if mode == 9:
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'callbacks': 0, 'listenersRestored': True}
     if mode in (4, 5):
@@ -129,7 +145,7 @@ def execute(artifact, native, expected, out, cases):
     prefix = 'dependencies/npm/node_modules/nodemailer/dist/esm/'
     linked = {row['path'][len(prefix):]: row['digest'] for row in bundle['capturedInputs']
               if row['path'].startswith(prefix)}
-    require(linked == ENTRIES and bundle['standardStreamsModules'] == ['node:events', 'node:stream'],
+    require(linked == ENTRIES and bundle['standardStreamsModules'] == ['node:events', 'node:stream', 'node:stream/promises'],
             'mime-original-encoders-and-runtime')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
@@ -184,8 +200,9 @@ def execute(artifact, native, expected, out, cases):
             'surface': surface, 'missingRuntimeGrant': 'permission-denied', 'signed': rows, 'cleanShutdown': True}
 
 
-def qualify(output, tools, engine, splicer, native):
+def qualify(output, tools, engine, splicer, native, *, native_identities=None):
     out = fresh(output)
+    native = stage_native(native, out / 'selected-native', native_identities)
     app = application(out / 'project')
     stock = reference(app, out)
     artifact = out / 'build'
@@ -193,14 +210,13 @@ def qualify(output, tools, engine, splicer, native):
           'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
           runtime_engine=engine/'engine.wasm', runtime_engine_receipt=engine/'engine-input.json',
           runtime_splicer=splicer/'splicer', runtime_splicer_receipt=splicer/'splicer-input.json')
-    # Keep both independently installed nodes within the ordinary bounded audit journal.
-    # Each batch publishes the identical signed component, checks grants, and retires it.
-    first = execute(artifact, native, stock, out, CASES[:11])
-    second = execute(artifact, native, stock, out, CASES[11:])
-    require({k: v for k, v in first.items() if k != 'signed'} ==
-            {k: v for k, v in second.items() if k != 'signed'}, 'mime-independent-node-component')
-    result = dict(first, signed=first['signed'] + second['signed'],
-                  nodeBatches=[[row['case'] for row in node['signed']] for node in (first, second)])
+    # Each fresh node publishes the same signed component within its audit journal budget.
+    batches = [execute(artifact, native, stock, out, CASES[offset:offset + 11]) for offset in range(0, len(CASES), 11)]
+    identity = {key: value for key, value in batches[0].items() if key != 'signed'}
+    for batch in batches[1:]:
+        require(identity == {key: value for key, value in batch.items() if key != 'signed'}, 'mime-independent-node-component')
+    result = dict(identity, signed=[row for batch in batches for row in batch['signed']],
+                  nodeBatches=[[row['case'] for row in batch['signed']] for batch in batches])
     write_json(out / 'qualification.json', result)
     return result
 
@@ -211,6 +227,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
     binaries, identity = prepared_native(args.prepared_qualification)
-    result = qualify(args.output, args.tools, args.engine, args.splicer, binaries)
+    result = qualify(args.output, args.tools, args.engine, args.splicer, binaries,
+                     native_identities=identity['nativeProducts'])
     write_json(args.output / 'native-inputs.json', identity)
     print(json.dumps({'component': result['component'], 'signedCases': len(result['signed'])}))
