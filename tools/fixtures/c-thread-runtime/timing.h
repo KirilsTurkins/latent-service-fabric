@@ -10,7 +10,7 @@ static union { pthread_cond_t pthread; cnd_t c11; } timed_condition;
 static unsigned timed_c11, timed_kind, timed_children_count, timed_select;
 static bool timed_semaphore, timed_semaphore_notify;
 static sem_t timed_permits;
-enum timed_rw_mode { RW_NONE, RW_SHARED, RW_WRITER, RW_READ_TIMEOUT, RW_WRITE_TIMEOUT };
+enum timed_rw_mode { RW_NONE, RW_SHARED, RW_WRITER, RW_READ_TIMEOUT, RW_WRITE_TIMEOUT, RW_MIXED_EXPIRY };
 static enum timed_rw_mode timed_rw;
 static pthread_rwlock_t timed_rwlock;
 #define timed_sibling fixture_counter_read(2)
@@ -101,31 +101,49 @@ static void timed_semaphore_worker(unsigned slot) {
     }
 }
 
+static void timed_observe_two_rw_waiters(void) {
+    latent_runtime_activation_error_t error = 255;
+    for (unsigned attempt = 0; attempt < 512; ++attempt) {
+        require(latent_runtime_activation_observe(&timed_snapshot, &error));
+        require(timed_snapshot.tasks == 4 && timed_snapshot.results == 3 &&
+                timed_snapshot.native_owners == 8 && timed_snapshot.native_memory_bytes > 0 &&
+                timed_snapshot.stale_wakes == 0 && timed_snapshot.timers <= 2);
+        if (timed_snapshot.timers == 2 && timed_snapshot.waits >= 3 &&
+                timed_snapshot.parked_tasks == 3) {
+            fixture_counter_set(2, 1);
+            return;
+        }
+        thrd_yield();
+    }
+    __builtin_trap();
+}
+
 static void timed_rwlock_worker(unsigned slot) {
-    if (timed_rw == RW_SHARED) {
-        if (slot < 2) {
-            struct timespec deadline = timed_deadline(CLOCK_REALTIME, 2200);
+    if (timed_rw == RW_SHARED || timed_rw == RW_MIXED_EXPIRY) {
+        if (slot == 2) {
+            timed_observe_two_rw_waiters();
+            return;
+        }
+        struct timespec deadline = timed_deadline(CLOCK_REALTIME,
+            timed_rw == RW_MIXED_EXPIRY && slot == 0 ? 600 : 2400);
+        if (timed_rw == RW_SHARED) {
             require(pthread_rwlock_timedrdlock(&timed_rwlock, &deadline) == 0 && errno == 37);
             fixture_counter_add(3);
             /* Both readers must own the lock before either can release it. */
             while (timed_completed != 2) thrd_yield();
-            require(pthread_rwlock_unlock(&timed_rwlock) == 0);
+        } else if (slot == 0) {
+            struct timespec now;
+            require(pthread_rwlock_timedrdlock(&timed_rwlock, &deadline) == ETIMEDOUT && errno == 37);
+            require(clock_gettime(CLOCK_REALTIME, &now) == 0 && timed_compare(now, deadline));
+            require(timed_sibling == 1 && timed_completed == 0);
+            fixture_counter_set(3, 1);
+            return;
         } else {
-            latent_runtime_activation_error_t error = 255;
-            for (unsigned attempt = 0; attempt < 512; ++attempt) {
-                require(latent_runtime_activation_observe(&timed_snapshot, &error));
-                require(timed_snapshot.tasks == 4 && timed_snapshot.results == 3 &&
-                        timed_snapshot.native_owners == 8 && timed_snapshot.native_memory_bytes > 0 &&
-                        timed_snapshot.stale_wakes == 0 && timed_snapshot.timers <= 2);
-                if (timed_snapshot.timers == 2 && timed_snapshot.waits >= 3 &&
-                        timed_snapshot.parked_tasks == 3) {
-                    fixture_counter_set(2, 1);
-                    return;
-                }
-                thrd_yield();
-            }
-            __builtin_trap();
+            require(pthread_rwlock_timedwrlock(&timed_rwlock, &deadline) == 0 && errno == 37);
+            require(timed_completed == 1);
+            fixture_counter_set(3, 2);
         }
+        require(pthread_rwlock_unlock(&timed_rwlock) == 0);
         return;
     }
     if (slot == 0) {
@@ -353,7 +371,8 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
     timed_rw = mode(input, "timed-rwlock-shared-handoff") ? RW_SHARED
         : mode(input, "timed-rwlock-writer-handoff") ? RW_WRITER
         : mode(input, "timed-rwlock-read-timeout") ? RW_READ_TIMEOUT
-        : mode(input, "timed-rwlock-write-timeout") ? RW_WRITE_TIMEOUT : RW_NONE;
+        : mode(input, "timed-rwlock-write-timeout") ? RW_WRITE_TIMEOUT
+        : mode(input, "timed-rwlock-expiry-before-writer") ? RW_MIXED_EXPIRY : RW_NONE;
     timed_semaphore_notify = mode(input, "timed-semaphore-post");
     timed_semaphore = timed_semaphore_notify || mode(input, "timed-semaphore-timeout");
     timed_select = mode(input, "timed-select");
@@ -365,7 +384,7 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         : mode(input, "timed-mutex-notify") || mode(input, "timed-mutex-notify-c11") ? 2
         : mode(input, "timed-condition-notify") || mode(input, "timed-condition-notify-c11") ? 3
         : mode(input, "timed-condition-broadcast") || mode(input, "timed-condition-broadcast-c11") ? 5 : 4;
-    timed_children_count = timed_kind == 5 || timed_rw == RW_SHARED ? 3 : 2;
+    timed_children_count = timed_kind == 5 || timed_rw == RW_SHARED || timed_rw == RW_MIXED_EXPIRY ? 3 : 2;
     if (timed_rw != RW_NONE) {
         const struct timespec invalid = {0, 1000000000L}, expired = {0, 0};
         require(pthread_rwlock_init(&timed_rwlock, NULL) == 0);
@@ -401,7 +420,7 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         require(pthread_cond_init(&timed_condition.pthread, NULL) == 0);
     }
     if (timed_kind == 1) timed_lock();
-    if (timed_rw == RW_SHARED || timed_rw == RW_READ_TIMEOUT)
+    if (timed_rw == RW_SHARED || timed_rw == RW_READ_TIMEOUT || timed_rw == RW_MIXED_EXPIRY)
         require(pthread_rwlock_wrlock(&timed_rwlock) == 0);
     if (timed_rw == RW_WRITER || timed_rw == RW_WRITE_TIMEOUT)
         require(pthread_rwlock_rdlock(&timed_rwlock) == 0);
@@ -416,7 +435,12 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
     }
     /* Handoff mode must join the waiter, leaving the holder independently
      * eligible. All other modes first join the actual timed consumer. */
-    if (timed_rw == RW_SHARED || timed_rw == RW_WRITER) {
+    if (timed_rw == RW_MIXED_EXPIRY) {
+        join_pthread(0);
+        join_pthread(2);
+        require(timed_completed == 1 && pthread_rwlock_unlock(&timed_rwlock) == 0);
+        join_pthread(1);
+    } else if (timed_rw == RW_SHARED || timed_rw == RW_WRITER) {
         unsigned observer = timed_rw == RW_SHARED ? 2 : 1;
         join_pthread(observer);
         require(timed_sibling == 1 && pthread_rwlock_unlock(&timed_rwlock) == 0);

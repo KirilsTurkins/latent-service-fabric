@@ -961,8 +961,8 @@ static int sync_rw_timed_wait(void *object,int writer,const struct timespec *dea
         if (error==ETIMEDOUT && !writer && !value.writer)
             error=sync_rw_try(object,0,1);
     } else require(node.wait.notified && !node.wait.linked);
-    if (!error) sync_rw_acquired(object,writer);
     if (parked) wake(node.wait.thread->task);
+    if (!error) sync_rw_acquired(object,writer);
 done:
     sync_end(&node.wait);return error;
 }

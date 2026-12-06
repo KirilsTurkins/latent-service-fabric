@@ -18,7 +18,7 @@ SELECT_MODE = 'timed-select'
 READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
 RWLOCKS = ('timed-rwlock-shared-handoff', 'timed-rwlock-writer-handoff',
-           'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout')
+           'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout', 'timed-rwlock-expiry-before-writer')
 
 
 def prepare(directory: Path) -> Path:
@@ -56,7 +56,8 @@ def observation(value, mode):
         raise ValueError('c-timed-real-owner-witness')
     if mode in RWLOCKS:
         concurrent = mode == 'timed-rwlock-shared-handoff'
-        if timers != (2 if concurrent else 1) or parked != (3 if concurrent else 2):
+        two_waiters = concurrent or mode == 'timed-rwlock-expiry-before-writer'
+        if timers != (2 if two_waiters else 1) or parked != (3 if two_waiters else 2):
             raise ValueError('c-timed-rwlock-original-owners')
         return {'timers': timers, 'waits': waits, 'parkedTasks': parked, 'nativeMemoryBytes': memory,
                 'overlappingReaders': 2 if concurrent else 0, 'lockDestroyedAfterJoin': True}
