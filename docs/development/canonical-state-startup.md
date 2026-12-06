@@ -61,6 +61,12 @@ executing transactions. A changed installed deployment needs another startup
 selection. Neither configuration nor a template creator creates the namespace
 or installs replacement execution authority.
 
+The protected startup diagnostic and transaction-host inspection report
+`configured-bindings-differ-from-durable-definitions` when the configured host
+binding list disagrees with the durable deployment catalog. Restore the exact
+binding definitions selected for that catalog before restarting it. For a fresh
+reference node, configure all intended bindings before its first start.
+
 Dispatch remains under bootstrap suppression while installed source, namespace,
 policy, credential and checkpoint checks complete. Readiness releases only that
 bootstrap suppression. An operator's durable pause and older-history restore

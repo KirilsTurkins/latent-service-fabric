@@ -20,7 +20,7 @@ pub(in crate::standalone) enum Failure {
 impl From<&latent_core::PlatformError> for Failure {
     fn from(error: &latent_core::PlatformError) -> Self {
         if let Some(reason) =
-            deferred_event_binding_reason(error).or_else(|| admission_restart_floor_reason(error))
+            deferred_event_binding_reason(error).or_else(|| protected_startup_reason(error))
         {
             return Self::Authority(reason);
         }
@@ -82,13 +82,15 @@ pub(crate) fn deferred_event_binding_reason(
     .find(|reason| actual.as_str() == *reason)
 }
 
-pub(crate) fn admission_restart_floor_reason(
-    error: &latent_core::PlatformError,
-) -> Option<&'static str> {
-    (error.code == latent_core::PlatformErrorCode::Unavailable
-        && error.message == "admission-restart-clock-floor"
-        && error.details.is_empty())
-    .then_some("admission-restart-clock-floor")
+pub(crate) fn protected_startup_reason(error: &latent_core::PlatformError) -> Option<&'static str> {
+    use latent_core::PlatformErrorCode::{StateConflict, Unavailable};
+    match (error.code, error.message.as_str(), error.details.as_slice()) {
+        (Unavailable, "admission-restart-clock-floor", []) => Some("admission-restart-clock-floor"),
+        (StateConflict, "configured-bindings-differ-from-durable-definitions", []) => {
+            Some("configured-bindings-differ-from-durable-definitions")
+        }
+        _ => None,
+    }
 }
 
 impl From<DispatcherError> for Failure {
@@ -186,8 +188,7 @@ impl From<StoreIoError> for Failure {
 #[cfg(test)]
 mod tests {
     use super::{
-        admission_restart_floor_reason, deferred_event_binding_reason, DeferredEventRefusal,
-        Failure,
+        deferred_event_binding_reason, protected_startup_reason, DeferredEventRefusal, Failure,
     };
     use latent_core::{PlatformError, PlatformErrorCode};
 
@@ -200,7 +201,7 @@ mod tests {
             details: vec![],
         };
         assert_eq!(
-            admission_restart_floor_reason(&error),
+            protected_startup_reason(&error),
             Some("admission-restart-clock-floor")
         );
         assert_eq!(
@@ -208,10 +209,31 @@ mod tests {
             Failure::Authority("admission-restart-clock-floor")
         );
         error.message = "admission-restart-clock-floor with private state path".into();
-        assert_eq!(admission_restart_floor_reason(&error), None);
+        assert_eq!(protected_startup_reason(&error), None);
         error.message = "admission-restart-clock-floor".into();
         error.code = PlatformErrorCode::PermissionDenied;
-        assert_eq!(admission_restart_floor_reason(&error), None);
+        assert_eq!(protected_startup_reason(&error), None);
+    }
+
+    #[test]
+    fn durable_binding_mismatch_is_distinct_from_an_ordinary_conflict() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::StateConflict,
+            message: "configured-bindings-differ-from-durable-definitions".into(),
+            retryable: false,
+            details: vec![],
+        };
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("configured-bindings-differ-from-durable-definitions")
+        );
+        error
+            .details
+            .push(DeferredEventRefusal::ProviderMismatch.detail());
+        assert_eq!(Failure::from(&error), Failure::Platform("state-conflict"));
+        error.details.clear();
+        error.message = "configured bindings differ at a private path".into();
+        assert_eq!(Failure::from(&error), Failure::Platform("state-conflict"));
     }
 
     #[test]
