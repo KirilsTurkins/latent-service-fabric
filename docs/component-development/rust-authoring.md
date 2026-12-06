@@ -372,6 +372,13 @@ Each signed node prepares the published component before exercising its existing
 deadline and destination grants. The workflow retains compiler diagnostics for both package
 identities. [Cold build and signed-node results](../testing/evidence/rust-lettre-cold-compiler-2026-12-06.json)
 
+Both socket profiles also run on one execution cell alongside a Rust service with no imports or grants.
+After the SMTP peer commits a message and loses its final reply, the other tenant reads embedded
+UTF-8 data and traps on a separate call. The original SMTP client then completes a fresh delivery.
+After its stream grant is revoked, the other tenant reads its original binary data with fresh
+per-invocation state. The STARTTLS run also checks the other tenant immediately after certificate-name
+refusal. [Stock, signed and single-cell results](../testing/evidence/rust-smtp-foreign-resource-recovery-2026-12-06.json)
+
 ## Captured allocation on a logical worker
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside

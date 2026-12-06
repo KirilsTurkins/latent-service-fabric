@@ -1,0 +1,779 @@
+{
+  "schemaVersion": "latent.rust.smtp-resource-tenant-recovery.v1",
+  "observedOn": "2026-12-06",
+  "sourceCommit": "d03d2469f4386ea978c49e2a6ec9bf3460af43e6",
+  "qualification": "tools/qualify_rust_wasi_smtp.py",
+  "sourceInputs": {
+    ".github/workflows/c-stream-authority.yml": {
+      "sha256": "sha256:0b5c888e0c37bb0cd1e3d9a639c5c150a1aa3f4c6d466704dbb5a7c23d90fc8a",
+      "bytes": 18471
+    },
+    "tools/c_libcurl_tenant_recovery.py": {
+      "sha256": "sha256:94e2d2cb485789d06d0d345aeac7c138cd4028180436f17e6906557113037842",
+      "bytes": 4813
+    },
+    "tools/ci/contracts/workflows/c-stream-authority.yml/workflow.json": {
+      "sha256": "sha256:2f84338301278438409ea52e8fc25705904f51bae96945aafea7747049d00ee2",
+      "bytes": 5414
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:d006b45c299fc89a3ca19520f1339560ed6d5da5b6eb5511fc14a011131004dc",
+      "bytes": 23841
+    },
+    "tools/qualify_rust_wasi_smtp.py": {
+      "sha256": "sha256:3c459bfcb70df58f3aa2999e72b4b523fda4474cecf79569e3f231f34d3da33c",
+      "bytes": 13921
+    },
+    "tools/rust_standard_tcp_node.py": {
+      "sha256": "sha256:555be8987c4711cff0f2d59290ea47a1e54cdae4e9194495248ac911fe8dbb92",
+      "bytes": 18125
+    },
+    "tools/rust_wasi_smtp_node.py": {
+      "sha256": "sha256:a0a68f82bf5d2a85ab3278198b6121424c7da0bca6dec0dba92c5ff845533533",
+      "bytes": 12769
+    },
+    "tools/socket_client_tenant_recovery.py": {
+      "sha256": "sha256:e49a259024121990c889d2dc1f4a5828150fc74dcf3f29fa656fbede2eb99240",
+      "bytes": 5121
+    }
+  },
+  "profiles": [
+    {
+      "profile": "rust-wasi-p2-tcp-v1",
+      "qualificationReceipt": {
+        "sha256": "sha256:aa11a42e9e7d0dd17ba9ca982faa4a8aa24751a7281524f261a4b6e2c4b1fa51",
+        "bytes": 28577
+      },
+      "prepared": {
+        "formatVersion": 1,
+        "profile": "rust-wasi-p2-tcp-v1",
+        "target": "wasm32-wasip2",
+        "recipeDigest": "sha256:da56ee6d38baf0ffa26caf029ba8620b67a19ffe1b217a0a62184b057f3fec86",
+        "component": {
+          "name": "socket-runtime",
+          "digest": "sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05",
+          "size": 150597
+        },
+        "composer": {
+          "name": "component-composer",
+          "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+          "size": 21726840
+        }
+      },
+      "resource": {
+        "component": {
+          "sha256": "sha256:8236de6ff0181738d8e076c735762e8fd6597b10e2ddd4c2a325f1f53b0fd4d1",
+          "bytes": 26481
+        },
+        "packages": [
+          "outside-embedded-resource-library",
+          "outside-embedded-resource-data"
+        ],
+        "capturedInputIdentity": "sha256:8fb924629ef4b7b5368ce6ce202959f5a7d38e37933efb066422b047b8ce1275",
+        "buildObservation": {
+          "sha256": "sha256:e731db990176a6ef93ce280631f0f9573d81f9280cb19864f69618dbc7b3c22f",
+          "bytes": 3495
+        }
+      },
+      "builds": [
+        {
+          "outsidePackage": "external-mail-e98d51cf1b2660",
+          "outsideSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+          "capturedGraph": "sha256:d304cb46a8199c8c4a12fd2a23301f317b69b255bec23d67855b035ace059a3b",
+          "component": {
+            "sha256": "sha256:64ed6fc7f7f3dfe80183ddd86a86733c7d4eef1b60dbcdb20bd94f772606de30",
+            "bytes": 586236
+          },
+          "buildObservation": {
+            "sha256": "sha256:0edc0951fa115731522e67098d54a2130d83abf9075e2eea41b35fa97f4fe8c9",
+            "bytes": 4353
+          },
+          "stockExecutable": {
+            "sha256": "sha256:91ced0955c4782afd3227f8711e113ae75f8389eb8c3c7caf1df5a015f4fd841",
+            "bytes": 634840
+          },
+          "stockLock": {
+            "sha256": "sha256:df6e30178add295942ffb4e22b643c806ea467cd0fcf36d569a517598d51c94e",
+            "bytes": 43195
+          },
+          "stockCases": [
+            "accepted",
+            "recipient-refused",
+            "lost-final-reply",
+            "fresh-delivery"
+          ],
+          "signedCases": [
+            "no-stream-grant",
+            "no-seed-grant",
+            "alternate-port",
+            "accepted",
+            "recipient-refused",
+            "lost-final-reply",
+            "fresh-delivery",
+            "revoked"
+          ],
+          "allowedContacts": 4,
+          "alternateContacts": 0,
+          "lostFinalReply": {
+            "value": [
+              {
+                "err": "response error: incomplete response"
+              }
+            ],
+            "peer": {
+              "commands": [
+                "EHLO [127.0.0.1]",
+                "MAIL FROM:<sender@example.test>",
+                "RCPT TO:<recipient@example.test>",
+                "DATA",
+                "Subject: ordinary client",
+                "",
+                "...message",
+                "."
+              ],
+              "deliveries": 1,
+              "confirmed": false
+            },
+            "journal": {
+              "pairedOperations": 18,
+              "committed": {
+                "connect": 1,
+                "ready": 3,
+                "read": 6,
+                "write": 7,
+                "shutdown": 1
+              },
+              "uncertainOperations": [],
+              "unknownOutcomes": 0
+            }
+          },
+          "freshDelivery": {
+            "commands": [
+              "EHLO [127.0.0.1]",
+              "MAIL FROM:<sender@example.test>",
+              "RCPT TO:<recipient@example.test>",
+              "DATA",
+              "Subject: ordinary client",
+              "",
+              "...message",
+              ".",
+              "QUIT"
+            ],
+            "deliveries": 1,
+            "confirmed": true
+          },
+          "foreignPublication": "publication:sha256:e15c6b4ba85d8a34644fc7855b7286aa7884c352bde41d3b3a8b21ee660bc5ed",
+          "foreignCases": [
+            {
+              "case": "after-lost-final-reply",
+              "value": [
+                {
+                  "ok": "resource|text=Gr\u00fc\u00dfe\u0000\u96ea\n|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2367,
+              "peakGuestBytes": 1204499,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "trap-before-fresh-delivery",
+              "value": null,
+              "exitCode": 4,
+              "outboundRequests": 0,
+              "fuel": 640,
+              "peakGuestBytes": 1204523,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-stream-revocation",
+              "value": [
+                {
+                  "ok": "resource|binary=00ff80410d0a|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2026,
+              "peakGuestBytes": 1204509,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            }
+          ]
+        },
+        {
+          "outsidePackage": "external-mail-4f433bd5203bc2",
+          "outsideSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+          "capturedGraph": "sha256:dceb45b88b4b70d5c253ec3a93cef260ec996f9dba62197cb94868f4fba62ac2",
+          "component": {
+            "sha256": "sha256:2faad8b59106c313b7baa56203b9c7f9a151311ad68c132fcb395b2eedcb2b13",
+            "bytes": 586236
+          },
+          "buildObservation": {
+            "sha256": "sha256:ad55095cb242d442f5fd506e21fd89b91a08938cc9d4d2bb595b63d6efb813b4",
+            "bytes": 4353
+          },
+          "stockExecutable": {
+            "sha256": "sha256:c62bd598738482554e0b2cc297c7f6398b3526303b2b7444ded6861e537789db",
+            "bytes": 634840
+          },
+          "stockLock": {
+            "sha256": "sha256:8d6fbc560bbaad205efe2e8e2e820798a440b48cbe98495fa6b4f93278ba1f30",
+            "bytes": 43195
+          },
+          "stockCases": [
+            "accepted",
+            "recipient-refused",
+            "lost-final-reply",
+            "fresh-delivery"
+          ],
+          "signedCases": [
+            "no-stream-grant",
+            "no-seed-grant",
+            "alternate-port",
+            "accepted",
+            "recipient-refused",
+            "lost-final-reply",
+            "fresh-delivery",
+            "revoked"
+          ],
+          "allowedContacts": 4,
+          "alternateContacts": 0,
+          "lostFinalReply": {
+            "value": [
+              {
+                "err": "response error: incomplete response"
+              }
+            ],
+            "peer": {
+              "commands": [
+                "EHLO [127.0.0.1]",
+                "MAIL FROM:<sender@example.test>",
+                "RCPT TO:<recipient@example.test>",
+                "DATA",
+                "Subject: ordinary client",
+                "",
+                "...message",
+                "."
+              ],
+              "deliveries": 1,
+              "confirmed": false
+            },
+            "journal": {
+              "pairedOperations": 18,
+              "committed": {
+                "connect": 1,
+                "ready": 3,
+                "read": 6,
+                "write": 7,
+                "shutdown": 1
+              },
+              "uncertainOperations": [],
+              "unknownOutcomes": 0
+            }
+          },
+          "freshDelivery": {
+            "commands": [
+              "EHLO [127.0.0.1]",
+              "MAIL FROM:<sender@example.test>",
+              "RCPT TO:<recipient@example.test>",
+              "DATA",
+              "Subject: ordinary client",
+              "",
+              "...message",
+              ".",
+              "QUIT"
+            ],
+            "deliveries": 1,
+            "confirmed": true
+          },
+          "foreignPublication": "publication:sha256:e15c6b4ba85d8a34644fc7855b7286aa7884c352bde41d3b3a8b21ee660bc5ed",
+          "foreignCases": [
+            {
+              "case": "after-lost-final-reply",
+              "value": [
+                {
+                  "ok": "resource|text=Gr\u00fc\u00dfe\u0000\u96ea\n|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2367,
+              "peakGuestBytes": 1204499,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "trap-before-fresh-delivery",
+              "value": null,
+              "exitCode": 4,
+              "outboundRequests": 0,
+              "fuel": 640,
+              "peakGuestBytes": 1204523,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-stream-revocation",
+              "value": [
+                {
+                  "ok": "resource|binary=00ff80410d0a|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2026,
+              "peakGuestBytes": 1204509,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            }
+          ]
+        }
+      ],
+      "registry": {
+        "lettre": [
+          "0.11.25",
+          "15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899"
+        ],
+        "socket2": [
+          "0.6.5",
+          "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+        ]
+      }
+    },
+    {
+      "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+      "qualificationReceipt": {
+        "sha256": "sha256:4f6dfaa793366b6bf44ca46609451875a4a848418bfbe278b11fdd4291b1b967",
+        "bytes": 40339
+      },
+      "prepared": {
+        "formatVersion": 1,
+        "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+        "target": "wasm32-wasip2",
+        "recipeDigest": "sha256:538a4b970c84b6a3c62ce0db107394f9691a3c30fb45151537582e315fc92b7b",
+        "component": {
+          "name": "socket-runtime",
+          "digest": "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+          "size": 154963
+        },
+        "composer": {
+          "name": "component-composer",
+          "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+          "size": 21726840
+        }
+      },
+      "resource": {
+        "component": {
+          "sha256": "sha256:acc899a109201a9fce0dc0b5e32f43a63e76c7a0d793b7de170f09abd8d0165a",
+          "bytes": 26481
+        },
+        "packages": [
+          "outside-embedded-resource-library",
+          "outside-embedded-resource-data"
+        ],
+        "capturedInputIdentity": "sha256:309a661d8dec98483323862d3a3b6698fc08151d541c45a0c157333bc6a11c0d",
+        "buildObservation": {
+          "sha256": "sha256:04dfb42589eba33516427e26945c0380abf4d050887c2f8102615a2e0d943826",
+          "bytes": 3495
+        }
+      },
+      "builds": [
+        {
+          "outsidePackage": "external-mail-d8581787a2bfe7",
+          "outsideSource": "sha256:a1703e21bf7ccacaa998ea675fc26083b9627361307a04219863edcdb20c698a",
+          "capturedGraph": "sha256:ef8ec16bf8ee1884a05f3470ff24816e707bbf56539ee471ddd5f20f762e2920",
+          "component": {
+            "sha256": "sha256:c2cc6a8003b791b3e4927857bf817f5e30f008b03306f57a92470665ad3f2483",
+            "bytes": 1333746
+          },
+          "buildObservation": {
+            "sha256": "sha256:4f08dbcf49c0d443736a5d73561aa4ddfcf8c7bfe6d778fc156772189a545093",
+            "bytes": 4376
+          },
+          "stockExecutable": {
+            "sha256": "sha256:03516465d2fae1ae8edc7ebbfdaff6a78e6a80415316065d86b0b835047cc61a",
+            "bytes": 1793392
+          },
+          "stockLock": {
+            "sha256": "sha256:54fec14dfac33e96afaabeee13494de6fbfe20624e47c69f5b620bd000b0a2ad",
+            "bytes": 47526
+          },
+          "stockCases": [
+            "tls12",
+            "tls13",
+            "not-offered",
+            "refused",
+            "wrong-name",
+            "lost-after-data",
+            "fresh"
+          ],
+          "signedCases": [
+            "no-stream-grant",
+            "no-seed-grant",
+            "no-wall-grant",
+            "alternate-port",
+            "tls12",
+            "tls13",
+            "not-offered",
+            "refused",
+            "wrong-name",
+            "lost-after-data",
+            "fresh",
+            "revoked"
+          ],
+          "allowedContacts": 7,
+          "alternateContacts": 0,
+          "lostFinalReply": {
+            "value": [
+              {
+                "err": "network error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
+              }
+            ],
+            "peer": {
+              "contacts": 1,
+              "plaintextGreeting": true,
+              "upgradeRequested": true,
+              "negotiatedTls": "TLSv1.3",
+              "authenticatedGreeting": true,
+              "dataCommitted": true,
+              "messageBytes": 37,
+              "replyAfterCommit": false
+            },
+            "journal": {
+              "pairedOperations": 26,
+              "committed": {
+                "connect": 1,
+                "ready": 3,
+                "read": 9,
+                "write": 12,
+                "shutdown": 1
+              },
+              "uncertainOperations": [],
+              "unknownOutcomes": 0
+            }
+          },
+          "freshDelivery": {
+            "contacts": 1,
+            "plaintextGreeting": true,
+            "upgradeRequested": true,
+            "negotiatedTls": "TLSv1.3",
+            "authenticatedGreeting": true,
+            "dataCommitted": true,
+            "messageBytes": 37,
+            "replyAfterCommit": true
+          },
+          "foreignPublication": "publication:sha256:112932867074d7d5ed600721d8897d491d6fff0bbca0e85fef7e952df4f34363",
+          "foreignCases": [
+            {
+              "case": "after-certificate-refusal",
+              "value": [
+                {
+                  "ok": "resource|independent=2,2|drop=other-readable|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2076,
+              "peakGuestBytes": 1204531,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-lost-final-reply",
+              "value": [
+                {
+                  "ok": "resource|text=Gr\u00fc\u00dfe\u0000\u96ea\n|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2367,
+              "peakGuestBytes": 1204499,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "trap-before-fresh-delivery",
+              "value": null,
+              "exitCode": 4,
+              "outboundRequests": 0,
+              "fuel": 640,
+              "peakGuestBytes": 1204523,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-stream-revocation",
+              "value": [
+                {
+                  "ok": "resource|binary=00ff80410d0a|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2026,
+              "peakGuestBytes": 1204509,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            }
+          ]
+        },
+        {
+          "outsidePackage": "external-mail-93ee071ef4f956",
+          "outsideSource": "sha256:a1703e21bf7ccacaa998ea675fc26083b9627361307a04219863edcdb20c698a",
+          "capturedGraph": "sha256:5bee48ade970cb7f8606bcf57f21581d9dc72f3b775a02395e6bb87464d31e71",
+          "component": {
+            "sha256": "sha256:133006dd0e9bf8ade6640158f0c3fd5f21fdd91ce3f9ddfa03a07785a376c474",
+            "bytes": 1333743
+          },
+          "buildObservation": {
+            "sha256": "sha256:6ccf4cd5e9b60fecc52b13a5eb0d91d5e873f39c4de413296703dd48ee756221",
+            "bytes": 4376
+          },
+          "stockExecutable": {
+            "sha256": "sha256:f731f2a6e991026b1fe88aa095ea4bf84522c6ad1e9476ff7ecead2d6c8009b2",
+            "bytes": 1793368
+          },
+          "stockLock": {
+            "sha256": "sha256:fbb3d88fad1a22ca755e18dd553837f11f18fcd75178b9b7b55408df7f01b975",
+            "bytes": 47526
+          },
+          "stockCases": [
+            "tls12",
+            "tls13",
+            "not-offered",
+            "refused",
+            "wrong-name",
+            "lost-after-data",
+            "fresh"
+          ],
+          "signedCases": [
+            "no-stream-grant",
+            "no-seed-grant",
+            "no-wall-grant",
+            "alternate-port",
+            "tls12",
+            "tls13",
+            "not-offered",
+            "refused",
+            "wrong-name",
+            "lost-after-data",
+            "fresh",
+            "revoked"
+          ],
+          "allowedContacts": 7,
+          "alternateContacts": 0,
+          "lostFinalReply": {
+            "value": [
+              {
+                "err": "network error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
+              }
+            ],
+            "peer": {
+              "contacts": 1,
+              "plaintextGreeting": true,
+              "upgradeRequested": true,
+              "negotiatedTls": "TLSv1.3",
+              "authenticatedGreeting": true,
+              "dataCommitted": true,
+              "messageBytes": 37,
+              "replyAfterCommit": false
+            },
+            "journal": {
+              "pairedOperations": 26,
+              "committed": {
+                "connect": 1,
+                "ready": 3,
+                "read": 9,
+                "write": 12,
+                "shutdown": 1
+              },
+              "uncertainOperations": [],
+              "unknownOutcomes": 0
+            }
+          },
+          "freshDelivery": {
+            "contacts": 1,
+            "plaintextGreeting": true,
+            "upgradeRequested": true,
+            "negotiatedTls": "TLSv1.3",
+            "authenticatedGreeting": true,
+            "dataCommitted": true,
+            "messageBytes": 37,
+            "replyAfterCommit": true
+          },
+          "foreignPublication": "publication:sha256:112932867074d7d5ed600721d8897d491d6fff0bbca0e85fef7e952df4f34363",
+          "foreignCases": [
+            {
+              "case": "after-certificate-refusal",
+              "value": [
+                {
+                  "ok": "resource|independent=2,2|drop=other-readable|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2076,
+              "peakGuestBytes": 1204531,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-lost-final-reply",
+              "value": [
+                {
+                  "ok": "resource|text=Gr\u00fc\u00dfe\u0000\u96ea\n|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2367,
+              "peakGuestBytes": 1204499,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "trap-before-fresh-delivery",
+              "value": null,
+              "exitCode": 4,
+              "outboundRequests": 0,
+              "fuel": 640,
+              "peakGuestBytes": 1204523,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            },
+            {
+              "case": "after-stream-revocation",
+              "value": [
+                {
+                  "ok": "resource|binary=00ff80410d0a|fresh=1"
+                }
+              ],
+              "exitCode": 0,
+              "outboundRequests": 0,
+              "fuel": 2026,
+              "peakGuestBytes": 1204509,
+              "contacts": 0,
+              "activeCells": 0,
+              "queuedCalls": 0,
+              "streamOwners": 0,
+              "quarantinedConnections": 0
+            }
+          ]
+        }
+      ],
+      "registry": {
+        "lettre": [
+          "0.11.25",
+          "15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899"
+        ],
+        "socket2": [
+          "0.6.5",
+          "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+        ],
+        "cc": [
+          "1.13.0",
+          "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+        ],
+        "ring": [
+          "0.17.14",
+          "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+        ],
+        "rustls": [
+          "0.23.48",
+          "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+        ]
+      }
+    }
+  ],
+  "nativeProducts": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    }
+  },
+  "originalCRegression": {
+    "receipt": {
+      "sha256": "sha256:41887dd762668e6a2b547be0bbce81a9fe5f4de073b05485fe49656698020cc4",
+      "bytes": 34045
+    },
+    "component": {
+      "sha256": "sha256:e5344bad41695c5d6155073618fccd492dc5d6fdcc0c1a4d1c771f25cd857634",
+      "bytes": 820143
+    },
+    "allowedContacts": 43,
+    "alternateContacts": 0,
+    "primaryCases": 36,
+    "foreignCases": [
+      "foreign-after-cancelled-post",
+      "foreign-resource-trap",
+      "foreign-after-stream-revocation"
+    ]
+  },
+  "scope": {
+    "twoTenantsOnOneCell": true,
+    "foreignImports": [],
+    "foreignGrants": [],
+    "kernelFinalFreeMeasured": false,
+    "publicDnsOrPoolingQualified": false
+  }
+}
