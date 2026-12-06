@@ -375,5 +375,193 @@
         "quarantinedConnections": 0
       }
     }
-  ]
+  ],
+  "heldResponseQualification": {
+    "sourceCommit": "83a720bf93ce9ffc7a55dccaa2419fefbce34b7f",
+    "nativeSources": {
+      "git": "b2d3a571137e3c7750f502b6a63d326cc3117a90",
+      "tree": "d58cff5ecc2bd9cbbcc1d6142234f6b8f86f9607"
+    },
+    "component": {
+      "sha256": "sha256:8217398171ea8f39175802720d30108f11e91246a91427f20bcfc3a8d99d1531",
+      "bytes": 826686
+    },
+    "stockJoined": {
+      "value": "curl-000/http-200/bytes-04/body-1/owner-1/spawn-A/child-1",
+      "peer": {
+        "requestLine": "GET /drain HTTP/1.1",
+        "authorizationPresent": false,
+        "status": 200,
+        "responseBody": "done",
+        "declaredLength": 4,
+        "millisUntilClientClose": 0
+      },
+      "executable": {
+        "sha256": "sha256:277604b707af641cf3265c281519ae3a293b4ab26926bb0c764b1e0f4f22648a",
+        "bytes": 904056
+      }
+    },
+    "signedRoots": [
+      {
+        "case": "joined-client-root",
+        "value": [
+          {
+            "ok": "curl-000/http-200/bytes-04/body-1/owner-1/spawn-A/child-1"
+          }
+        ],
+        "contacts": 1,
+        "peer": {
+          "requestLine": "GET /drain HTTP/1.1",
+          "authorizationPresent": false,
+          "status": 200,
+          "responseBody": "done",
+          "declaredLength": 4,
+          "millisUntilClientClose": 91,
+          "whilePending": {
+            "connections": 1,
+            "owners": 1,
+            "invocationPending": true
+          }
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "654590",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "7570953",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "431910"
+        }
+      },
+      {
+        "case": "pending-client-root",
+        "value": [
+          {
+            "ok": "curl-000/http-200/bytes-04/body-1/owner-1/spawn-R/child-0"
+          }
+        ],
+        "contacts": 1,
+        "peer": {
+          "requestLine": "GET /drain HTTP/1.1",
+          "authorizationPresent": false,
+          "status": 200,
+          "responseBody": "done",
+          "declaredLength": 4,
+          "millisUntilClientClose": 109,
+          "whilePending": {
+            "connections": 1,
+            "owners": 1,
+            "invocationPending": true
+          }
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "534656",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "5956162",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "479452"
+        }
+      },
+      {
+        "case": "pending-client-error-root",
+        "value": [
+          {
+            "err": "curl-000/http-200/bytes-04/body-1/owner-1/spawn-R/child-0"
+          }
+        ],
+        "contacts": 1,
+        "peer": {
+          "requestLine": "GET /drain HTTP/1.1",
+          "authorizationPresent": false,
+          "status": 200,
+          "responseBody": "done",
+          "declaredLength": 4,
+          "millisUntilClientClose": 99,
+          "whilePending": {
+            "connections": 1,
+            "owners": 1,
+            "invocationPending": true
+          }
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "534682",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "5956164",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "463589"
+        }
+      }
+    ],
+    "profiles": [
+      {
+        "profile": "numeric-http",
+        "signedCases": 46,
+        "foreignRecoveryCases": 7,
+        "allowedContacts": 51,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:88bb3968bceea732d30b8842e8a8aec698a542eaf7f8730b94e0e40f0c60f0f4",
+          "bytes": 37419
+        }
+      },
+      {
+        "profile": "named-smtp",
+        "signedCases": 18,
+        "foreignRecoveryCases": 0,
+        "allowedContacts": 7,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:4928dac5666dd2ecb4dbb544bb9e3c96146889edd71406409ccb91ef92751348",
+          "bytes": 10514
+        }
+      },
+      {
+        "profile": "guest-tls",
+        "signedCases": 53,
+        "foreignRecoveryCases": 0,
+        "allowedContacts": 50,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:42fd94b7ed73c80e933adcfa06b4021a3cc457583e135466c5c33e0ad433f4c8",
+          "bytes": 48022
+        }
+      }
+    ],
+    "namedLostResponse": {
+      "case": "smtp-response-lost",
+      "value": [
+        {
+          "err": "curl-56/smtp-354/upload-42"
+        }
+      ],
+      "peer": {
+        "case": "response-lost",
+        "contacts": 1,
+        "recipientAccepted": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": false
+      },
+      "contacts": 1
+    }
+  }
 }
