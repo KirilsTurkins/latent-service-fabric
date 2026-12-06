@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 int main(int argc, char **argv) {
-    if (argc < 3 || !argv[1][0] || !strchr("MJKSVWZPEBDFYHQR", argv[1][0]) || argv[1][1]) return 2;
+    if (argc < 3 || !argv[1][0] || !strchr("OMJKSVWZPEBDFYHQR", argv[1][0]) || argv[1][1]) return 2;
     if (strchr("PEB", argv[1][0])) {
         if (argc != 4) return 2;
         char result[96];
@@ -17,6 +17,12 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc != 3) return 2;
+    if (argv[1][0] == 'O') {
+        unsigned char result[] = "drain-0";
+        if (!start_root_request(argv[2], true, &result[6])) return 1;
+        puts((const char *)result);
+        return result[6] == '1' ? 0 : 1;
+    }
     if (strchr("MJK", argv[1][0])) {
         char result[96];
         if (!simultaneous_http(argv[2], argv[1][0], result, sizeof(result))) return 1;
