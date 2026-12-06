@@ -1,7 +1,7 @@
 {
   "observedOn": "2026-12-06",
-  "sourceCommit": "4ba906251836b8369f0dde025f00878dfc7ffb67",
-  "qualifiedCheckout": "046315ceadae4c6c7650f5b9b359b55e864b3a28",
+  "sourceCommit": "c751a71cd070060a09b87274dba3a12ecf846129",
+  "qualifiedCheckout": "cae233b3d5d068dc0a39eaff3b28be0884a6f841",
   "nativeSource": "2a2e407012c86f6762f19c85748620bcd5cf84bb",
   "developmentBase": "43b0f5eb85326a9e34df73556ef310794e629d02",
   "release": "curl-8.23.0",
@@ -27,8 +27,8 @@
       "bytes": 869
     },
     "tools/c_libcurl_multi_http.py": {
-      "sha256": "sha256:29efcb5917fb936739e43a2cde6f90bc6ac46592edf041124d6111396a253315",
-      "bytes": 3534
+      "sha256": "sha256:75100435707504215c7429158e40ec74af4ab5eb4e283348829271b2c1b54cc7",
+      "bytes": 3638
     },
     "tools/c_libcurl_fixture.py": {
       "sha256": "sha256:9c9eecc98ee8e9335b3fa4e032405c244d6dee891b779e58e81d5bec002e224b",
@@ -73,7 +73,7 @@
     "sha256": "sha256:3aeae8f1e10ef9892856dea721edbc989d051b37e0988d9df10c76b960953527",
     "bytes": 816248
   },
-  "publication": "publication:sha256:c43647fae98f4454815f9e771e253656d3da63d84d3ed415ee6e44b11d1a75bc",
+  "publication": "publication:sha256:ca9b3d7a435d67d5709e82f8f46b240ee4ad4f34b36cbbd64a4c49d7322edbca",
   "signedSuite": {
     "cases": 31,
     "permittedPeerContacts": 34,
