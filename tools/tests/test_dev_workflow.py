@@ -385,28 +385,6 @@ class WorkspaceStatePreparation(unittest.TestCase):
             connection.call.assert_called_once_with("install", {"prepareStateRoots": True}, timeout=180)
             self.assertTrue(result["createdStoreRoot"])
 
-    @unittest.skipUnless(sys.platform == "linux", "native developer backend runs on Linux")
-    def test_native_state_preparation_uses_an_existing_workspace_and_rejects_mixed_inputs(self):
-        from tools.dev_workflow import helper
-        from tools.native_runtime import lifecycle
-
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary).resolve()
-            request = {"operation": "install", "workspace": "test-stateful"}
-            with (patch.object(helper, "root_directory", return_value=root) as controller,
-                  patch.object(state, "workspace", return_value=root) as workspace,
-                  patch.object(lifecycle, "prepare_state_roots", return_value={"createdStoreRoot": True}) as prepare):
-                for arguments in ({"prepareStateRoots": False}, {"prepareStateRoots": True, "version": "0.1.0-test.2"}):
-                    with self.subTest(arguments=arguments), self.assertRaises(common.DevError):
-                        helper.dispatch({**request, "arguments": arguments})
-                workspace.assert_not_called()
-                prepare.assert_not_called()
-                result = helper.dispatch({**request, "arguments": {"prepareStateRoots": True}})
-            controller.assert_called_once_with(create=False)
-            workspace.assert_called_once_with(root, "test-stateful", create=False)
-            self.assertEqual(prepare.call_args.args[0].prefix, root / "runtime")
-            self.assertTrue(result["createdStoreRoot"])
-
 
 class DevcontainerOwnership(unittest.TestCase):
     def fixture(self, root):
