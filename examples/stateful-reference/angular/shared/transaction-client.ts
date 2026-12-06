@@ -35,7 +35,8 @@ interface Envelope {
   result?: {'media-type': string; 'body-base64': string};
   effect?: unknown;
 }
-interface Original {key: string; body: string; draftId: string; ifMatch?: string}
+interface Original {key: string; body?: string; draftId: string; ifMatch?: string}
+type RecoveryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type RequestOptions = Omit<RequestInit, 'headers'> & {headers?: Record<string, string>};
 type FetchReply = {status: number; envelope: Envelope; authorityEpoch: number};
 type ResponseKind = 'command' | 'query' | 'recovery';
@@ -54,6 +55,7 @@ const MAX_RESPONSE = 192 * 1024;
 const MAX_U64 = (1n << 64n) - 1n;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true});
+const ORIGINAL_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -190,9 +192,11 @@ export class DraftClient {
   private sent?: {minimumView: string | undefined};
   private retry?: {key: string; encodedFence: string};
   private authorityEpoch = 0;
+  private readonly recovery?: {storage: RecoveryStorage; draftId: string; slot: string};
 
-  constructor(routes: Routes, {fetcher = globalThis.fetch?.bind(globalThis), csrfHeaders = () => ({}), origin = globalThis.location?.origin, initialView}: {
+  constructor(routes: Routes, {fetcher = globalThis.fetch?.bind(globalThis), csrfHeaders = () => ({}), origin = globalThis.location?.origin, initialView, recovery}: {
     fetcher?: typeof fetch; csrfHeaders?: () => Record<string, string>; origin?: string; initialView?: DraftView;
+    recovery?: {storage: RecoveryStorage; draftId: string};
   } = {}) {
     if (typeof origin !== 'string' || new URL(origin).origin !== origin || typeof fetcher !== 'function')
       throw new Error('invalid-application-origin');
@@ -204,7 +208,38 @@ export class DraftClient {
     this.routes = {command: route('command'), query: route('query'), result: route('result')};
     this.fetcher = fetcher; this.csrfHeaders = csrfHeaders;
     this.view = initialView; this.minimumView = initialView?.namespaceView;
+    if (recovery) {
+      const draftId = boundedId(recovery.draftId);
+      this.recovery = {...recovery, slot: 'lsf-order-draft:' + JSON.stringify([this.routes.result, draftId])};
+      const key = this.retainedKey();
+      if (key !== null) {
+        this.pending = Object.freeze({key, draftId});
+        this.status = 'uncertain';
+      }
+    }
   }
+  private retainedKey(): string | null {
+    if (!this.recovery) return null;
+    try {
+      const key = this.recovery.storage.getItem(this.recovery.slot);
+      return key !== null && ORIGINAL_KEY.test(key) ? key : null;
+    } catch { return null; }
+  }
+
+  private rememberOriginal(original: Readonly<Original>): void {
+    if (this.recovery?.draftId !== original.draftId) return;
+    const previous = this.retainedKey();
+    if (previous !== null && previous !== original.key) {
+      this.pending = Object.freeze({key: previous, draftId: original.draftId});
+      this.status = 'uncertain';
+      throw new Error('original-command-still-retained');
+    }
+    // Keep only the opaque command key. A reloaded client can look up the
+    // disposition, while an explicit retry still needs the in-memory request.
+    try { this.recovery.storage.setItem(this.recovery.slot, original.key); }
+    catch { /* Continue with the in-memory original if browser storage is disabled. */ }
+  }
+
   prepare(draftId: string, expectedRevision: string, units: number, reject = false, ifMatch?: string): string {
     if (this.pending) throw new Error('original-command-still-retained');
     boundedId(draftId); revision(expectedRevision);
@@ -291,6 +326,8 @@ export class DraftClient {
     if (!this.pending || this.status !== 'prepared') throw new Error('command-must-be-explicitly-prepared');
     const original = this.pending;
     const {key, body, ifMatch} = original;
+    if (body === undefined) throw new Error('original-request-bytes-required');
+    this.rememberOriginal(original);
     const previousMinimum = this.minimumView;
     this.sent = {minimumView: previousMinimum};
     this.status = 'pending';
@@ -366,17 +403,19 @@ export class DraftClient {
     };
   }
   canRetryAborted(): boolean {
+    if (this.pending?.body === undefined) return false;
     try { this.abortProof(); return true; } catch { return false; }
   }
   canFinishOriginal(): boolean {
     if (!this.last) return false;
-    return ['committed', 'rejected'].includes(this.last.disposition) || this.canRetryAborted();
+    if (['committed', 'rejected'].includes(this.last.disposition)) return true;
+    try { this.abortProof(); return true; } catch { return false; }
   }
   async retryAborted(): Promise<Reply> {
     const proof = this.abortProof();
     const encodedFence = btoa(String.fromCharCode(...encoder.encode(JSON.stringify(proof))));
     const original = this.pending;
-    if (!original) throw new Error('no-original-command');
+    if (!original || original.body === undefined) throw new Error('original-request-bytes-required');
     const previousMinimum = this.minimumView;
     const prior = this.retry?.encodedFence === encodedFence ? this.retry : undefined;
     const retry = prior ?? {key: globalThis.crypto.randomUUID(), encodedFence};
@@ -392,6 +431,10 @@ export class DraftClient {
   }
   finishOriginal(): void {
     if (!this.canFinishOriginal()) throw new Error('original-command-not-terminal');
+    if (this.recovery && this.pending && this.retainedKey() === this.pending.key) {
+      try { this.recovery.storage.removeItem(this.recovery.slot); }
+      catch { /* The same opaque selector can be recovered again if storage fails. */ }
+    }
     this.pending = undefined; this.last = undefined;
     this.sent = undefined; this.retry = undefined; this.status = 'idle';
   }
