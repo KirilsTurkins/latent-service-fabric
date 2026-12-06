@@ -113,7 +113,7 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
         grants = authority.runtime_grants(client, node, descriptors, publication, service=service)
         target = deploy(client, manifest_path, publication, grants=grants)
 
-        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix=''):
+        def observe(label, mode, expected, charge, *, budget=4, peer=None, dns_count=None, suffix='', audit=None):
             before = dns.count + mail_dns.count
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': budget}}
             row = call(client, invocation, 'greeting', 'greet', [mode + str(port) + suffix], 'named-curl-' + label)
@@ -141,6 +141,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
                           'contacts': seen.get('contacts', 1) if seen else 0, 'peer': seen,
                           'streamOwnersAfter': int(usage['counters']['stream_owners']),
                           'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
+            if audit is not None:
+                cases[-1]['streamAudit'] = audit(client, row, seen)
 
         observe('missing-grant', 'n', None, 0, dns_count=0)
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
@@ -162,8 +164,9 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
             observe('four-retained-addresses', 'L', {'ok': 'named-copy-checked'}, 4)
             c_libcurl_smtp.observe_cases(observe, worker, peers, plain_profile=tls_materials is None)
             if tls_materials is not None:
-                from tools import c_libcurl_https
+                from tools import c_libcurl_https, c_libcurl_starttls
                 c_libcurl_https.signed_cases(observe, worker, peers, tls_materials)
+                c_libcurl_starttls.signed_cases(observe, worker, peers, tls_materials)
             require(mail_dns.count == 2, 'smtp-one-approved-address-lookup')
         # Issue a valid address in one Store. Only aggregate observations leave this temporary scope.
         before = dns.count
@@ -207,7 +210,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
                           'quarantinedConnectionsAfter': int(usage['streamQuarantinedConnections'])})
         operator.revoke()
         observe('revoked', 'n', None, 0, dns_count=0)
-        audit_cleanup_ready(client)
+        unknown = sum(case.get('streamAudit', {}).get('unknownOutcomes', 0) for case in cases)
+        audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(foreign, [foreign_target['name']])
         delete_all(client, [target['name']])
         stop(client, node)

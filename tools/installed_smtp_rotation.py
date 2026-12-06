@@ -36,9 +36,10 @@ def control_result(node, client, operation, output):
     return status
 
 
-def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS):
+def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS, max_pages=24):
     """Read one activation from a frozen tenant journal, optionally by wall-clock interval."""
     require((start_millis is None) == (end_millis is None), 'stream-journal-interval')
+    require(type(max_pages) is int and 1 <= max_pages <= 48, 'stream-journal-page-bound')
     args = ('audit', 'query', '--scope', 'tenant', '--page-size', '32')
     if start_millis is not None:
         args += ('--from-unix-millis', str(start_millis), '--to-unix-millis', str(end_millis))
@@ -46,7 +47,7 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
     snapshot = None
     seen = set()
     events = []
-    for _ in range(24):
+    for _ in range(max_pages):
         extra = ('--page-token', token) if token is not None else ()
         page = client.call(*args, *extra)['data']
         coverage = page['coverage']
