@@ -1,0 +1,37 @@
+name: Rust runtime source recovery
+on:
+  push:
+    branches: [feat/rust-runtime-timer-driver-743]
+    paths: [.github/workflows/lsf-rust-reference-bootstrap.yml]
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Retain exact source deltas and common ancestor
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rust-recovery"
+          for ref in 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78; do
+            git fetch --no-tags --depth=1 origin "$ref"
+          done
+          git diff --binary 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 > "$RUNNER_TEMP/rust-recovery/timer.patch"
+          git diff --binary 19ef20a7383d646d15453fd04ae89c956a205b2e cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd > "$RUNNER_TEMP/rust-recovery/base.patch"
+          git diff --binary cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78 > "$RUNNER_TEMP/rust-recovery/development.patch"
+          for ref in 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78; do
+            git rev-parse "$ref^{tree}" > "$RUNNER_TEMP/rust-recovery/$ref.tree"
+            git cat-file commit "$ref" > "$RUNNER_TEMP/rust-recovery/$ref.commit"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rust-timer-source-deltas
+          path: ${{ runner.temp }}/rust-recovery
+          if-no-files-found: error
+          retention-days: 1
