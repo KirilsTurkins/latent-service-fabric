@@ -30,9 +30,10 @@ mod tcp;
 #[path = "../../../sdk/dotnet-guest/runtime/socket/udp.rs"]
 mod udp;
 
-use poll::Pollable as ClosedPoll;
-use streams::{Input as ClosedInput, Output as ClosedOutput, StreamFailure as ClosedError};
-include!("../../../sdk/dotnet-guest/runtime/closed_support.rs");
+#[path = "../../../sdk/dotnet-guest/runtime/socket/numeric_timer.rs"]
+mod socket_time;
+
+include!("../../../sdk/dotnet-guest/runtime/socket/support.rs");
 
 impl io::poll::Guest for ClosedRuntime {
     type Pollable = ClosedPoll;
@@ -40,39 +41,9 @@ impl io::poll::Guest for ClosedRuntime {
         ClosedPoll::wait(inputs)
     }
 }
-use exports::wasi::sockets::{ip_name_lookup, network};
-use std::cell::Cell;
-
-struct NumericAddress {
-    address: Cell<Option<network::Ipv4Address>>,
-    _slot: quota::Slot,
-}
-
-impl ip_name_lookup::Guest for ClosedRuntime {
-    type ResolveAddressStream = NumericAddress;
-
-    fn resolve_addresses(
-        _: network::NetworkBorrow<'_>,
-        name: String,
-    ) -> Result<ip_name_lookup::ResolveAddressStream, network::ErrorCode> {
-        // This profile parses dotted IPv4 locally. Hostnames require a separately granted resolver.
-        let address: std::net::Ipv4Addr =
-            name.parse().map_err(|_| network::ErrorCode::AccessDenied)?;
-        let [a, b, c, d] = address.octets();
-        Ok(ip_name_lookup::ResolveAddressStream::new(NumericAddress {
-            address: Cell::new(Some((a, b, c, d))),
-            _slot: quota::Slot::new(),
-        }))
-    }
-}
-
-impl ip_name_lookup::GuestResolveAddressStream for NumericAddress {
-    fn resolve_next_address(&self) -> Result<Option<network::IpAddress>, network::ErrorCode> {
-        Ok(self.address.take().map(network::IpAddress::Ipv4))
-    }
-
-    fn subscribe(&self) -> io::poll::Pollable {
-        ClosedPoll::closed()
+impl io::poll::GuestPollable for ClosedPoll {
+    fn block(&self) {
+        self.block_source();
     }
 }
 

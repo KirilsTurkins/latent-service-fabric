@@ -37,11 +37,12 @@ def verify_application_resources(selected: dict, project: Path) -> None:
 def runtime_inputs(root: Path) -> bytes:
     files = {"sdk/dotnet-guest/runtime/" + name: value
              for name, value in snapshot(root / "sdk/dotnet-guest/runtime").items()}
-    socket = (root / runtime.SOCKET_WORLD).is_file()
-    for name in ("Cargo.toml", "Cargo.lock", "tools/toolchain-smoke/Cargo.toml", *runtime.EXAMPLES):
-        if socket or name != runtime.SOCKET_EXAMPLE:
-            files[name] = read_file(root / name)
-    if socket:
+    adapters = runtime.available_adapters(root)
+    examples = ("tools/toolchain-smoke/examples/" + example.replace("-", "_") + ".rs"
+                for example, _binary in adapters.values())
+    for name in ("Cargo.toml", "Cargo.lock", "tools/toolchain-smoke/Cargo.toml", *examples):
+        files[name] = read_file(root / name)
+    if 'socket' in adapters:
         for folder in ('clock', 'network', 'network-nonblocking'):
             prefix = 'wit/platform/' + folder + '/'
             files.update({prefix + path: body for path, body in snapshot(root / prefix).items()})
@@ -153,8 +154,8 @@ class Compiler:
                 "29.0", "wasi-libc: ac020b86fd44", "llvm: 222fc11f2b8f", "llvm-version: 21.1.4", "config: f992bcc08219"]:
             raise ValueError("WASI SDK compiler version drift")
         self.roots["wasi-sdk"] = self.wasi_sdk
-        self.runtimes = {name: tools / filename for name, (_example, filename) in runtime.ADAPTERS.items()
-                         if name != "socket" or (vendor / runtime.SOCKET_WORLD).is_file()}
+        self.runtimes = {name: tools / filename
+                         for name, (_example, filename) in runtime.available_adapters(vendor).items()}
         if read_file(tools / "runtime-inputs.json") != runtime_inputs(vendor):
             raise ValueError("installed runtime source capture differs from the project SDK")
         from tools.dotnet_guest.composer import observed as observed_composer, selection as composer_selection
@@ -491,13 +492,13 @@ class Compiler:
             self.generated_materials.append(file_identity(command.output/'closed-io-port.json', 'dotnet-closed-io-port'))
         else:
             raw, io_port = prepare_internal_io(self, raw, adapter, output / 'internal-io-port', json.loads(raw_wit),
-                                               socket=profile == 'socket')
+                                               socket=profile in ('socket', 'socket-managed'))
         if io_port is not None:
             self.compiler_patches.append({'name': IO_PROFILE, 'profile': IO_PROFILE,
                 'original': io_original, 'selected': file_identity(raw, 'internal-io-component', 64 * 1024 * 1024),
                 'selection': io_port})
             self.generated_materials.append(file_identity(command.output / 'internal-io-port.json', 'dotnet-internal-io-port'))
-        additional = [(name, self.runtimes[name]) for name in runtime.additional(declared, actual)]
+        additional = [(name, self.runtimes[name]) for name in runtime.additional(declared, actual, managed_work=managed)]
         selection = {"schemaVersion": "latent.dotnet.runtime.v1", "profile": profile,
             "declaredImports": declared, "emittedImports": actual,
             "rawComponent": file_identity(raw, "raw-native-aot-component", 64 * 1024 * 1024),

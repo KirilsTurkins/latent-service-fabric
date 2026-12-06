@@ -181,10 +181,11 @@ def stage_http_errors(sdk: Path, tools: Path, destination: Path) -> Path:
     return destination
 
 
-def stage_adapters(runtimes: dict[str, Path], destination: Path) -> dict[str, Path]:
+def stage_adapters(runtimes: dict[str, Path], destination: Path, *, source: Path | None = None) -> dict[str, Path]:
     """Capture the finite SDK adapter family inside the compiler namespace."""
-    from tools.dotnet_guest.runtime import ADAPTERS
-    if set(runtimes) != set(ADAPTERS):
+    from tools.dotnet_guest.runtime import ADAPTERS, available_adapters
+    expected = ADAPTERS if source is None else available_adapters(source)
+    if set(runtimes) != set(expected):
         raise DependencyError('dotnet-runtime-adapters-not-captured')
     before = {name: read_bytes(path, 64 * 1024 * 1024) for name, path in runtimes.items()}
     destination.mkdir()
@@ -242,7 +243,7 @@ def stage(compiler, workspace: Path) -> DotnetIsolation:
     selected.update(stage_sdk_packages(compiler.roots, compiler.package_cache))
     selected['wasi-sdk'] = compiler.wasi_sdk
     adapter = root / 'runtime-adapters'
-    compiler.runtimes = stage_adapters(compiler.runtimes, adapter)
+    compiler.runtimes = stage_adapters(compiler.runtimes, adapter, source=compiler.vendor)
     compiler.runtime = compiler.runtimes['closed']
     selected['runtime-adapters'] = adapter
     composer = root / 'component-composer'

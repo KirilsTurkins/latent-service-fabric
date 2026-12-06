@@ -6,7 +6,7 @@ import re
 import tomllib
 from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
     fresh, inventory, read_file, snapshot)
-from tools.dotnet_guest.runtime import EXAMPLES, NONBLOCKING, RANDOM, SOCKET_PROFILE, STREAM
+from tools.dotnet_guest.runtime import ACTIVATION, EXAMPLES, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILES, STREAM, WALL
 
 CLOCK = "latent:clock/monotonic@0.1.0"
 
@@ -35,7 +35,7 @@ def declare_runtime(world: str, runtime_profile: str | None = None) -> str:
     if world.count("world service {") != 1:
         raise ValueError("C# template world drift")
     imports = [CLOCK]
-    if runtime_profile == SOCKET_PROFILE:
+    if runtime_profile in SOCKET_PROFILES:
         # The maintained templates define their public API before the world.
         # Only those entrypoints need a suspendable canonical call stack.
         api, service = world.split("world service {")
@@ -44,6 +44,8 @@ def declare_runtime(world: str, runtime_profile: str | None = None) -> str:
         world = api.replace(": func(", ": async func(") + "world service {" + service
         # Formatting a SocketException uses the CLR's noncryptographic object hash seed.
         imports.extend((STREAM, NONBLOCKING, RANDOM))
+        if runtime_profile == MANAGED_SOCKET_PROFILE:
+            imports.extend((ACTIVATION, WALL))
     return world.replace("world service {", "world service {" + "".join("\n    import " + name + ";" for name in imports))
 
 
@@ -51,9 +53,9 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
            runtime_profile: str | None = None, guest_host_name: str | None = None) -> Path:
     if guest_host_name is not None:
         public_host_name(guest_host_name)
-        if runtime_profile != SOCKET_PROFILE:
+        if runtime_profile not in SOCKET_PROFILES:
             raise ValueError('guestHostName requires the standard socket runtime profile')
-    if runtime_profile is not None and (runtime_profile != SOCKET_PROFILE or template == "transactional-aggregate"):
+    if runtime_profile is not None and (runtime_profile not in SOCKET_PROFILES or template == "transactional-aggregate"):
         raise ValueError("unsupported C# runtime profile for this template")
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
@@ -86,8 +88,10 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
     packages = ["clock"]
     if template == "http-status":
         packages.append("http-v2")
-    if runtime_profile == SOCKET_PROFILE:
+    if runtime_profile in SOCKET_PROFILES:
         packages.extend(("network", "network-nonblocking", "random"))
+        if runtime_profile == MANAGED_SOCKET_PROFILE:
+            packages.append("activation-runtime")
     for package in packages:
         files.update({"wit/deps/" + package + "/" + path: data
                       for path, data in snapshot(ROOT / "wit/platform" / package).items()})
@@ -117,11 +121,15 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         "`tools/dotnet_capsule.py build` creates the pinned NativeAOT project from these sources.\n"
         "The GC monotonic-clock import requires an explicit operator grant.\n"
         "No .NET process, thread pool, timer or event loop belongs to a deployed capsule.\n").encode()
-    if runtime_profile == SOCKET_PROFILE:
+    if runtime_profile in SOCKET_PROFILES:
         files["README.md"] += (
-            "\nThe standard TCP profile runs synchronous IPv4 stream operations on the activation. "
+            f"\nThe `{runtime_profile}` profile runs synchronous IPv4 stream operations on the activation. "
             "Set an outbound request budget in capsule-project.json and grant the publication "
             "its exact TCP endpoint, monotonic clock and noncryptographic runtime entropy.\n"
+        ).encode()
+    if runtime_profile == MANAGED_SOCKET_PROFILE:
+        files["README.md"] += (
+            "The managed TCP profile also requires activation-runtime and wall-clock grants for CLR tasks and timers.\n"
         ).encode()
     directory = fresh(directory)
     for path, data in sorted(files.items()):

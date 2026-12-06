@@ -92,6 +92,56 @@ class DotnetAuthoringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unsupported C# runtime profile'):
             create(self.root / 'transaction', 'transactional-aggregate', runtime_profile=runtime.SOCKET_PROFILE)
 
+    def test_managed_tcp_profile_requires_each_grant_and_embeds_the_captured_runtime(self):
+        path = create(self.root / 'managed-socket', 'greeting', runtime_profile=runtime.MANAGED_SOCKET_PROFILE,
+                      guest_host_name='mailer.capsule.test')
+        files = snapshot(path)
+        config, _, _ = validate(files)
+        self.assertEqual(config['limits']['outboundRequests'], 0)
+        self.assertEqual(config['guestHostName'], 'mailer.capsule.test')
+        imports = set(re.findall(r'import ([^;]+);', files['wit/world.wit'].decode()))
+        self.assertEqual(imports, {runtime.CLOCK, runtime.WALL, runtime.RANDOM, runtime.ACTIVATION,
+                                   runtime.STREAM, runtime.NONBLOCKING})
+        emitted = sorted(runtime.WASI_TCP)
+        self.assertEqual(runtime.select(sorted(imports), emitted, managed_work=True), 'socket-managed')
+        for missing in imports:
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                runtime.select(sorted(imports - {missing}), emitted, managed_work=True)
+        with self.assertRaisesRegex(ValueError, 'unsupported-runtime-combination'):
+            runtime.select(sorted(imports), emitted)
+        self.assertIn(runtime.MANAGED_SOCKET_PROFILE.encode(), files['README.md'])
+        self.assertIn('socket-managed', runtime.available_adapters(path / 'vendor/lsf'))
+        selected_example = next(key for key in files if key.endswith('/dotnet_managed_socket_runtime.rs'))
+        with self.assertRaisesRegex(ValueError, 'vendored SDK changed'):
+            validate({**files, selected_example: files[selected_example] + b'// edited'})
+        with self.assertRaisesRegex(ValueError, 'unsupported C# runtime profile'):
+            create(self.root / 'transaction', 'transactional-aggregate', runtime_profile=runtime.MANAGED_SOCKET_PROFILE)
+
+    def test_historical_socket_inventory_requires_a_matching_example_and_world(self):
+        root = self.root / 'historical'
+        root.mkdir()
+        def add(relative):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.assertNotIn('socket', runtime.available_adapters(root))
+        self.assertNotIn('socket-managed', runtime.available_adapters(root))
+        add(runtime.SOCKET_WORLD)
+        with self.assertRaisesRegex(ValueError, 'incomplete-socket-sdk'):
+            runtime.available_adapters(root)
+        add('tools/toolchain-smoke/examples/dotnet_socket_runtime.rs')
+        self.assertIn('socket', runtime.available_adapters(root))
+        self.assertNotIn('socket-managed', runtime.available_adapters(root))
+        add('tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs')
+        with self.assertRaisesRegex(ValueError, 'incomplete-socket-sdk'):
+            runtime.available_adapters(root)
+        add(runtime.MANAGED_SOCKET_WORLD)
+        self.assertIn('socket-managed', runtime.available_adapters(root))
+        (root / runtime.SOCKET_WORLD).unlink()
+        (root / 'tools/toolchain-smoke/examples/dotnet_socket_runtime.rs').unlink()
+        with self.assertRaisesRegex(ValueError, 'incomplete-socket-sdk'):
+            runtime.available_adapters(root)
+
     def test_application_source_and_authoritative_wit_remain_editable(self):
         files = self.files()
         files["src/Main.cs"] += b"\n// an application change\n"

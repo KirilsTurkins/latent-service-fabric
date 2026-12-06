@@ -167,6 +167,12 @@ crate-type = ["cdylib"]
 test = false
 
 [[example]]
+name = "dotnet-managed-socket-runtime"
+path = "examples/dotnet_managed_socket_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+
+[[example]]
 name = "dotnet-closed-runtime"
 path = "examples/dotnet_closed_runtime.rs"
 crate-type = ["cdylib"]

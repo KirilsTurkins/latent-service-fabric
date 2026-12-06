@@ -126,6 +126,23 @@ prefix. The next byte produced an `IOException` wrapping `SocketException`,
 and a fresh connection succeeded.
 [Stock and signed byte-array and limit measurements](../testing/evidence/dotnet-networkstream-arrays-2026-12-06.json)
 
+### Use cancellation callbacks with an open TCP stream
+
+Create a project with `--runtime-profile dotnet-managed-tcp-v1` when ordinary
+CLR timers or cancellation callbacks share an activation with numeric IPv4 TCP.
+Grant the publication the exact endpoint, monotonic and wall clocks,
+noncryptographic entropy, and the activation runtime. Set a finite outbound
+request budget in `capsule-project.json`. The timer wait uses the original
+activation deadline and the provider retains the connection until it closes.
+
+A stock .NET and a signed NativeAOT workload each kept the same connection open
+while a `CancellationTokenSource` expired. The callback wrote the byte that
+released the peer's reply. Both the delayed constructor and rearming
+`CancelAfter` completed once. Disposing another armed source suppressed its
+callback. The direct MailKit host-and-port overload still requires CLR
+asynchronous socket readiness. The public stream overload works with this
+profile. [Signed socket and timer results](../testing/evidence/dotnet-managed-socket-cancellation-2026-12-06.json)
+
 ### Configure the public name seen by a socket guest
 
 Pass `--guest-host-name client.capsule.test` with `--runtime-profile dotnet-standard-tcp-v1` when creating a project, or set `"guestHostName": "client.capsule.test"` in its `capsule-project.json`. Use a lower-case ASCII DNS name with at least one letter, up to 253 characters in total and 63 characters per label. Both single-label and fully qualified names are accepted.
