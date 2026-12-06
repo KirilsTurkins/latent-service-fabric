@@ -82,7 +82,7 @@ class SuiteFragmentTests(unittest.TestCase):
         examples = {row["name"]: row for row in tomllib.loads(manifest.read_text())["example"]}
         expected = {
             "dotnet-activation-runtime", "dotnet-http-runtime", "dotnet-noncrypto-entropy",
-            "dotnet-socket-runtime", "dotnet-wall-clock-runtime",
+            "dotnet-managed-socket-runtime", "dotnet-socket-runtime", "dotnet-wall-clock-runtime",
         }
         rows = json.loads((ROOT / "tools/ci/suites.d/dotnet-runtime.json").read_text())["suites"]
         self.assertEqual({row["target"] for row in rows}, expected)
