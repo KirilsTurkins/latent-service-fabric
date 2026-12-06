@@ -72,6 +72,7 @@
           "tools/c_guest/compiler.py",
           "tools/c_libcurl_https.py",
           "tools/c_libcurl_https_responses.py",
+          "tools/c_libcurl_https_pool.py",
           "tools/c_libcurl_mbedtls.py",
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",
@@ -107,7 +108,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Qualify two captured Rust TLS mail clients with the pinned WASI target C compiler and the installed signed node.",
+  "reviewReason": "Qualify persistent HTTPS and explicit new connections using the existing C runtime build and job.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

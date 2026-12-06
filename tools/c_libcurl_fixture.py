@@ -51,7 +51,7 @@ def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
     headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'socket-select.h')
     if guest_tls:
-        headers += ('tls-peer.h', 'tls-transfer.h')
+        headers += ('tls-peer.h', 'tls-transfer.h', 'tls-pair.h')
     for header in headers:
         (project / 'src' / header).write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl' / header))
     return project

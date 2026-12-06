@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #define LSF_C_GUEST_TLS 1
-#include "tls-transfer.h"
+#include "tls-pair.h"
 #include "smtp-transfer.h"
 #include <stdlib.h>
 
@@ -8,7 +8,10 @@ int main(int argc, char **argv) {
     if (argc != 5 && argc != 6) return 2;
     int starttls = argc == 6 && !strcmp(argv[5], "starttls");
     int follow = argc == 6 && !strcmp(argv[5], "redirect");
-    if (argc == 6 && !starttls && !follow) return 2;
+    char pair = 0;
+    if (argc == 6 && !strncmp(argv[5], "pair-", 5) && strlen(argv[5]) == 6
+        && strchr("rcfad", argv[5][5])) pair = argv[5][5];
+    if (argc == 6 && !starttls && !follow && !pair) return 2;
     unsigned long port = strtoul(argv[1], NULL, 10);
     if (!port || port > 65535) return 2;
     FILE *file = fopen(argv[4], "rb");
@@ -22,7 +25,7 @@ int main(int argc, char **argv) {
     snprintf(entry, sizeof(entry), "second.test:%lu:127.0.0.1", port);
     struct curl_slist *resolve = curl_slist_append(NULL, entry);
     if (!resolve) return 2;
-    if (follow) {
+    if (follow || pair) {
         const char *additional[] = {"redirect.test", "denied.test"};
         for (size_t i = 0; i < sizeof(additional) / sizeof(additional[0]); ++i) {
             snprintf(entry, sizeof(entry), "%s:%lu:127.0.0.1", additional[i], port);
@@ -35,7 +38,12 @@ int main(int argc, char **argv) {
         }
     }
     struct tls_peer peer = {!strcmp(argv[2], "3"), argv[3], ca, length, resolve};
-    if (starttls) {
+    if (pair) {
+        struct tls_pair result = tls_pair_fetch((unsigned)port, &peer, pair);
+        char summary[64];
+        tls_pair_summary(summary, sizeof(summary), &result);
+        puts(summary);
+    } else if (starttls) {
         struct smtp_result response = smtp_starttls((unsigned)port, &peer);
         printf("curl-%d/smtp-%ld/upload-%zu\n", (int)response.code, response.status, response.bytes);
     } else {

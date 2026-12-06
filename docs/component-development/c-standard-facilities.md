@@ -351,3 +351,19 @@ above exercises the derived socket world. The separate libfetch and libucl
 components exercised the typed HTTP backend. Issue #690 tracks the remaining
 client and lifecycle coverage.
 [Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)
+
+### HTTPS connection reuse
+
+With one ordinary libcurl 8.23.0 easy handle, two requests to the same TLS 1.3
+origin reused the original connection. The peer saw both request paths on one
+TLS session. Libcurl reported one new connection on the first transfer and zero
+on the second. A server close or `CURLOPT_FRESH_CONNECT` opened a second connection
+and consumed a third unit of outbound authority. Changing to another granted host
+used four units, even though both names mapped to the same controlled listener.
+
+Changing the URL to a denied host returned `CURLE_COULDNT_RESOLVE_HOST` before any
+DNS query or second connection. The first request had already completed with HTTP
+200. A fresh activation then completed both same-origin requests. Each signed
+activation finished with zero observed stream owners and quarantined connections.
+The compiled libcurl profile disables cookie files, cookies and proxies.
+[Stock and signed connection reuse](../testing/evidence/c-libcurl-persistent-https-2026-12-06.json)
