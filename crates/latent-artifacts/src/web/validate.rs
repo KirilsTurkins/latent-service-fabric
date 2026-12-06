@@ -151,12 +151,14 @@ pub fn inspect_web_layout(
                 || layer.digest.as_str() != renderer.digest
                 || layer.size != renderer.size
                 || renderer.assets_digest != assets_digest.as_str()
-                || renderer.profile_digest != renderer_profile_digest(renderer.profile).as_str()
             {
                 return Err(incompatible());
             }
             if renderer.size == 0 || renderer.size > MAX_WEB_RENDERER_BYTES {
                 return Err(exhausted());
+            }
+            if renderer.profile_digest != renderer_profile_digest(renderer.profile).as_str() {
+                return Err(super::renderer_profile_digest_mismatch());
             }
         }
         _ => return Err(incompatible()),

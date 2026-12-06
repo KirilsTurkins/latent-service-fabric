@@ -165,10 +165,20 @@ pub(super) fn summary(package: &PackageBundle) -> serde_json::Value {
     reason = "Owned Result::map_err callback."
 )]
 pub(super) fn failure(error: PlatformError) -> Failure {
-    let mut failure = Failure::local(
-        "package-operation-failed",
-        "The package operation failed validation, policy or resource checks.",
-    );
+    use latent_artifacts::web::WEB_RENDERER_PROFILE_DIGEST_MISMATCH;
+
+    let (code, message) = if error.message == WEB_RENDERER_PROFILE_DIGEST_MISMATCH {
+        (
+            WEB_RENDERER_PROFILE_DIGEST_MISMATCH,
+            "The web renderer profile does not match this CLI. Use the CLI for the target runtime when assembling the package, then sign the rebuilt package.",
+        )
+    } else {
+        (
+            "package-operation-failed",
+            "The package operation failed validation, policy or resource checks.",
+        )
+    };
+    let mut failure = Failure::local(code, message);
     failure.data = json!({"platformError": crate::error::platform_value(&error)});
     failure
 }
