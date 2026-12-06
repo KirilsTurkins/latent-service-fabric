@@ -203,6 +203,22 @@ def effect_installations(companion: bytes, declaration: dict, selections: dict,
     return installed
 
 
+def verify_effect_inspection(family: str, raw: bytes, selected: dict, requirements: dict) -> None:
+    report = decode(raw, 256 * 1024)
+    require(isinstance(report, dict) and set(report) == {"schemaVersion", "adapters"}
+            and report["schemaVersion"] == f"latent.configured-{family}-effect-inspection.v1"
+            and isinstance(report["adapters"], list), f"invalid configured {family} effect inspection")
+    field, prefix = ("endpointIncarnation", "") if family == "http" else ("configurationDigest", "sha256:")
+    expected = {"provider": selected["providerId"], "adapter": requirements["adapter"],
+                "payload_format": requirements["payloadFormat"], "intent_format": 1,
+                "idempotency_profile": requirements["idempotencyProfile"]}
+    matches = [row for row in report["adapters"] if isinstance(row, dict)
+               and row.get(field) == prefix + selected["providerIncarnation"]
+               and isinstance(row.get("profile"), dict)
+               and all(encode(row["profile"].get(key)) == encode(value) for key, value in expected.items())]
+    require(len(matches) == 1, f"configured {family} inspection must match one selected provider incarnation and signed profile")
+
+
 def derive(companion: bytes, published: dict, *, entity: str, incarnation: str,
            result_policy: str, state_policies: list[str], inbox_source: dict | None = None,
            effect_bindings: dict | None = None, effect_assets: dict[str, bytes] | None = None) -> dict:
@@ -295,6 +311,8 @@ def main() -> int:
     parser.add_argument("--state-policy", action="append")
     parser.add_argument("--inbox-binding", type=Path)
     parser.add_argument("--effect-bindings", type=Path, help="protected HTTP and JetStream installation selections")
+    parser.add_argument("--http-provider-inspection", type=Path, help="latentd inspect-configured-http-effects output")
+    parser.add_argument("--event-provider-inspection", type=Path, help="latentd inspect-configured-event-effects output")
     parser.add_argument("--renderer-selection", type=Path)
     parser.add_argument("--renderer-provider", type=Path, help="exact installed HTTP provider descriptor")
     parser.add_argument("--renderer-publication", help="admitted frontend publication for the read grant")
@@ -323,6 +341,10 @@ def main() -> int:
         inbox_source = json.loads(args.inbox_binding.read_bytes())
         require(isinstance(inbox_source, dict), "inbox binding must be an object")
     effects = {}
+    inspections = (("http", "deferredHttp", HTTP_REQUIREMENTS, args.http_provider_inspection),
+                   ("event", "deferredEvent", EVENT_REQUIREMENTS, args.event_provider_inspection))
+    require(args.effect_bindings is not None or all(path is None for _, _, _, path in inspections),
+            "provider inspections require protected effect bindings")
     if args.effect_bindings is not None:
         selections = decode(read_effect_input(args.effect_bindings, 16384), 16384)
         require(isinstance(selections, dict), "order-draft effect bindings must be an object")
@@ -332,6 +354,9 @@ def main() -> int:
     value = derive(args.companion.read_bytes(), json.loads(args.published.read_bytes()), entity=args.entity,
                    incarnation=args.incarnation, result_policy=args.result_policy, state_policies=args.state_policy,
                    inbox_source=inbox_source, **effects)
+    for family, key, asset, path in inspections:
+        if path is not None:
+            verify_effect_inspection(family, read_effect_input(path, 256 * 1024), selections[key], decode(assets[asset], 8192))
     if args.renderer_selection is not None:
         path = args.renderer_selection
         require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 16384,

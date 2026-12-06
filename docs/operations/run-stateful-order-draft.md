@@ -86,6 +86,13 @@ cover the installed provider's bounded response body, header copies and
 response framing. Keep two execution cells available for a renderer and its
 upstream query on the shared listener.
 
+When using the ingress browser origin allowlist, include
+`stateful.localhost:19092`, `alice-read.test:19092` and `bob-read.test:19092`
+for tenant `examples`. The listener checks the two upstream authorities as
+well as the browser authority. The document selector expects the browser
+subjects `alice` and `bob`. Give the two upstream GET credentials their own
+subjects and restrict each to its draft's fresh-query policy.
+
 On a new reference node, include the renderer's host binding alongside any
 event bindings before the first start. Use `stateful-reference` for its consumer
 service and route, `latent:http/client@0.2.0` for the contract and

@@ -137,6 +137,14 @@ requirements assets. The helper validates those assets against the companion,
 computes their exact `requirementsDigest` values, and attaches the two
 installations to the edit operation. The query requires its own read policy.
 
+Save `latentd inspect-configured-http-effects --config <node-config>` and
+`latentd inspect-configured-event-effects --config <node-config>` output to
+private files. Pass them as `--http-provider-inspection` and
+`--event-provider-inspection` to verify the selections before generating the
+plan. HTTP uses `endpointIncarnation`. JetStream uses `configurationDigest`
+with the `sha256:` prefix removed. Each inspection's
+`profile.idempotency_profile` must also match the signed requirements.
+
 Deploy the signed frontend as `stateful-reference` with the approved Angular
 renderer limits and one outbound request. Use the ordinary two control workers
 so the covered clock can renew during package verification. Keep two execution
