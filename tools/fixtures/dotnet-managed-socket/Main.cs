@@ -15,6 +15,7 @@ public class ApiExportsImpl : IApiExports
             string result = parts[0] switch {
                 "smtp" => Delivery.ConnectStream(port),
                 "context" => ContextExchange.Run(port),
+                "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(parts[0], port),
                 "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
                 _ => throw new ArgumentException("Unknown operation")
             };
