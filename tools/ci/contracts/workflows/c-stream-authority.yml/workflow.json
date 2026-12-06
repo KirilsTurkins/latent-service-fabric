@@ -71,6 +71,7 @@
           "tools/c_application_dependencies.py",
           "tools/c_guest/compiler.py",
           "tools/c_libcurl_https.py",
+          "tools/c_libcurl_https_responses.py",
           "tools/c_libcurl_mbedtls.py",
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",

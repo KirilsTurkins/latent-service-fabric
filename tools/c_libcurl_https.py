@@ -29,7 +29,7 @@ def materials(directory):
     for label, name in (('endpoint', 'second.test'), ('other', 'other.test')):
         path = directory / label
         path.mkdir(mode=0o700)
-        tls_certificates(path, dns_names=(name,))
+        tls_certificates(path, dns_names=(name, 'redirect.test', 'denied.test') if label == 'endpoint' else (name,))
         key = subprocess.check_output([openssl, 'x509', '-in', path / 'server.pem', '-pubkey', '-noout'], timeout=15)
         der = subprocess.run([openssl, 'pkey', '-pubin', '-outform', 'DER'], input=key,
                              check=True, capture_output=True, timeout=15).stdout

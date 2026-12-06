@@ -22,12 +22,13 @@ static size_t tls_body(char *data, size_t size, size_t count, void *owner) {
     return bytes;
 }
 
-static struct tls_response tls_fetch(unsigned port, const struct tls_peer *peer) {
+static struct tls_response tls_fetch(unsigned port, const struct tls_peer *peer, int follow) {
     struct tls_response response = {0};
     char url[96];
     snprintf(url, sizeof(url), "https://second.test:%u/tls", port);
     response.code = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (response.code != CURLE_OK) return response;
+    struct curl_slist *headers = NULL;
     CURL *easy = curl_easy_init();
     if (!easy) {
         response.code = CURLE_OUT_OF_MEMORY;
@@ -44,11 +45,23 @@ static struct tls_response tls_fetch(unsigned port, const struct tls_peer *peer)
     LSF_TLS_OPTION(CURLOPT_NOSIGNAL, 1L);
     LSF_TLS_OPTION(CURLOPT_WRITEFUNCTION, tls_body);
     LSF_TLS_OPTION(CURLOPT_WRITEDATA, &response);
+    if (follow) {
+        headers = curl_slist_append(NULL, "Authorization: SDK-redirect-control");
+        if (!headers) {
+            response.code = CURLE_OUT_OF_MEMORY;
+            goto finish;
+        }
+        LSF_TLS_OPTION(CURLOPT_HTTPHEADER, headers);
+        LSF_TLS_OPTION(CURLOPT_FOLLOWLOCATION, 1L);
+        LSF_TLS_OPTION(CURLOPT_MAXREDIRS, 2L);
+        LSF_TLS_OPTION(CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    }
     response.code = curl_easy_perform(easy);
     curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &response.status);
 finish:
 #undef LSF_TLS_OPTION
     curl_easy_cleanup(easy);
+    curl_slist_free_all(headers);
     curl_global_cleanup();
     return response;
 }

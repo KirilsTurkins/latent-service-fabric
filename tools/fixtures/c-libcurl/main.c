@@ -43,7 +43,7 @@ static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_
         snprintf(summary, sizeof(summary), "curl-%d/smtp-%ld/upload-%zu",
                  (int)code, result.status, result.bytes);
     } else {
-        struct tls_response result = tls_fetch(port, &peer);
+        struct tls_response result = tls_fetch(port, &peer, data[0] == '>');
         code = result.code;
         snprintf(summary, sizeof(summary), "curl-%d/http-%ld/%.*s", (int)code,
                  result.status, (int)result.body_size, result.body);
@@ -102,7 +102,7 @@ static CURLcode multi_transfer(CURL *easy) {
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value,
                                         probe_string_t *error) {
 #ifdef LSF_C_GUEST_TLS
-    if (input->len && (input->ptr[0] == '!' || input->ptr[0] == '~')) {
+    if (input->len && (input->ptr[0] == '!' || input->ptr[0] == '~' || input->ptr[0] == '>')) {
         bool ok = tls_case(input, value, error);
         probe_string_free(input);
         return ok;
