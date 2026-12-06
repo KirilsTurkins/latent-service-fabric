@@ -48,6 +48,28 @@
     {
       "boundary": "runtime",
       "expectedIgnored": [],
+      "id": "latent-toolchain-smoke.example.dotnet-managed-socket-runtime",
+      "ignoredLeaves": [],
+      "kind": "example",
+      "manifest": "tools/toolchain-smoke/Cargo.toml",
+      "mode": "compile-only",
+      "package": "latent-toolchain-smoke",
+      "platforms": [
+        "linux-x86_64"
+      ],
+      "prerequisites": [
+        "pinned Rust toolchain",
+        "successful source-matched Cargo artifact inventory"
+      ],
+      "recipe": "workspace-all-features",
+      "resourceClass": "runtime-bounded",
+      "source": "examples/dotnet_managed_socket_runtime.rs",
+      "target": "dotnet-managed-socket-runtime",
+      "timeoutSeconds": 900
+    },
+    {
+      "boundary": "runtime",
+      "expectedIgnored": [],
       "id": "latent-toolchain-smoke.example.dotnet-noncrypto-entropy",
       "ignoredLeaves": [],
       "kind": "example",
