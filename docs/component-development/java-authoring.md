@@ -638,6 +638,21 @@ service trapped. Each service needed its own grants. The resource service
 used only its two clock grants and made zero network contacts in seven calls.
 [Java single-cell recovery results](../testing/evidence/java-angus-foreign-resource-recovery-2026-12-06.json)
 
+### A direct read and a scheduled read on the same cell
+
+The signed Java workload retains a 32 KiB array while it waits on an ordinary
+socket, either on its calling thread or in a task submitted through
+`Executors.newSingleThreadScheduledExecutor()`. The peer releases the read
+after the node observes one pending read and one live connection. Both calls
+returned the stock JDK checksum of 4,177,920. Two local calls measured the
+same computation without opening a connection.
+
+The direct read used 22,834,493 fuel and the scheduled read used 23,629,837.
+Both reported a guest peak of 15,131,114 bytes. The process samples cover the
+entire single-cell node before the call, while the read was pending, and after
+completion. The timing and memory values describe this run.
+[Per-call measurements and inputs](../testing/evidence/java-scheduler-socket-cost-2026-12-06.json)
+
 ## Completed logical threads
 
 After a healthy worker finishes on the TeaVM activation profile, the runtime releases
