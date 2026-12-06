@@ -31,6 +31,8 @@
           "crates/latent-wasmtime/examples/typescript_runtime_probe.rs",
           "crates/latent-wasmtime/examples/typescript_runtime_probe/**",
           "tools/typescript_guest/**",
+          "tools/qualify_typescript_nodemailer_streams.py",
+          "tools/fixtures/typescript-nodemailer-mime/**",
           "tools/typescript_capsule.py",
           "tools/typescript*dependencies.py",
           "tools/typescript_dependency_authoring.py",
@@ -177,6 +179,8 @@
           "crates/latent-wasmtime/examples/typescript_runtime_probe.rs",
           "crates/latent-wasmtime/examples/typescript_runtime_probe/**",
           "tools/typescript_guest/**",
+          "tools/qualify_typescript_nodemailer_streams.py",
+          "tools/fixtures/typescript-nodemailer-mime/**",
           "tools/typescript_capsule.py",
           "tools/typescript*dependencies.py",
           "tools/typescript_dependency_authoring.py",
@@ -382,7 +386,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Run the pinned Buffer selection comparisons when their sources or controls change, alongside signed TypeScript stream qualification.",
+  "reviewReason": "Run the released Nodemailer byte encoders in the signed runtime job using the existing native executable, engine and compiler inputs.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

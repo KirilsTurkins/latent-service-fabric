@@ -73,7 +73,7 @@ def operator(command, *args):
     return response["result"]
 
 
-def node_configuration(work, signed, node_binary, service, port, *, management_port=0):
+def runtime_node_configuration(work, signed, service, *, port=1, management_port=0):
     node_dir = work / "node"
     node_dir.mkdir(mode=0o700)
     _, settings = configure(node_dir, signed, port, language="typescript")
@@ -92,6 +92,11 @@ def node_configuration(work, signed, node_binary, service, port, *, management_p
     providers["activationRuntime"]["limits"] = RUNTIME_LIMITS
     base = node_dir / "base.json"
     write_json(base, settings)
+    return node_dir, base
+
+
+def node_configuration(work, signed, node_binary, service, port, *, management_port=0):
+    node_dir, base = runtime_node_configuration(work, signed, service, port=port, management_port=management_port)
     endpoint = {"host": "127.0.0.1", "port": port, "transport": "tcp"}
     record = node_dir / "installation.json"
     write_json(record, {

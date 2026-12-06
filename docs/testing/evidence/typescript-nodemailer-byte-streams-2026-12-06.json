@@ -1,0 +1,443 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceBase": "b2aeee31ff9a73a634735540156ed8715e9f8aeb",
+  "sourceFiles": {
+    "tools/typescript_guest/stream_profile.py": "sha256:b8603358c080d4cc9b421aa34e07bd096807450d2b716b3db97cbe9f0acf1b88",
+    "tools/typescript_guest/stream_builtin.mjs": "sha256:05fc9144c13fa3619310cdfefa7bbf2057b564223cdd60057dbbc4f5409ea58b",
+    "tools/typescript_guest/stream_ticks.mjs": "sha256:e2eaf86996c91dc84ff50dc1bc2c94af57e4f9868b8843d715b2cd2db7743347",
+    "tools/typescript_guest/stream-sources.json": "sha256:aad2569e5a1d9decaf38d7ee861482604a49769f9d1ac99383bfcc08fc02f573",
+    "tools/typescript_guest/byte_transforms.mjs": "sha256:83e762a2bc8903caafa30edb434a4125688298366534d1da9acf96d431192028",
+    "tools/typescript_guest/build.py": "sha256:601dfc1bae66b4a7ebe1a209a6f5fd457d2d06a9dd9681cf383a56eacc575adf",
+    "tools/typescript_guest/compiler.py": "sha256:54b98cd6eb0c8caf4a893edf191f12d88fd0d8881ef15442e19f34c541de73cb",
+    "tools/typescript_guest/bundle.mjs": "sha256:b04b7afd9a3c247c1862ff1a93faf6e25245be273591ecb15785c7bbaaee6e6f",
+    "sdk/typescript-guest/runtime/events.d.ts": "sha256:016d202e12d99b0d445c2e71055f58932b5d1d77a1c1e0b4f0e9cabf384ebc71",
+    "sdk/typescript-guest/runtime/stream.d.ts": "sha256:acc05403924a35b1562ce4d0449fe88403583da9013391d5ececdce1ab103b6c",
+    "sdk/typescript-guest/runtime/node-stream-notices.txt": "sha256:99a241cf64aad3a8b28e1b4f2ac27410e592f88b773e468825c8ed67914eb484",
+    "tools/qualify_typescript_nodemailer_streams.py": "sha256:300015aebcda16611b0395f5eb57e84dd32736ae0f76d09a59bdfa2ff177cae2",
+    "tools/qualify_stream_reachability.py": "sha256:06ee0f81f31d8adb7e014941484049ba69c539f9b4010a0f15820d936a2aa0bc",
+    "tools/fixtures/typescript-nodemailer-mime/main.ts": "sha256:ed7b216c3cfc8b4b20664efddfeaff4a6d3da71fbc2eeddbe4a8a3f27df1fc39",
+    "tools/fixtures/typescript-nodemailer-mime/world.wit": "sha256:7b061a1f94b156269d59a3812960015d3a9cf2c5e85457bd52246a2790148145",
+    "tools/fixtures/typescript-nodemailer-mime/application-native-lock.json": "sha256:9964aa844610cfbb06a5f31cadec871d8274be72cb962537bde1d08eed800431",
+    "tools/tests/test_typescript_byte_transforms.py": "sha256:cdf03753aab1afe386618349246a60f5f86bba399d9513c4163fa3f464adbf1d",
+    ".github/workflows/typescript-guest.yml": "sha256:bb7976ff643324e75b701fc9a26d39de262fb99c6d41911cb5252305348b2ee6"
+  },
+  "nativeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+  "nativeSourceBase": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+  "nativeBinaries": {
+    "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+    "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+    "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+    "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+    "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+  },
+  "stockRuntime": "Node.js v24.22.3",
+  "release": "nodemailer@10.6.3",
+  "originalArchive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "originalSources": {
+    "base64/index.js": "sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5",
+    "qp/index.js": "sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032"
+  },
+  "component": "sha256:42861f338d700e353c7e82b7b597e10b5d4fb1e140f191779a2623702a22045c",
+  "componentBytes": 13770126,
+  "sourceModuleProfile": "lsf-node-byte-transforms-v1",
+  "reviewedCompilerModuleFiles": 27,
+  "selectionAsset": "sha256:ace0b71adfcf78c5df786f0bbcf21eeb02d5f60db672ad20acc827e6aab4bb12",
+  "surface": {
+    "exports": [
+      "examples:mime-encoders/api@1.0.0"
+    ],
+    "imports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:clock/wall@0.1.0",
+      "latent:runtime/activation@0.1.0"
+    ],
+    "world": "examples:lsf-typescript-activation/selected@1.0.0"
+  },
+  "missingRuntimeGrant": "permission-denied",
+  "cleanShutdown": true,
+  "cases": [
+    {
+      "case": "base64-split",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "30496299",
+      "peakGuestMemoryBytes": "10882064"
+    },
+    {
+      "case": "base64-single",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "28155437",
+      "peakGuestMemoryBytes": "10874281"
+    },
+    {
+      "case": "base64-empty",
+      "stock": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "25174548",
+      "peakGuestMemoryBytes": "10870127"
+    },
+    {
+      "case": "quoted-split",
+      "stock": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "32495483",
+      "peakGuestMemoryBytes": "10882942"
+    },
+    {
+      "case": "quoted-single",
+      "stock": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "30437464",
+      "peakGuestMemoryBytes": "10872724"
+    },
+    {
+      "case": "quoted-empty",
+      "stock": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "25113088",
+      "peakGuestMemoryBytes": "10870127"
+    },
+    {
+      "case": "nested-events",
+      "stock": {
+        "order": [
+          "first",
+          "first",
+          "once",
+          "last",
+          "last"
+        ],
+        "remaining": 2
+      },
+      "signed": {
+        "order": [
+          "first",
+          "first",
+          "once",
+          "last",
+          "last"
+        ],
+        "remaining": 2
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "23166716",
+      "peakGuestMemoryBytes": "10864021"
+    },
+    {
+      "case": "passthrough",
+      "stock": {
+        "chunks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "ended": true
+      },
+      "signed": {
+        "chunks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "ended": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "25300643",
+      "peakGuestMemoryBytes": "10872656"
+    },
+    {
+      "case": "write-byte-limit",
+      "stock": {
+        "overflow": "accepted",
+        "seen": 2,
+        "callbacks": 2
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "seen": 1,
+        "callbacks": 1
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "25385360",
+      "peakGuestMemoryBytes": "10883246"
+    },
+    {
+      "case": "write-record-limit",
+      "stock": {
+        "overflow": "accepted",
+        "seen": 65,
+        "callbacks": 65
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "seen": 64,
+        "callbacks": 64
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "38521171",
+      "peakGuestMemoryBytes": "10870319"
+    },
+    {
+      "case": "read-record-limit",
+      "stock": {
+        "overflow": "accepted",
+        "size": 65,
+        "last": 64
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "size": 64,
+        "last": 63
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "33659573",
+      "peakGuestMemoryBytes": "10867858"
+    },
+    {
+      "case": "fresh",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "30496299",
+      "peakGuestMemoryBytes": "10875001"
+    }
+  ],
+  "ordinarySmtp": {
+    "stock": [
+      {
+        "case": "delivered",
+        "value": {
+          "accepted": 1,
+          "rejected": 0,
+          "response": "250 committed"
+        },
+        "peer": {
+          "contacts": 1,
+          "tls": "TLSv1.3",
+          "dataBytes": 324,
+          "digest": "1c18ca90663751b88518cc42cd8ff15b287befd64fc65951f58ce04b8abd50fe"
+        }
+      },
+      {
+        "case": "reject",
+        "value": {
+          "error": "EENVELOPE",
+          "command": "RCPT TO",
+          "reply": 550
+        },
+        "peer": {
+          "contacts": 1,
+          "tls": "TLSv1.3",
+          "dataBytes": 0
+        }
+      },
+      {
+        "case": "lost",
+        "value": {
+          "error": "ECONNECTION",
+          "command": "CONN",
+          "reply": null
+        },
+        "peer": {
+          "contacts": 1,
+          "tls": "TLSv1.3",
+          "dataBytes": 324,
+          "digest": "1c18ca90663751b88518cc42cd8ff15b287befd64fc65951f58ce04b8abd50fe"
+        }
+      },
+      {
+        "case": "fresh",
+        "value": {
+          "accepted": 1,
+          "rejected": 0,
+          "response": "250 committed"
+        },
+        "peer": {
+          "contacts": 1,
+          "tls": "TLSv1.3",
+          "dataBytes": 324,
+          "digest": "1c18ca90663751b88518cc42cd8ff15b287befd64fc65951f58ce04b8abd50fe"
+        }
+      }
+    ],
+    "signed": "compiler refused unsupported standard modules",
+    "diagnostics": [
+      "standard-node-network-module-unavailable:node:dns",
+      "standard-node-network-module-unavailable:node:tls",
+      "standard-runtime-module-not-installed:node:child_process",
+      "standard-runtime-module-not-installed:node:crypto",
+      "standard-runtime-module-not-installed:node:fs",
+      "standard-runtime-module-not-installed:node:http",
+      "standard-runtime-module-not-installed:node:https",
+      "standard-runtime-module-not-installed:node:os",
+      "standard-runtime-module-not-installed:node:path",
+      "standard-runtime-module-not-installed:node:url",
+      "standard-runtime-module-not-installed:node:util",
+      "standard-runtime-module-not-installed:node:zlib"
+    ],
+    "originalBundleDiagnostic": "sha256:a4791d22976a1b8667b827aa6c73c70571c74bc0b715ecf3ebf6b7150d84122c"
+  }
+}

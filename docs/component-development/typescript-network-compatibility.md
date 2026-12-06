@@ -8,11 +8,11 @@ continuations on 2026-11-10 for issue #745 and integration into
 `b3e296215d764d22e4c683ab32c9926072610db7`. This is a partial integration
 boundary, **not production enablement or completion of #745**.
 
-The available standard module is the finite, activation-local TCP subset
-`lsf-node-net-tcp-v1`. There is no general Node stream implementation, public DNS
-API or Node TLS port. No new signed Component Model execution was performed for
-these diagnostic, Socket event and idle-timeout changes. Older signed receipts below remain evidence for their
-own exact source and reference provider only.
+The TCP profile supplies the finite, activation-local Socket API.
+The import-capable Promise runtime also supplies guest-local Node events and byte
+transforms. Their selection requires no network grant. The socket and MIME
+workloads use separate signed guests. Public DNS and guest TLS remain open.
+[Byte stream evidence](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 ## Dependency status
 
@@ -56,7 +56,7 @@ later, not to every operation or adversarial case in a row.
 | `setTimeout` / `timeout` | Application idle notification before/during connect and on a connected socket, using the selected activation timer runtime. Zero disables the timer and removes only the supplied matching callback. | A stale/replaced timer cannot notify or clear the current timer. Notification does not itself destroy the socket, extend an original provider/activation deadline, or refund an owner. Finite integer milliseconds only; actual native clock and signed deadline-race qualification remain separate. |
 | `dns`, `node:dns`, `dns/promises`, `node:dns/promises` | Explicit compiler refusal. | WIT has no public lookup/resolve/reverse/resolver operation or standalone DNS authority. A dummy connect must not be used to implement DNS. |
 | `tls` / `node:tls`, `TLSSocket`, `tls.connect`, STARTTLS | Explicit compiler refusal. | No qualified TypeScript guest TLS/crypto/entropy/trust/credential lifecycle mapping. The `tls-failed` WIT error tag is not a TLS implementation. |
-| `stream` / `node:stream`, `/promises`, `/web`, `/consumers`, legacy `_stream_*` builtins | Explicit compiler refusal. | No complete Node stream classes, pipeline/finished, Web Streams adapters, generalized queue ownership or their lifecycle qualification. A finite Socket API is not a general stream API. |
+| `stream` / `node:stream` | Named ESM imports of `Transform` and `PassThrough` select the reviewed byte-stream runtime. `events` / `node:events` selects `EventEmitter` and `once`. | Stream subpaths, legacy `_stream_*` specifiers and additional exports remain outside this profile. |
 | `createServer`, listening, Unix/OS handles, arbitrary socket options | Outside the finite runtime declaration; runtime methods that exist for refusal throw. Other missing named exports fail the normal compiler. | No successful no-op, ambient Node fallback or automatic gateway. Full POSIX/Node emulation is not the approved goal. |
 
 The selected profile remains two socket states, three pending operations per
@@ -96,9 +96,9 @@ installing a library adds no grant and does not make an unavailable provider
 available.
 
 The diagnostic boundary is a closed list of **standard module specifiers**, not
-an allow/deny list of package identities. The resolver refuses the DNS, TLS and
-stream families before captured npm or browser-shim resolution, independently
-of the build host's Node builtin inventory. Bare and `node:` aliases emit the
+an allow/deny list of package identities. The resolver handles supported byte transforms and refuses DNS, TLS and the remaining
+stream-module families before captured npm or browser-shim resolution. It reads a
+fixed module list independent of the build host's Node builtin inventory. Bare and `node:` aliases emit the
 same canonical diagnostic, for example:
 
 ```text
@@ -352,3 +352,25 @@ The aggregate activation/engine accounting and AbortSignal work owned by the
 other #745 agents remains independent. No claim here closes those requirements.
 This boundary must stay fail-closed until the missing implementations and their
 exact-source evidence exist.
+
+## Published Node byte transforms
+
+The standard compiler links the original readable-stream 4.7.0 and events 3.3.0
+sources from its locked frontend. The package records all selected source hashes
+and third-party notices. The stream implementation shares the guest Buffer and
+schedules internal callbacks through the activation microtask queue.
+
+Each byte stream admits up to 65,536 buffered bytes and 64 queue records per
+direction. A capacity refusal leaves earlier callbacks intact. The internal timer-free
+scheduler accepts 256 pending callbacks and dispatches up to 64 per microtask.
+Scheduling stream work during snapshot creation raises an error. Application
+code uses ordinary imports and the captured library keeps its original source.
+
+Nodemailer 10.6.3 used its published Base64 and quoted-printable encoders with
+empty, contiguous and fragmented input. Stock Node and the signed guest agreed
+on the bytes and callback order. The suite also exercised nested event delivery,
+PassThrough, three capacity refusals and a fresh invocation. The signed node
+installed only clocks and the activation scheduler and recorded zero outbound
+requests for every call. The full SMTP factory passed four stock STARTTLS cases.
+Its signed build still requires additional Node modules, including TLS.
+[Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)

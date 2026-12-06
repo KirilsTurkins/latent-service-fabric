@@ -1,5 +1,5 @@
 import { realpath, readFile, writeFile, stat } from 'node:fs/promises';
-import { resolve, relative, isAbsolute, extname } from 'node:path';
+import { dirname, resolve, relative, isAbsolute, extname } from 'node:path';
 import { builtinModules } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -7,6 +7,7 @@ import { activationModule } from './activation_module.mjs';
 import { bufferBuiltin, BUFFER_IMPLEMENTATION, BUFFER_PROFILE } from './buffer_builtin.mjs';
 import { bufferGlobalReferences, bufferGlobalBuiltin, BUFFER_GLOBAL_PROFILE, BUFFER_GLOBAL_PRIVATE } from './buffer_globals.mjs';
 import { netBuiltin, NET_PROFILE, NET_PRIVATE } from './net_builtin.mjs';
+import { streamBuiltin } from './stream_builtin.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
 
 const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath] = process.argv.slice(2);
@@ -30,6 +31,13 @@ if (Object.keys(configuration).some(name => name.startsWith('standardNet') &&
       !imports.has('latent:network/streams@0.1.0') || !configuration.standardNetIdentities || !parserPath))
   throw new Error('standard-node-net-requires-exact-stream-profile');
 const netBackend = netBuiltin(await readFile(new URL('./node_net.mjs', import.meta.url), 'utf8'), standardNet);
+if (Object.keys(configuration).some(name => name.startsWith('standardStreams')))
+  throw new Error('application-cannot-override-standard-streams-backend');
+const streamBackend = streamBuiltin(resolve(dirname(esbuildPath), '../..'),
+  JSON.parse(await readFile(new URL('./stream-sources.json', import.meta.url), 'utf8')),
+  await readFile(new URL('./stream_ticks.mjs', import.meta.url), 'utf8'),
+  await readFile(new URL('./byte_transforms.mjs', import.meta.url), 'utf8'),
+  configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1');
 const captured = !!configuration.moduleRoot;
 const borrowProbe = borrowProbeConfiguration(configuration, imports);
 const phaseFetch = configuration.standardFetchProfile === 'lsf-fetch-phase-buffered-v2';
@@ -117,13 +125,15 @@ const options = {
   banner: { js: guard }, footer: { js: footer },
   plugins: [{ name: 'captured-closed-modules', setup(builder) {
     builder.onResolve({ filter: /.*/ }, args => {
-      if (args.kind === 'dynamic-import' || args.kind.startsWith('require') && !captured) {
+      if (args.kind === 'dynamic-import' || args.kind.startsWith('require') && !captured && args.namespace !== 'lsf-owned-node-stream') {
         return { errors: [{ text: 'dynamic module loading or uncaptured CommonJS is unsupported' }] };
       }
       if (args.path === borrowProbeBuiltin) {
         return borrowProbe ? {path: args.path, external: true} :
           {errors: [{text: 'compiler-owned-borrow-probe-not-selected'}]};
       }
+      const ownedStream = streamBackend.resolve(args);
+      if (ownedStream) return ownedStream;
       const ownedNet = netBackend.resolve(args);
       if (ownedNet) return ownedNet;
       const ownedGlobal = bufferGlobal.resolve(args);
@@ -142,6 +152,7 @@ const options = {
       }
       return undefined;
     });
+    builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-stream' }, args => streamBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-net' }, args => netBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-buffer' }, args => bufferBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-buffer-global' }, args => bufferGlobal.load(args));
@@ -190,6 +201,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
     if (!bufferBackend.selection().length) throw new Error('compiler-owned-buffer-input-identity');
     continue;
   }
+  if (streamBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;
   const path = await realpath(resolve(project, name));
@@ -273,6 +285,7 @@ for (const file of result.outputFiles) {
 }
 await writeFile(output + '.inputs.json', JSON.stringify({
   ...result.metafile, capturedInputs: inputs, selection: configuration,
+  ...streamBackend.observation(),
   standardClockProfile: clockProfile,
   standardClockBackendDigest: 'sha256:' + createHash('sha256').update(clockBackend).digest('hex'),
   snapshotGuardDigest: 'sha256:' + createHash('sha256').update(guard).digest('hex'),
