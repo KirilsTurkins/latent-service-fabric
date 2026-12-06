@@ -120,7 +120,7 @@ def pending_close(events, direction):
             'java-mail-pending-operation-retired-before-consuming-close-' + direction)
 
 
-def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes, probe=None):
+def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes, probe, record_limit):
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
@@ -182,7 +182,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
+                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
+                                                 page_size=128, record_limit=record_limit)
             write_json(output / (case + '-failed-journal.json'), journal)
         require(matches, 'java-socket-outcome-' + case)
         if case in ('duplex', 'mail-read-close'):
@@ -211,7 +212,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                                'before': cost_before, 'after': recovery.process_metrics(probe)}
     if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
+                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
+                                             page_size=128, record_limit=record_limit)
         committed = [event['operation'] for event in journal['events']
                      if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
         if resolved:
@@ -239,6 +241,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
             expected_operations = ['connect', 'write', 'read', 'close'] if held_cost else []
             require(committed == expected_operations, 'java-scheduler-cost-original-operations-' + case)
         observation['committedStreamOperations'] = committed
+        observation['streamAuditCoverage'] = journal['coverage']
     if overlap is not None:
         observation['duplex' if case == 'duplex' else 'pendingRead'] = overlap
     if case == 'mail-write-deadline':
@@ -319,11 +322,13 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
 
         unknown_outcomes = 0
 
+        record_limit = read_json(config)['audit']['records']
+
         def observe(case, port, expected=None, events=(), *, unknown=0):
             nonlocal unknown_outcomes
             unknown_outcomes += unknown
             rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events),
-                               output, unknown_outcomes, probe))
+                               output, unknown_outcomes, probe, record_limit))
 
         scope = 'mail-' if published_mail else 'named-' if hostname else ''
         observe(scope + 'missing', allowed.port)

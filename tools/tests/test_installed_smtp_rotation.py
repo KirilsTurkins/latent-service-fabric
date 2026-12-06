@@ -36,6 +36,38 @@ class RotationReadAuditTests(unittest.TestCase):
                 rotation.original_stream_operations(client, "held", page_size=invalid)
         self.assertEqual(client.call.call_count, 2)
 
+    def test_full_snapshot_covers_an_original_attempt_after_more_than_24_filtered_pages(self):
+        client = Mock()
+        attempted, finished = self.records()
+        attempted['sequence'] = '26'
+        finished['sequence'] = '27'
+        finished['data']['outcome']['attemptSequence'] = '26'
+        pages = []
+        for sequence in range(1, 28):
+            last = sequence == 27
+            records = {26: [attempted], 27: [finished]}.get(sequence, [])
+            pages.append({'data': {'records': records, 'page': {'nextPageToken': None if last else str(sequence)},
+                          'coverage': {'epoch': 'frozen', 'retainedFloor': '1', 'highWatermark': '27',
+                                       'unknownOutcomes': '0', 'scanned': '1',
+                                       'stop': 'AUDIT_PAGE_STOP_END' if last else 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}})
+        client.call.side_effect = pages
+        result = rotation.original_stream_operations(client, 'held', 10, 20, page_size=128, record_limit=32)
+        self.assertEqual([event['sequence'] for event in result['events']], ['26', '27'])
+        self.assertEqual(result['coverage'], {'pages': 27, 'scanned': 27, 'retainedFloor': 1,
+                                             'highWatermark': 27, 'recordLimit': 32})
+
+    def test_full_snapshot_requires_forward_progress_and_complete_original_coverage(self):
+        for token, count, reason in [('next', '0', 'cursor-progress'), (None, '1', 'truncated-snapshot'),
+                                     (None, '3', 'retained-coverage')]:
+            with self.subTest(token=token, count=count):
+                client = Mock()
+                client.call.return_value = {'data': {'records': [], 'page': {'nextPageToken': token},
+                    'coverage': {'epoch': 'frozen', 'retainedFloor': '3', 'highWatermark': '4', 'scanned': count,
+                                 'unknownOutcomes': '0', 'stop': 'AUDIT_PAGE_STOP_END' if token is None
+                                                                  else 'AUDIT_PAGE_STOP_SCAN_LIMIT'}}}
+                with self.assertRaisesRegex(WorkflowError, reason):
+                    rotation.original_stream_operations(client, 'held', 10, 20, record_limit=8)
+
     def test_active_writer_yields_no_partial_or_successful_snapshot(self):
         client = Mock()
         attempted, _ = self.records()

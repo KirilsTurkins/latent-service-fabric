@@ -36,13 +36,15 @@ def control_result(node, client, operation, output):
     return status
 
 
-def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS, max_pages=24, page_size=32, live_sample=False):
+def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS, max_pages=24, page_size=32, live_sample=False, record_limit=None):
     """Read one activation from a frozen tenant journal, optionally by wall-clock interval."""
     require((start_millis is None) == (end_millis is None), 'stream-journal-interval')
     require(type(live_sample) is bool and (not live_sample or start_millis is not None),
             'stream-journal-live-sample-interval')
     require(type(max_pages) is int and 1 <= max_pages <= 48, 'stream-journal-page-bound')
     require(type(page_size) is int and 1 <= page_size <= 128, 'stream-journal-page-size')
+    if record_limit is not None:
+        require(type(record_limit) is int and 1 <= record_limit <= 16384, 'stream-journal-retained-bound')
     args = ('audit', 'query', '--scope', 'tenant', '--page-size', str(page_size))
     if start_millis is not None:
         args += ('--from-unix-millis', str(start_millis), '--to-unix-millis', str(end_millis))
@@ -50,7 +52,10 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
     snapshot = None
     seen = set()
     events = []
-    for _ in range(max_pages):
+    scanned = 0
+    # In a full scan each continuation must consume at least one original record.
+    page_limit = max_pages if record_limit is None else record_limit + 1
+    for page_number in range(1, page_limit + 1):
         extra = ('--page-token', token) if token is not None else ()
         if live_sample:
             response = client.call(*args, *extra, codes=(0, 4))
@@ -88,10 +93,27 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
                              result=value['result'], reason=value['reason'])
             events.append(event)
         token = page['page']['nextPageToken']
+        if record_limit is not None:
+            floor, high = int(coverage['retainedFloor']), int(coverage['highWatermark'])
+            span = high - floor + 1
+            count = int(coverage['scanned'])
+            require(floor >= 1 and 0 <= span <= record_limit
+                    and len(page['records']) <= count <= span - scanned, 'stream-journal-retained-coverage')
+            scanned += count
+            if token is None:
+                require(scanned == span, 'stream-journal-truncated-snapshot')
+            else:
+                require(count > 0 and scanned < span and coverage['stop'] in (
+                    'AUDIT_PAGE_STOP_RECORD_LIMIT', 'AUDIT_PAGE_STOP_BYTE_LIMIT', 'AUDIT_PAGE_STOP_SCAN_LIMIT'),
+                    'stream-journal-cursor-progress')
         if token is None:
             require(coverage['stop'] == 'AUDIT_PAGE_STOP_END', 'stream-journal-incomplete')
-            return {'events': events, 'scopeUnknownOutcomes': int(coverage['unknownOutcomes'])}
-        require(token not in seen and len(token) <= 256, 'stream-journal-repeated-cursor')
+            result = {'events': events, 'scopeUnknownOutcomes': int(coverage['unknownOutcomes'])}
+            if record_limit is not None:
+                result['coverage'] = {'pages': page_number, 'scanned': scanned, 'retainedFloor': floor,
+                                      'highWatermark': high, 'recordLimit': record_limit}
+            return result
+        require(isinstance(token, str) and 0 < len(token) <= 256 and token not in seen, 'stream-journal-repeated-cursor')
         seen.add(token)
     require(False, 'installed-smtp-original-operation-page-limit')
 
