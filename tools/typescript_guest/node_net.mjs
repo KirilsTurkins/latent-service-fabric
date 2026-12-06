@@ -98,6 +98,8 @@ function socketDecoder(Buffer, requested) {
         else if (end && (bytes[end - 1] & 0xfc) === 0xd8) { end -= 2; utf16Missing = 2; }
       }
       if (end < bytes.length) tail = Buffer.from(bytes.subarray(end));
+      if (end === 0) return prefix;
+      if (encoding === 'utf8' && end === 1 && bytes[0] < 128) return prefix + String.fromCharCode(bytes[0]);
       return prefix + bytes.toString(encoding, 0, end);
     },
     end() {
