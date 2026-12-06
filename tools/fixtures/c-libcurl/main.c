@@ -191,6 +191,18 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && mode && strchr("ONG", mode)) {
+        char url[64];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/drain", port);
+        probe_string_t *result = mode == 'G' ? error : value;
+        probe_string_dup(result, "drain-0");
+        if (!start_root_request(url, mode == 'O', &result->ptr[6])) {
+            probe_string_free(result);
+            probe_string_dup(error, "root-worker-refused");
+            return false;
+        }
+        return mode != 'G';
+    }
     if (port && fast_port && mode && strchr("PEB", mode)) {
         char held_origin[64], fast_origin[64], result[96];
         snprintf(held_origin, sizeof(held_origin), "http://127.0.0.1:%u/threads/", port);
