@@ -32,11 +32,9 @@ const BASE_ORIGINAL_FUNCTIONS: u32 = 384;
 const DERIVED_FUNCTION_ALLOWANCE: u32 = 24;
 const EDGE_SLOTS_PER_EXTRA_FUNCTION: u32 = 80;
 const MAX_ORIGINAL_FUNCTIONS: u32 = 1152;
-const MAX_DERIVED_FUNCTIONS: u32 = MAX_ORIGINAL_FUNCTIONS + DERIVED_FUNCTION_ALLOWANCE;
 // Operators are streamed. The per-body operand/control/local limits bound the
 // validator's live state independently of the aggregate linear scan.
 const MAX_ORIGINAL_OPERATORS: u64 = 160 * 1024;
-const MAX_DERIVED_OPERATORS: u64 = 160 * 1024;
 const MAX_FUNCTION_OPERATORS: u64 = 8 * 1024;
 const BASE_BRANCH_TARGETS: u32 = 256;
 const MAX_BRANCH_TARGETS: u32 = 384;
@@ -44,6 +42,42 @@ const MAX_EXTRA_BRANCH_TARGETS: u32 = 256;
 const MAGIC: &[u8; 8] = b"LSFCPR01";
 const HEADER_BYTES: usize = 20;
 const MAX_PUBLIC_BYTES: usize = 512;
+
+/// Capacities are selected by the preparer before looking at a component.
+#[derive(Clone, Copy)]
+pub struct CVerificationLimits {
+    image_bytes: usize,
+    original_functions: u32,
+    locals: u64,
+    operators: u64,
+    graph_slots: usize,
+    extra_element_indices: u32,
+}
+
+pub const STANDARD_LIMITS: CVerificationLimits = CVerificationLimits {
+    image_bytes: MAX_C_RECOMPUTED_IMAGE_BYTES,
+    original_functions: MAX_ORIGINAL_FUNCTIONS,
+    locals: 4096,
+    operators: MAX_ORIGINAL_OPERATORS,
+    graph_slots: c_abi::MAX_EDGES,
+    extra_element_indices: 0,
+};
+
+const LARGE_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+const LARGE_FUNCTIONS: u32 = 2048;
+pub const LARGE_LIBRARY_LIMITS: CVerificationLimits = CVerificationLimits {
+    image_bytes: LARGE_IMAGE_BYTES,
+    original_functions: LARGE_FUNCTIONS,
+    locals: 8192,
+    operators: 288 * 1024,
+    extra_element_indices: 64,
+    // These extra slots pay for indexed function records. The actual call
+    // graph still obeys the ABI scanner's independent direct-edge limit.
+    graph_slots: c_abi::MAX_EDGES
+        + ((LARGE_FUNCTIONS - MAX_ORIGINAL_FUNCTIONS) * EDGE_SLOTS_PER_EXTRA_FUNCTION) as usize,
+};
+pub const C_LARGE_LIBRARY_VERIFICATION_WORK_BYTES: usize =
+    16 * LARGE_IMAGE_BYTES + 16 * 1024 * 1024 + 16 * 1024 * 1024;
 
 struct Original<'a> {
     core: &'a [u8],
@@ -63,8 +97,12 @@ fn finite_i32_offset(raw: &mut wasmparser::BinaryReader<'_>) -> Result<(), &'sta
 
 // Returns the number of operators which may grow during C derivation. Every
 // operator, including the byte-invariant subset, consumes the scan/body budgets.
-fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
-    if input.len() > MAX_C_RECOMPUTED_IMAGE_BYTES {
+fn bounded_core(
+    input: &[u8],
+    original: bool,
+    limits: CVerificationLimits,
+) -> Result<u64, &'static str> {
+    if input.len() > limits.image_bytes {
         return Err("c-preimage-finite-core-byte-bound");
     }
     let base_functions = BASE_ORIGINAL_FUNCTIONS
@@ -76,6 +114,7 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
     let mut functions = 0u32;
     let mut direct_calls = 0u32;
     let mut extra_branch_targets = 0u32;
+    let mut remaining_extra_indices = limits.extra_element_indices;
     let mut operators = 0;
     let mut invariant_operators = 0;
     let mut globals = 0u32;
@@ -330,9 +369,11 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                     let count = raw
                         .read_var_u32()
                         .map_err(|_| "c-preimage-finite-element-items")?;
-                    if count > 256 {
-                        return Err("c-preimage-finite-element-items");
-                    }
+                    // Capture the extra function indices across the entire core,
+                    // before decoding any entries in the current group.
+                    remaining_extra_indices = remaining_extra_indices
+                        .checked_sub(count.saturating_sub(256))
+                        .ok_or("c-preimage-finite-element-items")?;
                     for _ in 0..count {
                         raw.read_var_u32()
                             .map_err(|_| "c-preimage-finite-element-function")?;
@@ -365,7 +406,7 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                     locals = locals
                         .checked_add(u64::from(count))
                         .ok_or("c-preimage-finite-local-overflow")?;
-                    if locals > 4096 {
+                    if locals > limits.locals {
                         return Err("c-preimage-finite-local-count");
                     }
                 }
@@ -404,13 +445,7 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
                         return Err("c-preimage-finite-function-operator-count");
                     }
                     operators += 1;
-                    if operators
-                        > if original {
-                            MAX_ORIGINAL_OPERATORS
-                        } else {
-                            MAX_DERIVED_OPERATORS
-                        }
-                    {
+                    if operators > limits.operators {
                         return Err("c-preimage-finite-operator-count");
                     }
                     match reader.read().map_err(|_| "c-preimage-finite-operator")? {
@@ -439,19 +474,19 @@ fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
             }
             _ => {}
         }
-        if functions
-            > if original {
-                MAX_ORIGINAL_FUNCTIONS
-            } else {
-                MAX_DERIVED_FUNCTIONS
-            }
-            || globals > 256
-        {
+        let extra = if original {
+            0
+        } else {
+            DERIVED_FUNCTION_ALLOWANCE
+        };
+        if functions > limits.original_functions + extra || globals > 256 {
             return Err("c-preimage-finite-function-or-global-count");
         }
     }
     let function_cost = functions.saturating_sub(base_functions) * EDGE_SLOTS_PER_EXTRA_FUNCTION;
-    if (function_cost + direct_calls + extra_branch_targets) as usize > c_abi::MAX_EDGES {
+    if direct_calls as usize > c_abi::MAX_EDGES
+        || (function_cost + direct_calls + extra_branch_targets) as usize > limits.graph_slots
+    {
         return Err("c-preimage-finite-call-graph-budget");
     }
     Ok(operators - invariant_operators)
@@ -553,9 +588,13 @@ fn finite_component_leaves(component: &[u8]) -> Result<(), &'static str> {
 
 // This runs only AFTER the caller admits C_VERIFICATION_WORK_BYTES. It rejects
 // expansive shapes before invoking any full Validator or recomputing a core.
-fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static str> {
+fn finite_preflight(
+    component: &[u8],
+    original: &[u8],
+    limits: CVerificationLimits,
+) -> Result<(), &'static str> {
     finite_component_leaves(component)?;
-    let potentially_wider = bounded_core(original, true)?;
+    let potentially_wider = bounded_core(original, true, limits)?;
     let mut modules = 0;
     let mut rows = 0;
     let mut depth = 0usize;
@@ -591,6 +630,7 @@ fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static st
                     .get(start..end)
                     .ok_or("c-preimage-finite-core-range")?,
                 false,
+                limits,
             )?;
         }
         if matches!(payload, Payload::ComponentSection { .. }) {
@@ -693,7 +733,7 @@ fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static st
             .checked_add(extent as usize)
             .and_then(|n| n.checked_add(potentially_wider as usize * 16))
             .and_then(|n| n.checked_add(128 * 1024))
-            .is_none_or(|n| n > MAX_C_RECOMPUTED_IMAGE_BYTES)
+            .is_none_or(|n| n > limits.image_bytes)
     {
         return Err("c-preimage-finite-derived-image-bound");
     }
@@ -827,6 +867,15 @@ pub fn attach_c_original_core(
     component: &[u8],
     public: &str,
 ) -> Result<Vec<u8>, &'static str> {
+    attach_c_original_core_with_limits(original, component, public, STANDARD_LIMITS)
+}
+
+pub fn attach_c_original_core_with_limits(
+    original: &[u8],
+    component: &[u8],
+    public: &str,
+    limits: CVerificationLimits,
+) -> Result<Vec<u8>, &'static str> {
     if top_level_payload(component)?.is_some() {
         return Err("c-preimage-already-present");
     }
@@ -837,6 +886,7 @@ pub fn attach_c_original_core(
         .and_then(|n| n.checked_add(payload.len()))
         .filter(|n| *n <= MAX_BYTES)
         .ok_or("c-preimage-component-bound")?;
+    finite_preflight(component, original, limits)?;
     verify_c_component_routing(original, component, public)?;
     let mut output = Vec::with_capacity(capacity);
     output.extend_from_slice(component);
@@ -848,7 +898,7 @@ pub fn attach_c_original_core(
     section.encode(&mut output);
     // The normal graph, all source derivations and the complete final digest
     // must also agree with the exact component that will be packaged.
-    verify_embedded_c_original_core(&output)?;
+    verify_embedded_c_original_core_with_limits(&output, limits)?;
     Ok(output)
 }
 
@@ -857,9 +907,16 @@ pub fn attach_c_original_core(
 pub fn verify_embedded_c_original_core(
     component: &[u8],
 ) -> Result<CComponentRoutingReceipt, &'static str> {
+    verify_embedded_c_original_core_with_limits(component, STANDARD_LIMITS)
+}
+
+pub fn verify_embedded_c_original_core_with_limits(
+    component: &[u8],
+    limits: CVerificationLimits,
+) -> Result<CComponentRoutingReceipt, &'static str> {
     let payload = top_level_payload(component)?.ok_or("c-preimage-top-level-required")?;
     let original = decode(payload)?;
-    finite_preflight(component, original.core)?;
+    finite_preflight(component, original.core, limits)?;
     verify_c_component_routing(original.core, component, original.public)
 }
 
@@ -867,6 +924,18 @@ pub fn verify_embedded_c_original_core(
 mod tests {
     use super::*;
     use wasm_encoder::{ConstExpr, DataSection};
+
+    const MAX_DERIVED_FUNCTIONS: u32 = MAX_ORIGINAL_FUNCTIONS + DERIVED_FUNCTION_ALLOWANCE;
+
+    const MAX_DERIVED_OPERATORS: u64 = 160 * 1024;
+
+    fn bounded_core(input: &[u8], original: bool) -> Result<u64, &'static str> {
+        super::bounded_core(input, original, STANDARD_LIMITS)
+    }
+
+    fn finite_preflight(component: &[u8], original: &[u8]) -> Result<(), &'static str> {
+        super::finite_preflight(component, original, STANDARD_LIMITS)
+    }
 
     fn component(payloads: &[&[u8]]) -> Vec<u8> {
         let mut component = wasm_encoder::Component::new();
@@ -902,6 +971,37 @@ mod tests {
         code.function(&body);
         module.section(&code);
         assert_eq!(bounded_core(&module.finish(), true), Ok(4));
+    }
+
+    #[test]
+    fn c_large_library_accounts_for_extra_element_indices_across_groups() {
+        fn indexed_groups(widths: &[usize]) -> Vec<u8> {
+            let mut module = Module::new();
+            let mut groups = wasm_encoder::ElementSection::new();
+            for &width in widths {
+                let indices = vec![0; width];
+                groups.active(
+                    None,
+                    &ConstExpr::i32_const(0),
+                    wasm_encoder::Elements::Functions(Cow::Borrowed(&indices)),
+                );
+            }
+            module.section(&groups);
+            module.finish()
+        }
+
+        let stock = indexed_groups(&[256, 256]);
+        assert!(bounded_core(&stock, true).is_ok());
+        let admitted = indexed_groups(&[286, 290]);
+        assert_eq!(
+            bounded_core(&admitted, true),
+            Err("c-preimage-finite-element-items")
+        );
+        assert!(super::bounded_core(&admitted, true, LARGE_LIBRARY_LIMITS).is_ok());
+        assert_eq!(
+            super::bounded_core(&indexed_groups(&[286, 291]), true, LARGE_LIBRARY_LIMITS),
+            Err("c-preimage-finite-element-items")
+        );
     }
 
     #[test]
@@ -1057,6 +1157,32 @@ mod tests {
                 Err("c-preimage-finite-operator-count")
             );
         }
+        // A wider total buys more small bodies. It cannot grow the live
+        // operand arena of any one function.
+        let mut larger_counts = vec![
+            MAX_FUNCTION_OPERATORS;
+            (LARGE_LIBRARY_LIMITS.operators / MAX_FUNCTION_OPERATORS)
+                as usize
+        ];
+        let larger = operator_core(&larger_counts);
+        assert!(bounded_core(&larger, true).is_err());
+        assert_eq!(
+            super::bounded_core(&larger, true, LARGE_LIBRARY_LIMITS),
+            Ok(LARGE_LIBRARY_LIMITS.operators)
+        );
+        larger_counts.push(1);
+        assert_eq!(
+            super::bounded_core(&operator_core(&larger_counts), false, LARGE_LIBRARY_LIMITS),
+            Err("c-preimage-finite-operator-count")
+        );
+        assert_eq!(
+            super::bounded_core(
+                &operator_core(&[MAX_FUNCTION_OPERATORS + 1]),
+                true,
+                LARGE_LIBRARY_LIMITS
+            ),
+            Err("c-preimage-finite-function-operator-count")
+        );
         // Count imports and definitions together, including both old ceilings,
         // both new inclusive boundaries and their first refused neighbours.
         fn count_core(imported: u32, defined: u32, globals: u32) -> Vec<u8> {
@@ -1108,6 +1234,22 @@ mod tests {
             }
             module.section(&code);
             module.finish()
+        }
+        for (original, max) in [
+            (true, LARGE_FUNCTIONS),
+            (false, LARGE_FUNCTIONS + DERIVED_FUNCTION_ALLOWANCE),
+        ] {
+            let at_limit = graph_core(0, max, 0, 4096);
+            assert!(bounded_core(&at_limit, original).is_err());
+            assert!(super::bounded_core(&at_limit, original, LARGE_LIBRARY_LIMITS).is_ok());
+            assert_eq!(
+                super::bounded_core(&graph_core(0, max, 0, 4097), original, LARGE_LIBRARY_LIMITS),
+                Err("c-preimage-finite-call-graph-budget")
+            );
+            assert_eq!(
+                super::bounded_core(&count_core(0, max + 1, 0), original, LARGE_LIBRARY_LIMITS),
+                Err("c-preimage-finite-function-or-global-count")
+            );
         }
         assert_eq!(MAX_DERIVED_FUNCTIONS - MAX_ORIGINAL_FUNCTIONS, 24);
         for (original, limit) in [

@@ -55,8 +55,8 @@ def selected(project):
     if type(profile) is not str or profile not in (DEFAULT, PROFILE):
         raise ValueError('unsupported-c-header-profile')
     if profile == PROFILE:
-        from tools.c_guest.threading import PROFILE as THREAD_PROFILE
-        if project.get('threadingProfile', 'single-threaded') != THREAD_PROFILE:
+        from tools.c_guest.threading import PROFILES as THREAD_PROFILES
+        if project.get('threadingProfile', 'single-threaded') not in THREAD_PROFILES:
             raise ValueError('c-closed-headers-require-cooperative-threading')
         return True
     return False

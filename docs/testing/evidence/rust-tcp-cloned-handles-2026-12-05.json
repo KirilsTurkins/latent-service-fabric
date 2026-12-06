@@ -1,0 +1,211 @@
+{
+  "schemaVersion": "latent.rust.tcp-clone.v1",
+  "observedOn": "2026-12-05",
+  "nativeBase": "83b4521ed8157bd09a5a8b1cd7e92635c61d08d1",
+  "rust": "1.97.1",
+  "sysroot": "sha256:1c2ad8fbab2dd312a8db71fbc0123dd677718d574ee4d3dd705dbcccb0a1aa4f",
+  "compiler": "sha256:dcf4d8d34ba7a3d5994e5a54a945a75f3eb9fb405ac02dfcd664d347f839f578",
+  "platformSource": "sha256:68f7530462ab97f41ea4686dd49d547bef6665631b3811b3708f9c8d47013e22",
+  "library": {
+    "package": "outside-tcp-f6da2da03cead599",
+    "artifact": "outside-tcp-f6da2da03cead599/1.0.0/88daf47717e35643",
+    "source": "sha256:20e84594917b7e9b73f97f23ad13b4bef1835139d56acc4a8e1597c2155562b6",
+    "candidate": "sha256:256de9d9257fc921de711a079e100d6b367961a685e4cd844626fefc98bccc34",
+    "original": {
+      "digest": "sha256:071fffa9fcafd4d957dc9a0456b1e2ca7484e2fec0aefed1dc361ac0e9211bde",
+      "size": 233
+    }
+  },
+  "component": {
+    "sha256": "sha256:6e86864a855581201cc8af86cd7bc74f4535c9f4091228050a094f9696110162",
+    "bytes": 84436
+  },
+  "nativeReference": [
+    {
+      "mode": "echo",
+      "value": "pong",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": "706f6e67"
+      }
+    },
+    {
+      "mode": "timeout",
+      "value": "WouldBlock",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": ""
+      }
+    },
+    {
+      "mode": "windows",
+      "value": "echoed 16403",
+      "peer": {
+        "requestBytes": 16403,
+        "replyBytes": 16403,
+        "digest": "sha256:15780b8e4c8f43712397b9aebf74b89fee8d0114dcb57320986358279c9ebc4b",
+        "sendEof": true
+      }
+    },
+    {
+      "mode": "clones",
+      "value": "shared pong",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": "706f6e67"
+      }
+    },
+    {
+      "mode": "last-drop",
+      "value": "last handle closed",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": ""
+      }
+    }
+  ],
+  "signed": {
+    "cases": [
+      {
+        "case": "missing",
+        "value": null,
+        "peer": null,
+        "outboundRequests": 0
+      },
+      {
+        "case": "alternate",
+        "value": [
+          {
+            "err": "PermissionDenied"
+          }
+        ],
+        "peer": null,
+        "outboundRequests": 0
+      },
+      {
+        "case": "echo",
+        "value": [
+          {
+            "ok": "pong"
+          }
+        ],
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        },
+        "outboundRequests": 1
+      },
+      {
+        "case": "multi-window",
+        "value": [
+          {
+            "ok": "echoed 16403"
+          }
+        ],
+        "peer": {
+          "requestBytes": 16403,
+          "replyBytes": 16403,
+          "digest": "sha256:15780b8e4c8f43712397b9aebf74b89fee8d0114dcb57320986358279c9ebc4b",
+          "sendEof": true
+        },
+        "committedReads": 3,
+        "committedWrites": 2,
+        "outboundRequests": 1
+      },
+      {
+        "case": "clones",
+        "value": [
+          {
+            "ok": "shared pong"
+          }
+        ],
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "write",
+          "shutdown",
+          "read",
+          "read",
+          "read",
+          "close"
+        ],
+        "outboundRequests": 1
+      },
+      {
+        "case": "last-drop",
+        "value": [
+          {
+            "ok": "last handle closed"
+          }
+        ],
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": ""
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "write",
+          "close"
+        ],
+        "outboundRequests": 1
+      },
+      {
+        "case": "read-timeout",
+        "value": [
+          {
+            "err": "TimedOut"
+          }
+        ],
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": ""
+        },
+        "readAudit": {
+          "sequence": "101",
+          "operation": "read",
+          "kind": "outcome",
+          "attemptSequence": "100",
+          "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "reason": "mutation-uncertain"
+        },
+        "outboundRequests": 1
+      },
+      {
+        "case": "fresh-echo",
+        "value": [
+          {
+            "ok": "pong"
+          }
+        ],
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        },
+        "outboundRequests": 1
+      },
+      {
+        "case": "revoked",
+        "value": null,
+        "peer": null,
+        "outboundRequests": 0
+      }
+    ],
+    "allowedContacts": 6,
+    "alternateContacts": 0,
+    "cleanShutdown": true
+  }
+}

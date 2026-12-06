@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/socket.h>
+#include <netinet/tcp.h>
 #include <sys/types.h>
 #if defined(readv) || defined(writev) || defined(__lsf_c_net_readv) || defined(__lsf_c_net_writev)
 #error vector I/O names are owned by the selected C stream profile
@@ -56,7 +57,33 @@ int __lsf_c_net_setsockopt(int, int, int, const void *, socklen_t);
 #endif
 
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+/* WASI has no local sockets. Let sources with an unused AF_UNIX branch
+ * name sun_path in the existing padding without changing the target ABI. */
+#if defined(__wasm32__) && defined(__wasi__)
+#include <sys/un.h>
+#include <stddef.h>
+struct __lsf_unix_address {
+    __attribute__((aligned(__alignof__(struct sockaddr_un)))) sa_family_t sun_family;
+    char sun_path[sizeof(struct sockaddr_un) - sizeof(sa_family_t)];
+};
+_Static_assert(sizeof(struct __lsf_unix_address) == sizeof(struct sockaddr_un), "local address size");
+_Static_assert(__alignof__(struct __lsf_unix_address) == __alignof__(struct sockaddr_un), "local address alignment");
+_Static_assert(offsetof(struct __lsf_unix_address, sun_family) == offsetof(struct sockaddr_un, sun_family),
+               "local address family offset");
+#define sockaddr_un __lsf_unix_address
+#endif
+
 /* WASI preview1 omits these names; values match the pinned musl socket ABI. */
+#ifndef SO_REUSEADDR
+#define SO_REUSEADDR 2
+#elif defined(__wasm__) && SO_REUSEADDR != 2
+#error incompatible SO_REUSEADDR value for the nonblocking C stream profile
+#endif
+#ifndef SO_SNDTIMEO
+#define SO_SNDTIMEO 67
+#elif defined(__wasm__) && SO_SNDTIMEO != 67
+#error incompatible SO_SNDTIMEO value for the nonblocking C stream profile
+#endif
 #ifndef SO_ERROR
 #define SO_ERROR 4
 #elif SO_ERROR != 4

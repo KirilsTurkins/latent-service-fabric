@@ -85,6 +85,8 @@ def parser():
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
+    from tools.dotnet_guest.runtime import SOCKET_PROFILE
+    new.add_argument('--runtime-profile', choices=[SOCKET_PROFILE], help='Declare bounded standard TCP in the application WIT')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     resolve_ = commands.add_parser('resolve')
     resolve_.add_argument('project', type=Path)
@@ -181,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
             result = install(args.directory, args.wasi_sdk)
         elif args.command == "new":
             result = create(args.directory, args.template, args.name,
-                            **({'event_profile': args.event_profile} if args.event_profile is not None else {}))
+                            **({'event_profile': args.event_profile} if args.event_profile is not None else {}),
+                            **({'runtime_profile': args.runtime_profile} if args.runtime_profile is not None else {}))
         else:
             result = build(args.project, args.output, args.contracts_tool, args.packager, args.repository, tools=args.tools,
                 executable_approval=args.executable_approval,

@@ -1,0 +1,211 @@
+{
+  "formatVersion": 1,
+  "observationDigest": "sha256:b679eb061cfe481020aba5e6487e7e648ddac620d184fea1424ab23c0c4ab395",
+  "packageAssembled": true,
+  "sourceDigest": "sha256:879a15046599a6c079d08da4d0a2c6da9d7cd598488657ac34366e7c4da4685f",
+  "componentDigest": "sha256:a50850657fc07faddde45a88256ce15eb94238c4a3859dd95fffec46bfd83e60",
+  "sdkBindingDigest": "sha256:2198a5c6afe4491d3fccb75648afaa7cbdc0ec6cd53f231c6d1167ccab973592",
+  "buildSeconds": 120.937279,
+  "commands": [
+    {
+      "stage": "rust-sysroot",
+      "exitCode": 0,
+      "seconds": 0.01397
+    },
+    {
+      "stage": "zig-version",
+      "exitCode": 0,
+      "seconds": 0.013517
+    },
+    {
+      "stage": "bindgen-version",
+      "exitCode": 0,
+      "seconds": 0.0139
+    },
+    {
+      "stage": "sdk-bindings",
+      "exitCode": 0,
+      "seconds": 0.013548
+    },
+    {
+      "stage": "compile",
+      "exitCode": 0,
+      "seconds": 37.93431
+    },
+    {
+      "stage": "rust-thread-http-original",
+      "exitCode": 0,
+      "seconds": 0.800897
+    },
+    {
+      "stage": "component",
+      "exitCode": 0,
+      "seconds": 0.023805
+    },
+    {
+      "stage": "validate",
+      "exitCode": 0,
+      "seconds": 0.013592
+    },
+    {
+      "stage": "contracts",
+      "exitCode": 0,
+      "seconds": 0.013404
+    },
+    {
+      "stage": "rust-http-original-graph",
+      "exitCode": 0,
+      "seconds": 0.013942
+    },
+    {
+      "stage": "rust-http-original-canonical-wit",
+      "exitCode": 0,
+      "seconds": 0.013495
+    },
+    {
+      "stage": "rust-http-projection-original-wit",
+      "exitCode": 0,
+      "seconds": 0.013474
+    },
+    {
+      "stage": "rust-http-projection-adapter-wit",
+      "exitCode": 0,
+      "seconds": 0.013548
+    },
+    {
+      "stage": "rust-http-projection-unbundle",
+      "exitCode": 0,
+      "seconds": 0.013595
+    },
+    {
+      "stage": "rust-http-projection-print",
+      "exitCode": 0,
+      "seconds": 0.013418
+    },
+    {
+      "stage": "rust-http-projection-encode",
+      "exitCode": 0,
+      "seconds": 0.013588
+    },
+    {
+      "stage": "rust-http-projection-validate",
+      "exitCode": 0,
+      "seconds": 0.013567
+    },
+    {
+      "stage": "rust-http-projection-selected-wit",
+      "exitCode": 0,
+      "seconds": 0.013654
+    },
+    {
+      "stage": "rust-http-compiler-root-normalize-lock",
+      "exitCode": 0,
+      "seconds": 0.064586
+    },
+    {
+      "stage": "rust-http-compiler-root-compile",
+      "exitCode": 0,
+      "seconds": 12.552599
+    },
+    {
+      "stage": "rust-http-compiler-root-component",
+      "exitCode": 0,
+      "seconds": 0.013694
+    },
+    {
+      "stage": "rust-http-compiler-root-graph",
+      "exitCode": 0,
+      "seconds": 0.013349
+    },
+    {
+      "stage": "rust-http-projection-original-wit",
+      "exitCode": 0,
+      "seconds": 0.013351
+    },
+    {
+      "stage": "rust-http-projection-adapter-wit",
+      "exitCode": 0,
+      "seconds": 0.013407
+    },
+    {
+      "stage": "rust-http-projection-unbundle",
+      "exitCode": 0,
+      "seconds": 0.013454
+    },
+    {
+      "stage": "rust-http-projection-print",
+      "exitCode": 0,
+      "seconds": 0.013368
+    },
+    {
+      "stage": "rust-http-projection-encode",
+      "exitCode": 0,
+      "seconds": 0.013416
+    },
+    {
+      "stage": "rust-http-projection-validate",
+      "exitCode": 0,
+      "seconds": 0.013414
+    },
+    {
+      "stage": "rust-http-projection-selected-wit",
+      "exitCode": 0,
+      "seconds": 0.013431
+    },
+    {
+      "stage": "rust-http-worker-composer-version",
+      "exitCode": 0,
+      "seconds": 0.01351
+    },
+    {
+      "stage": "rust-http-exact-composition",
+      "exitCode": 0,
+      "seconds": 0.023593
+    },
+    {
+      "stage": "rust-http-final-validation",
+      "exitCode": 0,
+      "seconds": 0.0136
+    },
+    {
+      "stage": "rust-http-final-graph",
+      "exitCode": 0,
+      "seconds": 0.013489
+    },
+    {
+      "stage": "rust-thread-http-routing",
+      "exitCode": 0,
+      "seconds": 0.943419
+    },
+    {
+      "stage": "rust-thread-final-wit",
+      "exitCode": 0,
+      "seconds": 0.013593
+    },
+    {
+      "stage": "rust-thread-source-wit",
+      "exitCode": 0,
+      "seconds": 0.013345
+    },
+    {
+      "stage": "contracts",
+      "exitCode": 0,
+      "seconds": 0.013326
+    },
+    {
+      "stage": "compatibility-final-wit",
+      "exitCode": 0,
+      "seconds": 0.013625
+    },
+    {
+      "stage": "package",
+      "exitCode": 0,
+      "seconds": 1.296458
+    },
+    {
+      "stage": "inspect",
+      "exitCode": 0,
+      "seconds": 1.124979
+    }
+  ]
+}

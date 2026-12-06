@@ -652,7 +652,7 @@ retained one uncertain audit outcome through its final two invocations.
 
 A client can also construct `new Socket()`, set `SO_TIMEOUT` and connect later
 with `connect(address)` or `connect(address, timeoutMillis)`. The two-stage
-client accepts canonical dotted IPv4 addresses. `createUnresolved` produces
+client accepts canonical dotted IPv4 addresses under the base stream contract. `createUnresolved` produces
 an unresolved address value. Connecting it raises `UnknownHostException` and
 closes the socket before provider contact. A positive connect timeout applies
 to the dial and leaves the configured read timeout intact. After a successful
@@ -674,3 +674,28 @@ peer then released byte 47 to that reader. Both nodes finished with six
 permitted connections, zero alternate connections and a clean shutdown.
 The same ordinary Java fixture produced the same byte exchange on Temurin 25.
 [Component, JDK comparison and per-case outcomes](../testing/evidence/java-socket-duplex-2026-12-05.json)
+
+For a two-stage hostname connection, declare both
+`latent:network-named-ipv4/addresses@0.1.0` and
+`latent:network-nonblocking/streams@0.2.0` alongside the original TCP contract.
+The operator grants `resolve-ipv4` and the required stream operations for the
+hostname and port. A resolve followed by a connect consumes two outbound
+requests from the same activation budget. Constructing `InetSocketAddress(hostname, port)` then looks
+up the permitted IPv4 address. The address retains the supplied hostname and
+an opaque host reference. `Socket.connect(address)` uses that reference even
+when the address compares equal to a separately constructed numeric endpoint.
+A positive connect timeout covers the original attempt and its readiness wait.
+
+A denied lookup produces an unresolved address. Explicit
+`InetSocketAddress.createUnresolved` skips the lookup. Connecting either
+unresolved value raises `UnknownHostException`. The finite profile covers
+named IPv4 TCP. TLS, IPv6, global resolver APIs and service-name lookups
+require their own runtime support.
+
+The signed hostname and numeric clients each completed 11 cases. The original
+hostname grant still connected after the equal numeric address was denied in
+the same activation. The authenticated journal recorded one lookup and one
+connect on each two-stage success. Both nodes finished with zero alternate
+connections and clean shutdown. Six stock JDK calls used the same application
+source and loopback peer.
+[Stock JDK and signed TCP results](../testing/evidence/java-socket-hostnames-2026-12-05.json)

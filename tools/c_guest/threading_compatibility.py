@@ -18,7 +18,7 @@ RECIPE = ('tools/c_guest/threading_compatibility.py', WIT)
 
 
 def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
-    require(type(profile) is str and profile == threading.PROFILE,
+    require(type(profile) is str and profile in threading.PROFILES,
             'c-compatibility-exact-selected-profile')
     require(type(proof) is dict and set(proof) == {'originalCore', 'derivedCore', 'unboundComponent',
         'derivation', 'publicExport', 'finalComponent'}, 'c-compatibility-complete-proof-inputs')
@@ -38,7 +38,7 @@ def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
     require(set(derivation) == {'formatVersion', 'profile', 'publicExport', 'originalCoreDigest',
         'derivedCoreDigest', 'rootRecordBytes', 'canonicalComponentAuthenticated', 'standardRuntimeQualified'}
         and type(derivation['formatVersion']) is int and derivation['formatVersion'] == 1
-        and derivation['profile'] == profile and derivation['publicExport'] == proof['publicExport']
+        and derivation['profile'] == threading.PROFILE and derivation['publicExport'] == proof['publicExport']
         and derivation['originalCoreDigest'] == digest(original)
         and derivation['derivedCoreDigest'] == digest(read_file(proof['derivedCore'], 2 * 1024 * 1024))
         and type(derivation['rootRecordBytes']) is int and derivation['rootRecordBytes'] == 144
@@ -82,7 +82,7 @@ def inspect(commands, wasm, output, surface, *, profile, proof, transformer):
         'c-compatibility-only-one-closed-supplemental-port')
     verified = output / 'c-threading-compatibility-verified.wasm'
     require(not verified.exists() and not verified.is_symlink(), 'c-compatibility-fresh-verification-output')
-    commands.run('c-thread-compatibility-proof', transformer, '--c-thread-bind-v1',
+    commands.run('c-thread-compatibility-proof', transformer, threading.bind_command(profile),
         proof['originalCore'], proof['unboundComponent'], proof['publicExport'], verified)
     require(read_file(verified, 8 * 1024 * 1024) == component,
         'c-compatibility-full-recomputed-component-proof')

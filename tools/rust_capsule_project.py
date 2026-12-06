@@ -305,8 +305,9 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     if standard.has_logging(selected_runtime):
         features = ['transaction', 'standard-logging'] if template == 'transactional-aggregate' else ['standard-logging']
         transaction_features = ', features = ' + json.dumps(features)
-    if selected_runtime == standard.TCP:
-        features = ['transaction', 'standard-tcp'] if template == 'transactional-aggregate' else ['standard-tcp']
+    if standard.has_tcp(selected_runtime):
+        feature = standard.tcp_feature(selected_runtime)
+        features = ['transaction', feature] if template == 'transactional-aggregate' else [feature]
         transaction_features = ', features = ' + json.dumps(features)
     files["Cargo.toml"] = f'''[package]
 name = "{name}"
@@ -345,8 +346,8 @@ panic = "abort"
                "limits": limits}
     if selected_runtime != standard.DEFAULT:
         project['runtimeProfile'] = selected_runtime
-    if standard.has_threads(selected_runtime):
-        project['target'] = COMPONENT_TARGET
+    if standard.has_threads(selected_runtime) or selected_runtime in standard.WASI_SOCKETS:
+        project['target'] = standard.component_target(selected_runtime)
     if standard.has_logging(selected_runtime):
         # Explicit creator selection declares a dependency; it grants nothing.
         marker = b'world service {'
@@ -366,9 +367,10 @@ panic = "abort"
         else:
             binding_source = binding_source.replace(opening, opening + ' with: { ' + mapping + ' },', 1)
         files['src/lib.rs'] = binding_source.encode()
-    if selected_runtime == standard.TCP:
+    if standard.has_tcp(selected_runtime):
         from tools.rust_standard_tcp import declare
-        declare(files)
+        declare(files, nonblocking=selected_runtime in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS},
+                wasi=selected_runtime in standard.WASI_SOCKETS, wall=selected_runtime == standard.WASI_WALL_ENTROPY)
     if standard.has_entropy(selected_runtime):
         marker = b'world service {'
         current_world = files['wit/world.wit']

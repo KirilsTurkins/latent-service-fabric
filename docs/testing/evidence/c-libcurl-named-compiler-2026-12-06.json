@@ -1,0 +1,321 @@
+{
+  "schemaVersion": "latent.c.named-libcurl-compiler.v1",
+  "observedOn": "2026-12-06",
+  "release": {
+    "name": "curl-8.23.0",
+    "archiveSha256": "8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5"
+  },
+  "hostedFailure": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47577692724/job/145854702210",
+  "nodeSource": "d98608a8580e8997a08099020cb3101e736fb317",
+  "nodeSha256": "e9573c92e7b8ffa545b415bbab63f4e99df2b064b39e3bc26571edeeeee57e12",
+  "component": {
+    "sha256": "sha256:0266f9021ebe4f772358adfb80179105c4790851abd2d2e2c260a19e7ff7e5e2",
+    "bytes": 843320
+  },
+  "compilerObservation": {
+    "sha256": "sha256:b261b0780ce2a113514eb6dc95152d539af7c991fd4a000286f8635ef3575268",
+    "bytes": 10842
+  },
+  "maximumOperatorsPerCore": 163840,
+  "verificationWorkBytes": 50331648,
+  "measurements": {
+    "ordinaryO2": {
+      "originalCore": {
+        "functions": 1128,
+        "globals": 5,
+        "operators": 162847,
+        "locals": 3128,
+        "directCalls": 4604,
+        "largestBodyOperators": 4760,
+        "bytes": 422854,
+        "sha256": "54c1655b30a4193169ea549b0752972dab78a000a54ca00b32a27f8ff7702ad7"
+      },
+      "derivedCore": {
+        "bytes": 431371,
+        "sha256": "184e3fb7788e95488021cdc4c6bcc3d5d0e2cc5114b8af2f1333a1c1893bcdb6",
+        "functions": 1138,
+        "operators": 163887,
+        "locals": 3135,
+        "largestBodyOperators": 4760
+      }
+    },
+    "ordinaryO2WithoutUnrolling": {
+      "originalCore": {
+        "functions": 1133,
+        "globals": 5,
+        "operators": 157579,
+        "locals": 3139,
+        "directCalls": 4508,
+        "largestBodyOperators": 4760,
+        "bytes": 410810,
+        "sha256": "d301f43901a8300b8174e3bb94b8bd03a441b437f115f9f14feeb9c6195c52af"
+      },
+      "derivedCore": {
+        "bytes": 420537,
+        "sha256": "1069d549e5e5ee0a437d057994ae2e0d9a2da52f53943ead4ed35ded83bcc6bb",
+        "functions": 1143,
+        "operators": 158619,
+        "locals": 3146,
+        "largestBodyOperators": 4760
+      }
+    }
+  },
+  "qualification": {
+    "store": "disk-backed",
+    "cases": [
+      {
+        "case": "missing-grant",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "denied-before-dns",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "ungranted-literal",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "unchanged-easy-dns",
+        "contacts": 1,
+        "dnsQueries": 2,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "unchanged-multi-static",
+        "contacts": 1,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "budget-used-by-lookup",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "interleaved-early-free",
+        "contacts": 2,
+        "dnsQueries": 2,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "changed-port-ip-truncated-and-literal",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "four-retained-addresses",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "smtp-denied-before-dns",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "smtps-unavailable",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "smtp-accepted",
+        "contacts": 1,
+        "dnsQueries": 2,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "smtp-rejected",
+        "contacts": 1,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "smtp-response-lost",
+        "contacts": 1,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "issue-reference",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "fresh-granted-store",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "foreign-tenant-publication",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      },
+      {
+        "case": "revoked",
+        "contacts": 0,
+        "dnsQueries": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    ],
+    "smtp": [
+      {
+        "case": "smtp-accepted",
+        "value": [
+          {
+            "ok": "curl-0/smtp-250/upload-42"
+          }
+        ],
+        "peer": {
+          "case": "accepted",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": true
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1569936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "5825026",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "2630803"
+        }
+      },
+      {
+        "case": "smtp-rejected",
+        "value": [
+          {
+            "err": "curl-55/smtp-550/upload-0"
+          }
+        ],
+        "peer": {
+          "case": "rejected",
+          "contacts": 1,
+          "recipientAccepted": false,
+          "dataCommitted": false,
+          "messageBytes": 0,
+          "replyAfterCommit": false
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "441417",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "6887988",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1012429"
+        }
+      },
+      {
+        "case": "smtp-response-lost",
+        "value": [
+          {
+            "err": "curl-56/smtp-354/upload-42"
+          }
+        ],
+        "peer": {
+          "case": "response-lost",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": false
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1566162",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "5825030",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1871676"
+        }
+      }
+    ],
+    "stockSmtp": [
+      {
+        "result": "curl-0/smtp-250/upload-42",
+        "peer": {
+          "case": "accepted",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": true
+        }
+      },
+      {
+        "result": "curl-55/smtp-550/upload-0",
+        "peer": {
+          "case": "rejected",
+          "contacts": 1,
+          "recipientAccepted": false,
+          "dataCommitted": false,
+          "messageBytes": 0,
+          "replyAfterCommit": false
+        }
+      },
+      {
+        "result": "curl-56/smtp-354/upload-42",
+        "peer": {
+          "case": "response-lost",
+          "contacts": 1,
+          "recipientAccepted": true,
+          "dataCommitted": true,
+          "messageBytes": 42,
+          "replyAfterCommit": false
+        }
+      }
+    ],
+    "allowedContacts": 7,
+    "alternateContacts": 0,
+    "cleanShutdown": true
+  }
+}

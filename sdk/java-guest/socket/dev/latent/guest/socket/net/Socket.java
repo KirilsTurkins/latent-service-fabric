@@ -27,7 +27,8 @@ public class Socket implements Closeable {
             stream.close();
             throw new UnknownHostException(address.getHostString());
         }
-        stream.connect(address.getHostString(), address.getPort(), timeout);
+        var peer = (Object) address instanceof TcpStream.Address retained ? retained.namedPeer() : null;
+        stream.connect(address.getHostString(), address.getPort(), timeout, peer);
     }
     public InputStream getInputStream() throws IOException { return stream.input(); }
     public OutputStream getOutputStream() throws IOException { return stream.output(); }

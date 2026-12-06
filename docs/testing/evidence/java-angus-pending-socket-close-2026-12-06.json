@@ -1,0 +1,383 @@
+{
+  "schemaVersion": "latent.java.angus-pending-socket-close.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_java_standard_socket.py",
+  "jdk": "25",
+  "jars": {
+    "jakarta.activation:jakarta.activation-api:2.1.4": {
+      "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "size": 67380
+    },
+    "jakarta.mail:jakarta.mail-api:2.1.5": {
+      "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+      "size": 237267
+    },
+    "org.eclipse.angus:angus-activation:2.0.3": {
+      "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "size": 26729
+    },
+    "org.eclipse.angus:angus-mail:2.0.5": {
+      "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+      "size": 501288
+    }
+  },
+  "source": {
+    "tools/fixtures/java-angus-socket/PublishedMailSocket.java": {
+      "sha256": "sha256:37f9886486ce3cb1f608dc756a964ec33699086ab6734cf0359428331a922b6c",
+      "bytes": 3475
+    },
+    "tools/fixtures/java-angus-socket/Capsule.java": {
+      "sha256": "sha256:686a72a902f7d6cda206b7f537075e73d22409c946a4ab96aaa95db0e5d49708",
+      "bytes": 626
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/TcpStream.java": {
+      "sha256": "sha256:36572992910a7212f6cd2759eea442baf52a4928f286659592e4f13fc0b19486",
+      "bytes": 12912
+    },
+    "tools/java_standard_socket_fixture.py": {
+      "sha256": "sha256:d9178493ef381e13a9557b21fe230916115bb8cabfd937039ec4dd8844a4ed74",
+      "bytes": 9220
+    },
+    "tools/java_angus_socket_reference.py": {
+      "sha256": "sha256:804ca7a71d4351c02d55ecfd9f2def2ae588ea9837bdf8e92b63ee82d7c92964",
+      "bytes": 2822
+    },
+    "tools/qualify_java_standard_socket.py": {
+      "sha256": "sha256:b4234a5015dff68c80c18e9578e6761abb4b73afe55e2a29bbfc5a01b1aa7554",
+      "bytes": 25686
+    }
+  },
+  "stock": {
+    "values": {
+      "value": "numeric addresses and factory permission",
+      "events": []
+    },
+    "echo": {
+      "value": "echoed",
+      "events": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ]
+    },
+    "lost": {
+      "value": "java.io.EOFException/missing reply",
+      "events": [
+        "connected",
+        "mail-request-0150ff0d",
+        "mail-reply-lost"
+      ]
+    },
+    "read-close": {
+      "value": "sibling closed pending read",
+      "events": [
+        "connected",
+        "mail-read-held",
+        "mail-read-closed"
+      ]
+    },
+    "write-deadline": {
+      "value": "Angus closed pending write",
+      "events": [
+        "connected",
+        "mail-write-prefix",
+        "mail-write-closed"
+      ],
+      "peerPrefixBytes": 1792000
+    },
+    "fresh": {
+      "value": "echoed",
+      "events": [
+        "connected",
+        "mail-request-0050ff0d",
+        "mail-echo-eof"
+      ]
+    }
+  },
+  "originalSigned": {
+    "component": "sha256:b295ffe31487f12e58460645ddfd625b8906dffe7a19f406601669a99de20c6f",
+    "pendingRead": {
+      "result": [
+        {
+          "err": "java.net.SocketTimeoutException/read: Timeout, confirmed bytes 0, possible effects true"
+        }
+      ],
+      "wallTimeMicros": 1999361,
+      "outboundRequests": 1,
+      "peerEvents": [
+        "connected",
+        "mail-read-held",
+        "mail-read-closed"
+      ]
+    },
+    "angusScheduledWrite": {
+      "result": [
+        {
+          "err": "java.io.IOException/java.net.SocketException: Socket operation in progress in this direction"
+        }
+      ],
+      "wallTimeMicros": 2289023,
+      "outboundRequests": 1,
+      "peerEvents": [
+        "connected",
+        "mail-write-prefix"
+      ]
+    }
+  },
+  "signedNodes": {
+    "numeric": {
+      "component": "sha256:625ff4d27902063d5384583287874bc08cb3d6cba1f37a5f7607c0b89ab69c40",
+      "componentBytes": 8865727,
+      "signedCases": 12,
+      "nativeNode": "sha256:786526a1b78dc388246ca20ad2fc58c954a6437cd337dabbef18c2f022e1c8a2",
+      "allowedContacts": 6,
+      "alternateContacts": 0,
+      "maximumTransferBytes": 16384,
+      "maximumFinalIdleCounters": 0,
+      "maximumFinalQuarantined": 0,
+      "cleanShutdown": true,
+      "receipt": {
+        "sha256": "sha256:10470513150de35d49adef80522374e754718c8fb5fb89ea87c2361b848b6e7f",
+        "bytes": 11622
+      }
+    },
+    "hostname": {
+      "component": "sha256:b04a42531d1ace13af7d51c3eefc1db462a1db4f9bdacd25b2e91ba5ae4f4b11",
+      "componentBytes": 10792103,
+      "signedCases": 11,
+      "nativeNode": "sha256:786526a1b78dc388246ca20ad2fc58c954a6437cd337dabbef18c2f022e1c8a2",
+      "allowedContacts": 5,
+      "alternateContacts": 0,
+      "maximumTransferBytes": 16384,
+      "maximumFinalIdleCounters": 0,
+      "maximumFinalQuarantined": 0,
+      "cleanShutdown": true,
+      "receipt": {
+        "sha256": "sha256:070b5016c47246aea53dc4e47b3a22cba2638dc5161fee8ea3efca78d8f61ae1",
+        "bytes": 10997
+      }
+    },
+    "mail": {
+      "component": "sha256:2c051a185edeaf2fbb843fb24d432c4f416dd7e39d99a090cd9cad15a0fd9037",
+      "componentBytes": 15378597,
+      "signedCases": 8,
+      "nativeNode": "sha256:786526a1b78dc388246ca20ad2fc58c954a6437cd337dabbef18c2f022e1c8a2",
+      "allowedContacts": 5,
+      "alternateContacts": 0,
+      "maximumTransferBytes": 16384,
+      "maximumFinalIdleCounters": 0,
+      "maximumFinalQuarantined": 0,
+      "cleanShutdown": true,
+      "receipt": {
+        "sha256": "sha256:797d900a755d9d23d64107ce9d29b386d73701c790f3d0ffe445cd6db46afc39",
+        "bytes": 9635
+      }
+    },
+    "writePressure": {
+      "component": "sha256:2c051a185edeaf2fbb843fb24d432c4f416dd7e39d99a090cd9cad15a0fd9037",
+      "componentBytes": 15378597,
+      "signedCases": 4,
+      "nativeNode": "sha256:786526a1b78dc388246ca20ad2fc58c954a6437cd337dabbef18c2f022e1c8a2",
+      "allowedContacts": 2,
+      "alternateContacts": 0,
+      "maximumTransferBytes": 65536,
+      "maximumFinalIdleCounters": 0,
+      "maximumFinalQuarantined": 0,
+      "cleanShutdown": true,
+      "receipt": {
+        "sha256": "sha256:b9a4f9d902e4aeeb7021034232d7925b12fd3c904ad08b4f90e12ff3a525ce7c",
+        "bytes": 6325
+      }
+    }
+  },
+  "ownership": {
+    "siblingClose": {
+      "value": "sibling closed pending read",
+      "oneConnection": true,
+      "wallTimeMicros": 714894,
+      "peakGuestBytes": 10320858,
+      "peerEvents": [
+        "connected",
+        "mail-read-held",
+        "mail-read-closed"
+      ],
+      "journal": {
+        "pendingAttempt": 544,
+        "committedShutdownAttempt": 592,
+        "committedShutdownOutcome": 594,
+        "uncertainOriginalOutcome": 595,
+        "reason": "mutation-uncertain",
+        "consumingCloseAttempt": 612,
+        "consumingCloseOutcome": 614
+      },
+      "parkedRead": {
+        "waitingReads": 1,
+        "connections": 1
+      }
+    },
+    "angusTimeout": {
+      "value": "Angus closed pending write",
+      "oneConnection": true,
+      "wallTimeMicros": 761111,
+      "peakGuestBytes": 10326880,
+      "peerEvents": [
+        "connected",
+        "mail-write-prefix",
+        "mail-write-closed"
+      ],
+      "journal": {
+        "pendingAttempt": 216,
+        "committedShutdownAttempt": 246,
+        "committedShutdownOutcome": 249,
+        "uncertainOriginalOutcome": 250,
+        "reason": "mutation-uncertain",
+        "consumingCloseAttempt": 264,
+        "consumingCloseOutcome": 267
+      },
+      "peerPrefixBytes": 26624
+    },
+    "originalTransferBudget": {
+      "maximumTransferBytes": 16384,
+      "result": [
+        {
+          "err": "java.net.SocketException/write: Exhausted, confirmed bytes 0, possible effects false"
+        }
+      ],
+      "peerEvents": [
+        "connected",
+        "mail-write-budget-eof"
+      ],
+      "unknownOutcomes": 0
+    }
+  },
+  "developmentVerification": {
+    "development": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+    "nativeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+    "nodes": {
+      "numeric": {
+        "component": "sha256:625ff4d27902063d5384583287874bc08cb3d6cba1f37a5f7607c0b89ab69c40",
+        "componentBytes": 8865727,
+        "signedCases": 12,
+        "nativeNode": "sha256:687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+        "allowedContacts": 6,
+        "alternateContacts": 0,
+        "maximumTransferBytes": 16384,
+        "maximumFinalIdleCounters": 0,
+        "maximumFinalQuarantined": 0,
+        "cleanShutdown": true,
+        "receipt": {
+          "sha256": "sha256:1f0ab6101e794daef1be6bb9e120e6a0598dcc2eff0d5498d8cac758b07ffdfb",
+          "bytes": 11626
+        }
+      },
+      "hostname": {
+        "component": "sha256:b04a42531d1ace13af7d51c3eefc1db462a1db4f9bdacd25b2e91ba5ae4f4b11",
+        "componentBytes": 10792103,
+        "signedCases": 11,
+        "nativeNode": "sha256:687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+        "allowedContacts": 5,
+        "alternateContacts": 0,
+        "maximumTransferBytes": 16384,
+        "maximumFinalIdleCounters": 0,
+        "maximumFinalQuarantined": 0,
+        "cleanShutdown": true,
+        "receipt": {
+          "sha256": "sha256:f441553dec45b247465386b0ded01e5cba5c1f5c9c5b5a84dcb2b221f039cbf3",
+          "bytes": 10999
+        }
+      },
+      "mail": {
+        "component": "sha256:2c051a185edeaf2fbb843fb24d432c4f416dd7e39d99a090cd9cad15a0fd9037",
+        "componentBytes": 15378597,
+        "signedCases": 8,
+        "nativeNode": "sha256:687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+        "allowedContacts": 5,
+        "alternateContacts": 0,
+        "maximumTransferBytes": 16384,
+        "maximumFinalIdleCounters": 0,
+        "maximumFinalQuarantined": 0,
+        "cleanShutdown": true,
+        "receipt": {
+          "sha256": "sha256:d8e2d55fcdffcdc8f9f8c9ef923819f25112d80269720a2f4324b30f537ad4da",
+          "bytes": 9633
+        }
+      },
+      "writePressure": {
+        "component": "sha256:2c051a185edeaf2fbb843fb24d432c4f416dd7e39d99a090cd9cad15a0fd9037",
+        "componentBytes": 15378597,
+        "signedCases": 4,
+        "nativeNode": "sha256:687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+        "allowedContacts": 2,
+        "alternateContacts": 0,
+        "maximumTransferBytes": 65536,
+        "maximumFinalIdleCounters": 0,
+        "maximumFinalQuarantined": 0,
+        "cleanShutdown": true,
+        "receipt": {
+          "sha256": "sha256:07bad3d21fbb380e0536bdabf3780f5de5dc22b7cbf1775487178083e3002944",
+          "bytes": 6324
+        }
+      }
+    },
+    "ownership": {
+      "siblingClose": {
+        "value": "sibling closed pending read",
+        "oneConnection": true,
+        "wallTimeMicros": 697498,
+        "peakGuestBytes": 10512726,
+        "peerEvents": [
+          "connected",
+          "mail-read-held",
+          "mail-read-closed"
+        ],
+        "journal": {
+          "pendingAttempt": 544,
+          "committedShutdownAttempt": 588,
+          "committedShutdownOutcome": 594,
+          "uncertainOriginalOutcome": 593,
+          "reason": "mutation-uncertain",
+          "consumingCloseAttempt": 611,
+          "consumingCloseOutcome": 614
+        },
+        "parkedRead": {
+          "waitingReads": 1,
+          "connections": 1
+        }
+      },
+      "angusTimeout": {
+        "value": "Angus closed pending write",
+        "oneConnection": true,
+        "wallTimeMicros": 749262,
+        "peakGuestBytes": 10337751,
+        "peerEvents": [
+          "connected",
+          "mail-write-prefix",
+          "mail-write-closed"
+        ],
+        "journal": {
+          "pendingAttempt": 216,
+          "committedShutdownAttempt": 246,
+          "committedShutdownOutcome": 249,
+          "uncertainOriginalOutcome": 250,
+          "reason": "mutation-uncertain",
+          "consumingCloseAttempt": 264,
+          "consumingCloseOutcome": 267
+        },
+        "peerPrefixBytes": 26624
+      },
+      "originalTransferBudget": {
+        "maximumTransferBytes": 16384,
+        "result": [
+          {
+            "err": "java.net.SocketException/write: Exhausted, confirmed bytes 0, possible effects false"
+          }
+        ],
+        "peerEvents": [
+          "connected",
+          "mail-write-budget-eof"
+        ],
+        "unknownOutcomes": 0
+      }
+    }
+  }
+}

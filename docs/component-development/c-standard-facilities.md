@@ -181,6 +181,19 @@ connection limits throughout. The signed qualification exchanges `PING` and
 `PONG` on two fresh activations and checks denial under an HTTP-only grant and
 on an undeclared port.
 
+The optional nonblocking profile also supports public `select` and `pselect`
+on two stream sockets, including readable EOF, write readiness, exceptional
+data, and finite or zero timeouts. They count each ready bit across the three
+sets. A closed descriptor in range returns `EBADF` before the sets change.
+Finite waits round submillisecond intervals up to the provider clock resolution.
+The signal-mask argument of `pselect` must be null.
+
+The signed C client opens two connect-only sessions through libcurl. A peer
+holds the first reply until the client reads and acknowledges the second.
+The stock client uses the same source, and both verify an elapsed wait, two
+ready bits on one socket and EOF after the peer half-closes.
+[Stock and signed socket selection](../testing/evidence/c-libcurl-select-2026-12-05.json)
+
 ### Name-bound IPv4 sockets
 
 Select `c-stream-named-ipv4-stdio-v1` when every translation unit that exchanges
@@ -251,6 +264,76 @@ Cancelling the original invocation closes the connection after one charged
 request. The committed bytes remain at the peer and a fresh GET succeeds.
 [Signed POST and cancellation results](../testing/evidence/c-libcurl-post-2026-12-05.json)
 
+Ordinary libcurl uploads can supply binary data incrementally with
+`CURLOPT_READFUNCTION`. The client pauses after a prefix and resumes from its
+progress callback on the same thread. The signed client sent the same seven
+bytes to the peer with a declared content length and with HTTP/1.1 chunked
+framing. Returning `CURL_READFUNC_ABORT` after resuming ended the transfer
+with error 42. The peer received three bytes and closed without a complete
+request. The subsequent GET succeeded.
+[Stock and signed uploads](../testing/evidence/c-libcurl-upload-2026-12-05.json) ·
+[libcurl read callbacks](https://curl.se/libcurl/c/CURLOPT_READFUNCTION.html) ·
+[libcurl pause and resume](https://curl.se/libcurl/c/curl_easy_pause.html)
+
+The opt-in named IPv4 build compiles released libcurl at `-O2` with
+`-fno-unroll-loops`. The derived client contains 158,619 instructions under
+the cooperative verifier's 163,840-instruction limit. The previous build
+produced 163,887. All 18 signed hostname cases passed on a disk-backed node,
+including the three SMTP dispositions checked against stock libcurl. Every
+case finished with zero stream owners and zero quarantined connections.
+[Compiler and signed SMTP measurements](../testing/evidence/c-libcurl-named-compiler-2026-12-06.json)
+
+### HTTPS with guest-side TLS
+
+A C capsule can use released libcurl 8.23.0 with Mbed TLS 3.6.8 over the
+named IPv4 socket ABI. The public libcurl API accepts the trust bundle with
+`CURLOPT_CAINFO_BLOB` and an optional public-key pin with
+`CURLOPT_PINNEDPUBLICKEY`. The library checks the certificate chain and the
+URL hostname before it writes the HTTP request. The deployment grants the
+destination as a TCP endpoint because the guest library performs the TLS
+handshake. The guest obtains entropy and time from the standard C runtime.
+
+With the ordinary libcurl redirect option enabled, a relative or same-origin HTTPS redirect
+retains a caller's Authorization header. A redirect to a second granted origin omits it.
+A target outside the grant returns curl error 6 before DNS or a second connection.
+The stock and signed clients returned the HTTP 418 status and its body, curl error 18
+for an incomplete body with a TLS close notification, error 56 after an abrupt TLS close,
+and error 23 when the response callback refused a 17-byte body. A subsequent transfer
+succeeded on a fresh connection. [Stock, signed and peer observations](../testing/evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json)
+
+This build selects `c-context144-sync-cooperative-large-library-v1` during
+authoring. Enable the corresponding development node feature and reserve the
+96 MiB of verification capacity before preparation. The qualification command
+accepts the released Mbed TLS archive with `tools/qualify_c_libcurl.py
+--guest-tls <archive>` alongside the ordinary libcurl and toolchain inputs.
+The signed fixture and the native reference use the same generated Mbed TLS
+configuration. Both exercised TLS 1.2 and 1.3, the trust-root, hostname and
+pin rejection paths, and recovery on the next invocation.
+[Preparation profile](../development/c-thread-preparation.md) ·
+[Stock and signed HTTPS measurements](../testing/evidence/c-libcurl-guest-https-2026-12-06.json)
+
+### SMTP with required STARTTLS
+
+On the same named TCP profile, ordinary libcurl can require an in-place SMTP
+upgrade with `CURLOPT_USE_SSL` set to `CURLUSESSL_ALL`. The client sends its
+initial EHLO in plaintext. It verifies the configured server trust and public-key
+pin, then sends a second EHLO inside the TLS channel before the envelope or
+message. A peer that omits or refuses STARTTLS receives no envelope. The normal
+SMTP upload callback also runs over this channel.
+
+If the peer accepts the complete message and closes before returning the final
+reply, the client reports a receive error. The peer may already have delivered
+that message. The qualification records the accepted bytes and the number of
+connections alongside the ordinary libcurl result. In the signed run, the
+journal paired all 69 original stream operations. It recorded one uncertain
+final write and a committed close. The peer had already accepted all 42 bytes.
+[Stock and signed STARTTLS measurements](../testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json)
+
+The HTTPS and STARTTLS qualifications each use a node with a 4,096-record journal and an 8 MiB
+node metadata allowance. All eight SMTP upgrade cases run together, including the lost reply and
+the subsequent fresh delivery. The two nodes retained 2,680 and 2,891 records after cleanup.
+[Journal usage and signed deliveries](../testing/evidence/c-libcurl-signed-audit-capacity-2026-12-06.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
@@ -265,6 +348,6 @@ comments or strings fail before a derived directory is published.
 The pinned generator and component validator enforce the derived contract.
 The lexical controls cover source selection. The published libcurl component
 above exercises the derived socket world. The separate libfetch and libucl
-components exercised the typed HTTP backend. Broader callback and TLS coverage
-is tracked in #690.
+components exercised the typed HTTP backend. Issue #690 tracks the remaining
+client and lifecycle coverage.
 [Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)

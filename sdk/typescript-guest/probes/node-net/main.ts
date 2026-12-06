@@ -82,8 +82,11 @@ function sharedWriteBudget(port: number): Promise<string> {
       catch (error) { refused = (error as Error & {code?: string}).code === 'ERR_LSF_RESOURCE_EXHAUSTED'; }
       if (!refused || primary.writableLength !== 65535 || sibling.writableLength !== 0)
         throw new Error('node-net:shared-write-limit');
+      sibling.cork();
       const accepted = sibling.write('61zzzz', 'hex', error => { if (error) reject(error); else sibling.destroy(); });
-      if (!accepted || Number(sibling.writableLength) !== 1) throw new Error('node-net:decoded-write-size');
+      if (!accepted || Number(sibling.writableLength) !== 1 || sibling.writableCorked !== 1)
+        throw new Error('node-net:decoded-write-size');
+      sibling.uncork();
     });
     primary.connect(port, '127.0.0.1');
   });
@@ -154,6 +157,37 @@ function terminalWriteBudget(port: number): Promise<string> {
   });
 }
 
+async function iterateSocket(port: number): Promise<string> {
+  const socket = new Socket();
+  const closed = new Promise<boolean>(resolve => socket.once('close', resolve));
+  socket.connect(port, '127.0.0.1');
+  let received = '';
+  for await (const chunk of socket) {
+    received += chunk.toString('utf8');
+    if (received === 'a') socket.write('n');
+    else if (received !== 'ab') throw new Error('node-net:iterator-chunk');
+  }
+  if (await closed || received !== 'ab' || socket.bytesRead !== 2 || socket.bytesWritten !== 1)
+    throw new Error('node-net:iterator-eof');
+
+  return 'node-net:async-iteration:eof';
+}
+
+async function stopSocketIteration(port: number): Promise<string> {
+  const early = new Socket();
+  const earlyClosed = new Promise<boolean>(resolve => early.once('close', resolve));
+  let cause: string | undefined;
+  early.on('error', value => { cause = (value as Error & {code?: string}).code; });
+  early.connect(port, '127.0.0.1');
+  for await (const chunk of early) {
+    if (chunk.toString('utf8') !== 'x') throw new Error('node-net:iterator-before-break');
+    break;
+  }
+  if (!(await earlyClosed) || !early.destroyed || early.bytesRead !== 1 || cause !== 'ABORT_ERR')
+    throw new Error('node-net:iterator-abort');
+  return 'node-net:async-iteration:break';
+}
+
 function classifyAddressLiterals(): string {
   const cases: [string, number][] = [
     ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
@@ -174,6 +208,8 @@ export const api = {
     if (mode === 8) return sharedWriteBudget(port);
     if (mode === 9) return Promise.resolve(classifyAddressLiterals());
     if (mode === 10) return terminalWriteBudget(port);
+    if (mode === 11) return iterateSocket(port);
+    if (mode === 12) return stopSocketIteration(port);
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)
@@ -185,7 +221,14 @@ export const api = {
         socket.on('error', reject);
         socket.on('connect', () => {
           nestedTimeoutListeners(socket);
-          socket.end('q');
+          socket.cork();
+          socket.cork();
+          socket.write('q', error => { if (error) reject(error); });
+          socket.uncork();
+          if (socket.writableCorked !== 1 || socket.writableLength !== 1)
+            throw new Error('node-net:corked-write-state');
+          socket.end();
+          if (Number(socket.writableCorked) !== 0) throw new Error('node-net:end-kept-cork');
         });
         socket.on('data', bytes => { received += bytes.toString('utf8'); });
         socket.on('end', () => { ended = true; });

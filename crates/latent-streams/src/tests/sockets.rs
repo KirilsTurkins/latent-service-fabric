@@ -2718,3 +2718,100 @@ async fn readiness_observation_dropped_during_audit_fences_original_owner() {
     drop(fixture);
     control.assert_native_settled();
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn poll_handoff_preserves_both_sockets_when_the_original_grant_is_busy() {
+    use crate::connection::TestWritePoint;
+    use latent_capabilities::broker::network::nonblocking::{
+        Events, Interest, Observation, Target, Watch,
+    };
+    use std::sync::atomic::Ordering;
+
+    let (fixture, listener, fence) = handoff_busy_fixture().await;
+    let (session, control) = fixture.session(5000);
+    let first = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut original, _) = listener.accept().await.unwrap();
+    let second = fixture
+        .provider
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    let (mut other, _) = listener.accept().await.unwrap();
+    original.write_all(b"a").await.unwrap();
+    let read = Interest {
+        readable: true,
+        ..Default::default()
+    };
+    let watches = [
+        Watch {
+            target: Target::Established(first.as_ref()),
+            interest: read,
+        },
+        Watch {
+            target: Target::Established(second.as_ref()),
+            interest: read,
+        },
+    ];
+    let owner = fixture
+        .provider
+        .inner
+        .connections
+        .snapshot(1)
+        .unwrap()
+        .unwrap();
+    let (entered, release) = owner.test_write_gate(TestWritePoint::AuditPending);
+    let mut observation = fixture
+        .provider
+        .observe(&session, &watches, Instant::now(), Some(500))
+        .unwrap();
+    reach_handoff_audit(&mut observation, entered).await;
+    hold_handoff_busy(&mut observation, release, &fence).await;
+    assert_eq!(fixture.provider.usage().unwrap().pending_operations, 2);
+    // This later byte must not change the already observed readiness.
+    other.write_all(b"b").await.unwrap();
+    fence.busy.store(false, Ordering::Release);
+    let Observation::Ready { events, count } =
+        tokio::time::timeout(Duration::from_secs(1), observation)
+            .await
+            .unwrap()
+            .unwrap()
+    else {
+        panic!("lost the original readiness observation");
+    };
+    assert_eq!(count, 2);
+    assert_eq!(
+        events[0],
+        Events {
+            readable: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(events[1], Events::default());
+    assert_eq!(
+        first.read(1, None).unwrap().await.unwrap().unwrap().bytes(),
+        b"a"
+    );
+    assert_eq!(
+        second
+            .read(1, None)
+            .unwrap()
+            .await
+            .unwrap()
+            .unwrap()
+            .bytes(),
+        b"b"
+    );
+    first.close().await.unwrap();
+    second.close().await.unwrap();
+    drop((owner, session));
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}

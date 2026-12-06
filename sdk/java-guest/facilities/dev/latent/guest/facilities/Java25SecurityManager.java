@@ -13,6 +13,10 @@ final class Java25SecurityManager {
         throw new UnsupportedOperationException("Setting a Security Manager is not supported");
     }
 
+    static void checkSetFactory() {
+        throw new SecurityException();
+    }
+
     static void checkPackageAccess(String name) {
         throw new SecurityException();
     }

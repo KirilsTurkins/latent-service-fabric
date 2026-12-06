@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import threading
 import time
 
 from tools.build_process_linux import OwnedProcess
@@ -194,10 +195,12 @@ def write_candidate_manifest(source: Path, output: Path, weight: int):
 class Process:
     """A leader stays unreaped until its complete owned group is finished."""
 
-    def __init__(self, argv, cwd, environment, cancellation, maximum=1048576):
+    def __init__(self, argv, cwd, environment, cancellation, maximum=1048576, *, service=None):
         self.owner = OwnedProcess()
         self.cancellation = cancellation
         self.maximum = maximum
+        self.service = service
+        self._pipe_lock = threading.Lock()
         self.total = 0
         self.buffers = [bytearray(), bytearray()]
         self.streams = []
@@ -214,20 +217,22 @@ class Process:
 
     def drain(self):
         self.cancellation.check()
-        for index, stream in enumerate(self.streams):
-            if stream is None:
-                continue
-            # At most two fixed-size reads per turn. Accounting is cumulative
-            # even if a caller consumes an earlier startup line.
-            try:
-                chunk = os.read(stream.fileno(), min(16384, self.maximum - self.total + 1))
-            except BlockingIOError:
-                continue
-            require(len(chunk) <= self.maximum - self.total, "process-output-limit")
-            self.total += len(chunk)
-            self.buffers[index].extend(chunk)
-            if not chunk:
-                self.streams[index] = None
+        with self._pipe_lock:
+            require(self.total <= self.maximum, "process-output-limit")
+            for index, stream in enumerate(self.streams):
+                if stream is None:
+                    continue
+                # At most two fixed-size reads per turn. Accounting is cumulative
+                # even if a caller consumes an earlier startup line.
+                try:
+                    chunk = os.read(stream.fileno(), min(16384, self.maximum - self.total + 1))
+                except BlockingIOError:
+                    continue
+                self.total += len(chunk)
+                require(self.total <= self.maximum, "process-output-limit")
+                self.buffers[index].extend(chunk)
+                if not chunk:
+                    self.streams[index] = None
 
     def line(self, deadline):
         while time.monotonic() < deadline:
@@ -250,6 +255,10 @@ class Process:
 
     def complete(self, deadline):
         while True:
+            # A serving node may write to its bounded diagnostics before it can
+            # answer this CLI. Concurrent calls share the reader on that node.
+            if self.service is not None:
+                self.service.drain()
             self.drain()
             if self.owner.exited():
                 # finish retains the leader reservation while cleaning children.
@@ -316,7 +325,7 @@ class Client:
         if self.config:
             prefix += ["--config", str(self.config), "--profile", "operator"]
         argv = prefix + [str(value) for value in arguments]
-        process = Process(argv, self.directory, self.environment, self.cancellation)
+        process = Process(argv, self.directory, self.environment, self.cancellation, service=self.node)
         try:
             result = process.complete(min(self.deadline, time.monotonic() + timeout))
         finally:

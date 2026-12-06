@@ -1,19 +1,24 @@
 # Informational compatibility catalogue
 
-The current [version 3 catalogue](v3/README.md) and its [JSON data](v3/catalogue.json)
-publish eight finite package observations bound to 31 original public documents.
-[Version 2](v2/README.md) and [version 1](v1/README.md) remain unchanged historical
-editions; version 1 is the original Java-only edition. The [schema](v1/schema.json) describes their
-machine-readable structure. They are optional documentation: dependency capture,
-compiler selection, signing, admission and capability grants do not consume them.
+Version 4 records eleven package observations across all six SDK languages.
+Each entry identifies the original workflow and binds its claims to retained
+documents. The three new entries cover the FreeBSD libfetch source profile and
+the published Rust clients Waki and Golem WASI HTTP. The edition retains 41
+original documents. [Read the catalogue](v4/README.md) ·
+[Machine-readable entries](v4/catalogue.json)
+
+The reader also accepts earlier editions.
+[Version 3](v3/README.md) · [Version 2](v2/README.md) ·
+[Version 1](v1/README.md) · [Schema](v1/schema.json)
+
 An unknown coordinate has the same opportunity to build and execute as a listed
 coordinate using the same implemented API/profile and explicit authority.
 
 Read and verify the retained document bytes and entry bindings from a checkout:
 
 ```sh
-python -m tools.compatibility_catalogue docs/compatibility-catalogue/v3/catalogue.json
-python -m tools.compatibility_catalogue docs/compatibility-catalogue/v3/catalogue.json --json
+python -m tools.compatibility_catalogue docs/compatibility-catalogue/v4/catalogue.json
+python -m tools.compatibility_catalogue docs/compatibility-catalogue/v4/catalogue.json --json
 ```
 
 The reader performs no network request, build, installation, grant or invocation.
@@ -105,7 +110,13 @@ progress writer and runtime-selection unknown/not-run labels remain intact.
 This catalogue update supplies no new execution, HTTPS, full-runtime or
 native/kernel-accounting qualification.
 
-Reusable API/runtime contracts remain separate from sample package entries:
+The C metadata and range programme exercised 24 signed cases on the maintained
+FreeBSD source profile. The Rust programme ran Waki 0.5.1 and Golem WASI HTTP
+0.2.0 together, with the original response held while a sibling made progress.
+[Signed C job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47418843374/job/145341690256) ·
+[Signed Rust job](https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47080499788/job/144162864878)
+
+The following documents describe the reusable API and runtime contracts.
 
 - [Dependency and API diagnostics](../component-development/library-compatibility.md)
 - [Go invocation runtime](../runtime/go-activation.md)

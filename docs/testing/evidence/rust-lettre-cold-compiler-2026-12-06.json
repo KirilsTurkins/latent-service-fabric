@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "latent.rust.lettre-cold-compiler.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_rust_wasi_smtp.py",
+  "hostedOriginal": {
+    "source": "29524ee1276a8c6c554a4ff06a150a21535424f1",
+    "job": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47617101005/job/145979617907",
+    "stage": "stock-build",
+    "compilerStderrRetained": false
+  },
+  "localOriginal": {
+    "stockBuildStderr": {
+      "sha256": "sha256:9aaa39f2b2173b4a73f90deb7c82ee249e52f978eb3c61f236458d7c76d4e515",
+      "bytes": 2434
+    },
+    "nativeBuildScript": "proc-macro2",
+    "rustupRequested": "rust-src",
+    "failure": "concurrent component download rename",
+    "providerWithRustSrcInTwoScratchRoots": {
+      "sha256": "sha256:8650063da734234c8909134d0190277c9a5c33c10985f900b73e9dd9200e4319",
+      "bytes": 150691
+    },
+    "beforeSignedPreparation": {
+      "response": "deadline-exceeded",
+      "wallTimeMicros": 5000653,
+      "cpuFuel": 0,
+      "peakMemoryBytes": 0,
+      "delivery": {
+        "sha256": "sha256:ede29fc2abc6f7e8dd9c45f39bdc5bd2b736c55a631fa8b5e2e47736b788531f",
+        "bytes": 1068
+      }
+    }
+  },
+  "toolchain": {
+    "release": "1.97.1",
+    "commit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "nativeCompiler": "pinned cargo sibling rustc",
+    "nativeRustdoc": "pinned cargo sibling rustdoc",
+    "rustupAutoInstall": false
+  },
+  "source": {
+    "tools/qualify_rust_wasi_smtp.py": {
+      "sha256": "sha256:8b91d85c6a8b48fc90e542c76ef22b862a31c3f0c84c84f5ba637566694a83c3",
+      "bytes": 12703
+    },
+    "tools/rust_wasi_smtp_node.py": {
+      "sha256": "sha256:67b93821cb9dacf2fdb0d191aafb89b16431cd1253753573b6d3d39640b190a6",
+      "bytes": 11198
+    },
+    "tools/rust_wasi_smtp_peer.py": {
+      "sha256": "sha256:589820148c89c92fd933b859c2139c3c05cc0d43c21c2b3b09a426d00162ea24",
+      "bytes": 7546
+    },
+    "tools/rust_wasi_socket.py": {
+      "sha256": "sha256:ecf737250345f918f33812b77b8c53b73e597a526444a4fdec7b560c85dccad6",
+      "bytes": 10865
+    },
+    "tools/rust_wasi_socket_compose.py": {
+      "sha256": "sha256:2d982144b23fded949576fe4ca35e66dfc427c97b116ca10b35c144f79c34ad7",
+      "bytes": 5485
+    }
+  },
+  "qualifications": {
+    "plaintext": {
+      "profile": "rust-wasi-p2-tcp-v1",
+      "preparation": {
+        "formatVersion": 1,
+        "profile": "rust-wasi-p2-tcp-v1",
+        "target": "wasm32-wasip2",
+        "recipeDigest": "sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8",
+        "component": {
+          "name": "socket-runtime",
+          "digest": "sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05",
+          "size": 150597
+        },
+        "composer": {
+          "name": "component-composer",
+          "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+          "size": 21726840
+        }
+      },
+      "receipt": {
+        "sha256": "sha256:a1de1e7c8f3e649c8b7480df2ca8833fd2c4f44f9de26422e59256db3aa395b1",
+        "bytes": 19360
+      },
+      "builds": [
+        {
+          "outsidePackage": "external-mail-a6d460ffee0d06",
+          "component": {
+            "sha256": "sha256:864d19471b3499c712065c3b0935e3146aa243b503f473889bd7dd0accfb8fde",
+            "bytes": 587036
+          },
+          "stockCases": 4,
+          "signedCases": 8,
+          "coldCompilerStderr": {
+            "sha256": "sha256:02431718e0ea67311a7fed704d165907813f2ddcc751b9172135e6f196f5809e",
+            "bytes": 1535
+          },
+          "publicationPreparation": {
+            "path": "examples-preparation.json",
+            "sha256": "sha256:e85b88afbc5d3020325259b8006352fe2bf0dc5d549ea232fe785d8a7182238b",
+            "bytes": 948
+          },
+          "preparationElapsedNanos": 2144509246,
+          "preparedComponent": "sha256:864d19471b3499c712065c3b0935e3146aa243b503f473889bd7dd0accfb8fde",
+          "executionAuthorizedByPreparation": false,
+          "firstDeniedInvocation": {
+            "case": "no-stream-grant",
+            "error": "permission-denied",
+            "wallTimeMicros": 2349,
+            "cpuFuel": 0,
+            "peakMemoryBytes": 0,
+            "outboundRequests": 0
+          },
+          "allowedContacts": 4,
+          "alternateContacts": 0,
+          "maximumFinalOwners": 0,
+          "maximumQuarantined": 0,
+          "cleanShutdown": true
+        },
+        {
+          "outsidePackage": "external-mail-060a8b623ddf46",
+          "component": {
+            "sha256": "sha256:e316ef54490d2f8bfb83ab27d16a47b472f95c67674dd4b9bd3a04d3693db1a5",
+            "bytes": 587024
+          },
+          "stockCases": 4,
+          "signedCases": 8,
+          "coldCompilerStderr": {
+            "sha256": "sha256:812455b766f1ad3bbd6ee6e719f979f20111517760a0452b1285972cbf19e7c4",
+            "bytes": 275
+          },
+          "publicationPreparation": {
+            "path": "examples-preparation.json",
+            "sha256": "sha256:e5c0305a2eb43631c2d99703a849f08510df792f073d0b30d2d7a96c5cd66e48",
+            "bytes": 948
+          },
+          "preparationElapsedNanos": 1711148054,
+          "preparedComponent": "sha256:e316ef54490d2f8bfb83ab27d16a47b472f95c67674dd4b9bd3a04d3693db1a5",
+          "executionAuthorizedByPreparation": false,
+          "firstDeniedInvocation": {
+            "case": "no-stream-grant",
+            "error": "permission-denied",
+            "wallTimeMicros": 1273,
+            "cpuFuel": 0,
+            "peakMemoryBytes": 0,
+            "outboundRequests": 0
+          },
+          "allowedContacts": 4,
+          "alternateContacts": 0,
+          "maximumFinalOwners": 0,
+          "maximumQuarantined": 0,
+          "cleanShutdown": true
+        }
+      ]
+    },
+    "starttls": {
+      "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+      "preparation": {
+        "formatVersion": 1,
+        "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+        "target": "wasm32-wasip2",
+        "recipeDigest": "sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228",
+        "component": {
+          "name": "socket-runtime",
+          "digest": "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+          "size": 154963
+        },
+        "composer": {
+          "name": "component-composer",
+          "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+          "size": 21726840
+        }
+      },
+      "receipt": {
+        "sha256": "sha256:407c8c058688d1031f896e30503e7e95ed8cafa379449b66553da2864a667236",
+        "bytes": 28367
+      },
+      "builds": [
+        {
+          "outsidePackage": "external-mail-c70f5c64a0cb53",
+          "component": {
+            "sha256": "sha256:47920f33b76fcd3228cc1d8136cba3f0e6fd786fa3a14494f2c540dd2f49f54d",
+            "bytes": 1335327
+          },
+          "stockCases": 7,
+          "signedCases": 12,
+          "coldCompilerStderr": {
+            "sha256": "sha256:09da55558a32da3ca46dfe442685b10e503f04b36efd40c27cd65680d4a290ba",
+            "bytes": 1994
+          },
+          "publicationPreparation": {
+            "path": "examples-preparation.json",
+            "sha256": "sha256:697d1bb43652e0b4658177319a5d4c2ef60b79f587c5e93f8173aece11eb2ac3",
+            "bytes": 948
+          },
+          "preparationElapsedNanos": 3525538123,
+          "preparedComponent": "sha256:47920f33b76fcd3228cc1d8136cba3f0e6fd786fa3a14494f2c540dd2f49f54d",
+          "executionAuthorizedByPreparation": false,
+          "firstDeniedInvocation": {
+            "case": "no-stream-grant",
+            "error": "permission-denied",
+            "wallTimeMicros": 1252,
+            "cpuFuel": 0,
+            "peakMemoryBytes": 0,
+            "outboundRequests": 0
+          },
+          "allowedContacts": 7,
+          "alternateContacts": 0,
+          "maximumFinalOwners": 0,
+          "maximumQuarantined": 0,
+          "cleanShutdown": true
+        },
+        {
+          "outsidePackage": "external-mail-3934eb29a1b4a4",
+          "component": {
+            "sha256": "sha256:9825156a93a89755c3e3d6a511bd5d9953e51a82a0cc88650e443b1b13928920",
+            "bytes": 1335321
+          },
+          "stockCases": 7,
+          "signedCases": 12,
+          "coldCompilerStderr": {
+            "sha256": "sha256:77c0cb839294b140b497eb240d86f693bc4b2591925906a0497705a0775ac8d5",
+            "bytes": 284
+          },
+          "publicationPreparation": {
+            "path": "examples-preparation.json",
+            "sha256": "sha256:7ac3d2ce99fa5725ff6ac5f4081cc500fb16ae165e1aee1784d4025ecab8848c",
+            "bytes": 948
+          },
+          "preparationElapsedNanos": 4999491483,
+          "preparedComponent": "sha256:9825156a93a89755c3e3d6a511bd5d9953e51a82a0cc88650e443b1b13928920",
+          "executionAuthorizedByPreparation": false,
+          "firstDeniedInvocation": {
+            "case": "no-stream-grant",
+            "error": "permission-denied",
+            "wallTimeMicros": 2074,
+            "cpuFuel": 0,
+            "peakMemoryBytes": 0,
+            "outboundRequests": 0
+          },
+          "allowedContacts": 7,
+          "alternateContacts": 0,
+          "maximumFinalOwners": 0,
+          "maximumQuarantined": 0,
+          "cleanShutdown": true
+        }
+      ]
+    }
+  },
+  "developmentVerification": {
+    "development": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+    "nativeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+    "nodeSha256": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+    "runs": [
+      {
+        "profile": "plaintext",
+        "component": {
+          "sha256": "sha256:864d19471b3499c712065c3b0935e3146aa243b503f473889bd7dd0accfb8fde",
+          "bytes": 587036
+        },
+        "signedCases": 8,
+        "receipt": {
+          "sha256": "sha256:3f2a873e56b0d45471fe5ad035fa161fbe12801bf15d5573433197836ec56ed9",
+          "bytes": 2833
+        }
+      },
+      {
+        "profile": "plaintext",
+        "component": {
+          "sha256": "sha256:e316ef54490d2f8bfb83ab27d16a47b472f95c67674dd4b9bd3a04d3693db1a5",
+          "bytes": 587024
+        },
+        "signedCases": 8,
+        "receipt": {
+          "sha256": "sha256:2d973bda284019868ce97bff078d98a6f891f00e8c45095f56640ff325447499",
+          "bytes": 2833
+        }
+      },
+      {
+        "profile": "required-starttls",
+        "component": {
+          "sha256": "sha256:c5d5e54955d61eef281ecef902f084e7dd203a5777c3da403c7af9b0121e6f81",
+          "bytes": 1335327
+        },
+        "stockCases": 7,
+        "signedCases": 12,
+        "receipt": {
+          "sha256": "sha256:25f1351daaec29f590c5bc2c14fe7ef175d66fd09b0291d2612751158b84a198",
+          "bytes": 12080
+        }
+      },
+      {
+        "profile": "required-starttls",
+        "component": {
+          "sha256": "sha256:9a7f9ca00db245ccd48ebd39bbb55a7f8219210ed03a837f9eb3338b0c792062",
+          "bytes": 1335330
+        },
+        "stockCases": 7,
+        "signedCases": 12,
+        "receipt": {
+          "sha256": "sha256:1a0490b0571dbbc634a4ab7f32f5660e83e889f5adbb4aa6506fa40ecf5911e2",
+          "bytes": 12080
+        }
+      }
+    ]
+  }
+}

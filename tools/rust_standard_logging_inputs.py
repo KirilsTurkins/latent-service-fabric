@@ -22,9 +22,13 @@ PROFILE = 'rust-standard-logging-v1'
 ENTROPY = 'rust-standard-entropy-v1'
 LOGGING_ENTROPY = 'rust-standard-logging-entropy-v1'
 TCP = 'rust-standard-tcp-v1'
+TCP_NONBLOCKING = 'rust-standard-tcp-nonblocking-v2'
+WASI_TCP = 'rust-wasi-p2-tcp-v1'
+WASI_WALL_ENTROPY = 'rust-wasi-p2-tcp-wall-entropy-v1'
+WASI_SOCKETS = frozenset({WASI_TCP, WASI_WALL_ENTROPY})
 THREAD = 'rust-standard-owned-thread-v1'
 SINGLE_ROOT = 'rust-standard-single-root-async-v1'  # Internal member of an explicitly prepared thread runtime.
-PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP})
+PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP, TCP_NONBLOCKING})
 LOG = 'latent:log/log@0.1.0'
 # Workspace metadata authenticates the explicit std source build. It is not
 # a required input to the normal compiler recipe or its minimal offline CLI.
@@ -38,7 +42,7 @@ RECIPE = ('tools/rust_standard_logging_inputs.py',
 
 def selection(project: dict) -> str:
     value = project.get('runtimeProfile', DEFAULT)
-    require(isinstance(value, str) and value in {DEFAULT, *PREPARED}, 'rust-standard-runtime-profile')
+    require(isinstance(value, str) and value in {DEFAULT, *WASI_SOCKETS, *PREPARED}, 'rust-standard-runtime-profile')
     return value
 
 
@@ -50,13 +54,29 @@ def has_entropy(profile):
     return profile in {ENTROPY, LOGGING_ENTROPY}
 
 
+def has_tcp(profile):
+    return profile in {TCP, TCP_NONBLOCKING, *WASI_SOCKETS}
+
+
+def tcp_feature(profile):
+    return 'standard-tcp-nonblocking' if profile in {TCP_NONBLOCKING, *WASI_SOCKETS} else 'standard-tcp'
+
+
+def component_target(profile):
+    from tools.rust_capsule_project import COMPONENT_TARGET
+    return 'wasm32-wasip2' if profile in WASI_SOCKETS else COMPONENT_TARGET
+
+
 def has_threads(profile):
     return profile == THREAD
 
 
 def source_build_inputs(profile):
     selection({'runtimeProfile': profile})
-    if profile == TCP:
+    if profile in WASI_SOCKETS:
+        from tools import rust_standard_tcp, rust_wasi_socket
+        return (*rust_standard_tcp.RECIPE, *rust_wasi_socket.recipe_files(profile))
+    if has_tcp(profile):
         from tools import rust_standard_tcp
         return (*SOURCE_BUILD_METADATA, *rust_standard_tcp.RECIPE)
     if has_threads(profile):
@@ -76,7 +96,7 @@ class Prepared:
         value = read_json(self.path / 'std-sysroot-build.json', 1024 * 1024)
         require(isinstance(value, dict) and value.get('schemaVersion') == 'latent.rust.std-built-source.v1'
                 and value.get('profile') == (built.SINGLE_ROOT_PROFILE if profile == SINGLE_ROOT else
-                    built.TCP_PROFILE if profile == TCP else built.THREAD_PROFILE if has_threads(profile) else
+                    built.TCP_PROFILE if has_tcp(profile) else built.THREAD_PROFILE if has_threads(profile) else
                     ((built.LOGGING_ENTROPY_PROFILE if has_logging(profile) else built.ENTROPY_PROFILE)
                     if has_entropy(profile) else (built.LOGGING_PROFILE if has_logging(profile) else built.PROFILE)))
                 and value.get('standardStdio') == ('typed-log-v1' if has_logging(profile) else 'explicit-unsupported-v1')
@@ -94,14 +114,14 @@ class Prepared:
                     and value.get('standardThreadSourceSelected') is True
                     and value.get('standardThreadRuntimeQualified') is False,
                     'rust-standard-thread-source-profile')
-        if profile == TCP:
+        if has_tcp(profile):
             from tools.rust_standard_tcp import CAPABILITY
             require(value.get('standardTcp') == CAPABILITY, 'rust-standard-tcp-prepared-profile')
         if profile == SINGLE_ROOT:
             from tools.rust_single_root_std import MARKER
             require(value.get('unsupportedWorkerImports') == MARKER, 'rust-single-root-guard-identity')
         require(value.get('recipeDigest') == digest(inventory({n: read_file(ROOT / n)
-                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT, tcp=profile == TCP))})),
+                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT, tcp=has_tcp(profile)))})),
                 'rust-standard-runtime-recipe-drift')
         require(isinstance(value.get('tools'), dict)
                 and value['tools'].get('rustc') == file_identity(self.rustc, 'rustc'),

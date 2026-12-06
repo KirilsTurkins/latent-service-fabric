@@ -33,6 +33,22 @@ workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
 and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
 selects no substitute runtime or version.
 
+The following observations exercised standard socket APIs inside admitted
+components. Each link identifies its own compiler, runtime and node inputs.
+
+| Language | Standard I/O observed on the signed node | Approved SMTP workload |
+| --- | --- | --- |
+| C | The named IPv4 libcurl client passed 39 signed cases across three independently granted nodes. An HTTPS redirect kept authorization on the original origin and removed it on a granted second origin. A denied redirect made no contact with its target. [Redirect and callback results](evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json) | libcurl 8.23.0 delivered over guest TLS 1.2 and 1.3. On loss of the final reply the peer accepted the message once and the original stream journal recorded one uncertain final write. [Stock, signed and peer results](evidence/c-libcurl-smtp-starttls-2026-12-06.json) |
+| Go | Two outside modules use the published go-smtp client with an RxGo worker and backoff timer. Both signed nodes exercised the normal TCP grant, HTTP-only denial and revocation. [Installed TCP](evidence/go-published-smtp-outside-module-2026-12-04.json) | Stock and signed clients delivered over TLS 1.3, handled recipient refusal and lost the final reply after a single 56-byte peer commit. A fresh call delivered again. [Installed delivery](evidence/go-installed-smtp-delivery-2026-12-06.json) |
+| Java | Ordinary Socket and InetSocketAddress preserved the hostname grant. A second thread wrote while the first waited for a reply on the same connection. [Hostnames](evidence/java-socket-hostnames-2026-12-05.json) · [Duplex](evidence/java-socket-monitor-rendezvous-2026-12-05.json) | The published Angus WriteTimeoutSocket closed a blocked write on its own scheduled deadline. A subsequent call succeeded. The full Angus SMTP transport remains open. [Angus reader](evidence/java-published-angus-reader-2026-12-03.json) · [Successful writes](evidence/java-angus-owned-socket-deadline-2026-12-06.json) · [Pending read and write deadlines](evidence/java-angus-pending-socket-close-2026-12-06.json) |
+| Rust | Stock and signed TcpStream clones shared nonblocking mode and distinguished a pending read from data and EOF. Two independently named packages using lettre 0.11.25 and socket2 0.6.5 matched stock plaintext SMTP for delivery, recipient refusal and a lost final reply. [TCP controls](evidence/rust-tcp-nonblocking-2026-12-06.json) · [SMTP results](evidence/rust-lettre-standard-smtp-2026-12-06.json) · [Required guest STARTTLS](evidence/rust-lettre-rustls-required-starttls-2026-12-06.json) | Hostname resolution, pooling, cross-tenant recovery and physical resource measurements remain open. |
+| TypeScript | The published is-port-reachable client connected on the installed node. Ordinary Node socket iteration delivered both chunks and released the stream on early return. [Installed client](evidence/stream-operator-standard-client-2026-12-03.json) · [Socket iteration](evidence/typescript-socket-async-iteration-2026-12-05.json) | The Nodemailer transport and its guest TLS path still need a signed result. |
+| .NET | Two outside NuGet packages connected using IPv4 strings and address lists, read a split reply and observed EOF after a send half-close. Both ran 17 signed cases. [NativeAOT socket results](evidence/dotnet-numeric-name-connect-2026-12-06.json) | MailKit 5.0.0 issued EHLO, NOOP and QUIT on stock .NET. The signed client stopped at the local-machine-name lookup before contact. SslStream still needs qualification. |
+
+Each language uses its own emitted component. Provider rotation, quarantine and
+kernel retirement remain shared qualifications under the provider and operator
+owners.
+
 The configured standalone TCP provider has run the published Go SMTP client.
 The ordinary outside module owns the unchanged mail source and the application
 calls its exported function. The resolver captured `go-smtp` v0.26.0,
@@ -261,6 +277,12 @@ scheme each produced zero queries and zero contacts.
 Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wire comparison. The
 separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
 their target aliases and the absence of unsupported STREAMS band events. [Signed SMTP and stock results](evidence/c-libcurl-smtp-2026-12-05.json)
+
+The authenticated libcurl fixture allows ten seconds for the complete transfer and fifteen seconds
+for the signed invocation. Its installed stream has a two-second idle limit and a ten-second absolute
+limit. Three independent nodes each passed all 31 cases. A wrong hostname returned curl error 60,
+a wrong pin returned error 90, and a fresh SMTP transaction still delivered after the preceding
+transaction lost its final reply. [Bounded HTTPS and STARTTLS runs](evidence/c-libcurl-authenticated-transfer-deadlines-2026-12-06.json)
 
 ## Remaining completion gates
 

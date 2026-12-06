@@ -133,8 +133,8 @@ class HttpLibraryCapture(unittest.TestCase):
                     if fail and malformed and name == 'requests': row['requests'] = True
                     return SimpleNamespace(stdout=json.dumps(row).encode())
                 with patch.object(reference.sys,'platform','linux'), patch.object(reference,'capture_source',return_value=captured), \
-                        patch.object(reference,'prepare',return_value=closure), \
-                        patch.object(reference,'configure',return_value={'module':'outside.test/app','downloadCache':str(cache)}), \
+                        patch('tools.go_native_reference.prepare',return_value=closure), \
+                        patch('tools.go_native_reference.configure',return_value={'module':'outside.test/app','downloadCache':str(cache)}), \
                         patch.object(reference,'run_bounded',side_effect=command):
                     if fail:
                         with self.assertRaisesRegex(WorkflowError,'native-reference-client-result'):
@@ -252,8 +252,8 @@ class HttpLibraryCapture(unittest.TestCase):
                         return SimpleNamespace(stdout=b'')
                     return SimpleNamespace(stdout=json.dumps(next(row for row in rows if row['client']==arguments[1])).encode())
                 with patch.object(reference.sys,'platform','linux'), patch.object(reference,'capture_source',return_value=captured), \
-                        patch.object(reference,'prepare',return_value=closure), \
-                        patch.object(reference,'configure',return_value={'module':'outside.test/application','downloadCache':str(cache)}), \
+                        patch('tools.go_native_reference.prepare',return_value=closure), \
+                        patch('tools.go_native_reference.configure',return_value={'module':'outside.test/application','downloadCache':str(cache)}), \
                         patch.object(reference,'run_bounded',side_effect=run):
                     if fail:
                         with self.assertRaisesRegex(WorkflowError,'native-reference-client-result'):

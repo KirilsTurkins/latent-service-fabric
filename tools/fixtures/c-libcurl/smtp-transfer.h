@@ -24,7 +24,16 @@ static size_t read_message(char *out, size_t size, size_t count, void *userdata)
     return take;
 }
 
-static struct smtp_result smtp_transfer(const char *url) {
+struct tls_peer;
+#ifdef LSF_C_GUEST_TLS
+#include <stdio.h>
+#include "tls-peer.h"
+#endif
+
+static struct smtp_result smtp_upload(const char *url, const struct tls_peer *peer) {
+#ifndef LSF_C_GUEST_TLS
+    if (peer != NULL) return (struct smtp_result){CURLE_NOT_BUILT_IN, 0, 0};
+#endif
     struct smtp_result result = {curl_global_init(CURL_GLOBAL_DEFAULT), 0, 0};
     if (result.code != CURLE_OK) return result;
     CURL *easy = curl_easy_init();
@@ -35,6 +44,10 @@ static struct smtp_result smtp_transfer(const char *url) {
         result.code = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, 2500L);
+#ifdef LSF_C_GUEST_TLS
+        if (!result.code && peer) result.code = curl_easy_setopt(easy, CURLOPT_USE_SSL, (long)CURLUSESSL_ALL);
+        if (!result.code && peer) result.code = verify_tls_peer(easy, peer);
+#endif
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_MAIL_FROM, "<sender@example.test>");
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_MAIL_RCPT, recipients);
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_READFUNCTION, read_message);
@@ -49,4 +62,16 @@ static struct smtp_result smtp_transfer(const char *url) {
     curl_global_cleanup();
     return result;
 }
+
+static struct smtp_result smtp_transfer(const char *url) {
+    return smtp_upload(url, NULL);
+}
+
+#ifdef LSF_C_GUEST_TLS
+static struct smtp_result smtp_starttls(unsigned port, const struct tls_peer *peer) {
+    char url[96];
+    snprintf(url, sizeof(url), "smtp://second.test:%u/client.example.test", port);
+    return smtp_upload(url, peer);
+}
+#endif
 #endif

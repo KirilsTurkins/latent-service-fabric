@@ -1,8 +1,8 @@
 """Paired, private WASI I/O function-type projection for the closed CLR port.
 
-Core modules are unbundled and reinserted byte-for-byte. Only the four matched
-internal I/O function types may change; the complete resulting WIT graph must
-equal that explicit projection. Public application types are never projected.
+Core modules are unbundled and reinserted byte-for-byte. Only the matched private
+function types for the selected runtime may change. The resolved component
+graph and the original core modules are verified after encoding.
 """
 from __future__ import annotations
 
@@ -18,6 +18,14 @@ from tools.rust_capsule_project import digest, read_file, write_json
 PROFILE = 'dotnet-private-async-io-v1'
 TARGETS = {'wasi:io/poll@0.2.6': {'poll', '[method]pollable.block'},
            'wasi:io/streams@0.2.6': {'[method]input-stream.blocking-read', '[method]output-stream.blocking-flush'}}
+SOCKET_TARGETS = {
+    **TARGETS,
+    'wasi:io/streams@0.2.6': TARGETS['wasi:io/streams@0.2.6'] | {
+        '[method]input-stream.read', '[method]output-stream.check-write',
+        '[method]output-stream.write', '[method]output-stream.flush'},
+    'wasi:sockets/tcp@0.2.6': {'[method]tcp-socket.start-connect', '[method]tcp-socket.finish-connect',
+                                '[method]tcp-socket.shutdown'},
+}
 MAX_BINARY, MAX_TEXT = 64*1024*1024, 16*1024*1024
 
 
@@ -157,18 +165,19 @@ def shape(graph, value, *, type_index=False, depth=0):
             elif key == 'kind' and child in ('freestanding', 'async-freestanding'):
                 result[key] = 'freestanding'
             else:
-                result[key] = shape(graph, child, type_index=key in {'type', 'result', 'borrow', 'own', 'list', 'ok', 'err'}, depth=depth+1)
+                result[key] = shape(graph, child, type_index=key in {'type', 'result', 'borrow', 'own', 'list', 'types', 'ok', 'err'}, depth=depth+1)
         return result
     if isinstance(value, list):
-        return [shape(graph, child, depth=depth+1) for child in value]
+        return [shape(graph, child, type_index=type_index, depth=depth+1) for child in value]
     return value
 
 
-def projection(original, adapter):
+def projection(original, adapter, *, socket=False, targets=None):
     expected = copy.deepcopy(original)
     imported, supplied = functions(expected, 'imports'), functions(adapter, 'exports')
     selected = {}
-    for interface, names in TARGETS.items():
+    targets = (SOCKET_TARGETS if socket else TARGETS) if targets is None else targets
+    for interface, names in targets.items():
         for name in sorted(names & imported.get(interface, {}).keys()):
             function = imported[interface][name]
             candidate = supplied.get(interface, {}).get(name)
@@ -316,9 +325,10 @@ def rebundle(data, modules):
     return bytes(result)
 
 
-def prepare(compiler, raw: Path, adapter: Path, output: Path, original: dict):
+def prepare(compiler, raw: Path, adapter: Path, output: Path, original: dict, *, socket=False,
+            targets=None, profile=PROFILE):
     adapter_graph = json.loads(compiler.run('internal-io-adapter-wit', compiler.wasm, 'component', 'wit', adapter, '--json'))
-    expected, selected = projection(original, adapter_graph)
+    expected, selected = projection(original, adapter_graph, socket=socket, targets=targets)
     if not selected: return raw, None
     original_bytes = read_file(raw, MAX_BINARY)
     output.mkdir()
@@ -344,7 +354,7 @@ def prepare(compiler, raw: Path, adapter: Path, output: Path, original: dict):
     if expected != after or sorted(before) != sorted(core_modules(read_file(component, MAX_BINARY))):
         raise ValueError('dotnet-internal-io-projection-changed-other-types-or-core')
     if read_file(raw, MAX_BINARY) != original_bytes: raise ValueError('dotnet-internal-io-original-component-changed')
-    record = {'profile': PROFILE, 'originalDigest': digest(original_bytes), 'selectedDigest': digest(read_file(component, MAX_BINARY)),
+    record = {'profile': profile, 'originalDigest': digest(original_bytes), 'selectedDigest': digest(read_file(component, MAX_BINARY)),
         'functions': selected, 'coreModules': [{'digest': digest(body), 'size': len(body)} for body in before],
         'coreBytesUnchanged': True, 'publicApplicationGraphUnchanged': True, 'signedExecution': 'not-run'}
     write_json(compiler.commands.output/'internal-io-port.json', record)

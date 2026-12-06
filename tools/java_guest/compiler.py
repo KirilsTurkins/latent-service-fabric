@@ -361,6 +361,7 @@ class Compiler:
         copy_wit_tree(wit, staged)
         for package in dependencies(wit, self.platform): copy_wit_tree(package, staged / "deps" / package.name)
         standard_socket = None
+        named_socket = False
         if activation_profile:
             declared = wit_surface(json.loads(self.run("activation-profile-wit", "wasm-tools",
                 "component", "wit", staged, "--json")), world)
@@ -376,7 +377,18 @@ class Compiler:
                     raise ValueError("Java standard Socket requires the exact outbound-stream contract")
                 standard_socket = {"profile": "java-net-socket-tcp-v1", "transport": "tcp",
                     "interface": "latent:network/streams@0.1.0", "maximumTransferBytes": 16384,
-                    "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False}
+                    "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False,
+                    "stringHostConstructor": "publication-scoped-endpoint", "resolvedSocketAddress": "numeric-ipv4"}
+                named_socket = "latent:network-named-ipv4/addresses@0.1.0" in declared["imports"]
+                if named_socket:
+                    for contract, expected in {
+                        "latent:network-nonblocking/streams@0.2.0": "a8eda58383c9ff86bbc9d4c3a310f553d0e03ff394afdab76c4141e14596f491",
+                        "latent:network-named-ipv4/addresses@0.1.0": "c22daf5164f9fd2d610a1e46744e8671e5355062317f52f0f1596e1d6c27d39e",
+                    }.items():
+                        surface = declared["imports"].get(contract)
+                        if hashlib.sha256(canonical(surface)).hexdigest() != expected:
+                            raise ValueError("Java named Socket requires the exact " + contract + " contract")
+                    standard_socket["resolvedSocketAddress"] = "publication-scoped-named-ipv4"
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)
@@ -479,6 +491,8 @@ class Compiler:
                 write_json(destination / 'http-phase-source-profile.json', http_phase_record)
         if standard_socket is not None:
             socket_sources = snapshot(self.sdk / "socket/dev")
+            if named_socket:
+                socket_sources["latent/guest/socket/HostnameLookup.java"] = read_file(self.sdk / "socket/named/HostnameLookup.java")
             for name, data in socket_sources.items():
                 target = java_root / "dev" / name
                 if target.exists(): raise ValueError("Java standard Socket source collision")

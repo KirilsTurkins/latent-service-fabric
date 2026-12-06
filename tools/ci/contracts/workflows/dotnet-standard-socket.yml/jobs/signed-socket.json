@@ -1,0 +1,96 @@
+{
+  "definition": {
+    "env": {
+      "CARGO_INCREMENTAL": "0",
+      "CARGO_PROFILE_DEV_DEBUG": "0",
+      "PYTHONDONTWRITEBYTECODE": "1"
+    },
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
+    "name": "NativeAOT TcpClient against the installed TCP provider",
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+        }
+      },
+      {
+        "uses": "actions/setup-python",
+        "with": {
+          "python-version": "3.13.17"
+        }
+      },
+      {
+        "uses": "dtolnay/rust-toolchain",
+        "with": {
+          "targets": "wasm32-unknown-unknown"
+        }
+      },
+      {
+        "uses": "Swatinem/rust-cache",
+        "with": {
+          "cache-all-crates": false,
+          "cache-bin": false,
+          "cache-on-failure": false,
+          "cache-targets": true,
+          "cache-workspace-crates": false,
+          "key": "ubuntu-24.04",
+          "prefix-key": "lsf-ci-dependencies-v2",
+          "save-if": false,
+          "shared-key": "host-correctness"
+        }
+      },
+      {
+        "uses": "actions/setup-dotnet",
+        "with": {
+          "dotnet-version": "10.0.100"
+        }
+      },
+      {
+        "uses": "bytecodealliance/actions/wasm-tools/setup",
+        "with": {
+          "version": "1.256.0"
+        }
+      },
+      {
+        "name": "Install the normal captured compiler isolation boundary",
+        "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes protobuf-compiler pkg-config libssl-dev bubblewrap libgdbm6t64 libreadline8t64 libsqlite3-0 liblttng-ust1t64 libtcl8.6 libtk8.6\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
+      },
+      {
+        "name": "Prepare the pinned compiler and current small closed-runtime adapters",
+        "run": "curl --fail --location --max-time 180 \\\n  https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz \\\n  --output \"$RUNNER_TEMP/wasi-sdk.tar.gz\"\nprintf '%s  %s\\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 \"$RUNNER_TEMP/wasi-sdk.tar.gz\" | sha256sum --check --strict\ntar -xzf \"$RUNNER_TEMP/wasi-sdk.tar.gz\" -C \"$RUNNER_TEMP\"\npython3 tools/install_guest_bindgen.py \"$RUNNER_TEMP/dotnet-socket-bindgen\"\nexport PATH=\"$RUNNER_TEMP/dotnet-socket-bindgen:$PATH\"\nprintf '%s\\n' \"$RUNNER_TEMP/dotnet-socket-bindgen\" >> \"$GITHUB_PATH\"\npython3 tools/dotnet_capsule.py install-tools \"$RUNNER_TEMP/dotnet-socket-tools\" \\\n  --wasi-sdk \"$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "native",
+        "name": "Build this checkout's CLI, signer, packagers and installed TCP node",
+        "run": "set -euo pipefail\ncargo build --locked -p latent-packaging --example capsule_contracts --example package\ncargo build --locked -p latent-policy --example capsule_authoring\ncargo build --locked -p latent --bin latent\ncargo build --locked -p latentd --bin latentd --features development-outbound-streams\nmkdir -m 700 \"$RUNNER_TEMP/dotnet-socket-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/dotnet-socket-native/\"\n",
+        "shell": "bash"
+      },
+      {
+        "id": "signed-socket",
+        "name": "Pack and review the outside NuGet assembly, then execute stock and signed sockets",
+        "run": "python3 -B tools/qualify_dotnet_standard_socket.py --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" --output \"$RUNNER_TEMP/dotnet-standard-socket\""
+      },
+      {
+        "if": "always()",
+        "name": "Retain the component identity, compiler selection and signed outcomes",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "warn",
+          "name": "dotnet-standard-socket-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/dotnet-standard-socket/authoring/BUILD-*.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/package-inputs.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n${{ runner.temp }}/dotnet-standard-socket/qualified.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/runtime-profile.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/internal-io-port.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n",
+          "retention-days": 7
+        }
+      }
+    ],
+    "timeout-minutes": 65
+  },
+  "jobId": "signed-socket",
+  "kind": "job",
+  "reviewReason": "Compile this checkout and exercise an offline NuGet TCP client against the signed, publication-scoped node.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/dotnet-standard-socket.yml"
+}

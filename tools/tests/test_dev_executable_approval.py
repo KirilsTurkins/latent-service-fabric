@@ -474,6 +474,38 @@ class PrivateRequestViewer(RequestFixture, unittest.TestCase):
     def setUp(self):
         self.prepare_viewer('rust')
 
+    def test_selected_wasip2_c_tools_match_both_the_granted_paths_and_reviewed_distribution(self):
+        from tools import rust_compiler_environment as profile
+
+        value = copy.deepcopy(self.compiler)
+        rows = [{'path': path, 'digest': common.digest(path.encode()), 'size': 7}
+                for path in sorted(profile.TARGET_C_TOOLS.values())]
+        by_path = {row['path']: row for row in rows}
+        value['distributions'][profile.TARGET_C_DISTRIBUTION] = rows
+        for name, path in profile.TARGET_C_TOOLS.items():
+            value['tools'][name] = {'name': name, 'digest': by_path[path]['digest'], 'size': 7}
+        scalar = {'digest': A, 'size': 1}
+        paths = {key: {'tool': owner} if owner else {'owner': 'owned-workspace', 'relativeDigest': A}
+                 for key, owner in {**profile.RUST_ENVIRONMENT_PATHS, **profile.TARGET_C_PATHS}.items()}
+        value['declaredEnvironment'] = {'formatVersion': 1, 'profile': profile.TARGET_C_PROFILE,
+            'scalars': dict.fromkeys(profile.RUST_ENVIRONMENT_SCALARS, scalar), 'paths': paths}
+        with patch.object(profile, 'TARGET_C_DIGEST', common.digest(canonical(rows))):
+            self.assertEqual(viewer._compiler(value), value)
+            for change in ('changed-file', 'wrong-tool', 'missing-archiver', 'wrong-profile', 'unrelated-child'):
+                invalid = copy.deepcopy(value)
+                if change == 'changed-file':
+                    invalid['distributions'][profile.TARGET_C_DISTRIBUTION][0]['size'] += 1
+                elif change == 'wrong-tool':
+                    invalid['tools']['wasi-p2-cc']['digest'] = B
+                elif change == 'missing-archiver':
+                    del invalid['declaredEnvironment']['paths']['AR_wasm32_wasip2']
+                elif change == 'wrong-profile':
+                    invalid['declaredEnvironment']['profile'] = 'rust-captured-environment-v1'
+                else:
+                    invalid['declaredEnvironment']['paths']['CC'] = {'tool': 'wasi-p2-cc'}
+                with self.subTest(change=change), self.assertRaises(common.DevError):
+                    viewer._compiler(invalid)
+
     def test_explicit_private_view_recomputes_real_producer_without_approval_or_source_mutation(self):
         watched = [self.original / 'latent.project.json', self.original / 'app/sdk-lock.json',
                    self.working / 'latent.project.json', self.working / 'app/sdk-lock.json',

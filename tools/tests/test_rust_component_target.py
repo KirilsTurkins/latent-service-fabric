@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,8 @@ from tools import rust_application_dependencies as dependencies
 from tools import rust_capsule_build as compiler
 from tools import rust_capsule_project as project
 from tools import rust_standard_logging_inputs as runtime
+from tools import rust_wasi_socket as socket_runtime
+from tools import rust_wasi_socket_compose as compose
 
 
 class ComponentTargetTests(unittest.TestCase):
@@ -36,6 +39,67 @@ class ComponentTargetTests(unittest.TestCase):
         del config['target']
         files['capsule-project.json'] = json.dumps(config).encode()
         self.assertEqual(compiler.validate_project(files)[0], config)
+
+    def test_wasi_socket_selects_the_shipped_target_and_declares_its_host_interfaces(self):
+        owner = project.create(self.root / 'sockets', 'greeting', runtime_profile=runtime.WASI_TCP)
+        files = project.snapshot(owner)
+        config, _ = compiler.validate_project(files)
+        self.assertEqual(config['target'], 'wasm32-wasip2')
+        self.assertEqual(config['runtimeProfile'], runtime.WASI_TCP)
+        for interface in (b'latent:network/streams@0.1.0', b'latent:network-nonblocking/streams@0.2.0',
+                          b'latent:clock/monotonic@0.1.0', b'latent:random/random@0.1.0'):
+            self.assertIn(b'import ' + interface, files['wit/world.wit'])
+        self.assertIn(b'greet: async func(', files['wit/world.wit'])
+        config['target'] = project.COMPONENT_TARGET
+        files['capsule-project.json'] = json.dumps(config).encode()
+        with self.assertRaisesRegex(ValueError, 'cargo-target-profile-not-maintained'):
+            compiler.validate_project(files)
+
+    def test_wall_clock_and_system_entropy_are_a_separate_wasi_selection(self):
+        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+            with self.subTest(profile=profile):
+                app = project.create(self.root / profile, 'greeting', runtime_profile=profile)
+                files = project.snapshot(app)
+                config, _ = compiler.validate_project(files)
+                self.assertEqual((config['runtimeProfile'], config['target']), (profile, 'wasm32-wasip2'))
+                wall = b'import latent:clock/wall@0.1.0;'
+                self.assertEqual(wall in files['wit/world.wit'], profile == runtime.WASI_WALL_ENTROPY)
+                for capability in ('random/random', 'clock/monotonic'):
+                    self.assertIn(('import latent:' + capability + '@0.1.0;').encode(), files['wit/world.wit'])
+                source = self.root / ('provider-' + profile)
+                socket_runtime.stage(source, profile=profile)
+                self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile == runtime.WASI_WALL_ENTROPY)
+                self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile == runtime.WASI_WALL_ENTROPY)
+
+    def test_original_numeric_kit_requires_its_original_provider_composer_and_profile(self):
+        current = {'profile': runtime.WASI_TCP, 'recipeDigest': 'current', 'component': 'numeric', 'composer': 'wac'}
+        original = {**current, 'recipeDigest': socket_runtime.ORIGINAL_NUMERIC_RECIPE}
+        def verify(profile, receipt, actual):
+            kit = SimpleNamespace(path=self.root, profile=profile, receipt=receipt)
+            with patch.object(compose, 'observe', return_value=dict(actual)), patch.object(compose, 'read_json', return_value=receipt):
+                compose.Runtime.check(kit)
+        verify(runtime.WASI_TCP, current, current)
+        verify(runtime.WASI_TCP, original, current)
+        previous = {
+            runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
+                'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
+                'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8'},
+            runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
+                'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228'},
+        }
+        for profile, recipes in previous.items():
+            selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
+            other = runtime.WASI_TCP if profile == runtime.WASI_WALL_ENTROPY else runtime.WASI_WALL_ENTROPY
+            for recipe in recipes:
+                with self.subTest(profile=profile, recipe=recipe):
+                    verify(profile, {**selected, 'recipeDigest': recipe}, selected)
+                    with self.assertRaisesRegex(ValueError, 'prepared-runtime-changed'):
+                        verify(other, {**selected, 'profile': other, 'recipeDigest': recipe}, {**selected, 'profile': other})
+        for key in ('profile', 'recipeDigest', 'component', 'composer'):
+            with self.subTest(changed=key), self.assertRaisesRegex(ValueError, 'prepared-runtime-changed'):
+                verify(runtime.WASI_TCP, {**original, key: 'unrecognized'}, current)
+        with self.assertRaisesRegex(ValueError, 'prepared-runtime-changed'):
+            verify(runtime.WASI_WALL_ENTROPY, original, {**current, 'profile': runtime.WASI_WALL_ENTROPY})
 
     def test_project_and_captured_graph_reject_host_and_unqualified_component_targets(self):
         path = self.project / 'capsule-project.json'

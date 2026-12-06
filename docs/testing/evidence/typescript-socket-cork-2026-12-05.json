@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-05",
+  "nativeBase": "83b4521ed8157bd09a5a8b1cd7e92635c61d08d1",
+  "component": "sha256:c781aa814b5ced182e66e6b891cdd342b56902d0ce0aa1c6844bda52a952567b",
+  "componentBytes": 12564160,
+  "runtimeSelection": "sha256:32898156601d107fbd8001e70dd3bd5cb2cd76aa9b40aebecc0f21302e9b6e47",
+  "publishedClient": {
+    "name": "is-port-reachable",
+    "version": "4.0.0",
+    "source": "sha256:fc6a33a992f5459fe68689b076a9d753f7e88e4e0285a6c916c66d31a5c8470a"
+  },
+  "guestSource": "sha256:1dea2ff69ea279f8a04ee5b8b28998f0cb89d08e8a6ffde3c1e62e882d2bc457",
+  "runtimeSource": "sha256:ee72ba27b932f5a90e1a05494c8a35f061e31ea528c9b94a3157daa29384de83",
+  "stockLoopback": {
+    "version": "v24.22.3",
+    "nestedDepth": 2,
+    "afterUncorkDepth": 1,
+    "heldWireBytes": 0,
+    "heldQueueBytes": 4,
+    "wireBytes": 4,
+    "reply": "q",
+    "afterEndDepth": 0
+  },
+  "signedCases": [
+    {
+      "case": "node-net-echo",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "publicErrorCode": "none",
+      "cpuFuel": 626944567,
+      "peakMemoryBytes": 12045890,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-sibling",
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "publicErrorCode": "none",
+      "cpuFuel": 813793744,
+      "peakMemoryBytes": 12189317,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-denied",
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "publicErrorCode": "none",
+      "cpuFuel": 86455234,
+      "peakMemoryBytes": 9804221,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-destroy",
+      "status": "succeeded",
+      "outboundRequests": 2,
+      "publicErrorCode": "none",
+      "cpuFuel": 728081636,
+      "peakMemoryBytes": 12189317,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-unclosed",
+      "status": "failed-with-unclosed-stream-owners",
+      "outboundRequests": 2,
+      "publicErrorCode": "guest-trap",
+      "cpuFuel": 613267112,
+      "peakMemoryBytes": 12189323,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-fresh",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "publicErrorCode": "none",
+      "cpuFuel": 626944567,
+      "peakMemoryBytes": 12045896,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-published-granted",
+      "status": "succeeded",
+      "outboundRequests": 1,
+      "publicErrorCode": "none",
+      "cpuFuel": 479283026,
+      "peakMemoryBytes": 9962756,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-published-denied",
+      "status": "succeeded",
+      "outboundRequests": 0,
+      "publicErrorCode": "none",
+      "cpuFuel": 122922816,
+      "peakMemoryBytes": 9821453,
+      "limits": "node-net-reference-t32-q32-n128-v1",
+      "outstandingOwnersAfterRoot": 0
+    }
+  ],
+  "signedObservations": [
+    {
+      "case": "node-net-paused-payload",
+      "outboundRequests": 2,
+      "guestResult": "node-net:paused-payload:pass",
+      "cpuFuel": 983702238,
+      "peakMemoryBytes": 12189359,
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-shared-write-budget",
+      "outboundRequests": 2,
+      "guestResult": "node-net:shared-write-budget:pass",
+      "peerBytes": [
+        65535,
+        1
+      ],
+      "cpuFuel": 865548215,
+      "peakMemoryBytes": 10065245,
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-address-literals",
+      "outboundRequests": 0,
+      "guestResult": "node-net:address-literals:12",
+      "peerConnections": 0,
+      "cpuFuel": 21246165,
+      "peakMemoryBytes": 9795145,
+      "outstandingOwnersAfterRoot": 0
+    },
+    {
+      "case": "node-net-terminal-write-budget",
+      "outboundRequests": 1,
+      "guestResult": "node-net:terminal-write-budget:pass",
+      "peerBytes": 0,
+      "peerConnections": 1,
+      "cpuFuel": 185532555,
+      "peakMemoryBytes": 9938299,
+      "outstandingOwnersAfterRoot": 0
+    }
+  ],
+  "supportedKernelRetirementQualified": false
+}

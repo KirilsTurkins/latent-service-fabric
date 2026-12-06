@@ -15,6 +15,25 @@ from tools import rust_capsule_project as project
 from tools import rust_standard_logging_inputs as standard
 
 
+class PrintedAuthoringGuideTests(unittest.TestCase):
+    def test_six_numbered_tutorial_steps_own_their_bash_commands(self):
+        from tools.qualify_rust_capsules import guide_steps
+
+        for language in ("rust", "c", "typescript", "go", "java", "dotnet"):
+            with self.subTest(language=language):
+                document = project.ROOT / f"docs/component-development/{language}-authoring.md"
+                steps = guide_steps(document.read_text(encoding="utf-8"))
+                self.assertEqual(len(steps), 6)
+                self.assertIn("new ", steps[0])
+        titles = [f"## {n}. Step {n}\n```bash\ncommand-{n}\n```\n" for n in range(1, 7)]
+        reference = "## Optional profile\n```bash\nextra-command\n```\n"
+        self.assertEqual(guide_steps("".join(titles) + reference), [f"command-{n}\n" for n in range(1, 7)])
+        for broken in (titles[:-1], [titles[0], *titles], [titles[0].replace("bash", "sh"), *titles[1:]],
+                       [titles[0] + "```bash\nsecond-command\n```\n", *titles[1:]]):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                guide_steps("".join(broken) + reference)
+
+
 class RustFaultFuelBudgetTests(unittest.TestCase):
     def exercise(self, language="rust", ceiling=100_000_000, fault=None):
         from types import SimpleNamespace

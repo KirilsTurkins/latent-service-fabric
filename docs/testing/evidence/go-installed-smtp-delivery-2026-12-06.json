@@ -1,0 +1,483 @@
+{
+  "schemaVersion": "latent.go.published-smtp.installed-delivery.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "Two source captures at independent module paths. Each stock Linux and signed guest executable ran the actual go-smtp SendMail client with an RxGo and backoff worker before connecting. The second build reused only the reviewed module downloads.",
+  "compilerProfile": "go-component-activation-v7",
+  "nativeSource": "f8712a1b5da3ef117cf9e41986dfaacf479c1611",
+  "sourceDigests": {
+    "tools/go_native_reference.py": "sha256:2a37d691bc86af48f5bb73cfd14bd50206e2f1edb3d0cf262ec61989fb13f196",
+    "tools/go_smtp_delivery_reference.py": "sha256:64384eb3eea1e871cb5a7ef22d77c4c7527c9142f1eaa052bd749ea7a9e10df3",
+    "tools/go_outside_smtp.py": "sha256:815b0c088abb4ee15ed4a936907eeb55df4c429c17d3c6064107abbcf5c29160",
+    "tools/qualify_installed_go_smtp.py": "sha256:f45ce1810dc21e0120be0a9727b54c5c815036485f4de629ca4158408e0bbaab",
+    "tools/qualify_go_outside_smtp.py": "sha256:e96df60c6dbb4174c16d9fd8298d27d972e16c44e99ce92b58214d1a55af39e8",
+    "tools/installed_smtp_tls_peer.py": "sha256:09145ffebeff1020afe93d482db7b94ea31f43d8867f8538f5a6f663212ecb59",
+    "tools/installed_smtp_rotation.py": "sha256:2a60ffbca4cedf397a467dcd805bb3fde8b4e0f0a9e4ee17ac657bc38f675d0e",
+    "sdk/go-guest/runtime/published-smtp-conformance/main.go": "sha256:9b7d09bb8732041c78bb700a8c79e831ce2479ce9d6f01373e799f4968a32fc2",
+    "sdk/go-guest/runtime/published-smtp-conformance/go.mod": "sha256:de1b80cb453e0037941105b54648df0d82e5ae3fb22fd0d61002fb0b5e90f392",
+    "sdk/go-guest/runtime/published-smtp-conformance/go.sum": "sha256:8383e8bd81958454e96c9b65d9c0c716757392a83a4e67a648f5eca264371925"
+  },
+  "stockGoArchive": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+  "stockGo": {
+    "sha256": "sha256:de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050",
+    "bytes": 17256487
+  },
+  "originalGoRuntimeSources": {
+    "runtime/proc.go": "sha256:40d15ce858cf058cff92606001a29ee1689db88c121a2f0c283163a0d64a7375",
+    "net/dial.go": "sha256:b1213168e51f9daa3ad11c8e1612144dc430d681b62c9a4c3e3292136d8997fd",
+    "crypto/tls/handshake_client.go": "sha256:ae3719b4cd6925b3e2689a21422865ce99611d097d727f9dc939c031f0ea703b",
+    "crypto/x509/verify.go": "sha256:a239364c8fd240db693be8ec4f82e84958d9b4e4f265ff3923499e2161a34d86"
+  },
+  "dependencies": [
+    {
+      "module": "github.com/emersion/go-smtp",
+      "version": "v0.26.0",
+      "path": "client.go",
+      "digest": "sha256:a1d60f1e4499c13ea5195e89067ea067d98d4024892cf67063950f7555f1e19b",
+      "size": 27753
+    },
+    {
+      "module": "github.com/emersion/go-sasl",
+      "version": "v0.0.0-20241020182733-b788ff22d5a6",
+      "path": "sasl.go",
+      "digest": "sha256:8ebb9e2fa76be5f335df941f439d3dcd8e438f3433b5e2b4830c04905efc1897",
+      "size": 1760
+    },
+    {
+      "module": "github.com/reactivex/rxgo/v2",
+      "version": "v2.5.0",
+      "path": "observable_operator.go",
+      "digest": "sha256:ea8113d12a6cee90ad0de05dbf4c8d680091ef931b77b68226cb7f238b8e786b",
+      "size": 79102
+    },
+    {
+      "module": "github.com/cenkalti/backoff/v4",
+      "version": "v4.3.0",
+      "path": "timer.go",
+      "digest": "sha256:573cf5acb47aed687ec55dededb00a18ad82429ee9ad0e9ca60c4872197a2c89",
+      "size": 750
+    }
+  ],
+  "nativeBinaries": {
+    "latent": "sha256:40a0c97aa320f7f94df055b15d5305cba9641b84f848cd8ec3ff980666281567",
+    "latentd": "sha256:786526a1b78dc388246ca20ad2fc58c954a6437cd337dabbef18c2f022e1c8a2",
+    "capsule_authoring": "sha256:6b9ad222509bfe394887a1028fba7cd7ad4009e70cf2168fd8fce02756a89f1b"
+  },
+  "runtimeLimits": {
+    "tasks": 16,
+    "executors": 2,
+    "queuedWork": 16,
+    "waits": 4,
+    "timers": 2,
+    "results": 2,
+    "nativeOwners": 2
+  },
+  "builds": [
+    {
+      "outsideLibrary": {
+        "module": "outside.example.test/mail-client",
+        "version": "v0.0.0",
+        "artifact": "go-module/551e121aea9f9580b4941099",
+        "sourceDigest": "sha256:9b7d09bb8732041c78bb700a8c79e831ce2479ce9d6f01373e799f4968a32fc2",
+        "moduleManifestDigest": "sha256:dd14ac6eb7cbfdebe95572f98c52b47b9b0f2e7a631a2624fdcd9b3d522c6dad",
+        "entrySourceDigest": "sha256:a1d3f4d66e33a7b8b7016278dca685cc7b6741cf1a45bb447c060da01cc4b476",
+        "originalDirectoryRemovedBeforeBuild": true
+      },
+      "component": {
+        "sha256": "sha256:823229c2c24920878febafb16def3a61f726e798dc73dea99183542f3accb235",
+        "bytes": 10521653
+      },
+      "referenceBinary": {
+        "sha256": "sha256:127584a418af580c3f92177fd4d41d9a1290a4ae4af45c7081c5cd8bdaa3ffdb",
+        "bytes": 9286144
+      },
+      "referenceHarness": "sha256:ceebd3394bb01b212bcfa82200d10be565d88da622d37324879d3c74370c8d47",
+      "dependencyLock": "sha256:13e3295559774818b01a1202b6d444e7ffd5822b63b5d67bc0888828417da25d",
+      "nativeGraph": "sha256:8ac0dfdc541d4901bac08533d7b77e16d25d1dd58c9c0ebe50a81c70ce7285ce",
+      "buildObservation": "sha256:df9e0e20b5a4685bf96767a5195dc2f5e402539b60cc05bb04781d30d0f136f6",
+      "cases": [
+        {
+          "case": "missing-grant",
+          "value": null,
+          "errorCode": "permission-denied",
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "0",
+          "outboundRequests": 0
+        },
+        {
+          "case": "http-get-only",
+          "value": [
+            "published-smtp-stream-denied"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "6084145",
+          "outboundRequests": 0
+        },
+        {
+          "case": "allowed",
+          "value": [
+            "published-smtp-plain"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "6710450",
+          "outboundRequests": 1
+        },
+        {
+          "case": "alternate",
+          "value": [
+            "published-smtp-stream-denied"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "6117328",
+          "outboundRequests": 0
+        },
+        {
+          "case": "fresh-allowed",
+          "value": [
+            "published-smtp-plain"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "6717583",
+          "outboundRequests": 1
+        },
+        {
+          "case": "delivery-accepted",
+          "value": [
+            "published-smtp-delivery-acknowledged"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47662733",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "complete",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": true,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": true
+          }
+        },
+        {
+          "case": "delivery-recipient-refused",
+          "value": [
+            "published-smtp-delivery-error"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "46758461",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "recipient-refused",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": false,
+            "committedBytes": 0,
+            "committedDigest": null,
+            "acknowledged": false
+          }
+        },
+        {
+          "case": "delivery-reply-lost",
+          "value": [
+            "published-smtp-delivery-error"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47335060",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "committed-without-reply",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": false,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": false
+          }
+        },
+        {
+          "case": "delivery-fresh",
+          "value": [
+            "published-smtp-delivery-acknowledged"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47653114",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "complete",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": true,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": true
+          }
+        },
+        {
+          "case": "revoked",
+          "value": null,
+          "errorCode": "permission-denied",
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "0",
+          "outboundRequests": 0
+        }
+      ],
+      "originalLostDeliveryJournal": {
+        "pairedOperations": 24,
+        "committed": {
+          "connect": 1,
+          "read": 11,
+          "write": 11,
+          "close": 1
+        },
+        "unknownOutcomes": 0,
+        "retainedJournal": "sha256:18d4515b325517a4b9dc4fb9d80af94ef722e8b25e5e6911f8e9ffc493e81232"
+      },
+      "acceptedConnections": 6,
+      "alternateConnections": 0,
+      "streamOwners": 0,
+      "quarantinedConnections": 0,
+      "cleanShutdown": true
+    },
+    {
+      "outsideLibrary": {
+        "module": "owner.invalid/renamed-smtp",
+        "version": "v0.0.0",
+        "artifact": "go-module/d1b067947f2684a439c3dd20",
+        "sourceDigest": "sha256:9b7d09bb8732041c78bb700a8c79e831ce2479ce9d6f01373e799f4968a32fc2",
+        "moduleManifestDigest": "sha256:83a40a74e2d4d8f3e796871a97fda10b71f3f3e7d519a2494e97ff8c2403ab76",
+        "entrySourceDigest": "sha256:5c72196fd4608b4d13d2655cfa7baa423e71bb74a21eff7fcdba118689f0baa0",
+        "originalDirectoryRemovedBeforeBuild": true
+      },
+      "component": {
+        "sha256": "sha256:e853283ca365318259ba9cc8800b854a77932d177a80d4d6d81ca1033d840612",
+        "bytes": 10521559
+      },
+      "referenceBinary": {
+        "sha256": "sha256:4b15967b94012114481757467be157d06e8e61439ba98957c1fbe075de4ea05b",
+        "bytes": 9285508
+      },
+      "referenceHarness": "sha256:ceebd3394bb01b212bcfa82200d10be565d88da622d37324879d3c74370c8d47",
+      "dependencyLock": "sha256:b607c8eaa4c81fa4a3e68fac918465cc4cbbeda9c6618ad86d22eff4a6763ba3",
+      "nativeGraph": "sha256:6a743e58e478aebf9060175c969d5426ba3ce89e613c9dc6e8f39d37f18fb626",
+      "buildObservation": "sha256:4efc1da50e639731a62d57178d5c38a8ed43bbf4e1d694a477df65ea690318f2",
+      "cases": [
+        {
+          "case": "missing-grant",
+          "value": null,
+          "errorCode": "permission-denied",
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "0",
+          "outboundRequests": 0
+        },
+        {
+          "case": "http-get-only",
+          "value": [
+            "published-smtp-stream-denied"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "6104403",
+          "outboundRequests": 0
+        },
+        {
+          "case": "allowed",
+          "value": [
+            "published-smtp-plain"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "6727724",
+          "outboundRequests": 1
+        },
+        {
+          "case": "alternate",
+          "value": [
+            "published-smtp-stream-denied"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "6113676",
+          "outboundRequests": 0
+        },
+        {
+          "case": "fresh-allowed",
+          "value": [
+            "published-smtp-plain"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "6706574",
+          "outboundRequests": 1
+        },
+        {
+          "case": "delivery-accepted",
+          "value": [
+            "published-smtp-delivery-acknowledged"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47660043",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "complete",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": true,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": true
+          }
+        },
+        {
+          "case": "delivery-recipient-refused",
+          "value": [
+            "published-smtp-delivery-error"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "46755106",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "recipient-refused",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": false,
+            "committedBytes": 0,
+            "committedDigest": null,
+            "acknowledged": false
+          }
+        },
+        {
+          "case": "delivery-reply-lost",
+          "value": [
+            "published-smtp-delivery-error"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47349325",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "committed-without-reply",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": false,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": false
+          }
+        },
+        {
+          "case": "delivery-fresh",
+          "value": [
+            "published-smtp-delivery-acknowledged"
+          ],
+          "errorCode": null,
+          "peerContacts": [
+            1,
+            0
+          ],
+          "cpuFuel": "47684235",
+          "outboundRequests": 1,
+          "peer": {
+            "phase": "complete",
+            "version": "TLSv1.3",
+            "noop": true,
+            "quit": true,
+            "committedBytes": 56,
+            "committedDigest": "a1632396ebd578ca2c9d8eb6178ecf8e78146f92a04ab942b9256986e230b256",
+            "acknowledged": true
+          }
+        },
+        {
+          "case": "revoked",
+          "value": null,
+          "errorCode": "permission-denied",
+          "peerContacts": [
+            0,
+            0
+          ],
+          "cpuFuel": "0",
+          "outboundRequests": 0
+        }
+      ],
+      "originalLostDeliveryJournal": {
+        "pairedOperations": 24,
+        "committed": {
+          "connect": 1,
+          "read": 11,
+          "write": 11,
+          "close": 1
+        },
+        "unknownOutcomes": 0,
+        "retainedJournal": "sha256:085f25af12a3155f251dcbb0fbec8cb6bf10dc33f51af83bb275a424eb6744d1"
+      },
+      "acceptedConnections": 6,
+      "alternateConnections": 0,
+      "streamOwners": 0,
+      "quarantinedConnections": 0,
+      "cleanShutdown": true
+    }
+  ],
+  "scope": "The controlled peer received the known DATA bytes once after the client lost the final SMTP reply. Each transport operation in that original activation has a corresponding committed broker outcome. The installed development provider reported zero live or quarantined stream owners. The measurements cover this Linux fixture and these two component builds."
+}
