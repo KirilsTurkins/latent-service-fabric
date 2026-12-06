@@ -278,6 +278,12 @@ Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wir
 separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
 their target aliases and the absence of unsupported STREAMS band events. [Signed SMTP and stock results](evidence/c-libcurl-smtp-2026-12-05.json)
 
+The authenticated libcurl fixture allows ten seconds for the complete transfer and fifteen seconds
+for the signed invocation. Its installed stream has a two-second idle limit and a ten-second absolute
+limit. Three independent nodes each passed all 31 cases. A wrong hostname returned curl error 60,
+a wrong pin returned error 90, and a fresh SMTP transaction still delivered after the preceding
+transaction lost its final reply. [Bounded HTTPS and STARTTLS runs](evidence/c-libcurl-authenticated-transfer-deadlines-2026-12-06.json)
+
 ## Remaining completion gates
 
 The full issue still requires implementation-backed language/default-path

@@ -54,6 +54,7 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
         # Fund one 96 MiB verification and both bounded 8 MiB inputs in
         # this two-entry fixture. The engine still reserves the real bytes.
         settings['cache']['sourceBytes'] = (96 + 2 * 8) * 1024 * 1024
+        settings['execution']['maximumWallTimeMillis'] = 15000
     providers['activationRuntime'] = {
         'identity': {'id': 'c-activation', 'service': 'c-runtime-host', 'tenant': 'examples', 'epoch': 1},
         'limits': dict(c_thread_runtime_fixture.LIMITS), 'nativeThreads': True}
@@ -75,7 +76,8 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
                 'resolution': (named_resolvers or {}).get(destination['host'],
                     {'kind': 'static', 'addresses': ['127.0.0.1']})}
                 for destination in (endpoint, *additional_endpoints)],
-                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000,
+                           'absoluteTimeoutMillis': 10000 if threading_profile == LARGE_LIBRARY_PROFILE else 5000}}},
         'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': consumer_service,
             'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     stream.prepare_configuration(base, record, prepared, binary, development_profile=True)

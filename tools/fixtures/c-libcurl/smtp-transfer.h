@@ -40,7 +40,7 @@ static struct smtp_result smtp_upload(const char *url, const struct tls_peer *pe
     } else {
         result.code = curl_easy_setopt(easy, CURLOPT_URL, url);
         if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-        if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, peer ? 4000L : 2500L);
+        if (!result.code) result.code = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, 2500L);
 #ifdef LSF_C_GUEST_TLS
         if (!result.code && peer) result.code = curl_easy_setopt(easy, CURLOPT_USE_SSL, (long)CURLUSESSL_ALL);
         if (!result.code && peer) result.code = verify_tls_peer(easy, peer);

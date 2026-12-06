@@ -45,7 +45,7 @@ def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
     project = c_capsule_project.create(project, 'greeting', threading_profile=profile,
                                        header_profile=closed_headers.PROFILE, runtime_profile=runtime)
     cfg = read_json(project / 'capsule-project.json')
-    cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
+    cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=15000 if guest_tls else 5000,
                          cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=4 if named_ipv4 else 2)
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))

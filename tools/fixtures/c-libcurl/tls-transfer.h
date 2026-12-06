@@ -41,7 +41,6 @@ static struct tls_response tls_fetch(unsigned port, const struct tls_peer *peer)
     LSF_TLS_OPTION(CURLOPT_URL, url);
     response.code = verify_tls_peer(easy, peer);
     if (response.code != CURLE_OK) goto finish;
-    LSF_TLS_OPTION(CURLOPT_TIMEOUT_MS, 4000L);
     LSF_TLS_OPTION(CURLOPT_NOSIGNAL, 1L);
     LSF_TLS_OPTION(CURLOPT_WRITEFUNCTION, tls_body);
     LSF_TLS_OPTION(CURLOPT_WRITEDATA, &response);

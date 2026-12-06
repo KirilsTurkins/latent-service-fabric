@@ -20,6 +20,8 @@ static CURLcode verify_tls_peer(CURL *easy, const struct tls_peer *peer) {
     if (!code) code = curl_easy_setopt(easy, CURLOPT_SSLVERSION, version);
     if (!code) code = curl_easy_setopt(easy, CURLOPT_CAINFO_BLOB, &ca);
     if (!code) code = curl_easy_setopt(easy, CURLOPT_PINNEDPUBLICKEY, peer->pin);
+    /* Bound the entire verified transfer, including the SMTP upgrade and final reply. */
+    if (!code) code = curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, 10000L);
     if (!code && peer->resolve) code = curl_easy_setopt(easy, CURLOPT_RESOLVE, peer->resolve);
     return code;
 }

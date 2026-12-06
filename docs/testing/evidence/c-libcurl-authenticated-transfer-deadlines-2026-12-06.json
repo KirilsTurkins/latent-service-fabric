@@ -1,0 +1,174 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceBase": "bcea855d4cf9411ea662e337d1e79f6dd6b4ddfe",
+  "component": {
+    "sha256": "sha256:5d61594f6e20143e3882ebc2f83fe6fa1bae5c5c861cebceaa1df71590046cd4",
+    "bytes": 1324279
+  },
+  "stockBinary": {
+    "sha256": "sha256:e4ae9b9765ab03d7c6e71ab0df9ec700a06b778fea246f30ad6fd67061618e7a",
+    "bytes": 1352520
+  },
+  "workloadDeadlineMillis": 10000,
+  "installedStreamAbsoluteMillis": 10000,
+  "installedStreamIdleMillis": 2000,
+  "invocationWallTimeMillis": 15000,
+  "httpsAndStarttlsReplays": [
+    {
+      "signedCases": 31,
+      "stockHttpsAgreements": 6,
+      "stockStarttlsAgreements": 8,
+      "selectedCases": {
+        "https-wrong-hostname": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 610288,
+          "contacts": 1
+        },
+        "https-wrong-root": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 608105,
+          "contacts": 1
+        },
+        "https-wrong-pin": {
+          "value": [
+            {
+              "err": "curl-90/http-0/"
+            }
+          ],
+          "wallTimeMicros": 1021485,
+          "contacts": 1
+        },
+        "starttls-reply-lost": {
+          "value": [
+            {
+              "err": "curl-56/smtp-354/upload-42"
+            }
+          ],
+          "wallTimeMicros": 2884950,
+          "contacts": 1
+        },
+        "starttls-fresh": {
+          "value": [
+            {
+              "ok": "curl-0/smtp-250/upload-42"
+            }
+          ],
+          "wallTimeMicros": 4714765,
+          "contacts": 1
+        }
+      }
+    },
+    {
+      "signedCases": 31,
+      "stockHttpsAgreements": 6,
+      "stockStarttlsAgreements": 8,
+      "selectedCases": {
+        "https-wrong-hostname": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 679912,
+          "contacts": 1
+        },
+        "https-wrong-root": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 657314,
+          "contacts": 1
+        },
+        "https-wrong-pin": {
+          "value": [
+            {
+              "err": "curl-90/http-0/"
+            }
+          ],
+          "wallTimeMicros": 1063243,
+          "contacts": 1
+        },
+        "starttls-reply-lost": {
+          "value": [
+            {
+              "err": "curl-56/smtp-354/upload-42"
+            }
+          ],
+          "wallTimeMicros": 2851878,
+          "contacts": 1
+        },
+        "starttls-fresh": {
+          "value": [
+            {
+              "ok": "curl-0/smtp-250/upload-42"
+            }
+          ],
+          "wallTimeMicros": 3702114,
+          "contacts": 1
+        }
+      }
+    },
+    {
+      "signedCases": 31,
+      "stockHttpsAgreements": 6,
+      "stockStarttlsAgreements": 8,
+      "selectedCases": {
+        "https-wrong-hostname": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 620696,
+          "contacts": 1
+        },
+        "https-wrong-root": {
+          "value": [
+            {
+              "err": "curl-60/http-0/"
+            }
+          ],
+          "wallTimeMicros": 589749,
+          "contacts": 1
+        },
+        "https-wrong-pin": {
+          "value": [
+            {
+              "err": "curl-90/http-0/"
+            }
+          ],
+          "wallTimeMicros": 1049701,
+          "contacts": 1
+        },
+        "starttls-reply-lost": {
+          "value": [
+            {
+              "err": "curl-56/smtp-354/upload-42"
+            }
+          ],
+          "wallTimeMicros": 3382617,
+          "contacts": 1
+        },
+        "starttls-fresh": {
+          "value": [
+            {
+              "ok": "curl-0/smtp-250/upload-42"
+            }
+          ],
+          "wallTimeMicros": 3225654,
+          "contacts": 1
+        }
+      }
+    }
+  ]
+}
