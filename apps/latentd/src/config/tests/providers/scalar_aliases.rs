@@ -216,3 +216,76 @@ fn activation_aliases_cannot_replace_limits_epoch_or_missing_registration() {
         .remove("activationRuntime");
     assert!(!accepted(&missing));
 }
+
+#[test]
+fn native_thread_alias_selects_only_an_installed_companion_and_its_own_scope() {
+    let mut value = runtime_document();
+    let contract = "latent:runtime-native/threads@0.1.0";
+    value["providers"]["activationRuntime"]["nativeThreads"] = json!(true);
+    value["providers"]["bindings"][0]["contract"] = json!(contract);
+    assert!(!accepted(&value));
+    value["providers"]["scalarAliases"][0]["nativeThreadsOnly"] = json!(true);
+    assert!(accepted(&value));
+    for (pointer, replacement) in [
+        ("/providers/activationRuntime/nativeThreads", json!(false)),
+        (
+            "/providers/bindings/0/contract",
+            json!(latent_core::activation_runtime::CAPABILITY),
+        ),
+        ("/providers/bindings/0/tenant", json!("examples")),
+        (
+            "/providers/bindings/0/providerService",
+            json!("runtime-host"),
+        ),
+        ("/providers/scalarAliases/0/nativeThreadsOnly", Value::Null),
+    ] {
+        let mut invalid = value.clone();
+        *invalid.pointer_mut(pointer).unwrap() = replacement;
+        assert!(!accepted(&invalid), "{pointer}");
+    }
+    let mut ordinary = document("context", "latent:context/context@0.1.0");
+    ordinary["providers"]["scalarAliases"][0]["nativeThreadsOnly"] = json!(true);
+    assert!(!accepted(&ordinary));
+
+    // The activation and native start interfaces may be selected independently
+    // for the same tenant and service. Each alias occupies one descriptor.
+    let mut activation = value["providers"]["scalarAliases"][0].clone();
+    activation["identity"]["id"] = json!("foreign-activation");
+    activation
+        .as_object_mut()
+        .unwrap()
+        .remove("nativeThreadsOnly");
+    value["providers"]["scalarAliases"]
+        .as_array_mut()
+        .unwrap()
+        .push(activation);
+    let mut binding = value["providers"]["bindings"][0].clone();
+    binding["name"] = json!("foreign-activation-binding");
+    binding["contract"] = json!(latent_core::activation_runtime::CAPABILITY);
+    binding["providerBinding"] = json!("foreign-activation-installed");
+    value["providers"]["bindings"]
+        .as_array_mut()
+        .unwrap()
+        .push(binding);
+    assert!(accepted(&value));
+    value["providers"]["scalarAliases"][1]["nativeThreadsOnly"] = json!(true);
+    assert!(!accepted(&value));
+}
+
+#[test]
+fn the_original_native_companion_and_every_alias_occupy_descriptor_slots() {
+    let mut value = runtime_document();
+    value["providers"]["activationRuntime"]["nativeThreads"] = json!(true);
+    value["providers"]["bindings"] = json!([]);
+    let aliases = value["providers"]["scalarAliases"].as_array_mut().unwrap();
+    aliases.clear();
+    // Two installed identities (HTTP and activation) plus one native companion.
+    for index in 0..11 {
+        aliases.push(json!({"source":"original", "nativeThreadsOnly":true, "identity":{
+            "id":format!("alias-{index}"),"tenant":format!("tenant-{index}"),"service":"runtime","epoch":7}}));
+    }
+    assert!(accepted(&value));
+    value["providers"]["scalarAliases"].as_array_mut().unwrap().push(json!({
+        "source":"original", "identity":{"id":"last", "tenant":"last", "service":"runtime", "epoch":7}}));
+    assert!(!accepted(&value));
+}

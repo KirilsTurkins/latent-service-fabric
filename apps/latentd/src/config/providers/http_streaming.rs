@@ -103,9 +103,7 @@ impl ConfiguredProviders {
     }
 
     pub(crate) fn validate_http_streaming_installations(&self) -> Result<(), PlatformError> {
-        if self.additional_http_streaming.capacity() > 16
-            || self.installation_identities().count() + self.scalar_aliases.len() > 14
-        {
+        if self.additional_http_streaming.capacity() > 16 || self.descriptor_count() > 14 {
             return Err(invalid("providers.additionalHttpStreaming.capacity"));
         }
         for http in self.http_streaming_installations() {

@@ -30,6 +30,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             &args[3..],
         );
     }
+    if args.len() == 4 && args[0] == "fixture-sign-client-and-recovery" {
+        return authoring::sign_client_and_recovery(
+            std::path::Path::new(&args[1]),
+            std::path::Path::new(&args[2]),
+            std::path::Path::new(&args[3]),
+        );
+    }
     if args.len() == 3 && args[0] == "demo-sign-neutral-resources" {
         return authoring::sign_neutral_resources(
             std::path::Path::new(&args[1]),

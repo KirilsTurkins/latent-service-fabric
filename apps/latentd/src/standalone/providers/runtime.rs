@@ -279,9 +279,12 @@ impl ProviderRuntime {
                 owner.registrations.push(registration);
                 if installation.native_threads {
                     let registration = scalar::native_threads(&broker, installation)?;
-                    // The new capability requires its own explicit binding and
-                    // grant. Existing activation aliases do not opt into it.
-                    providers.push(owner.record(&installation.identity, registration.reference()));
+                    owner.record_scalar(
+                        config,
+                        &installation.identity,
+                        &registration.reference(),
+                        &mut providers,
+                    );
                     owner.registrations.push(registration);
                 }
             }
@@ -521,7 +524,10 @@ impl ProviderRuntime {
     ) {
         providers.push(self.record(identity, reference.clone()));
         for alias in &config.scalar_aliases {
-            if alias.source == identity.id {
+            if alias.source == identity.id
+                && alias.native_threads_only
+                    == (reference.capability() == "latent:runtime-native/threads@0.1.0")
+            {
                 providers.push(self.record(&alias.identity, reference.clone()));
             }
         }
