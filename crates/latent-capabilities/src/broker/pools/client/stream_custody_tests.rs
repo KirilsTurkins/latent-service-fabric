@@ -234,6 +234,23 @@ async fn last_original_lease_request_wake_panic_retains_the_remaining_quota() {
     assert!(!observer.is_quiescent());
     assert_eq!(client.core.epoch.usage.requests.load(Ordering::Acquire), 1);
 
+    // Take the same paid entry before arranging either wake. The periodic
+    // progress path can legitimately skip an attempt under idle-lock contention.
+    let original = client
+        .idle
+        .lock()
+        .unwrap()
+        .pop_front()
+        .expect("paid stream");
+    let Retained::GuardedStreamConnection {
+        mut owner,
+        stream_retirement,
+    } = original
+    else {
+        panic!("expected the original guarded connection");
+    };
+    let custody = stream_retirement(owner.resource()).expect("original retirement guard");
+
     let (reached_tx, reached) = mpsc::channel();
     let (resume, held) = mpsc::channel();
     let first = Waker::from(Arc::new(Gate {
@@ -248,10 +265,9 @@ async fn last_original_lease_request_wake_panic_retains_the_remaining_quota() {
             .poll(&mut Context::from_waker(&first)),
         Poll::Pending
     ));
-    let runner = client.clone();
     let thread = std::thread::spawn(move || {
         catch_unwind(AssertUnwindSafe(|| {
-            runner.progress_original_stream_quarantine()
+            owner.retire_stream_with_guard_inner(custody, true)
         }))
     });
     reached.recv_timeout(Duration::from_secs(2)).unwrap();
