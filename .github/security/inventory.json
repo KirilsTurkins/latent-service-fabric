@@ -293,6 +293,20 @@
       "path": "sdk/rust-standard-runtime/stack-transform/Cargo.toml"
     },
     {
+      "absent_when_directory_missing": "sdk/rust-wasi-socket",
+      "isolated": true,
+      "kind": "cargo",
+      "lock": "sdk/rust-wasi-socket/Cargo.lock",
+      "manifest_sha256": "b3072a864f56aadaa57194b7dd39f554f55bb1c1c6a55869799b06bc97be0bf0",
+      "path": "sdk/rust-wasi-socket/Cargo.toml.in"
+    },
+    {
+      "absent_when_directory_missing": "tools/fixtures/rust-lettre",
+      "kind": "cargo-lock-template",
+      "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
+      "sha256": "028efedb8fc711dd392d9227582b0361d135aa6e73671afd86bf479cc4e5a0b3"
+    },
+    {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control/ContextControl.csproj",
