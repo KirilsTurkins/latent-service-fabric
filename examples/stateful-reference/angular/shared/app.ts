@@ -72,7 +72,14 @@ export class App {
   constructor() {
     inject(TransferState).set(PAGE_KEY, this.page);
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
-      this.client = new DraftClient(this.page.routes, {initialView: this.page.draft});
+      const draftId = this.page.draftId ?? this.page.draft?.draftId;
+      let recovery: {draftId: string; storage: Storage} | undefined;
+      try {
+        if (draftId) recovery = {draftId, storage: globalThis.sessionStorage};
+      } catch { /* A browser may disable tab storage. */ }
+      this.client = new DraftClient(this.page.routes, {initialView: this.page.draft, recovery});
+      this.originalRetained.set(this.client.pending !== undefined);
+      this.status.set(this.client.status);
     }
   }
   terminal() { return this.client?.canFinishOriginal() ?? false; }
