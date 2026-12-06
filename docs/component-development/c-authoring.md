@@ -200,6 +200,14 @@ as unsupported. The signed programme exercised sixteen calls with twenty-one
 primary requests, one POST mutation and zero alternate-origin contacts.
 [Signed redirect and accounting results](../testing/evidence/c-libfetch-relative-redirect-2026-12-04.json)
 
+The typed profile accepts credentials from the configured provider. A URL user
+or password, a netrc descriptor or an application authentication callback yields
+`FETCH_PROTO` and `ENOTSUP` before dispatch. The signed client sent an ordinary
+eight-byte `fetchReqHTTP` POST with its media type, one Content-Length and
+the provider's Authorization header. The peer committed the body once. Libfetch
+reported the 307 redirect to the application and a subsequent GET succeeded.
+[Signed requests and owner measurements](../testing/evidence/c-libfetch-protected-request-framing-2026-12-06.json)
+
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
 `FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
