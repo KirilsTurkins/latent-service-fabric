@@ -9,7 +9,20 @@ struct tls_pair {
     CURLcode outcome;
 };
 
-/* Use one original easy handle for both transfers. Libcurl owns its socket pool. */
+#define LSF_TLS_PAIR_MODES "rcfadmphnzso"
+#define LSF_COOKIE_MODES "mphnzso"
+
+static CURLcode configure_pair(CURL *easy, const struct tls_peer *peer, int enable_cookies) {
+    CURLcode code = verify_tls_peer(easy, peer);
+    if (!code) code = curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
+    if (!code) code = curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+    if (!code) code = curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, tls_body);
+    /* An empty string starts libcurl's in-memory engine without a cookie file. */
+    if (!code && enable_cookies) code = curl_easy_setopt(easy, CURLOPT_COOKIEFILE, "");
+    return code;
+}
+
+/* Libcurl owns both the socket pool and the cookie store on each easy handle. */
 static struct tls_pair tls_pair_fetch(unsigned port, const struct tls_peer *peer, char mode) {
     struct tls_pair result = {0};
     result.outcome = curl_global_init(CURL_GLOBAL_DEFAULT);
@@ -24,17 +37,28 @@ static struct tls_pair tls_pair_fetch(unsigned port, const struct tls_peer *peer
     result.outcome = curl_easy_setopt(easy, option, value); \
     if (result.outcome != CURLE_OK) goto finish; \
 } while (0)
-    result.outcome = verify_tls_peer(easy, peer);
+    int enable_cookies = mode != 'o' && strchr(LSF_COOKIE_MODES, mode) != NULL;
+    result.outcome = configure_pair(easy, peer, enable_cookies);
     if (result.outcome != CURLE_OK) goto finish;
-    LSF_PAIR_SET(CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
-    LSF_PAIR_SET(CURLOPT_NOSIGNAL, 1L);
-    LSF_PAIR_SET(CURLOPT_WRITEFUNCTION, tls_body);
     for (unsigned i = 0; i < 2; ++i) {
         const char *host = "second.test";
-        if (i && mode == 'a') host = "redirect.test";
+        if (i && (mode == 'a' || mode == 'h')) host = "redirect.test";
         if (i && mode == 'd') host = "denied.test";
+        if (i && mode == 'n') {
+            curl_easy_cleanup(easy);
+            easy = curl_easy_init();
+            if (!easy) {
+                result.outcome = CURLE_OUT_OF_MEMORY;
+                goto finish;
+            }
+            result.outcome = configure_pair(easy, peer, enable_cookies);
+            if (result.outcome != CURLE_OK) goto finish;
+        }
+        if (i && mode == 'z') LSF_PAIR_SET(CURLOPT_COOKIELIST, "ALL");
+        const char *scheme = i && mode == 's' ? "http" : "https";
+        const char *path = i && mode == 'p' ? "outside" : "pool";
         char url[96];
-        snprintf(url, sizeof(url), "https://%s:%u/pool/%u", host, port, i + 1);
+        snprintf(url, sizeof(url), "%s://%s:%u/%s/%u", scheme, host, port, path, i + 1);
         LSF_PAIR_SET(CURLOPT_URL, url);
         LSF_PAIR_SET(CURLOPT_WRITEDATA, &result.responses[i]);
         if (i && mode == 'f') LSF_PAIR_SET(CURLOPT_FRESH_CONNECT, 1L);

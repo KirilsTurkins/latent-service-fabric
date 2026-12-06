@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
     int follow = argc == 6 && !strcmp(argv[5], "redirect");
     char pair = 0;
     if (argc == 6 && !strncmp(argv[5], "pair-", 5) && strlen(argv[5]) == 6
-        && strchr("rcfad", argv[5][5])) pair = argv[5][5];
+        && strchr(LSF_TLS_PAIR_MODES, argv[5][5])) pair = argv[5][5];
     if (argc == 6 && !starttls && !follow && !pair) return 2;
     unsigned long port = strtoul(argv[1], NULL, 10);
     if (!port || port > 65535) return 2;

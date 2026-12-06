@@ -318,6 +318,7 @@ def main():
             responses = c_libcurl_https_responses.stock_cases(binary, materials['endpoint'])
             from tools import c_libcurl_https_pool
             pairs = c_libcurl_https_pool.stock_cases(binary, materials['endpoint'])
+            cookies = c_libcurl_https_pool.stock_cases(binary, materials['endpoint'], cases=c_libcurl_https_pool.COOKIE_CASES)
             smtp = c_libcurl_starttls.stock(binary, materials)
             result = execute_named(artifact, args.native, output, tls_materials=materials)
         observed = {row['case']: row for row in result['cases']}
@@ -336,7 +337,7 @@ def main():
                         and reference['peer'] == guest['peer'], 'c-libcurl-https-response-stock-guest-agreement')
         result['nativeHttpsResponses'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
                                           'cases': responses}
-        for reference in pairs:
+        for reference in (*pairs, *cookies):
             guest = observed[reference['case']]
             if reference['case'] == 'https-denied-second':
                 require(reference['peer']['contacts'] == 2 and guest['peer']['contacts'] == 1
@@ -346,6 +347,8 @@ def main():
                         and reference['peer'] == guest['peer'], 'c-libcurl-pool-stock-guest-agreement')
         result['nativeHttpsPool'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
                                      'cases': pairs}
+        result['nativeHttpsCookies'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                        'cases': cookies}
         for reference in smtp:
             guest = observed[reference['case']]
             require(reference['value'] == next(iter(guest['value'][0].values()))

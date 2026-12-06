@@ -90,9 +90,11 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
         command += mbedtls_options(Path('/mbedtls'))
     command.extend('-D' + option + '=OFF' for option in disabled)
     # The named-address qualification also uses upstream's SMTP upload path.
-    omitted = ('ALTSVC', 'COOKIES', 'DICT', 'FILE', 'FORM_API', 'FTP', 'GOPHER', 'HSTS',
+    omitted = ('ALTSVC', 'DICT', 'FILE', 'FORM_API', 'FTP', 'GOPHER', 'HSTS',
                'IMAP', 'LDAP', 'LDAPS', 'MIME', 'MQTT', 'NETRC', 'POP3', 'PROXY',
                'RTSP', 'SOCKETPAIR', 'TELNET', 'TFTP', 'WEBSOCKETS')
+    if tls_prefix is None:
+        omitted += ('COOKIES',)
     if not smtp:
         omitted += ('SMTP',)
     command.extend('-DCURL_DISABLE_' + option + '=ON' for option in omitted)

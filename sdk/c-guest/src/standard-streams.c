@@ -49,6 +49,19 @@ static struct descriptor descriptors[SLOT_COUNT];
 
 static int fail(int code) { errno = code; return -1; }
 
+#if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
+int __lsf_c_closed_rename(const char *old_path, const char *new_path) {
+    (void)old_path;
+    (void)new_path;
+    return fail(ENOTSUP);
+}
+
+int __lsf_c_closed_unlink(const char *path) {
+    (void)path;
+    return fail(ENOTSUP);
+}
+#endif
+
 static struct descriptor *find_descriptor(int fd) {
     if (fd < FIRST_FD || fd >= FIRST_FD + SLOT_COUNT) return NULL;
     struct descriptor *slot = &descriptors[fd - FIRST_FD];
