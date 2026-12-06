@@ -98,6 +98,28 @@ class StatefulReferenceDeployment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "require captured assets"):
             self.derive(effect_bindings=bindings)
 
+    def test_native_provider_inspection_distinguishes_event_configuration_and_idempotency(self):
+        assets, bindings = self.effect_source()
+        for family, key, asset, identity in (
+            ("http", "deferredHttp", deployment.HTTP_REQUIREMENTS, "endpointIncarnation"),
+            ("event", "deferredEvent", deployment.EVENT_REQUIREMENTS, "configurationDigest"),
+        ):
+            requirement = json.loads(assets[asset])
+            selected = bindings[key]
+            incarnation = selected["providerIncarnation"]
+            profile = {"provider": selected["providerId"], "adapter": requirement["adapter"],
+                       "payload_format": requirement["payloadFormat"], "intent_format": 1,
+                       "idempotency_profile": requirement["idempotencyProfile"]}
+            adapter = {identity: ("sha256:" if family == "event" else "") + incarnation, "profile": profile}
+            report = {"schemaVersion": f"latent.configured-{family}-effect-inspection.v1", "adapters": [adapter]}
+            deployment.verify_effect_inspection(family, json.dumps(report).encode(), selected, requirement)
+            wrong_identity = dict(selected, providerIncarnation=requirement["idempotencyProfile"].split(":", 1)[1])
+            with self.subTest(family=family), self.assertRaisesRegex(ValueError, "selected provider incarnation"):
+                deployment.verify_effect_inspection(family, json.dumps(report).encode(), wrong_identity, requirement)
+            report["adapters"].append(adapter)
+            with self.subTest(family=family), self.assertRaisesRegex(ValueError, "match one"):
+                deployment.verify_effect_inspection(family, json.dumps(report).encode(), selected, requirement)
+
     def effect_source(self):
         assets = {name: (self.project / name).read_bytes() for name in
                   (deployment.HTTP_REQUIREMENTS, deployment.EVENT_REQUIREMENTS)}
