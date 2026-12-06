@@ -44,6 +44,7 @@ Current action fields are:
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding`, optional `streamSequence` |
 | `inspect-inbox-delivery` | `binding`, `streamSequence` |
+| `review-inbox-poison` | `binding`, `operationId`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration`, `expectedAbort` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -115,10 +116,10 @@ to discover candidates or `inspect-payload-owners` with `reviewReclamation: true
 for a known object. Each discovery call visits up to 16 durable ownership heads.
 Follow `nextCursor` even if `candidates` is empty. Restart from the first page if
 the namespace view, tenant generation or checkpoint changes. A present
-`reclaimToken` identifies the object's physical generation
-and a known durable reference history with zero remaining owners. An object
-with any state, result, effect or snapshot owner, or without a known ownership
-history, has no token. The protected `reclaim-retired-payload` permission
+`reclaimToken` identifies the object's physical generation and a known
+reference history with zero remaining owners and no active reader or
+provisional pin at inspection. Once pins retire, repeat the inspection to
+find the eligible object. The protected `reclaim-retired-payload` permission
 authorizes physical maintenance of that tenant's installed local payload
 provider. Copy `view` into `expectedView` and use the exact inspected token and
 payload selector. The recovery worker checks the latest reference history and
@@ -305,6 +306,28 @@ same attempt on repeated delivery. Pending or unconfirmed history remains
 held for review. Remove the retry selector when recovery is complete. If the
 consumer has exhausted its configured deliveries, this declaration does not
 rewind its position or grant another delivery.
+
+### Review an invalid inbox delivery
+
+Stop the node and run `inspect-inbox-delivery` for the original binding and
+sequence. If the retained technical abort proves malformed input and you have
+decided to discard it, submit a protected `review-inbox-poison` request for the
+same signed publication using the existing `namespace-review-recovery`
+permission. Copy `inputBinding`, `view`, `checkpointGeneration`, and the entire
+`selectedDelivery.abort` into `expectedScope`, `expectedView`,
+`expectedCheckpointGeneration`, and `expectedAbort` respectively. Supply a
+stable operator `operationId`. The request requires the original durable
+`invalid-argument` result within its body retention window. Repeat the exact
+request under the same operator if the response is lost.
+
+The review and a new explicit retry both compare the original attempt at
+acceptance, so only one can win. Remove any stale retry selection before
+restarting the node. Inspection reports `reviewed-poison` and the review digest.
+On the next qualified redelivery of the same original input, the node recovers
+the review and sends a terminal JetStream acknowledgement without entering the
+guest. The review does not publish to another stream or rewind exhausted
+deliveries. Confirm settlement through protected broker inspection and keep
+the original input scope until its approved retention horizon ends.
 
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
@@ -575,3 +598,21 @@ remain in the current tree, including the [default tuple](evidence/recovery970-d
 They retain their exact sources and limits; later code needs new evidence.
 Full signed recovery and packaged acceptance cannot be inferred from those
 separate compiler, synthetic-peer or controlled-owner observations.
+
+## Withhold a single client reply
+
+Use the signed standalone test node and the maintained external client's
+lost-response probe. Set its original namespace, service, route and expected
+key version, then run it through the bounded loopback fixture.
+
+```bash
+python3 tools/run_phase4_client_reply_loss.py --node "$NodeEndpoint" -- "$ClientProbe"
+```
+
+The fixture gives the probe a temporary loopback endpoint and checks for an
+actual response body and either `LOST_RESPONSE_UNKNOWN` or
+`LOST_REJECTION_UNKNOWN`. Restart the node and recover on its current direct
+endpoint using the original command key. Check the original command, attempt
+and fingerprint. For a committed result, check the original receipt and effect
+and one state transition. For a rejection, check the original business outcome
+and the absence of a commit or effects.

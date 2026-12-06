@@ -460,14 +460,10 @@ impl Catalog {
     fn require_source(&self, source: &SourceIdentity) -> Result<(), StoreError> {
         if source.input_format != VALUES
             || source.result_format != VALUES
-            || !self.schemas.iter().any(|evidence| {
-                let operation = &evidence.operation;
-                operation.publication().publication().as_str() == source.publication
-                    && operation.publication().release().0 == source.release_digest
-                    && operation.publication().release().0 == source.component_digest
-                    && operation.contract_digest == source.contract_digest
-                    && operation.asset.get().declaration().state_schema == source.state_schema
-            })
+            || !self
+                .schemas
+                .iter()
+                .any(|evidence| evidence.operation.recognizes_command_source(source))
         {
             return Err(StoreError::UnsupportedFormat);
         }
@@ -526,6 +522,7 @@ fn formats() -> Vec<RetainedFormat> {
         (RetainedKind::CommandFingerprint, VALUES),
         (RetainedKind::CommandAttempt, "latent.command.v1:3"),
         (RetainedKind::CommandAttempt, "latent.command.v1:4"),
+        (RetainedKind::CommandAttempt, "latent.command.v1:5"),
         (RetainedKind::CommandAttempt, LINKED),
         (RetainedKind::InboxIdentity, LINKED),
         (RetainedKind::OrderingGroup, LINKED),

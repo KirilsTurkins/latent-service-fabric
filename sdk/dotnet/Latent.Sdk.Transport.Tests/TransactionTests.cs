@@ -69,6 +69,28 @@ internal static partial class Program
         throw new InvalidOperationException("expected independent transaction failure facts");
     }
 
+    private static async Task TransactionTypedRefusal()
+    {
+        int calls = 0;
+        await using Peer peer = await Peer.Start(async context =>
+        {
+            var request = await Peer.Read<WireTx.LookupCommandRequest>(context);
+            Interlocked.Increment(ref calls);
+            var error = new WireControl.PlatformError { Code = "incompatible-contract", Retryable = true };
+            context.Response.ContentType = "application/grpc+proto";
+            context.Response.Headers["grpc-status-details-bin"] = Convert.ToBase64String(error.ToByteArray());
+            context.Response.Headers["grpc-status"] = request.AttemptId == "mismatch" ? "10" : "9";
+        });
+        await using BoundedClient client = await BoundedClient.ConnectAsync(Options(peer.Endpoint));
+        var refusal = await TxFailure(client.LookupCommandAsync(TxLookup(), Defaults).AsTask(), Profile.FailureCategory.Rpc);
+        Check(refusal.Transport.PlatformError is { Code: "incompatible-contract", Retryable: false } &&
+            refusal.Transport.Outcome == Profile.OutcomeKnowledge.Unknown && refusal.Observed is null &&
+            refusal.Identity.Command?.ClientKey == TxSelector.ClientKey, "typed refusal lost the original command or supplied retry authority");
+        var wrongStatus = await TxFailure(client.LookupCommandAsync(TxLookup("mismatch"), Defaults).AsTask(), Profile.FailureCategory.Decode);
+        Check(wrongStatus.Transport.PlatformError is null && wrongStatus.Observed is null && calls == 2,
+            "conflicting status produced a typed refusal or repeated the request");
+    }
+
     private static Task TransactionInlineOutcomeAssociation()
     {
         var original = TxInvoke();

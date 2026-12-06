@@ -425,13 +425,7 @@ func (v *transactionValidator) result(value reflect.Value, kind string) {
 	if kind == "TechnicalFailure" || kind == "CleanupFailure" {
 		code := v.id(transactionField(value, "Code"))
 		v.text(transactionField(value, "Message"), 1024, false, false)
-		valid := false
-		for _, known := range []string{"unavailable", "deadline-exceeded", "cancelled", "resource-exhausted", "permission-denied", "unauthenticated", "invalid-argument", "not-found", "already-exists", "incompatible-contract", "state-conflict", "dependency-failed", "guest-trap", "corrupt-artifact", "route-unavailable", "admission-rejected", "internal"} {
-			if known == code {
-				valid = true
-			}
-		}
-		if !valid && v.failure == nil {
+		if !knownPlatformCode(code) && v.failure == nil {
 			v.failure = &transactionWireValue{"platform_error.code", code}
 		}
 		for _, detail := range v.list(transactionField(value, "DetailItems"), 16) {

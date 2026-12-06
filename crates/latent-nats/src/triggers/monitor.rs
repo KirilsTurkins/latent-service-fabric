@@ -10,6 +10,7 @@ use std::sync::{
 pub enum TriggerTerminal {
     Succeeded,
     DeclaredFailure,
+    ReviewedPoison,
     Rejected,
     TimedOut,
     Cancelled,

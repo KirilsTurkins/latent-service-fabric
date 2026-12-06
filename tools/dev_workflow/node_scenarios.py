@@ -5,7 +5,7 @@ import platform
 import re
 import time
 
-from . import build, node_cancellation, node_deployment, node_fixtures, node_invocation, node_test_grants, node_test_profile, node_tests, node_transaction_command, node_transaction_query, paths, scenarios, service, state
+from . import build, node_cancellation, node_deployment, node_fixtures, node_invocation, node_test_grants, node_test_profile, node_tests, node_transaction_command, node_transaction_query, paths, scenarios, service, state, transaction_binding
 from .common import TRANSACTION_HOST_ABI, decode, digest, encode, integer, members, require
 
 
@@ -102,8 +102,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
     ceilings = manifest["execution"]["limits"]
     layout, current = installation(root)
     node = decode(paths.read(layout.node.parent, layout.node.name))
-    companion = (paths.read(source, descriptor["artifacts"]["transactionBinding"], 128 * 1024)
-                 if allow_commands else None)
+    companion = (paths.read(source, descriptor["artifacts"]["transactionBinding"], transaction_binding.MAX_BINDING)
+                 if phase4 else None)
     deployment_recoveries = []
     node_selectors = []
     def controls(case):
@@ -116,9 +116,10 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         if phase4:
             deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli, phase4=True)
             budget = _selected_budget(ceilings, case["timeoutMillis"], None)
-            if "transactionCommand" in case:
-                require(companion is not None, "explicit-transaction-command-scenario-selection-required")
-                node_transaction_command.require_installation(case, descriptor["tenant"], deployed, node["state"], companion)
+            command = "transactionCommand" in case
+            require(not command or allow_commands, "explicit-transaction-command-scenario-selection-required")
+            transaction_binding.require_installation(case, descriptor["tenant"], deployed, node["state"], companion)
+            if command:
                 return node_transaction_command.execute(root, cli, journal, case, raw, budget, revision)
             return node_transaction_query.execute(root, cli, case, raw, budget)
         execution = case.get("execution", {"grants": []}) if installed is not None else None

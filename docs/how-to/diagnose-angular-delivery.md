@@ -15,6 +15,7 @@ identify the relevant row below.
 | Observation | Next check and safe action |
 | --- | --- |
 | Version/profile or locked dependency mismatch | Compare the exact tool executable, package lock and renderer/backend profile with the selected checkout. Restore the approved tools; preserve the rejected observation. |
+| `web-renderer-profile-digest-mismatch` | Run `latent package renderer-profile` with the package assembler and the CLI for the target runtime. Match the profile digest, then rebuild and sign the new package. |
 | Source/resource rejected or build child fails | Inspect the bounded adapter diagnostic and selected-input inventory. Use a fresh output path after correcting the source; an existing result is never overwritten. |
 | Reproducibility requirement fails | Ordinary output is `not-checked`, and dependency closure is explicitly incomplete. Report that limitation; do not relabel it reproducible or complete. |
 | Native preparation denied or unavailable | Separate package admission, tenant publication, profile identity, isolated compiler ownership and cache authentication. Preserve the preparation operation identity and inspect the authenticated audit. |

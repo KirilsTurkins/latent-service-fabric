@@ -1,7 +1,50 @@
-//! Retained technical failures never replay private engine/provider diagnostics.
-use crate::invocation::{sanitize_platform_error, InvocationLimits};
-use latent_rpc::{invocation::v1 as i, phase4::Response, transaction::v1 as t};
+//! Public Phase 4 failures discard private engine and provider diagnostics.
+use crate::{
+    invocation::{public_platform_error, sanitize_platform_error, InvocationLimits},
+    management::ManagementLimits,
+};
+use latent_core::{PlatformError, PlatformErrorCode};
+use latent_rpc::{
+    control::v1 as c, invocation::v1 as i, phase4::Response, platform_error::grpc_code,
+    transaction::v1 as t,
+};
+use prost::Message;
 use tonic::Status;
+
+const MAX_STATUS_BYTES: usize = 8192;
+
+pub(super) fn unsupported_profile() -> Status {
+    encode_status(
+        PlatformError {
+            code: PlatformErrorCode::IncompatibleContract,
+            message: "unsupported Phase 4 profile".into(),
+            retryable: false,
+            details: Vec::new(),
+        },
+        MAX_STATUS_BYTES,
+    )
+}
+
+pub(super) fn status(error: PlatformError, limits: &ManagementLimits) -> Status {
+    let mut error = public_platform_error(error, &limits.auth);
+    // A retryable platform error is not authority to submit a command again.
+    error.retryable = false;
+    error.details.truncate(16);
+    encode_status(error, limits.max_response_bytes.min(MAX_STATUS_BYTES))
+}
+
+fn encode_status(error: PlatformError, maximum: usize) -> Status {
+    let code = grpc_code(error.code);
+    let mut wire = c::PlatformError::from(error);
+    if wire.encoded_len() > maximum {
+        wire.detail_items.clear();
+    }
+    if wire.encoded_len() <= maximum {
+        Status::with_details(code, wire.message.as_str(), wire.encode_to_vec().into())
+    } else {
+        Status::new(code, wire.message)
+    }
+}
 
 pub(super) fn sanitize(response: &mut Response, limits: &InvocationLimits) -> Result<(), Status> {
     let command = match response {
@@ -53,6 +96,38 @@ fn clean(value: i::PlatformError, limits: &InvocationLimits) -> Result<i::Platfo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rpc_refusal_preserves_known_currentness_and_discards_private_diagnostics() {
+        let refusal = status(
+            PlatformError {
+                code: PlatformErrorCode::DependencyFailed,
+                message: "/private/credential".into(),
+                retryable: true,
+                details: vec![
+                    latent_core::ErrorDetail {
+                        kind: "admission.currentness".into(),
+                        fields: [("reason".into(), "admission-restart-clock-floor".into())].into(),
+                    },
+                    latent_core::ErrorDetail {
+                        kind: "engine-debug".into(),
+                        fields: [("path".into(), "/private/credential".into())].into(),
+                    },
+                ],
+            },
+            &ManagementLimits::default(),
+        );
+        assert_eq!(refusal.code(), tonic::Code::FailedPrecondition);
+        let wire = c::PlatformError::decode(refusal.details()).unwrap();
+        assert_eq!(wire.code, "dependency-failed");
+        assert!(!wire.message.contains("credential"));
+        assert!(!wire.retryable);
+        assert_eq!(wire.detail_items.len(), 1);
+        assert_eq!(
+            wire.detail_items[0].fields["reason"],
+            "admission-restart-clock-floor"
+        );
+    }
+
     #[test]
     fn technical_cleanup_diagnostics_are_redacted_without_changing_durable_outcome() {
         let mut response = Response::from(t::LookupCommandResponse {

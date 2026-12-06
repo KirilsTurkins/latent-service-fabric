@@ -282,11 +282,39 @@ func knownTerminal(value string) bool {
 }
 
 func knownPlatformCode(value string) bool {
+	return platformCodeStatus(value) != 0
+}
+
+func platformCodeStatus(value string) int32 {
 	switch value {
-	case "unavailable", "deadline-exceeded", "cancelled", "resource-exhausted", "permission-denied", "unauthenticated", "invalid-argument", "not-found", "already-exists", "incompatible-contract", "state-conflict", "dependency-failed", "guest-trap", "corrupt-artifact", "route-unavailable", "admission-rejected", "internal":
-		return true
+	case "cancelled":
+		return 1
+	case "invalid-argument":
+		return 3
+	case "deadline-exceeded":
+		return 4
+	case "not-found":
+		return 5
+	case "already-exists":
+		return 6
+	case "permission-denied":
+		return 7
+	case "resource-exhausted", "admission-rejected":
+		return 8
+	case "incompatible-contract", "dependency-failed":
+		return 9
+	case "state-conflict":
+		return 10
+	case "internal", "guest-trap":
+		return 13
+	case "unavailable", "route-unavailable":
+		return 14
+	case "corrupt-artifact":
+		return 15
+	case "unauthenticated":
+		return 16
 	}
-	return false
+	return 0
 }
 
 func unsupported(state *callState, field, value string) error {

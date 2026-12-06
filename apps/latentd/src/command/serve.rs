@@ -173,10 +173,9 @@ impl StopSignals {
                     signal_received(received)?;
                     if self.inbox_control {
                         status::inbox_control(node_id, node.resume_transactional_triggers().as_ref())?;
-                        continue;
                     }
                     #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
-                    if let Some(guard) = reload {
+                    if let Some(guard) = reload.filter(|_| !self.inbox_control) {
                         let result = tokio::select! {
                             biased;
                             signal = self.interrupt.recv() => return signal_received(signal),
@@ -190,10 +189,9 @@ impl StopSignals {
                     signal_received(received)?;
                     if self.inbox_control {
                         status::inbox_control(node_id, node.pause_transactional_triggers().as_ref())?;
-                        continue;
                     }
                     #[cfg(all(target_arch = "x86_64", feature = "development-outbound-streams"))]
-                    if let Some(guard) = reload {
+                    if let Some(guard) = reload.filter(|_| !self.inbox_control) {
                         let result = tokio::select! {
                             biased;
                             signal = self.interrupt.recv() => return signal_received(signal),

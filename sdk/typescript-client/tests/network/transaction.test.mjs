@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:http2";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { RpcClient, RpcError } from "../../dist/node/index.js";
-import { method } from "../../dist/node/protocol/schema.js";
+import { method, registry } from "../../dist/node/protocol/schema.js";
 import { encode, decode } from "../../dist/node/protocol/codec.js";
 import { ShapeError } from "../../dist/node/protocol/preflight.js";
 import { validateResponse } from "../../dist/node/transaction.js";
@@ -158,6 +158,15 @@ async function peer(mode = "normal") {
       if (mode === "aborted") {
         stream.respond({ ":status": 200, "content-type": "application/grpc", "grpc-status": "10" }); stream.end(); return;
       }
+      if (mode === "typed-refusal") {
+        const schema = registry.getMessage("latent.control.v1.PlatformError");
+        const diagnostic = Buffer.from(toBinary(schema, create(schema, {
+          code: "incompatible-contract", message: "unsupported Phase 4 profile", retryable: true,
+        }))).toString("base64");
+        stream.respond({ ":status": 200, "content-type": "application/grpc", "grpc-status": "9",
+          "grpc-status-details-bin": diagnostic });
+        stream.end(); return;
+      }
       const value = replyFor(operation, request);
       if (mode === "substituted-activation") value.invocation.activationId = "different-activation";
       if (mode === "effect-invalid") {
@@ -187,6 +196,22 @@ async function peer(mode = "normal") {
   const client = new RpcClient({ endpoint: `http://127.0.0.1:${server.address().port}`, tenant: "tests", credential: Buffer.from(token) });
   return { client, state, stop: async () => { await client.shutdown(); for (const session of state.sessions) session.destroy(); await new Promise((resolve) => server.close(resolve)); } };
 }
+
+test("typed refusal keeps the original selector and provides no command retry hint", async () => {
+  const fixture = await peer("typed-refusal");
+  try {
+    await assert.rejects(fixture.client.lookupCommand(lookup), error => {
+      assert.equal(error.failure.category, FailureCategory.Rpc);
+      assert.equal(error.failure.outcome, OutcomeKnowledge.Unknown);
+      assert.equal(error.failure.platformError.code, "incompatible-contract");
+      assert.equal(error.failure.platformError.retryable, false);
+      assert.equal(error.failure.transactionIdentity.command.clientKey, lookup.command.clientKey);
+      assert.equal(error.failure.observedTransaction, undefined);
+      return true;
+    });
+    assert.equal(fixture.state.calls.length, 1);
+  } finally { await fixture.stop(); }
+});
 
 test("sixteen transaction operations share the maintained connection and retain exact receipts/pages", async () => {
   const fixture = await peer();

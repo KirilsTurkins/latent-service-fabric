@@ -186,6 +186,7 @@ impl PreparedAdmission {
         let record = CommandRecord {
             accounted: true,
             retention_review: vec![],
+            inbox_poison_review: None,
             key: input.key,
             id: command_id,
             fingerprint,
@@ -605,6 +606,9 @@ impl PreparedAdmission {
         }
         if old.outcome != Outcome::Aborted || old.abort_proof != Some(request.expected_abort) {
             return Err(AtomicError::RecoveryRequired);
+        }
+        if old.inbox_poison_review().is_some() {
+            return Err(AtomicError::Conflict);
         }
         if time.unix_millis >= old.result_expires
             || old.attempt >= old.result_policy.maximum_attempts

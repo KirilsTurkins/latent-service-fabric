@@ -6,6 +6,7 @@ mod accounting;
 mod captured;
 mod census;
 mod codec;
+mod inbox_poison;
 mod inbox_replay;
 mod ownership;
 mod payload_links;
@@ -16,6 +17,7 @@ mod validation;
 mod writer;
 pub use captured::{CapturedIntent, IntentCaptureContext};
 pub use census::tenant_census_contribution;
+pub use inbox_poison::{InboxPoisonDecision, InboxPoisonRequest, PreparedInboxPoisonReview};
 pub use inbox_replay::inspect_inbox;
 pub use ownership::{AttemptRetirement, PhysicalAttemptWork, RetiredAttempt};
 pub use payload_links::{
@@ -23,7 +25,7 @@ pub use payload_links::{
 };
 pub use record::{
     attempt_row_key, command_row_key, result_row_key, CommandRecord, DurableResult, InboxIdentity,
-    SourceIdentity,
+    InboxPoisonReview, SourceIdentity,
 };
 pub use retention::{
     FloorReleaseRequest, MaintenanceClock, MaintenanceCompactionScope, MaintenanceProgress,

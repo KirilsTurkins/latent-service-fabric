@@ -1,6 +1,8 @@
 """Execute a declared test command and recover only the original durable outcome."""
 from __future__ import annotations
 
+import re
+
 from . import state
 from .common import DevError, digest, encode, integer, members, require
 from .node_transaction_query import canonical_bytes, project_invocation, validate_scope
@@ -29,26 +31,6 @@ def validate(case: dict) -> None:
             require(row.get("absent") is True, "transaction-command-expectation-choice")
     if "expectedEffectCount" in scope:
         integer(scope["expectedEffectCount"], 0, 128)
-
-
-def require_installation(case: dict, tenant: str, deployed: dict, configuration: dict, companion: bytes) -> None:
-    from .common import decode
-    from .transaction_binding import validate as validate_binding
-
-    scope = case["transactionCommand"]
-    declaration = decode(companion)
-    validate_binding(companion, capsule=case["service"], deployment=deployed["deployment"], binding=declaration["binding"])
-    require(scope["namespace"] == declaration["namespace"] and any(
-        item["operation"] == case["function"] and item["mode"] == "strict-command"
-        for item in declaration["operations"]), "transaction-command-scenario-outside-signed-companion")
-    expected = {"tenant": tenant, "contract": case["contract"], "function": case["function"],
-                "deployment": deployed["deployment"], "publication": deployed["publication"],
-                "componentDigest": deployed["componentDigest"], "companionDigest": digest(companion),
-                "binding": declaration["binding"], "incarnation": int(scope["incarnation"]),
-                "entity": scope.get("entity"), "route": scope.get("route")}
-    installed = configuration.get("operations", [])
-    matches = [row for row in installed if all(row.get(key) == value for key, value in expected.items())]
-    require(len(matches) == 1, "transaction-command-scenario-installation-mismatch")
 
 
 def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict) -> dict:
@@ -115,9 +97,47 @@ def summarize(command: dict) -> dict:
     effects = commit.get("effectIds", []) if commit is not None else []
     return {"clientKey": command["key"]["clientKey"], "commandId": command["commandId"],
             "attemptId": command["attemptId"], "disposition": command["outcome"],
+            "metadataDurable": command.get("metadataDurable"),
+            "applicationStateCommitted": command.get("applicationStateCommitted"),
+            "provenOriginalAbort": original_abort_proof(command),
             "receiptId": commit.get("receiptId") if commit is not None else None,
             "committedVersion": commit.get("committedVersion") if commit is not None else None,
             "effectIds": effects}
+
+
+def original_abort_proof(command: dict) -> bool:
+    proof = command.get("provenAbort")
+    if (not isinstance(proof, dict) or proof.get("commandId") != command.get("commandId")
+            or proof.get("attemptId") != command.get("attemptId")
+            or not isinstance(proof.get("transactionId"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", proof["transactionId"]) is None):
+        return False
+    fence = proof.get("ownerFence")
+    if not isinstance(fence, dict) or fence.get("encoding") != "base64":
+        return False
+    try:
+        return len(canonical_bytes(fence.get("data"), 32, "original-transaction-abort-fence")) == 32
+    except DevError:
+        return False
+
+
+def matches_durable_outcome(expect: dict, receipt: object) -> bool:
+    category = expect["category"]
+    expected_code = expect.get("platformCode") or expect.get("platformCodes", {}).get("node")
+    stale_edit = category == "platform-failure" and expected_code == "state-conflict"
+    if category not in {"success", "declared-error"} and not stale_edit:
+        return True
+    if not isinstance(receipt, dict) or receipt.get("metadataDurable") is not True:
+        return False
+    if category == "success":
+        return (receipt.get("disposition") == COMMITTED and receipt.get("applicationStateCommitted") is True
+                and isinstance(receipt.get("receiptId"), str) and bool(receipt["receiptId"]))
+    no_business_commit = (receipt.get("applicationStateCommitted") is False
+                          and receipt.get("receiptId") is None and receipt.get("committedVersion") is None
+                          and receipt.get("effectIds") == [])
+    if stale_edit:
+        return no_business_commit and receipt.get("disposition") == ABORTED and receipt.get("provenOriginalAbort") is True
+    return no_business_commit and receipt.get("disposition") == REJECTED
 
 
 def recover(cli, journal, operation: dict) -> dict:

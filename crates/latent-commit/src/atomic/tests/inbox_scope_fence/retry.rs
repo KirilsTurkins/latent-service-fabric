@@ -30,6 +30,15 @@ fn aborted(
     effects: &EffectAuthorityOwner,
     scope: &InboxScope,
 ) -> CommandRecord {
+    aborted_with_code(store, effects, scope, "transient")
+}
+
+fn aborted_with_code(
+    store: &EmbeddedStore,
+    effects: &EffectAuthorityOwner,
+    scope: &InboxScope,
+    code: &str,
+) -> CommandRecord {
     let view = store.snapshot().unwrap();
     let AdmissionDecision::New(plan) =
         PreparedAdmission::prepare(&view, request(scope), time(100), permission).unwrap()
@@ -46,8 +55,7 @@ fn aborted(
     physical.retire();
     let proof = retirement.proven_noncommit().unwrap();
     let view = store.snapshot().unwrap();
-    let envelope =
-        CompleteEnvelope::technical_abort(&view, proof, "transient".into(), time(101)).unwrap();
+    let envelope = CompleteEnvelope::technical_abort(&view, proof, code.into(), time(101)).unwrap();
     drop(view);
     let command = settle(envelope, store, effects, 101);
     assert_eq!(command.outcome(), Outcome::Aborted);
@@ -56,6 +64,164 @@ fn aborted(
     let key = inbox.row_key(command.key()).unwrap();
     assert!(store.snapshot().unwrap().get(&key).unwrap().is_none());
     command
+}
+
+fn review_view(view: &ReadView, scope: &InboxScope) -> Vec<u8> {
+    use latent_core::StateNamespaceId;
+    use latent_state::recovery::namespace_resume::NamespaceRecoveryView;
+    NamespaceRecoveryView::capture(
+        view,
+        &latent_core::TenantId(scope.tenant.clone()),
+        &StateNamespaceId(scope.namespace.clone()),
+    )
+    .unwrap()
+    .view_token()
+    .unwrap()
+}
+
+fn poison_request<'a>(
+    scope: &'a InboxScope,
+    original: &'a CommandRecord,
+    expected_view: &'a [u8],
+) -> InboxPoisonRequest<'a> {
+    InboxPoisonRequest {
+        scope,
+        operation: &original.key().operation,
+        recovery_scope: &original.key().recovery_scope,
+        sequence: 1,
+        expected_abort: InboxAbortSelector {
+            command: original.id(),
+            attempt_generation: original.attempt(),
+            transaction: original.transaction_id(),
+            owner_fence: original.abort_proof().unwrap(),
+        },
+        expected_view,
+        checkpoint_generation: 1,
+        review_operation_id: "review-malformed-input",
+        reviewer: "operator",
+    }
+}
+
+#[test]
+fn reviewed_poison_and_explicit_retry_compete_on_the_original_abort() {
+    for review_wins in [true, false] {
+        let (_dir, store, effects) = accounted::setup(8);
+        let scope = scope();
+        install(&store, &scope);
+        let original = aborted_with_code(&store, &effects, &scope, "invalid-argument");
+        let retry = retry_request(&original, "concurrent-retry");
+        let view = store.snapshot().unwrap();
+        let token = review_view(&view, &scope);
+        let input = poison_request(&scope, &original, &token);
+        let InboxPoisonDecision::Prepared(review) =
+            PreparedInboxPoisonReview::prepare(&view, &input, time(102), |_| Ok(())).unwrap()
+        else {
+            panic!("new review")
+        };
+        let prepared_retry = prepare(&view, &scope, &retry, 102);
+        drop(view);
+        if review_wins {
+            let receipt = review.publish(&store, || Ok(time(103))).unwrap();
+            assert!(matches!(
+                prepared_retry.publish_retry_or_existing(
+                    &store,
+                    &request(&scope),
+                    &retry,
+                    || Ok(time(103)),
+                    || panic!("conflicting retry reached acceptance"),
+                    permission,
+                ),
+                Err(AtomicError::Conflict)
+            ));
+            let view = store.snapshot().unwrap();
+            let (retained, result) = inspect(&view, original.key(), time(104), permission).unwrap();
+            assert_eq!(retained.outcome(), Outcome::Aborted);
+            assert_eq!(retained.attempt(), original.attempt());
+            assert_eq!(retained.abort_proof(), original.abort_proof());
+            assert_eq!(retained.inbox_poison_review(), Some(receipt));
+            assert_eq!(retained.durable_format(), ("latent.command.v1", 5));
+            assert_eq!(result.unwrap().code(), Some("invalid-argument"));
+            let inbox = original.inbox_identity().unwrap();
+            let (protected, expired_body) = inspect_inbox(
+                &view,
+                original.key(),
+                inbox,
+                &scope,
+                time(original.result_expires()),
+                permission,
+            )
+            .unwrap();
+            assert!(expired_body.is_none());
+            assert_eq!(protected.inbox_poison_review(), Some(receipt));
+            assert!(matches!(
+                inspect_inbox(
+                    &view,
+                    original.key(),
+                    inbox,
+                    &scope,
+                    time(original.identity_expires()),
+                    permission,
+                ),
+                Err(AtomicError::Expired)
+            ));
+            assert!(matches!(
+                PreparedInboxPoisonReview::prepare(&view, &input, time(105), |_| Ok(())),
+                Ok(InboxPoisonDecision::AlreadyReviewed(original)) if original == receipt
+            ));
+            let replacement = InboxPoisonRequest {
+                reviewer: "different-operator",
+                ..input
+            };
+            assert!(matches!(
+                PreparedInboxPoisonReview::prepare(&view, &replacement, time(105), |_| Ok(())),
+                Err(AtomicError::Conflict)
+            ));
+            for family in [Family::Inbox, Family::State, Family::Outbox] {
+                assert!(view.scan(family, b"", 4, 1024).unwrap().is_empty());
+            }
+        } else {
+            let _claim = publish(prepared_retry, &store, &scope, &retry, 102);
+            assert_eq!(
+                review.publish(&store, || panic!("stale review reached acceptance")),
+                Err(AtomicError::Conflict)
+            );
+        }
+    }
+}
+
+#[test]
+fn poison_review_refuses_transient_aborts_and_expired_or_stale_proof() {
+    for (code, expected_error) in [
+        ("transient", AtomicError::Invalid),
+        ("invalid-argument", AtomicError::Expired),
+    ] {
+        let (_dir, store, effects) = accounted::setup(8);
+        let scope = scope();
+        install(&store, &scope);
+        let original = aborted_with_code(&store, &effects, &scope, code);
+        let view = store.snapshot().unwrap();
+        let token = review_view(&view, &scope);
+        let stale = poison_request(&scope, &original, b"stale-view");
+        assert!(matches!(
+            PreparedInboxPoisonReview::prepare(&view, &stale, time(102), |_| Ok(())),
+            Err(AtomicError::Conflict)
+        ));
+        let input = poison_request(&scope, &original, &token);
+        match PreparedInboxPoisonReview::prepare(&view, &input, time(102), |_| Ok(())) {
+            Ok(InboxPoisonDecision::Prepared(plan)) => {
+                drop(view);
+                assert_eq!(
+                    plan.publish(&store, || Ok(time(original.result_expires()))),
+                    Err(expected_error)
+                );
+            }
+            Err(error) => assert_eq!(error, expected_error),
+            Ok(InboxPoisonDecision::AlreadyReviewed(_)) => panic!("unexpected review"),
+        }
+        let view = store.snapshot().unwrap();
+        let (retained, _) = inspect(&view, original.key(), time(103), permission).unwrap();
+        assert_eq!(retained, original);
+    }
 }
 
 fn retry_request(original: &CommandRecord, id: &str) -> RetryRequest {
@@ -125,6 +291,7 @@ fn scoped_equal_retries_share_one_attempt_and_keep_original_source_and_expiry() 
                 transaction: original.transaction_id(),
                 owner_fence: original.abort_proof().unwrap(),
             }),
+            poison_review: None,
         }))
     );
     assert_eq!(
@@ -169,6 +336,7 @@ fn scoped_equal_retries_share_one_attempt_and_keep_original_source_and_expiry() 
         Ok(Some(InboxDeliveryInspection {
             outcome: Outcome::Pending,
             abort: None,
+            poison_review: None,
         }))
     );
     assert!(matches!(

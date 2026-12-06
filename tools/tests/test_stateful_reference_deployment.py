@@ -186,6 +186,19 @@ class StatefulReferenceDeployment(unittest.TestCase):
             "processingScope": "alice-edits", "qualification": source["qualification"],
             "duplicateWindowMillis": 30_000, "stateReadBytes": 1024 * 1024, "stateWriteBytes": 64 * 1024, "effectCount": 2,
         })
+        approved = {
+            "streamSequence": str(deployment.MAX_U64), "attemptGeneration": "2",
+            "commandId": "a" * 64, "transactionId": "b" * 64, "ownerFence": "c" * 64,
+            "requestId": "operator-approved-attempt",
+        }
+        retry = self.derive(incarnation="8", inbox_source=dict(source, approvedRetry=approved))["transactionalTrigger"]
+        self.assertEqual(retry, {**inbox, "transaction": {**inbox["transaction"], "approvedRetry": approved}})
+        for proof in (None, {}, dict(approved, entity="bob"), dict(approved, streamSequence=1),
+                      dict(approved, streamSequence=str(deployment.MAX_U64 + 1)),
+                      dict(approved, attemptGeneration="02"), dict(approved, commandId="0" * 64),
+                      dict(approved, ownerFence="C" * 64), dict(approved, requestId="a" * 257)):
+            with self.subTest(proof=proof), self.assertRaisesRegex(ValueError, "approved inbox retry"):
+                self.derive(inbox_source=dict(source, approvedRetry=proof))
         with self.assertRaisesRegex(ValueError, "closed"):
             self.derive(inbox_source=dict(source, entity="bob"))
         with self.assertRaisesRegex(ValueError, "filterSubject"):

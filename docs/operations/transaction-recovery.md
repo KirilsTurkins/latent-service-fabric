@@ -220,6 +220,11 @@ current broker progress, including after an `acknowledgement-unconfirmed` hold.
 An unconfirmed or pending outcome requires resolution under the original
 identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
 only when inspection returns the original durable technical-abort selector.
+If the exact delivery retained an `invalid-argument` technical abort and an
+operator has confirmed the input should be discarded, use
+[`review-inbox-poison`](../testing/installed-transaction-recovery.md#review-an-invalid-inbox-delivery).
+The returned review authorizes terminal acknowledgement on qualified redelivery.
+Check broker progress separately to confirm settlement.
 After restoring older history, complete its separate inbox reconciliation
 before resuming delivery.
 

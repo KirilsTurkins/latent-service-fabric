@@ -49,6 +49,18 @@ impl RecoverySource {
     pub fn supplies_current_authority(&self) -> bool {
         self.current_authority
     }
+
+    pub fn recognizes_command_source(
+        &self,
+        source: &latent_commit::atomic::SourceIdentity,
+    ) -> bool {
+        let publication = self.publication();
+        publication.publication().as_str() == source.publication
+            && publication.release().0 == source.release_digest
+            && publication.release().0 == source.component_digest
+            && self.contract_digest == source.contract_digest
+            && self.asset.get().declaration().state_schema == source.state_schema
+    }
 }
 
 pub(super) fn profiles(

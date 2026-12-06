@@ -18,7 +18,7 @@ internal static partial class Program
             {
                 EightOperations, TargetInspection, CancellationAndQueue, DeadlinesAndShutdown, NoReplay, LostMutation,
                 MalformedAndBounds, AuditAndRawStatus, ConnectionOwnership, ZeroLengthReads, FrameFragments, StalledRawPeers,
-                TransactionInlineOutcomeAssociation, TransactionSixteenOperations, TransactionDurableRejectionThroughAuditFailure, TransactionTransportAbortAndExplicitAttempt,
+                TransactionInlineOutcomeAssociation, TransactionSixteenOperations, TransactionDurableRejectionThroughAuditFailure, TransactionTypedRefusal, TransactionTransportAbortAndExplicitAttempt,
                 TransactionWireBoundsAndOldPayloads, TransactionOriginalInputsAndCancellation, TransactionProfileAndDeadlineFailBeforeDispatch,
                 TransactionDispatcherReceiptAndAuditAreIndependent, TransactionEffectPlanOriginalCasAndFacts, TransactionRecoverySnapshotCopiesEffectInputs, TransactionChangingCollectionCannotDispatch,
                 DisposalOwnsSocketTeardown

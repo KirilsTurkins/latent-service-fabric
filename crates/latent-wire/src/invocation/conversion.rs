@@ -22,7 +22,7 @@ use super::{
 
 mod public_error;
 mod shape;
-use public_error::public_platform_error;
+pub(crate) use public_error::public_platform_error;
 
 /// The same closed producer diagnostics used by invocation terminal responses.
 pub(crate) fn sanitize_platform_error(

@@ -6,6 +6,10 @@ owner and protected store. `InvokeCommand` and `Query` use the normal activation
 lifecycle. `LookupCommand` and `LookupCommit` read original durable records on
 the reserved recovery lane without starting an activation or guest.
 
+The node rejects a mismatched Phase 4 profile before admitting work. A typed
+**incompatible-contract** refusal calls for a client and node with matching
+host ABI and preparation profile identities.
+
 Use the version-2 `state` member described by
 [the configuration schema](../../schemas/node-state.schema.json). Phase 4
 accounting, enforced supply-chain, audit and capability-policy owners are
@@ -175,8 +179,17 @@ latent-dev dev test --workspace test-stateful --environment node \
 
 The six packaged `transactional-aggregate` templates include the optional
 `transactional-aggregate-update` case for a fresh namespace with the exact
-signed JetStream staging and dispatch configuration. After it commits, run
+signed JetStream staging and dispatch configuration. Run the optional
+`transactional-aggregate-reject` case against a fresh namespace before the
+update case. It expects a durable business rejection with no committed
+business state or effects, so the update still uses its original absence
+precondition. After the update commits, run
 `transactional-aggregate-0` to query the retained aggregate.
+
+To exercise a stale edit, keep the exact version from the original read in
+`expectedVersions` after another command changes that value. A command case with
+expected category `platform-failure` and code `state-conflict` requires a durable
+abort for the original attempt, with no business commit or new effects.
 
 The toolkit records a fresh client key, original target and request digests
 before submission. If a response is lost, the operation stays in the workspace
