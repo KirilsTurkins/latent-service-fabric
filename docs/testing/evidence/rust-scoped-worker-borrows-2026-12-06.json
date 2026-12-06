@@ -1,0 +1,112 @@
+{
+  "profile": "rust-standard-owned-thread-v1",
+  "sourceCommit": "13449e4708369a4d0f06a019d4f5bced1003bad5",
+  "nativeHostCommit": "0c3d6b9ab640911b645a0b5f02f4d80d901766ab",
+  "hostFeature": "latent-component-threading/rust-thread-worker-u64-catalogue",
+  "sysroot": {
+    "target": "wasm32-unknown-unknown",
+    "rust": "1.97.1",
+    "rustCommit": "8bab26f4f68e0e26f0bb7960be334d5b520ea452",
+    "archiveDigest": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b",
+    "identity": "sha256:8f99649ba891247311abe26848082936cc86b1a21fbce8b3ceb7e9c5e7578e31"
+  },
+  "guestLimits": {
+    "memoryBytes": 33554432,
+    "wallTimeMillis": 5000
+  },
+  "runs": [
+    {
+      "library": {
+        "package": "timed-workers-aa595dea1d4be925",
+        "version": "1.0.0",
+        "artifact": "timed-workers-aa595dea1d4be925/1.0.0/2de8c1b9821aa0fa",
+        "source": "sha256:506ebae9719dce76cedbc17ecf39f6589b6b2fa74dbb78e684dc39bae5b6e23f"
+      },
+      "stockPoolResult": 88,
+      "stockScopedResult": "joined=17, samples=[7, 10, 24], TLS drops=1",
+      "component": {
+        "sha256": "sha256:76c6e352932a13b915ffdc9a44ff7dfaf07c5706bd78c4b1acfdb0b2abbfac00",
+        "bytes": 635026
+      },
+      "typedResults": {
+        "pools-cold": {
+          "ok": "outside-timed-workers:88"
+        },
+        "pools-hot": {
+          "ok": "outside-timed-workers:88"
+        },
+        "declared-error": {
+          "err": "Please enter a name."
+        },
+        "after-error": {
+          "ok": "Hello, Ada!"
+        },
+        "pools-after-error": {
+          "ok": "outside-timed-workers:88"
+        },
+        "scoped-borrowed-workers": {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        },
+        "scoped-borrowed-workers-fresh": {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        }
+      },
+      "everyCallPhysicallyRetired": true,
+      "cleanShutdown": true,
+      "finalOwnership": {
+        "activeActivations": 0,
+        "instanceReservations": 0,
+        "liveStores": 0,
+        "liveHostStates": 0,
+        "quarantinedCells": 0
+      }
+    },
+    {
+      "library": {
+        "package": "timed-workers-4d85efd49ef543be",
+        "version": "1.0.0",
+        "artifact": "timed-workers-4d85efd49ef543be/1.0.0/7be2fe4b421cf206",
+        "source": "sha256:506ebae9719dce76cedbc17ecf39f6589b6b2fa74dbb78e684dc39bae5b6e23f"
+      },
+      "stockPoolResult": 88,
+      "stockScopedResult": "joined=17, samples=[7, 10, 24], TLS drops=1",
+      "component": {
+        "sha256": "sha256:fcc21e64ebec37dbab2541be8d5bd290377ea04b4152b7f2920a3f477fbb6498",
+        "bytes": 634462
+      },
+      "typedResults": {
+        "pools-cold": {
+          "ok": "outside-timed-workers:88"
+        },
+        "pools-hot": {
+          "ok": "outside-timed-workers:88"
+        },
+        "declared-error": {
+          "err": "Please enter a name."
+        },
+        "after-error": {
+          "ok": "Hello, Ada!"
+        },
+        "pools-after-error": {
+          "ok": "outside-timed-workers:88"
+        },
+        "scoped-borrowed-workers": {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        },
+        "scoped-borrowed-workers-fresh": {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        }
+      },
+      "everyCallPhysicallyRetired": true,
+      "cleanShutdown": true,
+      "finalOwnership": {
+        "activeActivations": 0,
+        "instanceReservations": 0,
+        "liveStores": 0,
+        "liveHostStates": 0,
+        "quarantinedCells": 0
+      }
+    }
+  ],
+  "full743Qualified": false
+}
