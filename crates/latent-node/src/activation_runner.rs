@@ -277,11 +277,19 @@ impl Phase0ActivationRunner {
         drop(running_guard);
 
         let ExecutionReport {
-            outcome, cleanup, ..
+            outcome,
+            mut cleanup,
+            ..
         } = report;
+        if cleanup == ExecutionCleanup::AwaitingTransactionCompletion {
+            cleanup = ExecutionCleanup::Quarantine {
+                reason: "unowned transaction completion custody".into(),
+            };
+        }
         let outcome = apply_execution_precedence(outcome, &cancellation, effective_deadline);
         let disposition_name = match &cleanup {
             ExecutionCleanup::Reusable => "released",
+            ExecutionCleanup::AwaitingTransactionCompletion => "quarantined",
             ExecutionCleanup::Quarantine { .. } => "quarantined",
         };
         let mapped = map_execution_outcome(outcome, &cell_id.0, disposition_name);
@@ -311,6 +319,9 @@ impl Phase0ActivationRunner {
                         .fetch_add(1, Ordering::Relaxed);
                 }
                 (result, "quarantine")
+            }
+            ExecutionCleanup::AwaitingTransactionCompletion => {
+                unreachable!("cleanup normalized above")
             }
         };
 

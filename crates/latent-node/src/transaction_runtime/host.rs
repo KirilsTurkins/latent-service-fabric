@@ -301,22 +301,134 @@ impl TransactionHost for StateTransactionHost {
             }
             check_key(&key)?;
             value.validate().map_err(|_| StateFailure::InvalidValue)?;
+            #[cfg(target_os = "linux")]
+            let pending = self.local_payloads.clone();
             self.access(
                 "put",
                 key.len() + value_bytes(&value),
                 0,
-                move |session, view| session.put(view, key, value, |_, _| Ok(())),
+                move |session, view| {
+                    #[cfg(target_os = "linux")]
+                    if let Some(pending) = pending {
+                        return pending
+                            .lock()
+                            .map_err(|_| latent_state::session::StateError::Unavailable)?
+                            .write(session, view, key, Some(value), None);
+                    }
+                    session.put(view, key, value, |_, _| Ok(()))
+                },
             )
             .await
         })
     }
+
+    #[cfg(target_os = "linux")]
+    fn put_retained<'a>(
+        &'a self,
+        key: Vec<u8>,
+        value: Value,
+        owner: RetainedTransfer,
+    ) -> BoxFuture<'a, Result<(), StateFailure>> {
+        Box::pin(async move {
+            if self.mode != Mode::Command {
+                return Err(StateFailure::WrongMode);
+            }
+            self.check_live()?;
+            check_key(&key)?;
+            let pending = self
+                .local_payloads
+                .clone()
+                .ok_or(StateFailure::UnsupportedVersion)?;
+            let captured = owner.into_owner::<latent_commit::atomic::CapturedLocalPayload>()?;
+            captured
+                .verify_inline_value(&value)
+                .map_err(|_| StateFailure::InvalidValue)?;
+            let publication = &self
+                .staging_identity
+                .as_ref()
+                .ok_or(StateFailure::WrongMode)?
+                .publication_id;
+            let original = captured.with_session(|session| {
+                if !session.matches_activation(&self.activation)
+                    || session.tenant() != &self.scope.tenant
+                    || !session.uses_publication(publication)
+                {
+                    return Err(StateFailure::PermissionDenied);
+                }
+                session
+                    .reserve_resource_table(4096)
+                    .map_err(|_| StateFailure::WriteBudgetExhausted)
+            })?;
+            self.access(
+                "put",
+                key.len() + value_bytes(&value),
+                0,
+                move |session, view| {
+                    pending
+                        .lock()
+                        .map_err(|_| latent_state::session::StateError::Unavailable)?
+                        .write(session, view, key, Some(value), Some((captured, original)))
+                },
+            )
+            .await
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn finish_retained_payloads(&self, owner: RetainedTransfer) -> Result<bool, StateFailure> {
+        let retired =
+            owner.into_owner::<latent_capabilities::broker::RetiredCapabilitySession>()?;
+        self.local_payloads
+            .as_ref()
+            .ok_or(StateFailure::UnsupportedVersion)?
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .finish_guest(retired)
+    }
+
+    fn defer_guest_cleanup(
+        &self,
+        check: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<(), StateFailure> {
+        if self.mode != Mode::Command || !self.guest_closed.load(Ordering::Acquire) {
+            return Err(StateFailure::PermissionDenied);
+        }
+        let mut slot = self
+            .deferred_guest_cleanup
+            .try_lock()
+            .map_err(|_| StateFailure::Unavailable)?;
+        if slot.is_some() {
+            return Err(StateFailure::PermissionDenied);
+        }
+        *slot = Some(check);
+        Ok(())
+    }
+
+    fn finish_deferred_cleanup(&self) -> bool {
+        let check = self
+            .deferred_guest_cleanup
+            .try_lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        check.is_some_and(|check| check())
+    }
+
     fn delete(&self, key: Vec<u8>) -> BoxFuture<'_, Result<(), StateFailure>> {
         Box::pin(async move {
             if self.mode != Mode::Command {
                 return Err(StateFailure::WrongMode);
             }
             check_key(&key)?;
+            #[cfg(target_os = "linux")]
+            let pending = self.local_payloads.clone();
             self.access("delete", key.len(), 0, move |session, view| {
+                #[cfg(target_os = "linux")]
+                if let Some(pending) = pending {
+                    return pending
+                        .lock()
+                        .map_err(|_| latent_state::session::StateError::Unavailable)?
+                        .write(session, view, key, None, None);
+                }
                 session.delete(view, key, |_, _| Ok(()))
             })
             .await

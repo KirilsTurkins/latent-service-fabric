@@ -60,7 +60,8 @@ pub use session::{
     SessionResourceTableReservation,
 };
 pub use work::{
-    CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall, RetainedBlobRead,
+    CapabilityCallCost, CapabilityDispatch, OwnedCapabilityResponse, ProviderCall,
+    RetainedBlobPolicy, RetainedBlobRead,
 };
 
 use ownership::{Charge, Counters, Kind};

@@ -4,7 +4,7 @@ use super::{
     PlatformError, RetiredCapabilitySession,
 };
 use latent_core::{ActivationBudget, BudgetDimension, BudgetReservationGroup, PlatformErrorCode};
-use latent_policy::capability::ResourceTarget;
+use latent_policy::capability::{ResourceTarget, SealedPolicyDecision};
 use std::{
     future::Future,
     sync::{atomic::Ordering, Arc},
@@ -252,8 +252,37 @@ pub struct RetainedBlobRead {
     deadline: Instant,
 }
 
+/// Borrowed only while the original local provider and scoped read are current.
+pub struct RetainedBlobPolicy<'borrow, 'input>(pub(crate) &'borrow SealedPolicyDecision<'input>);
+
 impl RetainedBlobRead {
     pub fn check_retired(&self, retired: &RetiredCapabilitySession) -> Result<(), PlatformError> {
+        self.with_retired_policy(retired, |_| ())
+    }
+
+    /// Only the original binding and namespace can share an acceptance policy.
+    #[must_use]
+    pub fn same_policy_scope(&self, other: &Self) -> bool {
+        self.row.binding == other.row.binding
+            && matches!(
+                (self.row.resource.target(), other.row.resource.target()),
+                (ResourceTarget::Blob { namespace: a }, ResourceTarget::Blob { namespace: b }) if a == b
+            )
+            && super::session::Shared::ptr_eq(&self.session, &other.session)
+    }
+
+    #[must_use]
+    pub fn deadline(&self) -> Instant {
+        self.deadline
+    }
+
+    /// Keep the specific native provider, broker and route current while the
+    /// command coordinator includes this decision in its short policy fence.
+    pub fn with_retired_policy<T>(
+        &self,
+        retired: &RetiredCapabilitySession,
+        action: impl FnOnce(&RetainedBlobPolicy<'_, '_>) -> T,
+    ) -> Result<T, PlatformError> {
         let core = &self.session;
         retired.check(core)?;
         let ResourceTarget::Blob { namespace } = self.row.resource.target() else {
@@ -267,6 +296,8 @@ impl RetainedBlobRead {
             return Err(denied());
         }
         let decision = core.retired_blob_decision(self.row.binding, namespace, self.dimensions)?;
+        let mut action = Some(action);
+        let mut accepted = None;
         core.plan.with_routes(&mut || {
             let dependencies = core.plan.dependencies_for(self.row.binding);
             core.owner
@@ -279,8 +310,12 @@ impl RetainedBlobRead {
                     "capability-call-deadline",
                 ));
             }
+            accepted = Some(action.take().ok_or_else(denied)?(&RetainedBlobPolicy(
+                &decision,
+            )));
             Ok(())
-        })
+        })?;
+        accepted.ok_or_else(denied)
     }
 }
 /// Bounded owned preparation for asynchronous host adapters. Only `dispatch`

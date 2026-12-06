@@ -31,6 +31,9 @@ impl InlineConcurrentHost<HostState, (String, Option<u64>), (Result<u64, wit::Bl
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
                 let result = (|| {
+                    if store.data().transaction.is_attached() {
+                        return Err(Error::PermissionDenied);
+                    }
                     let capabilities = &mut store.data_mut().capabilities;
                     let session = capabilities
                         .session
@@ -103,6 +106,9 @@ impl InlineConcurrentHost<HostState, (wit::BlobReference,), (Result<u64, wit::Bl
                 let mut store = access.as_context_mut();
                 checkpoint(&mut store)?;
                 let result = (|| {
+                    if store.data().transaction.is_attached() {
+                        return Err(Error::PermissionDenied);
+                    }
                     let capabilities = &mut store.data_mut().capabilities;
                     let session = capabilities
                         .session

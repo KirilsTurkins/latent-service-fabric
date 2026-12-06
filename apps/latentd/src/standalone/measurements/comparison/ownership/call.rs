@@ -111,6 +111,9 @@ pub(super) fn prepared(template: &Template) -> Value {
 pub(super) fn report_value(report: &ExecutionReport) -> (Value, Option<&BudgetConsumption>) {
     let cleanup = match &report.cleanup {
         ExecutionCleanup::Reusable => json!({"disposition":"reusable","reason":null}),
+        ExecutionCleanup::AwaitingTransactionCompletion => {
+            json!({"disposition":"pending-transaction-completion","reason":null})
+        }
         ExecutionCleanup::Quarantine { reason } => {
             json!({"disposition":"quarantine","reason":reason})
         }

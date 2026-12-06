@@ -494,10 +494,15 @@ fn preparation_interface(
     transactional: bool,
 ) -> Option<&'static latent_core::HostInterfaceSpec> {
     // Generic preparation captures both frozen ordinary and transaction ABI
-    // identities. Provider installation and the original strict runtime gate
-    // remain mandatory when composing this exact HTTP client surface.
+    // identities. The strict runtime still blocks these direct provider calls.
     profile.interface(name).or_else(|| {
-        if transactional && name == latent_capabilities::broker::http::HTTP_CAPABILITY {
+        if transactional
+            && matches!(
+                name,
+                latent_capabilities::broker::http::HTTP_CAPABILITY
+                    | latent_capabilities::broker::blob::BLOB_CAPABILITY
+            )
+        {
             latent_core::PHASE3_HOST_ABI_CURRENT.interface(name)
         } else {
             None

@@ -2115,7 +2115,7 @@ async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
     use std::time::{Duration, Instant};
 
     for revoke in [false, true] {
-        let fixture = Fixture::new();
+        let (fixture, budget) = Fixture::with_budget();
         let claim = fixture.claim("retired-guest-payload");
         let view = fixture.state.snapshot().unwrap();
         let envelope = CompleteEnvelope::success(
@@ -2132,6 +2132,8 @@ async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
         let identity = payload.identity().clone();
         let observer = fixture.session.observer();
         let retired = fixture.session.retire_for_completion().unwrap();
+        let terminal = budget.finalize_at(None, Instant::now());
+        assert!(terminal.violation().is_none());
         let envelope = envelope
             .attach_retired_payloads(
                 &view,
@@ -2144,6 +2146,8 @@ async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
             .unwrap();
         drop(view);
         assert!(observer.retained_handles() > 0);
+        assert!(observer.can_wait_for_completion());
+        assert!(!observer.retire_after_completion());
         if revoke {
             let deadline = Instant::now() + Duration::from_secs(10);
             let revision = fixture
@@ -2173,9 +2177,8 @@ async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
                 )
                 .unwrap();
         }
-        let disposition = envelope.publish_with_payloads(&fixture.state, |_, payloads| {
+        let disposition = envelope.publish_with_retired_payloads(&fixture.state, |_, _| {
             assert!(!revoke, "revoked original blob grant reached acceptance");
-            assert_eq!(payloads[0].identity(), &identity);
             Ok(())
         });
         if revoke {
@@ -2196,6 +2199,7 @@ async fn retired_guest_custody_preserves_local_pins_and_rechecks_blob_policy() {
             (!revoke).then_some(1)
         );
         assert!(observer.is_quiescent());
+        assert!(observer.retire_after_completion());
     }
 }
 

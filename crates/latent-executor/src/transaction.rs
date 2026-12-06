@@ -120,12 +120,20 @@ pub struct Intent {
 /// Keeps the configured host's real byte reservation through canonical lowering
 /// or page-resource destruction. Only trusted host adapters construct owners.
 pub struct RetainedTransfer {
-    _owner: Box<dyn Send + Sync>,
+    owner: Box<dyn std::any::Any + Send + Sync>,
 }
 impl RetainedTransfer {
     #[must_use]
-    pub fn new(owner: Box<dyn Send + Sync>) -> Self {
-        Self { _owner: owner }
+    pub fn new(owner: Box<dyn std::any::Any + Send + Sync>) -> Self {
+        Self { owner }
+    }
+
+    /// Recover the concrete owner only within the trusted receiving adapter.
+    pub fn into_owner<T: std::any::Any + Send + Sync>(self) -> Result<T, StateFailure> {
+        self.owner
+            .downcast::<T>()
+            .map(|owner| *owner)
+            .map_err(|_| StateFailure::PermissionDenied)
     }
 }
 
@@ -168,6 +176,34 @@ pub trait TransactionHost: Send + Sync {
         cursor: Option<Vec<u8>>,
     ) -> BoxFuture<'a, Result<Page, StateFailure>>;
     fn put<'a>(&'a self, key: Vec<u8>, value: Value) -> BoxFuture<'a, Result<(), StateFailure>>;
+    /// Trusted local-provider custody accompanies its verified inline value.
+    fn put_retained<'a>(
+        &'a self,
+        _key: Vec<u8>,
+        _value: Value,
+        _owner: RetainedTransfer,
+    ) -> BoxFuture<'a, Result<(), StateFailure>> {
+        Box::pin(async { Err(StateFailure::UnsupportedVersion) })
+    }
+
+    /// Invoked by the original host only after destroying guest access.
+    fn finish_retained_payloads(&self, _session: RetainedTransfer) -> Result<bool, StateFailure> {
+        Err(StateFailure::UnsupportedVersion)
+    }
+
+    /// Hold the actual post-Store observer through native completion. The
+    /// observer runs once, before the original execution cell can be released.
+    fn defer_guest_cleanup(
+        &self,
+        _check: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<(), StateFailure> {
+        Err(StateFailure::UnsupportedVersion)
+    }
+
+    fn finish_deferred_cleanup(&self) -> bool {
+        false
+    }
+
     fn delete<'a>(&'a self, key: Vec<u8>) -> BoxFuture<'a, Result<(), StateFailure>>;
     fn stage<'a>(&'a self, intent: Intent) -> BoxFuture<'a, Result<u32, IntentFailure>>;
     /// Invoked by the real Store's host-state destructor after guest references

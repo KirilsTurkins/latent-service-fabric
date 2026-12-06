@@ -54,8 +54,22 @@ An optional `providers.blob.durableRetention: true` prepares the local blob
 owner for state-bound retention and requires configured state. The mode marker
 persists across restarts; removing the option does not revert an existing
 durable root. Startup fails if the original state identity or required bytes
-cannot be verified. This preparation does not yet expose guest payload
-attachment or authorize orphan deletion; those paths remain under development.
+cannot be verified.
+
+A strict command with the installed local blob binding and an explicit signed
+`open` grant can attach an existing immutable object to a state write. Use
+`application/vnd.latent.local-blob-reference.v1` as the input value's media
+type. Set its bytes to the object's media type, one zero byte, and the original
+value bytes. The host derives the digest and length, checks the original
+caller's scoped blob permission and verifies that the local object already
+exists. Metadata, media type and value bytes read back as the underlying state
+value. The full input remains subject to the transaction's value and write
+limits. Direct blob calls from strict transactions are refused.
+
+The state write and its reference commit in one state-store transaction after
+the guest has retired. A failed command releases its provisional pin.
+Replacing or deleting the value releases that state reference. Independent
+references and active physical readers keep the object retained.
 
 This example is the provider section of a protected node file:
 

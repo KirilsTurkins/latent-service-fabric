@@ -74,7 +74,10 @@ impl ManifestValidationProfile {
             // This supported HTTP ABI remains available for signature and value
             // preparation. Its presence never authorizes an immediate send.
             let recognized = PHASE4_HOST_ABI_V1.interface(&import.contract.0).is_some()
-                || import.contract.0 == "latent:http/client@0.2.0";
+                || matches!(
+                    import.contract.0.as_str(),
+                    "latent:http/client@0.2.0" | "latent:blob/blob@0.2.0"
+                );
             if import.optional || !recognized {
                 violations.push(violation(
                     &format!("$.imports[{index}]"),

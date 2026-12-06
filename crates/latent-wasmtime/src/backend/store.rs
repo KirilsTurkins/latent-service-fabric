@@ -22,6 +22,7 @@ pub(super) struct RuntimeRetirement {
     lift_proven: bool,
     original_runtime: Option<ActivationRuntime>,
     physical_proven: bool,
+    pub(super) retained_payload_handoff: bool,
 }
 
 impl RuntimeRetirement {
@@ -33,6 +34,7 @@ impl RuntimeRetirement {
         self.lift_proven = false;
         self.original_runtime = None;
         self.physical_proven = false;
+        self.retained_payload_handoff = false;
         self.entered = true;
         self.logical_proven = false;
         self.store_destroyed = false;
@@ -90,7 +92,7 @@ impl<'a, T: 'static> StoreCustody<'a, T> {
     /// Consumes the actual Store before invoking any host-data destructor.
     /// Only the embedding's audited synchronous allocator may supply a ledger
     /// for the separate, post-Store receipt. Generic custody stays conservative.
-    fn destroy(&mut self, original_runtime: impl FnOnce(&T) -> Option<ActivationRuntime>) {
+    fn destroy(&mut self, after_guest: impl FnOnce(&mut T, bool) -> Option<ActivationRuntime>) {
         if let Some(store) = self.store.take() {
             // LSF installs no custom linear-memory creator. Its Linux on-demand
             // mappings retire synchronously; a failed munmap panics before
@@ -100,11 +102,13 @@ impl<'a, T: 'static> StoreCustody<'a, T> {
                 && self.retirement.finalization_attempted
                 && self.retirement.lift_proven
                 && !self.retirement.repeated_store;
-            let data = store.into_data();
-            let runtime = synchronous.then(|| original_runtime(&data)).flatten();
+            let guest_retired =
+                self.retirement.logical_proven && !self.retirement.refused || synchronous;
+            let mut data = store.into_data();
+            let runtime = after_guest(&mut data, guest_retired && self.retirement.lift_proven);
             drop(data);
             self.retirement.store_destroyed = true;
-            self.retirement.original_runtime = runtime;
+            self.retirement.original_runtime = if synchronous { runtime } else { None };
         }
     }
 }
@@ -127,7 +131,7 @@ impl<T: 'static> Drop for StoreCustody<'_, T> {
     fn drop(&mut self) {
         // A generic Store may use pools or custom memory creators. Completion
         // alone does not prove their OS mappings have been retired.
-        self.destroy(|_| None);
+        self.destroy(|_, _| None);
     }
 }
 
@@ -173,11 +177,14 @@ impl Drop for AccountedStore<'_> {
         }
         // Native stacks retain their independent physical observer, including
         // custom owned stacks. It runs before the original ledger is checked.
-        self.store.destroy(|data| {
+        let mut retained_payload_handoff = false;
+        self.store.destroy(|data, guest_retired| {
+            retained_payload_handoff = guest_retired && data.finish_retained_payloads();
             data.runtime
                 .as_ref()
                 .map(|table| table.retirement_runtime())
         });
+        self.store.retirement.retained_payload_handoff = retained_payload_handoff;
     }
 }
 

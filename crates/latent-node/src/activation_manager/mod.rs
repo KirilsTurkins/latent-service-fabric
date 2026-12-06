@@ -168,7 +168,10 @@ fn handle(
         let mut lifecycle = lifecycle;
         let result = CatchPanic::new(async {
             let outcome = inner.drive(envelope, &mut lifecycle).await;
-            lifecycle.complete_transaction(outcome).await
+            let outcome = lifecycle.complete_transaction(outcome).await;
+            inner
+                .finish_deferred_transaction(&mut lifecycle, outcome)
+                .await
         })
         .await;
         let outcome = match result {

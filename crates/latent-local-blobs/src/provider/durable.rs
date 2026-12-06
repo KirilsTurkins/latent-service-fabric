@@ -78,6 +78,11 @@ impl CapturedLocalPayload {
         self.original_read.check_retired(session)?;
         Ok(())
     }
+
+    #[must_use]
+    pub fn custody_source(&self) -> &RetainedBlobRead {
+        &self.original_read
+    }
 }
 impl LocalBlobProvider {
     /// The existing open operation authorizes and audits exact caller/binding,
@@ -89,6 +94,15 @@ impl LocalBlobProvider {
         session: &CapabilitySession,
         reference: BlobReference,
     ) -> Result<BlobFuture<'static, CapturedLocalPayload>, BlobError> {
+        self.capture_reference_as(session, reference, |payload| payload)
+    }
+
+    pub(super) fn capture_reference_as<T: Send + 'static>(
+        &self,
+        session: &CapabilitySession,
+        reference: BlobReference,
+        take: impl FnOnce(CapturedLocalPayload) -> T + Send + 'static,
+    ) -> Result<BlobFuture<'static, T>, BlobError> {
         validate_reference(&reference, self.inner.store.limits().maximum_object_bytes)?;
         let admission = self.inner.admit(session)?;
         let memory = admission.reserve_input(
@@ -128,13 +142,13 @@ impl LocalBlobProvider {
                         inner.installed.reference().configuration_epoch(),
                     )
                     .map_err(map)?;
-                Ok(CapturedLocalPayload {
+                Ok(take(CapturedLocalPayload {
                     pin,
                     inner,
                     binding,
                     original_read,
                     identity,
-                })
+                }))
             })?;
         Ok(prepared.finish(admission))
     }

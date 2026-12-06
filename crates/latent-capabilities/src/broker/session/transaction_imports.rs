@@ -5,6 +5,7 @@ use latent_executor::{ExecutionCancellation, ExecutionRequest};
 
 use super::CompiledCapabilityPlan;
 use crate::broker::{
+    blob::{BLOB_CAPABILITY, LOCAL_BLOB_PROFILE},
     http::HTTP_CAPABILITY,
     network::STREAM_CAPABILITY,
     streaming_http::{PHASE_TIMING_CAPABILITY, STREAMING_HTTP_CAPABILITY},
@@ -57,6 +58,16 @@ pub(super) fn matches(
         || request.activation.parent_activation_id.is_some()
         || budget.granted().child_calls != 0
         || budget.granted().outbound_requests != 0
+        || plan.bindings.iter().any(|binding| {
+            binding.provider.capability == BLOB_CAPABILITY
+                && (host.mode() != latent_executor::transaction::Mode::Command
+                    || binding.provider.profile != LOCAL_BLOB_PROFILE
+                    || binding.deployment.operations.as_slice() != ["open"]
+                    || !binding
+                        .operations
+                        .iter()
+                        .any(|operation| operation == "open"))
+        })
         || plan.bindings.iter().any(|binding| {
             matches!(
                 binding.provider.capability.as_str(),

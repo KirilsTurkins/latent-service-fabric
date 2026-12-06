@@ -41,7 +41,7 @@ pub use writer::{
     RetryRequest, StagedIntent,
 };
 #[cfg(target_os = "linux")]
-pub use writer::{PayloadAttachment, PayloadAttachmentTarget};
+pub use writer::{CapturedLocalPayload, PayloadAttachment, PayloadAttachmentTarget};
 
 use latent_core::transaction_contract::{self as contract, CommandFingerprint, CommandKey};
 use latent_effects::authority::AuthorityError;

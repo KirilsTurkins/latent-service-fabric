@@ -4,8 +4,10 @@ use super::{
     incarnation, AdmittedCommand, AtomicError, CompleteEnvelope, EmbeddedStore, Family,
     NamespaceRecord, Outcome, PreparedDisposition, ReadView, TenantId, Usage,
 };
-use latent_blobs::provider::CapturedLocalPayload;
-use latent_capabilities::broker::{CapabilitySession, RetiredCapabilitySession};
+pub use latent_blobs::provider::CapturedLocalPayload;
+use latent_capabilities::broker::{
+    CapabilitySession, RetainedBlobPolicy, RetiredCapabilitySession,
+};
 use latent_effects::{
     authority::DurableEffectAuthority, dispatch_store::effect_payload_key, payload::PayloadRecord,
 };
@@ -57,8 +59,35 @@ impl AdmittedCommand {
         self.payload_session = Some(binding);
         Ok(())
     }
+
+    /// Bind the owner captured by the original transaction host while its
+    /// guest session was live. The retirement receipt must match that owner.
+    pub fn bind_retired_payload_session(
+        &mut self,
+        original: latent_capabilities::broker::SessionResourceTableReservation,
+        retired: &RetiredCapabilitySession,
+    ) -> Result<(), AtomicError> {
+        if self.payload_session.is_some() {
+            return Err(AtomicError::Conflict);
+        }
+        let matches = original.with_session(|session| {
+            retired.matches_session(session)
+                && session.tenant().0 == self.record.key.tenant
+                && session.uses_publication(&self.record.source.publication)
+        });
+        if !matches {
+            return Err(AtomicError::PermissionDenied);
+        }
+        self.payload_session = Some(original);
+        Ok(())
+    }
 }
 impl CompleteEnvelope {
+    #[must_use]
+    pub fn has_retired_payloads(&self) -> bool {
+        self.retired_payload_session.is_some()
+    }
+
     /// Derive ownership from the real terminal command/effect, never a guest
     /// reference count or claimed commit identifier. The same original session
     /// owner and verified bytes must match before any batch plan is changed.
@@ -434,16 +463,7 @@ impl CompleteEnvelope {
             &[CapturedLocalPayload],
         ) -> Result<(), AtomicError>,
     ) -> PreparedDisposition {
-        if !self.old_state_payloads.is_empty()
-            || self
-                .state_binding
-                .as_ref()
-                .is_some_and(|binding| !store.is_bound_to(binding))
-            || self
-                .payloads
-                .iter()
-                .any(|payload| !payload.uses_store(store))
-        {
+        if !self.payloads_use_store(store) {
             return PreparedDisposition::KnownNotCommitted {
                 command: Box::new(self.claim),
                 reason: AtomicError::PermissionDenied,
@@ -454,6 +474,64 @@ impl CompleteEnvelope {
             |envelope| {
                 envelope.check_payload_acceptance()?;
                 final_accept(&envelope.authorities, &envelope.payloads)
+            },
+            || {},
+        )
+    }
+
+    fn payloads_use_store(&self, store: &EmbeddedStore) -> bool {
+        self.old_state_payloads.is_empty()
+            && self
+                .state_binding
+                .as_ref()
+                .is_none_or(|binding| store.is_bound_to(binding))
+            && self
+                .payloads
+                .iter()
+                .all(|payload| payload.uses_store(store))
+    }
+
+    /// The coordinator combines the original scoped blob decision with
+    /// namespace and effect authority at the final cancellation CAS.
+    pub fn publish_with_retired_payloads(
+        self,
+        store: &EmbeddedStore,
+        final_accept: impl FnOnce(
+            &[DurableEffectAuthority],
+            &RetainedBlobPolicy<'_, '_>,
+        ) -> Result<(), AtomicError>,
+    ) -> PreparedDisposition {
+        if !self.payloads_use_store(store) {
+            return PreparedDisposition::KnownNotCommitted {
+                command: Box::new(self.claim),
+                reason: AtomicError::PermissionDenied,
+            };
+        }
+        self.publish_inner(
+            store,
+            |envelope| {
+                envelope.check_payload_acceptance()?;
+                let retired = envelope
+                    .retired_payload_session
+                    .as_ref()
+                    .ok_or(AtomicError::PermissionDenied)?;
+                let sources = || {
+                    envelope
+                        .payloads
+                        .iter()
+                        .map(CapturedLocalPayload::custody_source)
+                };
+                let earliest = sources()
+                    .min_by_key(|source| source.deadline())
+                    .ok_or(AtomicError::PermissionDenied)?;
+                if sources().any(|source| !earliest.same_policy_scope(source)) {
+                    return Err(AtomicError::PermissionDenied);
+                }
+                earliest
+                    .with_retired_policy(retired, |decision| {
+                        final_accept(&envelope.authorities, decision)
+                    })
+                    .map_err(|_| AtomicError::PermissionDenied)?
             },
             || {},
         )

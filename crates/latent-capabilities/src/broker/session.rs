@@ -155,7 +155,7 @@ impl RetiredCapabilitySession {
         if !Shared::ptr_eq(&self.core, session) {
             return Err(denied());
         }
-        self.core.check_lifetime()
+        self.core.check_cancel_and_deadline()
     }
 }
 /// Store-owned resource-table backing storage, independent of provider permits.
@@ -278,6 +278,23 @@ impl CapabilitySessionObserver {
             && self.reserved_buffer_bytes() == 0
     }
 
+    /// Once the original Store is destroyed, only sealed completion handle
+    /// ownership may remain. Physical calls and lowerings still block handoff.
+    #[must_use]
+    pub fn can_wait_for_completion(&self) -> bool {
+        self.is_closed()
+            && self.live_calls() == 0
+            && self.retained_results() == 0
+            && self.reserved_buffer_bytes() == 0
+    }
+
+    /// Called after the original command has retired its native payload
+    /// custody. Prove retirement of the resource table and registry as usual.
+    #[must_use]
+    pub fn retire_after_completion(&self) -> bool {
+        self.is_quiescent() && self.retire_registry()
+    }
+
     fn retire_registry(&self) -> bool {
         let Some(owner) = self.owner.upgrade() else {
             return false;
@@ -312,7 +329,7 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        if self.is_quiescent() && self.retire_registry() {
+        if self.retire_after_completion() {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {
             latent_executor::ExecutionReport::quarantine(
@@ -530,14 +547,14 @@ impl ActivationCapabilityBroker {
 }
 impl SessionCore {
     pub(super) fn check(&self) -> Result<(), PlatformError> {
-        if self.stats.closed.load(Ordering::Acquire) {
+        if self.stats.closed.load(Ordering::Acquire) || self.budget.finalized().is_some() {
             return Err(stopped());
         }
-        self.check_lifetime()
+        self.check_cancel_and_deadline()
     }
 
-    fn check_lifetime(&self) -> Result<(), PlatformError> {
-        if self.probe.is_cancelled() || self.budget.finalized().is_some() {
+    fn check_cancel_and_deadline(&self) -> Result<(), PlatformError> {
+        if self.probe.is_cancelled() {
             return Err(stopped());
         }
         if self
@@ -652,6 +669,11 @@ impl SessionCore {
     }
 }
 impl CapabilitySession {
+    #[must_use]
+    pub fn matches_activation(&self, activation: &latent_core::ActivationId) -> bool {
+        &self.core.activation_id == activation
+    }
+
     /// Compare aliases of the original host session; this grants no authority.
     #[must_use]
     pub fn is_same_session(&self, other: &Self) -> bool {

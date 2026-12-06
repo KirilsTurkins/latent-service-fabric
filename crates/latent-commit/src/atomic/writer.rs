@@ -3,7 +3,7 @@
 #[cfg(target_os = "linux")]
 mod payloads;
 #[cfg(target_os = "linux")]
-pub use payloads::{PayloadAttachment, PayloadAttachmentTarget};
+pub use payloads::{CapturedLocalPayload, PayloadAttachment, PayloadAttachmentTarget};
 
 use super::{
     codec::{Decoder, Encoder, METADATA_BYTES},

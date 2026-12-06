@@ -37,6 +37,7 @@ pub(super) struct Lifecycle {
     pub(super) canonical_input_memory: Option<latent_core::HostMemoryReservation>,
     pub(super) execution_started: bool,
     pub(super) quarantine_reason: Option<String>,
+    pub(super) deferred_guest_cleanup: bool,
     pub(super) assigned: bool,
     observation: Option<Observation>,
 }
@@ -65,6 +66,7 @@ impl Lifecycle {
             canonical_input_memory: None,
             execution_started: false,
             quarantine_reason: None,
+            deferred_guest_cleanup: false,
             assigned: false,
             observation: None,
         }
