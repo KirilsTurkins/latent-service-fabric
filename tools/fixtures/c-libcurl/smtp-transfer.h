@@ -31,6 +31,9 @@ struct tls_peer;
 #endif
 
 static struct smtp_result smtp_upload(const char *url, const struct tls_peer *peer) {
+#ifndef LSF_C_GUEST_TLS
+    if (peer != NULL) return (struct smtp_result){CURLE_NOT_BUILT_IN, 0, 0};
+#endif
     struct smtp_result result = {curl_global_init(CURL_GLOBAL_DEFAULT), 0, 0};
     if (result.code != CURLE_OK) return result;
     CURL *easy = curl_easy_init();
