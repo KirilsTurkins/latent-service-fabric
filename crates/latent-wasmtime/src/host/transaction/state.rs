@@ -366,7 +366,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
                 .map_err(|_| staging::IntentError::InvalidBinding)?;
             contract::identity(&intent.operation)
                 .map_err(|_| staging::IntentError::InvalidOperation)?;
-            let payload = convert::input_value(intent.payload)
+            let mut payload = convert::input_value(intent.payload)
                 .map_err(|_| staging::IntentError::InvalidPayload)?;
             let bytes = convert::input_size(&payload)
                 .map_err(|_| staging::IntentError::InvalidPayload)?
@@ -376,6 +376,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
             let retained = host
                 .retain_transfer(bytes)
                 .map_err(|_| staging::IntentError::ByteLimit)?;
+            let capture = prepare_payload_capture(state, &mut payload).map_err(state_to_intent)?;
             Ok((
                 host,
                 port::Intent {
@@ -385,15 +386,29 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
                     expires_at_unix_millis: intent.expires_at_unix_millis,
                 },
                 retained,
+                capture,
             ))
         })?;
+        let uses_retained_payload = prepared
+            .as_ref()
+            .is_ok_and(|(_, _, _, capture)| capture.is_some());
         let result = match prepared {
-            Ok((host, intent, _retained)) => {
+            Ok((host, intent, _retained, Some(capture))) => match capture.await {
+                Ok(owner) => host
+                    .stage_retained(intent, port::RetainedTransfer::new(owner))
+                    .await
+                    .map_err(convert::intent_error),
+                Err(error) => Err(state_to_intent(payload_error(error))),
+            },
+            Ok((host, intent, _retained, None)) => {
                 host.stage(intent).await.map_err(convert::intent_error)
             }
             Err(error) => Err(error),
         };
         with_state(access, |state| {
+            if uses_retained_payload && result.is_ok() {
+                state.transaction.retained_payloads = true;
+            }
             let result = result.and_then(|sequence| {
                 state
                     .transaction
@@ -539,8 +554,12 @@ fn state_to_intent(error: wit::StateError) -> staging::IntentError {
         wit::StateError::WrongActivation => staging::IntentError::WrongActivation,
         wit::StateError::WrongMode => staging::IntentError::WrongMode,
         wit::StateError::Cancelled => staging::IntentError::Cancelled,
-        wit::StateError::ReadBudgetExhausted => staging::IntentError::ByteLimit,
+        wit::StateError::ReadBudgetExhausted | wit::StateError::WriteBudgetExhausted => {
+            staging::IntentError::ByteLimit
+        }
         wit::StateError::PermissionDenied => staging::IntentError::PermissionDenied,
+        wit::StateError::InvalidValue => staging::IntentError::InvalidPayload,
+        wit::StateError::UnsupportedVersion => staging::IntentError::UnsupportedProfile,
         _ => staging::IntentError::Unavailable,
     }
 }

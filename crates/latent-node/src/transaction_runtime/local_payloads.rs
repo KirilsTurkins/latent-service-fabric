@@ -15,6 +15,12 @@ pub(super) struct PendingPayloads {
     original: Option<SessionResourceTableReservation>,
     retired: Option<RetiredCapabilitySession>,
     staged: BTreeMap<Vec<u8>, CapturedLocalPayload>,
+    effects: Vec<(u32, CapturedLocalPayload)>,
+}
+
+pub(super) struct PendingAttachment {
+    pub payload: CapturedLocalPayload,
+    pub original: SessionResourceTableReservation,
 }
 
 pub(super) struct CompletedPayloads {
@@ -24,23 +30,48 @@ pub(super) struct CompletedPayloads {
 }
 
 impl PendingPayloads {
+    fn is_empty(&self) -> bool {
+        self.staged.is_empty() && self.effects.is_empty()
+    }
+
+    pub fn check_attachment(
+        &self,
+        attachment: &PendingAttachment,
+        replacing: bool,
+    ) -> Result<(), StateError> {
+        if !replacing && self.staged.len() + self.effects.len() >= MAX_REFERENCE_UPDATES {
+            return Err(StateError::Limit);
+        }
+        if self.original.as_ref().is_some_and(|binding| {
+            !binding.with_session(|session| attachment.payload.uses_session(session))
+        }) {
+            return Err(StateError::PermissionDenied);
+        }
+        Ok(())
+    }
+
+    fn keep_original(&mut self, attachment: PendingAttachment) -> CapturedLocalPayload {
+        if self.original.is_none() {
+            self.original = Some(attachment.original);
+        }
+        attachment.payload
+    }
+
+    pub fn insert_effect(&mut self, sequence: u32, attachment: PendingAttachment) {
+        let payload = self.keep_original(attachment);
+        self.effects.push((sequence, payload));
+    }
+
     pub fn write(
         &mut self,
         session: &mut StateSession,
         view: &ReadView,
         key: Vec<u8>,
         value: Option<Value>,
-        attachment: Option<(CapturedLocalPayload, SessionResourceTableReservation)>,
+        attachment: Option<PendingAttachment>,
     ) -> Result<(), StateError> {
-        let retained_key = if let Some((payload, _)) = &attachment {
-            if self.staged.len() >= MAX_REFERENCE_UPDATES && !self.staged.contains_key(&key) {
-                return Err(StateError::Limit);
-            }
-            if self.original.as_ref().is_some_and(|binding| {
-                !binding.with_session(|session| payload.uses_session(session))
-            }) {
-                return Err(StateError::PermissionDenied);
-            }
+        let retained_key = if let Some(attachment) = &attachment {
+            self.check_attachment(attachment, self.staged.contains_key(&key))?;
             Some(key.clone())
         } else {
             None
@@ -57,12 +88,10 @@ impl PendingPayloads {
             }
             return result;
         }
-        if let (Some(key), Some((payload, original))) = (retained_key, attachment) {
-            if self.original.is_none() {
-                self.original = Some(original);
-            }
+        if let (Some(key), Some(attachment)) = (retained_key, attachment) {
+            let payload = self.keep_original(attachment);
             self.staged.insert(key, payload);
-        } else if self.staged.is_empty() {
+        } else if self.is_empty() {
             self.original = None;
         }
         Ok(())
@@ -72,7 +101,7 @@ impl PendingPayloads {
         &mut self,
         retired: RetiredCapabilitySession,
     ) -> Result<bool, StateFailure> {
-        if self.staged.is_empty() {
+        if self.is_empty() {
             return Ok(false);
         }
         let original = self
@@ -89,7 +118,7 @@ impl PendingPayloads {
     }
 
     pub fn complete(self) -> Result<Option<CompletedPayloads>, StateFailure> {
-        if self.staged.is_empty() {
+        if self.is_empty() {
             return Ok(None);
         }
         let original = self.original.ok_or(StateFailure::PermissionDenied)?;
@@ -101,6 +130,14 @@ impl PendingPayloads {
                 target: PayloadAttachmentTarget::State(key),
                 payload,
             })
+            .chain(
+                self.effects
+                    .into_iter()
+                    .map(|(sequence, payload)| PayloadAttachment {
+                        target: PayloadAttachmentTarget::Effect(sequence),
+                        payload,
+                    }),
+            )
             .collect();
         Ok(Some(CompletedPayloads {
             original,

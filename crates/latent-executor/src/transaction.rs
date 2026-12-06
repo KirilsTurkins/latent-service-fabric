@@ -206,6 +206,14 @@ pub trait TransactionHost: Send + Sync {
 
     fn delete<'a>(&'a self, key: Vec<u8>) -> BoxFuture<'a, Result<(), StateFailure>>;
     fn stage<'a>(&'a self, intent: Intent) -> BoxFuture<'a, Result<u32, IntentFailure>>;
+    /// Trusted retention follows the exact sequence returned for this intent.
+    fn stage_retained(
+        &self,
+        _intent: Intent,
+        _owner: RetainedTransfer,
+    ) -> BoxFuture<'_, Result<u32, IntentFailure>> {
+        Box::pin(async { Err(IntentFailure::UnsupportedProfile) })
+    }
     /// Invoked by the real Store's host-state destructor after guest references
     /// are severed. This closes guest access; pending physical IO stays owned.
     fn finish_guest_access(&self);

@@ -57,7 +57,8 @@ durable root. Startup fails if the original state identity or required bytes
 cannot be verified.
 
 A strict command with the installed local blob binding and an explicit signed
-`open` grant can attach an existing immutable object to a state write. Use
+`open` grant can attach an existing immutable object to a state write or an
+authorized deferred intent. Use
 `application/vnd.latent.local-blob-reference.v1` as the input value's media
 type. Set its bytes to the object's media type, one zero byte, and the original
 value bytes. The host derives the digest and length, checks the original
@@ -66,9 +67,10 @@ exists. Metadata, media type and value bytes read back as the underlying state
 value. The full input remains subject to the transaction's value and write
 limits. Direct blob calls from strict transactions are refused.
 
-The state write and its reference commit in one state-store transaction after
-the guest has retired. A failed command releases its provisional pin.
-Replacing or deleting the value releases that state reference. Independent
+The value and its reference commit in one state-store transaction after the
+guest has retired. A failed command releases its provisional pin. Replacing
+or deleting a state value releases its state reference. Each deferred effect
+keeps its own reference until terminal retention rules release it. Independent
 references and active physical readers keep the object retained.
 
 This example is the provider section of a protected node file:
