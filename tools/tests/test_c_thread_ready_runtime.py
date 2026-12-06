@@ -64,6 +64,21 @@ def before_deadline_sampling(text):
 
 def before_truncated_response(text):
     current = hashlib.sha256(text.encode()).hexdigest()
+    if current == '56d018b2c2187161703e862869a961fec7036d81f8c3fa10cad19d6bd7844e50':
+        # The second tenant changes only grant installation. Obtain the old
+        # installer from the same immutable revision as the seventeen-case proof.
+        original = subprocess.check_output(['git', 'show', ORIGINAL + ':tools/c_thread_runtime_node.py'],
+                                           cwd=qualification.ROOT).decode()
+        def installer(source):
+            definitions = [node for node in ast.parse(source).body
+                           if isinstance(node, ast.FunctionDef) and node.name == 'install']
+            if len(definitions) != 1:
+                raise AssertionError('c-thread-single-grant-installer')
+            return ast.get_source_segment(source, definitions[0])
+        text = text.replace(installer(text), installer(original), 1)
+        current = hashlib.sha256(text.encode()).hexdigest()
+        if current != '6dc99ea97b39000cb0913b50e94195d66ecda9bd6471aa701ad511b0c9ff1542':
+            raise AssertionError('c-thread-before-tenant-grants-source')
     if current == '6dc99ea97b39000cb0913b50e94195d66ecda9bd6471aa701ad511b0c9ff1542':
         text = text.replace("'five-ordinary-http-cells' if is_post", "'four-ordinary-post-cells' if is_post", 1)
         text = text.replace('(len(post.CASES) if is_post else', '(4 if is_post else', 1)
@@ -333,6 +348,10 @@ if products is not None and products.SOURCE == 'f5351a9331ed954c49ae83f2f4004e0f
         for name in ('child_owners_live', 'child_audit_pages', 'deadline_child'):
             with self.subTest(helper=name), self.assertRaisesRegex(AssertionError, 'c-thread-exact-post-source'):
                 before_post(selected.replace('def ' + name + '(', 'def changed_' + name + '(', 1))
+        for grant in ("and row['tenant'] == tenant", "and row['service'] == provider_service",
+                      "require(descriptor['id'] == identity + '-' + tenant"):
+            with self.subTest(grant=grant), self.assertRaisesRegex(AssertionError, 'c-thread-exact-post-source'):
+                before_post(selected.replace(grant, grant + ' ', 1))
         current = before_post(selected)
         self.assertNotEqual(selected, current)
         self.assertEqual(before_post(current), current)
