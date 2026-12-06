@@ -17,7 +17,7 @@ struct ReclamationReview {
 }
 
 impl LocalBlobStore {
-    /// Return a review token for a known object with no remaining durable owner.
+    /// Return a review token for a known object with no durable or physical owner.
     /// A missing ownership head is not evidence that an untracked blob is stale.
     pub fn inspect_durable_reclamation(
         &self,
@@ -117,11 +117,9 @@ impl LocalBlobStore {
             self.limits().maximum_object_bytes,
         )?;
         let key = record.key();
-        let referenced = self
-            .inner
-            .state()?
-            .objects
-            .get(&key)
+        let object = self.inner.state()?.objects.get(&key).cloned();
+        let referenced = object
+            .as_ref()
             .map(|object| object.referenced.load(Ordering::Acquire));
         let mut hash = Sha256::new();
         hash.update(b"LSF retired immutable payload review v1\0");
@@ -150,6 +148,14 @@ impl LocalBlobStore {
             hash.update([2]);
         }
         checkpoint()?;
+        let _ = view.is_empty().map_err(storage)?;
+        self.inner.check()?;
+        if object.as_ref().is_some_and(|object| {
+            object.pins.load(Ordering::Acquire) != 0
+                || object.durable_pins.load(Ordering::Acquire) != 0
+        }) {
+            return Ok(None);
+        }
         Ok(Some(ReclamationReview {
             token: format!(
                 "sha256:{:x}",
