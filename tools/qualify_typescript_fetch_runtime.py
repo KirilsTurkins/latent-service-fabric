@@ -7,7 +7,6 @@ from contextlib import ExitStack
 import json
 from pathlib import Path
 import secrets
-import shutil
 import sys
 import tempfile
 import time
@@ -26,7 +25,7 @@ from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
 from tools.qualify_java_server_lifecycle import ordinary_tuple
-from tools.qualify_typescript_dependencies import prepared_native
+from tools.qualify_typescript_dependencies import prepared_native, stage_native_products
 from tools.qualify_typescript_fetch_component import project as compiler_project
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, sample
 from tools.rust_capsule_project import ROOT, digest, fresh, inventory, read_file, snapshot
@@ -513,14 +512,7 @@ def qualify(output, tools, engine, splicer, native=None, native_tuple=None, prep
         app = project(output/'application')
         source = inventory(snapshot(app))
         write_json(output/'native-inputs.json', identity)
-        selected = fresh(output/'selected-native')
-        binaries = {name: selected/name for name in PRODUCTS}
-        for name, original in originals.items():
-            shutil.copyfile(original, binaries[name])
-            binaries[name].chmod(0o700)
-        captured = {name: file_identity(path, 512*1024*1024) for name, path in binaries.items()}
-        require(captured == {name: file_identity(path, 512*1024*1024) for name, path in originals.items()},
-            'fetch-runtime-native-copy-changed')
+        binaries, captured = stage_native_products(originals, output/'selected-native')
         stage = 'normal-build-and-package'
         artifact = build(app, output/'build', binaries['capsule_contracts'], binaries['package'],
             'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,

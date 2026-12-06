@@ -17,6 +17,7 @@ use latent_telemetry::ActivationCleanupDisposition;
 use crate::activation_runner::{
     disposition_failure, failure_for_platform_error, map_execution_outcome, outcome_consumption,
 };
+use crate::transaction_runtime::DEFERRED_GUEST_CLEANUP_DISPOSITION;
 use crate::CancellationToken;
 
 use super::control::{cancelled, deadline_error, error, execution, stage};
@@ -411,7 +412,7 @@ impl Inner {
                 if lifecycle.transaction_admission.is_some() =>
             {
                 lifecycle.deferred_guest_cleanup = true;
-                "retained-through-transaction-completion"
+                DEFERRED_GUEST_CLEANUP_DISPOSITION
             }
             ExecutionCleanup::AwaitingTransactionCompletion => {
                 lifecycle.quarantine_reason = Some("unowned transaction completion custody".into());
