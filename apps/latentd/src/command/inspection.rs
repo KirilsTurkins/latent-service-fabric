@@ -56,8 +56,17 @@ fn run_mode(path: &std::path::Path, mode: Mode) -> Result<(), Failure> {
             PlatformErrorCode::DeadlineExceeded,
         ));
     }
-    let encoded =
-        encoded.map_err(|error| Failure::new("transaction-host-inspection", error.code))?;
+    let encoded = encoded.map_err(|error| {
+        if let Some(reason) = crate::standalone::deferred_event_binding_reason(&error) {
+            eprintln!("latentd: deferred-event-binding: {reason}");
+        }
+        if let Some(reason) = crate::standalone::transaction_host_failure_reason(&error)
+            .or_else(|| crate::standalone::admission_restart_floor_reason(&error))
+        {
+            eprintln!("latentd: transaction-host-inspection: {reason}");
+        }
+        Failure::new("transaction-host-inspection", error.code)
+    })?;
     let mut output = std::io::stdout().lock();
     output
         .write_all(encoded.get())

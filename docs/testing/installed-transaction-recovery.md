@@ -418,6 +418,18 @@ Their supply-chain epoch and restart floor are real control writes. A collector
 waits the original admission lease interval after either catalog-owning
 inspection before starting another owner; an inspection result cannot waive
 that floor or renew its deadline.
+The `admission-restart-clock-floor` diagnostic identifies an owner that tried
+to reopen the catalogs before that lease interval elapsed. It appears in
+protected inspection or private startup output without the floor timestamp.
+
+If the configured deferred JetStream binding is refused, the command can
+report a fixed `deferred-event-binding` reason on standard error. Use
+`requirements-missing`, `requirements-mismatch` and `contract-mismatch` to
+identify a problem with the selected signed requirements or operation.
+`provider-mismatch` reports a missing or ambiguous match for the configured
+provider identity and profile. `credential-mismatch` means the protected reference differs
+from the selected provider rule. The reason is also available in the private
+startup observation.
 
 `latentd inspect-configured-http-effects --config CONFIG` exposes actual
 constructor-derived adapter profiles before publications exist. The schema is

@@ -19,9 +19,78 @@ pub(in crate::standalone) enum Failure {
 }
 impl From<&latent_core::PlatformError> for Failure {
     fn from(error: &latent_core::PlatformError) -> Self {
+        if let Some(reason) =
+            deferred_event_binding_reason(error).or_else(|| admission_restart_floor_reason(error))
+        {
+            return Self::Authority(reason);
+        }
         Self::Platform(error.code.wire_code())
     }
 }
+const EVENT_BINDING: &str = "deferred-event-binding";
+
+#[derive(Clone, Copy)]
+pub(in crate::standalone) enum DeferredEventRefusal {
+    RequirementsMissing,
+    RequirementsMismatch,
+    ContractMismatch,
+    ProviderMismatch,
+    CredentialMismatch,
+}
+
+impl DeferredEventRefusal {
+    const fn code(self) -> &'static str {
+        match self {
+            Self::RequirementsMissing => "requirements-missing",
+            Self::RequirementsMismatch => "requirements-mismatch",
+            Self::ContractMismatch => "contract-mismatch",
+            Self::ProviderMismatch => "provider-mismatch",
+            Self::CredentialMismatch => "credential-mismatch",
+        }
+    }
+
+    pub(in crate::standalone) fn detail(self) -> latent_core::ErrorDetail {
+        latent_core::ErrorDetail {
+            kind: EVENT_BINDING.into(),
+            fields: latent_core::Metadata::from([("reason".into(), self.code().into())]),
+        }
+    }
+}
+
+pub(crate) fn deferred_event_binding_reason(
+    error: &latent_core::PlatformError,
+) -> Option<&'static str> {
+    let [detail] = error.details.as_slice() else {
+        return None;
+    };
+    if error.code != latent_core::PlatformErrorCode::PermissionDenied
+        || detail.kind != EVENT_BINDING
+        || detail.fields.len() != 1
+    {
+        return None;
+    }
+    let actual = detail.fields.get("reason")?;
+    [
+        DeferredEventRefusal::RequirementsMissing,
+        DeferredEventRefusal::RequirementsMismatch,
+        DeferredEventRefusal::ContractMismatch,
+        DeferredEventRefusal::ProviderMismatch,
+        DeferredEventRefusal::CredentialMismatch,
+    ]
+    .into_iter()
+    .map(DeferredEventRefusal::code)
+    .find(|reason| actual.as_str() == *reason)
+}
+
+pub(crate) fn admission_restart_floor_reason(
+    error: &latent_core::PlatformError,
+) -> Option<&'static str> {
+    (error.code == latent_core::PlatformErrorCode::Unavailable
+        && error.message == "admission-restart-clock-floor"
+        && error.details.is_empty())
+    .then_some("admission-restart-clock-floor")
+}
+
 impl From<DispatcherError> for Failure {
     fn from(error: DispatcherError) -> Self {
         match error {
@@ -111,5 +180,63 @@ impl From<StoreIoError> for Failure {
             StoreIoError::DrainWaiterBusy => "drainWaiterBusy",
             StoreIoError::AlreadyDelivered => "alreadyDelivered",
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        admission_restart_floor_reason, deferred_event_binding_reason, DeferredEventRefusal,
+        Failure,
+    };
+    use latent_core::{PlatformError, PlatformErrorCode};
+
+    #[test]
+    fn only_the_original_restart_floor_reason_reaches_the_operator_diagnostic() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::Unavailable,
+            message: "admission-restart-clock-floor".into(),
+            retryable: false,
+            details: vec![],
+        };
+        assert_eq!(
+            admission_restart_floor_reason(&error),
+            Some("admission-restart-clock-floor")
+        );
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("admission-restart-clock-floor")
+        );
+        error.message = "admission-restart-clock-floor with private state path".into();
+        assert_eq!(admission_restart_floor_reason(&error), None);
+        error.message = "admission-restart-clock-floor".into();
+        error.code = PlatformErrorCode::PermissionDenied;
+        assert_eq!(admission_restart_floor_reason(&error), None);
+    }
+
+    #[test]
+    fn only_a_closed_binding_reason_reaches_the_operator_diagnostic() {
+        let detail = DeferredEventRefusal::ProviderMismatch.detail();
+        let mut error = PlatformError {
+            code: PlatformErrorCode::PermissionDenied,
+            message: "private-message".into(),
+            retryable: false,
+            details: vec![detail.clone()],
+        };
+        assert_eq!(
+            deferred_event_binding_reason(&error),
+            Some("provider-mismatch")
+        );
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("provider-mismatch")
+        );
+        error.details[0]
+            .fields
+            .insert("value".into(), "unrecognized".into());
+        assert_eq!(deferred_event_binding_reason(&error), None);
+        error.details = vec![detail];
+        error.code = PlatformErrorCode::Unavailable;
+        assert_eq!(deferred_event_binding_reason(&error), None);
     }
 }
