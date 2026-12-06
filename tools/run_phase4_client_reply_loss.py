@@ -20,6 +20,7 @@ from tools.owned_test_process import ProcessFailure, run_owned
 
 MAX_FRAME = 65_536
 MAX_TRAFFIC = 512 * 1024
+UNKNOWN_MARKERS = {b"LOST_RESPONSE_UNKNOWN", b"LOST_REJECTION_UNKNOWN"}
 
 
 class FixtureError(RuntimeError):
@@ -135,10 +136,12 @@ def run(endpoint: str, participant: list[str], timeout: int):
         raise FixtureError(problems[0])
     if result.returncode or not result.cleaned:
         raise FixtureError("the client probe failed or did not retire")
-    if not reply_observed or b"LOST_RESPONSE_UNKNOWN" not in result.output.splitlines():
+    observed_markers = UNKNOWN_MARKERS.intersection(result.output.splitlines())
+    if not reply_observed or len(observed_markers) != 1:
         raise FixtureError("the client did not report an unknown outcome after a withheld reply")
     # The caller still looks up the original command on the real node.
-    return "LOST_RESPONSE_UNKNOWN"
+    marker, = observed_markers
+    return marker.decode("ascii")
 
 
 def main():

@@ -568,7 +568,9 @@ python3 tools/run_phase4_client_reply_loss.py --node "$NodeEndpoint" -- "$Client
 ```
 
 The fixture gives the probe a temporary loopback endpoint and checks for an
-actual response body and the probe's `LOST_RESPONSE_UNKNOWN` result. Restart
-the node and recover on its current direct endpoint using the original
-command key. Check that the command, attempt, fingerprint, commit and effect
-match the original records and that a fresh query sees one state transition.
+actual response body and either `LOST_RESPONSE_UNKNOWN` or
+`LOST_REJECTION_UNKNOWN`. Restart the node and recover on its current direct
+endpoint using the original command key. Check the original command, attempt
+and fingerprint. For a committed result, check the original receipt and effect
+and one state transition. For a rejection, check the original business outcome
+and the absence of a commit or effects.
