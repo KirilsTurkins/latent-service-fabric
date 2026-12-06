@@ -104,6 +104,17 @@ and a grant for the exact destination, port and TCP transport are required. The 
 lifetime transfer allowance on each connection. Individual WIT reads and writes carry up to 16 KiB.
 The SDK gives the component a suspendable entry while keeping the dependency API synchronous.
 
+`Read::read_vectored` scatters one response across nonempty `IoSliceMut`
+buffers in order. `Write::write_vectored` gathers a prefix of the supplied
+`IoSlice` buffers into one provider write. Each call transfers up to 16 KiB.
+Advance the slices by the returned byte count before retrying. Empty vectors
+transfer zero bytes. A pending nonblocking read leaves the buffers untouched.
+
+Stock Rust and both signed socket profiles exchanged 16,403 bytes across
+unequal slices and a cloned handle. The signed clients each used two writes
+and left the last three bytes of the receive buffer untouched at EOF.
+[Stock and signed vectored I/O](../../docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json)
+
 Run `tools/qualify_rust_standard_tcp.py` with the pinned Rust binary directory, the five native products
 from the signed stream job and a fresh output directory. It captures an external Cargo dependency,
 builds offline, and runs its original source on both stock Rust and the signed node. The signed cases
