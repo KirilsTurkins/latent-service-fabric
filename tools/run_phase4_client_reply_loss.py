@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Withhold one Phase 4 RPC reply from a client of an owned loopback fixture."""
+from __future__ import annotations
+
+import argparse
+from contextlib import suppress
+import os
+from pathlib import Path
+import re
+import socket
+import sys
+import threading
+import time
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.owned_test_process import ProcessFailure, run_owned
+
+
+MAX_FRAME = 65_536
+MAX_TRAFFIC = 512 * 1024
+UNKNOWN_MARKERS = {b"LOST_RESPONSE_UNKNOWN", b"LOST_REJECTION_UNKNOWN"}
+
+
+class FixtureError(RuntimeError):
+    """A closed test-fixture failure, independent of the command outcome."""
+
+
+def fixture_port(endpoint: str) -> int:
+    match = re.fullmatch(r"127\.0\.0\.1:([1-9][0-9]{0,4})", endpoint)
+    if match is None or int(match[1]) > 65_535:
+        raise FixtureError("a numeric IPv4 loopback endpoint is required")
+    return int(match[1])
+
+
+def release_socket(connection: socket.socket, direction: int = socket.SHUT_RDWR):
+    with suppress(OSError):
+        connection.shutdown(direction)
+
+
+def forward_request(client, node, problems):
+    remaining = MAX_TRAFFIC
+    try:
+        while chunk := client.recv(MAX_FRAME):
+            remaining -= len(chunk)
+            if remaining < 0:
+                problems.append("request exceeded the fixture byte limit")
+                return
+            node.sendall(chunk)
+    except OSError:
+        # A local shutdown can interrupt the last read or write.
+        pass
+    finally:
+        release_socket(node, socket.SHUT_WR)
+
+
+def withhold_reply(node, client, held):
+    remaining = MAX_TRAFFIC
+    selected = None
+    with node.makefile("rb") as frames:
+        while header := frames.read(9):
+            if len(header) != 9:
+                raise FixtureError("incomplete HTTP/2 frame header")
+            length = int.from_bytes(header[:3], "big")
+            remaining -= 9 + length
+            if length > MAX_FRAME or remaining < 0:
+                raise FixtureError("response exceeded the fixture byte limit")
+            body = frames.read(length)
+            if len(body) != length:
+                raise FixtureError("incomplete HTTP/2 frame body")
+            stream = int.from_bytes(header[5:], "big") & 0x7fff_ffff
+            if not stream:
+                client.sendall(header + body)
+                continue
+            if selected is None:
+                selected = stream
+            if stream != selected:
+                raise FixtureError("the fixture supports one dispatched RPC")
+            if header[3] == 0 and length:
+                held.set()
+
+
+def run(endpoint: str, participant: list[str], timeout: int):
+    port = fixture_port(endpoint)
+    if not participant or not 1 <= timeout <= 30:
+        raise FixtureError("supply one client process and a timeout from 1 to 30 seconds")
+    held = threading.Event()
+    sockets: list[socket.socket] = []
+    problems: list[str] = []
+    deadline = time.monotonic() + timeout
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(timeout)
+
+        def proxy():
+            try:
+                client, _ = listener.accept()
+                with client:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise FixtureError("the loopback connection did not arrive in time")
+                    relay(client, remaining)
+            except FixtureError as error:
+                problems.append(str(error))
+            except OSError:
+                if not held.is_set():
+                    problems.append("the original reply was unavailable")
+
+        def relay(client, remaining):
+            with socket.create_connection(("127.0.0.1", port), remaining) as node:
+                client.settimeout(remaining)
+                sockets.extend((client, node))
+                request = threading.Thread(target=forward_request, args=(client, node, problems))
+                request.start()
+                try:
+                    withhold_reply(node, client, held)
+                finally:
+                    release_socket(client)
+                    release_socket(node)
+                    request.join()
+
+        worker = threading.Thread(target=proxy)
+        worker.start()
+        try:
+            environment = dict(os.environ, LSF_401_ENDPOINT=f"127.0.0.1:{listener.getsockname()[1]}")
+            result = run_owned(participant, cwd=Path.cwd(), env=environment, timeout=timeout)
+            reply_observed = held.is_set()
+        finally:
+            release_socket(listener)
+            for connection in sockets:
+                release_socket(connection)
+            worker.join()
+    if problems:
+        raise FixtureError(problems[0])
+    if result.returncode or not result.cleaned:
+        raise FixtureError("the client probe failed or did not retire")
+    observed_markers = UNKNOWN_MARKERS.intersection(result.output.splitlines())
+    if not reply_observed or len(observed_markers) != 1:
+        raise FixtureError("the client did not report an unknown outcome after a withheld reply")
+    # The caller still looks up the original command on the real node.
+    marker, = observed_markers
+    return marker.decode("ascii")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--node", required=True, help="numeric loopback node endpoint")
+    parser.add_argument("--timeout", type=int, default=25)
+    parser.add_argument("participant", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    participant = args.participant[1:] if args.participant[:1] == ["--"] else args.participant
+    try:
+        print(run(args.node, participant, args.timeout))
+    except (FixtureError, ProcessFailure) as error:
+        parser.exit(1, f"reply-loss fixture: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
