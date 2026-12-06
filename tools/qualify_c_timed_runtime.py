@@ -152,13 +152,18 @@ def _qualify(prepared, output, *, current=False):
                 and record['node']['programme']['originalSeventeenOutcomePrefix'] == 17
                 and record['node']['programme']['originalTwentyOutcomePrefix'] == 20
                 and record['node']['programme']['originalThirtySixOutcomePrefix'] == 36
-                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES),
+                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES) + len(timed.RWLOCKS),
                 'c-timed-all-original-twenty-and-sixteen-timed-outcomes')
         require(record['node']['programme']['outcomes'][36]['mode'] == timed.SELECT_MODE
                 and record['node']['programme']['descriptorFreeSelectTimerCaseQualified'] is True,
                 'c-timed-exact-descriptor-free-select-outcome')
         tail = record['node']['programme']['outcomes'][37:]
-        completed, semaphores = tail[:len(timed.READY_JOINS)], tail[len(timed.READY_JOINS):]
+        joined_end = len(timed.READY_JOINS)
+        semaphore_end = joined_end + len(timed.SEMAPHORES)
+        completed, semaphores, rwlocks = tail[:joined_end], tail[joined_end:semaphore_end], tail[semaphore_end:]
+        require([row['mode'] for row in rwlocks] == list(timed.RWLOCKS)
+                and all(row['witness']['lockDestroyedAfterJoin'] for row in rwlocks)
+                and rwlocks[0]['witness']['overlappingReaders'] == 2, 'c-timed-rwlock-live-shared-and-exclusive')
         require([row['mode'] for row in semaphores] == list(timed.SEMAPHORES)
                 and [row['witness']['semaphoreOutcome'] for row in semaphores] == ['posted', 'expired']
                 and all(row['witness']['timers'] == 1 and row['witness']['permitCountAfterJoin'] == 0
