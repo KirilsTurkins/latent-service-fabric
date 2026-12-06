@@ -130,7 +130,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     argument = (entry + '/' if tagged else '') + str(port)
     overlap = None
     cost_case = case.startswith('mail-cost-')
-    held_cost = case in ('mail-cost-direct', 'mail-cost-scheduled')
+    held_cost = case in ('mail-cost-direct', 'mail-cost-scheduled', 'mail-cost-gc-scheduled')
     duplex_gate = case == 'duplex' or held_cost
     if held_cost:
         allowed.duplex_written.clear()
@@ -208,7 +208,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
         require(cost_before is not None and elapsed > 0 and
                 (not held_cost or overlap is not None and 'nodeProcessTree' in overlap),
                 'java-scheduler-cost-real-observation-' + case)
-        observation['cost'] = {'retainedApplicationBytes': 32768, 'clientElapsedNanos': elapsed,
+        size = 256 * 1024 if case == 'mail-cost-gc-scheduled' else 32 * 1024
+        observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
                                'before': cost_before, 'after': recovery.process_metrics(probe)}
     if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
@@ -345,7 +346,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         elif published_mail:
             if foreign:
                 for mode, wire in fixture.COST_CASES.items():
-                    observe('mail-' + mode, allowed.port, [{'ok': fixture.COST_VALUE}], wire)
+                    observe('mail-' + mode, allowed.port, [{'ok': fixture.cost_value(mode)}], wire)
             observe('mail-echo', allowed.port, [{'ok': 'echoed'}], echo)
             observe('mail-denied', alternate.port,
                     [{'err': 'java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false'}])
