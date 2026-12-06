@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import PurePosixPath
 
-from tools.dev_workflow.common import require
+from tools.dev_workflow.common import DevError, require
+from tools import rust_standard_thread_profile as threads
 from tools.rust_capsule_project import ROOT, canonical, digest, inventory, read_file
 from tools.rust_standard_clock_profile import RUST, RUST_COMMIT, TARGET
 
@@ -25,7 +27,7 @@ ORIGINALS = {'src/lib.rs': '882a7f23e884f1735889c67fecd726bbf9ea3fa797168518053e
 PORT = 'sdk/rust-standard-runtime/futures_timer.rs'
 PAL_SOURCES = tuple('sdk/rust-standard-runtime/' + name + '.rs' for name in (
     'timer_registry', 'timer_waker', 'timer_driver', 'timer_platform', 'timer_bridge'))
-RECIPE = (
+RECIPE = tuple(dict.fromkeys((
     'tools/rust_standard_timer_profile.py', PORT, *PAL_SOURCES,
     'sdk/rust-standard-runtime/runtime_owner.rs',
     'sdk/rust-standard-runtime/thread_runtime.rs',
@@ -34,14 +36,15 @@ RECIPE = (
     'sdk/rust-standard-runtime/thread_wait_registry.rs',
     'sdk/rust-standard-runtime/executor_root.rs',
     'tools/rust_standard_thread_profile.py',
-    'tools/rust_standard_thread_capture.py',
+    'tools/rust_standard_thread_capture.py', *threads.RECIPE,
     'wit/platform/activation-runtime/package.wit',
     'wit/platform/clock/package.wit',
     'sdk/rust-standard-runtime/upstream/futures-timer-3.0.4/src/lib.rs',
     'sdk/rust-standard-runtime/upstream/futures-timer-3.0.4/LICENSE-MIT',
     'sdk/rust-standard-runtime/upstream/futures-timer-3.0.4/LICENSE-APACHE',
-)
+)))
 MAX_TIMERS = 64
+MAX_DELIVERIES_PER_TURN = 32
 MAX_DURATION_NANOS = (1 << 64) - 1
 MAX_FILES = 4096
 MAX_FILE_BYTES = 4 * 1024 * 1024
@@ -62,10 +65,22 @@ GAPS = (
 
 
 def runtime_package(row: dict) -> bool:
+    require(type(row) is dict, 'rust-timer-artifact-object')
     metadata = row.get('metadata', {})
-    return (row.get('format') == 'directory' and metadata.get('ecosystem') == 'cargo'
-            and metadata.get('package') == PACKAGE
-            and metadata.get('vendorChecksum', {}).get('package') is not None)
+    require(type(metadata) is dict, 'rust-timer-artifact-metadata-object')
+    if (row.get('format') != 'directory' or metadata.get('ecosystem') != 'cargo'
+            or metadata.get('package') != PACKAGE):
+        return False
+    checksum = metadata.get('vendorChecksum')
+    if checksum is None:
+        return False  # a same-name path dependency does not select infrastructure
+    require(type(checksum) is dict, 'rust-timer-vendor-metadata-object')
+    archive = checksum.get('package')
+    if archive is None:
+        return False  # a Git source has no reviewed registry archive identity
+    require(type(archive) is str and re.fullmatch('[0-9a-f]{64}', archive) is not None,
+            'rust-timer-vendor-archive-identity')
+    return True
 
 
 def recipe() -> dict[str, bytes]:
@@ -84,20 +99,33 @@ def checked_files(files: dict[str, bytes]) -> dict:
     """Recheck the whole captured vendor inventory, not merely edited files."""
     require(type(files) is dict and 0 < len(files) <= MAX_FILES, 'rust-timer-vendor-file-bound')
     total = 0
+    paths = set()
     for name, raw in files.items():
         require(type(name) is str and name and '\\' not in name
+                and len(name) <= 1024 and ':' not in name
+                and all(ord(character) >= 32 and ord(character) != 127 for character in name)
                 and not PurePosixPath(name).is_absolute()
                 and all(part not in ('', '.', '..') for part in name.split('/')),
                 'rust-timer-vendor-relative-path')
         require(type(raw) is bytes and len(raw) <= MAX_FILE_BYTES, 'rust-timer-vendor-file-bytes')
+        try:
+            name.encode('utf-8', errors='strict')
+        except UnicodeError as error:
+            raise DevError('rust-timer-vendor-relative-path') from error
+        paths.add(name)
         total += len(raw)
+    require(not any('/'.join(name.split('/')[:index]) in paths
+                    for name in paths for index in range(1, len(name.split('/')))),
+            'rust-timer-vendor-file-directory-collision')
     require(total <= MAX_PACKAGE_BYTES, 'rust-timer-vendor-total-bound')
     require('.cargo-checksum.json' in files, 'rust-timer-vendor-checksum-required')
     try:
-        checksum = json.loads(files['.cargo-checksum.json'], object_pairs_hook=_members)
-    except (UnicodeError, json.JSONDecodeError) as error:
-        raise ValueError('rust-timer-vendor-checksum-json') from error
-    require(type(checksum) is dict and set(checksum) == {'package', 'files'},
+        checksum = json.loads(files['.cargo-checksum.json'], object_pairs_hook=_members,
+                              parse_constant=lambda _: require(False, 'rust-timer-nonfinite-checksum'))
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
+        raise DevError('rust-timer-vendor-checksum-json') from error
+    require(type(checksum) is dict and set(checksum) == {'package', 'files'}
+            and type(checksum['files']) is dict,
             'rust-timer-vendor-checksum-shape')
     require(checksum['package'] == ARCHIVE_SHA256
             and checksum['files'] == {name: hashlib.sha256(raw).hexdigest()
@@ -116,7 +144,7 @@ def module_replacement(original: dict[str, bytes], inputs: dict[str, bytes], *,
             'rust-timer-original-source-closure')
     require(all(type(raw) is bytes and hashlib.sha256(raw).hexdigest() == ORIGINALS[name]
                 for name, raw in original.items()), 'rust-timer-upstream-selector-preimage')
-    require(PORT in inputs and type(inputs[PORT]) is bytes and 0 < len(inputs[PORT]) <= MAX_PORT_BYTES,
+    require(type(inputs) is dict and PORT in inputs and type(inputs[PORT]) is bytes and 0 < len(inputs[PORT]) <= MAX_PORT_BYTES,
             'rust-timer-port-source-bound')
     raw = original['src/lib.rs']
     native = b'#[cfg(not(all(target_arch = "wasm32", feature = "wasm-bindgen")))]'
@@ -165,6 +193,7 @@ def captured_changes(row: dict, files: dict[str, bytes], selected_profile: str):
         'rustCommit': RUST_COMMIT,
         'apiSubset': list(API_SUBSET),
         'maxTimers': MAX_TIMERS,
+        'maxDeliveriesPerTurn': MAX_DELIVERIES_PER_TURN,
         'maxDurationNanos': MAX_DURATION_NANOS,
         'zeroDurationAllocates': False,
         'canonicalThreadRuntimeQualified': False,

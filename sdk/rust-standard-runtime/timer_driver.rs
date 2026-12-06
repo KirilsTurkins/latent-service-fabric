@@ -10,7 +10,7 @@ use super::current_task;
 use super::executor_root::Progress as RootProgress;
 use super::owner::{Kind, Owner, SystemOwned, Token};
 use super::timer_platform as platform;
-use super::timer_registry::{self as registry, Key, Readiness, Registry, MAX_TIMERS};
+use super::timer_registry::{self as registry, Key, MAX_TIMERS, Readiness, Registry};
 use super::timer_waker::OwnedWaker;
 use crate::cell::UnsafeCell;
 use crate::io;
@@ -18,6 +18,11 @@ use crate::mem::ManuallyDrop;
 use crate::ptr::{self, NonNull};
 use crate::task::Waker;
 use crate::time::Duration;
+
+/// Bound the driver's own ready loop even when callbacks repeatedly rearm an
+/// immediately due timer. This is a scheduling quantum, not an owner quota or
+/// proof of compiler checkpoints inside arbitrary user callbacks.
+pub(crate) const MAX_DELIVERIES_PER_TURN: usize = 32;
 
 /// The service identity is its real Native token, never a pointer exposed to a
 /// captured dependency. A retained late key cannot alias a newly allocated PAL.
@@ -412,12 +417,24 @@ fn ensure_driver(id: Token) -> io::Result<()> {
 
 pub(crate) fn run(id: Token, generation: u64) {
     state(id, |r| r.driver_started(generation)).expect("actual timer driver start");
+    let mut delivered = 0;
     loop {
         let now = platform::now();
         if let Some(dispatch) =
             state(id, |r| r.begin_fire(now)).expect("selected timer clock/readiness contract")
         {
             deliver(id, dispatch);
+            delivered += 1;
+            if delivered == MAX_DELIVERIES_PER_TURN {
+                // Publication, captured Waker execution and original Timer
+                // settlement all completed before this cooperative handoff.
+                // Running pins the service while a sibling can reset/cancel or
+                // root can inspect progress. Re-read clock/heap after return.
+                if state(id, |r| r.next_deadline().is_some()) {
+                    platform::yield_now();
+                }
+                delivered = 0;
+            }
             continue;
         }
         let Some(deadline) = state(id, |r| r.next_deadline()) else {
@@ -447,6 +464,7 @@ pub(crate) fn run(id: Token, generation: u64) {
             wait.cancel();
             continue;
         }
+        delivered = 0; // the physical wait is itself a scheduling boundary
         let _notified = wait.wait();
         // Notification, spurious canonical scheduling and elapsed timeout are
         // not interchangeable. The existing wait PAL checks global cancellation;
@@ -478,9 +496,11 @@ pub(crate) unsafe fn release(pointer: NonNull<()>) {
         queue(id).is_empty(),
         "timer service released with a real waiter"
     );
-    assert!(unsafe { &*(*current.pointer).payloads.get() }
-        .iter()
-        .all(Payload::empty));
+    assert!(
+        unsafe { &*(*current.pointer).payloads.get() }
+            .iter()
+            .all(Payload::empty)
+    );
     // Invalidate before actual free/settlement. A late key cannot address a new
     // allocation, even if the allocator reuses this precise linear address.
     install(Global {
