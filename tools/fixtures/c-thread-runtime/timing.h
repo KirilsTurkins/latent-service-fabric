@@ -2,11 +2,14 @@
  * witnesses; no private continuation or thread-runtime intrinsic is called. */
 #include <time.h>
 #include <sys/select.h>
+#include <semaphore.h>
 #include <unistd.h>
 
 static union { pthread_mutex_t pthread; mtx_t c11; } timed_gate;
 static union { pthread_cond_t pthread; cnd_t c11; } timed_condition;
 static unsigned timed_c11, timed_kind, timed_children_count, timed_select;
+static bool timed_semaphore, timed_semaphore_notify;
+static sem_t timed_permits;
 #define timed_sibling fixture_counter_read(2)
 #define timed_completed fixture_counter_read(3)
 static latent_runtime_activation_observation_t timed_snapshot;
@@ -54,9 +57,9 @@ static void timed_observe(void) {
 }
 
 
-/* No observer sleep/timer can contaminate the selected wait. Until this
- * returns, the root is joining the selecting child and no child has retired. */
-static void timed_select_observe(void) {
+/* Only the blocked child's operation can own this timer. The observer yields
+ * while the root is joining that child. */
+static void timed_observe_single_timer(void) {
     latent_runtime_activation_error_t error = 255;
     for (unsigned attempt = 0; attempt < 256; ++attempt) {
         require(latent_runtime_activation_observe(&timed_snapshot, &error));
@@ -72,6 +75,28 @@ static void timed_select_observe(void) {
     __builtin_trap();
 }
 
+static void timed_semaphore_worker(unsigned slot) {
+    if (slot == 0) {
+        struct timespec deadline = timed_deadline(CLOCK_REALTIME, timed_semaphore_notify ? 1800 : 350);
+        fixture_counter_set(3, 1);
+        int status = sem_timedwait(&timed_permits, &deadline);
+        if (timed_semaphore_notify) {
+            require(status == 0 && errno == 37);
+        } else {
+            struct timespec now;
+            require(status == -1 && errno == ETIMEDOUT);
+            errno = 37;
+            require(clock_gettime(CLOCK_REALTIME, &now) == 0 && timed_compare(now, deadline));
+        }
+        require(timed_sibling == 1 && timed_completed == 2);
+    } else {
+        timed_observe_single_timer();
+        fixture_counter_set(2, 1);
+        fixture_counter_set(3, 2);
+        if (timed_semaphore_notify) require(sem_post(&timed_permits) == 0);
+    }
+}
+
 static void *timed_worker(void *opaque) {
     struct argument *argument = opaque;
     volatile unsigned frame = 0x7194;
@@ -80,7 +105,9 @@ static void *timed_worker(void *opaque) {
     require(!pthread_equal(pthread_self(), root_id) && pthread_getspecific(key) == NULL);
     local += argument->slot + 1; errno = argument->api == 1 ? 37 : 41;
     require(pthread_setspecific(key, (void *)(uintptr_t)1) == 0); FIXTURE_ENTER();
-    if (timed_kind == 0) { /* Sleep or select parks one child while its sibling runs. */
+    if (timed_semaphore) {
+        timed_semaphore_worker(argument->slot);
+    } else if (timed_kind == 0) { /* Sleep or select parks one child while its sibling runs. */
         if (argument->slot == 0) {
             if (timed_select) {
                 struct timespec deadline = timed_deadline(CLOCK_MONOTONIC, 200), after;
@@ -92,7 +119,7 @@ static void *timed_worker(void *opaque) {
             } else timed_pause(200);
             require(timed_sibling == 1);
         } else {
-            if (timed_select) timed_select_observe(); else timed_observe();
+            if (timed_select) timed_observe_single_timer(); else timed_observe();
             fixture_counter_set(2, 1);
             if (timed_select) fixture_counter_set(3, 2);
         }
@@ -268,16 +295,26 @@ static unsigned timed_validation(void) {
 static bool timed_children(probe_string_t *input, probe_string_t *result, probe_string_t *error) {
     if (mode(input, "timed-join-ready-pthread")) return join_ready_under_pressure(input, result, false);
     if (mode(input, "timed-join-ready-c11")) return join_ready_under_pressure(input, result, true);
+    timed_semaphore_notify = mode(input, "timed-semaphore-post");
+    timed_semaphore = timed_semaphore_notify || mode(input, "timed-semaphore-timeout");
     timed_select = mode(input, "timed-select");
     timed_c11 = mode(input, "timed-sleep-c11") || mode(input, "timed-mutex-timeout-c11")
         || mode(input, "timed-mutex-notify-c11") || mode(input, "timed-condition-notify-c11")
         || mode(input, "timed-condition-timeout-c11") || mode(input, "timed-condition-broadcast-c11");
-    timed_kind = timed_select || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
+    timed_kind = timed_select || timed_semaphore || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
         : mode(input, "timed-mutex-timeout") || mode(input, "timed-mutex-timeout-c11") ? 1
         : mode(input, "timed-mutex-notify") || mode(input, "timed-mutex-notify-c11") ? 2
         : mode(input, "timed-condition-notify") || mode(input, "timed-condition-notify-c11") ? 3
         : mode(input, "timed-condition-broadcast") || mode(input, "timed-condition-broadcast-c11") ? 5 : 4;
     timed_children_count = timed_kind == 5 ? 3 : 2;
+    if (timed_semaphore) {
+        const struct timespec invalid = {0, 1000000000L}, expired = {0, 0};
+        require(sem_init(&timed_permits, 0, 1) == 0);
+        require(sem_timedwait(&timed_permits, &invalid) == 0 && errno == 23);
+        require(sem_timedwait(&timed_permits, &invalid) == -1 && errno == EINVAL);
+        require(sem_timedwait(&timed_permits, &expired) == -1 && errno == ETIMEDOUT);
+        errno = 23;
+    }
     unsigned failure = timed_validation();
     if (failure) {
         unsigned failure_errno = (unsigned)errno;
@@ -314,7 +351,15 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
     }
     if (timed_kind == 1) timed_unlock();
     require(entered == timed_children_count && destructed == timed_children_count && timed_sibling == 1);
-    require(timed_completed == (timed_select ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
+    if (timed_semaphore) {
+        int value = -1;
+        require(sem_getvalue(&timed_permits, &value) == 0 && value == 0);
+        require(sem_post(&timed_permits) == 0 && sem_trywait(&timed_permits) == 0);
+        require(sem_trywait(&timed_permits) == -1 && errno == EAGAIN);
+        require(sem_destroy(&timed_permits) == 0);
+        errno = 23;
+    }
+    require(timed_completed == (timed_select || timed_semaphore ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
     if (timed_c11) { mtx_destroy(&timed_gate.c11); cnd_destroy(&timed_condition.c11); }
     else {
         require(pthread_mutex_destroy(&timed_gate.pthread) == 0);

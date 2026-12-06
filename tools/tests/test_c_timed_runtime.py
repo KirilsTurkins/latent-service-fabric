@@ -73,7 +73,7 @@ class CTimedRuntime(unittest.TestCase):
         self.assertEqual(function(node, 'run'), function(original, 'run'))
 
     def test_timer_result_requires_same_closed_mode_real_positive_owner_counts_and_canonical_numbers(self):
-        for mode in (*fixture.MODES, fixture.SELECT_MODE):
+        for mode in (*fixture.MODES, fixture.SELECT_MODE, *fixture.SEMAPHORES):
             timers = 2 if 'broadcast' in mode else 1
             value = 'timed:' + mode + ':' + str(timers) + ':3:2:6388000'
             self.assertEqual(fixture.observation(value, mode)['timers'], timers)
@@ -110,17 +110,17 @@ class CTimedRuntime(unittest.TestCase):
                 patch.object(node, 'invoke_timed', side_effect=invoke), \
                 patch.object(node, 'selected_revision', return_value={'double': True}):
             record = node.programme(None, None, None, None, target, Path(directory))
-        self.assertEqual(len(record['outcomes']), 39)
+        self.assertEqual(len(record['outcomes']), 41)
         self.assertEqual(record['originalThirtySixOutcomePrefix'], 36)
         self.assertEqual(record['originalTwentyOutcomePrefix'], 20)
         self.assertEqual([mode for mode, _ in invoked[:18]], [
             'pthread', 'c11', 'mixed', 'invalid', 'pressure', 'root-return', 'application-error',
             'root-trap', 'pthread', 'callback-trap', 'c11', 'cancel', 'mixed', 'deadline', 'pthread',
             'sync-pthread', 'sync-mixed', 'pthread'])
-        self.assertEqual([mode for mode, _ in invoked[18:-4]], list(fixture.MODES))
-        self.assertEqual(invoked[-4], ('timed-sleep-c11', 'c-thread-fresh-timed'))
-        self.assertEqual(invoked[-3], (fixture.SELECT_MODE, 'c-thread-timed-select'))
-        self.assertEqual(invoked[-2:], [(mode, 'c-thread-' + mode) for mode in fixture.READY_JOINS])
+        self.assertEqual([mode for mode, _ in invoked[18:30]], list(fixture.MODES))
+        self.assertEqual(invoked[30], ('timed-sleep-c11', 'c-thread-fresh-timed'))
+        self.assertEqual(invoked[31], (fixture.SELECT_MODE, 'c-thread-timed-select'))
+        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES)])
         self.assertEqual(len(denied), 5)
         for index, missing in enumerate(original.IMPORTS):
             self.assertEqual(deployments[index], [row for row in grants if row['capability'] != missing])
