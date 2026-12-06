@@ -115,9 +115,24 @@ def summarize(command: dict) -> dict:
     effects = commit.get("effectIds", []) if commit is not None else []
     return {"clientKey": command["key"]["clientKey"], "commandId": command["commandId"],
             "attemptId": command["attemptId"], "disposition": command["outcome"],
+            "metadataDurable": command.get("metadataDurable"),
+            "applicationStateCommitted": command.get("applicationStateCommitted"),
             "receiptId": commit.get("receiptId") if commit is not None else None,
             "committedVersion": commit.get("committedVersion") if commit is not None else None,
             "effectIds": effects}
+
+
+def matches_durable_outcome(category: str, receipt: object) -> bool:
+    if category not in {"success", "declared-error"}:
+        return True
+    if not isinstance(receipt, dict) or receipt.get("metadataDurable") is not True:
+        return False
+    if category == "success":
+        return (receipt.get("disposition") == COMMITTED and receipt.get("applicationStateCommitted") is True
+                and isinstance(receipt.get("receiptId"), str) and bool(receipt["receiptId"]))
+    return (receipt.get("disposition") == REJECTED and receipt.get("applicationStateCommitted") is False
+            and receipt.get("receiptId") is None and receipt.get("committedVersion") is None
+            and receipt.get("effectIds") == [])
 
 
 def recover(cli, journal, operation: dict) -> dict:

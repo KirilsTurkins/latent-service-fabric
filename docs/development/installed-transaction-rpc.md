@@ -175,7 +175,11 @@ latent-dev dev test --workspace test-stateful --environment node \
 
 The six packaged `transactional-aggregate` templates include the optional
 `transactional-aggregate-update` case for a fresh namespace with the exact
-signed JetStream staging and dispatch configuration. After it commits, run
+signed JetStream staging and dispatch configuration. Run the optional
+`transactional-aggregate-reject` case against a fresh namespace before the
+update case. It expects a durable business rejection with no committed
+business state or effects, so the update still uses its original absence
+precondition. After the update commits, run
 `transactional-aggregate-0` to query the retained aggregate.
 
 The toolkit records a fresh client key, original target and request digests

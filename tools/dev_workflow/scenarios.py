@@ -199,6 +199,9 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
         target_matches = (expected_target is None or revision is not None
                           and all(revision.get(key) == value for key, value in expected_target.items()))
         matched &= target_matches
+        if "transactionCommand" in case:
+            matched &= node_transaction_command.matches_durable_outcome(
+                case["expect"]["category"], result.get("data", {}).get("transactionCommand"))
         expected_effects = case.get("transactionCommand", {}).get("expectedEffectCount")
         if expected_effects is not None:
             effect_ids = result.get("data", {}).get("transactionCommand", {}).get("effectIds")
