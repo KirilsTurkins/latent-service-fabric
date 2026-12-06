@@ -45,13 +45,16 @@ def configure(settings):
 
 
 class ManagedResource(ResourceService):
-    def __init__(self, client, node, work, output, signed, artifact, primary):
+    def __init__(self, client, node, work, output, signed, artifact, primary, peers):
         super().__init__(client, node, work, output, signed, artifact, primary,
                          argument_prefix='resource-runtime:', activation_prefix='managed-socket-foreign-')
         self.target, denied = runtime.grant(self.client, node, self.source, self.target['publication'],
                                             self.target, 'foreign')
         self.denied = {'code': denied['response']['error']['code'],
                        'consumption': denied['response']['data']['consumption']}
+        self.run(peers, 'secure-random-before-grant', 'secure-denied')
+        self.target = runtime.grant_secure(self.client, node, self.source, self.target['publication'],
+                                           self.target, 'foreign')
 
     def run(self, peers, phase, mode):
         self.observe(peers, phase, mode, fixture.EXPECTED.get(mode))

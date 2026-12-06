@@ -234,7 +234,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         secondary = None
         if recovery_artifact is not None:
             secondary = recovery.ManagedResource(client, node, work, output, signed, recovery_artifact,
-                                                 {'component': component['sha256'], 'publication': publication})
+                                                 {'component': component['sha256'], 'publication': publication}, peers)
         clock, seed = clock_and_seed_grants(client, node, publication, service, clock_policy='mailkit-clock')
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'mailkit-destination', nonblocking=True, byte_ceiling=65536)
