@@ -1,0 +1,480 @@
+{
+  "sourceCommit": "d2cc76f27205ac6ccd115e924be5f83a76709e29",
+  "sources": {
+    ".github/workflows/java-standard-socket.yml": "sha256:226c2d2be813b2feb68ef764bc2f1861b4d59376dc219fc615b39443f5c8317b",
+    "tools/ci/contracts/workflows/java-standard-socket.yml/workflow.json": "sha256:d4078063da29ab42c3206c4927a83ebf036b05939b1dee80b5e940bce0d4ab19",
+    "tools/java_angus_socket_reference.py": "sha256:5b5dd092488952f9ad1fcb802af4773da945412ea90f146efc5645f3c3ff1716",
+    "tools/java_socket_tenant_recovery.py": "sha256:a52bdc8b8fe3d372349de79bac28ff0b2271a1059ca2641f6e90f76f30154228",
+    "tools/qualify_java_angus_reader.py": "sha256:b20e8d64f6bcb7bc7b6dbee910589275efbf82489c08d7532fa7ccd801ce93ad",
+    "tools/qualify_java_standard_socket.py": "sha256:3e2e5e8114a28bbbe4608bf081ab87c6b7dc3285b9941854368322210cd0bee5"
+  },
+  "nativeBinaries": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "mailDependencies": {
+    "inputIdentity": "sha256:414c96d484bca72f478591614ec6a111bad1669fa9e484ce715cab5bd59983ba",
+    "manifestDigest": "sha256:bda0491630ff41d836e82f4c2f8268348233846cadcba51799b8c86ff418b7f0",
+    "lockDigest": "sha256:50d3b2ae41e87a0c3393f0b0f6cce065e727f81f9fe24a7ae478788037b38d20"
+  },
+  "stockJdk25": {
+    "jars": {
+      "jakarta.activation:jakarta.activation-api:2.1.4": {
+        "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+        "size": 67380
+      },
+      "jakarta.mail:jakarta.mail-api:2.1.5": {
+        "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+        "size": 237267
+      },
+      "org.eclipse.angus:angus-activation:2.0.3": {
+        "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+        "size": 26729
+      },
+      "org.eclipse.angus:angus-mail:2.0.5": {
+        "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+        "size": 501288
+      }
+    },
+    "cases": {
+      "values": {
+        "value": "numeric addresses and factory permission",
+        "events": []
+      },
+      "echo": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "lost": {
+        "value": "java.io.EOFException/missing reply",
+        "events": [
+          "connected",
+          "mail-request-0150ff0d",
+          "mail-reply-lost"
+        ]
+      },
+      "read-close": {
+        "value": "sibling closed pending read",
+        "events": [
+          "connected",
+          "mail-read-held",
+          "mail-read-closed"
+        ]
+      },
+      "write-deadline": {
+        "value": "Angus closed pending write",
+        "events": [
+          "connected",
+          "mail-write-prefix",
+          "mail-write-closed"
+        ],
+        "peerPrefixBytes": 1792000
+      },
+      "fresh": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      }
+    }
+  },
+  "secondTenantDependencies": {
+    "originalJars": {
+      "outside-resource-child/2026.10.20": {
+        "digest": "sha256:7e58c6d95c59265ec954ff8d325b4731b860a7df10f25f0fa9b5f9b1450154c0",
+        "size": 4114
+      },
+      "outside-resource-parent/2026.10.20": {
+        "digest": "sha256:0457e33507b579fef7686f48529e8225feaae03b71c1314a53045ae01934f2de",
+        "size": 919
+      }
+    },
+    "capturedInputIdentity": "sha256:147b8df890424e554d80b88a31b0bfd07ef46951014d4ad3320c03a839de8a06",
+    "resources": {
+      "outside/resourcechild/utf8.txt": {
+        "digest": "sha256:bd30ea2eb672671d471277934b6015b228dffb247e40aaa4dd9e48bb9ea1cfbd",
+        "size": 12
+      },
+      "outside/resourcechild/binary.bin": {
+        "digest": "sha256:1148e711421df4cb092b5e2df5a54881fb8c41a6ea0cf5a77934a31bf0c6aa0b",
+        "size": 6
+      },
+      "outside/resourcechild/empty.bin": {
+        "digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      }
+    },
+    "originalInputsRemoved": true,
+    "catalogueRegistration": false,
+    "applicationBridgeInjected": false
+  },
+  "profiles": {
+    "numeric": {
+      "component": "sha256:1e7d6f31b217b50daf7ce91452b6433285d64198cf28d771bd2f5121174c6add",
+      "componentBytes": 9193237,
+      "primaryInvocations": 20,
+      "permittedContacts": 11,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "hostname": {
+      "component": "sha256:737781aeea46224f982552a7e2a71a82be92b08a32bbd820690fddc4d92f4800",
+      "componentBytes": 11092045,
+      "primaryInvocations": 12,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "publishedMail": {
+      "component": "sha256:8c69c16f47de82b8ac34b1b7b761c1c955808df1445f6175c4ba82a38cf1a4ff",
+      "componentBytes": 15102466,
+      "primaryInvocations": 8,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "publishedMailWritePressure": {
+      "component": "sha256:8c69c16f47de82b8ac34b1b7b761c1c955808df1445f6175c4ba82a38cf1a4ff",
+      "componentBytes": 15102466,
+      "primaryInvocations": 4,
+      "permittedContacts": 2,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  },
+  "mailRuns": {
+    "publishedMail": {
+      "cellCapacity": 1,
+      "secondComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+      "secondPublication": "publication:sha256:18f47644bad6442bc84b754890d677c5b7e73543b9b76adf90abec70eff4288e",
+      "secondCapabilities": [
+        "latent:clock/monotonic@0.1.0",
+        "latent:clock/wall@0.1.0"
+      ],
+      "withoutSecondTenantClockGrants": {
+        "code": "permission-denied",
+        "guestFuel": 0,
+        "outboundRequests": 0
+      },
+      "primary": [
+        {
+          "case": "mail-lost",
+          "result": [
+            {
+              "err": "java.io.EOFException/missing reply"
+            }
+          ],
+          "exitCode": 3,
+          "peerEvents": [
+            "connected",
+            "mail-request-0150ff0d",
+            "mail-reply-lost"
+          ],
+          "committedStreamOperations": [
+            "connect",
+            "write",
+            "read",
+            "close"
+          ],
+          "cpuFuel": 7781783,
+          "guestPeakBytes": 15131158
+        },
+        {
+          "case": "mail-read-close",
+          "result": [
+            {
+              "ok": "sibling closed pending read"
+            }
+          ],
+          "exitCode": 0,
+          "peerEvents": [
+            "connected",
+            "mail-read-held",
+            "mail-read-closed"
+          ],
+          "committedStreamOperations": [
+            "connect",
+            "write",
+            "shutdown",
+            "close"
+          ],
+          "pendingRead": {
+            "waitingReads": 1,
+            "connections": 1,
+            "nodeProcessTree": {
+              "rssBytes": 1162653696,
+              "highWaterRssBytes": 1961230336,
+              "threads": 8,
+              "handles": 30,
+              "tcpConnections": 2,
+              "processes": 1
+            }
+          },
+          "cpuFuel": 8065611,
+          "guestPeakBytes": 15131142
+        },
+        {
+          "case": "mail-fresh",
+          "result": [
+            {
+              "ok": "echoed"
+            }
+          ],
+          "exitCode": 0,
+          "peerEvents": [
+            "connected",
+            "mail-request-0050ff0d",
+            "mail-echo-eof"
+          ],
+          "committedStreamOperations": [
+            "connect",
+            "write",
+            "read",
+            "close"
+          ],
+          "cpuFuel": 7831270,
+          "guestPeakBytes": 15131104
+        },
+        {
+          "case": "mail-revoked",
+          "result": null,
+          "exitCode": 4,
+          "peerEvents": [],
+          "committedStreamOperations": [],
+          "cpuFuel": 0,
+          "guestPeakBytes": 0
+        }
+      ],
+      "secondTenant": [
+        {
+          "case": "after-peer-reply-loss",
+          "category": "success",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "resource|text=Grüße\u0000雪\n|fresh=1"
+            }
+          ],
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4930033,
+          "guestPeakBytes": 10015066
+        },
+        {
+          "case": "after-pending-read-close",
+          "category": "success",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "resource|independent=2,2|close=other-readable|fresh=1"
+            }
+          ],
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4942193,
+          "guestPeakBytes": 10015130
+        },
+        {
+          "case": "trap-before-fresh-read",
+          "category": "platform-failure",
+          "exitCode": 4,
+          "value": null,
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4872284,
+          "guestPeakBytes": 10014752
+        },
+        {
+          "case": "after-primary-revocation",
+          "category": "success",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "resource|binary=00ff80410d0a|fresh=1"
+            }
+          ],
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4918682,
+          "guestPeakBytes": 10015096
+        }
+      ],
+      "nodeProcessTreeBeforeCalls": {
+        "rssBytes": 1152958464,
+        "highWaterRssBytes": 1961230336,
+        "threads": 8,
+        "handles": 25,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "nodeProcessTreeAfterSecondTenantRemoval": {
+        "rssBytes": 1157414912,
+        "highWaterRssBytes": 1961230336,
+        "threads": 8,
+        "handles": 27,
+        "tcpConnections": 0,
+        "processes": 1
+      }
+    },
+    "publishedMailWritePressure": {
+      "cellCapacity": 1,
+      "secondComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+      "secondPublication": "publication:sha256:18f47644bad6442bc84b754890d677c5b7e73543b9b76adf90abec70eff4288e",
+      "secondCapabilities": [
+        "latent:clock/monotonic@0.1.0",
+        "latent:clock/wall@0.1.0"
+      ],
+      "withoutSecondTenantClockGrants": {
+        "code": "permission-denied",
+        "guestFuel": 0,
+        "outboundRequests": 0
+      },
+      "primary": [
+        {
+          "case": "mail-write-deadline",
+          "result": [
+            {
+              "ok": "Angus closed pending write"
+            }
+          ],
+          "exitCode": 0,
+          "peerEvents": [
+            "connected",
+            "mail-write-prefix",
+            "mail-write-closed"
+          ],
+          "committedStreamOperations": [
+            "connect",
+            "write",
+            "read",
+            "write",
+            "write",
+            "write",
+            "shutdown",
+            "close"
+          ],
+          "peerPrefixBytes": 32768,
+          "cpuFuel": 18419732,
+          "guestPeakBytes": 15131140
+        },
+        {
+          "case": "mail-fresh",
+          "result": [
+            {
+              "ok": "echoed"
+            }
+          ],
+          "exitCode": 0,
+          "peerEvents": [
+            "connected",
+            "mail-request-0050ff0d",
+            "mail-echo-eof"
+          ],
+          "committedStreamOperations": [
+            "connect",
+            "write",
+            "read",
+            "close"
+          ],
+          "cpuFuel": 7831270,
+          "guestPeakBytes": 15131104
+        },
+        {
+          "case": "mail-revoked",
+          "result": null,
+          "exitCode": 4,
+          "peerEvents": [],
+          "committedStreamOperations": [],
+          "cpuFuel": 0,
+          "guestPeakBytes": 0
+        }
+      ],
+      "secondTenant": [
+        {
+          "case": "after-angus-write-deadline",
+          "category": "success",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "resource|independent=2,2|close=other-readable|fresh=1"
+            }
+          ],
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4942193,
+          "guestPeakBytes": 10015130
+        },
+        {
+          "case": "trap-before-fresh-write",
+          "category": "platform-failure",
+          "exitCode": 4,
+          "value": null,
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4872284,
+          "guestPeakBytes": 10014752
+        },
+        {
+          "case": "after-primary-revocation",
+          "category": "success",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "resource|binary=00ff80410d0a|fresh=1"
+            }
+          ],
+          "contacts": 0,
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "cpuFuel": 4918682,
+          "guestPeakBytes": 10015096
+        }
+      ],
+      "nodeProcessTreeBeforeCalls": {
+        "rssBytes": 1161297920,
+        "highWaterRssBytes": 1962651648,
+        "threads": 8,
+        "handles": 25,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "nodeProcessTreeAfterSecondTenantRemoval": {
+        "rssBytes": 1165324288,
+        "highWaterRssBytes": 1962651648,
+        "threads": 8,
+        "handles": 27,
+        "tcpConnections": 0,
+        "processes": 1
+      }
+    }
+  },
+  "entryPoint": "tools/qualify_java_standard_socket.py",
+  "measurementScope": "Process-tree samples cover the local node. Fuel and guest peak bytes come from each invocation."
+}

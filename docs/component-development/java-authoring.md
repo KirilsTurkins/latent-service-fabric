@@ -607,12 +607,12 @@ the peer. Angus Mail exercises this path through its own scheduled write timeout
 ## Use the default TCP socket factory
 
 Libraries can call `javax.net.SocketFactory.getDefault()` under the Java TCP
-socket profile. All five `createSocket` overloads use the project’s outbound
+socket profile. All five `createSocket` overloads use the projectâ€™s outbound
 stream capability. With the no-argument overload, call `connect` when the
 remote endpoint is known. When an overload takes a local endpoint, use port
 zero and a null or wildcard address so that the provider can select it.
 
-A host string uses the selected profile’s endpoint rules. An `InetAddress`
+A host string uses the selected profileâ€™s endpoint rules. An `InetAddress`
 created from caller-supplied bytes uses the numeric grant for those bytes.
 An optional label survives `InetSocketAddress.getHostString()`. To use a
 hostname grant, pass the actual hostname to the hostname-enabled profile.
@@ -628,6 +628,15 @@ byte 42, closed the output side, and read byte 43 followed by EOF. Each signed
 exchange charged one outbound request. The hostname-only grant denied the
 same caller-supplied address before peer contact.
 [Signed and stock factory results](../testing/evidence/java-default-socket-factory-2026-12-06.json)
+
+A signed Angus Mail client and an independently signed JAR resource service
+also ran on a node with one execution cell. After the peer read the request and
+closed before replying, the other tenant could read its own UTF-8 resource.
+The same service ran after a sibling closed a pending read and after Angus
+timed out a pending write. Fresh mail exchanges succeeded after the resource
+service trapped. Each service needed its own grants. The resource service
+used only its two clock grants and made zero network contacts in seven calls.
+[Java single-cell recovery results](../testing/evidence/java-angus-foreign-resource-recovery-2026-12-06.json)
 
 ## Completed logical threads
 
