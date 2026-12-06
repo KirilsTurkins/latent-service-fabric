@@ -6,8 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 import org.teavm.common.LoopGraph;
+import org.teavm.model.AccessLevel;
 import org.teavm.model.ClassHolder;
 import org.teavm.model.ClassHolderTransformerContext;
+import org.teavm.model.ElementModifier;
 import org.teavm.model.FieldReference;
 import org.teavm.model.Instruction;
 import org.teavm.model.MethodDescriptor;
@@ -59,10 +61,45 @@ public final class RuntimePlugin implements TeaVMPlugin {
         return call;
     }
 
+    private static void addClassLoaderLookup(ClassHolder cls) {
+        if (!cls.getName().equals("java.lang.ClassLoader")) return;
+        var loaderType = ValueType.object(cls.getName());
+        var nameType = ValueType.object("java.lang.String");
+        var classType = ValueType.object("java.lang.Class");
+        var descriptor = new MethodDescriptor("loadClass", nameType, classType);
+        var system = cls.getMethod(new MethodDescriptor("getSystemClassLoader", loaderType));
+        var parent = cls.getField("parent");
+        if (cls.getMethod(descriptor) != null || system == null || system.getProgram() == null
+                || !system.hasModifier(ElementModifier.STATIC)
+                || parent == null || !parent.getType().equals(loaderType)) {
+            throw new IllegalStateException("unexpected-maintained-classloader-lookup-preimage");
+        }
+        var method = new MethodHolder(descriptor);
+        method.setLevel(AccessLevel.PUBLIC);
+        var program = new Program();
+        var loader = program.createVariable();
+        var name = program.createVariable();
+        var result = program.createVariable();
+        var block = program.createBasicBlock();
+        var lookup = new InvokeInstruction();
+        lookup.setType(InvocationType.SPECIAL);
+        lookup.setMethod(new MethodReference("dev.latent.guest.runtime.LinkedClasses", "lookup",
+                loaderType, nameType, classType));
+        lookup.setArguments(loader, name);
+        lookup.setReceiver(result);
+        block.add(lookup);
+        var exit = new ExitInstruction();
+        exit.setValueToReturn(result);
+        block.add(exit);
+        method.setProgram(program);
+        cls.addMethod(method);
+    }
+
     private void transform(ClassHolder cls, ClassHolderTransformerContext context) {
         if (applicationClasses.contains(cls.getName())) {
             InitializerActions.specialize(cls, context);
         }
+        addClassLoaderLookup(cls);
         StandardTimerMethods.transform(cls, context);
         normalizeOwnedConcurrentReferences(cls);
         normalizeOwnedTimerReferences(cls);
