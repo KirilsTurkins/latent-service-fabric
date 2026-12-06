@@ -47,6 +47,9 @@ pub struct TriggerStep {
     #[serde(serialize_with = "uint_text")]
     pub stream_sequence: u64,
     pub delivery_count: u32,
+    /// Remaining configured broker deliveries for an observed transactional pull.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_allowance_remaining: Option<u32>,
     #[serde(serialize_with = "uint_text")]
     pub route_generation: u64,
     pub terminal: TriggerTerminal,
@@ -206,6 +209,7 @@ mod tests {
             trigger_index: 0,
             stream_sequence: u64::MAX - 1,
             delivery_count: 2,
+            delivery_allowance_remaining: Some(1),
             route_generation: 9,
             terminal: TriggerTerminal::RecoveryRequired,
             recovered_terminal: false,
