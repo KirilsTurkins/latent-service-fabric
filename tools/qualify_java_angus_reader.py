@@ -18,9 +18,9 @@ from tools.build_process_signals import owned_cancellation
 from tools.java_capsule_build import build
 from tools.java_capsule_project import create
 from tools.java_dependency_authoring import edit, review
-from tools.java_dependency_resolution import resolve
+from tools.java_public_maven_fixture import select_public_fixture_repository
 from tools.java_http_release_preparation import prepare
-from tools.java_standard_http_library import compiler_cache
+from tools.java_standard_http_library import compiler_cache, resolve_candidate
 from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -54,10 +54,12 @@ EXPECTED = {
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 
 
-def captured_jars(app, output, deadline):
+def captured_jars(app, output, commands):
+    select_public_fixture_repository(app)
     edit(app, 'add', coordinate=COORDINATE)
-    candidate = output / 'candidate.json'
-    graph = resolve(app, candidate, _deadline=deadline)
+    candidate = resolve_candidate(commands, app, output / 'candidate.json', coordinate=COORDINATE,
+                                  stage_name='angus-public-maven-resolve')
+    graph = read_json(candidate)
     artifacts = {row['id']: row['original'] for row in graph['artifacts']
                  if row['role'] == 'application' and row['mount'].endswith('.jar')}
     require({k: v['digest'] for k, v in artifacts.items()} == {k: 'sha256:' + h for k, h in JARS.items()},
@@ -79,7 +81,7 @@ def capture_and_compare(output, commands):
     source = ROOT / 'tools/fixtures/java-angus-reader'
     for name in ('Capsule.java', 'OutsideLines.java', 'OutsideProviders.java'):
         (app / 'src/dev/latent/app' / name).write_bytes(read_file(source / name))
-    artifacts, reference, cp = captured_jars(app, output, commands.deadline)
+    artifacts, reference, cp = captured_jars(app, output, commands)
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', cp, '-d', reference,
                  source / 'OutsideLines.java', source / 'OutsideProviders.java')
     for mode in EXPECTED:

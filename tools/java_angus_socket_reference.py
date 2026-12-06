@@ -15,7 +15,7 @@ def compare(project: Path, output: Path) -> dict:
     output = fresh(output)
     commands = Commands(output, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=450, command_seconds=60)
-    jars, reference, classpath = captured_jars(project, output, commands.deadline)
+    jars, reference, classpath = captured_jars(project, output, commands)
     source = project / 'src/dev/latent/app/PublishedMailSocket.java'
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', classpath,
                  '-d', reference, source, APPLICATION.with_name('AddressValues.java'))
