@@ -78,13 +78,19 @@ def stock_hostnames():
 
 
 class Peer(AbstractContextManager):
-    def __init__(self):
+    def __init__(self, *, mail_deadlines=False):
         self.events = []
         self.failure = None
         self.stopping = threading.Event()
         self.duplex_written = threading.Event()
         self.duplex_release = threading.Event()
+        self.held_read = threading.Event()
+        self.drain_write = threading.Event()
+        self.write_prefix_bytes = 0
         self.listener = socket.socket()
+        if mail_deadlines:
+            # Set the window before listen so accepted sockets inherit it.
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         self.listener.bind(('127.0.0.1', 0))
         self.listener.listen(4)
         self.port = self.listener.getsockname()[1]
@@ -113,6 +119,29 @@ class Peer(AbstractContextManager):
                                 connection.sendall(request[1:])
                                 require(wire.read(1) == b'', 'java-mail-socket-eof')
                                 self.events.append('mail-echo-eof')
+                    elif command == bytes([2]):
+                        connection.sendall(command)
+                        first = connection.recv(1)
+                        if not first:
+                            self.events.append('mail-write-budget-eof')
+                            continue
+                        require(first == b'Z', 'java-mail-first-write-byte')
+                        self.events.append('mail-write-prefix')
+                        self.write_prefix_bytes = 1
+                        require(self.drain_write.wait(8), 'java-mail-observe-write-before-drain')
+                        while True:
+                            chunk = connection.recv(16384)
+                            if not chunk:
+                                break
+                            self.write_prefix_bytes += len(chunk)
+                            require(self.write_prefix_bytes < 4 * 1024 * 1024 and chunk == b'Z' * len(chunk),
+                                    'java-mail-bounded-write-prefix')
+                        self.events.append('mail-write-closed')
+                    elif command == bytes([3]):
+                        self.events.append('mail-read-held')
+                        self.held_read.set()
+                        require(connection.recv(1) == b'', 'java-mail-sibling-read-close')
+                        self.events.append('mail-read-closed')
                     elif command == bytes([44]):
                         self.events.append('held-response')
                         require(connection.recv(1) == b'', 'java-socket-timeout-close')
@@ -137,6 +166,7 @@ class Peer(AbstractContextManager):
 
     def __exit__(self, failure_type, *_):
         self.stopping.set()
+        self.drain_write.set()
         self.thread.join(6)
         self.listener.close()
         if failure_type is None:

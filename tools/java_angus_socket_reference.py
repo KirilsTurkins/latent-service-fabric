@@ -24,17 +24,25 @@ def compare(project: Path, output: Path) -> dict:
     value = commands.run('reference-values', *command[:-1], 'dev.latent.app.AddressValues').decode().strip()
     require(value == 'numeric addresses and factory permission', 'java-mail-stock-address-values')
     results['values'] = {'value': value, 'events': []}
-    with Peer() as peer:
-        for case in ('echo', 'lost', 'fresh'):
+    expected_cases = {
+        'echo': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
+        'lost': ('java.io.EOFException/missing reply', ['connected', 'mail-request-0150ff0d', 'mail-reply-lost']),
+        'read-close': ('sibling closed pending read', ['connected', 'mail-read-held', 'mail-read-closed']),
+        'write-deadline': ('Angus closed pending write', ['connected', 'mail-write-prefix', 'mail-write-closed']),
+        'fresh': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
+    }
+    with Peer(mail_deadlines=True) as peer:
+        for case, (expected, events) in expected_cases.items():
             start = len(peer.events)
             actual = commands.run('reference-' + case, *command, case, '127.0.0.1', str(peer.port)).decode().strip()
-            until = time.monotonic() + 2
+            if case == 'write-deadline':
+                peer.drain_write.set()
+            until = time.monotonic() + 3
             while len(peer.events) < start + 3 and time.monotonic() < until:
                 time.sleep(0.01)
-            expected = ('java.io.EOFException/missing reply' if case == 'lost' else 'echoed')
-            events = (['connected', 'mail-request-0150ff0d', 'mail-reply-lost'] if case == 'lost'
-                      else ['connected', 'mail-request-0050ff0d', 'mail-echo-eof'])
             require(actual == expected and peer.events[start:] == events and peer.failure is None,
                     'java-mail-stock-' + case)
             results[case] = {'value': actual, 'events': events}
+            if case == 'write-deadline':
+                results[case]['peerPrefixBytes'] = peer.write_prefix_bytes
     return {'jars': jars, 'cases': results}
