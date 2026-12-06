@@ -19,7 +19,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.qualify_stream_reachability import RUNTIME_PROVIDERS, runtime_grants, runtime_node_configuration
-from tools.qualify_typescript_dependencies import prepared_native
+from tools.qualify_typescript_dependencies import prepared_native, stage_native
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.typescript_application_dependencies import resolve
@@ -200,8 +200,9 @@ def execute(artifact, native, expected, out, cases):
             'surface': surface, 'missingRuntimeGrant': 'permission-denied', 'signed': rows, 'cleanShutdown': True}
 
 
-def qualify(output, tools, engine, splicer, native):
+def qualify(output, tools, engine, splicer, native, *, native_identities=None):
     out = fresh(output)
+    native = stage_native(native, out / 'selected-native', native_identities)
     app = application(out / 'project')
     stock = reference(app, out)
     artifact = out / 'build'
@@ -226,6 +227,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
     binaries, identity = prepared_native(args.prepared_qualification)
-    result = qualify(args.output, args.tools, args.engine, args.splicer, binaries)
+    result = qualify(args.output, args.tools, args.engine, args.splicer, binaries,
+                     native_identities=identity['nativeProducts'])
     write_json(args.output / 'native-inputs.json', identity)
     print(json.dumps({'component': result['component'], 'signedCases': len(result['signed'])}))
