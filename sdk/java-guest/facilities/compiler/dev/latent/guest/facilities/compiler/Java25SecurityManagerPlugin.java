@@ -24,6 +24,7 @@ public final class Java25SecurityManagerPlugin implements TeaVMPlugin, ClassHold
     private static final MethodDescriptor SET = new MethodDescriptor("setSecurityManager", MANAGER_TYPE, ValueType.VOID);
     private static final MethodDescriptor CHECK = new MethodDescriptor("checkPackageAccess",
         ValueType.object("java.lang.String"), ValueType.VOID);
+    private static final MethodDescriptor FACTORY = new MethodDescriptor("checkSetFactory", ValueType.VOID);
     private static final MethodDescriptor INIT = new MethodDescriptor("<init>", ValueType.VOID);
 
     @Override public void install(TeaVMHost host) { host.add(this); }
@@ -32,9 +33,11 @@ public final class Java25SecurityManagerPlugin implements TeaVMPlugin, ClassHold
         if (cls.getName().equals(MANAGER)) {
             if (!"java.lang.Object".equals(cls.getParent()) || !cls.getFields().isEmpty()
                     || cls.getMethods().size() != 1 || cls.getMethod(INIT) == null) throw changed();
-            var check = copy(context, CHECK);
-            check.getModifiers().remove(ElementModifier.STATIC);
-            cls.addMethod(check);
+            for (var descriptor : new MethodDescriptor[] { CHECK, FACTORY }) {
+                var check = copy(context, descriptor);
+                check.getModifiers().remove(ElementModifier.STATIC);
+                cls.addMethod(check);
+            }
         } else if (cls.getName().equals("java.lang.System")) {
             var getter = cls.getMethod(GET);
             if (getter == null || getter.getLevel() != AccessLevel.PUBLIC || getter.getProgram() == null

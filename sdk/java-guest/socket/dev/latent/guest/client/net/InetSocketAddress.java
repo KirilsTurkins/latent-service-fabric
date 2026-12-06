@@ -19,35 +19,13 @@ public final class InetSocketAddress extends SocketAddress implements TcpStream.
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
         this.host = host;
         this.port = port;
-        long numeric = unresolved ? -1 : numericAddress(host);
+        long numeric = unresolved ? -1 : dev.latent.guest.socket.NumericIpv4.parse(host);
         peer = !unresolved && numeric < 0 ? HostnameLookup.resolve(host, port) : null;
         this.unresolved = numeric < 0 && peer == null;
         address = peer == null ? (int) numeric : peer.address();
     }
 
     @Override public TcpStream.Peer namedPeer() { return peer; }
-
-    private static long numericAddress(String host) {
-        if (host.length() >= 7 && host.length() <= 15) {
-            int address = 0, octet = 0, digits = 0, parts = 0;
-            for (int i = 0; i <= host.length(); i++) {
-                char ch = i == host.length() ? '.' : host.charAt(i);
-                if (ch == '.') {
-                    if (digits == 0 || parts == 4) break;
-                    address = (address << 8) | octet;
-                    parts++;
-                    if (i == host.length() && parts == 4) return address & 0xffffffffL;
-                    octet = digits = 0;
-                } else {
-                    if (ch < '0' || ch > '9' || digits == 3 || (digits > 0 && octet == 0)) break;
-                    octet = octet * 10 + ch - '0';
-                    if (octet > 255) break;
-                    digits++;
-                }
-            }
-        }
-        return -1;
-    }
 
     public static InetSocketAddress createUnresolved(String host, int port) {
         return new InetSocketAddress(host, port, true);

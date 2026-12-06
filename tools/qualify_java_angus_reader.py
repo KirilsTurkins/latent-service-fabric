@@ -54,14 +54,10 @@ EXPECTED = {
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 
 
-def capture_and_compare(output, commands):
-    app = create(output / 'application', 'greeting')
-    source = ROOT / 'tools/fixtures/java-angus-reader'
-    for name in ('Capsule.java', 'OutsideLines.java', 'OutsideProviders.java'):
-        (app / 'src/dev/latent/app' / name).write_bytes(read_file(source / name))
+def captured_jars(app, output, deadline):
     edit(app, 'add', coordinate=COORDINATE)
     candidate = output / 'candidate.json'
-    graph = resolve(app, candidate, _deadline=commands.deadline)
+    graph = resolve(app, candidate, _deadline=deadline)
     artifacts = {row['id']: row['original'] for row in graph['artifacts']
                  if row['role'] == 'application' and row['mount'].endswith('.jar')}
     require({k: v['digest'] for k, v in artifacts.items()} == {k: 'sha256:' + h for k, h in JARS.items()},
@@ -75,6 +71,15 @@ def capture_and_compare(output, commands):
         jar.write_bytes(store.get(artifact['digest'], artifact['size']))
         jars.append(str(jar))
     cp = os.pathsep.join(jars)
+    return artifacts, reference, cp
+
+
+def capture_and_compare(output, commands):
+    app = create(output / 'application', 'greeting')
+    source = ROOT / 'tools/fixtures/java-angus-reader'
+    for name in ('Capsule.java', 'OutsideLines.java', 'OutsideProviders.java'):
+        (app / 'src/dev/latent/app' / name).write_bytes(read_file(source / name))
+    artifacts, reference, cp = captured_jars(app, output, commands.deadline)
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', cp, '-d', reference,
                  source / 'OutsideLines.java', source / 'OutsideProviders.java')
     for mode in EXPECTED:

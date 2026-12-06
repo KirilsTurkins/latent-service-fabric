@@ -176,6 +176,20 @@ The maintained authoring qualification compiles this SDK helper, exercises its
 negative responses and compares every ownership field/prefix/limit to the shared
 native contract. JVM checks alone are not signed-node or browser proof.
 
+## Standard sockets and published mail libraries
+
+The runtime supports numeric IPv4 `InetAddress` values built from dotted
+decimal text or four bytes. `getAddress()` returns a fresh byte array.
+The loopback value is local to the guest. Hostname connections use their
+explicit stream grant, and the guest has no ambient machine identity.
+
+The signed socket qualification builds the published Angus Mail 2.0.5
+`WriteTimeoutSocket`. Its ordinary constructor owns the scheduled executor
+that brackets each write. Stock JDK 25 and the signed capsule echoed the same
+four bytes and reported the same EOF when the peer closed before replying.
+The numeric, hostname and Angus workloads have separate bounded publications.
+[Captured JARs, original stream operations and signed results](../../docs/testing/evidence/java-angus-owned-socket-deadline-2026-12-06.json).
+
 ## Execution and memory boundaries
 
 The opt-in [Java fiber profile](../../docs/runtime/java-activation-fibers.md)

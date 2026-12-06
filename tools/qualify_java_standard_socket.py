@@ -103,8 +103,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
-    tagged = (case.startswith(('named', 'address-')) or case in
-              ('duplex', 'timeout', 'unopened', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
+    tagged = (case.startswith(('named', 'address-', 'mail-')) or case in
+              ('duplex', 'timeout', 'unopened', 'values', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
     argument = (case + '/' if tagged else '') + str(port)
     overlap = None
     if case == 'duplex':
@@ -129,10 +129,10 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
     consumption = response['data']['consumption']
-    if case in ('missing', 'revoked', 'named-missing', 'named-revoked'):
+    if case in ('missing', 'revoked', 'named-missing', 'named-revoked', 'mail-missing', 'mail-revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        matches = (row['decoded'] == expected and row['exitCode'] == (3 if case in ('alternate', 'denied-connect', 'numeric-alias', 'named-alias') else 0)
+        matches = (row['decoded'] == expected and row['exitCode'] == (3 if expected and 'err' in expected[0] else 0)
                    and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
                    and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
         if not matches:
@@ -150,7 +150,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     end = time.monotonic() + 2
     while len(allowed.events) < start + len(events) and time.monotonic() < end:
         time.sleep(0.01)
-    expected_requests = int(bool(events)) + int(case in ('address-untimed', 'address-timed', 'address-scoped'))
+    resolved = case in ('address-untimed', 'address-timed', 'address-scoped')
+    expected_requests = int(bool(events)) + int(resolved)
     require(allowed.events[start:] == events and not alternate.events
             and allowed.failure is None and alternate.failure is None
             and int(consumption['outboundRequests']) == expected_requests, 'java-socket-peer-' + case)
@@ -165,18 +166,24 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
                    'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
-    if case.startswith('address-'):
+    if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS)
         committed = [event['operation'] for event in journal['events']
                      if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
-        if case in ('address-untimed', 'address-timed', 'address-scoped'):
+        if resolved:
             require(committed.count('resolve-ipv4') == 1 and committed.count('connect') == 1,
                     'java-socket-original-named-connect-' + case)
         if case == 'address-timed':
             require('ready' in committed, 'java-socket-pending-named-attempt-observed')
         if case == 'address-unresolved':
             require(not journal['events'], 'java-socket-explicitly-unresolved-made-no-stream-calls')
+        if case in ('mail-echo', 'mail-lost', 'mail-fresh'):
+            require(committed.count('connect') == 1 and committed.count('write') == 1
+                    and 'read' in committed and committed.count('close') == 1,
+                    'java-mail-original-stream-operations-' + case)
+        if case in ('mail-missing', 'mail-revoked'):
+            require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
         observation['committedStreamOperations'] = committed
     if overlap is not None:
         observation['duplex'] = overlap
@@ -184,7 +191,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     return observation
 
 
-def execute(artifact, native, output, *, hostname=False):
+def execute(artifact, native, output, *, hostname=False, published_mail=False):
     output = fresh(output)
     component = identity(artifact / 'component.wasm')
     profile = read_json(artifact / 'java-socket-profile.json')
@@ -232,10 +239,19 @@ def execute(artifact, native, output, *, hostname=False):
         def observe(case, port, expected=None, events=()):
             rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events), output))
 
-        observe('named-missing' if hostname else 'missing', allowed.port)
+        scope = 'mail-' if published_mail else 'named-' if hostname else ''
+        observe(scope + 'missing', allowed.port)
         grant = operator('grant', arguments)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
-        if hostname:
+        if published_mail:
+            echo = ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']
+            observe('mail-echo', allowed.port, [{'ok': 'echoed'}], echo)
+            observe('mail-denied', alternate.port,
+                    [{'err': 'java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false'}])
+            observe('mail-lost', allowed.port, [{'err': 'java.io.EOFException/missing reply'}],
+                    ['connected', 'mail-request-0150ff0d', 'mail-reply-lost'])
+            observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
+        elif hostname:
             denied = [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}]
             observe('named', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('numeric-alias', allowed.port, denied)
@@ -250,6 +266,7 @@ def execute(artifact, native, output, *, hostname=False):
             observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
+            observe('values', allowed.port, [{'ok': 'numeric addresses and factory permission'}])
             observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('denied-connect', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
@@ -258,7 +275,7 @@ def execute(artifact, native, output, *, hostname=False):
             observe('timeout', allowed.port, [{'ok': 'read timed out with zero bytes'}], ['connected', 'held-response', 'timeout-peer-eof'])
             observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)
-        observe('named-revoked' if hostname else 'revoked', allowed.port)
+        observe(scope + 'revoked', allowed.port)
         delete_all(client, [target['name']])
         stop(client, node)
         shutdown = stopped_record(node)
@@ -279,16 +296,35 @@ def main():
     parser.add_argument('--read-only-cache', type=Path)
     args = parser.parse_args()
     output = fresh(args.output)
+    from tools.build_observation import build_environment
+    from tools.java_standard_http_library import compiler_cache
+    from tools.rust_capsule_build import Commands
+    commands = Commands(ROOT, fresh(output / 'compiler-commands'), build_environment(output), deadline_seconds=1800)
+    cache = compiler_cache(commands, args.wasi_sdk, output, args.read_only_cache)
     app = fixture.project(output / 'project')
     artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                      'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                     read_only_cache=args.read_only_cache, runtime_profile=FIBER_IO_PROFILE)
+                     read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     result = execute(artifact, args.native, output / 'node')
     named_project = fixture.project(output / 'hostname-project', named=True)
     named_artifact = build(named_project, output / 'hostname-authoring', args.native / 'capsule_contracts', args.native / 'package',
                           'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                          read_only_cache=args.read_only_cache, runtime_profile=FIBER_IO_PROFILE)
+                          read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     named = execute(named_artifact, args.native, output / 'node/hostname', hostname=True)
+    from tools.java_angus_socket_reference import compare
+    mail_project = fixture.project(output / 'mail-project', published_mail=True)
+    reference = compare(mail_project, output / 'stock-mail')
+    mail = build(mail_project, output / 'mail-authoring', args.native / 'capsule_contracts', args.native / 'package',
+                 'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
+                 read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True)
+    for case, stock in reference['cases'].items():
+        check = result if case == 'values' else mail_result
+        label = 'values' if case == 'values' else 'mail-' + case
+        guest = next(row for row in check['cases'] if row['case'] == label)
+        require(next(iter(guest['result'][0].values())) == stock['value'] and guest['peerEvents'] == stock['events'],
+                'java-mail-stock-and-signed-agreement-' + case)
+    write_json(output / 'node/published-mail-reference.json', reference)
     write_json(output / 'node/hostname.json', named)
     write_json(output / 'node/stock-hostnames.json', fixture.stock_hostnames())
     print(result['status'])

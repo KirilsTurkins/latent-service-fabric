@@ -1,0 +1,40 @@
+"""Compare the published mail socket, Java address values and class loading on the stock JDK."""
+import os
+from pathlib import Path
+import time
+
+from tools.build_observation import build_environment
+from tools.java_standard_socket_fixture import APPLICATION, Peer
+from tools.phase2_operator_process import require
+from tools.qualify_java_angus_reader import captured_jars
+from tools.rust_capsule_build import Commands
+from tools.rust_capsule_project import fresh
+
+
+def compare(project: Path, output: Path) -> dict:
+    output = fresh(output)
+    commands = Commands(output, fresh(output / 'commands'), build_environment(output),
+                        deadline_seconds=450, command_seconds=60)
+    jars, reference, classpath = captured_jars(project, output, commands.deadline)
+    source = project / 'src/dev/latent/app/PublishedMailSocket.java'
+    commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', classpath,
+                 '-d', reference, source, APPLICATION.with_name('AddressValues.java'))
+    command = ('java', '-cp', str(reference) + os.pathsep + classpath, 'dev.latent.app.PublishedMailSocket')
+    results = {}
+    value = commands.run('reference-values', *command[:-1], 'dev.latent.app.AddressValues').decode().strip()
+    require(value == 'numeric addresses and factory permission', 'java-mail-stock-address-values')
+    results['values'] = {'value': value, 'events': []}
+    with Peer() as peer:
+        for case in ('echo', 'lost', 'fresh'):
+            start = len(peer.events)
+            actual = commands.run('reference-' + case, *command, case, '127.0.0.1', str(peer.port)).decode().strip()
+            until = time.monotonic() + 2
+            while len(peer.events) < start + 3 and time.monotonic() < until:
+                time.sleep(0.01)
+            expected = ('java.io.EOFException/missing reply' if case == 'lost' else 'echoed')
+            events = (['connected', 'mail-request-0150ff0d', 'mail-reply-lost'] if case == 'lost'
+                      else ['connected', 'mail-request-0050ff0d', 'mail-echo-eof'])
+            require(actual == expected and peer.events[start:] == events and peer.failure is None,
+                    'java-mail-stock-' + case)
+            results[case] = {'value': actual, 'events': events}
+    return {'jars': jars, 'cases': results}
