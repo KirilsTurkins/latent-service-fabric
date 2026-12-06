@@ -1,6 +1,6 @@
 {
   "schemaVersion": "latent.guest.runtime-capabilities.v1",
-  "sourceBaseline": "a48ac1f75ce06c2a2f68a1dd501d60de9367be02",
+  "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
   "informationalOnly": true,
   "usedByResolutionBuildAdmission": false,
   "qualifiedStatusMeaning": "Only the exact finite original programme linked in evidence; source-bound historical receipts are not current-host rebuild claims.",
@@ -88,21 +88,30 @@
     },
     {
       "language": "java",
-      "api": "Standard socket/DNS/TLS networking",
-      "status": "proposed",
+      "api": "Socket, SocketFactory and scheduled Angus socket work",
+      "status": "qualified-finite-programme",
       "ownerIssue": 741,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/java_guest/surface.py": {
-          "sha256": "sha256:3952a3f65038661ab8121d7b81312c99df5de26407355f39593a1eed7186d530",
-          "bytes": 4906
+        "tools/fixtures/java-angus-socket/SocketSchedulerCost.java": {
+          "sha256": "sha256:c715bc75478a1d7169bddb9132cd1a19a224aa7707b8f16f5240cb62355bc5d0",
+          "bytes": 1705
+        },
+        "tools/fixtures/java-angus-socket/PublishedMailSocket.java": {
+          "sha256": "sha256:583e2ba4e1625e4f0208bb9bfb0ea321cd8aecb50529e12282ddf3342dfd0e6a",
+          "bytes": 3563
+        },
+        "tools/qualify_java_standard_socket.py": {
+          "sha256": "sha256:ff89c91f875b3825c877f1ad7133e16721f0eb4034431980cd5db71a736bd153",
+          "bytes": 30983
         }
       },
       "evidence": [
-        "docs/testing/java-http-phase-timing.md"
+        "docs/testing/evidence/java-scheduler-socket-cost-2026-12-06.json",
+        "docs/testing/evidence/java-socket-audit-retention-2026-12-06.json"
       ],
-      "finiteBounds": "No stream authority follows from a typed HTTP grant.",
-      "remaining": "Requires separate approved stream provider, runtime port and actual-component qualification; typed HTTP success supplies none."
+      "finiteBounds": "The java-net-socket-tcp-v1 profile supports granted numeric and publication-bound named TCP connections. One read and one write may be pending on a socket, with up to 16 KiB per transfer. The signed Angus workload drove a scheduled worker through a parked socket read.",
+      "remaining": "Public DNS lookups, JSSE and production transport retirement require further qualification."
     },
     {
       "language": "go",
@@ -192,21 +201,30 @@
     },
     {
       "language": "go",
-      "api": "Standard raw net/DNS/TLS profile",
-      "status": "proposed",
+      "api": "TCP and guest TLS for published SMTP clients",
+      "status": "qualified-finite-programme",
       "ownerIssue": 742,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/go_guest/network_context.py": {
-          "sha256": "sha256:23582121281735581d98225169d4f9ed2ab575200d0b70552a9e7d686e68c8c4",
-          "bytes": 4987
+        "tools/go_smtp_delivery_reference.py": {
+          "sha256": "sha256:64384eb3eea1e871cb5a7ef22d77c4c7527c9142f1eaa052bd749ea7a9e10df3",
+          "bytes": 5270
+        },
+        "tools/qualify_installed_go_smtp.py": {
+          "sha256": "sha256:f45ce1810dc21e0120be0a9727b54c5c815036485f4de629ca4158408e0bbaab",
+          "bytes": 25869
+        },
+        "sdk/go-guest/runtime/published-smtp-conformance/main.go": {
+          "sha256": "sha256:9b7d09bb8732041c78bb700a8c79e831ce2479ce9d6f01373e799f4968a32fc2",
+          "bytes": 5442
         }
       },
       "evidence": [
-        "docs/testing/evidence/go-network-runtime-2026-10-20.json"
+        "docs/testing/evidence/go-installed-smtp-delivery-2026-12-06.json",
+        "docs/testing/evidence/go-smtp-starttls-signed-2026-10-20.json"
       ],
-      "finiteBounds": "Distinct endpoint/port/transport authority and bounded stream owners required.",
-      "remaining": "A retained finite socket experiment does not install or fully qualify the ordinary standard-net port."
+      "finiteBounds": "Two outside modules used go-component-activation-v7, ordinary go-smtp SendMail and transitive RxGo and backoff workers. The installed provider and stock peer observed delivery and the lost final SMTP reply. Each component retired with zero live and quarantined connections.",
+      "remaining": "The measurements cover the two recorded Linux builds. General DNS APIs and production kernel retirement require separate evidence."
     },
     {
       "language": "rust",
@@ -314,21 +332,26 @@
     },
     {
       "language": "rust",
-      "api": "Standard raw sockets and TLS",
-      "status": "proposed",
+      "api": "TcpStream vectored I/O and guest SMTP STARTTLS",
+      "status": "qualified-finite-programme",
       "ownerIssue": 743,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/rust_standard_sysroot_build.py": {
-          "sha256": "sha256:a2ad9f2540babf6b3f10530547583d0dee81f05d160ccd8d8f8106998528d6db",
-          "bytes": 10999
+        "sdk/rust-standard-network/src/lib.rs": {
+          "sha256": "sha256:f3b5081d770a22943be097a483f4215c887d70c269de26aaae4bc63b5c6d85c9",
+          "bytes": 9675
+        },
+        "sdk/rust-standard-runtime/tcp.rs": {
+          "sha256": "sha256:0bf64c8c65129b963676ce8119412b2cc0736ce8c6db1a66b0afb38b594148c5",
+          "bytes": 6827
         }
       },
       "evidence": [
-        "docs/testing/evidence/outbound-standard-rust-socket-negative-2026-10-12.json"
+        "docs/testing/evidence/rust-tcp-vectored-io-2026-12-06.json",
+        "docs/testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json"
       ],
-      "finiteBounds": "Typed HTTP permissions never authorize opaque stream bytes.",
-      "remaining": "Negative/source/reference evidence is separate from the gated standard socket provider and actual runtime qualification."
+      "finiteBounds": "Both selected standard TCP profiles passed vectored reads and writes in two outside Cargo packages. The stream adapter bounds each transfer to 16 KiB. A separate lettre and rustls build negotiated required STARTTLS over granted TCP with two outside package identities.",
+      "remaining": "The two recipes have distinct sysroots and grants. Other reactors, general DNS and production transport retirement require separate qualification."
     },
     {
       "language": "c",
@@ -350,69 +373,76 @@
     },
     {
       "language": "c",
-      "api": "Ordinary unchanged HTTP libraries",
+      "api": "Ordinary HTTP constructors and streamed responses",
       "status": "qualified-finite-programme",
       "ownerIssue": 690,
-      "sourceBaseline": "72fb8969352b37eb5c9f4f9cd0cfec9845fc9f1a",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "sdk/c-guest/src/libfetch/http.c": {
-          "sha256": "sha256:f3f495e024a79d5221c0fd42b321c33105295c90d085756e8a36af5f8f89f5a2",
-          "bytes": 16361
+        "tools/fixtures/c-neon/request.c": {
+          "sha256": "sha256:4b0f643b976bde1b117e2a077b4c2ab1d053bf9a5aaa41d416310e64844ab12c",
+          "bytes": 4100
         },
-        "sdk/c-guest/runtime-fixtures/libfetch/probe.c": {
-          "sha256": "sha256:1bcaf1f54e54dee5f48f6bbc3b049bb5160b4c4bb22211db8d0097aade968d29",
-          "bytes": 6100
-        },
-        "sdk/c-guest/runtime-fixtures/libucl/probe.c": {
-          "sha256": "sha256:f2fc602f4e09800e43818af056f835964d5b2bc13f4a6afd3ffc517b551a807c",
-          "bytes": 4221
+        "tools/qualify_c_neon.py": {
+          "sha256": "sha256:c78b4cd281c8f4fee9c9909b608584aaa5a4fc865ed3906218734cff1d83436b",
+          "bytes": 4557
         }
       },
       "evidence": [
-        "docs/testing/evidence/c-http-pair-signed-2026-10-31.json"
+        "docs/testing/evidence/c-neon-streamed-responses-2026-12-06.json",
+        "docs/testing/evidence/c-http-pair-signed-2026-10-31.json",
+        "docs/testing/evidence/c-libcurl-persistent-https-2026-12-06.json"
       ],
-      "finiteBounds": "Five signed cases each exercised the FreeBSD libfetch front end and libucl with the maintained LSF HTTP backend. Each case recorded zero remaining physical owners and active provider counters.",
-      "remaining": "The complete callback, cancellation and uncertain-POST matrix, native poll-Pending observation, C cost model and standard socket/TLS path remain open."
+      "finiteBounds": "The typed HTTP backend ran libfetch and libucl. Released libcurl and neon used ordinary calls over explicit TCP grants. Neon preserved short reads, abandonment and same-session connection reuse in two outside applications. Libcurl exercised HTTPS reuse and guest TLS.",
+      "remaining": "Typed HTTP and TCP require separate grants. Each receipt records its own configured library features, costs and native build."
     },
     {
       "language": "c",
-      "api": "pthread/C11 threads, waits and compiler checkpoints",
-      "status": "proposed",
+      "api": "Cooperative pthread waits and POSIX timed semaphores",
+      "status": "qualified-finite-programme",
       "ownerIssue": 744,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "sdk/c-guest/runtime/tls-keys.c": {
-          "sha256": "sha256:6805afa7653f165c161ef3e3f499f61d39ab4394c0c2bab11f1deac68b29e1c3",
-          "bytes": 5108
+        "sdk/c-guest/runtime/synchronization.c": {
+          "sha256": "sha256:c34bbcd5e281bc13d7644c663776ca82111eb745e6a85dd0f24dc40370b30e49",
+          "bytes": 56362
         },
-        "tools/qualify_c_context_lowering.py": {
-          "sha256": "sha256:97275ac340ee064218b6f3e2d3a48011be90c6b9c3667b4e1dc2068893aa6105",
-          "bytes": 11076
+        "sdk/c-guest/runtime/thread-abi.json": {
+          "sha256": "sha256:708441e0ea6e00a98997e29bebe309324a33a848a19bc2d466f5667a9d16927f",
+          "bytes": 8034
+        },
+        "tools/qualify_c_timed_runtime.py": {
+          "sha256": "sha256:4fefef2bf7db68dc6215c623840d3c59b9c46700b6a67070a889de52b05d0281",
+          "bytes": 14009
         }
       },
       "evidence": [
-        "docs/testing/evidence/c11-tss-core-2026-10-20.json"
+        "docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json"
       ],
-      "finiteBounds": "Core control uses4MiB maximum memory and64KiB stack; these are mechanism test bounds.",
-      "remaining": "Compiled C11 tss_* success does not supply an installed pthread/C11 threading profile, canonical child lifecycle or safe non-yielding sibling progress."
+      "finiteBounds": "The c-context144-sync-cooperative-v1 profile exercised 41 signed cases on each of two nodes. Timed semaphore waits preserve an available permit, hand off to a parked waiter and remove timed-out waiters. The selected grants allowed eight tasks, sixteen waits and eight timers.",
+      "remaining": "Arbitrary native archives, process-shared synchronization and unmeasured stack or scheduler combinations require separate support."
     },
     {
       "language": "c",
-      "api": "Standard socket/DNS/TLS networking",
-      "status": "proposed",
+      "api": "Numeric and named TCP, readiness and guest TLS",
+      "status": "qualified-finite-programme",
       "ownerIssue": 744,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/c_capsule_build.py": {
-          "sha256": "sha256:7e92acff53c63d106c886814b492277e499560ce8771efeb84f8e1b64f9c2612",
-          "bytes": 16148
+        "sdk/c-guest/ports/mbedtls/platform.c": {
+          "sha256": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+          "bytes": 1061
+        },
+        "tools/c_libcurl_mbedtls.py": {
+          "sha256": "sha256:a7ec66fbad570b663043976e84c4c1472160f2dea1b4fee149f1764c9f26e78b",
+          "bytes": 8501
         }
       },
       "evidence": [
-        "docs/development/c-runtime-context.md"
+        "docs/testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json",
+        "docs/testing/evidence/c-libcurl-named-compiler-2026-12-06.json"
       ],
-      "finiteBounds": "Separate endpoint/port grants and approved stream profile required.",
-      "remaining": "No general libc networking or native ABI fallback is installed by a declared import."
+      "finiteBounds": "The named IPv4 companion preserves the granted hostname when a library copies a socket address. The libcurl and Mbed TLS build executed HTTPS and SMTP with required STARTTLS. The stock and signed peers checked trust, the hostname and the configured pin.",
+      "remaining": "The optional hostname ABI applies to newly compiled sources. Standalone DNS and arbitrary socket families remain outside the selected profile."
     },
     {
       "language": "typescript",
@@ -472,21 +502,30 @@
     },
     {
       "language": "typescript",
-      "api": "Node-style standard socket/TLS modules",
-      "status": "proposed",
+      "api": "Node Socket connections and incremental stream decoding",
+      "status": "qualified-finite-programme",
       "ownerIssue": 745,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/typescript_guest/runtime_profile.py": {
-          "sha256": "sha256:f769e4591ebeb3f2289fa417cbf6ac7d43344297323a3fb93c2353c7ba7d81dc",
-          "bytes": 23222
+        "tools/typescript_guest/node_net.mjs": {
+          "sha256": "sha256:173c82c14e36ded9c10e44dca8eb463974969db9413774066dfb8cff2099ef74",
+          "bytes": 49771
+        },
+        "tools/typescript_guest/node_net_transport.mjs": {
+          "sha256": "sha256:249228af5fcea45dec31c3f2939282562024dc465fef9b95415c5d5e8d3802f5",
+          "bytes": 17351
+        },
+        "sdk/typescript-guest/runtime/net.d.ts": {
+          "sha256": "sha256:db1fd22e96547e847e751138066c4c4ff3bfae09746a0023b26e453cb43ba003",
+          "bytes": 4351
         }
       },
       "evidence": [
-        "docs/testing/typescript-runtime-semantics.md"
+        "docs/testing/evidence/typescript-socket-text-reads-2026-12-06.json",
+        "docs/testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json"
       ],
-      "finiteBounds": "No raw stream authority from Fetch grants; package imports alone install no module.",
-      "remaining": "Requires the separately approved stream/runtime/module implementation and actual-component matrix."
+      "finiteBounds": "The selected node:net module ran a published client and sixteen signed socket cases. Incremental decoding preserves split UTF-8 sequences, and binary reads retain Buffer semantics. The recorded grant allowed eight outbound requests and 128 MiB of guest memory.",
+      "remaining": "Public DNS and guest node:tls remain unavailable. A published SMTP DATA transform has separate byte-stream coverage."
     },
     {
       "language": "dotnet",
@@ -549,21 +588,26 @@
     },
     {
       "language": "dotnet",
-      "api": "SocketsHttpHandler, sockets/DNS and standard TLS",
-      "status": "proposed",
+      "api": "TcpClient, NetworkStream and managed MailKit work",
+      "status": "qualified-finite-programme",
       "ownerIssue": 746,
-      "sourceBaseline": "6c88d8b9fde61fa8b94b1bf05c20494933017f64",
+      "sourceBaseline": "6e1801f25fb49c9529e1e8ffb829a49a49f639e3",
       "sources": {
-        "tools/dotnet_guest/runtime.py": {
-          "sha256": "sha256:f9798f66e8c0e611cc300b2a4c41ea7aa40b22ad2308cf1b87228d5cc8c0cd65",
-          "bytes": 6014
+        "tools/fixtures/dotnet-managed-socket/ContextExchange.cs": {
+          "sha256": "sha256:532f939e8b5e95de99d70bf06aeacbc93f545730f614352bf41f9d349dbf3f31",
+          "bytes": 3255
+        },
+        "tools/dotnet_socket_tenant_recovery.py": {
+          "sha256": "sha256:ab6eb53d88fa063deff97d18fe7343800e1a74a26aa49f8821966f8e5d0b7d6d",
+          "bytes": 3758
         }
       },
       "evidence": [
-        "docs/component-development/dotnet-task-runtime.md"
+        "docs/testing/evidence/dotnet-managed-context-tenant-recovery-2026-12-06.json",
+        "docs/testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json"
       ],
-      "finiteBounds": "Typed HTTP backend is distinct from hardwired sockets and stream endpoint/port authority.",
-      "remaining": "Requires the approved provider/runtime integration; successful typed HTTPS does not qualify standard sockets."
+      "finiteBounds": "The selected NativeAOT TCP recipes ran ordinary TcpClient, NetworkStream and MailKit operations. Two independently prepared tenants exercised task and callback context, restricted grants and clean recovery. The capsule can set its public machine name for MailKit construction.",
+      "remaining": "SslStream, public DNS and the general SocketsHttpHandler transport require separate support."
     }
   ]
 }
