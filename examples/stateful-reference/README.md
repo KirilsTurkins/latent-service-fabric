@@ -151,6 +151,13 @@ pins the same draft entity and namespace incarnation as the signed edit operatio
 Approve its exact inbox custody before starting the consumer. A second delivery
 of the same stream sequence resolves the original command.
 
+For a retained technical abort, include the broker inspection's complete
+`latestDeliveryAbort` and your original `requestId` together under
+`approvedRetry` in the same protected `--inbox-binding` input. The helper
+carries that selector into the installed trigger. The node rechecks the
+original broker source, command fingerprint, aborted attempt and current
+authority when the matching sequence is redelivered. [Review an inbox retry](../../docs/testing/installed-transaction-recovery.md)
+
 `tools/check_stateful_reference.mjs` drives one frontend against the selected
 actual node backend. It checks SSR DOM reuse, the captured immutable client
 asset, submit/query freshness, a stale storage precondition, recovery of the

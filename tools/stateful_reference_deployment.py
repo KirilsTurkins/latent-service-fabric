@@ -64,8 +64,28 @@ def renderer_triggers(published: dict, entity: str) -> list[dict]:
     } for method in ("GET", "HEAD")]
 
 
+def positive_u64(value: object) -> bool:
+    return (isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None
+            and int(value) <= MAX_U64)
+
+
+def approved_inbox_retry(proof: object) -> dict:
+    epochs = {"streamSequence", "attemptGeneration"}
+    identities = {"commandId", "transactionId", "ownerFence"}
+    require(isinstance(proof, dict) and set(proof) == epochs | identities | {"requestId"},
+            "approved inbox retry must contain the complete original selector")
+    require(all(positive_u64(proof[key]) for key in epochs), "approved inbox retry positions must be exact positive u64")
+    require(all(isinstance(proof[key], str) and re.fullmatch(r"[0-9a-f]{64}", proof[key]) is not None
+                and proof[key] != "0" * 64 for key in identities), "invalid approved inbox retry identity")
+    request = proof["requestId"]
+    require(isinstance(request, str) and 1 <= len(request.encode()) <= 256 and "\0" not in request,
+            "invalid approved inbox retry request ID")
+    return dict(proof)
+
+
 def inbox_binding(source: dict, command: dict, namespace: str, incarnation: int, entity: str) -> dict:
-    require(isinstance(source, dict) and set(source) == INBOX_FIELDS, "inbox inputs must be closed")
+    require(isinstance(source, dict) and INBOX_FIELDS <= set(source) <= INBOX_FIELDS | {"approvedRetry"},
+            "inbox inputs must be closed")
     for key in ("id", "principalSubject"):
         value = source[key]
         require(isinstance(value, str) and re.fullmatch(r"[^\x00-\x1f\x7f]{1,128}", value) is not None
@@ -87,14 +107,17 @@ def inbox_binding(source: dict, command: dict, namespace: str, incarnation: int,
             and budget["childCalls"] == budget["outboundRequests"] == 0, "invalid strict inbox activation budget")
     window = source["duplicateWindowMillis"]
     require(type(window) is int and 1000 <= window <= 86_400_000, "invalid inbox duplicate window")
+    transaction = {"namespace": namespace, "incarnation": incarnation, "entity": entity,
+                   "processingScope": source["processingScope"], "qualification": dict(qualification),
+                   "duplicateWindowMillis": window, "stateReadBytes": 1024 * 1024, "stateWriteBytes": 64 * 1024,
+                   "effectCount": 2}
+    if "approvedRetry" in source:
+        transaction["approvedRetry"] = approved_inbox_retry(source["approvedRetry"])
     return {key: source[key] for key in ("id", "principalSubject", "stream", "consumer", "filterSubject")} | {
         "tenant": command["metadata"]["tenant"],
         **{key: command["spec"]["target"][key] for key in ("service", "contract", "function", "route")},
         "budget": dict(budget),
-        "transaction": {"namespace": namespace, "incarnation": incarnation, "entity": entity,
-                        "processingScope": source["processingScope"], "qualification": dict(qualification),
-                        "duplicateWindowMillis": window, "stateReadBytes": 1024 * 1024, "stateWriteBytes": 64 * 1024,
-                        "effectCount": 2},
+        "transaction": transaction,
     }
 
 
@@ -102,8 +125,7 @@ def derive(companion: bytes, published: dict, *, entity: str, incarnation: str,
            result_policy: str, state_policies: list[str], inbox_source: dict | None = None) -> dict:
     """Emit constraints only. Signing, namespace creation and grants stay separate."""
     require(entity in ENTITIES, "only the two finite synthetic draft entities are supported")
-    require(isinstance(incarnation, str) and re.fullmatch(r"[1-9][0-9]{0,19}", incarnation) is not None
-            and int(incarnation) <= MAX_U64, "namespace incarnation must be exact positive u64")
+    require(positive_u64(incarnation), "namespace incarnation must be exact positive u64")
     require(isinstance(published, dict) and set(published) == {
         "componentDigest", "publication", "revision", "deploymentGeneration", "companionDigest"},
         "published order-draft inputs must be closed")
