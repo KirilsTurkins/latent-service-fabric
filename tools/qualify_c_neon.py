@@ -48,6 +48,14 @@ def run(archive, native, installed, output):
             name='neon', mode_for=lambda key: c_neon_peer.MODES.get(key, 'g'),
             exchange=partial(c_neon_peer.exchange, tag=case['captured']['messageTag']),
             denied='5/0/0/', writes_on_lost=2, measure_case='get')
+        reuse = next(row for row in signed['cases'] if row['case'] == 'reuse')
+        completed = [event['operation'] for event in reuse['operations']
+                     if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+        require(reuse['peer']['requestPaths'] == ['/k', '/again']
+                and reuse['consumption']['outboundRequests'] == 1
+                and completed.count('connect') == completed.count('close') == 1
+                and completed.count('write') >= 2 and completed.count('read') >= 2,
+                'neon-two-requests-on-one-signed-connection')
         case['signed'] = signed
         write_json(directory / 'qualification.json', case)
     first, second = cases
