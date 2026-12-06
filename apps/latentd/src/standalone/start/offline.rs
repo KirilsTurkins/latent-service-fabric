@@ -278,17 +278,15 @@ impl StandaloneNode {
             }
             Ok::<_, PlatformError>((effects, event_effects))
         });
+        let Ok(joined) = tokio::time::timeout_at(bootstrap.deadline.into(), &mut capture).await
+        else {
+            // Tokio can cancel a queued blocking job. A running job keeps its
+            // original catalog and reservation until it exits.
+            capture.abort();
+            return Err(state::inspection::host_failure("artifact-capture-deadline"));
+        };
         let (effects, event_effects) =
-            match tokio::time::timeout_at(bootstrap.deadline.into(), &mut capture).await {
-                Ok(joined) => joined
-                    .map_err(|_| state::inspection::host_failure("artifact-worker-failed"))??,
-                Err(_) => {
-                    // Tokio can cancel a queued blocking job. A running job
-                    // keeps its original catalog and reservation until it exits.
-                    capture.abort();
-                    return Err(state::inspection::host_failure("artifact-capture-deadline"));
-                }
-            };
+            joined.map_err(|_| state::inspection::host_failure("artifact-worker-failed"))??;
         let report = state::NativeTransactionHostInspection {
             schema_version: "latent.transaction-host-inspection.v1",
             configured_providers: catalogs
