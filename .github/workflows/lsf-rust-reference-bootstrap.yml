@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Reconstruct and store only exact tested Git blobs
+      - name: Store only the three corrected tested Git blobs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,40 +46,23 @@ jobs:
               raw = base64.b64decode(result['content'])
               assert identity(raw) == sha and len(raw) <= 128 * 1024
               return raw
-          chunks = ('6b5cdd5cbfc86b7716b2ca5b62b1d007b1a76532',
-                    '3dc7ea439cf77e6085fdab8f6fd676ddfc312c28',
-                    'a71c3c0c7ce56e64f2d4be8e4799beb5612774ea')
-          encoded = b''.join(blob(sha).strip() for sha in chunks) + b'\n'
-          assert hashlib.sha256(encoded).hexdigest() == '163f296a01358e5de81e9e5d5dd582b4dcd8390fa6b899ebbc0de01096559a13'
+          encoded = blob('0aa3b0f2628afa827765c69ec9df0bfa988c4d2c')
+          assert hashlib.sha256(encoded).hexdigest() == '7a86e4782499d1d672fadb099d70c947a6c3632fcd767aad6967ca94acd41e18'
           compressed = base64.b64decode(encoded.strip(), validate=True)
           with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
               payload = stream.read(256 * 1024 + 1)
-          assert len(payload) == 57940
+          assert len(payload) == 1940
           bundle = json.loads(payload)
           assert bundle['schema'] == 1 and bundle['repository'] == repository
-          assert bundle['tree'] == '027d26165bb47c324cbbeed203235780d3ec0315'
-          expected = {
-              'docs/testing/rust-owned-timers.md',
-              'sdk/rust-standard-runtime/tests/timer_driver_native.rs',
-              'sdk/rust-standard-runtime/tests/timer_driver_native.rs.inc',
-              'sdk/rust-standard-runtime/tests/timer_driver_support.rs.inc',
-              'sdk/rust-standard-runtime/tests/timer_idle_driver.rs.inc',
-              'sdk/rust-standard-runtime/tests/timer_idle_registry.rs.inc',
-              'sdk/rust-standard-runtime/tests/timer_registry_native.rs',
-              'sdk/rust-standard-runtime/timer_driver.rs',
-              'sdk/rust-standard-runtime/timer_platform.rs',
-              'sdk/rust-standard-runtime/timer_registry.rs',
-              'tools/compile_rust_owned_thread_inputs.py',
-              'tools/rust_standard_timer_profile.py',
-              'tools/rust_timer_source_cases.json',
-              'tools/tests/test_rust_standard_timer_profile.py',
-              'tools/tests/test_rust_timer_source_controls.py',
-          }
-          assert len(bundle['files']) == len(expected) == 15
+          assert bundle['tree'] == 'a80b00672e11fbdd53c9fbe169f124ad42231de4'
+          expected = {'docs/testing/rust-owned-timers.md',
+                      'sdk/rust-standard-runtime/tests/timer_idle_registry.rs.inc',
+                      'sdk/rust-standard-runtime/timer_registry.rs'}
+          assert len(bundle['files']) == len(expected) == 3
           assert {row['path'] for row in bundle['files']} == expected
           prepared = []
           for row in bundle['files']:
-              original = b'' if row['base'] is None else blob(row['base'])
+              original = blob(row['base'])
               end, parts = 0, []
               assert 0 < len(row['edits']) <= 256
               for start, stop, replacement in row['edits']:
@@ -92,13 +75,12 @@ jobs:
               assert len(raw) == row['size'] and len(raw) <= 64 * 1024
               assert identity(raw) == row['sha']
               prepared.append((row, raw))
-          assert sum(len(raw) for _, raw in prepared) == 227127
+          assert sum(len(raw) for _, raw in prepared) == 46305
           for row, raw in prepared:
               result = request(data={'encoding': 'base64',
                                      'content': base64.b64encode(raw).decode()})
               assert result['sha'] == row['sha']
               print(json.dumps({'path': row['path'], 'sha': result['sha']}), flush=True)
-          # No trees, commits, branches, tags, issues, or pull requests are changed.
-          # The caller publishes the separately verified tree using a non-force ref update.
+          # Object storage only: the caller performs the non-force branch update.
           print(json.dumps({'tree': bundle['tree'], 'verifiedBlobs': len(prepared)}))
           PY
