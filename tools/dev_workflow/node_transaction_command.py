@@ -8,6 +8,7 @@ from .node_transaction_query import canonical_bytes, project_invocation, validat
 COMMITTED = "COMMAND_OUTCOME_COMMITTED"
 REJECTED = "COMMAND_OUTCOME_REJECTED"
 ABORTED = "COMMAND_OUTCOME_ABORTED"
+TERMINAL_DISPOSITIONS = {COMMITTED, REJECTED, ABORTED}
 
 
 def validate(case: dict) -> None:
@@ -78,9 +79,16 @@ def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: 
                      timeout=case["timeoutMillis"] / 1000 + 5)
     data = reply["data"]
     command = data.get("command")
-    if command is None:
+    if reply.get("outcomeKnown") is not True or reply.get("requestDispatched") is False:
         return journal.finish(operation, reply)
-    command = select_command(operation, command)
+    if not isinstance(command, dict) or not confirmed_disposition(command):
+        # A decoded RPC response can describe an unresolved command. Keep
+        # the original intent until lookup proves a durable disposition.
+        return journal.finish(operation, {**reply, "outcomeKnown": False})
+    try:
+        command = select_command(operation, command)
+    except DevError as error:
+        raise DevError(error.code, uncertain=True) from None
     invocation = data["invocation"]
     projected = project_invocation(invocation, invocation)
     projected["transactionCommand"] = summarize(command)
@@ -96,6 +104,10 @@ def select_command(operation: dict, command: dict) -> dict:
             and key.get("namespace") == {"tenant": operation["tenant"], "namespace": intent["namespace"],
                                          "incarnation": intent["incarnation"]}, "original-transaction-selector-mismatch")
     return command
+
+
+def confirmed_disposition(command: dict) -> bool:
+    return command.get("metadataDurable") is True and command.get("outcome") in TERMINAL_DISPOSITIONS
 
 
 def summarize(command: dict) -> dict:
@@ -116,8 +128,7 @@ def recover(cli, journal, operation: dict) -> dict:
                       "--authorization-publication", intent["publication"], "--client-key", operation["id"], *entity)
     try:
         command = select_command(operation, result["data"].get("command"))
-        require(result.get("outcomeKnown") is True and command.get("metadataDurable") is True
-                and command.get("outcome") in {COMMITTED, REJECTED, ABORTED},
+        require(result.get("outcomeKnown") is True and confirmed_disposition(command),
                 "original-transaction-pending-or-unknown-no-replay")
     except DevError as error:
         raise DevError(error.code, uncertain=True) from None

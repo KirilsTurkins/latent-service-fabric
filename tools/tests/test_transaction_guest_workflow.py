@@ -306,6 +306,47 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 "--client-key", pending["id"], "--entity", "alice"))
             self.assertIsNone(journal.read()["pending"])
 
+    def test_decoded_unresolved_command_preserves_the_original_intent(self):
+        from tools.dev_workflow import node_transaction_command as tx, paths
+        from tools.dev_workflow.journal import Journal
+        from unittest.mock import Mock
+
+        case = transaction_command_case()
+        revision = {"publicationId": "original-publication"}
+        for disposition, durable in ((None, False), ("COMMAND_OUTCOME_RECOVERY_REQUIRED", True),
+                                     ("COMMAND_OUTCOME_COMMITTED", False)):
+            with self.subTest(disposition=disposition, durable=durable), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary).resolve() / "test-command"
+                paths.new_directory(root)
+                journal = Journal(root, "node", "examples")
+                cli = Mock()
+
+                def unresolved(*_args, **_kwargs):
+                    result = synthetic_transaction(journal.read()["pending"])
+                    result["requestDispatched"] = True
+                    result["category"] = "platform-failure"
+                    if disposition is None:
+                        result["data"].pop("command")
+                    else:
+                        result["data"]["command"].update(outcome=disposition, metadataDurable=durable)
+                    return result
+
+                cli.call.side_effect = unresolved
+                with self.assertRaisesRegex(common.DevError, "operation-outcome-uncertain-use-recover"):
+                    tx.execute(root, cli, journal, case, b"[]", {}, revision)
+                pending = journal.read()["pending"]
+                self.assertIsNotNone(pending)
+                self.assertEqual(journal.read()["history"], [])
+                with self.assertRaisesRegex(common.DevError, "recover-original-operation-before-new-mutation"):
+                    tx.execute(root, cli, journal, case, b"[]", {}, revision)
+                cli.call.assert_called_once()
+
+                cli.call.side_effect = None
+                cli.call.return_value = synthetic_transaction(pending)
+                tx.recover(cli, journal, pending)
+                self.assertEqual(cli.call.call_args.args[-3:], (pending["id"], "--entity", "alice"))
+                self.assertIsNone(journal.read()["pending"])
+
     def test_command_scenario_requires_the_installed_original_signed_operation(self):
         from tools.dev_workflow import node_transaction_command as tx
 
