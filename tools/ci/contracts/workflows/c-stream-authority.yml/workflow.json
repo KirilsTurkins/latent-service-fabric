@@ -36,6 +36,10 @@
           "sdk/dotnet-guest/runtime/http/quota.rs",
           "sdk/dotnet-guest/runtime/wit/deps/**",
           "tools/rust_wasi_socket*.py",
+          "tools/rust_wasi_cc.py",
+          "tools/rust_compiler_environment.py",
+          "tools/captured_compiler_isolation.py",
+          "tools/run_oci_registry_tests.py",
           "tools/rust_wasi_smtp_*.py",
           "tools/qualify_rust_wasi_smtp.py",
           "tools/fixtures/rust-lettre/**",
@@ -102,7 +106,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Run the shared native stream suite for its C and Rust library, compiler, socket, TLS, and authorization sources, including the hiredis capture and peer.",
+  "reviewReason": "Qualify two captured Rust TLS mail clients with the pinned WASI target C compiler and the installed signed node.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

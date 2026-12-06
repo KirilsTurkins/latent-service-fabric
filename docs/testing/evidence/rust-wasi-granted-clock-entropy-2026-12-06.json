@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "latent.rust.wasi-granted-standard-time-random.v1",
+  "observedOn": "2026-12-06",
+  "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+  "target": "wasm32-wasip2",
+  "recipeDigest": "sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8",
+  "provider": {
+    "name": "socket-runtime",
+    "digest": "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+    "size": 154963
+  },
+  "composer": {
+    "name": "component-composer",
+    "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+    "size": 21726840
+  },
+  "independentProviderBuilds": 2,
+  "normalPrepareMatched": true,
+  "consumer": {
+    "package": "getrandom",
+    "version": "0.4.3",
+    "registrySha256": "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099",
+    "sourceSha256": "728efb6d14222c588cffcfd75355aa35dfe186cd323a0da204c4931e1c053e76",
+    "requestedBytes": 16,
+    "requestedU64": 1,
+    "wallClock": "std::time::SystemTime::now"
+  },
+  "buildType": "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1",
+  "component": {
+    "sha256": "sha256:676aa3681fd93b33bd11f05acfa02f86b842288107d82083365cd7de31bfd3bb",
+    "bytes": 281510
+  },
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:clock/wall@0.1.0",
+    "latent:network-nonblocking/streams@0.2.0",
+    "latent:network/streams@0.1.0",
+    "latent:random/random@0.1.0"
+  ],
+  "cases": [
+    {
+      "case": "missing-wall-clock",
+      "outcomeKnown": true,
+      "exitCode": 4,
+      "error": "permission-denied",
+      "cpuFuel": 0,
+      "outboundRequests": 0
+    },
+    {
+      "case": "missing-entropy",
+      "outcomeKnown": true,
+      "exitCode": 4,
+      "error": "permission-denied",
+      "cpuFuel": 0,
+      "outboundRequests": 0
+    },
+    {
+      "case": "sample",
+      "outcomeKnown": true,
+      "exitCode": 0,
+      "error": null,
+      "cpuFuel": 6955,
+      "outboundRequests": 0,
+      "withinHostInterval": true,
+      "randomBytes": 16,
+      "randomU64Bits": 64,
+      "sampleSha256": "2fd15dd6c1a7cd661eda99ff3051f6dbec9f0648a71b9a09bacda2bda98768d8"
+    },
+    {
+      "case": "fresh-sample",
+      "outcomeKnown": true,
+      "exitCode": 0,
+      "error": null,
+      "cpuFuel": 6955,
+      "outboundRequests": 0,
+      "withinHostInterval": true,
+      "randomBytes": 16,
+      "randomU64Bits": 64,
+      "sampleSha256": "d3fa0b5e72f7479d44c19473711cf56bba053be15d2a5bee6450e83476f13490"
+    },
+    {
+      "case": "eight-byte-budget",
+      "outcomeKnown": true,
+      "exitCode": 0,
+      "error": null,
+      "cpuFuel": 6955,
+      "outboundRequests": 0,
+      "withinHostInterval": true,
+      "randomBytes": 16,
+      "randomU64Bits": 64,
+      "sampleSha256": "753d3a66ccde8b784392d0a12264436836a0c6cfa91ffffa21404f5472719724"
+    },
+    {
+      "case": "four-byte-ceiling",
+      "outcomeKnown": true,
+      "exitCode": 4,
+      "error": "guest-trap",
+      "cpuFuel": 1974,
+      "outboundRequests": 0
+    },
+    {
+      "case": "restored",
+      "outcomeKnown": true,
+      "exitCode": 0,
+      "error": null,
+      "cpuFuel": 6955,
+      "outboundRequests": 0,
+      "withinHostInterval": true,
+      "randomBytes": 16,
+      "randomU64Bits": 64,
+      "sampleSha256": "6f085c5946f1ddc3a58e91b226f614db3aa30ee7f0ff88f743896712ff104e7a"
+    },
+    {
+      "case": "revoked-stream",
+      "outcomeKnown": true,
+      "exitCode": 4,
+      "error": "permission-denied",
+      "cpuFuel": 0,
+      "outboundRequests": 0
+    }
+  ],
+  "cleanShutdown": true,
+  "outboundContacts": 0,
+  "scope": "The stock getrandom WASIp2 backend obtains sixteen bytes and a u64 using word-sized secure random calls. The eight-byte budget admitted those calls. The four-byte budget trapped before returning a value."
+}

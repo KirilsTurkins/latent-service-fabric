@@ -24,6 +24,8 @@ LOGGING_ENTROPY = 'rust-standard-logging-entropy-v1'
 TCP = 'rust-standard-tcp-v1'
 TCP_NONBLOCKING = 'rust-standard-tcp-nonblocking-v2'
 WASI_TCP = 'rust-wasi-p2-tcp-v1'
+WASI_WALL_ENTROPY = 'rust-wasi-p2-tcp-wall-entropy-v1'
+WASI_SOCKETS = frozenset({WASI_TCP, WASI_WALL_ENTROPY})
 THREAD = 'rust-standard-owned-thread-v1'
 SINGLE_ROOT = 'rust-standard-single-root-async-v1'  # Internal member of an explicitly prepared thread runtime.
 PREPARED = frozenset({CLOSED, PROFILE, ENTROPY, LOGGING_ENTROPY, THREAD, TCP, TCP_NONBLOCKING})
@@ -40,7 +42,7 @@ RECIPE = ('tools/rust_standard_logging_inputs.py',
 
 def selection(project: dict) -> str:
     value = project.get('runtimeProfile', DEFAULT)
-    require(isinstance(value, str) and value in {DEFAULT, WASI_TCP, *PREPARED}, 'rust-standard-runtime-profile')
+    require(isinstance(value, str) and value in {DEFAULT, *WASI_SOCKETS, *PREPARED}, 'rust-standard-runtime-profile')
     return value
 
 
@@ -53,16 +55,16 @@ def has_entropy(profile):
 
 
 def has_tcp(profile):
-    return profile in {TCP, TCP_NONBLOCKING, WASI_TCP}
+    return profile in {TCP, TCP_NONBLOCKING, *WASI_SOCKETS}
 
 
 def tcp_feature(profile):
-    return 'standard-tcp-nonblocking' if profile in (TCP_NONBLOCKING, WASI_TCP) else 'standard-tcp'
+    return 'standard-tcp-nonblocking' if profile in {TCP_NONBLOCKING, *WASI_SOCKETS} else 'standard-tcp'
 
 
 def component_target(profile):
     from tools.rust_capsule_project import COMPONENT_TARGET
-    return 'wasm32-wasip2' if profile == WASI_TCP else COMPONENT_TARGET
+    return 'wasm32-wasip2' if profile in WASI_SOCKETS else COMPONENT_TARGET
 
 
 def has_threads(profile):
@@ -71,9 +73,9 @@ def has_threads(profile):
 
 def source_build_inputs(profile):
     selection({'runtimeProfile': profile})
-    if profile == WASI_TCP:
+    if profile in WASI_SOCKETS:
         from tools import rust_standard_tcp, rust_wasi_socket
-        return (*rust_standard_tcp.RECIPE, *rust_wasi_socket.RECIPE)
+        return (*rust_standard_tcp.RECIPE, *rust_wasi_socket.recipe_files(profile))
     if has_tcp(profile):
         from tools import rust_standard_tcp
         return (*SOURCE_BUILD_METADATA, *rust_standard_tcp.RECIPE)

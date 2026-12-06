@@ -10,6 +10,9 @@ import tempfile
 import time
 
 from tools import c_thread_runtime_node
+from tools.c_libcurl_starttls import session as starttls_peer
+from tools.guest_runtime_profiles import RUNTIME
+from tools.qualify_c_stream_authority import install_policy
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
@@ -19,7 +22,7 @@ from tools.phase3_resource_identity import file_identity
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_standard_tcp_node import clock_and_seed_grants, installed, stream_operator
-from tools.rust_wasi_smtp_peer import CASES, exchange
+from tools.rust_wasi_smtp_peer import CASES, TLS_CASES, TLS_MESSAGE, exchange
 
 
 def lost_journal(client, invocation):
@@ -41,7 +44,24 @@ def lost_journal(client, invocation):
             'uncertainOperations': uncertain, 'unknownOutcomes': len(uncertain)}
 
 
-def run(artifact: Path, native: Path, output: Path, stock):
+def runtime_grants(client, node, publication, service, *, guest_tls):
+    if not guest_tls:
+        clock, seed = clock_and_seed_grants(client, node, publication, service, clock_policy='rust-smtp-clock')
+        return {'clockMonotonic': clock, 'random': seed}
+    providers = {p['id']: p for p in node.startup_record['providers']}
+    grants = {}
+    for name, (capability, profile, operation, kind) in RUNTIME.items():
+        descriptor = providers[name]
+        require(descriptor['capability'] == capability and descriptor['profile'] == profile,
+                'rust-smtp-installed-runtime-' + name)
+        operations = ['bytes', 'u64-value'] if kind == 'random' else [operation]
+        grants[name] = install_policy(client, descriptor, name + '-installed', 'rust-smtp-' + name.lower(),
+            publication, {'kind': kind}, operations, {'operations': 256, 'inputBytes': 8 if kind == 'random' else 0,
+            'outputBytes': 2048, 'wallTimeMillis': 5000}, service=service)
+    return grants
+
+
+def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None):
     output.mkdir(mode=0o700)
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
@@ -49,6 +69,8 @@ def run(artifact: Path, native: Path, output: Path, stock):
     imports = read_json(artifact / 'capsule.json')['imports']
     expected_imports = {'latent:network/streams@0.1.0', 'latent:network-nonblocking/streams@0.2.0',
                         'latent:clock/monotonic@0.1.0', 'latent:random/random@0.1.0'}
+    if tls_materials is not None:
+        expected_imports.add(RUNTIME['clockWall'][0])
     require({row['contract'] for row in imports} == expected_imports and len(imports) == len(expected_imports)
             and all(row['optional'] is False for row in imports), 'rust-smtp-explicit-imports')
     rows = []
@@ -59,7 +81,8 @@ def run(artifact: Path, native: Path, output: Path, stock):
                        capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True, clock_and_seed=True)
+        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True,
+                           clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 210, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -70,10 +93,10 @@ def run(artifact: Path, native: Path, output: Path, stock):
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'],
                 'rust-smtp-original-publication')
-        clock, seed = clock_and_seed_grants(client, node, publication, service, clock_policy='rust-smtp-clock')
+        grants = runtime_grants(client, node, publication, service, guest_tls=tls_materials is not None)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'rust-smtp-destination', nonblocking=True)
-        target = deploy(client, artifact / 'deployment.json', publication, grants=[clock, seed])
+        target = deploy(client, artifact / 'deployment.json', publication, grants=list(grants.values()))
 
         def invoke(label, endpoint, *, before_guest=False, reference=None, pending=None):
             row = call(client, target, 'greeting', 'greet', ['smtp:' + str(endpoint['port'])], 'rust-smtp-' + label)
@@ -107,19 +130,28 @@ def run(artifact: Path, native: Path, output: Path, stock):
 
         invoke('no-stream-grant', endpoints[0], before_guest=True)
         network = operator.grant()
+        for missing, label in [('random', 'no-seed-grant'), ('clockWall', 'no-wall-grant')]:
+            if missing in grants:
+                selected = [grant for name, grant in grants.items() if name != missing]
+                target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
+                                grants=[*selected, network])
+                invoke(label, endpoints[0], before_guest=True)
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
-                        grants=[clock, network])
-        invoke('no-seed-grant', endpoints[0], before_guest=True)
-        target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
-                        grants=[clock, seed, network])
+                        grants=[*grants.values(), network])
         invoke('alternate-port', endpoints[1])
         unknown = 0
+        if tls_materials is None:
+            cases = [(label, mode, (exchange, peers, mode)) for label, mode in CASES]
+        else:
+            cases = [(label, mode, (starttls_peer, peers, mode, version, tls_materials[material]))
+                     for label, mode, version, material in TLS_CASES]
         with ThreadPoolExecutor(max_workers=1) as pool:
-            for (label, disposition), native_row in zip(CASES, stock['cases'], strict=True):
+            for (label, disposition, arguments), native_row in zip(cases, stock['cases'], strict=True):
                 require(label == native_row['case'], 'rust-smtp-original-case-order')
-                pending = pool.submit(exchange, peers, disposition)
+                peer_settings = {'greeting': b'EHLO [127.0.0.1]', 'message': TLS_MESSAGE} if tls_materials else {}
+                pending = pool.submit(*arguments, **peer_settings)
                 row = invoke(label, endpoints[0], reference=native_row, pending=pending)
-                if disposition == 'lost':
+                if disposition in ('lost', 'response-lost'):
                     details = lost_journal(client, row)
                     rows[-1]['journal'] = details
                     unknown = details['unknownOutcomes']
@@ -129,5 +161,5 @@ def run(artifact: Path, native: Path, output: Path, stock):
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'rust-smtp-clean-node-shutdown')
-    return {'status': 'passed', 'component': component, 'cases': rows, 'allowedContacts': 4,
+    return {'status': 'passed', 'component': component, 'cases': rows, 'allowedContacts': sum(row['outboundRequests'] for row in rows),
             'alternateContacts': 0, 'cleanShutdown': True}

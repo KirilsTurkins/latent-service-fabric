@@ -28,6 +28,10 @@ on:
       - 'sdk/dotnet-guest/runtime/http/quota.rs'
       - 'sdk/dotnet-guest/runtime/wit/deps/**'
       - 'tools/rust_wasi_socket*.py'
+      - 'tools/rust_wasi_cc.py'
+      - 'tools/rust_compiler_environment.py'
+      - 'tools/captured_compiler_isolation.py'
+      - 'tools/run_oci_registry_tests.py'
       - 'tools/rust_wasi_smtp_*.py'
       - 'tools/qualify_rust_wasi_smtp.py'
       - 'tools/fixtures/rust-lettre/**'
@@ -209,6 +213,19 @@ jobs:
           python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/rust-wasi-smtp"
+      - name: Qualify required Rust STARTTLS with the original WASI SDK C compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/rust-wasi-sdk-29.tar.gz"
+          curl --proto '=https' --tlsv1.2 --fail --show-error --silent --location --retry 3 \
+            --max-time 180 --max-filesize 120000000 --output "$archive" \
+            https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz
+          echo "87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
+            --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
+            --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --output "$RUNNER_TEMP/rust-wasi-starttls"
       - name: Retain the stream packages and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -218,6 +235,11 @@ jobs:
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/rust-standard-tcp/qualified.json
+            ${{ runner.temp }}/rust-wasi-starttls/receipt.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/result.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/authoring/BUILD-*.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/authoring/rust-wasi-socket-composition.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/signed/controls/rust-smtp-*.json
             ${{ runner.temp }}/rust-wasi-smtp/receipt.json
             ${{ runner.temp }}/rust-wasi-smtp/*/result.json
             ${{ runner.temp }}/rust-wasi-smtp/*/authoring/BUILD-*.json

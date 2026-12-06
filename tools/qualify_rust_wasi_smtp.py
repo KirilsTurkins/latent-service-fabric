@@ -15,9 +15,9 @@ from tools.dotnet_guest import composer
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, canonical, create, digest, fresh, read_file, read_json, write_json
-from tools.rust_wasi_socket import PROFILE, prepare
+from tools.rust_wasi_socket import PROFILE, WASI_WALL_ENTROPY, prepare
 from tools.rust_wasi_smtp_node import run
-from tools.rust_wasi_smtp_peer import stock
+from tools.rust_wasi_smtp_peer import stock, tls_materials
 
 FIXTURE = ROOT / 'tools/fixtures/rust-lettre'
 REGISTRY = {'lettre': ('0.11.25', '15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899'),
@@ -33,15 +33,43 @@ EXECUTABLES = {
 }
 
 
-def application(work: Path, cargo: Path):
+TLS_REGISTRY = {**REGISTRY,
+    'cc': ('1.13.0', '53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e'),
+    'ring': ('0.17.14', 'a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7'),
+    'rustls': ('0.23.48', '86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8'),
+}
+# The locked graph also contains conditional target build scripts. They require the same review.
+TLS_EXECUTABLES = {**EXECUTABLES,
+    'ring': 'a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7',
+    'rustls': '86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8',
+    'windows_aarch64_gnullvm': '32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3',
+    'windows_aarch64_msvc': '09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469',
+    'windows_i686_gnu': '8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b',
+    'windows_i686_gnullvm': '0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66',
+    'windows_i686_msvc': '240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66',
+    'windows_x86_64_gnu': '147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78',
+    'windows_x86_64_gnullvm': '24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d',
+    'windows_x86_64_msvc': '589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec',
+}
+
+
+def application(work: Path, cargo: Path, *, trust: Path | None = None):
     name = 'external-mail-' + secrets.token_hex(7)
     outside = work / 'outside-developer-library'
     (outside / 'src').mkdir(parents=True)
-    (outside / 'src/lib.rs').write_bytes(read_file(FIXTURE / 'lib.rs'))
+    fixture = FIXTURE / 'starttls' if trust is not None else FIXTURE
+    runtime = WASI_WALL_ENTROPY if trust is not None else PROFILE
+    registry = TLS_REGISTRY if trust is not None else REGISTRY
+    features = ['smtp-transport']
+    if trust is not None:
+        features.append('rustls-tls')
+        (outside / 'src/root.pem').write_bytes(read_file(trust))
+    (outside / 'src/lib.rs').write_bytes(read_file(fixture / 'lib.rs'))
     (outside / 'Cargo.toml').write_text('[package]\nname="' + name + '"\nversion="1.0.0"\nedition="2021"\n'
-        '[dependencies]\nlettre = {version="=' + REGISTRY['lettre'][0] + '", default-features=false, features=["smtp-transport"]}\n',
+        '[dependencies]\nlettre = {version="=' + REGISTRY['lettre'][0] + '", default-features=false, features=' + json.dumps(features) + '}\n',
         encoding='utf-8')
-    app = create(work / 'application', 'greeting', name='rust-wasi-smtp', runtime_profile=PROFILE)
+    app = create(work / 'application', 'greeting', name='rust-required-starttls' if trust is not None else 'rust-wasi-smtp',
+                 runtime_profile=runtime)
     entry = app / 'src/lib.rs'
     raw = entry.read_text(encoding='utf-8')
     marker = '    let name = name.trim();'
@@ -55,33 +83,36 @@ def application(work: Path, cargo: Path):
                             outboundRequests=2)
     (app / 'capsule-project.json').write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
     cargo_native_authoring.author(app, 'add', identity=name, version='1.0.0', local=outside, cargo=cargo)
-    locked = read_file(FIXTURE / 'Cargo.lock.in')
+    locked = read_file(fixture / 'Cargo.lock.in')
     require(locked.count(b'LSF_OUTSIDE_CRATE') == 2, 'rust-smtp-locked-outside-coordinate')
     (app / 'Cargo.lock').write_bytes(locked.replace(b'LSF_OUTSIDE_CRATE', name.encode()))
     candidate = work / 'reviewed-dependency-graph.json'
     graph = rust_application_dependencies.resolve(app, candidate, cargo=cargo)
-    rows = {r['metadata'].get('package'): r for r in graph['artifacts'] if r['metadata'].get('package') in REGISTRY}
+    rows = {r['metadata'].get('package'): r for r in graph['artifacts'] if r['metadata'].get('package') in registry}
     require({key: (r['metadata']['version'], r['metadata']['vendorChecksum']['package']) for key, r in rows.items()}
-            == REGISTRY and graph['selection']['runtimeProfile'] == PROFILE and graph['selection']['target'] == 'wasm32-wasip2',
+            == registry and graph['selection']['runtimeProfile'] == runtime and graph['selection']['target'] == 'wasm32-wasip2',
             'rust-smtp-unchanged-released-inputs')
     candidate_digest = digest(read_file(candidate, 8 * 1024 * 1024))
     rust_dependency_authoring.review(app, candidate, candidate_digest)
     entry = next(r for r in graph['artifacts'] if r['metadata'].get('package') == name and r['role'] == 'application')
     objects = Store(app / 'dependency-inputs/objects', create=False)
     original = next(row for row in json.loads(objects.get(**entry['original'])) if row['path'] == 'src/lib.rs')
-    require(objects.get(original['digest'], original['size']) == read_file(FIXTURE / 'lib.rs'), 'rust-smtp-outside-source')
+    require(objects.get(original['digest'], original['size']) == read_file(fixture / 'lib.rs'), 'rust-smtp-outside-source')
     selection = {'package': name, 'originalSource': original['digest'], 'artifact': entry['id'],
-                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': REGISTRY}
+                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': registry}
     return app, outside, graph, selection
 
 
-def build(app, graph, output, native, rust_bin, runtime):
+def build(app, graph, output, native, rust_bin, runtime, *, wasi_sdk=None):
+    approved = TLS_EXECUTABLES if wasi_sdk is not None else EXECUTABLES
     inputs = [r for r in graph['artifacts'] if r['role'] == 'build-tool']
-    require(len(inputs) == len(EXECUTABLES) and
-            {r['metadata']['package']: r['metadata']['vendorChecksum']['package'] for r in inputs} == EXECUTABLES,
+    require(len(inputs) == len(approved) and
+            {r['metadata']['package']: r['metadata']['vendorChecksum']['package'] for r in inputs} == approved,
             'rust-smtp-fixture-executable-inputs')
     args = (native / 'capsule_contracts', native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric')
     options = {'rust_bin': rust_bin, 'standard_runtime': runtime, 'offline': True}
+    if wasi_sdk is not None:
+        options['wasi_sdk'] = wasi_sdk
     denied = output / 'before-executable-review'
     try:
         rust_capsule_build.build(app, denied, *args, **options)
@@ -94,10 +125,16 @@ def build(app, graph, output, native, rust_bin, runtime):
             and not (denied / 'BUILD-COMPLETE.json').exists() and spec['executableInputs'] == inputs
             and spec['network'] == 'denied' and spec['ambientHome'] == 'absent' and spec['credentials'] == 'not-inherited'
             and digest(canonical(spec)) == request['identity'], 'rust-smtp-original-isolated-executable-review')
+    if wasi_sdk is not None:
+        from tools.rust_compiler_environment import TARGET_C_DIGEST, TARGET_C_DISTRIBUTION, TARGET_C_PROFILE
+        compiler = read_json(denied / 'rust-compiler-inputs.json', 8 * 1024 * 1024)
+        require(compiler['declaredEnvironment']['profile'] == TARGET_C_PROFILE
+                and digest(canonical(compiler['distributions'][TARGET_C_DISTRIBUTION])) == TARGET_C_DIGEST,
+                'rust-starttls-pinned-target-c-compiler')
     return rust_capsule_build.build(app, output / 'authoring', *args, **options, executable_approval=request['identity'])
 
 
-def qualify(output, native, rust_bin, wasm, supplied_composer):
+def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None):
     output = fresh(output)
     records = []
     with tempfile.TemporaryDirectory(prefix='rust-wasi-smtp-toolkit-') as tmp:
@@ -109,23 +146,28 @@ def qualify(output, native, rust_bin, wasm, supplied_composer):
         cache = tools / 'cargo-home'
         cache.mkdir()
         runtime = tools / 'runtime'
+        profile = WASI_WALL_ENTROPY if wasi_sdk is not None else PROFILE
+        build_type = ('https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1' if wasi_sdk is not None
+                      else 'https://latent.dev/build/rust-wasi-socket-capsule/v1')
+        tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
-                           wac=wac, cargo_home=cache, fetch=True)
+                           wac=wac, cargo_home=cache, fetch=True, profile=profile)
         for index in range(2):
             destination = output / ('first' if index == 0 else 'renamed')
             destination.mkdir()
             with tempfile.TemporaryDirectory(prefix='independent-rust-smtp-') as temporary:
                 work = Path(temporary)
-                app, outside, graph, selection = application(work, rust_bin / 'cargo')
+                app, outside, graph, selection = application(work, rust_bin / 'cargo',
+                        trust=tls['valid'] / 'ca.pem' if tls else None)
                 control = stock(work / 'stock', app, outside, selection['package'], rust_bin / 'cargo',
-                                cache=tools / 'stock-cargo', target=tools / 'stock-target')
+                                cache=tools / 'stock-cargo', target=tools / 'stock-target', tls=tls)
                 outside.rename(work / 'retained-library')
-                artifact = build(app, graph, destination, native, rust_bin, runtime)
+                artifact = build(app, graph, destination, native, rust_bin, runtime, wasi_sdk=wasi_sdk)
                 require(not outside.exists(), 'rust-smtp-captured-outside-directory')
                 proper = read_json(artifact / 'build-observation.json')
-                require(proper['buildType'] == 'https://latent.dev/build/rust-wasi-socket-capsule/v1'
+                require(proper['buildType'] == build_type
                         and proper['parameters']['target'] == 'wasm32-wasip2', 'rust-smtp-bound-provenance')
-                signed = run(artifact, native, destination / 'signed', control)
+                signed = run(artifact, native, destination / 'signed', control, tls_materials=tls)
                 record = {'library': selection, 'stock': control, 'signed': signed,
                           'buildObservation': file_identity(artifact / 'build-observation.json'),
                           'composition': file_identity(artifact / 'rust-wasi-socket-composition.json')}
@@ -135,7 +177,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer):
             and records[0]['library']['originalSource'] == records[1]['library']['originalSource'],
             'rust-smtp-independent-package-identities')
     result = {'schemaVersion': 'latent.rust.wasi-smtp-qualification.v1', 'status': 'passed',
-              'prepared': prepared, 'builds': records}
+              'runtimeProfile': profile, 'prepared': prepared, 'builds': records}
     write_json(output / 'receipt.json', result)
     return result
 
@@ -145,8 +187,9 @@ def main():
     for name in ('output', 'native', 'rust-bin', 'wasm-tools'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--composer', type=Path)
+    parser.add_argument('--wasi-sdk', type=Path, help='Qualify required STARTTLS with the pinned WASI SDK 29')
     args = parser.parse_args()
-    result = qualify(args.output, args.native, args.rust_bin, args.wasm_tools, args.composer)
+    result = qualify(args.output, args.native, args.rust_bin, args.wasm_tools, args.composer, wasi_sdk=args.wasi_sdk)
     print(json.dumps({'status': result['status'], 'builds': len(result['builds'])}))
     return 0
 
