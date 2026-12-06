@@ -8,6 +8,12 @@ export default function repositoryContent(context, _options, prepared = prepare(
   const {manifest} = prepared;
   return {
     name: 'lsf-repository-content',
+    configureWebpack() {
+      // Rspack's final hash substitution also rewrites matching text in MDX,
+      // including eight hex digits inside an immutable snapshot asset URL.
+      // The compilation still supplies content hashes for the chunk filenames.
+      return {optimization: {realContentHash: false}};
+    },
     async postBuild({outDir}) {
       const relative = path.relative(path.join(websiteRoot, 'build'), outDir);
       requireValue(relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative), 'Build output must stay within website/build');
