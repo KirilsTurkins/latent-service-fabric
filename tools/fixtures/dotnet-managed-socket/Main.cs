@@ -14,6 +14,7 @@ public class ApiExportsImpl : IApiExports
             int port = int.Parse(parts[1]);
             string result = parts[0] switch {
                 "smtp" => Delivery.ConnectStream(port),
+                "context" => ContextExchange.Run(port),
                 "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
                 _ => throw new ArgumentException("Unknown operation")
             };
