@@ -116,7 +116,6 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             verified = verify_inputs(observed.dependency_root, 'dotnet')
             compiler = Compiler(tools, commands, work / "vendor/lsf", offline=offline, captured=verified is not None,
                 compiler_methods=True)
-            compiler.guest_host_name = project.get("guestHostName")
             if _root_join_cause:
                 compiler.development_root_join_cause = True
             write_json(output / "compiler-inputs.json", compiler.before)
@@ -144,7 +143,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 "capturedSource": str(temporary / "compiled/project/src"),
                 "requestedSource": str(project_path / "src")})
             try:
-                component_path, generated = compiler.compile(work, project["world"], temporary / "compiled")
+                component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
+                    guest_host_name=project.get("guestHostName"))
             except BaseException:
                 if _root_return_capture is not None:
                     try:

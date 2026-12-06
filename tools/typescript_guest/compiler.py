@@ -394,7 +394,8 @@ class Compiler:
         for directory in (generated, second):
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
         paths = {}
-        stream_profile.declarations((generated, second), paths, ROOT)
+        if self.runtime_profile == runtime.IMPORT_PROFILE:
+            stream_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
         first_identity = tree_identity(generated)
         if first_identity != tree_identity(second):

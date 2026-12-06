@@ -69,9 +69,9 @@ def prepare(work, tools, packages):
     (app / 'capsule-project.json').write_text(json.dumps(descriptor, indent=2) + '\n', encoding='utf-8')
     feed, stock, logs = (fresh(work / name) for name in ('feed', 'stock', 'logs'))
     acquire(feed, packages)
+    (stock / 'global.json').write_bytes(read_file(app / 'global.json'))
     cmds = Commands(stock, logs, build_environment(work))
     compiler = Compiler(tools, cmds, app / 'vendor/lsf', offline=True, captured=True)
-    (stock / 'global.json').write_bytes(read_file(app / 'global.json'))
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
     (stock / 'Delivery.cs').write_bytes(read_file(FIXTURE / 'Delivery.cs'))

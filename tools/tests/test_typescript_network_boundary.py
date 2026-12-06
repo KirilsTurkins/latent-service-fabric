@@ -18,7 +18,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.tests import test_typescript_node_net as socket_controls
-from tools.typescript_guest import net_profile
+from tools.typescript_guest import net_profile, stream_profile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -751,7 +751,7 @@ def compiler_controls(frontend: Path) -> dict:
                 tools/'node_modules/esbuild/lib/main.js', work, work/'src/main.ts', output,
                 imports, config, tools/'node_modules/acorn/dist/acorn.mjs'],
                 capture_output=True, text=True, timeout=20)
-            self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)
+            self.assertEqual(result.returncode == 0, passed, label + '\n' + result.stdout + result.stderr)
             attempts.append({'case': label, 'expected': 'compiled' if passed else 'refused',
                              'returncode': result.returncode})
             if not passed:
@@ -766,8 +766,22 @@ def compiler_controls(frontend: Path) -> dict:
         # The same compiler boundary serves ordinary direct/transitive
         # modules. Fake npm fallbacks must never satisfy a standard builtin.
         # These local packages test resolution, not published-library evidence.
-        for name in ('tls', 'node:tls', 'dns', 'node:dns/promises',
-                     'stream', 'node:stream/promises', 'node:stream/web', 'stream/consumers'):
+        for name in ('stream', 'node:stream'):
+            source = (f'import {{PassThrough}} from {json.dumps(name)}; '
+                      'export function echo(value) { const stream = new PassThrough(); '
+                      'stream.end(value); return stream.read().toString(); }')
+            _, observation = bundle('direct-' + name, source)
+            receipt = stream_profile.selection(observation, ROOT)
+            self.assertEqual(receipt['modules'], ['node:stream'])
+            self.assertEqual(receipt['authority'], 'none')
+            self.assertNotIn('standardNetModules', observation)
+            observed = subprocess.run([node, '--input-type=module', '-e',
+                "import {echo} from './application.mjs'; process.stdout.write(echo('local bytes'));"],
+                cwd=work, capture_output=True, text=True, timeout=20)
+            self.assertEqual(observed.returncode, 0, observed.stderr)
+            self.assertEqual(observed.stdout, 'local bytes')
+        for name in ('tls', 'node:tls', 'dns', 'node:dns/promises', '_stream_readable',
+                     'node:stream/promises', 'node:stream/web', 'stream/consumers'):
             message = bundle('direct-' + name, f'import * as api from {json.dumps(name)}; export const value=api;', passed=False)
             canonical = name.removeprefix('node:')
             self.assertIn('standard-node-network-module-unavailable:node:' + canonical, message)
@@ -804,7 +818,12 @@ def compiler_controls(frontend: Path) -> dict:
                 'try { module.exports = require(' + json.dumps(name) +
                 '); } catch { module.exports = "fake-success"; }', encoding='utf-8')
             message = bundle('caught-' + name, "import api from 'outer'; export const value=api;", captured, passed=False)
-            self.assertIn('standard-node-network-module-unavailable:node:' + name.removeprefix('node:'), message)
+            expected = ('node-byte-transform-requires-named-esm-import' if name == 'node:stream' else
+                        'standard-node-network-module-unavailable:node:' + name.removeprefix('node:'))
+            self.assertIn(expected, message)
+        message = bundle('stream-outside-activation-profile', "import {PassThrough} from 'stream'; export {PassThrough};",
+                         {'runtimeProfile': 'spidermonkey-public-sync-v1'}, passed=False)
+        self.assertIn('standard-node-network-module-unavailable:node:stream', message)
         # The selected package can shadow a builtin name only as a file, never
         # as standard net. Profile disablement applies at transitive depth too.
         (packages/'inner/index.cjs').write_text("module.exports = require('net');", encoding='utf-8')

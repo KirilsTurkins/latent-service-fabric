@@ -145,7 +145,6 @@ class Compiler:
         self.task_wait_port = None
         self.filesystem_port = None
         self.socket_port = None
-        self.guest_host_name = None
         self.guest_host_ports = []
         self.roots.update(packages(json.loads(read_file(self.sdk / "probes/smoke/packages.lock.json")), tools / "packages",
             lambda archive: commands.run("nuget-content-hash", self.dotnet, tools / "package-hash/PackageHash.dll", archive).decode().strip()))
@@ -216,7 +215,7 @@ class Compiler:
             capture(output / 'generator-outputs', self.commands.output, self.executable_approval,
                     compiler_command_succeeded=True)
 
-    def compile(self, work: Path, world: str, output: Path):
+    def compile(self, work: Path, world: str, output: Path, *, guest_host_name: str | None = None):
         if self.isolation is not None and not output.resolve().is_relative_to(self.isolation.workspace):
             raise ValueError('NativeAOT-output-outside-captured-build-workspace')
         output.mkdir()
@@ -303,9 +302,9 @@ class Compiler:
         if {runtime.STREAM, runtime.NONBLOCKING} <= set(declared):
             from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket, prepare_guest_host
             self.socket_port = prepare_standard_socket(self, project, output)
-            if self.guest_host_name is not None:
-                self.guest_host_ports = prepare_guest_host(self, project, output, self.guest_host_name)
-        elif self.guest_host_name is not None:
+            if guest_host_name is not None:
+                self.guest_host_ports = prepare_guest_host(self, project, output, guest_host_name)
+        elif guest_host_name is not None:
             raise ValueError('guestHostName requires the standard socket runtime profile')
         self.filesystem_port = closed_filesystem.prepare(self.sdk, self.http_error_tools, self.package_cache, self.dotnet,
             project, output, command.output, self.run, task_wait_port=self.task_wait_port,
