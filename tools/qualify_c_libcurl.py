@@ -152,14 +152,21 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
                 client, node, work, output, signed, recovery_artifact,
                 {'component': component['sha256'], 'publication': publication})
 
-        def observe(label, mode, port, expected, peer=None, *, requests=1):
+        def observe(label, mode, port, expected, peer=None, *, requests=1, memory_exhaustion=False):
             require(1 <= requests <= target['budget']['outboundRequests'], 'c-libcurl-invocation-budget')
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': requests}}
             row = call(client, invocation, 'greeting', 'greet', [mode + str(port)], 'curl-' + label)
             response = row['response']
             use = response['data']['consumption']
             require(row['processReaped'] and response['outcomeKnown'], 'c-libcurl-original-result-' + label)
-            if expected is None:
+            if memory_exhaustion:
+                failure = response['error']
+                require(row['exitCode'] == 4 and response['category'] == 'platform-failure' and
+                        failure['code'] == 'resource-exhausted' and failure['details'] == [
+                            {'kind': 'activation.memory-exhausted', 'fields': {'dimension': 'memory-bytes'}}] and
+                        0 < int(use['peakMemoryBytes']) <= invocation['budget']['memoryBytes'],
+                        'c-libcurl-original-activation-memory-limit-' + label)
+            elif expected is None:
                 require_denied_before_guest(row)
             else:
                 revision = selected_revision(client, target)
@@ -231,6 +238,15 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
             from tools import c_libcurl_multi_http, c_libcurl_receive, c_libcurl_select, c_libcurl_upload
             for label, mode, expected in c_libcurl_upload.CASES:
                 observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
+            for label, mode, _, signed_result in c_libcurl_receive.ALLOCATION_CASES:
+                if signed_result is None:
+                    observe(label, mode, allowed, None, memory_exhaustion=True)
+                else:
+                    marker = c_libcurl_receive.allocation_marker(mode)
+                    response = peer.submit(post_exchange, peers, work / label, marker, 'created')
+                    observe(label, mode, allowed, {'ok': signed_result + '/send-0/http-201'}, response)
+                    require(int(cases[-1]['consumption']['peakMemoryBytes']) >= (8 if mode == 'H' else 4) * 1024 * 1024,
+                            'c-libcurl-original-memory-observation-' + label)
             for label, mode, expected in c_libcurl_receive.CASES:
                 observe(label, mode, allowed, expected,
                         peer.submit(http_exchange, peers, path='/receive', payload=c_libcurl_receive.BODY,
@@ -356,6 +372,8 @@ def main():
         result['nativeThreadReference'] = c_libcurl_multi_http.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'], threaded=True)
         from tools import c_libcurl_receive
+        result['nativeAllocationReference'] = c_libcurl_receive.stock_allocation_reference(
+            output / 'stock-upload/upload-reference', result['cases'], post_exchange)
         result['nativeReceiveReference'] = c_libcurl_receive.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'], http_exchange)
         result['nativeSelectReference'] = c_libcurl_select.stock_reference(

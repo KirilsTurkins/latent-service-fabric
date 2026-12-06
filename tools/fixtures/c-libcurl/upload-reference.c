@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "http-upload.h"
 #include "http-receive.h"
+#include "http-allocation.h"
 #include "socket-select.h"
 #include "multi-http.h"
 #include "threaded-http.h"
 #include <stdio.h>
 
 int main(int argc, char **argv) {
-    if (argc < 3 || !argv[1][0] || !strchr("MJKSVWZPEBDF", argv[1][0]) || argv[1][1]) return 2;
+    if (argc < 3 || !argv[1][0] || !strchr("MJKSVWZPEBDFYHQR", argv[1][0]) || argv[1][1]) return 2;
     if (strchr("PEB", argv[1][0])) {
         if (argc != 4) return 2;
         char result[96];
@@ -19,6 +20,12 @@ int main(int argc, char **argv) {
     if (strchr("MJK", argv[1][0])) {
         char result[96];
         if (!simultaneous_http(argv[2], argv[1][0], result, sizeof(result))) return 1;
+        puts(result);
+        return 0;
+    }
+    if (strchr("YHQR", argv[1][0])) {
+        char result[96];
+        if (!http_copy_under_limit(argv[2], argv[1][0], result, sizeof(result))) return 1;
         puts(result);
         return 0;
     }
