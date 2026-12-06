@@ -242,13 +242,19 @@ impl Waiter {
             .status()?;
         Ok(())
     }
-    pub(super) fn current(&self, call: &mut ProviderCall) -> Result<(), StreamError> {
+    pub(super) fn current(&self, call: &mut ProviderCall) -> Result<bool, StreamError> {
         let binding = self.shared.notice.admission();
         if Instant::now() >= binding.deadline.min(call.deadline()) {
             return Err(error(StreamErrorCode::Timeout));
         }
-        binding.authority.recheck()?;
-        call.recheck_authority()?;
+        if !super::authority_current(
+            binding
+                .authority
+                .recheck()
+                .and_then(|()| call.recheck_authority()),
+        )? {
+            return Ok(false);
+        }
         self.shared
             .phase
             .lock()
@@ -257,7 +263,7 @@ impl Waiter {
         if Instant::now() >= binding.deadline.min(call.deadline()) {
             return Err(error(StreamErrorCode::Timeout));
         }
-        Ok(())
+        Ok(true)
     }
     pub(super) fn abort(&self) {
         drop(self.shared.take());

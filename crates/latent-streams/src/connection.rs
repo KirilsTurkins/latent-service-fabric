@@ -112,6 +112,17 @@ async fn current_until(
     }
 }
 
+// Preserve the distinction between an occupied policy lock and a terminal grant error.
+fn authority_current(result: Result<(), latent_core::PlatformError>) -> Result<bool, StreamError> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(fault) if latent_capabilities::broker::is_authority_bookkeeping_busy(&fault) => {
+            Ok(false)
+        }
+        Err(fault) => Err(fault.into()),
+    }
+}
+
 async fn recheck_provider(call: &mut ProviderCall) -> Result<(), latent_core::PlatformError> {
     let deadline = call.deadline();
     current_until(|| call.recheck_authority(), deadline).await
@@ -1762,22 +1773,26 @@ impl ConnectionOwner {
     }
     // A readiness observation retains its original connect and operation
     // authorities through audit and the original deadlines.
-    fn original_call_current(
+    fn try_original_call_current(
         &self,
         pending: &Pending,
         call: &mut ProviderCall,
-    ) -> Result<(), StreamError> {
+    ) -> Result<bool, StreamError> {
         let io = self.call.io();
         let call_deadline = call.deadline();
         io.checkpoint().map_err(StreamError::from)?;
         if Instant::now() >= pending.deadline.min(call_deadline).min(io.deadline()) {
             return Err(error(StreamErrorCode::Timeout));
         }
-        io.recheck_authority().map_err(StreamError::from)?;
         // The operation is authorized independently of the original connect
         // call. Both accepted owners must remain current for a nonterminal
         // handoff; neither check mints or replaces authority.
-        call.recheck_authority().map_err(StreamError::from)?;
+        if !authority_current(
+            io.recheck_authority()
+                .and_then(|()| call.recheck_authority()),
+        )? {
+            return Ok(false);
+        }
         io.checkpoint().map_err(StreamError::from)?;
         let state = self
             .state
@@ -1792,7 +1807,7 @@ impl ConnectionOwner {
         if Instant::now() >= pending.deadline.min(call_deadline).min(io.deadline()) {
             return Err(error(StreamErrorCode::Timeout).uncertain(state.attempted_write));
         }
-        Ok(())
+        Ok(true)
     }
 
     // Only bookkeeping contention may delay an already observed result. Each
@@ -1858,7 +1873,10 @@ impl ConnectionOwner {
             settled: false,
         };
         let result = match self.audit_ref(&mut flight.call, success).await {
-            Ok(()) => self.original_call_current(&flight.pending, &mut flight.call),
+            Ok(()) => {
+                self.original_call_current_wait(&flight.pending, &mut flight.call)
+                    .await
+            }
             Err(failure) => Err(failure),
         };
         if let Err(failure) = result {
@@ -2331,16 +2349,15 @@ impl OutboundStream for Handle {
                     let call_deadline = call.deadline();
                     let lifetime = pending.deadline.min(call_deadline).min(connection.call.io().deadline());
                     let result = if pending.observation_immediate {
-                        connection.original_call_current(&pending, &mut call)
-                            .and_then(|()| pending.socket.ready_now(selected)
-                                .map_err(|_| error(StreamErrorCode::IoFailed)))
-                            .and_then(|ready| {
-                                connection.original_call_current(&pending, &mut call)?;
-                                Ok(ready)
-                            })
+                        async {
+                            connection.original_call_current_wait(&pending, &mut call).await?;
+                            let ready = pending.socket.ready_now(selected).map_err(|_| error(StreamErrorCode::IoFailed))?;
+                            connection.original_call_current_wait(&pending, &mut call).await?;
+                            Ok(ready)
+                        }.await
                     } else if let Some(observation) = pending.observation_deadline.filter(|value| *value < lifetime) {
                         if Instant::now() >= observation {
-                            connection.original_call_current(&pending, &mut call).map(|()| None)
+                            connection.original_call_current_wait(&pending, &mut call).await.map(|()| None)
                         } else {
                             tokio::select! {
                                 biased;
@@ -2348,7 +2365,7 @@ impl OutboundStream for Handle {
                                     value.and_then(|value| value.map(Some).map_err(|_| error(StreamErrorCode::IoFailed)))
                                 }
                                 () = tokio::time::sleep_until(observation.into()) => {
-                                    connection.original_call_current(&pending, &mut call).map(|()| None)
+                                    connection.original_call_current_wait(&pending, &mut call).await.map(|()| None)
                                 }
                             }
                         }
