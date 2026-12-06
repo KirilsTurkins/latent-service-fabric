@@ -15,7 +15,7 @@ import time
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import c_capsule_build, c_libcurl_configure, c_libcurl_fixture, c_thread_runtime_node
+from tools import c_capsule_build, c_libcurl_configure, c_libcurl_fixture, c_libcurl_tenant_recovery, c_thread_runtime_node
 from tools import outbound_stream_operator as stream, qualify_c_stream_authority as authority
 from tools.c_libcurl_post import cancellation_cases, post_exchange, receive_headers
 from tools.build_process_signals import owned_cancellation
@@ -92,7 +92,7 @@ def stream_operator(client, native, work, descriptor, publication, destinations,
         ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': wall_time_millis})
 
 
-def execute(artifact: Path, native: Path, output: Path) -> dict:
+def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Path | None = None) -> dict:
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     built = read_json(artifact / 'BUILD-COMPLETE.json')
@@ -104,15 +104,18 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='lsf-c-libcurl-')))
         cancellation = owners.enter_context(owned_cancellation())
         signed = work / 'signed'
-        subprocess.run([native / 'capsule_authoring', 'demo-sign', signed, artifact], check=True,
-                       capture_output=True, timeout=60)
+        signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact] if recovery_artifact else [
+            'demo-sign', signed, artifact]
+        subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=4)) for _ in range(3)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
         endpoint = endpoints[0]
         allowed, alternate = endpoint['port'], endpoints[2]['port']
         directory = work / 'node'
         config = authority.configuration(directory, signed, native / 'latentd', endpoint, nonblocking=True,
-                                         additional_endpoints=endpoints[1:])
+                                         additional_endpoints=endpoints[1:], extra_credentials=(
+                                             [c_libcurl_tenant_recovery.credential()] if recovery_artifact else []),
+                                         recovery_runtime=recovery_artifact is not None)
         client = RecordingClient(native / 'latent', work, cancellation, time.monotonic() + 300,
                                  evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', directory, config, 'examples', 0)
@@ -124,9 +127,15 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'c-libcurl-signed-release')
         preparation = prepare(client, publication, 'examples', component['sha256'], output)
-        descriptors = {entry['capability']: entry for entry in node.startup_record['providers']}
+        descriptors = {entry['capability']: entry for entry in node.startup_record['providers']
+                       if entry['tenant'] == 'examples'}
         grants = authority.runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
+        recovery = None
+        if recovery_artifact is not None:
+            recovery = c_libcurl_tenant_recovery.RecoveryService(
+                client, node, work, output, signed, recovery_artifact,
+                {'component': component['sha256'], 'publication': publication})
 
         def observe(label, mode, port, expected, peer=None, *, requests=1):
             require(1 <= requests <= target['budget']['outboundRequests'], 'c-libcurl-invocation-budget')
@@ -168,7 +177,13 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         observe('alternate', 'm', alternate, {'err': 'curl-error-7'})
         cancelled = cancellation_cases(client, target, peers, work / 'committed-before-cancel')
         cases.extend(cancelled)
+        if recovery is not None:
+            recovery.observe(peers, 'foreign-after-cancelled-post', 'fresh', 'fresh:1')
+            recovery.observe(peers, 'foreign-resource-trap', 'trap', None)
         with ThreadPoolExecutor(max_workers=1) as peer:
+            if recovery is not None:
+                observe('libcurl-after-foreign-trap', 'e', allowed, {'ok': 'easy-qualified-body'},
+                        peer.submit(http_exchange, peers))
             transfers = (
                 ('easy', 'e', {'ok': 'easy-qualified-body'}, {}),
                 ('multi', 'm', {'ok': 'multi-qualified-body'}, {}),
@@ -212,12 +227,16 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
+        recovery_result = {}
+        if recovery is not None:
+            recovery.observe(peers, 'foreign-after-stream-revocation', 'binary', 'binary:00ff4180')
+            recovery_result['foreignRecovery'] = recovery.finish()
         audit_cleanup_ready(client, expected_unknown_outcomes=cancelled[-1]['audit']['unknownOutcomes'])
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-libcurl-clean-shutdown')
     return {'status': 'passed', 'component': component, 'publication': publication, 'preparation': preparation,
-            'httpPolicy': decisions,
+            'httpPolicy': decisions, **recovery_result,
             'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0,
             'cleanShutdown': True}
 
@@ -307,7 +326,8 @@ def main():
     else:
         from tools import c_libcurl_multi_http, c_libcurl_select
         from tools.c_libcurl_upload import stock_reference
-        result = execute(artifact, args.native, output)
+        recovered = c_libcurl_tenant_recovery.build_resource(output, args.native, SOURCE, installed)
+        result = execute(artifact, args.native, output, recovery_artifact=recovered)
         result['nativeUploadReference'] = stock_reference(output / 'release' / c_libcurl_fixture.RELEASE,
                                                           output / 'stock-upload', result['cases'])
         result['nativeMultiReference'] = c_libcurl_multi_http.stock_reference(

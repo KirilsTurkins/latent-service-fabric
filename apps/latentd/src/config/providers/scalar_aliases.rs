@@ -10,6 +10,9 @@ use super::{invalid, ConfiguredProviders, HostBinding, ProviderIdentity};
 pub struct ScalarAlias {
     pub source: String,
     pub identity: ProviderIdentity,
+    /// Select only the installed native-thread start companion of an activation runtime.
+    #[serde(default)]
+    pub native_threads_only: bool,
 }
 
 impl ConfiguredProviders {
@@ -71,6 +74,25 @@ impl ConfiguredProviders {
         Ok(selected)
     }
 
+    fn alias_source(
+        &self,
+        alias: &ScalarAlias,
+    ) -> Result<(&ProviderIdentity, &'static str), PlatformError> {
+        let (identity, contract) = self.scalar_source(&alias.source)?;
+        if !alias.native_threads_only {
+            return Ok((identity, contract));
+        }
+        if contract != latent_core::activation_runtime::CAPABILITY
+            || !self
+                .activation_runtime
+                .as_ref()
+                .is_some_and(|runtime| runtime.native_threads)
+        {
+            return Err(invalid("providers.scalarAliases.nativeThreadsOnly"));
+        }
+        Ok((identity, "latent:runtime-native/threads@0.1.0"))
+    }
+
     pub(in crate::config) fn installation_identities(
         &self,
     ) -> impl Iterator<Item = &ProviderIdentity> {
@@ -99,17 +121,25 @@ impl ConfiguredProviders {
         )
     }
 
+    pub(super) fn descriptor_count(&self) -> usize {
+        let native_companion = self
+            .activation_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.native_threads);
+        self.installation_identities().count()
+            + self.scalar_aliases.len()
+            + usize::from(native_companion)
+    }
+
     pub(super) fn validate_scalar_aliases(&self) -> Result<(), PlatformError> {
         // Retain the original runtime's fourteen descriptor slots. Aliases do
         // not register another implementation or enlarge any original ledger.
-        if self.scalar_aliases.capacity() > 16
-            || self.installation_identities().count() + self.scalar_aliases.len() > 14
-        {
+        if self.scalar_aliases.capacity() > 16 || self.descriptor_count() > 14 {
             return Err(invalid("providers.scalarAliases.capacity"));
         }
         for (index, alias) in self.scalar_aliases.iter().enumerate() {
             alias.identity.validate()?;
-            let (source, contract) = self.scalar_source(&alias.source)?;
+            let (source, contract) = self.alias_source(alias)?;
             if alias.identity.epoch != source.epoch
                 || self
                     .installation_identities()
@@ -123,14 +153,15 @@ impl ConfiguredProviders {
             let same_scope = |value: &ProviderIdentity| {
                 value.tenant == alias.identity.tenant && value.service == alias.identity.service
             };
-            if self
-                .scalar_sources()
-                .into_iter()
-                .any(|(value, other)| other == contract && value.is_some_and(same_scope))
+            if (alias.native_threads_only && same_scope(source))
+                || self
+                    .scalar_sources()
+                    .into_iter()
+                    .any(|(value, other)| other == contract && value.is_some_and(same_scope))
                 || self.scalar_aliases[..index].iter().any(|value| {
                     same_scope(&value.identity)
                         && self
-                            .scalar_source(&value.source)
+                            .alias_source(value)
                             .is_ok_and(|(_, other)| other == contract)
                 })
             {
@@ -145,7 +176,7 @@ impl ConfiguredProviders {
         binding: &HostBinding,
     ) -> Result<Option<&ProviderIdentity>, PlatformError> {
         for alias in &self.scalar_aliases {
-            let (_, contract) = self.scalar_source(&alias.source)?;
+            let (_, contract) = self.alias_source(alias)?;
             if binding.contract == contract
                 && binding.tenant == alias.identity.tenant
                 && binding.provider_service == alias.identity.service
