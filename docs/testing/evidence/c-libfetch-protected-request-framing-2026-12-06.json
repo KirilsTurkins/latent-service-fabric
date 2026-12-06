@@ -1,0 +1,177 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "5b6239e1ebde1661a2f3855c96c03fa9dc4d8b1b",
+  "sources": {
+    "sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c": {
+      "sha256": "sha256:fd105337a8033f5fe8a5ec146a81e5359f55f0cd5108a149d0651dac52cb09c7",
+      "bytes": 3913
+    },
+    "tools/c_libfetch_redirect_qualification.py": {
+      "sha256": "sha256:ad5b31e450967cd95d5e672e0eedf798de0973ecaa477ab22e4ef69726632a4a",
+      "bytes": 17812
+    }
+  },
+  "runtimeProfile": "c-libfetch-relative-redirect-v1",
+  "build": {
+    "compiler-inputs.json": {
+      "sha256": "sha256:2a17e17b2f3f83c7d01c95f6605a51b2e474a3df681619e232cef01db7663b94",
+      "bytes": 3841639
+    },
+    "build-observation.json": {
+      "sha256": "sha256:1691ca95721fcb1a4ac63cf9b6a34d41710eebb80634d9c81dfc4ef292cafa59",
+      "bytes": 6180
+    },
+    "standard-runtime-selection.json": {
+      "sha256": "sha256:ada021090a4484957bc2e603e0a9e0ed9ece5961b138b6953266f4e9ede41c7b",
+      "bytes": 5898
+    }
+  },
+  "runtimeInputs": {
+    "sourceDigest": "sha256:86433eb02fb9d82e2eb4d4fef5bec2467428384df03c8fbf9db36bb5f682f5e5",
+    "componentDigest": "sha256:10b12a13ac98b2814d8d9fa612a4f0ab267f1b5a22ed2451dd24b334ca057f39",
+    "originalRuntimeInputsDigest": "sha256:ec6e3f938ec204a5660ecc2ad3627fca658bbc629b780aed889087c5a3e62f05",
+    "bindingInputsDigest": "sha256:055876a870eb19ca444fde86316ca8b94f534fe33d453b2d71476cc0dd0f16e9"
+  },
+  "component": {
+    "sha256": "sha256:10b12a13ac98b2814d8d9fa612a4f0ab267f1b5a22ed2451dd24b334ca057f39",
+    "bytes": 133094
+  },
+  "publication": "publication:sha256:7a9cd8b6b7a72feead84d7956e18e44c0b24ab482607f21f58d46779b19448fd",
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "signedObservation": {
+    "sha256": "sha256:80b4f86013785c1d02a537ab6fdba60c99da74d2a1bfe6762c2a3971981dc28d",
+    "bytes": 69985
+  },
+  "applicationCredentialControls": [
+    {
+      "case": "application-user",
+      "result": [
+        {
+          "err": "unsupported-application-credentials"
+        }
+      ],
+      "exitCode": 3,
+      "outboundRequests": 0,
+      "peerRequests": 0,
+      "mutations": 0,
+      "peakGuestBytes": 2587804,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "application-password",
+      "result": [
+        {
+          "err": "unsupported-application-credentials"
+        }
+      ],
+      "exitCode": 3,
+      "outboundRequests": 0,
+      "peerRequests": 0,
+      "mutations": 0,
+      "peakGuestBytes": 2587832,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "application-netrc",
+      "result": [
+        {
+          "err": "unsupported-application-credentials"
+        }
+      ],
+      "exitCode": 3,
+      "outboundRequests": 0,
+      "peerRequests": 0,
+      "mutations": 0,
+      "peakGuestBytes": 2587811,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "case": "application-auth",
+      "result": [
+        {
+          "err": "unsupported-application-credentials"
+        }
+      ],
+      "exitCode": 3,
+      "outboundRequests": 0,
+      "peerRequests": 0,
+      "mutations": 0,
+      "peakGuestBytes": 2587804,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    }
+  ],
+  "protectedPost": {
+    "case": "body-framing",
+    "result": [
+      {
+        "err": "redirect-refused"
+      }
+    ],
+    "exitCode": 3,
+    "outboundRequests": 1,
+    "peerRequests": 1,
+    "mutations": 1,
+    "peakGuestBytes": 2831479,
+    "physicalOwnersAfter": 0,
+    "activeProviderCountersAfter": 0,
+    "bodyBytes": 8,
+    "contentType": "application/octet-stream",
+    "framing": "content-length",
+    "method": "POST",
+    "authorizationPresent": true,
+    "cookiePresent": false,
+    "proxyAuthorizationPresent": false,
+    "bodySha256": "sha256:4c669477f33187eec76a93c6ddeba5000ad4958975711444dc9aadbd928102de",
+    "mutationCommitted": true
+  },
+  "fresh": {
+    "case": "fresh",
+    "result": [
+      {
+        "ok": "body:ok"
+      }
+    ],
+    "exitCode": 0,
+    "outboundRequests": 2,
+    "peerRequests": 2,
+    "mutations": 0,
+    "peakGuestBytes": 2843415,
+    "physicalOwnersAfter": 0,
+    "activeProviderCountersAfter": 0
+  },
+  "totalCases": 21,
+  "peer": {
+    "requests": 22,
+    "alternate": 0,
+    "mutations": 2,
+    "openAfterStop": 0
+  },
+  "processReaped": true,
+  "cleanShutdown": true,
+  "allPhysicalAndProviderOwnersRetired": true
+}
