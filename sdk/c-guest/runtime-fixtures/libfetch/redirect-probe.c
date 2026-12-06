@@ -6,7 +6,32 @@
 #include <string.h>
 #include "probe.h"
 
+static unsigned auth_calls;
+
+static int application_auth(struct url *url) {
+    (void)url;
+    ++auth_calls;
+    return -1;
+}
+
+static const char *application_credentials(struct url *url, const char *mode) {
+    auth_t original = fetchAuthMethod;
+    if (!strcmp(mode, "application-user")) strcpy(url->user, "example");
+    else if (!strcmp(mode, "application-password")) strcpy(url->pwd, "sample");
+    else if (!strcmp(mode, "application-netrc")) url->netrcfd = 0;
+    else if (!strcmp(mode, "application-auth")) fetchAuthMethod = application_auth;
+    else return "unknown-mode";
+    FILE *stream = fetchGet(url, "");
+    int status = fetchLastErrCode, error = errno;
+    fetchAuthMethod = original;
+    if (stream) { fclose(stream); return "unexpected-application-credential-request"; }
+    return status == FETCH_PROTO && error == ENOTSUP && auth_calls == 0
+        ? "unsupported-application-credentials" : "unexpected-credential-result";
+}
+
 static const char *request(struct url *url, const char *mode, bool *ok) {
+    if (!strncmp(mode, "application-", sizeof("application-") - 1))
+        return application_credentials(url, mode);
     const char *flags = !strcmp(mode, "get-A") ? "A" : "";
     struct url_stat stat;
     if (!strcmp(mode, "head")) {
@@ -17,6 +42,8 @@ static const char *request(struct url *url, const char *mode, bool *ok) {
     } else {
         FILE *file;
         if (!strcmp(mode, "post")) file = fetchReqHTTP(url, "POST", flags, NULL, NULL);
+        else if (!strcmp(mode, "post-framed"))
+            file = fetchReqHTTP(url, "POST", flags, "application/octet-stream", "sdk-body");
         else if (!strcmp(mode, "get") || !strcmp(mode, "get-A")) file = fetchGet(url, flags);
         else return "unknown-mode";
         if (file) {

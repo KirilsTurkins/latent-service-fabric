@@ -47,6 +47,11 @@ CASES = (
     ('second-redirect', 'get', 307, 'redirect-refused', 2),
     ('post', 'post', 307, 'redirect-refused', 1),
     ('see-other', 'get', 303, 'redirect-refused', 1),
+    ('application-user', 'application-user', 302, 'unsupported-application-credentials', 0),
+    ('application-password', 'application-password', 302, 'unsupported-application-credentials', 0),
+    ('application-netrc', 'application-netrc', 302, 'unsupported-application-credentials', 0),
+    ('application-auth', 'application-auth', 302, 'unsupported-application-credentials', 0),
+    ('body-framing', 'post-framed', 307, 'redirect-refused', 1),
     ('fresh', 'get', 302, 'body:ok', 2),
 )
 FIRST = b'/conformance/redirect'
@@ -56,10 +61,21 @@ FINAL = b'/conformance/json'
 class RedirectPeer(Peer):
     case = None
     status = 0
+    post_framing = None
 
     def _complete_request(self, stream, record):
         path = record.parser.path
         body = record.parser.body
+        if self.case == 'body-framing':
+            headers = record.parser.headers
+            require(body == b'sdk-body' and headers.get(b'content-type') == b'application/octet-stream'
+                    and self.post_framing is None, 'c-libfetch-typed-post-original-body')
+            content_length = headers.get(b'content-length')
+            transfer_encoding = headers.get(b'transfer-encoding')
+            require((content_length == b'8' and transfer_encoding is None) or
+                    (content_length is None and transfer_encoding == b'chunked'), 'c-libfetch-typed-post-framing')
+            self.post_framing = {'bodyBytes': len(body), 'contentType': 'application/octet-stream',
+                                 'framing': 'content-length' if content_length is not None else 'chunked'}
         record.observation.update(state='request-complete', bodyBytes=len(body),
                                   bodySha256='sha256:' + hashlib.sha256(body).hexdigest())
         self._event('request-complete', record, bodyBytes=len(body))
@@ -130,7 +146,8 @@ def cell(client, probe, target, peer, output, scenario):
     before = peer.observation()
     validate(before)
     activation = 'c-redirect-' + case.lower()
-    first = 'commit-pending' if mode == 'post' else 'redirect'
+    post = mode in ('post', 'post-framed')
+    first = 'commit-pending' if post else 'redirect'
     invocation = target
     if case == 'one-request-budget':
         invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': 1}}
@@ -169,12 +186,12 @@ def cell(client, probe, target, peer, output, scenario):
         change = delta(before, observed)
         write_json(output / ('peer-' + activation + '.json'), change)
         expected_paths = ([first, 'domain-json'][:contacts])
-        method = 'HEAD' if mode == 'head' else 'POST' if mode == 'post' else 'GET'
+        method = 'HEAD' if mode == 'head' else 'POST' if post else 'GET'
         require(change['acceptedConnections'] == change['startedRequests'] == contacts
                 and [q['vector'] for q in change['requests']] == expected_paths
                 and all(q['role'] == 'primary' and q['method'] == method and q['authorizationPresent']
                         and not q['cookiePresent'] and not q['proxyAuthorizationPresent'] for q in change['requests'])
-                and change['committedMutations'] == int(case == 'post')
+                and change['committedMutations'] == int(post)
                 and change['connectionBoundRejections'] == change['rejectedRequests'] == 0,
                 'c-redirect-exact-authenticated-peer-contacts-' + case)
         require(owner.integer(consumption['outboundRequests']) == contacts, 'c-redirect-separate-request-budget-' + case)
@@ -251,6 +268,8 @@ def run(artifact, native, output):
             validate(end)
             require(end['openConnections'] == end['listeningOrigins'] == 0 and
                     end['startedRequests'] == sum(c[4] for c in CASES), 'c-redirect-signed-complete-contact-total')
+            require(peer.post_framing is not None, 'c-libfetch-typed-framing-observed')
+            record['postFraming'] = peer.post_framing
             record['peer'] = {'requests': end['startedRequests'], 'alternate': sum(r['role'] == 'secondary' for r in end['requests']),
                               'mutations': end['committedMutations'], 'openAfterStop': end['openConnections']}
             cancellation.check()
