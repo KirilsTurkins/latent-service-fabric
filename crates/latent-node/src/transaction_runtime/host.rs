@@ -63,13 +63,15 @@ impl StateTransactionHost {
     #[cfg(target_os = "linux")]
     fn capture_payload(
         &self,
-        value: &Value,
+        value: Option<&Value>,
         owner: RetainedTransfer,
     ) -> Result<super::local_payloads::PendingAttachment, StateFailure> {
         let payload = owner.into_owner::<latent_commit::atomic::CapturedLocalPayload>()?;
-        payload
-            .verify_inline_value(value)
-            .map_err(|_| StateFailure::InvalidValue)?;
+        if let Some(value) = value {
+            payload
+                .verify_inline_value(value)
+                .map_err(|_| StateFailure::InvalidValue)?;
+        }
         let publication = &self
             .staging_identity
             .as_ref()
@@ -368,7 +370,7 @@ impl TransactionHost for StateTransactionHost {
                 .local_payloads
                 .clone()
                 .ok_or(StateFailure::UnsupportedVersion)?;
-            let attachment = self.capture_payload(&value, owner)?;
+            let attachment = self.capture_payload(Some(&value), owner)?;
             self.access(
                 "put",
                 key.len() + value_bytes(&value),
@@ -457,6 +459,21 @@ impl TransactionHost for StateTransactionHost {
         Box::pin(async move { self.stage_intent(intent, Some(owner)) })
     }
 
+    #[cfg(target_os = "linux")]
+    fn retain_result(&self, owner: RetainedTransfer) -> Result<(), StateFailure> {
+        if self.mode != Mode::Command {
+            return Err(StateFailure::WrongMode);
+        }
+        self.check_live()?;
+        let attachment = self.capture_payload(None, owner)?;
+        self.local_payloads
+            .as_ref()
+            .ok_or(StateFailure::UnsupportedVersion)?
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .insert_result(attachment)
+    }
+
     fn finish_guest_access(&self) {
         self.guest_closed.store(true, Ordering::Release);
     }
@@ -494,7 +511,7 @@ impl StateTransactionHost {
         let retained = match owner {
             Some(owner) => {
                 let attachment = self
-                    .capture_payload(&intent.payload, owner)
+                    .capture_payload(Some(&intent.payload), owner)
                     .map_err(intent_state_error)?;
                 let pending = self
                     .local_payloads

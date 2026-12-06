@@ -124,7 +124,8 @@ impl WasmtimeBackend {
         } else if runtime_retirement.retained_payload_handoff
             && matches!(
                 report.outcome,
-                Ok(latent_executor::GuestOutcome::Returned { .. })
+                Ok(latent_executor::GuestOutcome::Returned { .. }
+                    | latent_executor::GuestOutcome::DeclaredError { .. })
             )
         {
             report.outcome = Err(latent_core::PlatformError {

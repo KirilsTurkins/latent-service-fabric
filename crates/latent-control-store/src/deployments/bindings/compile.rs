@@ -558,8 +558,12 @@ async fn plan<'a>(
 
 fn native_transaction_import(transactional: bool, state: bool, interface: &str) -> bool {
     transactional
-        && (matches!(interface, STATE_CONTRACT | INTENT_CONTRACT)
-            || state && interface == latent_capabilities::broker::http::HTTP_CAPABILITY)
+        && (matches!(
+            interface,
+            STATE_CONTRACT
+                | INTENT_CONTRACT
+                | latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION
+        ) || state && interface == latent_capabilities::broker::http::HTTP_CAPABILITY)
 }
 
 #[cfg(test)]

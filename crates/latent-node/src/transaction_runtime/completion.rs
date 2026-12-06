@@ -206,12 +206,36 @@ impl CommandCompletion {
     }
 
     async fn prepare_rejection(self, code: String, value: Value) -> Prepared {
+        #[cfg(target_os = "linux")]
+        let local_payloads = match self.host.take_rejected_result() {
+            Ok(local_payloads) => local_payloads,
+            Err(error) => {
+                drop(self.claim);
+                return Err((self.host, failure(error)));
+            }
+        };
         // Discard every staged business mutation/intent before preparing the
         // permitted result/inbox-only envelope. This observes native retirement.
         if let Err(error) = self.host.retire().await {
             drop(self.claim);
             return Err((self.host, failure(error)));
         }
+        let claim = self.claim;
+        #[cfg(target_os = "linux")]
+        let (claim, local_payloads) = match local_payloads {
+            Some(super::local_payloads::CompletedPayloads {
+                original,
+                retired,
+                attachments,
+            }) => {
+                let mut claim = claim;
+                if let Err(error) = claim.bind_retired_payload_session(original, &retired) {
+                    return Err((self.host, error));
+                }
+                (claim, Some((retired, attachments)))
+            }
+            None => (claim, None),
+        };
         let time = self.time.sample();
         let result = self.host.store.with_store_retaining(
             StoreIoKind::Read,
@@ -219,9 +243,15 @@ impl CommandCompletion {
             Arc::clone(&self.host) as Arc<dyn std::any::Any + Send + Sync>,
             move |store| {
                 let view = store.snapshot()?;
-                Ok(CompleteEnvelope::rejection(
-                    &view, self.claim, code, value, time,
-                ))
+                let result = CompleteEnvelope::rejection(&view, claim, code, value, time);
+                #[cfg(target_os = "linux")]
+                let result = result.and_then(|envelope| match local_payloads {
+                    Some((retired, attachments)) => {
+                        envelope.attach_retired_payloads(&view, retired, attachments)
+                    }
+                    None => Ok(envelope),
+                });
+                Ok(result)
             },
         );
         match result {

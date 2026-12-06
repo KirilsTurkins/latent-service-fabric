@@ -2,6 +2,7 @@
 //! finite table; its already admitted host owns scope, authority and native IO.
 
 mod convert;
+mod result_payload;
 mod state;
 mod table;
 pub(crate) use table::Access;
@@ -37,5 +38,6 @@ impl HostState {
 
 pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
     key_value::add_to_linker::<HostState, HasSelf<HostState>>(linker, |state| state)?;
-    staging::add_to_linker::<HostState, HasSelf<HostState>>(linker, |state| state)
+    staging::add_to_linker::<HostState, HasSelf<HostState>>(linker, |state| state)?;
+    result_payload::install(linker)
 }

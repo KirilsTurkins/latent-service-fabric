@@ -98,9 +98,12 @@ impl BlobInvoker for LocalBlobProvider {
         session: &CapabilitySession,
         reference: BlobReference,
     ) -> Result<Option<BlobFuture<'static, DurableBlobOwner>>, BlobError> {
-        self.capture_reference_as(session, reference, |payload| {
-            Box::new(payload) as DurableBlobOwner
-        })
+        self.capture_reference_as(
+            session,
+            reference,
+            Some(latent_core::BudgetDimension::StateReadBytes),
+            |payload| Box::new(payload) as DurableBlobOwner,
+        )
         .map(Some)
     }
 

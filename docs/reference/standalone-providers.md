@@ -65,13 +65,25 @@ value bytes. The host derives the digest and length, checks the original
 caller's scoped blob permission and verifies that the local object already
 exists. Metadata, media type and value bytes read back as the underlying state
 value. The full input remains subject to the transaction's value and write
-limits. Direct blob calls from strict transactions are refused.
+limits. Local object verification also charges the transaction's state read
+budget. Direct blob calls from strict transactions are refused.
 
 The value and its reference commit in one state-store transaction after the
 guest has retired. A failed command releases its provisional pin. Replacing
 or deleting a state value releases its state reference. Each deferred effect
 keeps its own reference until terminal retention rules release it. Independent
 references and active physical readers keep the object retained.
+
+A capsule can also import the optional
+[`latent:payloads/retention@0.1.0`](../../wit/platform/payload-retention/package.wit)
+interface and call `retain-result` once with its original command resource.
+Supply the local object's SHA-256 digest, byte length, and media type. Its
+verified bytes and media type must match the part of the terminal response
+that the host stores as the result value. A direct Wasmtime component result
+uses the encoded value bytes and media type
+`application/vnd.latent.wit-values.v1+json`. A mismatch refuses the commit.
+The same association works for successful and declared rejection results.
+Rejection discards staged state and effects before committing its result.
 
 This example is the provider section of a protected node file:
 

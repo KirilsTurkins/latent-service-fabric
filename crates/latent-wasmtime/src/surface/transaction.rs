@@ -11,6 +11,7 @@ use wasmtime::{
 
 pub(crate) const STATE: &str = "latent:state/key-value@0.2.0";
 pub(crate) const INTENTS: &str = "latent:intents/staging@0.1.0";
+pub(crate) use latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION as RESULT_PAYLOAD;
 
 pub(crate) fn is_async(name: &str) -> Result<bool, PlatformError> {
     match name {
@@ -85,8 +86,9 @@ pub(crate) fn validate(
                 _ => false,
             }
         }
-        INTENTS => {
-            name == "stage"
+        INTENTS | RESULT_PAYLOAD => {
+            ((contract == INTENTS && name == "stage")
+                || (contract == RESULT_PAYLOAD && name == "retain-result"))
                 && function.async_()
                 && command.is_some()
                 && resource(interface, engine, "transaction") == command

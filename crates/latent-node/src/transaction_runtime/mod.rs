@@ -179,6 +179,22 @@ impl StateTransactionHost {
         &self.authorization
     }
 
+    #[cfg(target_os = "linux")]
+    fn take_rejected_result(
+        &self,
+    ) -> Result<Option<local_payloads::CompletedPayloads>, StateFailure> {
+        if !self.guest_closed.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(StateFailure::HandleClosed);
+        }
+        let Some(pending) = &self.local_payloads else {
+            return Ok(None);
+        };
+        pending
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .take_rejected_result()
+    }
+
     /// Guest Store destruction must already be positively observed. A busy
     /// detached native read returns unavailable until its issued witness proves
     /// destruction; it never releases an operation pin based on elapsed time.

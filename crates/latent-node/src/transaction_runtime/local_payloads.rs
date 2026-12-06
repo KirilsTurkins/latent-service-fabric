@@ -16,6 +16,7 @@ pub(super) struct PendingPayloads {
     retired: Option<RetiredCapabilitySession>,
     staged: BTreeMap<Vec<u8>, CapturedLocalPayload>,
     effects: Vec<(u32, CapturedLocalPayload)>,
+    result: Option<CapturedLocalPayload>,
 }
 
 pub(super) struct PendingAttachment {
@@ -31,7 +32,7 @@ pub(super) struct CompletedPayloads {
 
 impl PendingPayloads {
     fn is_empty(&self) -> bool {
-        self.staged.is_empty() && self.effects.is_empty()
+        self.staged.is_empty() && self.effects.is_empty() && self.result.is_none()
     }
 
     pub fn check_attachment(
@@ -39,7 +40,10 @@ impl PendingPayloads {
         attachment: &PendingAttachment,
         replacing: bool,
     ) -> Result<(), StateError> {
-        if !replacing && self.staged.len() + self.effects.len() >= MAX_REFERENCE_UPDATES {
+        if !replacing
+            && self.staged.len() + self.effects.len() + usize::from(self.result.is_some())
+                >= MAX_REFERENCE_UPDATES
+        {
             return Err(StateError::Limit);
         }
         if self.original.as_ref().is_some_and(|binding| {
@@ -60,6 +64,30 @@ impl PendingPayloads {
     pub fn insert_effect(&mut self, sequence: u32, attachment: PendingAttachment) {
         let payload = self.keep_original(attachment);
         self.effects.push((sequence, payload));
+    }
+
+    pub fn insert_result(&mut self, attachment: PendingAttachment) -> Result<(), StateFailure> {
+        if self.result.is_some() {
+            return Err(StateFailure::Conflict);
+        }
+        self.check_attachment(&attachment, false)
+            .map_err(|error| super::io::state_error(error, true))?;
+        self.result = Some(self.keep_original(attachment));
+        Ok(())
+    }
+
+    pub fn take_rejected_result(&mut self) -> Result<Option<CompletedPayloads>, StateFailure> {
+        let Some(payload) = self.result.take() else {
+            return Ok(None);
+        };
+        Ok(Some(CompletedPayloads {
+            original: self.original.take().ok_or(StateFailure::PermissionDenied)?,
+            retired: self.retired.take().ok_or(StateFailure::PermissionDenied)?,
+            attachments: vec![PayloadAttachment {
+                target: PayloadAttachmentTarget::Result,
+                payload,
+            }],
+        }))
     }
 
     pub fn write(
@@ -138,6 +166,10 @@ impl PendingPayloads {
                         payload,
                     }),
             )
+            .chain(self.result.map(|payload| PayloadAttachment {
+                target: PayloadAttachmentTarget::Result,
+                payload,
+            }))
             .collect();
         Ok(Some(CompletedPayloads {
             original,

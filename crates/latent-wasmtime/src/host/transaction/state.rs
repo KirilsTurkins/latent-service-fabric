@@ -8,7 +8,7 @@ use wasmtime::{
     AsContextMut,
 };
 
-type StoreAccess = Accessor<HostState, HasSelf<HostState>>;
+pub(super) type StoreAccess = Accessor<HostState, HasSelf<HostState>>;
 
 const LOCAL_BLOB_REFERENCE: &str = "application/vnd.latent.local-blob-reference.v1";
 
@@ -252,6 +252,13 @@ fn prepare_payload_capture(
     let Some(reference) = local_payload_reference(value)? else {
         return Ok(None);
     };
+    capture_payload_reference(state, reference).map(Some)
+}
+
+pub(super) fn capture_payload_reference(
+    state: &HostState,
+    reference: BlobReference,
+) -> Result<BlobFuture<'static, DurableBlobOwner>, wit::StateError> {
     let provider = state
         .transaction
         .blob_provider
@@ -262,11 +269,10 @@ fn prepare_payload_capture(
         .session
         .as_ref()
         .ok_or(wit::StateError::PermissionDenied)?;
-    let capture = provider
+    provider
         .capture_durable(session, reference)
         .map_err(payload_error)?
-        .ok_or(wit::StateError::UnsupportedVersion)?;
-    Ok(Some(capture))
+        .ok_or(wit::StateError::UnsupportedVersion)
 }
 
 fn local_payload_reference(
@@ -295,11 +301,11 @@ fn local_payload_reference(
     }))
 }
 
-fn payload_error(error: BlobError) -> wit::StateError {
+pub(super) fn payload_error(error: BlobError) -> wit::StateError {
     match error {
         BlobError::PermissionDenied => wit::StateError::PermissionDenied,
         BlobError::InvalidRange | BlobError::InvalidState => wit::StateError::InvalidValue,
-        BlobError::BudgetExhausted => wit::StateError::WriteBudgetExhausted,
+        BlobError::BudgetExhausted => wit::StateError::ReadBudgetExhausted,
         BlobError::DeadlineExceeded | BlobError::Cancelled => wit::StateError::Cancelled,
         BlobError::NotFound
         | BlobError::ChecksumMismatch
@@ -425,7 +431,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
     }
 }
 
-fn with_state<T>(
+pub(super) fn with_state<T>(
     access: &StoreAccess,
     call: impl FnOnce(&mut HostState) -> T,
 ) -> wasmtime::Result<T> {

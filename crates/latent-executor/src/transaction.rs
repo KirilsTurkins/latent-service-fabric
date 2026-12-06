@@ -214,6 +214,11 @@ pub trait TransactionHost: Send + Sync {
     ) -> BoxFuture<'_, Result<u32, IntentFailure>> {
         Box::pin(async { Err(IntentFailure::UnsupportedProfile) })
     }
+
+    /// Bind one verified local object to the command's eventual terminal value.
+    fn retain_result(&self, _owner: RetainedTransfer) -> Result<(), StateFailure> {
+        Err(StateFailure::UnsupportedVersion)
+    }
     /// Invoked by the real Store's host-state destructor after guest references
     /// are severed. This closes guest access; pending physical IO stays owned.
     fn finish_guest_access(&self);

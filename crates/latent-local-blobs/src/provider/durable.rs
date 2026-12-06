@@ -94,13 +94,14 @@ impl LocalBlobProvider {
         session: &CapabilitySession,
         reference: BlobReference,
     ) -> Result<BlobFuture<'static, CapturedLocalPayload>, BlobError> {
-        self.capture_reference_as(session, reference, |payload| payload)
+        self.capture_reference_as(session, reference, None, |payload| payload)
     }
 
     pub(super) fn capture_reference_as<T: Send + 'static>(
         &self,
         session: &CapabilitySession,
         reference: BlobReference,
+        verification_budget: Option<latent_core::BudgetDimension>,
         take: impl FnOnce(CapturedLocalPayload) -> T + Send + 'static,
     ) -> Result<BlobFuture<'static, T>, BlobError> {
         validate_reference(&reference, self.inner.store.limits().maximum_object_bytes)?;
@@ -112,9 +113,12 @@ impl LocalBlobProvider {
         let binding = session.reserve_resource_table(4096)?;
         let tenant = session.tenant().clone();
         let inner = self.inner.clone();
-        let cost = CapabilityCallCost::new(8)
+        let mut cost = CapabilityCallCost::new(8)
             .with_typed_input_bytes(reference.digest.len() + reference.media_type.len() + 8)
             .with_typed_request_digest(reference_digest(b"blob-durable-reference-v1", &reference)?);
+        if let Some(dimension) = verification_budget {
+            cost = cost.with_charge(dimension, reference.size.max(1))?;
+        }
         let prepared =
             admission.prepare_io_future_with(move |admission: PoolAdmission| async move {
                 let call = execute::dispatch(&inner, admission, "open", cost).await?;

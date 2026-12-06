@@ -13,6 +13,7 @@ pub(super) fn specification(name: &str) -> Option<&'static HostInterfaceSpec> {
     PHASE3_HOST_ABI_CURRENT
         .interface(name)
         .or_else(|| PHASE4_HOST_ABI_V1.interface(name))
+        .or_else(|| latent_core::PHASE4_RESULT_PAYLOAD_ABI.interface(name))
         // Descriptive exact-WIT recognition only. CURRENT and actual provider
         // installation remain unchanged; the native host profile is explicit.
         .or_else(|| latent_core::PHASE3_HOST_ABI_V6.interface(name))
@@ -103,7 +104,11 @@ pub(super) fn validate(
                     .map_err(|_| incompatible("invalid-pinned-host-wit"))?;
             }
         }
-        if name == "latent:intents/staging@0.1.0" {
+        if matches!(
+            name.as_str(),
+            "latent:intents/staging@0.1.0"
+                | latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION
+        ) {
             // Its borrowed transaction is the exact resource in state@0.2.0,
             // including when the source world imports only staging.
             let dependency = PHASE4_HOST_ABI_V1

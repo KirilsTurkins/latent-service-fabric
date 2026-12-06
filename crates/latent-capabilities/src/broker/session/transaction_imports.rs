@@ -1,5 +1,6 @@
 //! Scoped state imports are owned by the original transaction, not a provider plan.
 
+use latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION;
 use latent_core::{ActivationBudget, BudgetProfile};
 use latent_executor::{ExecutionCancellation, ExecutionRequest};
 
@@ -35,14 +36,20 @@ pub(super) fn matches(
     {
         return false;
     }
-    if !request
-        .imports
-        .iter()
-        .any(|import| matches!(import.contract.as_str(), STATE_CONTRACT | INTENT_CONTRACT))
-    {
+    if !request.imports.iter().any(|import| {
+        matches!(
+            import.contract.as_str(),
+            STATE_CONTRACT | INTENT_CONTRACT | RESULT_PAYLOAD_RETENTION
+        )
+    }) {
         return super::imports_match(plan, request, web_projection);
     }
-    let scoped = |name: &str| matches!(name, STATE_CONTRACT | INTENT_CONTRACT | HTTP_CAPABILITY);
+    let scoped = |name: &str| {
+        matches!(
+            name,
+            STATE_CONTRACT | INTENT_CONTRACT | HTTP_CAPABILITY | RESULT_PAYLOAD_RETENTION
+        )
+    };
     let count = request
         .imports
         .iter()
@@ -60,8 +67,7 @@ pub(super) fn matches(
         || budget.granted().outbound_requests != 0
         || plan.bindings.iter().any(|binding| {
             binding.provider.capability == BLOB_CAPABILITY
-                && (host.mode() != latent_executor::transaction::Mode::Command
-                    || binding.provider.profile != LOCAL_BLOB_PROFILE
+                && (binding.provider.profile != LOCAL_BLOB_PROFILE
                     || binding.deployment.operations.as_slice() != ["open"]
                     || !binding
                         .operations
@@ -71,25 +77,38 @@ pub(super) fn matches(
         || plan.bindings.iter().any(|binding| {
             matches!(
                 binding.provider.capability.as_str(),
-                STATE_CONTRACT | INTENT_CONTRACT
+                STATE_CONTRACT | INTENT_CONTRACT | RESULT_PAYLOAD_RETENTION
             )
         })
-        || ![STATE_CONTRACT, INTENT_CONTRACT, HTTP_CAPABILITY]
-            .iter()
-            .all(|contract| {
-                let imports = request
-                    .imports
-                    .iter()
-                    .filter(|import| import.contract == *contract);
-                imports.clone().count() <= 1
-                    && imports.into_iter().all(|import| {
-                        import.capability.0 == *contract && !import.opaque_handle.is_empty()
-                    })
-            })
+        || ![
+            STATE_CONTRACT,
+            INTENT_CONTRACT,
+            HTTP_CAPABILITY,
+            RESULT_PAYLOAD_RETENTION,
+        ]
+        .iter()
+        .all(|contract| {
+            let imports = request
+                .imports
+                .iter()
+                .filter(|import| import.contract == *contract);
+            imports.clone().count() <= 1
+                && imports.into_iter().all(|import| {
+                    import.capability.0 == *contract && !import.opaque_handle.is_empty()
+                })
+        })
         || !request
             .imports
             .iter()
             .any(|import| import.contract == STATE_CONTRACT)
+        || (request
+            .imports
+            .iter()
+            .any(|import| import.contract == RESULT_PAYLOAD_RETENTION)
+            && !plan
+                .bindings
+                .iter()
+                .any(|binding| binding.provider.capability == BLOB_CAPABILITY))
     {
         return false;
     }
