@@ -279,8 +279,8 @@ fn the_original_native_companion_and_every_alias_occupy_descriptor_slots() {
     value["providers"]["bindings"] = json!([]);
     let aliases = value["providers"]["scalarAliases"].as_array_mut().unwrap();
     aliases.clear();
-    // Two installed identities (HTTP and activation) plus one native companion.
-    for index in 0..11 {
+    // This fixture has one installed activation identity and its native companion.
+    for index in 0..12 {
         aliases.push(json!({"source":"original", "nativeThreadsOnly":true, "identity":{
             "id":format!("alias-{index}"),"tenant":format!("tenant-{index}"),"service":"runtime","epoch":7}}));
     }
