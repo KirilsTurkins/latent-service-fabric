@@ -406,6 +406,28 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(common.DevError, f"{label}-scenario-outside-signed-companion"):
                 transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
 
+    def test_stale_edit_requires_the_original_durable_abort_without_business_writes(self):
+        from tools.dev_workflow import node_transaction_command as tx
+
+        expected = {"category": "platform-failure", "platformCode": "state-conflict"}
+        command = synthetic_transaction({"id": "original-key"})["data"]["command"]
+        command.update(outcome=tx.ABORTED, applicationStateCommitted=False, commit=None)
+        self.assertFalse(tx.matches_durable_outcome(expected, tx.summarize(command)))
+        command["provenAbort"] = {"commandId": command["commandId"], "attemptId": command["attemptId"],
+                                  "transactionId": "a1" * 32,
+                                  "ownerFence": {"data": base64.b64encode(bytes(range(32))).decode("ascii"),
+                                                 "encoding": "base64"}}
+        self.assertTrue(tx.matches_durable_outcome(expected, tx.summarize(command)))
+        for altered in (
+            {**command, "metadataDurable": False},
+            {**command, "outcome": tx.REJECTED},
+            {**command, "provenAbort": {**command["provenAbort"], "attemptId": "foreign-attempt"}},
+            {**command, "provenAbort": {**command["provenAbort"], "ownerFence": {"data": "YQ==", "encoding": "base64"}}},
+            {**command, "applicationStateCommitted": True},
+            {**command, "commit": {"receiptId": "unexpected", "effectIds": ["unexpected"]}},
+        ):
+            self.assertFalse(tx.matches_durable_outcome(expected, tx.summarize(altered)))
+
     def test_command_preconditions_must_be_exact_and_cannot_use_query_controls(self):
         case = transaction_command_case()
         invalid = ([{"key": "YQ", "absent": True}], [{"key": "YQ==", "absent": 1}],

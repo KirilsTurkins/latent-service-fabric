@@ -182,6 +182,11 @@ business state or effects, so the update still uses its original absence
 precondition. After the update commits, run
 `transactional-aggregate-0` to query the retained aggregate.
 
+To exercise a stale edit, keep the exact version from the original read in
+`expectedVersions` after another command changes that value. A command case with
+expected category `platform-failure` and code `state-conflict` requires a durable
+abort for the original attempt, with no business commit or new effects.
+
 The toolkit records a fresh client key, original target and request digests
 before submission. If a response is lost, the operation stays in the workspace
 journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
