@@ -7,8 +7,10 @@ import shutil
 import socket
 import subprocess
 
+from tools.build_observation import build_environment
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
+from tools.rust_capsule_project import fresh
 
 CASES = (('accepted', 'accepted'), ('recipient-refused', 'rejected'),
          ('lost-final-reply', 'lost'), ('fresh-delivery', 'accepted'))
@@ -89,7 +91,8 @@ def tls_materials(directory):
     return {'valid': valid, 'wrong': wrong}
 
 
-def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *, cache: Path, target: Path, tls=None):
+def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *,
+          cache: Path, target: Path, tls=None, diagnostics: Path | None = None):
     from tools.rust_capsule_build import Commands
 
     work.mkdir(mode=0o700)
@@ -107,9 +110,14 @@ def stock(work: Path, application: Path, outside: Path, package: str, cargo: Pat
         '    match ' + package.replace('-', '_') + '::submit(port) {\n'
         '        Ok(code) => println!("ok:{code}"),\n'
         '        Err(reason) => println!("err:{reason}"),\n    }\n}\n', encoding='utf-8')
-    env = dict(os.environ)
-    env.update(CARGO_HOME=str(cache), CARGO_INCREMENTAL='0', CARGO_TARGET_DIR=str(target))
-    commands = Commands(project, work, env)
+    toolchain = cargo.parent.resolve(strict=True)
+    env = build_environment(work)
+    # Cargo invokes rustc from PATH by default. A rustup proxy can try to install
+    # guest components while native dependency build scripts run concurrently.
+    env.update(CARGO_HOME=str(cache), CARGO_INCREMENTAL='0', CARGO_TARGET_DIR=str(target),
+               RUSTC=str(toolchain / 'rustc'), RUSTDOC=str(toolchain / 'rustdoc'), RUSTUP_AUTO_INSTALL='0',
+               PATH=os.pathsep.join((str(toolchain), env['PATH'])))
+    commands = Commands(project, fresh(diagnostics) if diagnostics is not None else work, env)
     commands.run('stock-fetch', cargo, 'fetch', '--locked', '--target', 'x86_64-unknown-linux-gnu')
     commands.run('stock-build', cargo, 'build', '--locked', '--offline', '--release', '--bin', 'smtp-reference')
     require((application / 'Cargo.lock').read_bytes() == (project / 'Cargo.lock').read_bytes()

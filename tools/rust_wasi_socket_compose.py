@@ -10,6 +10,12 @@ from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
 from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, observe
 
+# Both previous installers produced the same authenticated component and composer.
+PREVIOUS_RECIPES = {
+    PROFILE: {ORIGINAL_NUMERIC_RECIPE, 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e'},
+    WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8'},
+}
+
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
            for name, operations in internal_io.SOCKET_TARGETS.items()}
 
@@ -51,8 +57,9 @@ class Runtime:
 
     def check(self):
         expected = observe(self.path, profile=self.profile)
-        if self.profile == PROFILE and self.receipt.get('recipeDigest') == ORIGINAL_NUMERIC_RECIPE:
-            expected['recipeDigest'] = ORIGINAL_NUMERIC_RECIPE
+        recipe = self.receipt.get('recipeDigest')
+        if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[self.profile]:
+            expected['recipeDigest'] = recipe
         if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')
 

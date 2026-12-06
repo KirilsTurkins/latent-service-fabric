@@ -19,6 +19,7 @@ from tools.installed_smtp_rotation import original_stream_operations
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
+from tools.java_http_release_preparation import prepare
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_standard_tcp_node import clock_and_seed_grants, installed, stream_operator
@@ -93,6 +94,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'],
                 'rust-smtp-original-publication')
+        preparation = prepare(client, publication, 'examples', component['sha256'], output)
         grants = runtime_grants(client, node, publication, service, guest_tls=tls_materials is not None)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'rust-smtp-destination', nonblocking=True)
@@ -161,5 +163,5 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'rust-smtp-clean-node-shutdown')
-    return {'status': 'passed', 'component': component, 'cases': rows, 'allowedContacts': sum(row['outboundRequests'] for row in rows),
+    return {'status': 'passed', 'component': component, 'preparation': preparation, 'cases': rows, 'allowedContacts': sum(row['outboundRequests'] for row in rows),
             'alternateContacts': 0, 'cleanShutdown': True}
