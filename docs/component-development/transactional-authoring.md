@@ -67,4 +67,19 @@ The six maintained compiler jobs also run `tools/compile_transaction_guests.py` 
 
 Source tool candidates select this template explicitly with `tools/build_dev_guest_tools.py --host-abi lsf-host-abi-phase4-v1`; omitting the option keeps the existing Phase 3 tutorials. The selected profile belongs to the captured compiler inventory, project trust and build receipt. A Phase 4 project requires `artifacts.transactionBinding`, and packaging checks that the bounded, linked declaration is included with identical bytes as a package asset. Installing those compiler inputs does not install a runtime provider or approve namespace access. Its node scenarios require explicit `transactional-state` fixture support, and the portable host rejects this profile.
 
+After assembling the Phase 4 compiler candidate, run its outside-checkout
+build and packaging probe as an unprivileged Linux user. Use the same language
+as the candidate and a fresh output directory.
+
+```bash
+python tools/run_dev_guest_tools_tests.py --language c --host-abi lsf-host-abi-phase4-v1 \
+  --payload target/dev-phase4/payload --packager target/dev-phase4/latent-test \
+  --output ../phase4-c-tool-build
+```
+
+The probe builds `transactional-aggregate`, assembles it through the separate
+operator CLI and verifies that rebuilding unchanged input returns the same
+receipt. Run the signed node scenarios against a separately configured Phase 4
+node. [Configure installed transactions](../development/installed-transaction-rpc.md)
+
 The source-region manifest covers the six guest implementations. External RPC clients have separate contracts and qualification. The completion matrix must record each component digest, captured source and compiler identity, host/profile, actual signed-node cases, failures and cleanup. Definition feasibility and native type checks do not mark those execution cases passed; historical Phase 3 evidence remains unchanged.
