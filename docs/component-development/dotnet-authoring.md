@@ -136,6 +136,15 @@ The released MailKit 5.0.0 client completed SMTP EHLO, NOOP and QUIT over both a
 
 Use `NetworkStream.ReadTimeout` and `WriteTimeout` to set synchronous waits in milliseconds. Both accept a positive duration or `Timeout.Infinite`. The underlying socket exposes those durations through `Socket.ReceiveTimeout` and `SendTimeout`, with zero representing an unlimited socket wait. The activation and provider deadlines continue to apply. A signed read raised `IOException` with an inner `SocketException` carrying `SocketError.TimedOut`, then exchanged more bytes on the same connection. A separate write timed out while the peer held a partially received payload. [Observed deadlines and byte counts](../testing/evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json)
 
+MailKit can also send a `MimeMessage` through its public stream overload. A
+stock .NET client and the signed capsule delivered the same 268 SMTP DATA
+bytes, including dot-stuffing. A rejected recipient produced
+`RecipientNotAccepted` (550), and a rejected message produced
+`MessageNotAccepted` (554). When the peer accepted the message and closed
+before sending the final reply, MailKit raised `SmtpProtocolException`. The
+peer recorded one delivery. A fresh activation then delivered successfully.
+[MailKit delivery and peer observations](../testing/evidence/dotnet-mailkit-message-delivery-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash
