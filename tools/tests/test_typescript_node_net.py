@@ -120,6 +120,10 @@ const another = new f.net.Socket(); let recorded = false;
 assert.throws(() => another.pipe(new PassThrough().on('pipe',()=>{recorded=true;})),
               value => value.code === 'ERR_LSF_RESOURCE_EXHAUSTED');
 assert.equal(recorded,false); assert.deepEqual(f.calls,[]);
+const reentrant = fixture(), detached = new reentrant.net.Socket(), writable = new PassThrough();
+Object.defineProperty(writable, 'writableNeedDrain', {get() { detached.unpipe(writable); return false; }});
+assert.equal(detached.pipe(writable), writable);
+assert.equal(detached.listenerCount('data'), 0); assert.equal(detached.isPaused(), true);
 const g = fixture(), empty = new g.net.Socket(), opened = new PassThrough();
 let detach = 0; opened.once('unpipe',() => { ++detach; });
 empty.pipe(opened,{end:false});

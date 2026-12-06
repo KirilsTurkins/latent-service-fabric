@@ -97,13 +97,17 @@
         "run": "python3 tools/qualify_typescript_nodemailer_streams.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-mime\"\n"
       },
       {
+        "name": "Compare stock and signed TCP socket pipes with both requested fuel budgets",
+        "run": "python3 tools/qualify_typescript_socket_pipes.py \\\n  --tools \"$RUNNER_TEMP/typescript-signed-fetch-tools\" \\\n  --engine \"$RUNNER_TEMP/typescript-signed-fetch-engine\" \\\n  --splicer \"$RUNNER_TEMP/typescript-signed-fetch-splicer\" \\\n  --prepared-qualification \"$RUNNER_TEMP/typescript-signed-fetch-native\" \\\n  --output \"$RUNNER_TEMP/typescript-signed-socket-pipes\"\n"
+      },
+      {
         "if": "always()",
         "name": "Retain finite signed Fetch attempts and exact input identities",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "typescript-signed-fetch-${{ github.sha }}",
-          "path": "${{ runner.temp }}/typescript-signed-fetch/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/logs/**\n${{ runner.temp }}/typescript-signed-fetch/build/component.wasm\n${{ runner.temp }}/typescript-signed-fetch/node/*.json\n${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json\n${{ runner.temp }}/typescript-signed-mime/*.json\n${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json\n${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json\n",
+          "path": "${{ runner.temp }}/typescript-signed-fetch/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/*.json\n${{ runner.temp }}/typescript-signed-fetch/build/logs/**\n${{ runner.temp }}/typescript-signed-fetch/build/component.wasm\n${{ runner.temp }}/typescript-signed-fetch/node/*.json\n${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json\n${{ runner.temp }}/typescript-signed-mime/*.json\n${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json\n${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json\n${{ runner.temp }}/typescript-signed-socket-pipes/qualification.json\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stdout\n${{ runner.temp }}/typescript-signed-socket-pipes/*.stderr\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/BUILD-COMPLETE.json\n${{ runner.temp }}/typescript-signed-socket-pipes/prepared/typescript-node-net-service/typescript-net-selection.json\n",
           "retention-days": 7
         }
       }
@@ -112,7 +116,7 @@
   },
   "jobId": "fetch-runtime",
   "kind": "job",
-  "reviewReason": "Run the released Nodemailer byte encoders in the signed runtime job using the existing native executable, engine and compiler inputs.",
+  "reviewReason": "Build the signed Socket harness on the existing native worker and compare stock and signed pipe results on the current engine.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
