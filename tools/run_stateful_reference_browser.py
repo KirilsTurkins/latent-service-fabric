@@ -23,6 +23,8 @@ from tools.stateful_reference_deployment import HOST
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("rust", "c", "typescript", "go", "java", "dotnet")
+BACKEND_COUNTS = {"single-backend": range(1, 2), "partial-backend-matrix": range(2, 6),
+                  "six-backend-matrix": range(6, 7)}
 
 
 def validate_inputs(inputs: dict) -> tuple[str, list[dict]]:
@@ -35,8 +37,8 @@ def validate_inputs(inputs: dict) -> tuple[str, list[dict]]:
                 and not any(ord(char) < 32 or ord(char) == 127 for char in inputs[name]),
                 "bounded-app-conductor-path")
     scope, plans = inputs["scope"], inputs["backends"]
-    require(scope in ("single-backend", "six-backend-matrix") and isinstance(plans, list)
-            and len(plans) == (1 if scope == "single-backend" else 6), "finite-app-browser-scope")
+    require(isinstance(scope, str) and scope in BACKEND_COUNTS and isinstance(plans, list)
+            and len(plans) in BACKEND_COUNTS[scope], "finite-app-browser-scope")
     for plan in plans:
         require(isinstance(plan, dict) and set(plan) == {"language", "entities"}
                 and isinstance(plan["entities"], dict) and set(plan["entities"]) == {"alice", "bob"},
