@@ -91,10 +91,15 @@ def reference(work, rust_bin, library, *, nonblocking=False):
 
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
-              maximum_transfer_bytes=24576, clock_and_seed=False):
+              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
-    if language == 'dotnet' or clock_and_seed:
+    if wall_entropy:
+        from tools.guest_runtime_grants import configure as configure_runtime
+        require(language == 'rust' and nonblocking and not clock_and_seed, 'rust-wall-entropy-profile')
+        configure_runtime(settings, ['greeting'], language, facilities=('clockMonotonic', 'clockWall', 'random'),
+                          service=service)
+    elif language == 'dotnet' or clock_and_seed:
         from tools.guest_runtime_grants import configure as configure_runtime
         from tools.dotnet_guest.entropy_grants import configure as configure_entropy
         configure_runtime(settings, ['greeting'], language)

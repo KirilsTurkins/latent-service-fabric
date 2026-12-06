@@ -517,7 +517,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
     project, pins = validate_project(files)
     runtime_profile = standard.selection(project)
     target = standard.component_target(runtime_profile)
-    wasi_socket = runtime_profile == standard.WASI_TCP
+    wasi_socket = runtime_profile in standard.WASI_SOCKETS
     if (standard_runtime is not None) != (runtime_profile in standard.PREPARED or wasi_socket):
         raise ValueError('explicit Rust logging profile requires its owned prepared standard runtime only')
     if wasi_socket and http_runtime is not None:
@@ -586,7 +586,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             socket_runtime = None
             if wasi_socket:
                 from tools.rust_wasi_socket_compose import Runtime
-                socket_runtime = Runtime(standard_runtime, paths['rustc'], paths['wasm-tools'], commands)
+                socket_runtime = Runtime(standard_runtime, paths['rustc'], paths['wasm-tools'], commands, profile=runtime_profile)
             stage = "application-dependencies"
             direct_exports = None
             linked_runtime = prepared_runtime
@@ -750,7 +750,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
             if standard.has_tcp(runtime_profile):
                 from tools.rust_standard_tcp import CAPABILITY, NONBLOCKING
-                if runtime_profile in (standard.TCP_NONBLOCKING, standard.WASI_TCP) and NONBLOCKING not in surface['imports']:
+                if runtime_profile in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS} and NONBLOCKING not in surface['imports']:
                     raise ValueError('standard nonblocking TCP requires the explicit companion declaration')
                 if CAPABILITY not in surface['imports']:
                     raise ValueError('standard TCP requires an explicit network streams declaration')
@@ -842,8 +842,12 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             finished = int(time.time())
             if finished < started or time.monotonic() - start > 900 or finished - started > 900:
                 raise ValueError("build clock or overall deadline invalid")
-            build_type = ("https://latent.dev/build/rust-wasi-socket-capsule/v1"
-                          if socket_runtime is not None else BUILD_TYPE)
+            build_type = BUILD_TYPE
+            if socket_runtime is not None:
+                from tools.rust_standard_logging_inputs import WASI_WALL_ENTROPY
+                build_type = ("https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1"
+                              if runtime_profile == WASI_WALL_ENTROPY
+                              else "https://latent.dev/build/rust-wasi-socket-capsule/v1")
             observation = {"formatVersion": 1, "buildType": build_type,
                 "source": {"repository": repository, "revision": digest(source_inputs)[7:],
                            "snapshotDigest": digest(source_inputs), "repositoryTrust": "operator-asserted", "capture": "explicit-input-files"},

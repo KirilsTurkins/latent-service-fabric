@@ -421,6 +421,47 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
         .verify_package(&subject(), evidence.as_ref(), NOW)
         .unwrap();
 
+    // A caller selecting the original socket builder has only authorized
+    // its original provider. The wall-clock and entropy implementation gets
+    // its own builder identity and reproducibly compiled provider bytes.
+    let mut secure = value.clone();
+    secure.build_type = RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE.into();
+    let decode_error = |v: &BuildObservation| {
+        decode_build_observation(&serde_json::to_vec(v).unwrap(), Default::default())
+            .unwrap_err()
+            .reason()
+    };
+    assert_eq!(decode_error(&secure), SignatureFailure::IntegrityMismatch);
+    let secure_provider = secure
+        .materials
+        .iter_mut()
+        .find(|row| row.name == "rust-wasi-socket-provider")
+        .unwrap();
+    secure_provider.digest =
+        "sha256:437993d18c0ecd4e694c36f04f6e9322e01478ea6ef2f8c5e7722c553d1fa93a".into();
+    secure_provider.size = 155_031;
+    let secure_evidence = signed(&signer, &secure);
+    assert_eq!(
+        verifier(&policy)
+            .verify_package(&subject(), secure_evidence.as_ref(), NOW)
+            .unwrap_err()
+            .reason(),
+        SignatureFailure::PredicateDisallowed
+    );
+    policy["requirements"][0]["buildType"] = RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE.into();
+    verifier(&policy)
+        .verify_package(&subject(), secure_evidence.as_ref(), NOW)
+        .unwrap();
+    assert_eq!(
+        verifier(&policy)
+            .verify_package(&subject(), evidence.as_ref(), NOW)
+            .unwrap_err()
+            .reason(),
+        SignatureFailure::PredicateDisallowed
+    );
+    secure.build_type = RUST_WASI_SOCKET_BUILD_TYPE.into();
+    assert_eq!(decode_error(&secure), SignatureFailure::IntegrityMismatch);
+
     let mut invalid = value.clone();
     invalid.build_type = RUST_CAPSULE_BUILD_TYPE.into();
     assert!(

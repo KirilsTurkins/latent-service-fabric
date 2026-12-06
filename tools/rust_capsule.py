@@ -20,11 +20,12 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--template", choices=project.AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
     from tools import rust_standard_logging_inputs as standard
-    new.add_argument('--runtime-profile', choices=sorted({standard.DEFAULT, standard.WASI_TCP, *standard.PREPARED}),
+    new.add_argument('--runtime-profile', choices=sorted({standard.DEFAULT, *standard.WASI_SOCKETS, *standard.PREPARED}),
                      help='Select the standard runtime. The owned-thread profile retains linked compiler diagnostics.')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     wasi_socket = commands.add_parser('prepare-wasi-socket', help='Build the pinned Rust WASI socket provider from its locked Cargo inputs')
     wasi_socket.add_argument('directory', type=Path)
+    wasi_socket.add_argument('--runtime-profile', choices=sorted(standard.WASI_SOCKETS), default=standard.WASI_TCP)
     wasi_socket.add_argument('--fetch', action='store_true', help='Fetch the exact Cargo.lock inputs before the offline build')
     for tool in ('cargo', 'rustc', 'wasm-tools', 'composer', 'cargo-home'):
         wasi_socket.add_argument('--' + tool, required=True, type=Path)
@@ -100,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == 'prepare-wasi-socket':
             from tools.rust_wasi_socket import prepare
             prepare(args.directory, cargo=args.cargo, rustc=args.rustc, wasm=args.wasm_tools,
-                    wac=args.composer, cargo_home=args.cargo_home, fetch=args.fetch)
+                    wac=args.composer, cargo_home=args.cargo_home, fetch=args.fetch, profile=args.runtime_profile)
             result = args.directory
         elif authoring:
             from tools import rust_dependency_authoring as dependencies

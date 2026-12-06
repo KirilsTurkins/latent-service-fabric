@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from tools.build_observation import file_identity
 from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
-from tools.rust_wasi_socket import PROFILE, TARGET, WASI, observe
+from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, observe
 
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
            for name, operations in internal_io.SOCKET_TARGETS.items()}
@@ -41,7 +41,8 @@ def shipped_sysroot(rustc: Path, commands):
 
 
 class Runtime:
-    def __init__(self, path: Path, rustc: Path, wasm: Path, commands):
+    def __init__(self, path: Path, rustc: Path, wasm: Path, commands, *, profile=PROFILE):
+        self.profile = profile
         self.path, self.rustc, self.wasm = checked_path(path), rustc, wasm
         self.commands = commands
         self.receipt = read_json(self.path / 'INSTALL-COMPLETE.json')
@@ -49,7 +50,10 @@ class Runtime:
         self.sysroot = shipped_sysroot(self.rustc, self.commands)
 
     def check(self):
-        if observe(self.path) != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
+        expected = observe(self.path, profile=self.profile)
+        if self.profile == PROFILE and self.receipt.get('recipeDigest') == ORIGINAL_NUMERIC_RECIPE:
+            expected['recipeDigest'] = ORIGINAL_NUMERIC_RECIPE
+        if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')
 
     def compose(self, module: Path, output: Path):
@@ -64,7 +68,7 @@ class Runtime:
             raise ValueError('rust-wasi-socket-pinned-private-interface-required')
         compiler = SimpleNamespace(wasm=self.wasm, commands=self.commands, run=run)
         selected, projection = internal_io.prepare(compiler, module, supplied, output / 'wasi-private-io',
-            original, targets=TARGETS, profile=PROFILE)
+            original, targets=TARGETS, profile=self.profile)
         final = output / 'component.wasm'
         run('wasi-compose', self.path / 'wac', 'plug', selected, '--plug', supplied, '-o', final)
         run('wasi-validate', self.wasm, 'validate', '--features', 'all', final)
@@ -75,7 +79,7 @@ class Runtime:
         self.check()
         if self.sysroot != shipped_sysroot(self.rustc, self.commands):
             raise ValueError('rust-wasi-socket-sysroot-changed')
-        write_json(output / 'rust-wasi-socket-composition.json', {'profile': PROFILE, 'target': TARGET,
+        write_json(output / 'rust-wasi-socket-composition.json', {'profile': self.profile, 'target': TARGET,
             'installed': self.receipt, 'shippedSysroot': self.sysroot, 'raw': file_identity(module, 'stock-compiler-output'),
             'actualPrivateImports': sorted(private), 'projection': projection, 'finalImports': sorted(expected),
             'component': file_identity(final, 'composed-component')})

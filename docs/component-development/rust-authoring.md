@@ -327,6 +327,27 @@ It covers message submission, refusal during the envelope, a missing final SMTP 
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
 separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
 
+### Wall clock and system entropy for socket clients
+
+Select `rust-wasi-p2-tcp-wall-entropy-v1` on both the generated project and its
+prepared socket provider to use `std::time::SystemTime` and the stock WASIp2
+`getrandom` backend. The wall provider supplies Unix milliseconds with one-millisecond
+resolution. The random provider supplies the requested bytes or a secure 64-bit word
+under the selected operation, per-call and activation limits. WASI exposes infallible
+operations here. A refused secure request traps the invocation.
+
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v1` build type independently.
+Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
+and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
+`u64-value`. Code that calls the WASI random byte-list operation also needs `bytes`.
+The original numeric socket profile keeps its own provider and signed build type.
+
+Two signed invocations produced wall times within the host observation intervals and
+independent random samples. A missing wall-clock or random grant was refused before
+guest execution. An eight-byte operation ceiling admitted the stock word requests.
+A four-byte ceiling stopped the invocation before it returned a value. All eight
+cases finished with zero outbound contacts. [Signed observations](../testing/evidence/rust-wasi-granted-clock-entropy-2026-12-06.json)
+
 ## Captured allocation on a logical worker
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside
