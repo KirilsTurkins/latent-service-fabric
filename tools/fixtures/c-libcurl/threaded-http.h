@@ -3,6 +3,7 @@
 #define LSF_LIBCURL_THREADED_HTTP_H
 
 #include <curl/curl.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -93,6 +94,60 @@ static bool threaded_http(const char *held_origin, const char *fast_origin, char
     int length = snprintf(summary, capacity, "fast-%d-%ld-%s/held-%d-%ld-%s",
                           (int)fast.outcome, fast.status, fast.body, (int)held.outcome, held.status, held.body);
     return length >= 0 && (size_t)length < capacity;
+}
+
+struct root_request {
+    struct thread_response transfer;
+    unsigned char *result_digit;
+    bool joined_by_caller;
+};
+
+static void *late_child(void *argument) {
+    return argument;
+}
+
+static void *finish_root_request(void *argument) {
+    struct root_request *pending = argument;
+    struct thread_response *transfer = &pending->transfer;
+    easy_worker(transfer);
+    bool ok = transfer->identity_ok && transfer->outcome == CURLE_OK && transfer->status == 200
+        && transfer->received == 4 && memcmp(transfer->body, "done", 4) == 0;
+    pthread_t child;
+    int admission = pthread_create(&child, NULL, late_child, pending);
+    if (admission == 0) {
+        void *returned = NULL;
+        if (pthread_join(child, &returned) != 0) abort();
+        ok = ok && pending->joined_by_caller && returned == pending;
+    } else {
+        ok = ok && !pending->joined_by_caller && admission == EAGAIN;
+    }
+    curl_global_cleanup();
+    if (ok) *pending->result_digit = '1';
+    free(pending);
+    return NULL;
+}
+
+static bool start_root_request(const char *url, bool join, unsigned char *result_digit) {
+    struct root_request *pending = calloc(1, sizeof(*pending));
+    if (!pending) return false;
+    int length = snprintf(pending->transfer.url, sizeof(pending->transfer.url), "%s", url);
+    if (length < 0 || (size_t)length >= sizeof(pending->transfer.url)
+            || curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+        free(pending);
+        return false;
+    }
+    pending->transfer.caller = pthread_self();
+    pending->result_digit = result_digit;
+    pending->joined_by_caller = join;
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, finish_root_request, pending) != 0) {
+        curl_global_cleanup();
+        free(pending);
+        return false;
+    }
+    // A returning root leaves only heap storage with the accepted worker.
+    if (join && pthread_join(worker, NULL) != 0) abort();
+    return true;
 }
 
 #endif

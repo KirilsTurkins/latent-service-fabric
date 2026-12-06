@@ -81,6 +81,24 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
 
+def stock_joined_root(binary, cases):
+    from tools.build_process import run_bounded_result
+    import os
+
+    with socket.create_server(('127.0.0.1', 0), backlog=1) as listener, ThreadPoolExecutor(1) as peer:
+        url = f'http://127.0.0.1:{listener.getsockname()[1]}/drain'
+        incoming = peer.submit(http_exchange, [listener], path='/drain', payload=b'done')
+        process = run_bounded_result([str(binary), 'O', url], binary.parent,
+                                     {'PATH': os.defpath, 'LC_ALL': 'C'}, 15, 65536)
+        wire = incoming.result(timeout=12)
+    value = process.stdout.decode('ascii').strip()
+    signed = next(row for row in cases if row['case'] == 'joined-client-root')
+    require(process.returncode == 0 and value == 'drain-1' and signed['value'] == [{'ok': value}]
+            and signed['contacts'] == 1 and signed['peer']['responseBody'] == wire['responseBody'] == 'done',
+            'c-libcurl-joined-pthread-root-reference')
+    return {'value': value, 'peer': wire, 'executable': file_identity(binary)}
+
+
 def redirect_exchange(peers, destination, *, follow, repeat=False):
     redirected = peers[destination]
     location = '/final' if destination == 0 else f'http://127.0.0.1:{redirected.getsockname()[1]}/final'
@@ -263,6 +281,12 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
             for label, mode, expected in c_libcurl_multi_http.THREAD_CASES:
                 observe(label, mode, thread_ports, {'ok': expected},
                         peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
+            for label, mode, kind in (('joined-client-root', 'O', 'ok'), ('pending-client-root', 'N', 'ok'),
+                                      ('pending-client-error-root', 'G', 'err')):
+                observe(label, mode, allowed, {kind: 'drain-1'},
+                        peer.submit(http_exchange, peers, path='/drain', payload=b'done'))
+            if recovery is not None:
+                recovery.observe(peers, 'foreign-after-pending-error-root', 'fresh', 'fresh:1')
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
@@ -374,6 +398,7 @@ def main():
                                                           output / 'stock-upload', result['cases'])
         result['nativeMultiReference'] = c_libcurl_multi_http.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'])
+        result['nativeJoinedRootReference'] = stock_joined_root(output / 'stock-upload/upload-reference', result['cases'])
         result['nativeThreadReference'] = c_libcurl_multi_http.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'], threaded=True)
         from tools import c_libcurl_receive
