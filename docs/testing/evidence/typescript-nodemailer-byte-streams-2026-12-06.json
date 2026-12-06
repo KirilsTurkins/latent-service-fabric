@@ -1,25 +1,28 @@
 {
   "observedOn": "2026-12-06",
-  "sourceBase": "b2aeee31ff9a73a634735540156ed8715e9f8aeb",
+  "sourceBase": "7df5af900cf6ce518496e5334733f3e3499017d3",
   "sourceFiles": {
-    "tools/typescript_guest/stream_profile.py": "sha256:b8603358c080d4cc9b421aa34e07bd096807450d2b716b3db97cbe9f0acf1b88",
+    "tools/typescript_guest/stream_profile.py": "sha256:b5ca8875c063cbbcacb7a3622d69cde1bbead46eaed27ebca20015981c7aef85",
     "tools/typescript_guest/stream_builtin.mjs": "sha256:05fc9144c13fa3619310cdfefa7bbf2057b564223cdd60057dbbc4f5409ea58b",
     "tools/typescript_guest/stream_ticks.mjs": "sha256:e2eaf86996c91dc84ff50dc1bc2c94af57e4f9868b8843d715b2cd2db7743347",
     "tools/typescript_guest/stream-sources.json": "sha256:aad2569e5a1d9decaf38d7ee861482604a49769f9d1ac99383bfcc08fc02f573",
-    "tools/typescript_guest/byte_transforms.mjs": "sha256:83e762a2bc8903caafa30edb434a4125688298366534d1da9acf96d431192028",
-    "tools/typescript_guest/build.py": "sha256:601dfc1bae66b4a7ebe1a209a6f5fd457d2d06a9dd9681cf383a56eacc575adf",
-    "tools/typescript_guest/compiler.py": "sha256:54b98cd6eb0c8caf4a893edf191f12d88fd0d8881ef15442e19f34c541de73cb",
-    "tools/typescript_guest/bundle.mjs": "sha256:b04b7afd9a3c247c1862ff1a93faf6e25245be273591ecb15785c7bbaaee6e6f",
+    "tools/typescript_guest/byte_transforms.mjs": "sha256:ece1af648d99935090cd8ef590a259457e1e78b8cf6d30e855cc59e1bbfaa238",
+    "tools/typescript_guest/build.py": "sha256:a9b86aa96b3a195e80306bc0f28f58bed8a604bbc6694215a5a5ef828a872d38",
+    "tools/typescript_guest/compiler.py": "sha256:3b0b7487f4ceb8a27f4d1bb76d06d9554ca6dfa3baf80178360d287dfdf6dc95",
+    "tools/typescript_guest/bundle.mjs": "sha256:300b28086b3f4133c56ee70ad70e2b548be6c4c1290c627fb6c1ba1fe5ce509a",
     "sdk/typescript-guest/runtime/events.d.ts": "sha256:016d202e12d99b0d445c2e71055f58932b5d1d77a1c1e0b4f0e9cabf384ebc71",
-    "sdk/typescript-guest/runtime/stream.d.ts": "sha256:acc05403924a35b1562ce4d0449fe88403583da9013391d5ececdce1ab103b6c",
+    "sdk/typescript-guest/runtime/stream.d.ts": "sha256:544c9f00f9b3e04423a5feb966b83dccef9626eedb159546b73cdaf3970ab771",
     "sdk/typescript-guest/runtime/node-stream-notices.txt": "sha256:99a241cf64aad3a8b28e1b4f2ac27410e592f88b773e468825c8ed67914eb484",
-    "tools/qualify_typescript_nodemailer_streams.py": "sha256:300015aebcda16611b0395f5eb57e84dd32736ae0f76d09a59bdfa2ff177cae2",
+    "tools/qualify_typescript_nodemailer_streams.py": "sha256:df57e671246b921ed3eabb0b322537127335baedba5c61b5eb9bb88d05d585fe",
     "tools/qualify_stream_reachability.py": "sha256:06ee0f81f31d8adb7e014941484049ba69c539f9b4010a0f15820d936a2aa0bc",
-    "tools/fixtures/typescript-nodemailer-mime/main.ts": "sha256:ed7b216c3cfc8b4b20664efddfeaff4a6d3da71fbc2eeddbe4a8a3f27df1fc39",
+    "tools/fixtures/typescript-nodemailer-mime/main.ts": "sha256:e799edd63775008fdb12d0b17d4131814ef39f08ed4074a5b55623cc6fdadd98",
     "tools/fixtures/typescript-nodemailer-mime/world.wit": "sha256:7b061a1f94b156269d59a3812960015d3a9cf2c5e85457bd52246a2790148145",
     "tools/fixtures/typescript-nodemailer-mime/application-native-lock.json": "sha256:9964aa844610cfbb06a5f31cadec871d8274be72cb962537bde1d08eed800431",
     "tools/tests/test_typescript_byte_transforms.py": "sha256:cdf03753aab1afe386618349246a60f5f86bba399d9513c4163fa3f464adbf1d",
-    ".github/workflows/typescript-guest.yml": "sha256:bb7976ff643324e75b701fc9a26d39de262fb99c6d41911cb5252305348b2ee6"
+    ".github/workflows/typescript-guest.yml": "sha256:bb7976ff643324e75b701fc9a26d39de262fb99c6d41911cb5252305348b2ee6",
+    "tools/typescript_guest/path_profile.py": "sha256:0909dabc4aff0946275031db4eb28b36244ef005a56c83daa764c7c5e4a8c7b5",
+    "tools/typescript_guest/node_path.mjs": "sha256:88287d8e804cf8045646ee8189af784482c2cbfc0df435c35cf2d9c233dfcb68",
+    "sdk/typescript-guest/runtime/path.d.ts": "sha256:3dfb34a0f05caca534e7b42540cf35478126f7c339f755db3e107fa7e528bef4"
   },
   "nativeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
   "nativeSourceBase": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
@@ -35,13 +38,17 @@
   "originalArchive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
   "originalSources": {
     "base64/index.js": "sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5",
-    "qp/index.js": "sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032"
+    "qp/index.js": "sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032",
+    "mime-funcs/mime-types.js": "sha256:44f91f610dccc452d10a0b19dcc0a34b9efd564a54ef36b62fa7fc9839c00cac",
+    "shared/objects.js": "sha256:c9b2591c189c9b37c428eb10fd7176639279f8bb2d6835f86acf4436ba6de145",
+    "mime-funcs/index.js": "sha256:d05613464f8dfb91a544fa61a07a18ba5da3f5c989ae8e311909480ab72e5f79",
+    "smtp-connection/data-stream.js": "sha256:dd38616960acd6f1e1295b031953033bb3c19dbeaac77523b42c2c8f37ab6ec5"
   },
-  "component": "sha256:42861f338d700e353c7e82b7b597e10b5d4fb1e140f191779a2623702a22045c",
-  "componentBytes": 13770126,
+  "component": "sha256:b754e2518a31f4855d63edd3f2d4bb9c1e98aef82d7c54d3d25d31e75aed7a25",
+  "componentBytes": 14587230,
   "sourceModuleProfile": "lsf-node-byte-transforms-v1",
   "reviewedCompilerModuleFiles": 27,
-  "selectionAsset": "sha256:ace0b71adfcf78c5df786f0bbcf21eeb02d5f60db672ad20acc827e6aab4bb12",
+  "selectionAsset": "sha256:1c2da7f0ff3f0fc6d2a6f8f8c4fbd6d914b593e07017e9709a38539b80b54323",
   "surface": {
     "exports": [
       "examples:mime-encoders/api@1.0.0"
@@ -87,8 +94,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "30496299",
-      "peakGuestMemoryBytes": "10882064"
+      "cpuFuel": "33513848",
+      "peakGuestMemoryBytes": "10862440"
     },
     {
       "case": "base64-single",
@@ -115,8 +122,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "28155437",
-      "peakGuestMemoryBytes": "10874281"
+      "cpuFuel": "31164854",
+      "peakGuestMemoryBytes": "10865171"
     },
     {
       "case": "base64-empty",
@@ -141,8 +148,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "25174548",
-      "peakGuestMemoryBytes": "10870127"
+      "cpuFuel": "28184015",
+      "peakGuestMemoryBytes": "10859875"
     },
     {
       "case": "quoted-split",
@@ -175,8 +182,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "32495483",
-      "peakGuestMemoryBytes": "10882942"
+      "cpuFuel": "35513774",
+      "peakGuestMemoryBytes": "10854749"
     },
     {
       "case": "quoted-single",
@@ -203,8 +210,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "30437464",
-      "peakGuestMemoryBytes": "10872724"
+      "cpuFuel": "33447455",
+      "peakGuestMemoryBytes": "10854765"
     },
     {
       "case": "quoted-empty",
@@ -229,8 +236,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "25113088",
-      "peakGuestMemoryBytes": "10870127"
+      "cpuFuel": "28123160",
+      "peakGuestMemoryBytes": "10857308"
     },
     {
       "case": "nested-events",
@@ -255,8 +262,8 @@
         "remaining": 2
       },
       "outboundRequests": 0,
-      "cpuFuel": "23166716",
-      "peakGuestMemoryBytes": "10864021"
+      "cpuFuel": "26151552",
+      "peakGuestMemoryBytes": "10861436"
     },
     {
       "case": "passthrough",
@@ -279,8 +286,8 @@
         "ended": true
       },
       "outboundRequests": 0,
-      "cpuFuel": "25300643",
-      "peakGuestMemoryBytes": "10872656"
+      "cpuFuel": "28308614",
+      "peakGuestMemoryBytes": "10867678"
     },
     {
       "case": "write-byte-limit",
@@ -295,8 +302,8 @@
         "callbacks": 1
       },
       "outboundRequests": 0,
-      "cpuFuel": "25385360",
-      "peakGuestMemoryBytes": "10883246"
+      "cpuFuel": "28393055",
+      "peakGuestMemoryBytes": "10862686"
     },
     {
       "case": "write-record-limit",
@@ -311,8 +318,8 @@
         "callbacks": 64
       },
       "outboundRequests": 0,
-      "cpuFuel": "38521171",
-      "peakGuestMemoryBytes": "10870319"
+      "cpuFuel": "41529646",
+      "peakGuestMemoryBytes": "10857444"
     },
     {
       "case": "read-record-limit",
@@ -327,8 +334,352 @@
         "last": 63
       },
       "outboundRequests": 0,
-      "cpuFuel": "33659573",
-      "peakGuestMemoryBytes": "10867858"
+      "cpuFuel": "36664389",
+      "peakGuestMemoryBytes": "10857424"
+    },
+    {
+      "case": "smtp-data-split",
+      "stock": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "99342316",
+      "peakGuestMemoryBytes": "10865101"
+    },
+    {
+      "case": "smtp-data-joined",
+      "stock": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "93206063",
+      "peakGuestMemoryBytes": "10871804"
+    },
+    {
+      "case": "smtp-data-empty",
+      "stock": {
+        "wire": "\r\n.\r\n",
+        "input": 0,
+        "output": 5,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "\r\n.\r\n",
+        "input": 0,
+        "output": 5,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "88213043",
+      "peakGuestMemoryBytes": "10864069"
+    },
+    {
+      "case": "pipeline-error",
+      "stock": {
+        "message": "mail part unavailable",
+        "callbacks": 1,
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "signed": {
+        "message": "mail part unavailable",
+        "callbacks": 1,
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "43931811",
+      "peakGuestMemoryBytes": "10872750"
+    },
+    {
+      "case": "observer-capacity",
+      "stock": {
+        "overflow": "accepted",
+        "callbacks": 0,
+        "listenersRestored": true
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "callbacks": 0,
+        "listenersRestored": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "59841401",
+      "peakGuestMemoryBytes": "10872852"
+    },
+    {
+      "case": "attachment-mime-types",
+      "stock": {
+        "mime": [
+          "application/pdf",
+          "application/x-gzip",
+          "image/png",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream"
+        ],
+        "parts": [
+          [
+            {
+              "root": "/",
+              "dir": "/mail",
+              "base": "Invoice.PDF",
+              "ext": ".PDF",
+              "name": "Invoice"
+            },
+            "/mail",
+            "Invoice.PDF",
+            ".PDF",
+            true,
+            "/mail/Invoice.PDF"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "notes",
+              "base": "archive.tar.gz",
+              "ext": ".gz",
+              "name": "archive.tar"
+            },
+            "notes",
+            "archive.tar.gz",
+            ".gz",
+            false,
+            "notes/archive.tar.gz"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "photos",
+              "base": "picture.PNG?download",
+              "ext": ".PNG?download",
+              "name": "picture"
+            },
+            "photos",
+            "picture.PNG?download",
+            ".PNG?download",
+            false,
+            "photos/picture.PNG?download"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "drafts",
+              "base": ".hidden",
+              "ext": "",
+              "name": ".hidden"
+            },
+            "drafts",
+            ".hidden",
+            "",
+            false,
+            "drafts/.hidden"
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/nested//a/..",
+              "base": "b",
+              "ext": "",
+              "name": "b"
+            },
+            "/nested//a/..",
+            "b",
+            "",
+            true,
+            "/nested/b/"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            ".",
+            "",
+            "",
+            false,
+            "."
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            "/",
+            "",
+            "",
+            true,
+            "/"
+          ]
+        ],
+        "joined": "mail/Invoice.PDF",
+        "suffix": "Invoice",
+        "identity": true,
+        "sep": "/",
+        "delimiter": ":"
+      },
+      "signed": {
+        "mime": [
+          "application/pdf",
+          "application/x-gzip",
+          "image/png",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream"
+        ],
+        "parts": [
+          [
+            {
+              "root": "/",
+              "dir": "/mail",
+              "base": "Invoice.PDF",
+              "ext": ".PDF",
+              "name": "Invoice"
+            },
+            "/mail",
+            "Invoice.PDF",
+            ".PDF",
+            true,
+            "/mail/Invoice.PDF"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "notes",
+              "base": "archive.tar.gz",
+              "ext": ".gz",
+              "name": "archive.tar"
+            },
+            "notes",
+            "archive.tar.gz",
+            ".gz",
+            false,
+            "notes/archive.tar.gz"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "photos",
+              "base": "picture.PNG?download",
+              "ext": ".PNG?download",
+              "name": "picture"
+            },
+            "photos",
+            "picture.PNG?download",
+            ".PNG?download",
+            false,
+            "photos/picture.PNG?download"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "drafts",
+              "base": ".hidden",
+              "ext": "",
+              "name": ".hidden"
+            },
+            "drafts",
+            ".hidden",
+            "",
+            false,
+            "drafts/.hidden"
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/nested//a/..",
+              "base": "b",
+              "ext": "",
+              "name": "b"
+            },
+            "/nested//a/..",
+            "b",
+            "",
+            true,
+            "/nested/b/"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            ".",
+            "",
+            "",
+            false,
+            "."
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            "/",
+            "",
+            "",
+            true,
+            "/"
+          ]
+        ],
+        "joined": "mail/Invoice.PDF",
+        "suffix": "Invoice",
+        "identity": true,
+        "sep": "/",
+        "delimiter": ":"
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "44678420",
+      "peakGuestMemoryBytes": "10864229"
     },
     {
       "case": "fresh",
@@ -361,8 +712,8 @@
         ]
       },
       "outboundRequests": 0,
-      "cpuFuel": "30496299",
-      "peakGuestMemoryBytes": "10875001"
+      "cpuFuel": "33513848",
+      "peakGuestMemoryBytes": "10862270"
     }
   ],
   "ordinarySmtp": {
@@ -438,6 +789,55 @@
       "standard-runtime-module-not-installed:node:util",
       "standard-runtime-module-not-installed:node:zlib"
     ],
-    "originalBundleDiagnostic": "sha256:a4791d22976a1b8667b827aa6c73c70571c74bc0b715ecf3ebf6b7150d84122c"
-  }
+    "originalBundleDiagnostic": "sha256:a4791d22976a1b8667b827aa6c73c70571c74bc0b715ecf3ebf6b7150d84122c",
+    "signedScope": "Released Nodemailer MIME header and body encoders, SMTP DATA framing, attachment type lookup and stream completion executed in signed activations. The public SMTP transport still requires the guest TLS and network path."
+  },
+  "pathSelectionAsset": "sha256:76c46d00c283238fffe905ad905fa3829f17e92118b755c44b65bdf823e87baf",
+  "lexicalPathProfile": {
+    "schemaVersion": "latent.typescript.path-selection.v1",
+    "profile": "lsf-node-posix-lexical-v1",
+    "sourceRelease": "node@24.22.3/lib/path.js",
+    "originalDigest": "sha256:f05ab2a1f33102880bb8c5052cb0e634a001112883da897f3498492bef67f3f6",
+    "compilerSources": {
+      "tools/typescript_guest/path_profile.py": "sha256:0909dabc4aff0946275031db4eb28b36244ef005a56c83daa764c7c5e4a8c7b5",
+      "tools/typescript_guest/node_path.mjs": "sha256:88287d8e804cf8045646ee8189af784482c2cbfc0df435c35cf2d9c233dfcb68",
+      "sdk/typescript-guest/runtime/path.d.ts": "sha256:3dfb34a0f05caca534e7b42540cf35478126f7c339f755db3e107fa7e528bef4"
+    },
+    "operations": [
+      "basename",
+      "dirname",
+      "extname",
+      "isAbsolute",
+      "join",
+      "normalize",
+      "parse"
+    ],
+    "maximumPathCodeUnits": 65536,
+    "maximumJoinParts": 256,
+    "authority": "none"
+  },
+  "nodeBatches": [
+    [
+      "base64-split",
+      "base64-single",
+      "base64-empty",
+      "quoted-split",
+      "quoted-single",
+      "quoted-empty",
+      "nested-events",
+      "passthrough",
+      "write-byte-limit",
+      "write-record-limit",
+      "read-record-limit"
+    ],
+    [
+      "smtp-data-split",
+      "smtp-data-joined",
+      "smtp-data-empty",
+      "pipeline-error",
+      "observer-capacity",
+      "attachment-mime-types",
+      "fresh"
+    ]
+  ]
 }
