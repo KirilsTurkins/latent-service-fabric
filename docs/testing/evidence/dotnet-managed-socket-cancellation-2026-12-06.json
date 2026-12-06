@@ -1,0 +1,222 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "4494f37287c2e6e6253024112ec76e8e97ddc049",
+  "parent": "4550d451bed7f8608ca08cb118180b9b31be5153",
+  "nativeSource": "2a2e407012c86f6762f19c85748620bcd5cf84bb",
+  "native": {
+    "latent": {
+      "sha256": "sha256:4a46e1329b0d74a78b32673065a1b57169dc8fc02e1fb0cab5316b66cdd5cbf2",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:f03a444ceabf314bb5b14354fc38b983395b47d8faec4cd141a9f689bea55f08",
+      "bytes": 220803080
+    },
+    "package": {
+      "sha256": "sha256:25f3c22242628aefa69fc83dfb99670a03f236c166411e53d17dea4604d9129b",
+      "bytes": 22342568
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5680bb2a65e23e6eba786be5d40d3f0b47a088a2eb83ef029e9f88112e153dc",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:737e1c14adeba64a6a575a147d4ac98359d6ed2dbdf39cbee67cb663721bbbb7",
+      "bytes": 29384824
+    }
+  },
+  "sources": {
+    "tools/fixtures/dotnet-managed-socket/Main.cs": {
+      "sha256": "sha256:0a61908ac228e04b9b41d8bbfe39470e6cac0db295fb36cbaa39b86e7ecc7104",
+      "bytes": 871
+    },
+    "tools/fixtures/dotnet-managed-socket/Stock.cs": {
+      "sha256": "sha256:e86ae8f00574148933651e05eca4aa32ab2b2996192d1c9d2f03a826f9c1334e",
+      "bytes": 201
+    },
+    "tools/fixtures/dotnet-managed-socket/TimedExchange.cs": {
+      "sha256": "sha256:79795f74e49a7622bad2147d8a0bd8519e0f323fb750663b025626b5cf34d698",
+      "bytes": 2113
+    },
+    "tools/fixtures/dotnet-mailkit-host-name/Delivery.cs": {
+      "sha256": "sha256:f10c0746a2f56a1d8090de672d51f96bd35b04e9f2db080312c61b8d9f495a41",
+      "bytes": 2040
+    },
+    "tools/qualify_dotnet_mailkit_host.py": {
+      "sha256": "sha256:bb44e2a994a3d98f050a8027796a105369f363259e12b6df4d8d2041f1af3120",
+      "bytes": 22328
+    },
+    "tools/dotnet_managed_socket_workload.py": {
+      "sha256": "sha256:6c6a31dd20a04fe74db64daa48540a822c054c56162f06ae7814f0afcf0fa2ac",
+      "bytes": 3142
+    },
+    "sdk/dotnet-guest/runtime/socket/managed.wit": {
+      "sha256": "sha256:9ecb3305b15208233a2f4d04f614ffb912ae8be5b9677a914060766c1b76efa2",
+      "bytes": 277
+    },
+    "sdk/dotnet-guest/runtime/socket/managed_timer.rs": {
+      "sha256": "sha256:744bd8017255878a88c0751c93d8db2ad95a80dcfaf52e9a442ea5e7b20307b4",
+      "bytes": 920
+    },
+    "sdk/dotnet-guest/runtime/socket/poll.rs": {
+      "sha256": "sha256:0f518439f108de77e7952a22edf2e3860f9aacfbf7eb64948510b13faf5e16f4",
+      "bytes": 6415
+    },
+    "tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs": {
+      "sha256": "sha256:c37d08862d12ba5bf67a158cc81a1ac91b0f587814c237a9f4de3bfaa69d2b0f",
+      "bytes": 3893
+    },
+    "tools/dotnet_guest/runtime.py": {
+      "sha256": "sha256:bc07c0f8ab34f29aa71b50d69ecc4b75951e085cda69326916621b05c51ea11e",
+      "bytes": 8868
+    }
+  },
+  "stockSdk": "10.0.100",
+  "capturedPackages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "adapter": {
+    "name": "managed-socket-runtime",
+    "digest": "sha256:f23aa88069dc8ad787b60a9d90b4647f7c956839680ff96f69905e7d63ea24e6",
+    "size": 227060
+  },
+  "world": "examples:greeting/service@1.0.0",
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:clock/wall@0.1.0",
+    "latent:network-nonblocking/streams@0.2.0",
+    "latent:network/streams@0.1.0",
+    "latent:random/random@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "component": "sha256:fd46b10fa216ed11436f05893345e7c8dd14b80ac50ab919f33aaf513b536d58",
+  "stock": {
+    "result": "accepted NOOP and QUIT",
+    "commands": [
+      "EHLO client.capsule.test",
+      "NOOP",
+      "QUIT"
+    ],
+    "entryPoints": {
+      "smtp": {
+        "result": "accepted NOOP and QUIT",
+        "commands": [
+          "EHLO client.capsule.test",
+          "NOOP",
+          "QUIT"
+        ]
+      },
+      "constructor": {
+        "result": "one cancellation callback on the original connection",
+        "observation": {
+          "request": "OTF",
+          "reply": "GPA",
+          "elapsedSeconds": 0.2571964270000535
+        }
+      },
+      "rearm": {
+        "result": "one cancellation callback on the original connection",
+        "observation": {
+          "request": "OTF",
+          "reply": "GPA",
+          "elapsedSeconds": 0.2551122300001225
+        }
+      }
+    }
+  },
+  "signed": [
+    {
+      "case": "allowed",
+      "value": [
+        {
+          "ok": "accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "constructor",
+      "value": [
+        {
+          "ok": "one cancellation callback on the original connection"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.35821809400022175
+      }
+    },
+    {
+      "case": "rearm",
+      "value": [
+        {
+          "ok": "one cancellation callback on the original connection"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.3619966050000585
+      }
+    },
+    {
+      "case": "alternate",
+      "value": [
+        {
+          "err": "SocketException"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "fresh",
+      "value": [
+        {
+          "ok": "accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    }
+  ],
+  "controls": {
+    "missingGrant": "permission-denied",
+    "missingActivationGrant": "permission-denied",
+    "revokedGrant": "permission-denied",
+    "cleanShutdown": true
+  },
+  "scope": "Installed development TCP provider, numeric IPv4 endpoint, explicit managed runtime and public guest name. Connection authority and activation authority are independently required. CLR cancellation callbacks and the public MailKit stream overload were exercised. Direct host-and-port SMTP, guest TLS and production kernel retirement require further qualification."
+}
