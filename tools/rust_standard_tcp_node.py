@@ -91,7 +91,8 @@ def reference(work, rust_bin, library, *, nonblocking=False):
 
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
-              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False, managed_tasks=False):
+              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False, managed_tasks=False,
+              extra_credentials=()):
     if managed_tasks and (language != 'dotnet' or not nonblocking):
         raise ValueError('managed CLR socket qualification requires the nonblocking .NET profile')
     directory.mkdir(mode=0o700)
@@ -112,6 +113,7 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
         for binding in settings['providers']['bindings']:
             if binding['name'] == 'clockMonotonic-greeting':
                 binding['consumerService'] = service
+    settings['credentials'].extend(extra_credentials)
     settings['audit']['queuedOperations'] = 64
     base = directory / 'base.json'
     write_json(base, settings)

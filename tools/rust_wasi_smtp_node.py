@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 import time
 
-from tools import c_thread_runtime_node
+from tools import c_thread_runtime_node, socket_client_tenant_recovery
+from tools.embedded_resource_fixture import EXPECTED as RESOURCE_VALUES
 from tools.c_libcurl_starttls import session as starttls_peer
 from tools.guest_runtime_profiles import RUNTIME
 from tools.qualify_c_stream_authority import install_policy
@@ -62,7 +63,7 @@ def runtime_grants(client, node, publication, service, *, guest_tls):
     return grants
 
 
-def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None):
+def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None, recovery_artifact=None):
     output.mkdir(mode=0o700)
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
@@ -78,12 +79,14 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
     with ExitStack() as owners:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='lsf-admitted-rust-smtp-')))
         signed = work / 'signed'
-        subprocess.run([native / 'capsule_authoring', 'demo-sign', signed, artifact], check=True,
-                       capture_output=True, timeout=60)
+        signing = (['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
+                   if recovery_artifact is not None else ['demo-sign', signed, artifact])
+        subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
         config = installed(work / 'node', signed, native, endpoints, service, nonblocking=True,
-                           clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None)
+                           clock_and_seed=tls_materials is None, wall_entropy=tls_materials is not None,
+                           extra_credentials=[socket_client_tenant_recovery.credential()] if recovery_artifact else [])
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 210, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -99,6 +102,14 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'rust-smtp-destination', nonblocking=True)
         target = deploy(client, artifact / 'deployment.json', publication, grants=list(grants.values()))
+
+        recovery = None
+        if recovery_artifact is not None:
+            require(read_json(recovery_artifact / 'capsule.json')['imports'] == [], 'rust-smtp-foreign-without-imports')
+            recovery = socket_client_tenant_recovery.ResourceService(
+                client, node, work, output, signed, recovery_artifact,
+                {'component': component['sha256'], 'publication': publication},
+                argument_prefix='resources:', activation_prefix='rust-smtp-foreign-')
 
         def invoke(label, endpoint, *, before_guest=False, reference=None, pending=None):
             row = call(client, target, 'greeting', 'greet', ['smtp:' + str(endpoint['port'])], 'rust-smtp-' + label)
@@ -157,11 +168,20 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                     details = lost_journal(client, row)
                     rows[-1]['journal'] = details
                     unknown = details['unknownOutcomes']
+                    if recovery is not None:
+                        recovery.observe(peers, 'after-lost-final-reply', 'text', RESOURCE_VALUES['rust']['text'])
+                        recovery.observe(peers, 'trap-before-fresh-delivery', 'trap', None)
+                elif disposition == 'trust-refused' and recovery is not None:
+                    recovery.observe(peers, 'after-certificate-refusal', 'independent', RESOURCE_VALUES['rust']['independent'])
         operator.revoke()
         invoke('revoked', endpoints[0], before_guest=True)
+        foreign = {}
+        if recovery is not None:
+            recovery.observe(peers, 'after-stream-revocation', 'binary', RESOURCE_VALUES['rust']['binary'])
+            foreign['foreignRecovery'] = recovery.finish()
         audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'rust-smtp-clean-node-shutdown')
     return {'status': 'passed', 'component': component, 'preparation': preparation, 'cases': rows, 'allowedContacts': sum(row['outboundRequests'] for row in rows),
-            'alternateContacts': 0, 'cleanShutdown': True}
+            'alternateContacts': 0, 'cleanShutdown': True, **foreign}
