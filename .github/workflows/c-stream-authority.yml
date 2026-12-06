@@ -38,6 +38,13 @@ on:
       - 'tools/c_guest/standard_facilities.py'
       - 'tools/fixtures/c-stream-authority/**'
       - 'tools/c_guest/cooperative*.cmake'
+      - 'sdk/c-guest/ports/mbedtls/**'
+      - 'sdk/c-guest/src/standard-clock-entropy.c'
+      - 'crates/latent-component-threading/src/c_preimage.rs'
+      - 'tools/c_application_dependencies.py'
+      - 'tools/c_guest/compiler.py'
+      - 'tools/c_libcurl_https.py'
+      - 'tools/c_libcurl_mbedtls.py'
       - 'tools/c_libcurl_configure.py'
       - 'tools/c_libcurl_fixture.py'
       - 'tools/c_libcurl_named_ipv4.py'
@@ -121,17 +128,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --locked -p latent-packaging --example capsule_contracts --example package
-          cargo build --locked -p latent-policy --example capsule_authoring
-          cargo build --locked -p latent --bin latent
-          cargo build --locked -p latentd --bin latentd --features development-outbound-streams
+          cargo build --locked -p latent-packaging -p latent-policy -p latent -p latentd \
+            --features latentd/development-outbound-streams,latentd/development-c-library-verification \
+            --example capsule_contracts --example package --example capsule_authoring --bin latent --bin latentd
           mkdir -m 700 "$RUNNER_TEMP/c-stream-native"
           cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/c-stream-native/"
-      - name: Build published libcurl and compare HTTP and SMTP transfers on the installed node
+      - name: Compare published libcurl HTTP, SMTP and authenticated guest HTTPS on the installed node
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install --yes cmake ninja-build
+          sudo apt-get install --yes cmake ninja-build openssl
           archive="$RUNNER_TEMP/curl-8.23.0.tar.xz"
           curl --proto '=https' --tlsv1.2 --fail --show-error --silent --location --retry 3 \
             --max-time 120 --max-filesize 4194304 --output "$archive" https://curl.se/download/curl-8.23.0.tar.xz
@@ -141,6 +147,13 @@ jobs:
           python3 -B tools/qualify_c_libcurl.py --named-ipv4 --archive "$archive" --native "$RUNNER_TEMP/c-stream-native" \
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-libcurl-named-ipv4"
+          crypto="$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2"
+          curl --proto '=https' --tlsv1.2 --fail --show-error --silent --location --retry 3 \
+            --max-time 120 --max-filesize 6291456 --output "$crypto" \
+            https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+          python3 -B tools/qualify_c_libcurl.py --guest-tls "$crypto" --archive "$archive" --native "$RUNNER_TEMP/c-stream-native" \
+            --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
+            --output "$RUNNER_TEMP/c-libcurl-guest-https"
       - name: Build the ordinary C application and run both policy interfaces on the installed node
         shell: bash
         run: |
@@ -184,6 +197,10 @@ jobs:
             ${{ runner.temp }}/c-libcurl-authority/authoring/logs/*-c-threading-transformer.stderr.txt
             ${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
+            ${{ runner.temp }}/c-libcurl-guest-https/release-selection.json
+            ${{ runner.temp }}/c-libcurl-guest-https/qualification.json
+            ${{ runner.temp }}/c-libcurl-guest-https/authoring/BUILD-*.json
+            ${{ runner.temp }}/c-libcurl-guest-https/authoring/logs/*-c-threading-transformer.stderr.txt
             ${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/examples-preparation.json
             ${{ runner.temp }}/c-libcurl-named-ipv4/foreign-preparation.json

@@ -283,6 +283,27 @@ including the three SMTP dispositions checked against stock libcurl. Every
 case finished with zero stream owners and zero quarantined connections.
 [Compiler and signed SMTP measurements](../testing/evidence/c-libcurl-named-compiler-2026-12-06.json)
 
+### HTTPS with guest-side TLS
+
+A C capsule can use released libcurl 8.23.0 with Mbed TLS 3.6.8 over the
+named IPv4 socket ABI. The public libcurl API accepts the trust bundle with
+`CURLOPT_CAINFO_BLOB` and an optional public-key pin with
+`CURLOPT_PINNEDPUBLICKEY`. The library checks the certificate chain and the
+URL hostname before it writes the HTTP request. The deployment grants the
+destination as a TCP endpoint because the guest library performs the TLS
+handshake. The guest obtains entropy and time from the standard C runtime.
+
+This build selects `c-context144-sync-cooperative-large-library-v1` during
+authoring. Enable the corresponding development node feature and reserve the
+96 MiB of verification capacity before preparation. The qualification command
+accepts the released Mbed TLS archive with `tools/qualify_c_libcurl.py
+--guest-tls <archive>` alongside the ordinary libcurl and toolchain inputs.
+The signed fixture and the native reference use the same generated Mbed TLS
+configuration. Both exercised TLS 1.2 and 1.3, the trust-root, hostname and
+pin rejection paths, and recovery on the next invocation.
+[Preparation profile](../development/c-thread-preparation.md) ·
+[Stock and signed HTTPS measurements](../testing/evidence/c-libcurl-guest-https-2026-12-06.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and
@@ -297,6 +318,6 @@ comments or strings fail before a derived directory is published.
 The pinned generator and component validator enforce the derived contract.
 The lexical controls cover source selection. The published libcurl component
 above exercises the derived socket world. The separate libfetch and libucl
-components exercised the typed HTTP backend. Broader callback and TLS coverage
-is tracked in #690.
+components exercised the typed HTTP backend. Issue #690 tracks the remaining
+client and lifecycle coverage.
 [Signed typed HTTP client cases](../testing/evidence/c-http-pair-signed-2026-10-31.json)

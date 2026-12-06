@@ -41,8 +41,8 @@ def compile_inputs(configured, *, named_ipv4=False, guest_tls=False):
 
 def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
     runtime = (standard_facilities.NAMED_IPV4_PROFILE if named_ipv4 else standard_facilities.NONBLOCKING_STDIO_PROFILE)
-    project = c_capsule_project.create(project, 'greeting', threading_profile=(
-        threading.LARGE_LIBRARY_PROFILE if guest_tls else threading.PROFILE),
+    profile = threading.LARGE_LIBRARY_PROFILE if guest_tls else threading.PROFILE
+    project = c_capsule_project.create(project, 'greeting', threading_profile=profile,
                                        header_profile=closed_headers.PROFILE, runtime_profile=runtime)
     cfg = read_json(project / 'capsule-project.json')
     cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
