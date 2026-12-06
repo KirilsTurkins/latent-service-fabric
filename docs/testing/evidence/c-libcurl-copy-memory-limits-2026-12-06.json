@@ -243,5 +243,75 @@
   "permittedPeerContacts": 48,
   "alternatePeerContacts": 0,
   "cleanShutdown": true,
-  "measurements": "Peak memory is the node activation meter. Linux RLIMIT_DATA bounds the reference process data segment. The two meters account different physical allocations."
+  "measurements": "Peak memory is the node activation meter. Linux RLIMIT_DATA bounds the reference process data segment. The two meters account different physical allocations.",
+  "crossTenantRecovery": {
+    "sourceCommit": "550d255536c6aebc9b04eb1b2fe6efec46bbc39e",
+    "sources": {
+      "tools/c_libcurl_receive.py": {
+        "sha256": "sha256:dfa5fe0a38cbe1e794e9b0b8113d7b029612e45ad6a7ff5178ee76be9cd68ab1",
+        "bytes": 5104
+      },
+      "tools/qualify_c_libcurl.py": {
+        "sha256": "sha256:2f06ca764475830dea48415796d30696381175beafdcde7d8d45f7befbe2b645",
+        "bytes": 27022
+      }
+    },
+    "qualification": {
+      "sha256": "sha256:e264593d8762050427149b9018fd0558d488846a434d47dd242eccb4491667bb",
+      "bytes": 34405
+    },
+    "primaryComponent": {
+      "sha256": "sha256:9a13f250189dceea5b9ec4d0fa5612a3dbdc8fed019d830ca836789a06fd0c15",
+      "bytes": 824684
+    },
+    "primaryPublication": "publication:sha256:4928600d6833ca143edac7e694f3bb5bebcbb3ad3a1e9ccb38f13077b8dc5354",
+    "independentComponent": "sha256:0c495a4e43f1d0a0ef250035dcc74961362ac9ddb8dcd48278bd8a74e3057064",
+    "independentPublication": "publication:sha256:ffa0c5ed2e7ddc46bd2b9a8d2509ba05de8102d3b9d30fd549ae6b96ae4f4c4d",
+    "independentGrants": [
+      {
+        "capability": "latent:runtime/activation@0.1.0",
+        "policy": "c-activation-foreign-allow"
+      },
+      {
+        "capability": "latent:runtime-native/threads@0.1.0",
+        "policy": "c-native-foreign-allow"
+      }
+    ],
+    "cellCapacity": 1,
+    "primaryCases": 43,
+    "independentCases": 6,
+    "allowedContacts": 48,
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "afterAllocationFailure": [
+      {
+        "case": "foreign-after-copy-8mib",
+        "value": [
+          {
+            "ok": "fresh:1"
+          }
+        ],
+        "exitCode": 0,
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "foreign-after-copy-18mib",
+        "value": [
+          {
+            "ok": "fresh:1"
+          }
+        ],
+        "exitCode": 0,
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      }
+    ]
+  }
 }
