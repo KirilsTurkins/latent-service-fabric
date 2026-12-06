@@ -1,0 +1,25 @@
+using System;
+using Lsf.Guest;
+using OrdinaryMail;
+
+namespace ServiceWorld.wit.Exports.examples.greeting;
+
+public class ApiExportsImpl : IApiExports
+{
+    public static Result<string, string> Greet(string argument)
+    {
+        try {
+            string[] parts = argument.Split(':');
+            if (parts.Length != 2) throw new ArgumentException("Expected operation and port");
+            int port = int.Parse(parts[1]);
+            string result = parts[0] switch {
+                "smtp" => Delivery.ConnectStream(port),
+                "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
+                _ => throw new ArgumentException("Unknown operation")
+            };
+            return Result<string, string>.Ok(result);
+        } catch (Exception failure) {
+            return Result<string, string>.Err(failure.GetType().Name);
+        }
+    }
+}

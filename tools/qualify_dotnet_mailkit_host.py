@@ -19,7 +19,7 @@ from xml.sax.saxutils import quoteattr
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from tools import dotnet_dependency_authoring
+from tools import dotnet_dependency_authoring, dotnet_managed_socket_workload as managed_socket
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.c_thread_runtime_node import usage
@@ -28,7 +28,7 @@ from tools.dotnet_mailkit_message_peer import MESSAGES, message_exchange
 from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import Compiler
 from tools.dotnet_guest.project import create
-from tools.dotnet_guest.runtime import CLOCK, NONBLOCKING, RANDOM, SOCKET_PROFILE, STREAM
+from tools.dotnet_guest.runtime import ACTIVATION, CLOCK, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILE, STREAM, WALL
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.java_http_release_preparation import prepare as prepare_release
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
@@ -62,10 +62,15 @@ def acquire(feed, packages):
         (feed / name).write_bytes(raw)
 
 
-def prepare(work, tools, packages):
-    app = create(work / 'project', 'greeting', runtime_profile=SOCKET_PROFILE, guest_host_name=NAME)
-    for name in ('Main.cs', 'Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs'):
-        (app / 'src' / name).write_bytes(read_file(FIXTURE / name))
+def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
+    app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
+    managed = runtime_profile == MANAGED_SOCKET_PROFILE
+    managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
+    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs'] if managed else
+               [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
+    entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
+    for source in [entry, *sources]:
+        (app / 'src' / source.name).write_bytes(read_file(source))
     descriptor = read_json(app / 'capsule-project.json')
     descriptor['limits']['outboundRequests'] = 2
     (app / 'capsule-project.json').write_text(json.dumps(descriptor, indent=2) + '\n', encoding='utf-8')
@@ -76,14 +81,17 @@ def prepare(work, tools, packages):
     compiler = Compiler(tools, cmds, app / 'vendor/lsf', offline=True, captured=True)
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
-    for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs'):
-        (stock / name).write_bytes(read_file(FIXTURE / name))
-    (stock / 'Program.cs').write_text(
-        'int port = int.Parse(args[0]); string name = args[1];\n'
-        'System.Console.WriteLine(args[2] switch { "buffered" => OrdinaryMail.Delivery.ConnectStream(port, name), '
-        '"plain" => OrdinaryMail.Delivery.ConnectStream(port, name, false), "deadline" => OrdinaryMail.Deadlines.Read(port), '
-        '"write" => OrdinaryMail.Deadlines.Write(port, true), "message" => OrdinaryMail.MessageDelivery.Send(port, name), '
-        '"direct" => OrdinaryMail.Delivery.Connect(port, name), _ => throw new System.ArgumentException() });\n')
+    for source in sources:
+        (stock / source.name).write_bytes(read_file(source))
+    if managed:
+        (stock / 'Program.cs').write_bytes(read_file(managed_fixture / 'Stock.cs'))
+    else:
+        (stock / 'Program.cs').write_text(
+            'int port = int.Parse(args[0]); string name = args[1];\n'
+            'System.Console.WriteLine(args[2] switch { "buffered" => OrdinaryMail.Delivery.ConnectStream(port, name), '
+            '"plain" => OrdinaryMail.Delivery.ConnectStream(port, name, false), "deadline" => OrdinaryMail.Deadlines.Read(port), '
+            '"write" => OrdinaryMail.Deadlines.Write(port, true), "message" => OrdinaryMail.MessageDelivery.Send(port, name), '
+            '"direct" => OrdinaryMail.Delivery.Connect(port, name), _ => throw new System.ArgumentException() });\n')
     (stock / 'Reference.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
         '<TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost><Nullable>enable</Nullable>'
         '<UseSharedCompilation>false</UseSharedCompilation><NuGetAudit>false</NuGetAudit></PropertyGroup>'
@@ -185,12 +193,15 @@ def stock_exchange(dotnet, binary):
     return dict(results['buffered'], entryPoints=results)
 
 
-def run(artifact, native, output, stock):
+def run(artifact, native, output, stock, *, managed=False):
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
     imports = read_json(artifact / 'capsule.json')['imports']
-    require(len(imports) == 4 and {row['contract'] for row in imports} == {CLOCK, NONBLOCKING, RANDOM, STREAM}
+    declarations = {CLOCK, NONBLOCKING, RANDOM, STREAM}
+    if managed:
+        declarations.update((ACTIVATION, WALL))
+    require(len(imports) == len(declarations) and {row['contract'] for row in imports} == declarations
             and all(row['optional'] is False for row in imports), 'mailkit-closed-surface')
     passports = {key: read_json(artifact / (key + '-framework.json')) for key in ('network-properties', 'dns-host-name')}
     require(all(row['selection']['guestHostName'] == NAME for row in passports.values()), 'mailkit-framework-host-name')
@@ -204,7 +215,7 @@ def run(artifact, native, output, stock):
         peers[0].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
-                           nonblocking=True, maximum_transfer_bytes=65536)
+                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -218,25 +229,42 @@ def run(artifact, native, output, stock):
         clock, seed = clock_and_seed_grants(client, node, publication, service, clock_policy='mailkit-clock')
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'mailkit-destination', nonblocking=True, byte_ceiling=65536)
-        target = deploy(client, artifact / 'deployment.json', publication, grants=[clock, seed])
+        required = [clock, seed]
+        if managed:
+            wall, activation = managed_socket.grants(client, node, publication, service)
+            required.extend((wall, activation))
+        target = deploy(client, artifact / 'deployment.json', publication, grants=required)
         missing = call(client, target, 'greeting', 'greet', [str(endpoints[0]['port'])], 'mailkit-missing')
         require_denied_before_guest(missing)
         require(not select.select(peers, [], [], 0)[0], 'mailkit-no-missing-grant-contact')
+        if managed:
+            target = deploy(client, artifact / 'deployment.json', publication, generation=target['generation'],
+                            grants=[clock, seed, wall, operator.grant()])
+            missing_activation = call(client, target, 'greeting', 'greet', [f"rearm:{endpoints[0]['port']}"],
+                                      'managed-socket-missing-activation')
+            require_denied_before_guest(missing_activation)
+            require(not select.select(peers, [], [], 0)[0], 'managed-socket-no-missing-activation-contact')
         target = deploy(client, artifact / 'deployment.json', publication, generation=target['generation'],
-                        grants=[clock, seed, operator.grant()])
+                        grants=[*required, operator.grant()])
         revision = selected_revision(client, target)
-        for label, argument, expected in (('identity', 'identity', NAME), ('construct', 'construct', NAME),
+        if managed:
+            scenarios = managed_socket.scenarios(endpoints[0]['port'], endpoints[1]['port'], stock)
+        else:
+            scenarios = (('identity', 'identity', NAME), ('construct', 'construct', NAME),
                                           ('allowed', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']),
                                           ('unbuffered', 'plain:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']),
                                           ('deadline', 'deadline:' + str(endpoints[0]['port']), NAME + ' ' + stock['entryPoints']['deadline']['result']),
                                           ('write-deadline', 'write:' + str(endpoints[0]['port']), NAME + ' ' + stock['entryPoints']['write']['result']),
                                           *((case, 'message:' + str(endpoints[0]['port']), NAME + ' ' + answer) for case, answer in MESSAGES.items()),
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
-                                          ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result'])):
+                                          ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
+        for label, argument, expected in scenarios:
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
-                if label in MESSAGES:
+                if managed and label in managed_socket.MODES:
+                    future = worker.submit(managed_socket.timed_peer, peers[0])
+                elif label in MESSAGES:
                     future = worker.submit(message_exchange, peers[0], label, NAME)
                 elif label == 'write-deadline':
                     future = worker.submit(stalled_write, peers[0], drain)
@@ -262,6 +290,9 @@ def run(artifact, native, output, stock):
             commands = peer_result if isinstance(peer_result, list) else []
             if label in MESSAGES:
                 require(peer_result == stock['entryPoints'][label]['observation'], 'mailkit-stock-signed-message-' + label)
+            if managed and label in managed_socket.MODES:
+                reference = stock['entryPoints'][label]['observation']
+                require(all(peer_result[k] == reference[k] for k in ('request', 'reply')), 'managed-socket-reference-wire')
             if label == 'deadline':
                 reference = stock['entryPoints']['deadline']['observation']
                 require(all(peer_result[k] == reference[k] for k in ('request', 'reply')), 'networkstream-reference-exchange')
@@ -273,7 +304,7 @@ def run(artifact, native, output, stock):
             require(int(consumption['outboundRequests']) == int(peer_result is not None), 'mailkit-original-outbound-' + label)
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
-            if label in ('deadline', 'write-deadline') or label in MESSAGES:
+            if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
         operator.revoke()
         revoked = call(client, target, 'greeting', 'greet', [str(endpoints[0]['port'])], 'mailkit-revoked')
@@ -283,8 +314,12 @@ def run(artifact, native, output, stock):
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
-    return {'component': component['sha256'], 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
-            'revokedGrant': 'permission-denied', 'cleanShutdown': True}
+    result = {'component': component['sha256'], 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
+              'revokedGrant': 'permission-denied', 'cleanShutdown': True}
+    if managed:
+        result.update(missingActivationGrant='permission-denied', runtimeProfile=MANAGED_SOCKET_PROFILE,
+                      surface=sorted(declarations))
+    return result
 
 
 def main():
@@ -292,16 +327,19 @@ def main():
     for name in ('tools', 'native', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--packages', type=Path, help='Directory containing the three original, digest-pinned NuGet packages')
+    parser.add_argument('--managed', action='store_true', help='Qualify ordinary CLR cancellation on the original TCP stream')
     args = parser.parse_args()
     output = fresh(args.output)
     with tempfile.TemporaryDirectory(prefix='lsf-published-mailkit-') as tmp:
-        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages)
-        stock = stock_exchange(dotnet, binary)
+        profile = MANAGED_SOCKET_PROFILE if args.managed else SOCKET_PROFILE
+        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages, runtime_profile=profile)
+        stock = (managed_socket.reference(dotnet, binary, NAME, exchange) if args.managed else
+                 stock_exchange(dotnet, binary))
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                          'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools, offline=True)
-        result = run(artifact, args.native, output, stock)
+        result = run(artifact, args.native, output, stock, managed=args.managed)
     write_json(output / 'qualification.json', dict(result, packages=packages, stock=stock))
-    print('Passed the signed MailKit host name, SMTP exchange, grant lifecycle and owner cleanup.')
+    print(f'Passed {profile} stock and signed workload, grant lifecycle and physical owner cleanup.')
 
 
 if __name__ == '__main__':
