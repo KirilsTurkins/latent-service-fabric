@@ -10,7 +10,7 @@ MODES = {'get': 'g', 'not-found': 'n', 'post': 'p', 'empty': 'e', 'lost': 'l', '
 BODY = bytes.fromhex('00ff41805a')
 
 
-def exchange(peers, case, tag, *, release=None):
+def exchange(peers, case, tag, *, gate=None):
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == peers[:1], 'neon-granted-peer')
     connection, _ = ready[0].accept()
@@ -33,8 +33,8 @@ def exchange(peers, case, tag, *, release=None):
         require(int(headers.get(b'content-length', b'0')) == len(expected), 'neon-request-length')
         body = wire.read(len(expected))
         require(body == expected, 'neon-request-body')
-        if release is not None:
-            require(release.wait(5), 'c-client-pending-read-not-released')
+        if gate is not None:
+            gate.hold_reply()
         sent = case != 'lost'
         if sent:
             status = {'not-found': '404 Not Found', 'empty': '204 No Content',

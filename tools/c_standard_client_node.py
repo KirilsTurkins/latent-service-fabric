@@ -22,7 +22,16 @@ from tools.phase3_resource_os import Probe
 from tools.qualify_c_libcurl import stream_operator
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, finish_call, selected_revision, start_call
-from tools.stream_reachability_drain import node_usage
+
+
+class ReplyGate:
+    def __init__(self):
+        self.request_received = Event()
+        self.release = Event()
+
+    def hold_reply(self):
+        self.request_received.set()
+        require(self.release.wait(5), 'c-client-response-not-released')
 
 
 def process_metrics(probe):
@@ -32,24 +41,27 @@ def process_metrics(probe):
     return {key: sample['metrics'][key] for key in keys}
 
 
-def measured_read(client, target, argument, key, probe, release):
+def measured_read(client, target, argument, key, probe, gate):
     before = process_metrics(probe)
     process = start_call(client, target, 'greeting', 'greet', [argument], key)
     try:
         until = time.monotonic() + 4
         while not process.owner.exited() and time.monotonic() < until:
-            usage = node_usage(client, target)
-            if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
+            if not gate.request_received.wait(0.01):
+                continue
+            usage = c_thread_runtime_node.usage(client, target, idle=False)['nodeUsage']
+            if (not usage['unavailable'] and int(usage['counters']['stream_pending_operations']) == 1
                     and int(usage['counters']['stream_connections']) == 1):
                 held = process_metrics(probe)
-                release.set()
+                gate.release.set()
                 result = finish_call(client, process)
                 return result, {'before': before, 'pendingRead': held, 'after': process_metrics(probe),
-                                'waitingReads': 1, 'connections': 1}
+                                'requestReceived': True, 'pendingOperations': 1, 'connections': 1,
+                                'waitingReads': usage.get('streamWaitingReads')}
             time.sleep(0.01)
         raise ValueError('c-client-original-pending-read-not-observed')
     finally:
-        release.set()
+        gate.release.set()
         process.close()
 
 
@@ -88,17 +100,17 @@ def signed(artifact, native, output, stock, *, name, mode_for, exchange, denied,
         grants = authority.runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
 
-        def observe(case, port, expected=None, peer=None, release=None):
+        def observe(case, port, expected=None, peer=None, gate=None):
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': 1}}
             key = f'{name}-' + case
             start = time.time_ns() // 1_000_000
             mode = mode_for(case)
             argument = mode + str(port)
             measurement = None
-            if release is None:
+            if gate is None:
                 row = call(client, invocation, 'greeting', 'greet', [argument], key)
             else:
-                row, measurement = measured_read(client, invocation, argument, key, probe, release)
+                row, measurement = measured_read(client, invocation, argument, key, probe, gate)
             response = row['response']
             use = response['data']['consumption']
             revision = selected_revision(client, target)
@@ -151,9 +163,9 @@ def signed(artifact, native, output, stock, *, name, mode_for, exchange, denied,
         with ThreadPoolExecutor(1) as worker:
             for case, reference in stock.items():
                 expected = {reference['outcome']: reference['value']}
-                release = Event() if case == measure_case else None
-                peer = worker.submit(exchange, peers, case, release=release)
-                observe(case, port, expected, peer, release)
+                gate = ReplyGate() if case == measure_case else None
+                peer = worker.submit(exchange, peers, case, gate=gate)
+                observe(case, port, expected, peer, gate)
         operator.revoke()
         observe('revoked', port)
         audit = audit_cleanup_ready(client, expected_unknown_outcomes=0)
