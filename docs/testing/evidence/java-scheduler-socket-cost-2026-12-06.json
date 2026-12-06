@@ -1,0 +1,307 @@
+{
+  "implementation": "eaf819646be4c8463591078de49cc131c764f682",
+  "sources": {
+    "tools/fixtures/java-angus-socket/PublishedMailSocket.java": "sha256:583e2ba4e1625e4f0208bb9bfb0ea321cd8aecb50529e12282ddf3342dfd0e6a",
+    "tools/fixtures/java-angus-socket/SocketSchedulerCost.java": "sha256:c715bc75478a1d7169bddb9132cd1a19a224aa7707b8f16f5240cb62355bc5d0",
+    "tools/java_angus_socket_reference.py": "sha256:43887aa66dae89510867e60d3643a4e5e516a4ddc9ce975070c925c9c6cc5df5",
+    "tools/java_standard_socket_fixture.py": "sha256:a193eb3eaa7a9583a82afe90ba5e3f2d45161949427aba3bce3248cabfe31f75",
+    "tools/qualify_java_standard_socket.py": "sha256:eeb567cd31a95f7b4b2f4949fc5f395db5a6f51ec8eca291f0f4f18dc973ae60"
+  },
+  "normalEntryPoint": "tools/qualify_java_standard_socket.py",
+  "profiles": {
+    "numeric": {
+      "component": "sha256:1e7d6f31b217b50daf7ce91452b6433285d64198cf28d771bd2f5121174c6add",
+      "componentBytes": 9193237,
+      "calls": 20,
+      "foreignCalls": 0,
+      "permittedContacts": 11,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "hostname": {
+      "component": "sha256:737781aeea46224f982552a7e2a71a82be92b08a32bbd820690fddc4d92f4800",
+      "componentBytes": 11092045,
+      "calls": 12,
+      "foreignCalls": 0,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "mail": {
+      "component": "sha256:b4d9cdc40624feb8f0fb6c56848336ae8092cbdf1a70028bf69897c28ed40ca5",
+      "componentBytes": 15272143,
+      "calls": 12,
+      "foreignCalls": 4,
+      "permittedContacts": 7,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1"
+    },
+    "writePressure": {
+      "component": "sha256:b4d9cdc40624feb8f0fb6c56848336ae8092cbdf1a70028bf69897c28ed40ca5",
+      "componentBytes": 15272143,
+      "calls": 4,
+      "foreignCalls": 3,
+      "permittedContacts": 2,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1"
+    }
+  },
+  "nativeBinaries": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "socketProfile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 2,
+    "operationsPerDirection": 1,
+    "implicitGrant": false,
+    "stringHostConstructor": "publication-scoped-endpoint",
+    "resolvedSocketAddress": "numeric-ipv4",
+    "sourceDigest": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "stockJdk25": {
+    "jars": {
+      "jakarta.activation:jakarta.activation-api:2.1.4": {
+        "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+        "size": 67380
+      },
+      "jakarta.mail:jakarta.mail-api:2.1.5": {
+        "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+        "size": 237267
+      },
+      "org.eclipse.angus:angus-activation:2.0.3": {
+        "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+        "size": 26729
+      },
+      "org.eclipse.angus:angus-mail:2.0.5": {
+        "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+        "size": 501288
+      }
+    },
+    "cases": {
+      "values": {
+        "value": "numeric addresses and factory permission",
+        "events": []
+      },
+      "echo": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "lost": {
+        "value": "java.io.EOFException/missing reply",
+        "events": [
+          "connected",
+          "mail-request-0150ff0d",
+          "mail-reply-lost"
+        ]
+      },
+      "read-close": {
+        "value": "sibling closed pending read",
+        "events": [
+          "connected",
+          "mail-read-held",
+          "mail-read-closed"
+        ]
+      },
+      "write-deadline": {
+        "value": "Angus closed pending write",
+        "events": [
+          "connected",
+          "mail-write-prefix",
+          "mail-write-closed"
+        ],
+        "peerPrefixBytes": 1792000
+      },
+      "fresh": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "cost-local-first": {
+        "value": "32768/4177920",
+        "events": []
+      },
+      "cost-local-repeat": {
+        "value": "32768/4177920",
+        "events": []
+      },
+      "cost-direct": {
+        "value": "32768/4177920",
+        "events": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ]
+      },
+      "cost-scheduled": {
+        "value": "32768/4177920",
+        "events": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ]
+      }
+    }
+  },
+  "singleCellComparisons": [
+    {
+      "case": "cost-local-first",
+      "checksum": 4177920,
+      "retainedApplicationBytes": 32768,
+      "cpuFuel": 22382474,
+      "guestPeakBytes": 15131114,
+      "activationWallMicros": 815407,
+      "clientElapsedNanos": 832522917,
+      "outboundRequests": 0,
+      "committedStreamOperations": [],
+      "before": {
+        "rssBytes": 1154666496,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 25,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "after": {
+        "rssBytes": 1156538368,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      }
+    },
+    {
+      "case": "cost-local-repeat",
+      "checksum": 4177920,
+      "retainedApplicationBytes": 32768,
+      "cpuFuel": 22372124,
+      "guestPeakBytes": 14711258,
+      "activationWallMicros": 672330,
+      "clientElapsedNanos": 685631342,
+      "outboundRequests": 0,
+      "committedStreamOperations": [],
+      "before": {
+        "rssBytes": 1156673536,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "after": {
+        "rssBytes": 1156751360,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      }
+    },
+    {
+      "case": "cost-direct",
+      "checksum": 4177920,
+      "retainedApplicationBytes": 32768,
+      "cpuFuel": 22834493,
+      "guestPeakBytes": 15131114,
+      "activationWallMicros": 894159,
+      "clientElapsedNanos": 907489238,
+      "outboundRequests": 1,
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "before": {
+        "rssBytes": 1156763648,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "after": {
+        "rssBytes": 1158201344,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "pendingRead": {
+        "waitingReads": 1,
+        "connections": 1,
+        "nodeProcessTree": {
+          "rssBytes": 1163550720,
+          "highWaterRssBytes": 1968787456,
+          "threads": 8,
+          "handles": 29,
+          "tcpConnections": 2,
+          "processes": 1
+        }
+      }
+    },
+    {
+      "case": "cost-scheduled",
+      "checksum": 4177920,
+      "retainedApplicationBytes": 32768,
+      "cpuFuel": 23629837,
+      "guestPeakBytes": 15131114,
+      "activationWallMicros": 880173,
+      "clientElapsedNanos": 892595278,
+      "outboundRequests": 1,
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "before": {
+        "rssBytes": 1158234112,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "after": {
+        "rssBytes": 1158574080,
+        "highWaterRssBytes": 1968787456,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "pendingRead": {
+        "waitingReads": 1,
+        "connections": 1,
+        "nodeProcessTree": {
+          "rssBytes": 1164201984,
+          "highWaterRssBytes": 1968787456,
+          "threads": 8,
+          "handles": 29,
+          "tcpConnections": 2,
+          "processes": 1
+        }
+      }
+    }
+  ],
+  "measurementScope": "Each direct or scheduled invocation uses the same signed component on the prepared single-cell node. Process samples cover the entire node process tree. Each pair is one observation. Elapsed times include local runtime scheduling."
+}
