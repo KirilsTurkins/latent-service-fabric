@@ -399,6 +399,24 @@ class ForegroundOwnership(unittest.TestCase):
                 pass
 
 
+class WorkspaceStatePreparation(unittest.TestCase):
+    def test_explicit_state_root_preparation_uses_the_named_runtime_lifecycle(self):
+        from unittest.mock import Mock
+        from tools.dev_workflow import cli
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            connection = Mock()
+            connection.call.return_value = {"createdStoreRoot": True, "createdCheckpointRoot": True}
+            arguments = cli.parser().parse_args(["--state-root", str(root), "dev", "prepare-state-roots",
+                                                "--workspace", "test-stateful"])
+            with patch.object(cli, "_backend", return_value=(root, connection)) as selected:
+                result = cli.dispatch(arguments)
+            selected.assert_called_once_with(root, "test-stateful")
+            connection.call.assert_called_once_with("install", {"prepareStateRoots": True}, timeout=180)
+            self.assertTrue(result["createdStoreRoot"])
+
+
 class DevcontainerOwnership(unittest.TestCase):
     def fixture(self, root):
         from tools.dev_workflow import devcontainer
