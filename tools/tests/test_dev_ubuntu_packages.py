@@ -18,6 +18,7 @@ DIGEST = hashlib.sha256(PAYLOAD).hexdigest()
 PACKAGE = "pool/main/e/example/example_1_all.deb"
 SNAPSHOT = "20261129T120000Z"
 ORIGINS = [
+    "https://azure.archive.ubuntu.com/ubuntu/" + PACKAGE,
     "https://archive.ubuntu.com/ubuntu/" + PACKAGE,
     "https://security.ubuntu.com/ubuntu/" + PACKAGE,
     "https://snapshot.ubuntu.com/ubuntu/" + SNAPSHOT + "/" + PACKAGE,
@@ -41,11 +42,13 @@ if mode == "concurrent":
         time.sleep(0.01)
     path.write_bytes(b"exact locked package\\n")
     sys.exit(0)
-if url == os.environ["SUCCESS_URL"]:
+if url == os.environ["SUCCESS_URL"] or (mode == "working-mirror" and url.startswith("https://archive.ubuntu.com/")):
     path.write_bytes(b"corrupt" if mode == "corrupt" else b"exact locked package\\n")
     sys.exit(0)
 # A downloader can leave bytes even when reporting failure.
 path.write_bytes(b"partial response")
+if mode == "stall" and url.startswith("https://azure.archive.ubuntu.com/"):
+    time.sleep(20)
 sys.exit(1)
 '''
 
@@ -61,11 +64,12 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
         # The Ubuntu image's shell contracts run in the Linux discovery lane.
         # Missing prerequisites are failures, never silently skipped coverage.
         self.assertEqual(os.name, "posix", "Ubuntu installer tests require a POSIX host")
-        for command in ("sh", "sha256sum"):
+        for command in ("sh", "sha256sum", "timeout"):
             self.assertIsNotNone(shutil.which(command), f"required test command unavailable: {command}")
 
     def run_installer(self, success_url: str, *, corrupt: bool = False,
-                      second_package: bool = False, concurrent: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:
+                      second_package: bool = False, concurrent: bool = False, stall_first: bool = False,
+                      later_batch: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bin_dir = root / "bin"
@@ -79,6 +83,9 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
                 path.chmod(0o755)
             source = INSTALLER.read_text(encoding="utf-8")
             self.assertEqual(source.count("/usr/lib/apt/apt-helper"), 1)
+            self.assertIn("timeout -k 2s 25s /usr/lib/apt/apt-helper", source)
+            if stall_first:
+                source = source.replace("timeout -k 2s 25s", "timeout -k 1s 0.25s", 1)
             script = root / "install.sh"
             # Substitute only the downloader executable; all shell control flow
             # and the independent SHA-256 verification run unchanged.
@@ -87,13 +94,25 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
             entries = f"{DIGEST}  {PACKAGE}\n"
             if second_package:
                 entries += f"{DIGEST}  pool/main/m/missing/missing_1_all.deb\n"
+            if later_batch:
+                for index in range(2, 6):
+                    entries += f"{DIGEST}  pool/main/e/example/example_{index}_all.deb\n"
             lock.write_text(entries, encoding="utf-8")
             downloads = root / "downloads.jsonl"
             install = root / "install.json"
+            mode = "normal"
+            if concurrent:
+                mode = "concurrent"
+            elif corrupt:
+                mode = "corrupt"
+            elif stall_first:
+                mode = "stall"
+            elif later_batch:
+                mode = "working-mirror"
             env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
                        TMPDIR=str(scratch), DOWNLOAD_LOG=str(downloads), INSTALL_LOG=str(install),
                        SUCCESS_URL=success_url, BARRIER=str(root),
-                       DOWNLOAD_MODE="concurrent" if concurrent else "corrupt" if corrupt else "normal")
+                       DOWNLOAD_MODE=mode)
             result = subprocess.run(["sh", str(script), SNAPSHOT, str(lock)], env=env,
                                     capture_output=True, text=True, timeout=10, check=False)
             calls = [json.loads(line) for line in downloads.read_text(encoding="utf-8").splitlines()]
@@ -103,6 +122,7 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
                 self.assertEqual(call["digest"], "SHA256:" + DIGEST)
                 self.assertFalse(call["preexisting"], "partial bytes crossed origin boundaries")
                 self.assertIn("Acquire::Retries=1", call["options"])
+                self.assertIn("Acquire::https::Timeout=10", call["options"])
             return result, calls, installed
 
     def test_first_available_origin_installs_only_the_locked_bytes(self):
@@ -115,6 +135,12 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
                 self.assertEqual(installed["packages"], [PAYLOAD.decode()])
                 self.assertIn("Dir::Etc::sourcelist=/dev/null", installed["args"])
                 self.assertIn("Dir::Etc::sourceparts=-", installed["args"])
+
+    def test_a_stalled_origin_cannot_block_a_verified_fallback(self):
+        result, calls, installed = self.run_installer(ORIGINS[1], stall_first=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call["url"] for call in calls], ORIGINS[:2])
+        self.assertEqual(installed["packages"], [PAYLOAD.decode()])
 
     def test_exhausted_origins_do_not_install_partial_downloads(self):
         result, calls, installed = self.run_installer("")
@@ -138,10 +164,20 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(installed["packages"], [PAYLOAD.decode(), PAYLOAD.decode()])
 
+    def test_next_batch_starts_with_a_verified_working_mirror(self):
+        result, calls, installed = self.run_installer("", later_batch=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(installed["packages"], [PAYLOAD.decode()] * 5)
+        last = [c["url"] for c in calls if c["url"].endswith("example_5_all.deb")]
+        self.assertEqual(last, [ORIGINS[1].replace("example_1_all.deb", "example_5_all.deb")])
+
     def test_one_missing_package_prevents_installing_the_partial_set(self):
-        result, calls, installed = self.run_installer(ORIGINS[0], second_package=True)
+        result, calls, installed = self.run_installer(ORIGINS[1], second_package=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(len(calls), 5)
+        complete = [call["url"] for call in calls if call["url"].endswith("example_1_all.deb")]
+        missing = [call["url"].split("/")[2] for call in calls if call["url"].endswith("missing_1_all.deb")]
+        self.assertEqual(complete, ORIGINS[:2])
+        self.assertEqual(missing, [url.split("/")[2] for url in ORIGINS])
         self.assertIsNone(installed)
 
 

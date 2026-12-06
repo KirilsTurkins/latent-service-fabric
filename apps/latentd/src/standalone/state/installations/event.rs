@@ -2,7 +2,9 @@
 mod dispatch;
 pub(in crate::standalone::state) use dispatch::DispatchRegistry;
 
-use crate::config::state::OperationSettings;
+use crate::{
+    config::state::OperationSettings, standalone::startup_observation::DeferredEventRefusal,
+};
 use latent_artifacts::SelectedTransactionAsset;
 use latent_capabilities::{broker::events::EVENTS_CAPABILITY, namespace::INTENT_CONTRACT};
 use latent_core::{InvocationPrincipal, Metadata, PlatformError, PrincipalKind, ServiceId};
@@ -43,17 +45,20 @@ fn select<'a>(
     let Some(config) = &operation.deferred_event else {
         return Ok(None);
     };
-    let (digest, bytes) = asset.deferred_event_requirements().ok_or_else(denied)?;
+    let (digest, bytes) = asset
+        .deferred_event_requirements()
+        .ok_or_else(|| binding_denied(DeferredEventRefusal::RequirementsMissing))?;
     if digest.to_string() != config.requirements_digest || bytes.len() > 8192 {
-        return Err(denied());
+        return Err(binding_denied(DeferredEventRefusal::RequirementsMismatch));
     }
-    let requirements: Requirements = serde_json::from_slice(bytes).map_err(|_| denied())?;
+    let requirements: Requirements = serde_json::from_slice(bytes)
+        .map_err(|_| binding_denied(DeferredEventRefusal::ContractMismatch))?;
     let declaration = asset.declaration();
     let export = declaration
         .operations
         .iter()
         .find(|export| export.operation == operation.function)
-        .ok_or_else(denied)?;
+        .ok_or_else(|| binding_denied(DeferredEventRefusal::ContractMismatch))?;
     if requirements.format_version != 1
         || requirements.protocol != "lsf-jetstream-event-v1"
         || requirements.capsule != declaration.capsule
@@ -66,9 +71,10 @@ fn select<'a>(
         || requirements.payload_format != "nats-event-value-v1"
         || export.mode != TransactionOperationMode::StrictCommand
     {
-        return Err(denied());
+        return Err(binding_denied(DeferredEventRefusal::ContractMismatch));
     }
-    latent_core::transaction_contract::identity(&requirements.binding).map_err(|_| denied())?;
+    latent_core::transaction_contract::identity(&requirements.binding)
+        .map_err(|_| binding_denied(DeferredEventRefusal::ContractMismatch))?;
     let mut matching = adapters.iter().filter(|adapter| {
         let reference = adapter.provider_reference();
         adapter.profile().provider == config.provider_id
@@ -77,9 +83,11 @@ fn select<'a>(
                 == Some(config.provider_incarnation.as_str())
             && adapter.profile().idempotency_profile == requirements.idempotency_profile
     });
-    let adapter = matching.next().ok_or_else(denied)?;
+    let adapter = matching
+        .next()
+        .ok_or_else(|| binding_denied(DeferredEventRefusal::ProviderMismatch))?;
     if matching.next().is_some() {
-        return Err(denied());
+        return Err(binding_denied(DeferredEventRefusal::ProviderMismatch));
     }
     Ok(Some((requirements, adapter)))
 }
@@ -109,7 +117,7 @@ fn rule(
         )
         .map_err(|_| denied())?;
     if result.protected_credential_reference != config.credential_reference {
-        return Err(denied());
+        return Err(binding_denied(DeferredEventRefusal::CredentialMismatch));
     }
     Ok(result)
 }
@@ -290,6 +298,12 @@ pub(super) fn install(
         })?;
     }
     Ok(Some((intent_name, binding)))
+}
+
+fn binding_denied(reason: DeferredEventRefusal) -> PlatformError {
+    let mut error = denied();
+    error.details.push(reason.detail());
+    error
 }
 
 fn denied() -> PlatformError {

@@ -271,6 +271,51 @@ async fn configured_trigger_inspection_reports_original_caller_and_retires() {
     transaction_host_inspection(true).await;
 }
 
+#[tokio::test]
+async fn rejected_signed_host_inspection_retires_its_open_catalogs() {
+    let directory = TempDir::new().unwrap();
+    let mut settings = Box::pin(fixture::warm(&directory)).await;
+    settings
+        .state
+        .as_mut()
+        .unwrap()
+        .operations
+        .push(crate::config::state::OperationSettings {
+            tenant: latent_core::TenantId("tests".into()),
+            component: latent_core::ReleaseDigest(format!("sha256:{}", "a".repeat(64))),
+            publication: format!("publication:sha256:{}", "b".repeat(64))
+                .parse()
+                .unwrap(),
+            contract: "test:state/api@1.0.0".into(),
+            function: "save".into(),
+            deployment: "orders".into(),
+            route: None,
+            binding: "orders".into(),
+            companion_digest: format!("sha256:{}", "c".repeat(64)),
+            incarnation: 1,
+            result_policy: "owner".into(),
+            policies: vec!["state".into()],
+            entity: None,
+            deferred_http: None,
+            deferred_event: None,
+        });
+
+    let until = Instant::now() + settings.shutdown_grace();
+    arm();
+    let result = Box::pin(StandaloneNode::inspect_transaction_hosts(
+        settings,
+        tokio::runtime::Handle::current(),
+    ))
+    .await;
+    assert!(result.is_err());
+    let probe = take();
+    assert!(!probe.rollout.snapshot().worker_live);
+    assert!(probe.sampler.is_finished());
+    assert_eq!(probe.policy.retained_read_owners(), 0);
+    Box::pin(probe.finish(until)).await;
+    assert_eq!(probe.native.snapshot().unwrap().recovery.slots, 0);
+}
+
 async fn transaction_host_inspection(incoming: bool) {
     use latent_capabilities::namespace::{CallerScope, RecoverySelection};
 

@@ -53,10 +53,14 @@ pub use providers::StreamControlStatus;
 pub use providers::{ProviderDescriptor, ProviderShutdownReport};
 pub use rollouts::RolloutShutdownReport;
 pub use shutdown::ShutdownReport;
-pub(crate) use startup_observation::observe_startup;
 pub use startup_observation::StartupFailureReport;
+pub(crate) use startup_observation::{
+    admission_restart_floor_reason, deferred_event_binding_reason, observe_startup,
+};
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) use state::check_retained;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) use state::inspection::host_failure_reason as transaction_host_failure_reason;
 pub use state::StateRetirementReport;
 pub use state::{ConfiguredEventEffectInspection, ConfiguredHttpEffectInspection};
 pub use state::{
