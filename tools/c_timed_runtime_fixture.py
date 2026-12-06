@@ -17,6 +17,8 @@ MODES = tuple('timed-' + name + suffix for name in (
 SELECT_MODE = 'timed-select'
 READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
+RWLOCKS = ('timed-rwlock-shared-handoff', 'timed-rwlock-writer-handoff',
+           'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout')
 
 
 def prepare(directory: Path) -> Path:
@@ -30,7 +32,7 @@ def prepare(directory: Path) -> Path:
 
 
 def observation(value, mode):
-    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES) or type(value) is not str or len(value) > 160:
+    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
     if mode in READY_JOINS:
         limit = original.LIMITS['waits']
@@ -52,6 +54,12 @@ def observation(value, mode):
     if not (minimum <= timers <= original.LIMITS['timers'] and 2 <= waits <= original.LIMITS['waits']
             and 2 <= parked <= 3 and 0 < memory <= 32 * 1024 * 1024):
         raise ValueError('c-timed-real-owner-witness')
+    if mode in RWLOCKS:
+        concurrent = mode == 'timed-rwlock-shared-handoff'
+        if timers != (2 if concurrent else 1) or parked != (3 if concurrent else 2):
+            raise ValueError('c-timed-rwlock-original-owners')
+        return {'timers': timers, 'waits': waits, 'parkedTasks': parked, 'nativeMemoryBytes': memory,
+                'overlappingReaders': 2 if concurrent else 0, 'lockDestroyedAfterJoin': True}
     if mode in SEMAPHORES:
         if timers != 1:
             raise ValueError('c-timed-semaphore-exact-timer')
