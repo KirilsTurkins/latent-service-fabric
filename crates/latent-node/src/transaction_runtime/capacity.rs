@@ -7,17 +7,28 @@ use latent_core::{
     transaction_contract, ActivationBudget, HostMemoryReservation, PlatformError,
     PlatformErrorCode,
 };
+use latent_manifest::TransactionOperationMode;
 use std::sync::Arc;
 use std::time::Instant;
 
 const REQUEST_METADATA_BYTES: u64 = 2 * 1024 * 1024;
-const WORK_BYTES: u64 = 4 * transaction_contract::STAGED_BYTES as u64 + 16 * 1024 * 1024;
+// The read-only path never owns either of the state and intent staging sets.
+// It retains the bounded native view and read/authority/codec working set.
+const QUERY_WORK_BYTES: u64 = 16 * 1024 * 1024;
+const COMMAND_WORK_BYTES: u64 = 4 * transaction_contract::STAGED_BYTES as u64 + QUERY_WORK_BYTES;
+
+const fn work_bytes(mode: TransactionOperationMode) -> u64 {
+    match mode {
+        TransactionOperationMode::StrictCommand => COMMAND_WORK_BYTES,
+        TransactionOperationMode::FreshQuery => QUERY_WORK_BYTES,
+    }
+}
 const RESPONSE_BYTES: u64 = 8 * transaction_contract::VALUE_BYTES as u64 + 16 * 1024;
 
 /// The minimum actual global byte charge for one accepted ordinary request.
 pub(super) const fn minimum_ingress_bytes() -> u64 {
     REQUEST_METADATA_BYTES
-        + WORK_BYTES
+        + COMMAND_WORK_BYTES
         + RESPONSE_BYTES
         + latent_core::native_capacity::NATIVE_RESERVATION_METADATA_BYTES
 }
@@ -26,13 +37,14 @@ pub(super) fn reserve_ingress(
     owner: &NativeCapacityOwner,
     encoded_request_bytes: usize,
     deadline: Instant,
+    mode: TransactionOperationMode,
 ) -> Result<NativeReservation, PlatformError> {
     owner
         .reserve(
             NativeAdmissionClass::Ordinary,
             NativeReservationRequest {
                 request_bytes: request_bytes(encoded_request_bytes)?,
-                work_bytes: WORK_BYTES,
+                work_bytes: work_bytes(mode),
                 response_bytes: RESPONSE_BYTES,
             },
             deadline,
@@ -66,6 +78,7 @@ impl TransactionRetention {
         owner: &NativeCapacityOwner,
         envelope: &ActivationEnvelope,
         budget: &ActivationBudget,
+        mode: TransactionOperationMode,
     ) -> Result<Arc<Self>, PlatformError> {
         let deadline = budget.deadline().monotonic().ok_or_else(unavailable)?;
         // Both independently bounded state/intent staging sets, their encoded
@@ -74,18 +87,19 @@ impl TransactionRetention {
         // The frozen public response is bounded to two canonical value sizes.
         // Prepay the same four-copy/body/frame envelope required by Wire before
         // any native lookup or guest execution, including encoder metadata.
-        let native = reserve_ingress(owner, envelope.input.capacity(), deadline)?;
-        Self::from_ingress(owner, native, envelope, budget)
+        let native = reserve_ingress(owner, envelope.input.capacity(), deadline, mode)?;
+        Self::from_ingress(owner, native, envelope, budget, mode)
     }
 
     pub(super) fn validate_ingress(
         owner: &NativeCapacityOwner,
         native: &NativeReservation,
+        mode: TransactionOperationMode,
     ) -> Result<(), PlatformError> {
         if !native.is_from_owner(owner)
             || native.class() != NativeAdmissionClass::Ordinary
             || native.request_bytes() < REQUEST_METADATA_BYTES
-            || native.work_bytes() < WORK_BYTES
+            || native.work_bytes() < work_bytes(mode)
             || native.response_bytes() < RESPONSE_BYTES
         {
             return Err(unavailable());
@@ -98,8 +112,9 @@ impl TransactionRetention {
         native: NativeReservation,
         envelope: &ActivationEnvelope,
         budget: &ActivationBudget,
+        mode: TransactionOperationMode,
     ) -> Result<Arc<Self>, PlatformError> {
-        Self::validate_ingress(owner, &native)?;
+        Self::validate_ingress(owner, &native, mode)?;
         if native.request_bytes() < request_bytes(envelope.input.capacity())? {
             return Err(unavailable());
         }

@@ -340,7 +340,14 @@ Four release inventories are the hard retention ceiling.
 
 For an existing stateful installation, the candidate checks retained
 transaction formats after physical stop and before release selection. If that
-check refuses a rootless upgrade, use the independently verified candidate
+check refuses an upgrade of a running systemd service requested with
+`--start`, the installer verifies the original release, unit and retained store,
+then starts the still-selected original service and checks authenticated
+readiness. The candidate remains unselected, the upgrade returns an error, and
+its journal remains available for an explicit `--resume`. An originally stopped
+service stays stopped.
+
+For a refused rootless upgrade, use the independently verified candidate
 bootstrap to run the still-selected original release explicitly.
 
 ```bash
