@@ -13,10 +13,12 @@ assert.ok(bytes.length <= 32768);
 const config = JSON.parse(bytes);
 assert.equal(config.schemaVersion, 'latent.stateful-reference.browser-input.v1');
 assert.match(config.origin, /^http:\/\/stateful\.localhost:19092$/);
-assert.ok(['single-backend', 'six-backend-matrix'].includes(config.scope));
 const languages = ['rust', 'c', 'typescript', 'go', 'java', 'dotnet'];
-assert.ok(Array.isArray(config.backends) && [1, 6].includes(config.backends.length));
-assert.equal(config.backends.length, config.scope === 'single-backend' ? 1 : 6);
+const backendCounts = new Map([
+  ['single-backend', [1]], ['partial-backend-matrix', [2, 3, 4, 5]], ['six-backend-matrix', [6]],
+]);
+assert.ok(Array.isArray(config.backends) && backendCounts.get(config.scope)?.includes(config.backends.length),
+  'backend count must match the declared scope');
 assert.equal(new Set(config.backends.map(row => row.language)).size, config.backends.length);
 assert.ok(config.backends.every(row => languages.includes(row.language)));
 if (config.scope === 'six-backend-matrix') assert.deepEqual(config.backends.map(row => row.language).sort(), [...languages].sort());

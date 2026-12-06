@@ -62,12 +62,18 @@ class StatefulReferenceConductor(unittest.TestCase):
         matrix["backends"] = [{"language": language, "entities": copy.deepcopy(source["backends"][0]["entities"])}
                               for language in conductor.BUILD_TYPES]
         self.assertEqual(len(validate_inputs(matrix)[1]), 6)
+        for count in range(2, 6):
+            partial = dict(matrix, scope="partial-backend-matrix", backends=matrix["backends"][:count])
+            self.assertEqual(len(validate_inputs(partial)[1]), count)
         changes = []
         missing = copy.deepcopy(matrix); missing["backends"].pop(); changes.append(missing)
         duplicate = copy.deepcopy(matrix); duplicate["backends"][1]["language"] = duplicate["backends"][0]["language"]; changes.append(duplicate)
         omitted = copy.deepcopy(source); del omitted["backends"][0]["entities"]["bob"]; changes.append(omitted)
         unexpected = dict(source, permissions="synthetic-not-a-grant"); changes.append(unexpected)
         escaped = dict(source, node="/public/node\x00other"); changes.append(escaped)
+        changes.extend(dict(matrix, scope="partial-backend-matrix", backends=matrix["backends"][:count])
+                       for count in (1, 6))
+        changes.append(dict(duplicate, scope="partial-backend-matrix", backends=duplicate["backends"][:2]))
         for candidate in changes:
             with self.subTest(candidate=candidate["scope"]), self.assertRaises(RuntimeError):
                 validate_inputs(candidate)

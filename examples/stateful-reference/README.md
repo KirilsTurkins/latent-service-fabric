@@ -208,12 +208,15 @@ and actual command records before treating the browser receipt as qualification.
 `tools/run_stateful_reference_browser.py --inputs ../private-conductor.json
 --output ../browser-evidence` coordinates that journey on the preinstalled
 ordinary node. The private input uses schema
-`latent.stateful-reference.conductor-input.v1`, the declared single-backend or
-six-backend scope, the actual `latent` executable, protected operator/Alice client
+`latent.stateful-reference.conductor-input.v1`, the actual `latent` executable,
+protected operator/Alice client
 configurations, the pinned Node executable, and the browser inputs above. Each
 backend entry has its language and two `entities` entries, `alice` and `bob`;
 each supplies the ordinary assembled build directory, its actual admitted
 publication, result/state policy identities and exact installed deployment grants.
+Set the scope to `single-backend` for one language, `partial-backend-matrix` for
+two to five distinct languages, or `six-backend-matrix` for all six. The browser
+and conductor preserve the declared scope in their receipts.
 Apply those deployments and configure their state operations before starting the
 node. The conductor verifies each selected deployment and switches its HTTP
 triggers while the node retains the deployments captured at startup. It keeps
