@@ -20,7 +20,7 @@ const zoomReflow = [];
 const illustrations = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
 
-async function visit(page, url) {
+async function visitSite(page, url) {
   assert.equal((await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 15000})).status(), 200);
   await waitForHydration(page);
 }
@@ -138,7 +138,7 @@ try {
           await assertFocus(page);
           await page.keyboard.press('Space');
           assert.equal(await checkbox.isChecked(), false);
-          await visit(page, `${prefix}/components/`);
+          await visitSite(page, `${prefix}/components/`);
           let keyboardStops = 0;
           for (let step = 0; step < 32; step += 1) {
             await page.keyboard.press('Tab');
@@ -162,15 +162,15 @@ try {
           await page.keyboard.press('Enter');
           await page.emulateMedia({colorScheme: mode});
           assert.equal(await page.locator('html').getAttribute('data-theme'), mode);
-          await visit(page, `${prefix}/`);
+          await visitSite(page, `${prefix}/`);
           assertTextContrast(await textSamples(page));
           await screenshot(page, `${variant}-${mode}-home`);
-          await visit(page, `${prefix}/docs/architecture/overview/`);
+          await visitSite(page, `${prefix}/docs/architecture/overview/`);
           assertTextContrast(await textSamples(page));
           const overviewDiagrams = [...inventory.outputs, ...inventory.maintained].filter(entry => entry.consumers.includes('docs/architecture/overview.md'));
           assert.equal(await page.locator('article img').count(), overviewDiagrams.length);
           for (const entry of overviewDiagrams) assert.equal(await page.locator(`article img[src$="/${path.basename(entry.path)}"]`).count(), 1);
-          await visit(page, `${prefix}/docs/development/website/`);
+          await visitSite(page, `${prefix}/docs/development/website/`);
           await page.locator('.docusaurus-mermaid-container svg').waitFor({state: 'visible'});
           assert.equal(await page.locator('.docusaurus-mermaid-container foreignObject').count(), 0);
           const mermaid = await page.locator('.docusaurus-mermaid-container').evaluate(element => ({color: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor}));
@@ -183,7 +183,7 @@ try {
             assertColorPair(color, palette.modes.dark.raised);
           }
           await page.locator('.docusaurus-mermaid-container').screenshot({path: path.join(directory, `${variant}-${mode}-mermaid.png`), animations: 'disabled'});
-          await visit(page, `${prefix}/components/`);
+          await visitSite(page, `${prefix}/components/`);
           await page.setViewportSize({width: 390, height: 844});
           await assertReflow(page);
           assertTextContrast(await textSamples(page, 'main'));
@@ -228,7 +228,8 @@ try {
           if (entry.source) assert.ok(original);
           const beforeAfter = [];
           for (const [label, selected] of [...(original ? [['before', original]] : []), ['after', asset]]) {
-            await visit(page, `${prefix}${assetRoute(selected)}`);
+            const svgResponse = await page.goto(`${prefix}${assetRoute(selected)}`, {waitUntil: 'load', timeout: 15000});
+            assert.equal(svgResponse.status(), 200);
             const geometry = await page.evaluate(() => {
               const svg = document.querySelector('svg');
               const viewBox = svg.viewBox.baseVal;
