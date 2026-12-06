@@ -16,12 +16,12 @@
     },
     "host-recognition": {
       "path": "crates/latent-core/src/host_profile.rs",
-      "digest": "sha256:6e193ecac87e3c613a1d4a4ef2c6d2ec9a0de8dd72dd3c83fefc123c489bf141",
+      "digest": "sha256:d93fb38aed551846702bf6e2ef4bc8ce09a900aa830fc39f24dfa8de02c9dba2",
       "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "native-surface": {
       "path": "crates/latent-wasmtime/src/surface.rs",
-      "digest": "sha256:6ee216088ad03cc406a85d16aefd872243b86274ec50e3c3f43658cc9c2c5e60",
+      "digest": "sha256:b3f356eafec8e5d0cb7686774b00b47c18fcc4e3d265897ae5e44254ff9cfed2",
       "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "provider-configuration": {
@@ -86,7 +86,7 @@
     },
     "structural-packaging": {
       "path": "crates/latent-packaging/src/semantics/host.rs",
-      "digest": "sha256:55781b4ca3cfb3cd8d429835939ec18853601ff0a41b348d5431f6ec28abba86",
+      "digest": "sha256:ea5c6713cb01739082f2d1d8e9845007718080ff03f9b8d5bfc824915f045c5c",
       "commit": "07ed5dc85ec2ed54f40c625ad7620624ec9a207f"
     },
     "structural-engine-profile": {
