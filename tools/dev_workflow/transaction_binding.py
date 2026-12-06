@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import paths
-from .common import MAX_DOCUMENT, decode, members, require, sha
+from .common import MAX_DOCUMENT, decode, digest, members, require, sha
 
 MAX_BINDING = 128 * 1024
 HOST_ABI_DIGEST = "sha256:3b85f790f85ab23d36e492d7bd4a04a1b8aab87fc6f67dd7d7498bcf28129d35"
@@ -21,7 +21,7 @@ def identity(value: object) -> str:
     return value
 
 
-def validate(raw: bytes, *, capsule: str, deployment: str, binding: str) -> dict:
+def validate(raw: bytes, *, capsule: str, deployment: str, binding: str | None = None) -> dict:
     value = members(decode(raw, MAX_BINDING), {"apiVersion", "kind", "capsule", "deployment", "binding",
         "profile", "hostAbiDigest", "namespace", "stateSchema", "operations"})
     require(value["apiVersion"] == "latent.dev/v1" and value["kind"] == "TransactionBinding",
@@ -30,7 +30,8 @@ def validate(raw: bytes, *, capsule: str, deployment: str, binding: str) -> dict
             "transaction-binding-profile")
     for key in ("capsule", "deployment", "binding", "namespace"):
         identity(value[key])
-    require((value["capsule"], value["deployment"], value["binding"]) == (capsule, deployment, binding),
+    require(value["capsule"] == capsule and value["deployment"] == deployment
+            and (binding is None or value["binding"] == binding),
             "transaction-binding-link-mismatch")
     sha(value["stateSchema"])
     require(isinstance(value["operations"], list) and 0 < len(value["operations"]) <= 128,
@@ -44,6 +45,25 @@ def validate(raw: bytes, *, capsule: str, deployment: str, binding: str) -> dict
                 and operation["operation"] not in names, "transaction-binding-operations")
         names.add(operation["operation"])
     return value
+
+
+def require_installation(case: dict, tenant: str, deployed: dict, configuration: dict, companion: bytes) -> None:
+    if "transactionCommand" in case:
+        scope, mode, label = case["transactionCommand"], "strict-command", "transaction-command"
+    else:
+        scope, mode, label = case["transactionQuery"], "fresh-query", "transaction-query"
+    declaration = validate(companion, capsule=case["service"], deployment=deployed["deployment"])
+    require(scope["namespace"] == declaration["namespace"] and any(
+        item["operation"] == case["function"] and item["mode"] == mode
+        for item in declaration["operations"]), f"{label}-scenario-outside-signed-companion")
+    expected = {"tenant": tenant, "contract": case["contract"], "function": case["function"],
+                "deployment": deployed["deployment"], "publication": deployed["publication"],
+                "componentDigest": deployed["componentDigest"], "companionDigest": digest(companion),
+                "binding": declaration["binding"], "incarnation": int(scope["incarnation"]),
+                "entity": scope.get("entity"), "route": scope.get("route")}
+    installed = configuration.get("operations", [])
+    matches = [row for row in installed if all(row.get(key) == value for key, value in expected.items())]
+    require(len(matches) == 1, f"{label}-scenario-installation-mismatch")
 
 
 def check_package(source: Path, artifacts: dict, capsule: dict) -> None:

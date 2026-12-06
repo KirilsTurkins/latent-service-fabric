@@ -206,8 +206,10 @@ version-2 state configuration. Set `requires` to include `transactional-state`
 and set `transactionQuery` to the intended `namespace` and exact decimal
 string `incarnation`. The optional `route`, `entity`, and
 `minimumViewVersion` select the original route, entity and padded base64
-view version. The runner uses the currently admitted deployment and its
-configured read authority. Keep the captured namespace incarnation in the
+view version. Before sending the query, the runner matches the declared
+fresh-query operation against the captured signed companion and the installed
+publication, route, entity, and namespace incarnation. The node still applies
+its current read authority. Keep the captured namespace incarnation in the
 scenario and explicitly update it after provisioning a different namespace.
 The distributed template selects incarnation `"1"` for its first namespace.
 Configure the node's Phase 4 storage and runtime first. In a disposable test
