@@ -10,3 +10,6 @@
         let value = result_receive.recv().map_err(|e| e.to_string())?;
         return Ok(format!("outside-timed-workers:{value}"));
     }
+    if name == "scoped" {
+        return Ok(application_dependency::scoped_workers());
+    }

@@ -1,4 +1,6 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::sync::{mpsc, Condvar, Mutex};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
@@ -44,4 +46,54 @@ impl Exchange {
         *guard = 50 + LOCAL.get();
         self.changed.notify_one();
     }
+}
+
+struct OnWorkerExit(Arc<AtomicUsize>);
+
+impl Drop for OnWorkerExit {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+thread_local! {
+    static ON_EXIT: RefCell<Option<OnWorkerExit>> = const { RefCell::new(None) };
+}
+
+/// Borrow the caller's stack across two scoped workers and a channel rendezvous.
+pub fn scoped_workers() -> String {
+    let mut samples = [2_u32, 3, 7];
+    let (first, last) = samples.split_at_mut(2);
+    let exited = Arc::new(AtomicUsize::new(0));
+    let caller = thread::current().id();
+    let joined = thread::scope(|scope| {
+        let (entered, observed) = mpsc::sync_channel(0);
+        let (release, advance) = mpsc::sync_channel(0);
+        let counter = Arc::clone(&exited);
+        let worker = thread::Builder::new()
+            .name(String::from("samples"))
+            .spawn_scoped(scope, move || {
+                assert_eq!(thread::current().name(), Some("samples"));
+                ON_EXIT.with(|slot| {
+                    assert!(slot.borrow_mut().replace(OnWorkerExit(counter)).is_none());
+                });
+                entered.send(thread::current().id()).unwrap();
+                let factor = advance.recv().unwrap();
+                for sample in first.iter_mut() {
+                    *sample = *sample * factor + 1;
+                }
+                first.iter().sum::<u32>()
+            })
+            .unwrap();
+        assert_ne!(observed.recv().unwrap(), caller);
+        assert_eq!(exited.load(Ordering::SeqCst), 0);
+        release.send(3).unwrap();
+        let sum = worker.join().unwrap();
+        assert_eq!(exited.load(Ordering::SeqCst), 1);
+        // Returning from scope joins this second worker even without its handle.
+        scope.spawn(move || last[0] += sum);
+        sum
+    });
+    let count = exited.load(Ordering::SeqCst);
+    format!("joined={joined}, samples={samples:?}, TLS drops={count}")
 }

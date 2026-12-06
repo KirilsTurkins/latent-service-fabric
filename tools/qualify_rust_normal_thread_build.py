@@ -35,7 +35,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
     result = commands.run('native-worker-result', binary)
     expected = 88 if project == 'waits' else 126
     require(result == f'{expected}\n'.encode(), 'rust-thread-reference-result')
-    return {'source': captured['source'], 'result': expected, 'commands': commands.records}
+    record = {'source': captured['source'], 'result': expected, 'commands': commands.records}
+    if project == 'waits':
+        scoped = commands.run('native-scoped-borrowed-workers', binary, 'scoped').decode().strip()
+        require(scoped == 'joined=17, samples=[7, 10, 24], TLS drops=1', 'rust-scoped-worker-reference-result')
+        record['scopedWorkerResult'] = scoped
+    return record
 
 
 def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='outside'):
@@ -80,9 +85,10 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
                 '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
                 '--standard-runtime', work / 'std')
             stage = 'signed-node'
-            node = run_normal(package, tools, output / 'node', pool_result=expected)
-            require(node['status'] == 'passed' and len(node['programme']) == 5,
-                    'rust-normal-authoring-all-five-signed-cases')
+            scoped = native_reference.get('scopedWorkerResult') if native_reference else None
+            node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped)
+            require(node['status'] == 'passed' and len(node['programme']) == (7 if scoped else 5),
+                    'rust-normal-authoring-signed-cases')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,
                 'capturedRuntimeArtifact': capture['runtimeArtifact'], 'projectLimits': project['limits'],

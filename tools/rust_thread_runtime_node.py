@@ -149,7 +149,7 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     return _execute(artifact, native, output, component, projection, SERVICE, CASES)
 
 
-def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str):
+def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str, scoped_result: str | None = None):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -172,6 +172,9 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str):
             'rust-thread-normal-authoring-materials')
     cases = tuple((argument, activation, code, pool_result if argument == 'pools' else result)
                   for argument, activation, code, result in CASES)
+    if scoped_result is not None:
+        cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
+                  ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
     return _execute(artifact, native, output, component, projection, name, cases)
 
 
