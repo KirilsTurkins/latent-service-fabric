@@ -89,13 +89,29 @@ async fn protected_reclamation_removes_only_the_selected_original_payload() {
             epoch: 1,
         },
     ));
-    fixture.reseal(Action::InspectPayloadOwners {
+    let inspect = || Action::InspectPayloadOwners {
         digest: blob.digest.0.clone(),
         size_bytes: blob.size_bytes,
         media_type: blob.media_type.clone(),
         cursor: None,
         review_reclamation: true,
-    });
+    };
+    let reader = blobs.open_read(&tenant, &blob, &|| Ok(())).unwrap();
+    fixture.reseal(inspect());
+    let held = super::super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap();
+    assert_eq!(held["owners"], json!([]));
+    assert!(held["reclaimToken"].is_null());
+    fixture.idle().await;
+    fixture.reseal(Action::InspectRetiredPayloads { cursor: None });
+    let held = super::super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap();
+    assert_eq!(held["candidates"], json!([]));
+    drop(reader);
+    fixture.idle().await;
+    fixture.reseal(inspect());
     let inspected =
         super::super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
             .await
@@ -112,7 +128,7 @@ async fn protected_reclamation_removes_only_the_selected_original_payload() {
         listed["candidates"],
         json!([{
             "digest": blob.digest.0,
-        "sizeBytes": 7,
+            "sizeBytes": 7,
             "mediaType": "text/plain",
             "reclaimToken": token,
         }])

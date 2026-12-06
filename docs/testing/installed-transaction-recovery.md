@@ -115,10 +115,10 @@ to discover candidates or `inspect-payload-owners` with `reviewReclamation: true
 for a known object. Each discovery call visits up to 16 durable ownership heads.
 Follow `nextCursor` even if `candidates` is empty. Restart from the first page if
 the namespace view, tenant generation or checkpoint changes. A present
-`reclaimToken` identifies the object's physical generation
-and a known durable reference history with zero remaining owners. An object
-with any state, result, effect or snapshot owner, or without a known ownership
-history, has no token. The protected `reclaim-retired-payload` permission
+`reclaimToken` identifies the object's physical generation and a known
+reference history with zero remaining owners and no active reader or
+provisional pin at inspection. Once pins retire, repeat the inspection to
+find the eligible object. The protected `reclaim-retired-payload` permission
 authorizes physical maintenance of that tenant's installed local payload
 provider. Copy `view` into `expectedView` and use the exact inspected token and
 payload selector. The recovery worker checks the latest reference history and
