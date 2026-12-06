@@ -7,6 +7,8 @@ from tools.c_guest.bindings import digest
 from tools.rust_capsule_project import read_file, read_json
 
 PROFILE = 'c-context144-sync-cooperative-v1'
+LARGE_LIBRARY_PROFILE = 'c-context144-sync-cooperative-large-library-v1'
+PROFILES = (PROFILE, LARGE_LIBRARY_PROFILE)
 DEFAULT = 'single-threaded'
 IMPORTS = ('latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0')
 RECIPE = ('tools/c_guest/threading.py',)
@@ -203,9 +205,17 @@ def timed_alias_response(sdk):
 
 def selected(project):
     profile = project.get('threadingProfile', DEFAULT)
-    if type(profile) is not str or profile not in (DEFAULT, PROFILE):
+    if type(profile) is not str or profile not in (DEFAULT, *PROFILES):
         raise ValueError('unsupported-c-threading-profile')
-    return profile == PROFILE
+    return profile in PROFILES
+
+
+def bind_command(profile):
+    if profile == PROFILE:
+        return '--c-thread-bind-v1'
+    if profile == LARGE_LIBRARY_PROFILE:
+        return '--c-thread-bind-large-library-v1'
+    raise ValueError('unsupported-c-threading-profile')
 
 
 def libc_inputs(zig):

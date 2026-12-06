@@ -197,6 +197,14 @@ class Isolation:
                     "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER", "LSF_CAPTURED_ZIG"):
             if key in environment:
                 command += ["--setenv", key, environment[key]]
+        if 'wasi-sdk-29-wasip2-c' in self.distributions:
+            from tools.rust_compiler_environment import TARGET_C_DISTRIBUTION, TARGET_C_PATHS, TARGET_C_TOOLS
+            root = self.distributions[TARGET_C_DISTRIBUTION]
+            for key, owner in TARGET_C_PATHS.items():
+                target = root / TARGET_C_TOOLS[owner]
+                if self.tools.get(owner) != target or environment.get(key) != str(target):
+                    raise DependencyError('wasi-target-c-tool-selection')
+                command += ['--setenv', key, str(target)]
         go_fixed = {"GOTOOLCHAIN": "local", "GOWORK": "off", "GOENV": "off", "CGO_ENABLED": "0",
                     "GOPROXY": "off", "GOSUMDB": "off", "GOOS": "wasip1", "GOARCH": "wasm"}
         for key, expected in go_fixed.items():

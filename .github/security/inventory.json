@@ -24,7 +24,7 @@
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj",
       "reason": "Compiler-only helper with no PackageReference; its digest-pinned Mono.Cecil assembly belongs to the scanned Microsoft.NET.ILLink.Tasks 10.0.0 graph in sdk/dotnet-guest/probes/smoke/packages.lock.json.",
-      "sha256": "aece2967bedd46e2540c797f977db18bf2383a1dbe198004f46d546e310800f7"
+      "sha256": "e3fad71faabbb15be837c9661a8c9cf394f98123009b289112b228200bf3acba"
     },
     {
       "kind": "cargo",
@@ -71,7 +71,7 @@
     {
       "absent_when_directory_missing": "examples/framework-compatibility",
       "derived_libraries": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -89,8 +89,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "eceb8e96682bdcacbfc6346a4c412c215e5e2a929624f561baf16ad79cfdfb3a",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "lock_sha256": "94c523aa29220e2b7c9596bea197ce3a017d944b9be4482a726af11da9e790e2",
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "examples/framework-compatibility/package-lock.json",
@@ -99,7 +99,7 @@
     {
       "absent_when_directory_missing": "website",
       "derived_libraries": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
         "libraries": {
           "braces": {
             "integrity": "sha512-CIkqEUBCvkYNTPw2CazoGD9KYwYMmR4nrCdhfFx+ChUFj2o8r2X0U46IGbHVu0/YpdYC/dd69dibeJ64RZgwdw==",
@@ -117,8 +117,8 @@
             "integrity": "sha512-w9M3UphEGYK/Zn9kkYnPVw7NnQyxE3T7gIcqBv3m4/Fe+LAhnAPZBwgYCqj0/orv2GagYhPGa2OMjqdzp7G0Lg=="
           }
         },
-        "lock_sha256": "ecaa0b6c9a0142a103555cc7869e81a3fa4f312815d55e7107d4413ff75df797",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "lock_sha256": "859d630366528440129bd08813f53529cfb815ae01c1e87c426b0976396d258a",
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "website/package-lock.json",
@@ -128,10 +128,10 @@
       "absent_when_directory_missing": "website/toolchain",
       "bundled_package": "npm",
       "derived_bundle": {
-        "builder_sha256": "33eab91062c4710645692411b4e034216e76d78b19743d1101fb043b51b2b95f",
-        "integrity": "sha512-eD0zOCiJqdCLH2G0GYnzsQGpMQu9B4lj5ttS9mbFwpPMncErSL6f6XDnokpCk+h5lYJBICyJSiBZbVUTZKCwaA==",
-        "lock_sha256": "94bd6c0c1dee5e1fa778e86475c1aefc023600060b2d4e13a2591a9fcfa8a459",
-        "source_sha256": "e8f1498c9cadf9d7fd718817b6f5025887fe5cbfb265d037abefc9d5659400f3"
+        "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
+        "integrity": "sha512-BHczGp74HoQYGKfWro6mc1V3zwx64ozlEwtmSV8cfYwgd+ONqirVvgp8syHaEDX5WXkxC0ePp9OyxtBnr12bPA==",
+        "lock_sha256": "28a6d39df9e972c50279fa3b6e90ade8ea04b765fd54b3443226c53f09e8eed4",
+        "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c"
       },
       "kind": "npm",
       "lock": "website/toolchain/package-lock.json",
@@ -291,6 +291,26 @@
       "lock": "sdk/rust-standard-runtime/stack-transform/Cargo.lock",
       "manifest_sha256": "e826ae7bf938714a00d35134981eed60b2f814b88a34d30c240911eaac879e0d",
       "path": "sdk/rust-standard-runtime/stack-transform/Cargo.toml"
+    },
+    {
+      "absent_when_directory_missing": "sdk/rust-wasi-socket",
+      "isolated": true,
+      "kind": "cargo",
+      "lock": "sdk/rust-wasi-socket/Cargo.lock",
+      "manifest_sha256": "b3072a864f56aadaa57194b7dd39f554f55bb1c1c6a55869799b06bc97be0bf0",
+      "path": "sdk/rust-wasi-socket/Cargo.toml.in"
+    },
+    {
+      "absent_when_directory_missing": "tools/fixtures/rust-lettre",
+      "kind": "cargo-lock-template",
+      "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
+      "sha256": "64967865951eb8ffe856b101bb90701a3bcc1f8031833212bb3f6c8421989a09"
+    },
+    {
+      "absent_when_directory_missing": "tools/fixtures/rust-lettre/starttls",
+      "kind": "cargo-lock-template",
+      "path": "tools/fixtures/rust-lettre/starttls/Cargo.lock.in",
+      "sha256": "35a36c1c336c316da4d7d6f937bfe5cf1f291e81d3318dd4394dbc07d2d03d4c"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",

@@ -56,6 +56,24 @@ def prepared_native(prepared: Path) -> tuple[dict, dict]:
         'nativeProducts': {name: file_identity(binary, 512 * 1024 * 1024) for name, binary in products.items()}}
 
 
+def stage_native(products, destination, expected=None):
+    """Materialize verified executables from an artifact whose Unix modes may be lost."""
+    require(set(products) == set(PRODUCTS), 'typescript-library-native-product-names')
+    if expected is None:
+        expected = {name: file_identity(path, 512 * 1024 * 1024) for name, path in products.items()}
+    require(set(expected) == set(PRODUCTS), 'typescript-library-native-identity-names')
+    selected = fresh(destination)
+    binaries = {}
+    for name in PRODUCTS:
+        path = selected / name
+        shutil.copyfile(products[name], path)
+        require(file_identity(path, 512 * 1024 * 1024) == expected[name],
+                'typescript-library-native-capture-changed')
+        path.chmod(0o700)
+        binaries[name] = path
+    return binaries
+
+
 def capture(root: Path) -> dict:
     app = create(root / 'application', 'greeting')
     sdk = (app / 'sdk-lock.json').read_bytes()
@@ -212,13 +230,8 @@ def main(argv=None) -> int:
                     'typescript-library-native-and-compiler-inputs-required')
             products = {name: args.native_directory / name for name in PRODUCTS}
             native_identity = ordinary_tuple(args.native_tuple, products)
-        selected = fresh(root / 'selected-native')
-        for name, original in products.items():
-            shutil.copyfile(original, selected / name)
-            (selected / name).chmod(0o700)
-        require(all(file_identity(selected / name, 512 * 1024 * 1024)
-                    == file_identity(original, 512 * 1024 * 1024) for name, original in products.items()),
-                'typescript-library-native-capture-changed')
+        selected = root / 'selected-native'
+        stage_native(products, selected, native_identity.get('nativeProducts'))
         stage = 'negative-inputs'
         negative = negative_inputs(app)
         stage = 'offline-component'

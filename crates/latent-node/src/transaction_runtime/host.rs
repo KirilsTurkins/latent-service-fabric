@@ -59,6 +59,37 @@ impl StateTransactionHost {
             }
         }
     }
+
+    #[cfg(target_os = "linux")]
+    fn capture_payload(
+        &self,
+        value: Option<&Value>,
+        owner: RetainedTransfer,
+    ) -> Result<super::local_payloads::PendingAttachment, StateFailure> {
+        let payload = owner.into_owner::<latent_commit::atomic::CapturedLocalPayload>()?;
+        if let Some(value) = value {
+            payload
+                .verify_inline_value(value)
+                .map_err(|_| StateFailure::InvalidValue)?;
+        }
+        let publication = &self
+            .staging_identity
+            .as_ref()
+            .ok_or(StateFailure::WrongMode)?
+            .publication_id;
+        let original = payload.with_session(|session| {
+            if !session.matches_activation(&self.activation)
+                || session.tenant() != &self.scope.tenant
+                || !session.uses_publication(publication)
+            {
+                return Err(StateFailure::PermissionDenied);
+            }
+            session
+                .reserve_resource_table(4096)
+                .map_err(|_| StateFailure::WriteBudgetExhausted)
+        })?;
+        Ok(super::local_payloads::PendingAttachment { payload, original })
+    }
 }
 impl TransactionHost for StateTransactionHost {
     fn observe_host_result(&self, disposition: latent_executor::HostResultDisposition) {
@@ -301,102 +332,255 @@ impl TransactionHost for StateTransactionHost {
             }
             check_key(&key)?;
             value.validate().map_err(|_| StateFailure::InvalidValue)?;
+            #[cfg(target_os = "linux")]
+            let pending = self.local_payloads.clone();
             self.access(
                 "put",
                 key.len() + value_bytes(&value),
                 0,
-                move |session, view| session.put(view, key, value, |_, _| Ok(())),
+                move |session, view| {
+                    #[cfg(target_os = "linux")]
+                    if let Some(pending) = pending {
+                        return pending
+                            .lock()
+                            .map_err(|_| latent_state::session::StateError::Unavailable)?
+                            .write(session, view, key, Some(value), None);
+                    }
+                    session.put(view, key, value, |_, _| Ok(()))
+                },
             )
             .await
         })
     }
+
+    #[cfg(target_os = "linux")]
+    fn put_retained<'a>(
+        &'a self,
+        key: Vec<u8>,
+        value: Value,
+        owner: RetainedTransfer,
+    ) -> BoxFuture<'a, Result<(), StateFailure>> {
+        Box::pin(async move {
+            if self.mode != Mode::Command {
+                return Err(StateFailure::WrongMode);
+            }
+            self.check_live()?;
+            check_key(&key)?;
+            let pending = self
+                .local_payloads
+                .clone()
+                .ok_or(StateFailure::UnsupportedVersion)?;
+            let attachment = self.capture_payload(Some(&value), owner)?;
+            self.access(
+                "put",
+                key.len() + value_bytes(&value),
+                0,
+                move |session, view| {
+                    pending
+                        .lock()
+                        .map_err(|_| latent_state::session::StateError::Unavailable)?
+                        .write(session, view, key, Some(value), Some(attachment))
+                },
+            )
+            .await
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn finish_retained_payloads(&self, owner: RetainedTransfer) -> Result<bool, StateFailure> {
+        let retired =
+            owner.into_owner::<latent_capabilities::broker::RetiredCapabilitySession>()?;
+        self.local_payloads
+            .as_ref()
+            .ok_or(StateFailure::UnsupportedVersion)?
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .finish_guest(retired)
+    }
+
+    fn defer_guest_cleanup(
+        &self,
+        check: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Result<(), StateFailure> {
+        if self.mode != Mode::Command || !self.guest_closed.load(Ordering::Acquire) {
+            return Err(StateFailure::PermissionDenied);
+        }
+        let mut slot = self
+            .deferred_guest_cleanup
+            .try_lock()
+            .map_err(|_| StateFailure::Unavailable)?;
+        if slot.is_some() {
+            return Err(StateFailure::PermissionDenied);
+        }
+        *slot = Some(check);
+        Ok(())
+    }
+
+    fn finish_deferred_cleanup(&self) -> bool {
+        let check = self
+            .deferred_guest_cleanup
+            .try_lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        check.is_some_and(|check| check())
+    }
+
     fn delete(&self, key: Vec<u8>) -> BoxFuture<'_, Result<(), StateFailure>> {
         Box::pin(async move {
             if self.mode != Mode::Command {
                 return Err(StateFailure::WrongMode);
             }
             check_key(&key)?;
+            #[cfg(target_os = "linux")]
+            let pending = self.local_payloads.clone();
             self.access("delete", key.len(), 0, move |session, view| {
+                #[cfg(target_os = "linux")]
+                if let Some(pending) = pending {
+                    return pending
+                        .lock()
+                        .map_err(|_| latent_state::session::StateError::Unavailable)?
+                        .write(session, view, key, None, None);
+                }
                 session.delete(view, key, |_, _| Ok(()))
             })
             .await
         })
     }
     fn stage(&self, intent: Intent) -> BoxFuture<'_, Result<u32, IntentFailure>> {
-        Box::pin(async move {
-            if self.mode != Mode::Command {
-                return Err(IntentFailure::WrongMode);
-            }
-            self.check_live().map_err(intent_state_error)?;
-            contract::identity(&intent.binding).map_err(|_| IntentFailure::InvalidBinding)?;
-            contract::identity(&intent.operation).map_err(|_| IntentFailure::InvalidOperation)?;
-            intent
-                .payload
-                .validate()
-                .map_err(|_| IntentFailure::InvalidPayload)?;
-            let bytes = value_bytes(&intent.payload)
-                + intent.binding.len()
-                + intent.operation.len()
-                + 16_384;
-            let mut session = self
-                .session
-                .lock()
-                .map_err(|_| IntentFailure::Unavailable)?;
-            let payload = &mut session.as_mut().ok_or(IntentFailure::Unavailable)?.payload;
-            let sequence =
-                u32::try_from(payload.intents.len()).map_err(|_| IntentFailure::CountLimit)?;
-            if sequence >= self.budget().granted().effect_count.min(128) {
-                return Err(IntentFailure::CountLimit);
-            }
-            let reserved = self
-                .budget()
-                .reserve_group(&[
-                    (BudgetDimension::EffectCount, 1),
-                    (BudgetDimension::StateWriteBytes, bytes as u64),
-                ])
-                .map_err(|error| intent_budget_error(&error))?;
-            let context = self.context.as_ref().ok_or(IntentFailure::WrongMode)?;
-            let effects = self
-                .effects
-                .as_ref()
-                .ok_or(IntentFailure::UnsupportedProfile)?;
-            let mut captured = None;
-            let time = self.time.sample();
-            if intent
-                .expires_at_unix_millis
-                .is_some_and(|expires| expires <= time.unix_millis)
-            {
-                return Err(IntentFailure::InvalidExpiry);
-            }
-            self.authorization
-                .authorize_intent(&intent.binding, &intent.operation, bytes, || {
-                    captured = Some(context.capture(
-                        sequence,
-                        latent_commit::atomic::StagedIntent {
-                            binding: intent.binding.clone(),
-                            operation: intent.operation.clone(),
-                            payload: intent.payload,
-                            expires_at_millis: intent.expires_at_unix_millis,
-                        },
-                        effects,
-                        time,
-                    ));
-                    Ok(())
-                })
-                .map_err(|_| IntentFailure::PermissionDenied)?;
-            let captured = captured
-                .ok_or(IntentFailure::Unavailable)?
-                .map_err(intent_capture_error)?;
-            reserved
-                .commit()
-                .map_err(|error| intent_budget_error(&error))?;
-            payload.intents.push(captured);
-            self.observe_staging(payload);
-            Ok(sequence)
-        })
+        Box::pin(async move { self.stage_intent(intent, None) })
     }
+
+    #[cfg(target_os = "linux")]
+    fn stage_retained(
+        &self,
+        intent: Intent,
+        owner: RetainedTransfer,
+    ) -> BoxFuture<'_, Result<u32, IntentFailure>> {
+        Box::pin(async move { self.stage_intent(intent, Some(owner)) })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn retain_result(&self, owner: RetainedTransfer) -> Result<(), StateFailure> {
+        if self.mode != Mode::Command {
+            return Err(StateFailure::WrongMode);
+        }
+        self.check_live()?;
+        let attachment = self.capture_payload(None, owner)?;
+        self.local_payloads
+            .as_ref()
+            .ok_or(StateFailure::UnsupportedVersion)?
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .insert_result(attachment)
+    }
+
     fn finish_guest_access(&self) {
         self.guest_closed.store(true, Ordering::Release);
+    }
+}
+
+impl StateTransactionHost {
+    fn stage_intent(
+        &self,
+        intent: Intent,
+        owner: Option<RetainedTransfer>,
+    ) -> Result<u32, IntentFailure> {
+        if self.mode != Mode::Command {
+            return Err(IntentFailure::WrongMode);
+        }
+        self.check_live().map_err(intent_state_error)?;
+        contract::identity(&intent.binding).map_err(|_| IntentFailure::InvalidBinding)?;
+        contract::identity(&intent.operation).map_err(|_| IntentFailure::InvalidOperation)?;
+        intent
+            .payload
+            .validate()
+            .map_err(|_| IntentFailure::InvalidPayload)?;
+        let bytes =
+            value_bytes(&intent.payload) + intent.binding.len() + intent.operation.len() + 16_384;
+        let mut session = self
+            .session
+            .lock()
+            .map_err(|_| IntentFailure::Unavailable)?;
+        let payload = &mut session.as_mut().ok_or(IntentFailure::Unavailable)?.payload;
+        let sequence =
+            u32::try_from(payload.intents.len()).map_err(|_| IntentFailure::CountLimit)?;
+        if sequence >= self.budget().granted().effect_count.min(128) {
+            return Err(IntentFailure::CountLimit);
+        }
+        #[cfg(target_os = "linux")]
+        let retained = match owner {
+            Some(owner) => {
+                let attachment = self
+                    .capture_payload(Some(&intent.payload), owner)
+                    .map_err(intent_state_error)?;
+                let pending = self
+                    .local_payloads
+                    .as_ref()
+                    .ok_or(IntentFailure::UnsupportedProfile)?;
+                let pending = pending.lock().map_err(|_| IntentFailure::Unavailable)?;
+                pending
+                    .check_attachment(&attachment, false)
+                    .map_err(|error| match error {
+                        latent_state::session::StateError::Limit => IntentFailure::CountLimit,
+                        _ => IntentFailure::PermissionDenied,
+                    })?;
+                Some((pending, attachment))
+            }
+            None => None,
+        };
+        #[cfg(not(target_os = "linux"))]
+        if owner.is_some() {
+            return Err(IntentFailure::UnsupportedProfile);
+        }
+        let reserved = self
+            .budget()
+            .reserve_group(&[
+                (BudgetDimension::EffectCount, 1),
+                (BudgetDimension::StateWriteBytes, bytes as u64),
+            ])
+            .map_err(|error| intent_budget_error(&error))?;
+        let context = self.context.as_ref().ok_or(IntentFailure::WrongMode)?;
+        let effects = self
+            .effects
+            .as_ref()
+            .ok_or(IntentFailure::UnsupportedProfile)?;
+        let mut captured = None;
+        let time = self.time.sample();
+        if intent
+            .expires_at_unix_millis
+            .is_some_and(|expires| expires <= time.unix_millis)
+        {
+            return Err(IntentFailure::InvalidExpiry);
+        }
+        self.authorization
+            .authorize_intent(&intent.binding, &intent.operation, bytes, || {
+                captured = Some(context.capture(
+                    sequence,
+                    latent_commit::atomic::StagedIntent {
+                        binding: intent.binding.clone(),
+                        operation: intent.operation.clone(),
+                        payload: intent.payload,
+                        expires_at_millis: intent.expires_at_unix_millis,
+                    },
+                    effects,
+                    time,
+                ));
+                Ok(())
+            })
+            .map_err(|_| IntentFailure::PermissionDenied)?;
+        let captured = captured
+            .ok_or(IntentFailure::Unavailable)?
+            .map_err(intent_capture_error)?;
+        reserved
+            .commit()
+            .map_err(|error| intent_budget_error(&error))?;
+        #[cfg(target_os = "linux")]
+        if let Some((mut pending, attachment)) = retained {
+            pending.insert_effect(sequence, attachment);
+        }
+        payload.intents.push(captured);
+        self.observe_staging(payload);
+        Ok(sequence)
     }
 }
 fn verify_payload(
@@ -466,6 +650,9 @@ fn intent_state_error(error: StateFailure) -> IntentFailure {
         StateFailure::WrongMode => IntentFailure::WrongMode,
         StateFailure::Cancelled => IntentFailure::Cancelled,
         StateFailure::PermissionDenied => IntentFailure::PermissionDenied,
+        StateFailure::UnsupportedVersion => IntentFailure::UnsupportedProfile,
+        StateFailure::InvalidValue => IntentFailure::InvalidPayload,
+        StateFailure::WriteBudgetExhausted => IntentFailure::ByteLimit,
         _ => IntentFailure::Unavailable,
     }
 }

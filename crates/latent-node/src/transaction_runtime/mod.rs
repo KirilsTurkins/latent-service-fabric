@@ -9,6 +9,8 @@ mod factory;
 mod host;
 mod initialization;
 mod io;
+#[cfg(target_os = "linux")]
+mod local_payloads;
 mod observation;
 mod response;
 mod shared_owner;
@@ -138,6 +140,8 @@ pub struct StateTransactionHost {
     view_token: Vec<u8>,
     authorization: Arc<StateAuthorization>,
     read_payload: Option<Arc<StatePayloadVerifier>>,
+    #[cfg(target_os = "linux")]
+    local_payloads: Option<Arc<Mutex<local_payloads::PendingPayloads>>>,
     store: Arc<ProtectedStoreOwner>,
     session: Mutex<Option<OwnedSession>>,
     witness: StoreIoRetirementWitness,
@@ -147,6 +151,7 @@ pub struct StateTransactionHost {
     guest_closed: AtomicBool,
     technical_fault: AtomicBool,
     result_unavailable_after_return: AtomicBool,
+    deferred_guest_cleanup: Mutex<Option<Box<dyn FnOnce() -> bool + Send>>>,
     context: Option<IntentCaptureContext>,
     command: Option<CommandInfo>,
     staging_identity: Option<latent_executor::transaction::TransactionStagingIdentity>,
@@ -165,11 +170,29 @@ pub struct StateHandoff {
     pub plan: StatePlan,
     pub intents: Vec<CapturedIntent>,
     pub memory: Arc<HostMemoryReservation>,
+    #[cfg(target_os = "linux")]
+    local_payloads: Option<local_payloads::CompletedPayloads>,
 }
 impl StateTransactionHost {
     #[must_use]
     pub fn authority(&self) -> &StateAuthorization {
         &self.authorization
+    }
+
+    #[cfg(target_os = "linux")]
+    fn take_rejected_result(
+        &self,
+    ) -> Result<Option<local_payloads::CompletedPayloads>, StateFailure> {
+        if !self.guest_closed.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(StateFailure::HandleClosed);
+        }
+        let Some(pending) = &self.local_payloads else {
+            return Ok(None);
+        };
+        pending
+            .lock()
+            .map_err(|_| StateFailure::Unavailable)?
+            .take_rejected_result()
     }
 
     /// Guest Store destruction must already be positively observed. A busy
@@ -191,6 +214,12 @@ impl StateTransactionHost {
         }
         if !self.witness.has_retired() {
             return Err(StateFailure::Unavailable);
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(pending) = &self.local_payloads {
+            let discarded =
+                std::mem::take(&mut *pending.lock().map_err(|_| StateFailure::Unavailable)?);
+            drop(discarded);
         }
         let physical = self
             .physical
@@ -289,11 +318,30 @@ impl StateTransactionHost {
                 return Err(io::state_error(error, false));
             }
         };
+        #[cfg(target_os = "linux")]
+        let local_payloads = match &self.local_payloads {
+            Some(pending) => {
+                let result = pending
+                    .lock()
+                    .map_err(|_| StateFailure::Unavailable)
+                    .and_then(|mut pending| std::mem::take(&mut *pending).complete());
+                match result {
+                    Ok(done) => done,
+                    Err(error) => {
+                        view.retire().await;
+                        return Err(error);
+                    }
+                }
+            }
+            None => None,
+        };
         Ok(StateHandoff {
             view,
             plan,
             intents,
             memory,
+            #[cfg(target_os = "linux")]
+            local_payloads,
         })
     }
 }

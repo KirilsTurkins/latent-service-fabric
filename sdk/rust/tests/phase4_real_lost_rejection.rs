@@ -1,11 +1,10 @@
 //! Explicit lost-rejection and fresh-client recovery on a provisioned node.
 #![cfg(feature = "transport")]
+
+mod phase4_aggregate;
 use latent_core::TenantId;
 use latent_sdk::{
-    management::{
-        CallOptions, InvocationTarget, InvokeRequest, OutcomeKnowledge, PublicationRef,
-        ResourceBudget,
-    },
+    management::{CallOptions, InvokeRequest, OutcomeKnowledge, PublicationRef, ResourceBudget},
     network::{ClientConfig, ClientLimits, RpcClient},
     transaction::{
         self, CommandOutcome, CommandSelector, ExpectedVersion, InvokeCommandRequest,
@@ -71,13 +70,7 @@ async fn lost_rejection_response_reports_unknown() {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {
             activation_id: Some(key.into()),
-            target: Some(InvocationTarget {
-                tenant,
-                service: "examples/transaction-java-aggregate".into(),
-                contract: "examples:transactional-aggregate/api@1.0.0".into(),
-                function: "update".into(),
-                route: Some("transaction-java-aggregate".into()),
-            }),
+            target: Some(phase4_aggregate::target(tenant, "update")),
             payload: br#"[{"delta":1,"reject":true}]"#.to_vec(),
             media_type: "application/vnd.latent.wit-values.v1+json".into(),
             budget: Some(ResourceBudget {
@@ -86,7 +79,7 @@ async fn lost_rejection_response_reports_unknown() {
                 state_read_bytes: 4_194_304,
                 state_write_bytes: 2_097_152,
                 effect_count: 1,
-                wall_time_limit_millis: Some(120_000),
+                wall_time_limit_millis: Some(phase4_aggregate::wall_limit_millis()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -193,13 +186,7 @@ async fn changed_input_conflicts_with_original_rejection() {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {
             activation_id: Some(key.into()),
-            target: Some(InvocationTarget {
-                tenant,
-                service: "examples/transaction-java-aggregate".into(),
-                contract: "examples:transactional-aggregate/api@1.0.0".into(),
-                function: "update".into(),
-                route: Some("transaction-java-aggregate".into()),
-            }),
+            target: Some(phase4_aggregate::target(tenant, "update")),
             payload: br#"[{"delta":2,"reject":true}]"#.to_vec(),
             media_type: "application/vnd.latent.wit-values.v1+json".into(),
             budget: Some(ResourceBudget {
@@ -208,7 +195,7 @@ async fn changed_input_conflicts_with_original_rejection() {
                 state_read_bytes: 4_194_304,
                 state_write_bytes: 2_097_152,
                 effect_count: 1,
-                wall_time_limit_millis: Some(120_000),
+                wall_time_limit_millis: Some(phase4_aggregate::wall_limit_millis()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -228,7 +215,7 @@ async fn changed_input_conflicts_with_original_rejection() {
         .await
         .expect_err("changed input under the retained key must conflict");
     assert!(failure.transport.dispatched);
-    assert_eq!(failure.transport.grpc_status, Some(6));
+    assert_eq!(failure.transport.grpc_status, Some(10)); // gRPC ABORTED (state-conflict)
     assert_eq!(failure.transport.outcome, OutcomeKnowledge::UNKNOWN);
     assert_eq!(
         failure

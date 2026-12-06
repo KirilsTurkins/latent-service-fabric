@@ -132,6 +132,7 @@ BUNDLE_REPAIR_FILES = {
     "node_modules/minimatch/dist/commonjs/escape.js", "node_modules/minimatch/dist/esm/escape.js",
     "node_modules/minimatch/dist/commonjs/unescape.js", "node_modules/minimatch/dist/esm/unescape.js",
     "node_modules/minimatch/dist/commonjs/index.js", "node_modules/minimatch/dist/esm/index.js",
+    "node_modules/glob/dist/commonjs/glob.js", "node_modules/glob/dist/esm/glob.js",
     "node_modules/glob/dist/commonjs/ignore.js", "node_modules/glob/dist/esm/ignore.js",
     "node_modules/glob/dist/commonjs/walker.js", "node_modules/glob/dist/esm/walker.js",
     "node_modules/glob/dist/commonjs/index.min.js", "node_modules/glob/dist/esm/index.min.js",
@@ -164,7 +165,7 @@ def bundle_source_repair(files: dict, repair: dict, base: dict) -> dict:
         raw, mode = files[key]
         require(digest(raw) == row["beforeSha256"], "npm-bundle-repair-preimage")
         edits = row["edits"]
-        require(isinstance(edits, list) and 0 < len(edits) <= 10, "npm-bundle-repair-edit-bound")
+        require(isinstance(edits, list) and 0 < len(edits) <= 11, "npm-bundle-repair-edit-bound")
         value = raw.decode("utf-8")
         for edit in edits:
             require(set(edit) == {"before", "after", "count"}
@@ -295,7 +296,7 @@ def verify_sources(repo: Path, packages: list, configuration: dict, fetch=regist
             require(bundle_integrity == profile["integrity"]
                     and lock["packages"]["node_modules/npm"]["integrity"] == bundle_integrity,
                     "npm-repair-bundle-distribution-drift")
-            for name, version, advisory_ids in (("glob", "13.0.6", {"GHSA-3g3m-2fjr-6pw4", "GHSA-qxr8-q827-836c"}),
+            for name, version, advisory_ids in (("glob", "13.0.6", {"GHSA-3g3m-2fjr-6pw4", "GHSA-qxr8-q827-836c", "GHSA-c6wh-w8c3-cv3g"}),
                                                 ("minimatch", "10.2.5", {"GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4"})):
                 rows = [(key, value) for key, value in lock["packages"].items()
                         if key.rsplit("node_modules/", 1)[-1] == name]

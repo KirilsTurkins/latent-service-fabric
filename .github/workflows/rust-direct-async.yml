@@ -12,6 +12,13 @@ on:
       - 'tools/rust_standard_logging_inputs.py'
       - 'tools/rust_standard_sysroot_build.py'
       - 'tools/rust_standard_thread_profile.py'
+      - 'tools/rust_standard_timer_profile.py'
+      - 'tools/rust_timer_object_origin.py'
+      - 'tools/rust_thread_host_catalogue.py'
+      - 'crates/latent-component-threading/src/rust_objects.rs'
+      - 'crates/latent-component-threading/src/rust_objects/timer_original.rs'
+      - 'crates/latent-component-threading/src/rust_original_delta.rs'
+      - 'crates/latent-component-threading/src/rust_catalogue/timer-v1/**'
       - 'sdk/rust-standard-runtime/**'
       - 'tools/rust_application_dependencies.py'
       - 'tools/fixtures/rust-direct-async/**'
@@ -77,6 +84,7 @@ jobs:
             build --locked -p latent -p latentd -p latent-component-threading --bins \
             -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring \
             --features latent-component-threading/rust-thread-worker-u64-catalogue
+          cargo test --locked -p latent-component-threading --lib --features rust-thread-worker-u64-catalogue
           mkdir "$RUNNER_TEMP/rust-direct-native"
           cp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} "$RUNNER_TEMP/rust-direct-native/"
       - name: Run signed async calls with the default, closed and owned-thread standard libraries

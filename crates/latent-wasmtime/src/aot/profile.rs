@@ -247,5 +247,6 @@ fn capabilities(config: &WasmtimeConfig) -> [u8; 32] {
     hash.update(b"lsf-installed-host-abis-v1\0");
     latent_core::PHASE3_HOST_ABI_CURRENT.visit_identity_bytes(|part| hash.update(part));
     latent_core::PHASE4_HOST_ABI_V1.visit_identity_bytes(|part| hash.update(part));
+    latent_core::PHASE4_RESULT_PAYLOAD_ABI.visit_identity_bytes(|part| hash.update(part));
     hash.finalize().into()
 }

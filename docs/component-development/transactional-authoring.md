@@ -17,7 +17,11 @@ python tools/dotnet_capsule.py new ../aggregate-dotnet --template transactional-
 
 Build the resulting project with that language's existing `build` command and pinned toolchain. The [Rust](rust-authoring.md), [C](c-authoring.md), [TypeScript](typescript-authoring.md), [Go](go-authoring.md), [Java](java-authoring.md) and [.NET](dotnet-authoring.md) authoring guides describe the compiler installation and captured-source packaging flow. Package and admit the component through the authorized node workflow. Compilation, a package digest and signature each describe their own boundary; executed transaction evidence requires the actual Linux node.
 
-For the Rust, C, Go, TypeScript and .NET aggregates, `--event-profile <observed-profile>` on the `new` command captures the exact `js-window-v1:` profile observed from the intended event provider, together with companion-linked event requirements. The profile is a build input, not a provider installation or permission. The selected node must independently match the profile and authorize staging and dispatch. Without this explicit input the template does not declare event-provider requirements.
+For every language, pass `--event-profile "$EventProfile"` to the `new`
+command to capture the exact `js-window-v1:` profile observed from the intended
+JetStream provider. The project includes the event requirements tied to the
+exact bytes of its transaction companion. The selected node must match the
+profile and independently authorize staging and dispatch.
 
 For isolated development qualification, the `capsule_authoring` example offers `demo-sign-transaction <fresh-absolute-output> <completed-build>` for the six maintained build types. It validates the observed build, exact package inputs and linked transaction companion under the fixed Phase 4 profile before producing short-lived demo trust. This does not install authority or provide production signing.
 
@@ -66,5 +70,20 @@ The frozen Phase 4 ABI remains unchanged. Its native transaction validator separ
 The six maintained compiler jobs also run `tools/compile_transaction_guests.py` for both authored variants. With the required pinned tools installed, run `python tools/compile_transaction_guests.py --language rust --output ../transaction-compiler-results`; TypeScript and .NET require their existing `--tools` prefix, and Java requires its pinned `--wasi-sdk` directory. Each result retains the captured source archive, SDK lock, recipe digest, generated binding checks, component identity, actual imports and bounded failure logs. These receipts identify compilation separately from signed node execution and admission rejection; the latter fields remain false until those boundaries are exercised.
 
 Source tool candidates select this template explicitly with `tools/build_dev_guest_tools.py --host-abi lsf-host-abi-phase4-v1`; omitting the option keeps the existing Phase 3 tutorials. The selected profile belongs to the captured compiler inventory, project trust and build receipt. A Phase 4 project requires `artifacts.transactionBinding`, and packaging checks that the bounded, linked declaration is included with identical bytes as a package asset. Installing those compiler inputs does not install a runtime provider or approve namespace access. Its node scenarios require explicit `transactional-state` fixture support, and the portable host rejects this profile.
+
+After assembling the Phase 4 compiler candidate, run its outside-checkout
+build and packaging probe as an unprivileged Linux user. Use the same language
+as the candidate and a fresh output directory.
+
+```bash
+python tools/run_dev_guest_tools_tests.py --language c --host-abi lsf-host-abi-phase4-v1 \
+  --payload target/dev-phase4/payload --packager target/dev-phase4/latent-test \
+  --output ../phase4-c-tool-build
+```
+
+The probe builds `transactional-aggregate`, assembles it through the separate
+operator CLI and verifies that rebuilding unchanged input returns the same
+receipt. Run the signed node scenarios against a separately configured Phase 4
+node. [Configure installed transactions](../development/installed-transaction-rpc.md)
 
 The source-region manifest covers the six guest implementations. External RPC clients have separate contracts and qualification. The completion matrix must record each component digest, captured source and compiler identity, host/profile, actual signed-node cases, failures and cleanup. Definition feasibility and native type checks do not mark those execution cases passed; historical Phase 3 evidence remains unchanged.

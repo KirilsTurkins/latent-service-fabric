@@ -12,7 +12,24 @@ from unittest.mock import patch
 
 from tools.dev_workflow import build, bundle, common, paths, project, tool_inventory
 from tools.dev_guest_tools import stage_registry
+from tools.run_dev_guest_tools_tests import exercise
 from tools.tests.test_dev_contracts import descriptor
+
+
+class SourceToolBuildProfile(unittest.TestCase):
+    def test_phase4_build_refuses_a_phase3_inventory_before_creating_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "results"
+            inventory = {"schemaVersion": "latent.dev.guest-tools.v1", "language": "c", "ownerIssue": project.LANGUAGES["c"],
+                         "hostAbi": common.HOST_ABI, "host": "linux-x86_64", "sourceCommit": "a" * 40,
+                         "files": [{"path": "sdk/bin/python", "sha256": common.digest(b"fixture"), "size": 7}]}
+            inventory["identity"] = common.digest(common.encode(inventory))
+            paths.write_new(root / "guest-tools.json", common.encode(inventory))
+            with patch.object(sys, "platform", "linux"), patch.object(os, "geteuid", return_value=2000, create=True):
+                with self.assertRaisesRegex(common.DevError, "guest-tool-inventory-owner-or-target"):
+                    exercise(root, root / "packager", output, "c", host_abi=common.TRANSACTION_HOST_ABI)
+            self.assertFalse(output.exists())
 
 
 class AttemptInventoryRetention(unittest.TestCase):
@@ -555,7 +572,7 @@ class DotnetRuntimeDistribution(unittest.TestCase):
             (source / name).write_bytes(name.encode())
         return source
 
-    def test_all_three_adapters_survive_actual_distribution_pack_and_private_unpack(self):
+    def test_runtime_adapters_survive_actual_distribution_pack_and_private_unpack(self):
         from tools.dev_managed_distribution import pack, retain_dotnet_support
         from tools.dev_managed_tools import unpack
         from tools.dotnet_guest.runtime import ADAPTERS
@@ -576,6 +593,7 @@ class DotnetRuntimeDistribution(unittest.TestCase):
             self.assertIn("tools/component-composer/input", {row["path"] for row in record["files"]})
             self.assertEqual((target / "tools/component-composer/input").read_bytes(), b"component-composer")
             self.assertEqual(ADAPTERS, {
+                "socket": ("dotnet-socket-runtime", "socket-runtime.wasm"),
                 "closed": ("dotnet-closed-runtime", "runtime.wasm"),
                 "runtime": ("dotnet-activation-runtime", "activation-runtime.wasm"),
                 "http": ("dotnet-http-runtime", "http-runtime.wasm"),

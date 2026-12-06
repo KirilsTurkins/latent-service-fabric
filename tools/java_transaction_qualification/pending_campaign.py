@@ -91,9 +91,7 @@ class PendingCampaign(OfflineCampaign):
             source_data = (self.configuration.parent / source_data).resolve(strict=True)
         destination_data = self.directory / 'pending-restored-data'
         checkpoint = self.directory / 'pending-restored-checkpoint'
-        copied = restore_installation.catalogs(self.client, self.node, source_data, destination_data,
-                                               Path(settings['state']['checkpointRoot']))
-        self.client.evidence.record('pending-stopped-catalog-custody-copy', copied)
+        destination_data.mkdir(mode=0o700)
         destination = destination_data / 'state'
         require(not destination.exists() and not checkpoint.exists(), 'fresh-pending-restore-destination')
         request = {'file': file, 'destinationRoot': str(destination), 'destinationCheckpointRoot': str(checkpoint),
@@ -117,6 +115,9 @@ class PendingCampaign(OfflineCampaign):
             require(restored['destinationIdentity'] == request['destinationStoreIdentity'],
                     'actual-pending-restored-store-identity')
         require(self.observation() == recipient, 'restored-pending-does-not-contact-recipient')
+        copied = restore_installation.catalogs(self.client, self.node, source_data, destination_data,
+                                               Path(settings['state']['checkpointRoot']))
+        self.client.evidence.record('pending-stopped-catalog-custody-copy', copied)
         selected = restore_installation.selection(settings, destination_data, checkpoint,
                                                    identity=(restored['destinationIdentity']
                                                              if target_identity is not None else None))

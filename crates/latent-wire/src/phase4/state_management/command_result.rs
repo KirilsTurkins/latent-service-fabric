@@ -24,6 +24,39 @@ use latent_state::{
     store_io::StoreIoKind,
 };
 
+const IDENTITY_EXPIRED: &str = "command-identity-retention-expired";
+const RETIRED_IDENTITY: &str = "command-identity-no-longer-retained";
+
+/// Metadata observable on a purpose-authorized command lookup.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandRetentionStatus {
+    Expired,
+    NotRetained,
+}
+
+impl CommandRetentionStatus {
+    #[must_use]
+    pub fn from_lookup_error(error: &PlatformError) -> Option<Self> {
+        if error.code != latent_core::PlatformErrorCode::DeadlineExceeded {
+            return None;
+        }
+        match error.message.as_str() {
+            IDENTITY_EXPIRED => Some(Self::Expired),
+            RETIRED_IDENTITY => Some(Self::NotRetained),
+            _ => None,
+        }
+    }
+}
+
+fn identity_error(reason: &'static str) -> PlatformError {
+    super::error(latent_core::PlatformErrorCode::DeadlineExceeded, reason)
+}
+
+pub(super) struct ReadSelection {
+    pub command_manager: Option<latent_node::LocalActivationManager>,
+    pub delegated_owner: Option<String>,
+}
+
 enum ReadError {
     Store(StoreError),
     Refused(PlatformError),
@@ -77,11 +110,29 @@ pub(super) async fn execute(
     binding: Arc<StateManagementBinding>,
     deadline: Instant,
     permit: Arc<dyn StateManagementReservation>,
-    command_manager: Option<latent_node::LocalActivationManager>,
+    selection: ReadSelection,
 ) -> Result<OwnedPhase4Response, PlatformError> {
     let selector = selector(&request)?;
-    let caller =
-        recovery_bindings::scope(&inner, &context, selector.shared_recovery_scope.as_deref())?;
+    let delegated = selection.delegated_owner.is_some();
+    let (caller, operation) = if let Some(subject) = selection.delegated_owner {
+        use latent_capabilities::namespace::{CallerScope, RecoverySelection};
+        let original = latent_core::InvocationPrincipal {
+            tenant: context.principal().tenant.clone(),
+            kind: latent_core::PrincipalKind::User,
+            subject,
+            service: None,
+            claims: Default::default(),
+        };
+        (
+            CallerScope::derive(&original, &RecoverySelection::OriginalCaller)?,
+            "read-delegated-result",
+        )
+    } else {
+        (
+            recovery_bindings::scope(&inner, &context, selector.shared_recovery_scope.as_deref())?,
+            operation(&request),
+        )
+    };
     let started = inner.services.clock.monotonic_now();
     let decision = authorization::EffectDecision {
         services: &inner.services,
@@ -92,7 +143,7 @@ pub(super) async fn execute(
         deadline,
         input_bytes: request.encoded_len(),
     }
-    .seal(operation(&request))?;
+    .seal(operation)?;
     let mut policy_deadline = None;
     inner
         .services
@@ -124,7 +175,14 @@ pub(super) async fn execute(
         entity: selector.entity.clone(),
         client_key: selector.client_key.clone(),
     };
-    let mut pending = audit::begin(&inner, &context, &binding, &request).await?;
+    let mut pending = audit::begin(
+        &inner,
+        &context,
+        &binding,
+        &request,
+        delegated.then_some(key.recovery_scope.as_str()),
+    )
+    .await?;
     let read = Arc::new(ReadAuthority {
         inner: Arc::clone(&inner),
         binding,
@@ -132,7 +190,8 @@ pub(super) async fn execute(
         permit,
         key,
         deadline,
-        command_manager,
+        command_manager: selection.command_manager,
+        delegated,
     });
     read.before_lookup()?;
     let keeper = Arc::clone(&read);
@@ -295,6 +354,13 @@ fn lookup(
         )?,
         _ => (record, result),
     };
+    // Only the command whose actual record matched the original result policy
+    // and current namespace access can distinguish expiry from absence.
+    if matches!(request, contract::Request::LookupCommand(_))
+        && time.unix_millis >= record.identity_expires()
+    {
+        return Err(identity_error(IDENTITY_EXPIRED).into());
+    }
     let payload = matches!(request, contract::Request::LookupCommand(_));
     let body = result.as_ref().filter(|_| payload);
     atomic::verify_retained_result_payload(
@@ -323,7 +389,24 @@ fn lookup(
         contract::Request::CancelCommand(value) => {
             cancellation::response(value, &record, &owner, pending)?
         }
-        _ => projection::response(request, &record, result.as_ref())?,
+        _ => {
+            let original_running = matches!(request, contract::Request::LookupCommand(_))
+                && record.outcome() == Outcome::Pending
+                && owner.read.command_manager.as_ref().is_some_and(|manager| {
+                    manager
+                        .journal()
+                        .owns_original_command(&record, &owner.read.inner.services.store)
+                });
+            let mut response =
+                projection::response(request, &record, result.as_ref(), original_running)?;
+            if owner.read.delegated {
+                let contract::Response::LookupCommand(value) = &mut response else {
+                    return Err(invalid().into());
+                };
+                value.command.as_mut().ok_or_else(invalid)?.proven_abort = None;
+            }
+            response
+        }
     };
     Ok((response, owner))
 }
@@ -377,7 +460,12 @@ fn historical(
         return Err(unsupported().into());
     }
     if time.unix_millis >= record.identity_expires() {
-        return Err(expired().into());
+        return Err(if matches!(request, contract::Request::LookupCommand(_)) {
+            identity_error(IDENTITY_EXPIRED)
+        } else {
+            expired()
+        }
+        .into());
     }
     let result =
         if record.outcome() != Outcome::Pending && time.unix_millis < record.result_expires() {
@@ -401,7 +489,9 @@ fn native_error(error: AtomicError) -> ReadError {
         AtomicError::UnsupportedFormat => return ReadError::Store(StoreError::UnsupportedFormat),
         AtomicError::Unavailable => return ReadError::Store(StoreError::Unavailable),
         AtomicError::NotFound => missing(),
-        AtomicError::Expired => expired(),
+        // A retired floor has no original result policy. It prevents ID reuse
+        // without granting an application permission to confirm old history.
+        AtomicError::Expired => identity_error(RETIRED_IDENTITY),
         AtomicError::PermissionDenied => denied(),
         AtomicError::Invalid => invalid(),
         AtomicError::Limit => capacity(),

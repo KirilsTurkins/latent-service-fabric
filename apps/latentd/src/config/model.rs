@@ -146,6 +146,9 @@ pub enum EngineThreadingProfile {
     SingleThreaded,
     #[serde(rename = "c-context144-sync-cooperative-v1")]
     CContext144SyncCooperativeV1,
+    #[cfg(feature = "development-c-library-verification")]
+    #[serde(rename = "c-context144-sync-cooperative-large-library-v1")]
+    CContext144LargeLibraryV1,
     #[serde(rename = "rust-context40-sync-cooperative-v1")]
     RustContext40SyncCooperativeV1,
     #[cfg(feature = "development-rust-http-combined")]

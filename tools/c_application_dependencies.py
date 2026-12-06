@@ -11,7 +11,7 @@ from tools.build_snapshot import digest
 from tools.c_static_symbols import MAX_SYMBOL_BYTES, MAX_SYMBOLS, defined_symbols, nonlocal_symbols, strong_symbols
 
 
-MAX_SOURCE_UNITS = 256
+MAX_SOURCE_UNITS = 384
 
 
 class CDependencyError(DependencyError):

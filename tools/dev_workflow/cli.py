@@ -68,7 +68,8 @@ def parser() -> argparse.ArgumentParser:
     for name in ("wsl-recover", "wsl-purge"):
         command = dev.add_parser(name)
         command.add_argument("--confirm-distribution", required=True)
-    for name in ("install", "install-tools", "up", "status", "logs", "down", "purge", "build", "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
+    for name in ("install", "install-tools", "prepare-state-roots", "up", "status", "logs", "down", "purge", "build",
+                 "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
         if name == "prepare-test":
@@ -89,6 +90,8 @@ def parser() -> argparse.ArgumentParser:
             option(command)
         if name == "up":
             command.add_argument("--watch", action="store_true")
+            command.add_argument("--original-after-refused-upgrade", action="store_true",
+                                 help="start the verified original runtime for recovery")
             command.add_argument("--test-select", action="append", default=[], help="focused post-deploy cases in a test- workspace")
         if name == "purge":
             command.add_argument("--confirm-workspace", required=True)
@@ -100,6 +103,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "test":
             command.add_argument("--environment", choices=("node", "portable"), required=True)
             command.add_argument("--select", action="append", default=[])
+            command.add_argument("--allow-transaction-commands", action="store_true",
+                                 help="allow explicit command scenarios in a disposable node workspace")
             command.add_argument("--project", type=Path)
             command.add_argument("--artifacts", type=Path)
             command.add_argument("--portable-bundle")
@@ -147,6 +152,10 @@ def foreground_up(args, workspace: Path, connection) -> dict:
     from .foreground import lease
     require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
     approval = getattr(args, 'executable_approval', None)
+    original = getattr(args, "original_after_refused_upgrade", False)
+    if original:
+        require(not args.watch and args.project is None and args.tool_root is None and approval is None,
+                "original-runtime-recovery-requires-startup-only")
     if approval is not None:
         from .executable_approval import selection
         require(args.watch and args.project is not None, 'executable-approval-requires-watch-project')
@@ -164,7 +173,13 @@ def foreground_up(args, workspace: Path, connection) -> dict:
         try:
             with state.lock(workspace):
                 start_dispatched = True
-                ready = connection.call("up", {}, timeout=MAX_START_SECONDS + 15)
+                try:
+                    ready = connection.call("up", {"originalAfterRefusedUpgrade": True} if original else {},
+                                            timeout=MAX_START_SECONDS + 15)
+                except DevError as error:
+                    if error.code == "workspace-start-installation-state-refused" and not error.uncertain:
+                        start_dispatched = False
+                    raise
             emit({"event": "ready", "workspace": args.workspace, "result": ready})
             if args.watch:
                 return watch(workspace, connection, args.project, args.tool_root,
@@ -233,6 +248,9 @@ def dispatch(args) -> dict:
         return wsl.recover(root, args.confirm_distribution)
     if args.command == "wsl-purge":
         return wsl.purge(root, args.confirm_distribution)
+    if args.command == "test" and args.allow_transaction_commands:
+        require(args.environment == "node", "transaction-command-scenario-requires-node")
+        require(args.workspace.startswith("test-") and args.select, "explicit-transaction-command-scenario-selection-required")
     if args.command == "test" and args.environment == "portable":
         from . import portable
         return portable.run(root, args)
@@ -332,6 +350,8 @@ def dispatch(args) -> dict:
                 from .assets import install_inputs
                 inputs = install_inputs(connection, inputs)
             return connection.call("install", inputs, timeout=180)
+        if args.command == "prepare-state-roots":
+            return connection.call("install", {"prepareStateRoots": True}, timeout=180)
         if args.command == "install-tools":
             from .tool_install import inputs as tool_inputs
             return tool_inputs(workspace, connection, decode(paths.read(args.tool_inputs.absolute().parent, args.tool_inputs.name)))
@@ -349,7 +369,10 @@ def dispatch(args) -> dict:
             return connection.call("invoke", {"service": args.service, "contract": args.contract, "function": args.function,
                 "mediaType": args.media_type, "input": base64.b64encode(paths.read(args.input.absolute().parent, args.input.name, 1048576)).decode()})
         if args.command == "test":
-            return connection.call("test", {"environment": args.environment, "selection": args.select}, timeout=315)
+            inputs = {"environment": args.environment, "selection": args.select}
+            if args.allow_transaction_commands:
+                inputs["allowTransactionCommands"] = True
+            return connection.call("test", inputs, timeout=315)
         if args.command == "deploy":
             return connection.call("deploy", {}, timeout=MAX_DEPLOY_SECONDS + 15)
         if args.command == "prepare-test":

@@ -5,7 +5,7 @@ import platform
 import re
 import time
 
-from . import build, node_cancellation, node_deployment, node_fixtures, node_invocation, node_test_grants, node_test_profile, node_tests, node_transaction_query, paths, scenarios, service, state
+from . import build, node_cancellation, node_deployment, node_fixtures, node_invocation, node_test_grants, node_test_profile, node_tests, node_transaction_command, node_transaction_query, paths, scenarios, service, state, transaction_binding
 from .common import TRANSACTION_HOST_ABI, decode, digest, encode, integer, members, require
 
 
@@ -65,18 +65,23 @@ def _collect_node_observations(collector, client, selectors, deadline):
 def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=None):
     from tools import guest_compatibility_outcomes
     from .helper import client, deploy, installation
-    members(arguments, {"environment", "selection"})
+    members(arguments, {"environment", "selection"}, {"allowTransactionCommands"})
+    allow_commands = arguments.get("allowTransactionCommands", False)
+    require(isinstance(arguments["selection"], list) and type(allow_commands) is bool
+            and (not allow_commands or arguments["selection"]),
+            "explicit-transaction-command-scenario-selection-required")
     require(arguments["environment"] == "node", "linux-test-cannot-fallback-to-portable")
     require(root.name.startswith("test-"), "explicit-disposable-test-workspace-required")
     saved = state.load(root, "project.json")
     source, build_receipt = build.accepted(root, saved)
     descriptor = saved["descriptor"]
     phase4 = descriptor.get("hostAbi") == TRANSACTION_HOST_ABI
+    require(not allow_commands or phase4, "transaction-command-scenario-requires-phase4")
     compatibility_outcomes = guest_compatibility_outcomes.from_build(source, descriptor, build_receipt)
     deadline = min(deadline if deadline is not None else float("inf"), time.monotonic() + 300)
     cli, journal = client(root, deadline=deadline)
     # The stateless runner can change test grants and journal mutations.
-    # Phase 4 queries use the preconfigured deployment and read authority.
+    # Phase 4 scenarios use the preconfigured deployment and current authority.
     if not phase4:
         cli.require_scenario_budget_support()
     deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli, phase4=phase4)
@@ -95,6 +100,10 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
             "phase4-scenario-requires-transactional-state")
     manifest = decode(paths.read(source, descriptor["artifacts"]["capsule"]))
     ceilings = manifest["execution"]["limits"]
+    layout, current = installation(root)
+    node = decode(paths.read(layout.node.parent, layout.node.name))
+    companion = (paths.read(source, descriptor["artifacts"]["transactionBinding"], transaction_binding.MAX_BINDING)
+                 if phase4 else None)
     deployment_recoveries = []
     node_selectors = []
     def controls(case):
@@ -106,8 +115,13 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         require(case["service"] == descriptor["service"], "scenario-service-outside-test-project")
         if phase4:
             deployed, revision, current_grants = node_tests.target(root, descriptor, build_receipt, cli, phase4=True)
-            return node_transaction_query.execute(
-                root, cli, case, raw, _selected_budget(ceilings, case["timeoutMillis"], None))
+            budget = _selected_budget(ceilings, case["timeoutMillis"], None)
+            command = "transactionCommand" in case
+            require(not command or allow_commands, "explicit-transaction-command-scenario-selection-required")
+            transaction_binding.require_installation(case, descriptor["tenant"], deployed, node["state"], companion)
+            if command:
+                return node_transaction_command.execute(root, cli, journal, case, raw, budget, revision)
+            return node_transaction_query.execute(root, cli, case, raw, budget)
         execution = case.get("execution", {"grants": []}) if installed is not None else None
         if execution is not None:
             selected = node_test_grants.selection(root, descriptor, deployed["publication"], execution, installed, cli, journal)
@@ -172,8 +186,6 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
                 # ledger. Read-only queries run AFTER the timed scenarios.
                 node_selectors.append((case['id'], issued_activation, case['service']))
         return result
-    layout, current = installation(root)
-    node = decode(paths.read(layout.node.parent, layout.node.name))
     signing = None
     if (root / "test-signing-receipt.json").exists():
         from .node_test_signing import selected
@@ -203,6 +215,8 @@ def run(root, arguments, *, deadline: float | None = None, diagnostic_observer=N
         state_configuration = node.get("state")
         if isinstance(state_configuration, dict) and state_configuration.get("formatVersion") == 2:
             supported.add("transactional-state")
+            if allow_commands:
+                supported.add("transactional-command")
     fixture_profile = state.load(root, "test-profile.json") if installed is not None else {}
     fixtures = fixture_profile.get("fixtures")
     initialized = node_fixtures.initialized(source, cases, fixtures, fixture_runtime, installed)

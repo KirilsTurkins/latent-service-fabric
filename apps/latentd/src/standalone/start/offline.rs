@@ -130,25 +130,46 @@ impl StandaloneNode {
         report
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Signed capture and actual ordered catalog retirement keep their original owners in one visible scope"
-    )]
     pub async fn inspect_transaction_hosts(
         settings: NodeSettings,
         control_runtime: tokio::runtime::Handle,
     ) -> Result<state::NativeTransactionHostInspection, PlatformError> {
+        let configuration = settings.state.as_ref().ok_or_else(super::mode_error)?;
+        let catalogs = Catalogs::open_with_control(&settings, &control_runtime).await?;
+        let report =
+            Self::capture_transaction_hosts(&settings, configuration, &catalogs, &control_runtime)
+                .await;
+        let retired = catalogs.retire_recovery(&settings).await;
+        report.and_then(|report| {
+            if retired {
+                Ok(report)
+            } else {
+                Err(state::inspection::host_failure(
+                    "catalog-retirement-unconfirmed",
+                ))
+            }
+        })
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Keep the exact signed capture and native response reservation in one visible scope"
+    )]
+    async fn capture_transaction_hosts(
+        settings: &NodeSettings,
+        configuration: &crate::config::state::StateSettings,
+        catalogs: &Catalogs,
+        control_runtime: &tokio::runtime::Handle,
+    ) -> Result<state::NativeTransactionHostInspection, PlatformError> {
         use latent_core::native_capacity::{
             NativeAdmissionClass, NativeBufferClass, NativeReservationRequest,
         };
-        let configuration = settings.state.as_ref().ok_or_else(super::mode_error)?;
         let (profile, digest) = configuration
             .store
             .inspection_profile()
             .map_err(|_| super::mode_error())?;
-        let (http_callers, transport_callers) = state::inspection::callers(&settings)?;
-        let trigger_callers = state::inspection::trigger_callers(&settings)?;
-        let catalogs = Catalogs::open_with_control(&settings, &control_runtime).await?;
+        let (http_callers, transport_callers) = state::inspection::callers(settings)?;
+        let trigger_callers = state::inspection::trigger_callers(settings)?;
         let bootstrap = catalogs.state.as_ref().ok_or_else(super::mode_error)?;
         let original = Arc::new(
             bootstrap
@@ -197,7 +218,9 @@ impl StandaloneNode {
         let operations = configuration.operations.clone();
         let native = bootstrap.native.clone();
         let worker_original = Arc::clone(&original);
-        let capture = control_runtime.spawn_blocking(move || {
+        #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+        retirement::observe_inspection(catalogs, &response);
+        let mut capture = control_runtime.spawn_blocking(move || {
             let mut captured: Vec<(
                 latent_core::PublicationId,
                 latent_core::native_capacity::NativeBuffer<
@@ -255,10 +278,15 @@ impl StandaloneNode {
             }
             Ok::<_, PlatformError>((effects, event_effects))
         });
-        let (effects, event_effects) = tokio::time::timeout_at(bootstrap.deadline.into(), capture)
-            .await
-            .map_err(|_| super::mode_error())?
-            .map_err(|_| super::mode_error())??;
+        let Ok(joined) = tokio::time::timeout_at(bootstrap.deadline.into(), &mut capture).await
+        else {
+            // Tokio can cancel a queued blocking job. A running job keeps its
+            // original catalog and reservation until it exits.
+            capture.abort();
+            return Err(state::inspection::host_failure("artifact-capture-deadline"));
+        };
+        let (effects, event_effects) =
+            joined.map_err(|_| state::inspection::host_failure("artifact-worker-failed"))??;
         let report = state::NativeTransactionHostInspection {
             schema_version: "latent.transaction-host-inspection.v1",
             configured_providers: catalogs
@@ -278,11 +306,6 @@ impl StandaloneNode {
             deferred_event: event_effects,
             response,
         };
-        #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
-        retirement::observe_inspection(&catalogs, &report.response);
-        if !catalogs.retire_recovery(&settings).await {
-            return Err(super::mode_error());
-        }
         Ok(report)
     }
 

@@ -49,7 +49,14 @@ def _compiler(value):
             and value['ambientHome'] == 'absent' and value['credentials'] == 'not-inherited'
             and value['boundary'] == 'trusted-single-user-compiler-host-not-hardened-multitenant-vm',
             'executable-request-compiler-profile')
-    members(value['distributions'], {'rust-compiler-and-sysroot', 'zig-host-linker-and-sysroot'})
+    from tools.rust_compiler_environment import TARGET_C_DISTRIBUTION, TARGET_C_PROFILE, TARGET_C_TOOLS
+    environment = value.get('declaredEnvironment', {})
+    require(isinstance(environment, dict), 'executable-request-environment-invalid')
+    target_c = environment.get('profile') == TARGET_C_PROFILE
+    required_distributions = {'rust-compiler-and-sysroot', 'zig-host-linker-and-sysroot'}
+    if target_c:
+        required_distributions.add(TARGET_C_DISTRIBUTION)
+    members(value['distributions'], required_distributions)
     for rows in value['distributions'].values():
         require(isinstance(rows, list) and 0 < len(rows) <= 32768, 'executable-request-distribution-limit')
         names, total = set(), 0
@@ -61,7 +68,20 @@ def _compiler(value):
             _file({key: row[key] for key in ('digest', 'size')})
             total += row['size']
         require(total <= 2 * 1024**3, 'executable-request-distribution-byte-limit')
-    members(value['tools'], {'cargo', 'rustc', 'wasm-tools', 'wit-bindgen', 'zig', 'shell', 'linker'})
+    required_tools = {'cargo', 'rustc', 'wasm-tools', 'wit-bindgen', 'zig', 'shell', 'linker'}
+    if target_c:
+        from tools.build_snapshot import canonical
+        from tools.rust_compiler_environment import TARGET_C_DIGEST
+        entries = value['distributions'][TARGET_C_DISTRIBUTION]
+        require(digest(canonical(entries)) == TARGET_C_DIGEST, 'executable-request-wasi-c-distribution')
+        required_tools.update(TARGET_C_TOOLS)
+    members(value['tools'], required_tools)
+    if target_c:
+        files = {row['path']: row for row in entries}
+        for name, file in TARGET_C_TOOLS.items():
+            row = files[file]
+            require(value['tools'][name] == {'name': name, 'digest': row['digest'], 'size': row['size']},
+                    'executable-request-wasi-c-tool')
     for name, row in value['tools'].items():
         _file(row, name)
     _file(value['sandbox'], 'build-sandbox')
@@ -119,8 +139,17 @@ def _producer(working, attempt, descriptor):
     output = descriptor['build']['outputRoot'] + '/'
     recipe_raw = paths.read(working, output + 'recipe-inputs.json', MAX_METADATA)
     recipe = decode(recipe_raw, MAX_METADATA)
+    observed = capture_source(working / descriptor['build']['workingDirectory'], language)
     if language == 'rust':
         names = _rust_recipe() | {'examples/echo-contract/capsule.json', 'examples/echo-contract/deployment.json'}
+        project_inputs = observed.files.get('capsule-project.json')
+        config = decode(project_inputs, MAX_METADATA) if project_inputs else {}
+        profile = config.get('runtimeProfile')
+        if profile in {'rust-wasi-p2-tcp-v1', 'rust-wasi-p2-tcp-wall-entropy-v1'}:
+            from tools import rust_standard_logging_inputs as standard
+            names.update(standard.source_build_inputs(profile))
+            if 'tools/rust_wasi_cc.py' in recipe:
+                names.add('tools/rust_wasi_cc.py')
         members(recipe, names)
     else:
         # The controller's fresh refusal binds the managed producer's exact
@@ -136,13 +165,16 @@ def _producer(working, attempt, descriptor):
     source_raw = paths.read(working, output + 'source-inputs.json', MAX_METADATA)
     # Recompute the actual producer projection, including the unchanged
     # outer descriptor and SDK lock. Detached selection never enters it.
-    observed = capture_source(working / descriptor['build']['workingDirectory'], language)
     require(source_raw == inventory(observed.files), 'executable-request-source-input-mismatch')
     recipe_digest = digest(canonical({'recipe': digest(recipe_raw), 'sourceSnapshot': digest(source_raw)}))
     if language != 'rust':
         return recipe_digest, None
-    compiler_raw = paths.read(working, output + 'rust-compiler-inputs.json', MAX_METADATA)
-    compiler = _compiler(decode(compiler_raw, MAX_METADATA, maximum_items=300000))
+    limit = 8 * 1024 * 1024 if 'tools/rust_wasi_cc.py' in recipe else MAX_METADATA
+    compiler_raw = paths.read(working, output + 'rust-compiler-inputs.json', limit)
+    compiler = _compiler(decode(compiler_raw, limit, maximum_items=300000))
+    from tools.rust_compiler_environment import TARGET_C_DISTRIBUTION
+    require(('tools/rust_wasi_cc.py' in recipe) == (TARGET_C_DISTRIBUTION in compiler['distributions']),
+            'executable-request-wasi-c-selection')
     for tool in descriptor['build']['tools']:
         if tool['name'] in compiler['tools']:
             require(compiler['tools'][tool['name']]['digest'] == tool['sha256'],

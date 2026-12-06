@@ -59,3 +59,31 @@ int32_t __imported_wasi_snapshot_preview1_random_get(int32_t address, int32_t re
     probe_list_u8_free(&result);
     return valid ? 0 : __WASI_ERRNO_IO;
 }
+
+#ifdef LSF_C_NAMED_IPV4
+/* wasi-libc still owns getenv, setenv, putenv and their activation-local
+ * storage. Its initial environment contains zero entries from the host. */
+int32_t __imported_wasi_snapshot_preview1_environ_sizes_get(int32_t count_address,
+                                                             int32_t bytes_address) {
+    void *count = (void *)(uintptr_t)(uint32_t)count_address;
+    void *bytes = (void *)(uintptr_t)(uint32_t)bytes_address;
+    uint32_t zero = 0;
+    if (!valid_range(count, sizeof(zero)) || !valid_range(bytes, sizeof(zero)))
+        return __WASI_ERRNO_FAULT;
+    memcpy(count, &zero, sizeof(zero));
+    memcpy(bytes, &zero, sizeof(zero));
+    return __WASI_ERRNO_SUCCESS;
+}
+
+int32_t __imported_wasi_snapshot_preview1_environ_get(int32_t pointers, int32_t buffer) {
+    /* There are neither pointer slots nor string bytes to copy. */
+    (void)pointers;
+    (void)buffer;
+    return __WASI_ERRNO_SUCCESS;
+}
+
+_Noreturn void __imported_wasi_snapshot_preview1_proc_exit(int32_t status) {
+    (void)status;
+    __builtin_trap();
+}
+#endif

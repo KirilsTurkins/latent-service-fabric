@@ -116,8 +116,11 @@ class HttpPhaseContract(unittest.TestCase):
             if name == 'capability-provider-binding':
                 properties = properties['restriction']['properties']
             operations = properties['operations']['items']['enum']
-            self.assertEqual(operations.count('namespace-enroll-inbox-source'), 1)
-            operations.remove('namespace-enroll-inbox-source')
+            # Independently added state operations do not alter the frozen baseline.
+            for operation in ('namespace-enroll-inbox-source', 'read-delegated-result',
+                              'reclaim-retired-payload'):
+                self.assertEqual(operations.count(operation), 1)
+                operations.remove(operation)
             stream = next(row for row in subject['allOf']
                           if row['if']['properties']['capability']['const'] == 'latent:network/streams@0.1.0')
             stream_properties = stream['then']['properties']

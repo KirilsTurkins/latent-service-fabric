@@ -2,6 +2,7 @@
 //! Bounded activation-local timers beneath the captured futures-timer Delay.
 //!
 //! There is one lazy, detached *logical* driver, not one native thread per timer.
+//! Idle workers park on an untimed queue and are closed by actual root drain.
 //! Its physical waits use the existing WaitQueue/WaitLease implementation, which
 //! fences timer-stop and keeps pending host-await owners through actual return.
 //! The fixed service allocation, user results, logical timers and wake records
@@ -419,6 +420,13 @@ pub(crate) fn run(id: Token, generation: u64) {
     state(id, |r| r.driver_started(generation)).expect("actual timer driver start");
     let mut delivered = 0;
     loop {
+        if state(id, |r| r.stop_if_requested(generation)).expect("timer driver close identity") {
+            // No service pointer is read after this notification. The selected
+            // thread PAL still owns the child's Task, TLS and frames until the
+            // real postlude and root reaping finish; Idle is not a Task refund.
+            platform::changed();
+            return;
+        }
         let now = platform::now();
         if let Some(dispatch) =
             state(id, |r| r.begin_fire(now)).expect("selected timer clock/readiness contract")
@@ -438,12 +446,22 @@ pub(crate) fn run(id: Token, generation: u64) {
             continue;
         }
         let Some(deadline) = state(id, |r| r.next_deadline()) else {
-            state(id, |r| r.driver_stopped(generation)).expect("idle timer driver exit");
-            // No service pointer is read after this publication. The selected
-            // std PAL independently retains this real child's TLS/frames/Task
-            // until its normal postlude and root reaping have completed.
+            let idle = state(id, |r| r.begin_idle(generation)).expect("timer idle publication");
+            // Publish before admission: root must see real infrastructure, not
+            // falsely quiescent work. Admission and notification may hand off.
             platform::changed();
-            return;
+            let wait = queue(id).prepare(None);
+            let unchanged =
+                state(id, |r| r.idle_unchanged(idle)).expect("original timer idle turn");
+            if unchanged {
+                assert!(wait.wait(), "untimed timer standby reported elapsed time");
+            } else {
+                wait.cancel();
+            }
+            // Actual unlink, node free and Wait settlement precede this ack.
+            state(id, |r| r.end_idle(idle)).expect("timer idle wait returned");
+            delivered = 0;
+            continue;
         };
         let epoch = state(id, |r| r.epoch());
         let duration = Duration::from_nanos(
@@ -479,6 +497,14 @@ pub(crate) unsafe fn progress(pointer: NonNull<()>) -> RootProgress {
         return RootProgress::Pending;
     }
     let id = unsafe { (*current.pointer).token };
+    if state(id, Registry::request_idle_stop).expect("timer root drain request") {
+        // Waking may resume the driver and even permit a nested root scan to
+        // release the service. Do not dereference its pointer again here. This
+        // pass remains Pending; only a fresh scan can observe actual closure.
+        queue(id).notify_all();
+        platform::changed();
+        return RootProgress::Pending;
+    }
     match state(id, |r| r.progress()) {
         registry::Progress::Pending => RootProgress::Pending,
         registry::Progress::Quiescent => RootProgress::Quiescent,

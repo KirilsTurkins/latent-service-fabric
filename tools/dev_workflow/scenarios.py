@@ -8,12 +8,12 @@ from pathlib import Path
 import time
 import xml.etree.ElementTree as ET
 
-from . import node_transaction_query, paths
+from . import node_transaction_command, node_transaction_query, paths
 from .common import DevError, MAX_DOCUMENT, decode, digest, encode, identifier, integer, members, require
 
 OUTCOMES = {"success", "declared-error", "platform-failure", "transport-failure"}
 NODE_ONLY = {"authentication", "deployment", "restart", "pressure", "compiler-isolation", "protected-files", "native-cache", "running-cancellation", "immutable-blob-fixture", "scoped-secret-fixture", "local-service-fixture", "immediate-event-fixture"}
-NODE_ONLY.add("transactional-state")
+NODE_ONLY.update({"transactional-state", "transactional-command"})
 PORTABLE = {"context", "log", "clock", "random", "metrics", "buffered-http-fixture", "fresh-state", "fuel", "memory"}
 ADMISSION_CURRENTNESS_REASONS = frozenset({
     "admission-authority-busy", "admission-authority-poisoned", "admission-control-busy",
@@ -51,7 +51,8 @@ def validate(value: dict, environment: str) -> dict:
     fixtures_by_id = {}
     for case in value["scenarios"]:
         members(case, {"id", "service", "contract", "function", "input", "mediaType", "expect", "requires",
-                       "timeoutMillis", "required", "fixtures"}, {"execution", "nodeTimeoutMillis", "transactionQuery"})
+                       "timeoutMillis", "required", "fixtures"},
+                {"execution", "nodeTimeoutMillis", "transactionQuery", "transactionCommand"})
         identifier(case["id"])
         require(case["id"] not in names, "duplicate-scenario")
         names.add(case["id"])
@@ -93,8 +94,11 @@ def validate(value: dict, environment: str) -> dict:
         require(isinstance(case["requires"], list) and len(case["requires"]) <= 32
                 and len(set(case["requires"])) == len(case["requires"])
                 and set(case["requires"]) <= NODE_ONLY | PORTABLE, "scenario-requirements")
+        require(not {"transactionQuery", "transactionCommand"} <= case.keys(), "transaction-scenario-mode")
         if "transactionQuery" in case:
             node_transaction_query.validate(case)
+        if "transactionCommand" in case:
+            node_transaction_command.validate(case)
         require(isinstance(case["fixtures"], list) and len(case["fixtures"]) <= 8, "scenario-fixtures")
         for fixture in case["fixtures"]:
             members(fixture, {"id", "kind", "identity"}, {"configuration"})
@@ -127,7 +131,7 @@ def prepare(document: dict, root: Path, environment: str, selection: list[str], 
     unsupported = {}
     for case, raw, expected_payload in prepared:
         missing = set(case["requires"]) - supported
-        if "transactional-state" in supported and "transactionQuery" not in case:
+        if "transactional-state" in supported and not {"transactionQuery", "transactionCommand"} & case.keys():
             missing.add("transaction-query-selector")
         if "execution" in case and not (execution_controls(case) if callable(execution_controls) else execution_controls):
             missing.add("per-invocation-execution-controls")
@@ -195,6 +199,13 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
         target_matches = (expected_target is None or revision is not None
                           and all(revision.get(key) == value for key, value in expected_target.items()))
         matched &= target_matches
+        if "transactionCommand" in case:
+            matched &= node_transaction_command.matches_durable_outcome(
+                case["expect"], result.get("data", {}).get("transactionCommand"))
+        expected_effects = case.get("transactionCommand", {}).get("expectedEffectCount")
+        if expected_effects is not None:
+            effect_ids = result.get("data", {}).get("transactionCommand", {}).get("effectIds")
+            matched &= isinstance(effect_ids, list) and len(effect_ids) == expected_effects
         payload_identity = None
         if expected_payload is not None:
             data = result.get("data", {})
@@ -229,8 +240,9 @@ def run_prepared(prepared: list, unsupported: dict, environment: str, adapter, i
                         "execution": decode(encode(case["execution"])) if "execution" in case else None,
                         "resolvedRevision": revision, "targetMatches": target_matches,
                         "expectedRevision": dict(expected_target) if expected_target is not None else None})
-        if "transactionView" in result.get("data", {}):
-            results[-1]["transactionView"] = result["data"]["transactionView"]
+        for name in ("transactionView", "transactionCommand"):
+            if name in result.get("data", {}):
+                results[-1][name] = result["data"][name]
         if environment == "node" and not matched:
             try:
                 from .node_diagnostics import original_result

@@ -288,6 +288,8 @@ impl WasmtimeConfig {
         let sync_context = match self.native_thread_profile {
             NativeThreadProfile::CContext144SyncCooperativeV1
             | NativeThreadProfile::RustContext40SyncCooperativeV1 => true,
+            #[cfg(feature = "development-c-library-verification")]
+            NativeThreadProfile::CContext144LargeLibraryV1 => true,
             #[cfg(feature = "development-rust-http-combined")]
             NativeThreadProfile::RustContext40CombinedHttpDiagnosticV1 => true,
             #[cfg(feature = "development-rust-worker-http")]
@@ -305,6 +307,12 @@ impl WasmtimeConfig {
         }
         #[cfg(feature = "development-rust-worker-http")]
         if self.native_thread_profile == NativeThreadProfile::RustContext40WorkerHttpV1
+            && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
+        {
+            return Err(invalid_config());
+        }
+        #[cfg(feature = "development-c-library-verification")]
+        if self.native_thread_profile == NativeThreadProfile::CContext144LargeLibraryV1
             && self.execution_isolation_profile != ExecutionIsolationProfile::LocalExperimental
         {
             return Err(invalid_config());

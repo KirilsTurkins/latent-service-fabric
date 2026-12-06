@@ -21,6 +21,21 @@ mod catalogue {
     include!(concat!(env!("OUT_DIR"), "/rust_catalogue.rs"));
 }
 
+#[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[path = "rust_catalogue/timer-v1/catalogue.rs"]
+mod timer_catalogue;
+#[cfg(rust_worker_u64_catalogue)]
+#[path = "rust_objects/timer_original.rs"]
+mod timer_original;
+#[cfg(rust_worker_u64_catalogue)]
+pub use timer_original::inspect_timer_original;
+
+#[cfg(not(rust_worker_u64_catalogue))]
+pub fn inspect_timer_original(_input: &[u8]) -> Result<String, &'static str> {
+    Err("rust-timer-original-catalogue-unavailable")
+}
+
 const NODE_COUNT: usize = if cfg!(rust_worker_u64_catalogue) {
     1236
 } else {
@@ -538,6 +553,7 @@ fn relocation(actual: &[u8], reference: &Reference) -> Result<u32, &'static str>
 }
 
 fn body_matches(
+    body_image: &[u8],
     node: &Node,
     actual: &[u8],
     signature: Signature<'_>,
@@ -552,7 +568,7 @@ fn body_matches(
     if *compared > MAX_COMPARISON_BYTES {
         return Err("rust-original-comparison-bound");
     }
-    let original = catalogue::BODIES
+    let original = body_image
         .get(node.start..node.start + node.size)
         .ok_or("rust-original-host-image-range")?;
     let mut previous = 0;
@@ -610,24 +626,54 @@ fn verify_with_limits(
     } else {
         Original::parse_with_limits(input, limits)?
     };
-    if catalogue::NODES.len() != NODE_COUNT
-        || catalogue::ROOTS.len() != 11
-        || catalogue::NODES
+    let catalogue = SourceCatalogue {
+        nodes: catalogue::NODES,
+        roots: catalogue::ROOTS,
+        bodies: catalogue::BODIES,
+    };
+    let bindings =
+        bind_catalogue::<NODE_COUNT, { REFERENCE_COUNT + 11 }>(input, &module, &catalogue, 11)?;
+    Ok(VerifiedOriginal {
+        bindings,
+        stack_low: module.stack_low,
+        stack_high: module.stack_high,
+        memory_bytes: module.memory.len() as u32,
+    })
+}
+
+struct SourceCatalogue {
+    nodes: &'static [Node],
+    roots: &'static [Root],
+    bodies: &'static [u8],
+}
+
+fn bind_catalogue<const NODES: usize, const QUEUE: usize>(
+    input: &[u8],
+    module: &Original<'_>,
+    catalogue: &SourceCatalogue,
+    expected_roots: usize,
+) -> Result<[u32; NODES], &'static str> {
+    if catalogue.nodes.len() != NODES
+        || catalogue.roots.len() != expected_roots
+        || catalogue
+            .nodes
             .iter()
             .map(|node| node.references.len())
             .sum::<usize>()
-            != REFERENCE_COUNT
+            .checked_add(expected_roots)
+            != Some(QUEUE)
     {
         return Err("rust-original-host-catalogue-membership");
     }
     // Fixed, indexed records: no parsed global cache, recursive traversal or
     // unbounded per-component hash map. Every verified node contributes its
     // finite references to this queue at most once.
-    let mut queue = [(0u32, 0u32); REFERENCE_COUNT + 11];
+    let mut queue = [(0u32, 0u32); QUEUE];
     let mut tail = 0;
     let mut compared = 0;
-    for root in catalogue::ROOTS {
-        let node = catalogue::NODES
+    for root in catalogue.roots {
+        let node = catalogue
+            .nodes
             .get(root.node as usize)
             .ok_or("rust-original-host-root-node")?;
         let actual = if let Some(name) = root.export {
@@ -637,6 +683,7 @@ fn verify_with_limits(
             for candidate in module.imports.len()..module.functions.len() {
                 let candidate = candidate as u32;
                 if body_matches(
+                    catalogue.bodies,
                     node,
                     module.body(candidate)?,
                     module.signature(candidate)?,
@@ -653,13 +700,14 @@ fn verify_with_limits(
         queue[tail] = (root.node, actual);
         tail += 1;
     }
-    let mut bindings = [UNBOUND; NODE_COUNT];
+    let mut bindings = [UNBOUND; NODES];
     let mut head = 0;
     while head < tail {
         let (index, actual) = queue[head];
         head += 1;
         let index = index as usize;
-        let node = catalogue::NODES
+        let node = catalogue
+            .nodes
             .get(index)
             .ok_or("rust-original-definition-node")?;
         if bindings[index] != UNBOUND {
@@ -687,7 +735,7 @@ fn verify_with_limits(
             }
             _ => return Err("rust-original-host-node-kind"),
         };
-        if !body_matches(node, body, signature, &mut compared)? {
+        if !body_matches(catalogue.bodies, node, body, signature, &mut compared)? {
             return Err("rust-original-full-body-or-signature");
         }
         bindings[index] = actual;
@@ -780,13 +828,8 @@ fn verify_with_limits(
     if bindings.contains(&UNBOUND) {
         return Err("rust-original-whole-catalogue-not-reached");
     }
-    verify_private_incoming(input, &module, &bindings)?;
-    Ok(VerifiedOriginal {
-        bindings,
-        stack_low: module.stack_low,
-        stack_high: module.stack_high,
-        memory_bytes: module.memory.len() as u32,
-    })
+    verify_private_incoming(input, module, catalogue, &bindings)?;
+    Ok(bindings)
 }
 
 fn compiler_shim(body: &[u8], arity: i8) -> Result<Option<u32>, &'static str> {
@@ -818,14 +861,16 @@ fn compiler_shim(body: &[u8], arity: i8) -> Result<Option<u32>, &'static str> {
 fn verify_private_incoming(
     input: &[u8],
     module: &Original<'_>,
-    bindings: &[u32; NODE_COUNT],
+    catalogue: &SourceCatalogue,
+    bindings: &[u32],
 ) -> Result<(), &'static str> {
     let mut defined = module.imports.len() as u32;
     for payload in Parser::new(0).parse_all(input) {
         if let Payload::CodeSectionEntry(body) =
             payload.map_err(|_| "rust-original-incoming-parse")?
         {
-            let caller_verified = catalogue::NODES
+            let caller_verified = catalogue
+                .nodes
                 .iter()
                 .zip(bindings)
                 .any(|(node, actual)| node.kind == 0 && *actual == defined);
@@ -846,7 +891,8 @@ fn verify_private_incoming(
                     _ => None,
                 };
                 if let Some(target) = target {
-                    let private = catalogue::ROOTS
+                    let private = catalogue
+                        .roots
                         .iter()
                         .filter(|root| root.export.is_some())
                         .any(|root| bindings[root.node as usize] == target);
@@ -875,10 +921,14 @@ struct CallbackSite {
 }
 
 fn source_role(proof: &VerifiedOriginal, suffix: &str) -> Result<u32, &'static str> {
+    Ok(proof.bindings[source_role_index(catalogue::NODES, suffix)?])
+}
+
+fn source_role_index(nodes: &[Node], suffix: &str) -> Result<usize, &'static str> {
     // Names locate a record in OUR immutable source catalogue. Authority is
     // the whole original-body/referent proof, never a guest symbol/name/hash.
     let mut found = None;
-    for (index, node) in catalogue::NODES.iter().enumerate() {
+    for (index, node) in nodes.iter().enumerate() {
         if node.kind == 0
             && node
                 .name
@@ -887,7 +937,7 @@ fn source_role(proof: &VerifiedOriginal, suffix: &str) -> Result<u32, &'static s
                 .unwrap_or("")
                 .ends_with(suffix)
         {
-            if found.replace(proof.bindings[index]).is_some() {
+            if found.replace(index).is_some() {
                 return Err("rust-callback-source-role-ambiguous");
             }
         }

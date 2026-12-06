@@ -13,9 +13,9 @@ import sys
 import time
 
 from tools.build_process_linux import OwnedProcess
-from tools.native_runtime import checks
+from tools.native_runtime import checks, lifecycle
 from tools.native_runtime.common import InstallError
-from tools.native_runtime.layout import Layout
+from tools.native_runtime.layout import Layout, node_identity
 from . import paths, process, state
 from .common import DevError, MAX_LOG, decode, digest, encode, require
 from .node_output import NodeOutput
@@ -94,14 +94,29 @@ def request(root: Path, operation: str, *, timeout: float = 30) -> dict:
         return decode(bytes(data), MAX_LOG * 2)
 
 
-def start(root: Path, helper: Path) -> dict:
+def require_start(layout: Layout, original_after_refused_upgrade: bool) -> None:
+    if original_after_refused_upgrade:
+        lifecycle.require_local_start(layout, node_identity(layout), original_after_refused_upgrade=True)
+    else:
+        # The contributor source probe stages its own verified bytes without
+        # claiming a native installation. Ordinary startup still checks preflight.
+        lifecycle.require_settled_installation(layout)
+
+
+def start(root: Path, helper: Path, *, original_after_refused_upgrade: bool = False) -> dict:
     from .common import MAX_START_SECONDS
     deadline = time.monotonic() + MAX_START_SECONDS
     layout = Layout.local(root / "runtime")
+    try:
+        require_start(layout, original_after_refused_upgrade)
+    except InstallError as error:
+        raise DevError("workspace-start-installation-state-refused") from error
     checks.preflight(layout)
     try:
         current = request(root, "status", timeout=2)
         require(current.get("state") == "ready", "existing-supervisor-not-ready")
+        require(not original_after_refused_upgrade or current.get("originalAfterRefusedUpgrade") is True,
+                "workspace-start-installation-state-refused")
         return current
     except (FileNotFoundError, ConnectionRefusedError):
         disconnected(root)
@@ -110,7 +125,10 @@ def start(root: Path, helper: Path) -> dict:
     wait_for_restart_lease(root, node_config)
     state.atomic(root, "lifecycle.json", {"state": "starting", "profile": node_config["securityProfile"],
                                          "guestInstance": guest_instance()})
-    child = subprocess.Popen([sys.executable, "-I", "-B", str(helper), "supervise", str(root)],
+    command = [sys.executable, "-I", "-B", str(helper), "supervise", str(root)]
+    if original_after_refused_upgrade:
+        command.append("--original-after-refused-upgrade")
+    child = subprocess.Popen(command,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              close_fds=True, start_new_session=True, env=process.environment())
     while time.monotonic() < deadline:
@@ -141,7 +159,7 @@ def wait_for_restart_lease(root: Path, node_config: dict) -> None:
             time.sleep(min(0.1, remaining))
 
 
-def supervise(root: Path) -> int:
+def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> int:
     paths.private_root(root)
     layout = Layout.local(root / "runtime")
     owner = OwnedProcess()
@@ -151,10 +169,13 @@ def supervise(root: Path) -> int:
     http_peer_owner = None
     event_peer_owner = None
     selected_socket = socket_path(root)
-    node_config = decode(paths.read(layout.node.parent, layout.node.name))
-    profile = node_config["securityProfile"]
-    current = {"state": "starting", "profile": profile, "node": node_config["nodeId"], "guestInstance": guest_instance()}
     with state.lock(root, "supervisor.lock"), state.lock(layout.prefix, "run.lock"):
+        require_start(layout, original_after_refused_upgrade)
+        node_config = decode(paths.read(layout.node.parent, layout.node.name))
+        profile = node_config["securityProfile"]
+        current = {"state": "starting", "profile": profile, "node": node_config["nodeId"], "guestInstance": guest_instance()}
+        if original_after_refused_upgrade:
+            current["originalAfterRefusedUpgrade"] = True
         if selected_socket.exists():
             require(selected_socket.is_socket() and selected_socket.lstat().st_uid == os.geteuid(), "unsafe-control-socket")
             selected_socket.unlink()

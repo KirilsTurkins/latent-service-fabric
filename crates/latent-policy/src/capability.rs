@@ -207,6 +207,7 @@ fn operation(contract: &str, name: &str) -> bool {
             // these labels do not add guest WIT functions or constructors.
             "commit",
             "read-result",
+            "read-delegated-result",
             "inspect-effect",
             "cancel-command",
             "namespace-create",
@@ -229,6 +230,7 @@ fn operation(contract: &str, name: &str) -> bool {
             "effect-terminate",
             "state-checkpoint",
             "purge-expired-payload",
+            "reclaim-retired-payload",
         ],
         "latent:intents/staging@0.1.0" => &["stage"],
         _ => return false,

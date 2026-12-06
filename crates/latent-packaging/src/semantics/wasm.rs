@@ -55,7 +55,12 @@ fn validate_prechecked(component: &[u8], limits: SemanticLimits) -> Result<()> {
         let verified = latent_component_threading::verify_component_routing(component)
             .map(|_| ())
             .or_else(|_| {
-                latent_component_threading::c_preimage::verify_embedded_c_original_core(component)
+                use latent_component_threading::c_preimage;
+                #[cfg(feature = "development-c-library-verification")]
+                let limits = c_preimage::LARGE_LIBRARY_LIMITS;
+                #[cfg(not(feature = "development-c-library-verification"))]
+                let limits = c_preimage::STANDARD_LIMITS;
+                c_preimage::verify_embedded_c_original_core_with_limits(component, limits)
                     .map(|_| ())
             });
         // The opt-in diagnostic recognizes only an exact host-owned graph and

@@ -181,10 +181,12 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
         trigger_index: 1,
         stream_sequence: u64::MAX,
         delivery_count: 3,
+        delivery_allowance_remaining: Some(0),
         route_generation: u64::MAX - 1,
         terminal: super::TriggerTerminal::RecoveryRequired,
         recovered_terminal: false,
         acknowledgement: super::Acknowledgement::NotSent,
+        inbox_hold_reason: Some(super::InboxHoldReason::DeliveryUnqualified),
         error: Some(EventError::PermissionDenied),
     };
     assert_eq!(
@@ -194,10 +196,12 @@ fn held_delivery_report_preserves_full_width_original_broker_identity() {
             "triggerIndex": 1,
             "streamSequence": u64::MAX.to_string(),
             "deliveryCount": 3,
+            "deliveryAllowanceRemaining": 0,
             "routeGeneration": (u64::MAX - 1).to_string(),
             "terminal": "recovery-required",
             "recoveredTerminal": false,
             "acknowledgement": "not-sent",
+            "inboxHoldReason": "delivery-unqualified",
             "error": "permission-denied",
         })
     );

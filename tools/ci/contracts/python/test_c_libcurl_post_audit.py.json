@@ -1,0 +1,75 @@
+{
+  "cases": [
+    "CancelledPostAudit.test_original_read_before_and_after_dispatch",
+    "CancelledPostAudit.test_pairing_refuses_unrelated_or_duplicate_outcomes",
+    "SmtpLostReplyAudit.test_committed_or_uncertain_final_write_with_one_accepted_message",
+    "SmtpLostReplyAudit.test_failed_upgrade_keeps_the_original_peer_and_journal_diagnostics",
+    "SmtpLostReplyAudit.test_refuses_unrelated_or_incomplete_evidence"
+  ],
+  "guards": {
+    "CancelledPostAudit.test_original_read_before_and_after_dispatch": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:da61d2ec196307ccfce2bb3b8e48569bd5df33dc6197cf562a9c9f5b4d3b63f3",
+        "class:setup-sha256:234f72842e1be5beeb97adeaf266494d1ada0bda892cfe9c5d08c23a5461ad66"
+      ],
+      "skipSites": []
+    },
+    "CancelledPostAudit.test_pairing_refuses_unrelated_or_duplicate_outcomes": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:da61d2ec196307ccfce2bb3b8e48569bd5df33dc6197cf562a9c9f5b4d3b63f3",
+        "class:setup-sha256:234f72842e1be5beeb97adeaf266494d1ada0bda892cfe9c5d08c23a5461ad66"
+      ],
+      "skipSites": []
+    },
+    "SmtpLostReplyAudit.test_committed_or_uncertain_final_write_with_one_accepted_message": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:da61d2ec196307ccfce2bb3b8e48569bd5df33dc6197cf562a9c9f5b4d3b63f3",
+        "class:setup-sha256:374fa0e15e9c90ee338671b70c1dd0a0e5078ad299720a06ebbbc86401cbacc5"
+      ],
+      "skipSites": []
+    },
+    "SmtpLostReplyAudit.test_failed_upgrade_keeps_the_original_peer_and_journal_diagnostics": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:da61d2ec196307ccfce2bb3b8e48569bd5df33dc6197cf562a9c9f5b4d3b63f3",
+        "class:setup-sha256:374fa0e15e9c90ee338671b70c1dd0a0e5078ad299720a06ebbbc86401cbacc5"
+      ],
+      "skipSites": []
+    },
+    "SmtpLostReplyAudit.test_refuses_unrelated_or_incomplete_evidence": {
+      "bases": [
+        "unittest.TestCase"
+      ],
+      "classDecorators": [],
+      "decorators": [],
+      "fixtureGuards": [
+        "module:setup-sha256:da61d2ec196307ccfce2bb3b8e48569bd5df33dc6197cf562a9c9f5b4d3b63f3",
+        "class:setup-sha256:374fa0e15e9c90ee338671b70c1dd0a0e5078ad299720a06ebbbc86401cbacc5"
+      ],
+      "skipSites": []
+    }
+  },
+  "kind": "python",
+  "module": "tools/tests/test_c_libcurl_post_audit.py",
+  "reviewReason": "Retain the original failed SMTP peer, durable journal and audit occupancy.",
+  "schemaVersion": "latent.ci.contracts.v1"
+}

@@ -33,6 +33,10 @@ pub(super) enum Action {
         operation_id: String,
         file: File,
     },
+    InspectSnapshot {
+        operation_id: String,
+        file: File,
+    },
     InspectNamespace {},
     InspectPayloadOwners {
         digest: String,
@@ -40,6 +44,19 @@ pub(super) enum Action {
         media_type: String,
         #[serde(default)]
         cursor: Option<PayloadOwnerCursor>,
+        #[serde(default)]
+        review_reclamation: bool,
+    },
+    ReclaimRetiredPayload {
+        digest: String,
+        size_bytes: u64,
+        media_type: String,
+        expected_view: Vec<u8>,
+        reclaim_token: String,
+    },
+    InspectRetiredPayloads {
+        #[serde(default)]
+        cursor: Option<RetiredPayloadCursor>,
     },
     CompactNamespace {
         expected_view: Vec<u8>,
@@ -78,6 +95,14 @@ pub(super) enum Action {
         expected_scope: String,
         expected_view: Vec<u8>,
         expected_checkpoint_generation: u64,
+    },
+    ReviewInboxPoison {
+        binding: String,
+        operation_id: String,
+        expected_scope: String,
+        expected_view: Vec<u8>,
+        expected_checkpoint_generation: u64,
+        expected_abort: InboxAbort,
     },
     InspectRestore {
         file: File,
@@ -159,6 +184,38 @@ pub(super) struct File {
     pub name: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct InboxAbort {
+    #[serde(deserialize_with = "inbox_stream_sequence")]
+    pub stream_sequence: u64,
+    command_id: String,
+    #[serde(deserialize_with = "inbox_stream_sequence")]
+    attempt_generation: u64,
+    transaction_id: String,
+    owner_fence: String,
+}
+
+impl InboxAbort {
+    pub(super) fn selector(
+        &self,
+    ) -> Result<latent_commit::atomic::InboxAbortSelector, PlatformError> {
+        use latent_commit::atomic::{Identity, InboxAbortSelector};
+        let parse = |value: &str| {
+            Identity::parse_hex(value)
+                .ok()
+                .filter(|value| value.bytes() != [0; 32])
+                .ok_or_else(super::denied)
+        };
+        Ok(InboxAbortSelector {
+            command: parse(&self.command_id)?,
+            attempt_generation: self.attempt_generation,
+            transaction: parse(&self.transaction_id)?,
+            owner_fence: parse(&self.owner_fence)?,
+        })
+    }
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct PayloadOwnerCursor {
@@ -166,6 +223,36 @@ pub(super) struct PayloadOwnerCursor {
     pub review_digest: String,
     pub generation: String,
     pub after_owner: Vec<u8>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct RetiredPayloadCursor {
+    pub view: Vec<u8>,
+    pub review_digest: String,
+    pub tenant_generation: String,
+    pub checkpoint_generation: String,
+    pub after_head: Vec<u8>,
+}
+
+impl RetiredPayloadCursor {
+    fn validate(&self) -> Result<(), PlatformError> {
+        view(&self.view)?;
+        super::assets::digest_bytes(&self.review_digest)?;
+        for generation in [&self.tenant_generation, &self.checkpoint_generation] {
+            if generation.len() > 20
+                || !generation
+                    .parse::<u64>()
+                    .is_ok_and(|value| value != 0 && value.to_string() == *generation)
+            {
+                return Err(super::denied());
+            }
+        }
+        if self.after_head.is_empty() || self.after_head.len() > 128 {
+            return Err(super::denied());
+        }
+        Ok(())
+    }
 }
 
 fn validated_restore_identity(
@@ -282,7 +369,8 @@ impl Action {
             Self::InspectInboxSource { binding }
             | Self::InspectInboxBroker { binding, .. }
             | Self::InspectInboxDelivery { binding, .. }
-            | Self::EnrollInboxSource { binding, .. } => Some(binding),
+            | Self::EnrollInboxSource { binding, .. }
+            | Self::ReviewInboxPoison { binding, .. } => Some(binding),
             _ => None,
         }
     }
@@ -308,7 +396,11 @@ impl Action {
 
     pub const fn purposes(&self) -> &'static [&'static str] {
         match self {
-            Self::Snapshot { .. } => &["namespace-snapshot"],
+            Self::Snapshot { .. } | Self::InspectSnapshot { .. } => &["namespace-snapshot"],
+            Self::InspectPayloadOwners {
+                review_reclamation: true,
+                ..
+            } => &["namespace-inspect", "reclaim-retired-payload"],
             Self::InspectNamespace {}
             | Self::InspectPayloadOwners { .. }
             | Self::InspectPublicationEffects { .. }
@@ -317,6 +409,9 @@ impl Action {
             | Self::InspectInboxBroker { .. } => &["namespace-inspect"],
             Self::EnrollInboxSource { .. } => &["namespace-enroll-inbox-source"],
             Self::CompactNamespace { .. } => &["state-checkpoint"],
+            Self::InspectRetiredPayloads { .. } | Self::ReclaimRetiredPayload { .. } => {
+                &["reclaim-retired-payload"]
+            }
             Self::InspectResultMaintenance {}
             | Self::SweepResultBodies { .. }
             | Self::ExpireResultBody { .. } => &["purge-expired-payload"],
@@ -325,9 +420,10 @@ impl Action {
             Self::StageMigration { .. } | Self::CompleteMigration { .. } => {
                 &["namespace-schema-migrate"]
             }
-            Self::Review { .. } | Self::InspectCloseEffects { .. } | Self::CloseEffects { .. } => {
-                &["namespace-review-recovery"]
-            }
+            Self::Review { .. }
+            | Self::ReviewInboxPoison { .. }
+            | Self::InspectCloseEffects { .. }
+            | Self::CloseEffects { .. } => &["namespace-review-recovery"],
             Self::Resume { .. }
             | Self::ResumeMigration { .. }
             | Self::ResumeRestoredMigration { .. } => &["namespace-resume"],
@@ -337,7 +433,10 @@ impl Action {
     pub const fn reviewed_open(&self) -> bool {
         !matches!(
             self,
-            Self::Snapshot { .. } | Self::InspectRestore { .. } | Self::Restore { .. }
+            Self::Snapshot { .. }
+                | Self::InspectSnapshot { .. }
+                | Self::InspectRestore { .. }
+                | Self::Restore { .. }
         )
     }
     #[expect(
@@ -390,16 +489,13 @@ impl Action {
                 size_bytes,
                 media_type,
                 cursor,
+                review_reclamation,
             } => {
-                super::assets::digest_bytes(digest)?;
-                if *size_bytes > 1024 * 1024 * 1024
-                    || media_type.is_empty()
-                    || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
-                    || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
-                {
-                    return Err(super::denied());
-                }
+                payload_selector(digest, *size_bytes, media_type)?;
                 if let Some(cursor) = cursor {
+                    if *review_reclamation {
+                        return Err(super::denied());
+                    }
                     view(&cursor.view)?;
                     super::assets::digest_bytes(&cursor.review_digest)?;
                     if cursor.generation.len() > 20
@@ -412,6 +508,20 @@ impl Action {
                 }
                 Ok(())
             }
+            Self::ReclaimRetiredPayload {
+                digest,
+                size_bytes,
+                media_type,
+                expected_view,
+                reclaim_token,
+            } => {
+                payload_selector(digest, *size_bytes, media_type)?;
+                view(expected_view)?;
+                super::assets::digest_bytes(reclaim_token).map(drop)
+            }
+            Self::InspectRetiredPayloads { cursor } => cursor
+                .as_ref()
+                .map_or(Ok(()), RetiredPayloadCursor::validate),
             Self::InspectNamespace {} | Self::InspectResultMaintenance {} => Ok(()),
             Self::ExpireResultBody {
                 command_id,
@@ -441,20 +551,34 @@ impl Action {
             Self::InspectInboxSource { binding }
             | Self::InspectInboxBroker { binding, .. }
             | Self::InspectInboxDelivery { binding, .. } => identity(binding),
+            Self::ReviewInboxPoison {
+                binding,
+                operation_id,
+                expected_scope,
+                expected_view,
+                expected_checkpoint_generation,
+                expected_abort,
+            } => {
+                identity(operation_id)?;
+                expected_abort.selector()?;
+                inbox_boundary(
+                    binding,
+                    expected_scope,
+                    expected_view,
+                    *expected_checkpoint_generation,
+                )
+            }
             Self::EnrollInboxSource {
                 binding,
                 expected_scope,
                 expected_view,
                 expected_checkpoint_generation,
-            } => {
-                identity(binding)?;
-                view(expected_view)?;
-                if *expected_checkpoint_generation == 0 || expected_scope.len() != 64 {
-                    return Err(super::denied());
-                }
-                super::assets::digest_bytes(&format!("sha256:{expected_scope}"))?;
-                Ok(())
-            }
+            } => inbox_boundary(
+                binding,
+                expected_scope,
+                expected_view,
+                *expected_checkpoint_generation,
+            ),
             Self::InspectCloseEffects {
                 operation_id,
                 effect_ids,
@@ -474,6 +598,10 @@ impl Action {
                 Ok(())
             }
             Self::Snapshot {
+                operation_id,
+                file: input,
+            }
+            | Self::InspectSnapshot {
                 operation_id,
                 file: input,
             } => {
@@ -550,6 +678,18 @@ impl Action {
         }
     }
 }
+fn payload_selector(digest: &str, size_bytes: u64, media_type: &str) -> Result<(), PlatformError> {
+    super::assets::digest_bytes(digest)?;
+    if size_bytes > 1024 * 1024 * 1024
+        || media_type.is_empty()
+        || media_type.len() > latent_core::transaction_contract::MEDIA_TYPE_BYTES
+        || !media_type.bytes().all(|byte| (32..=126).contains(&byte))
+    {
+        return Err(super::denied());
+    }
+    Ok(())
+}
+
 fn file(input: &File) -> Result<(), PlatformError> {
     if !input.root.is_absolute()
         || input.root.as_os_str().len() > 4096
@@ -585,6 +725,21 @@ fn inspect_close(operation: &str, effects: &[String], reason: &str) -> Result<()
     }
     Ok(())
 }
+fn inbox_boundary(
+    binding: &str,
+    scope: &str,
+    expected_view: &[u8],
+    generation: u64,
+) -> Result<(), PlatformError> {
+    latent_core::transaction_contract::identity(binding).map_err(|_| super::denied())?;
+    view(expected_view)?;
+    if generation == 0 || scope.len() != 64 {
+        return Err(super::denied());
+    }
+    super::assets::digest_bytes(&format!("sha256:{scope}"))?;
+    Ok(())
+}
+
 fn view(bytes: &[u8]) -> Result<(), PlatformError> {
     if bytes.len() == 67 && bytes.starts_with(b"NV\x02") {
         Ok(())

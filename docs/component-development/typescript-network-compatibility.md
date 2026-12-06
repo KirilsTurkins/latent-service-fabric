@@ -8,11 +8,11 @@ continuations on 2026-11-10 for issue #745 and integration into
 `b3e296215d764d22e4c683ab32c9926072610db7`. This is a partial integration
 boundary, **not production enablement or completion of #745**.
 
-The available standard module is the finite, activation-local TCP subset
-`lsf-node-net-tcp-v1`. There is no general Node stream implementation, public DNS
-API or Node TLS port. No new signed Component Model execution was performed for
-these diagnostic, Socket event and idle-timeout changes. Older signed receipts below remain evidence for their
-own exact source and reference provider only.
+The TCP profile supplies the finite, activation-local Socket API.
+The import-capable Promise runtime also supplies guest-local Node events and byte
+transforms. Their selection requires no network grant. The socket and MIME
+workloads use separate signed guests. Public DNS and guest TLS remain open.
+[Byte stream evidence](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 ## Dependency status
 
@@ -48,7 +48,7 @@ later, not to every operation or adversarial case in a row.
 | `net` / `node:net`: `Socket`, `connect`, `createConnection` | `net_profile.py` selects the exact activation-import runtime and stream WIT shape; `net_builtin.mjs` supplies `node_net.mjs`; `node_net_bindings.mjs` supplies the private transport. | TCP outbound only. Exact endpoint/port/transport grant is independent. Historical signed direct client exists; no general socket or ambient OS API. |
 | `connect({host, port})` and finite positional overloads | Broker `streams.connect` with transport `tcp`; bounded host/port validation. | Hostname resolution is internal to the authorized provider operation. No custom `lookup`, `family`, `localAddress`, descriptor adoption, address racing or implicit reconnect. |
 | `write`, callback, return-value backpressure, `drain` | Bounded copied queue; partial `streams.write`; zero progress waits on `streams.ready` before another write. | Callback reports local transfer outcome, not peer commit. Known prefix and uncertain effects are retained; no hidden replay. Partial-write and callback behavior have host controls; signed TCP echo is narrower. |
-| `data`, `pause`, `resume`, EOF/`end` | `streams.read`, owned chunk, `chunk-bytes`, original borrow acknowledgement, chunk disposal, copied Buffer. | EOF is an absent chunk, never an empty/failed transfer. Paused graceful end retains at most one received window until the consumer resumes; accepted close still waits for actual EOF and close. If unread data is never consumed or destroyed, the activation can reach its original deadline. No `Readable` inheritance, `pipe`, async iteration or object mode. |
+| `data`, `pause`, `resume`, EOF/`end` | `streams.read`, owned chunk, `chunk-bytes`, original borrow acknowledgement, chunk disposal, copied Buffer. | EOF is an absent chunk, never an empty/failed transfer. Paused graceful end retains at most one received window until the consumer resumes; accepted close still waits for actual EOF and close. If unread data is never consumed or destroyed, the activation can reach its original deadline. Each socket iterator processes its requests in order. An activation can queue up to 16 iterator calls. Socket `Readable` inheritance, `pipe` and object mode remain outside this profile. |
 | Readiness | Internal writable wake hint through `streams.ready`; finite `connect`/`ready` Socket events. | The public `ready` event follows connect; it is not a reusable native poll handle. Readiness does not promise bytes, successful transfer or retirement. No libuv, OS descriptor or cross-activation polling API. |
 | `end`, send half-close, `finish` | TCP send shutdown after queued writes. Accepted terminal intent can join actual peer EOF/borrow release/close before root completion. | End initiation is not consuming close. Receive-only shutdown, host-TLS send half-close, listeners and servers are not silently emulated. |
 | `destroy`, errors, `close` | Cancel pending originals, join their acknowledgements and callback tails, consume connection close. | Logical `destroyed`/`closed` flags are not physical-retirement evidence. Failed close or acknowledgement cannot certify an empty registry. Open sockets without accepted terminal intent fail root completion. |
@@ -56,7 +56,7 @@ later, not to every operation or adversarial case in a row.
 | `setTimeout` / `timeout` | Application idle notification before/during connect and on a connected socket, using the selected activation timer runtime. Zero disables the timer and removes only the supplied matching callback. | A stale/replaced timer cannot notify or clear the current timer. Notification does not itself destroy the socket, extend an original provider/activation deadline, or refund an owner. Finite integer milliseconds only; actual native clock and signed deadline-race qualification remain separate. |
 | `dns`, `node:dns`, `dns/promises`, `node:dns/promises` | Explicit compiler refusal. | WIT has no public lookup/resolve/reverse/resolver operation or standalone DNS authority. A dummy connect must not be used to implement DNS. |
 | `tls` / `node:tls`, `TLSSocket`, `tls.connect`, STARTTLS | Explicit compiler refusal. | No qualified TypeScript guest TLS/crypto/entropy/trust/credential lifecycle mapping. The `tls-failed` WIT error tag is not a TLS implementation. |
-| `stream` / `node:stream`, `/promises`, `/web`, `/consumers`, legacy `_stream_*` builtins | Explicit compiler refusal. | No complete Node stream classes, pipeline/finished, Web Streams adapters, generalized queue ownership or their lifecycle qualification. A finite Socket API is not a general stream API. |
+| `stream` / `node:stream` | Named ESM imports of `Transform` and `PassThrough` select the reviewed byte-stream runtime. `events` / `node:events` selects `EventEmitter` and `once`. | Stream subpaths, legacy `_stream_*` specifiers and additional exports remain outside this profile. |
 | `createServer`, listening, Unix/OS handles, arbitrary socket options | Outside the finite runtime declaration; runtime methods that exist for refusal throw. Other missing named exports fail the normal compiler. | No successful no-op, ambient Node fallback or automatic gateway. Full POSIX/Node emulation is not the approved goal. |
 
 The selected profile remains two socket states, three pending operations per
@@ -96,9 +96,9 @@ installing a library adds no grant and does not make an unavailable provider
 available.
 
 The diagnostic boundary is a closed list of **standard module specifiers**, not
-an allow/deny list of package identities. The resolver refuses the DNS, TLS and
-stream families before captured npm or browser-shim resolution, independently
-of the build host's Node builtin inventory. Bare and `node:` aliases emit the
+an allow/deny list of package identities. The resolver handles supported byte transforms and refuses DNS, TLS and the remaining
+stream-module families before captured npm or browser-shim resolution. It reads a
+fixed module list independent of the build host's Node builtin inventory. Bare and `node:` aliases emit the
 same canonical diagnostic, for example:
 
 ```text
@@ -352,3 +352,41 @@ The aggregate activation/engine accounting and AbortSignal work owned by the
 other #745 agents remains independent. No claim here closes those requirements.
 This boundary must stay fail-closed until the missing implementations and their
 exact-source evidence exist.
+
+## Published Node byte transforms
+
+The standard compiler links the original readable-stream 4.7.0 and events 3.3.0
+sources from its locked frontend. The package records all selected source hashes
+and third-party notices. The stream implementation shares the guest Buffer and
+schedules internal callbacks through the activation microtask queue.
+
+Each byte stream admits up to 65,536 buffered bytes and 64 queue records per
+direction. A capacity refusal leaves earlier callbacks intact. The internal timer-free
+scheduler accepts 256 pending callbacks and dispatches up to 64 per microtask.
+Scheduling stream work during snapshot creation raises an error. Application
+code uses ordinary imports and the captured library keeps its original source.
+
+Nodemailer 10.6.3 used its published Base64 and quoted-printable encoders with
+empty, contiguous and fragmented input. Stock Node and the signed guest agreed
+on the bytes and callback order. The suite also exercised nested event delivery,
+PassThrough, three capacity refusals and a fresh invocation. The signed node
+installed only clocks and the activation scheduler and recorded zero outbound
+requests for every call. The full SMTP factory passed four stock STARTTLS cases.
+Its signed build still requires additional Node modules, including TLS.
+[Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
+
+In the activation profile, import `finished` and `pipeline` from
+`node:stream/promises` or `stream/promises`. Captured CommonJS modules can
+require either spelling. These modules share the `promises` object exported by
+`node:stream`. Pipelines accept an array or a sequence of maintained byte
+streams and the optional `signal` and `end` settings. Passing `end: false`
+leaves the destination writable after the source ends. Callback and promise
+registrations share 64 lifecycle records per activation. A pipeline charges
+one record per stage, and `finished` charges one per observation.
+
+The published Nodemailer SMTP DATA transform produced identical line endings
+and dot stuffing under both call forms on stock Node and the signed guest.
+Aborting before or during a pipeline rejected both observations and closed
+both streams. A failure from its source closed all three stages. The 25 cases
+ran on three freshly installed nodes with a zero outbound-request budget.
+[Promise pipeline results](../testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json)

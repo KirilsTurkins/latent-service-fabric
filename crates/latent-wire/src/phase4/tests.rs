@@ -143,14 +143,14 @@ async fn malformed_profile_and_stale_transport_deadline_never_admit_work() {
     let adapter = adapter(runtime.clone());
     let mut request = lookup();
     request.profile.as_mut().unwrap().profile = "unknown".into();
-    assert_eq!(
-        adapter
-            .lookup_command(context(PrincipalKind::User, "tenant").request(request))
-            .await
-            .unwrap_err()
-            .code(),
-        tonic::Code::FailedPrecondition
-    );
+    let incompatible = adapter
+        .lookup_command(context(PrincipalKind::User, "tenant").request(request))
+        .await
+        .unwrap_err();
+    assert_eq!(incompatible.code(), tonic::Code::FailedPrecondition);
+    let error = <c::PlatformError as prost::Message>::decode(incompatible.details()).unwrap();
+    assert_eq!(error.code, "incompatible-contract");
+    assert!(!error.retryable);
     let context = context(PrincipalKind::User, "tenant")
         .with_transport_deadline_at(1, std::time::Instant::now());
     assert_eq!(

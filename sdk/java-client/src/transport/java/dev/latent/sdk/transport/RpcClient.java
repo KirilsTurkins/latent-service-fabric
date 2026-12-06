@@ -359,6 +359,10 @@ public final class RpcClient implements Management.ClientProfile, TransactionCli
                     } else {
                         int code = status.getCode().value();
                         var platform = Protocol.details(metadata, code);
+                        if (transaction != null) {
+                            platform = platform.map(value -> new Management.PlatformError(
+                                    value.code(), value.message(), false, value.detailItems()));
+                        }
                         if (transaction == null && response == null && invalid == null && Set.of(3, 5, 6, 7, 9, 10, 12, 16).contains(code)) observed = true;
                         if (code == 5 && (request instanceof Management.GetActivationRequest
                                 || request instanceof Management.GetPolicyOperationRequest)) observed = false;

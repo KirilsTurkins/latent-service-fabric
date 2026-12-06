@@ -69,7 +69,7 @@ def replace_artifact(output, receipt, name, raw):
 class TimerSourceProtocol(unittest.TestCase):
     def test_committed_manifest_has_distinct_cases_and_real_source_closures(self):
         suites = controls.manifest()
-        self.assertEqual(sum(len(row['cases']) for row in suites.values()), 72)
+        self.assertEqual(sum(len(row['cases']) for row in suites.values()), 99)
         for name, row in suites.items():
             self.assertEqual(row['source'], f'sdk/rust-standard-runtime/tests/{name}.rs')
             for path in row['sources']:
@@ -197,7 +197,7 @@ class TimerSourceReceipt(unittest.TestCase):
             expected = retained_fixture(root)
             self.assertEqual(controls.verify(root), expected)
             self.assertTrue(all(value is False for value in expected['qualification'].values()))
-            self.assertEqual(expected['distinctCases'], 72)
+            self.assertEqual(expected['distinctCases'], 99)
             self.assertEqual(len(expected['suites']), 10)
 
     def test_qualification_cannot_be_elevated_or_represented_as_integer_false(self):

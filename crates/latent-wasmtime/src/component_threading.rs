@@ -8,6 +8,8 @@ use latent_executor::PreparedComponent;
 
 pub(crate) const PROFILE: &str = "rust-context40-sole-consumer-one-task-start-v1";
 pub(crate) const C_PROFILE: &str = "c-context144-sync-cooperative-v1";
+#[cfg(feature = "development-c-library-verification")]
+pub(crate) const C_LARGE_LIBRARY_PROFILE: &str = "c-context144-sync-cooperative-large-library-v1";
 pub(crate) const RUST_SYNC_PROFILE: &str = "rust-context40-sync-cooperative-v1";
 #[cfg(feature = "development-rust-http-combined")]
 pub(crate) const RUST_COMBINED_HTTP_PROFILE: &str = "rust-context40-combined-http-diagnostic-v1";
@@ -28,6 +30,8 @@ pub(crate) enum Authentication {
     Disabled,
     Verified([u8; 32]),
     CVerified([u8; 32]),
+    #[cfg(feature = "development-c-library-verification")]
+    CLargeLibraryVerified([u8; 32]),
     RustSyncVerified([u8; 32]),
     #[cfg(feature = "development-rust-http-combined")]
     RustCombinedHttpVerified([u8; 32]),
@@ -66,6 +70,15 @@ impl Authentication {
                     .map_err(|_| invalid())?;
             return Ok(Self::CVerified(receipt.component_digest));
         }
+        #[cfg(feature = "development-c-library-verification")]
+        if profile == crate::NativeThreadProfile::CContext144LargeLibraryV1 {
+            use latent_component_threading::c_preimage::{
+                verify_embedded_c_original_core_with_limits, LARGE_LIBRARY_LIMITS,
+            };
+            let receipt = verify_embedded_c_original_core_with_limits(bytes, LARGE_LIBRARY_LIMITS)
+                .map_err(|_| invalid())?;
+            return Ok(Self::CLargeLibraryVerified(receipt.component_digest));
+        }
         if profile == crate::NativeThreadProfile::RustContext40SyncCooperativeV1 {
             let receipt =
                 latent_component_threading::rust_component::verify_embedded_rust_original_core(
@@ -97,6 +110,8 @@ impl Authentication {
     pub(crate) fn retained_bytes(&self) -> usize {
         match self {
             Self::Disabled => 0,
+            #[cfg(feature = "development-c-library-verification")]
+            Self::CLargeLibraryVerified(_) => std::mem::size_of::<Self>(),
             Self::Verified(_) | Self::CVerified(_) | Self::RustSyncVerified(_) => {
                 std::mem::size_of::<Self>()
             }
@@ -143,6 +158,19 @@ impl Authentication {
                 Some(crate::NativeThreadProfile::CContext144SyncCooperativeV1),
                 Some(profile),
             ) if profile == C_PROFILE => {
+                let expected = format!("sha256:{:x}", latent_core::digest::HexDigest(digest));
+                if descriptor.metadata.get("component-digest") == Some(&expected) {
+                    Ok(())
+                } else {
+                    Err(invalid())
+                }
+            }
+            #[cfg(feature = "development-c-library-verification")]
+            (
+                Self::CLargeLibraryVerified(digest),
+                Some(crate::NativeThreadProfile::CContext144LargeLibraryV1),
+                Some(profile),
+            ) if profile == C_LARGE_LIBRARY_PROFILE => {
                 let expected = format!("sha256:{:x}", latent_core::digest::HexDigest(digest));
                 if descriptor.metadata.get("component-digest") == Some(&expected) {
                     Ok(())
@@ -206,6 +234,10 @@ impl Authentication {
                 Some(crate::NativeThreadProfile::RustContext40SoleConsumerOneTaskStartV1)
             }
             Some(C_PROFILE) => Some(crate::NativeThreadProfile::CContext144SyncCooperativeV1),
+            #[cfg(feature = "development-c-library-verification")]
+            Some(C_LARGE_LIBRARY_PROFILE) => {
+                Some(crate::NativeThreadProfile::CContext144LargeLibraryV1)
+            }
             Some(RUST_SYNC_PROFILE) => {
                 Some(crate::NativeThreadProfile::RustContext40SyncCooperativeV1)
             }
@@ -504,6 +536,39 @@ mod tests {
             Authentication::verify_profile(None, b"invalid", 0),
             Ok(Authentication::Disabled)
         ));
+    }
+
+    #[test]
+    #[cfg(feature = "development-c-library-verification")]
+    fn large_c_verification_is_paid_before_reading_and_bound_to_the_selected_cache_profile() {
+        use latent_component_threading::c_preimage::{
+            C_LARGE_LIBRARY_VERIFICATION_WORK_BYTES as LARGE, C_VERIFICATION_WORK_BYTES as STANDARD,
+        };
+        let large = crate::NativeThreadProfile::CContext144LargeLibraryV1;
+        let standard = crate::NativeThreadProfile::CContext144SyncCooperativeV1;
+        assert_eq!(LARGE, 96 * 1024 * 1024);
+        assert_eq!(large.verification_bytes(), LARGE);
+        for (paid, expected) in [
+            (STANDARD, PlatformErrorCode::ResourceExhausted),
+            (LARGE - 1, PlatformErrorCode::ResourceExhausted),
+            (LARGE, PlatformErrorCode::CorruptArtifact),
+        ] {
+            assert_eq!(
+                Authentication::verify_profile(Some(large), b"invalid", paid)
+                    .unwrap_err()
+                    .code,
+                expected
+            );
+        }
+        let proof = Authentication::CLargeLibraryVerified([0x11; 32]);
+        let mut package = descriptor();
+        package
+            .metadata
+            .insert(METADATA.into(), C_LARGE_LIBRARY_PROFILE.into());
+        proof.check_before_instantiation(&package).unwrap();
+        assert!(proof.check_profile(Some(standard), &package).is_err());
+        package.metadata.insert(METADATA.into(), C_PROFILE.into());
+        assert!(proof.check_before_instantiation(&package).is_err());
     }
 
     #[test]

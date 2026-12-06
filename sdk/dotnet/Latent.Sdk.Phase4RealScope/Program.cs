@@ -8,7 +8,9 @@ static string Required(string key) => Environment.GetEnvironmentVariable(key) is
 static void Check(bool value, string label) { if (!value) throw new InvalidOperationException(label); }
 string tenant = Required("LSF_401_TENANT"), key = Required("LSF_401_COMMAND_KEY");
 var ns = new Tx.NamespaceSelector(tenant, Required("LSF_401_NAMESPACE"), Required("LSF_401_INCARNATION"));
-var selector = new Tx.CommandSelector(ns, Required("LSF_401_OPERATION"), null, key, null);
+var operation = Environment.GetEnvironmentVariable("LSF_401_OPERATION") ?? "update";
+var entity = Environment.GetEnvironmentVariable("LSF_401_ENTITY");
+var selector = new Tx.CommandSelector(ns, operation, entity, key, null);
 var request = new Tx.LookupCommandRequest(Tx.CurrentTransactionProfile.Create(), selector, null,
     new Profile.PublicationRef(Required("LSF_401_PUBLICATION"), tenant));
 var client = await BoundedClient.ConnectAsync(new ClientOptions

@@ -37,8 +37,14 @@ def verify_application_resources(selected: dict, project: Path) -> None:
 def runtime_inputs(root: Path) -> bytes:
     files = {"sdk/dotnet-guest/runtime/" + name: value
              for name, value in snapshot(root / "sdk/dotnet-guest/runtime").items()}
+    socket = (root / runtime.SOCKET_WORLD).is_file()
     for name in ("Cargo.toml", "Cargo.lock", "tools/toolchain-smoke/Cargo.toml", *runtime.EXAMPLES):
-        files[name] = read_file(root / name)
+        if socket or name != runtime.SOCKET_EXAMPLE:
+            files[name] = read_file(root / name)
+    if socket:
+        for folder in ('clock', 'network', 'network-nonblocking'):
+            prefix = 'wit/platform/' + folder + '/'
+            files.update({prefix + path: body for path, body in snapshot(root / prefix).items()})
     return inventory(files)
 
 
@@ -138,6 +144,8 @@ class Compiler:
         self.http_error_port = None
         self.task_wait_port = None
         self.filesystem_port = None
+        self.socket_port = None
+        self.guest_host_ports = []
         self.roots.update(packages(json.loads(read_file(self.sdk / "probes/smoke/packages.lock.json")), tools / "packages",
             lambda archive: commands.run("nuget-content-hash", self.dotnet, tools / "package-hash/PackageHash.dll", archive).decode().strip()))
         self.wasi_sdk = Path(json.loads(read_file(tools / "wasi-sdk.json"))["path"]).resolve(strict=True)
@@ -145,7 +153,8 @@ class Compiler:
                 "29.0", "wasi-libc: ac020b86fd44", "llvm: 222fc11f2b8f", "llvm-version: 21.1.4", "config: f992bcc08219"]:
             raise ValueError("WASI SDK compiler version drift")
         self.roots["wasi-sdk"] = self.wasi_sdk
-        self.runtimes = {name: tools / filename for name, (_example, filename) in runtime.ADAPTERS.items()}
+        self.runtimes = {name: tools / filename for name, (_example, filename) in runtime.ADAPTERS.items()
+                         if name != "socket" or (vendor / runtime.SOCKET_WORLD).is_file()}
         if read_file(tools / "runtime-inputs.json") != runtime_inputs(vendor):
             raise ValueError("installed runtime source capture differs from the project SDK")
         from tools.dotnet_guest.composer import observed as observed_composer, selection as composer_selection
@@ -206,7 +215,7 @@ class Compiler:
             capture(output / 'generator-outputs', self.commands.output, self.executable_approval,
                     compiler_command_succeeded=True)
 
-    def compile(self, work: Path, world: str, output: Path):
+    def compile(self, work: Path, world: str, output: Path, *, guest_host_name: str | None = None):
         if self.isolation is not None and not output.resolve().is_relative_to(self.isolation.workspace):
             raise ValueError('NativeAOT-output-outside-captured-build-workspace')
         output.mkdir()
@@ -288,6 +297,15 @@ class Compiler:
                 protect_inputs=self.isolation.protect_inputs if self.isolation else None, managed=managed)
         if managed != (self.task_wait_port is not None and 'managedAcceptedWork' in self.task_wait_port.evidence):
             raise ValueError('dotnet-managed-work-binding-CoreLib-selection-drift')
+        self.socket_port = None
+        self.guest_host_ports = []
+        if {runtime.STREAM, runtime.NONBLOCKING} <= set(declared):
+            from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket, prepare_guest_host
+            self.socket_port = prepare_standard_socket(self, project, output)
+            if guest_host_name is not None:
+                self.guest_host_ports = prepare_guest_host(self, project, output, guest_host_name)
+        elif guest_host_name is not None:
+            raise ValueError('guestHostName requires the standard socket runtime profile')
         self.filesystem_port = closed_filesystem.prepare(self.sdk, self.http_error_tools, self.package_cache, self.dotnet,
             project, output, command.output, self.run, task_wait_port=self.task_wait_port,
             protect_inputs=self.isolation.protect_inputs if self.isolation else None)
@@ -402,6 +420,10 @@ class Compiler:
             raise ValueError('dotnet-managed-work-compiled-import-missing-or-changed')
         if managed:
             actual = [name for name in actual if name != managed_work.IDENTITY]
+        if self.socket_port is not None:
+            self.compiler_patches.append(self.socket_port.finish(project, command.output))
+        for host_port in self.guest_host_ports:
+            self.compiler_patches.append(host_port.finish(project, command.output))
         http_error_port = None
         if self.http_error_port is not None:
             http_error_port = self.http_error_port.finish(project, command.output, corelib_port=self.filesystem_port)
@@ -452,6 +474,8 @@ class Compiler:
         self.generated_materials.extend((self.filesystem_port.identity,
             file_identity(command.output / 'closed-filesystem-port.json', 'dotnet-closed-filesystem-port', http_errors.MAX_RECEIPT)))
         profile = runtime.select(declared, actual, managed_work=managed)
+        if profile not in self.runtimes:
+            raise ValueError("dotnet-runtime-unavailable-in-captured-sdk:" + profile)
         adapter = self.runtimes[profile]
         from tools.dotnet_guest.internal_io import PROFILE as IO_PROFILE, prepare as prepare_internal_io
         from tools.dotnet_guest import closed_io
@@ -466,7 +490,8 @@ class Compiler:
                 'selection': closed_port})
             self.generated_materials.append(file_identity(command.output/'closed-io-port.json', 'dotnet-closed-io-port'))
         else:
-            raw, io_port = prepare_internal_io(self, raw, adapter, output / 'internal-io-port', json.loads(raw_wit))
+            raw, io_port = prepare_internal_io(self, raw, adapter, output / 'internal-io-port', json.loads(raw_wit),
+                                               socket=profile == 'socket')
         if io_port is not None:
             self.compiler_patches.append({'name': IO_PROFILE, 'profile': IO_PROFILE,
                 'original': io_original, 'selected': file_identity(raw, 'internal-io-component', 64 * 1024 * 1024),
@@ -525,6 +550,10 @@ class Compiler:
         return component, generated_receipt
 
     def check_unchanged(self):
+        if getattr(self, 'socket_port', None) is not None:
+            self.socket_port.recheck()
+        for host_port in getattr(self, "guest_host_ports", ()):
+            host_port.recheck()
         if getattr(self, "filesystem_port", None) is not None:
             self.filesystem_port.recheck()
         if getattr(self, "managed_entropy_port", None) is not None:

@@ -72,7 +72,14 @@ export class App {
   constructor() {
     inject(TransferState).set(PAGE_KEY, this.page);
     if (isPlatformBrowser(inject(PLATFORM_ID))) {
-      this.client = new DraftClient(this.page.routes, {initialView: this.page.draft});
+      const draftId = this.page.draftId ?? this.page.draft?.draftId;
+      let recovery: {draftId: string; storage: Storage} | undefined;
+      try {
+        if (draftId) recovery = {draftId, storage: globalThis.sessionStorage};
+      } catch { /* A browser may disable tab storage. */ }
+      this.client = new DraftClient(this.page.routes, {initialView: this.page.draft, recovery});
+      this.originalRetained.set(this.client.pending !== undefined);
+      this.status.set(this.client.status);
     }
   }
   terminal() { return this.client?.canFinishOriginal() ?? false; }
@@ -102,6 +109,8 @@ export class App {
         this.message.set('Current access was refused.');
       } else if (error instanceof DraftViewConflict) {
         this.message.set('The current node cannot read the requested draft version. Recover any original command before loading a fresh draft.');
+      } else if (this.client.status === 'retention-expired') {
+        this.message.set('The original command is outside its recovery window. Its outcome cannot be recovered here.');
       } else this.message.set(unavailable ?? (this.client.pending && !['committed', 'rejected'].includes(this.client.status)
         ? 'The response is unavailable. Recover the original command before another edit.'
         : 'The current draft could not be read.'));
@@ -114,9 +123,9 @@ export class App {
     const current = this.draft();
     if (!current) return;
     await this.run(async client => {
-      // Preserve this screen's business revision. No current reread is allowed
-      // to silently refresh an already prepared edit or its original identity.
-      client.prepare(current.draftId, current.revision, this.chosenUnits(), this.rejectEdit());
+      // Preserve both observations from this screen through the original edit.
+      const expectedState = current.keyVersion === undefined ? '"absent"' : '"' + current.keyVersion + '"';
+      client.prepare(current.draftId, current.revision, this.chosenUnits(), this.rejectEdit(), expectedState);
       this.originalRetained.set(true); this.status.set('pending');
       const result = await client.submit(); this.update(result);
       if (result.disposition === 'committed') this.update(await client.query(current.draftId));

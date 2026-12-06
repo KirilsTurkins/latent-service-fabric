@@ -310,9 +310,12 @@ fn validate_imports(
     providers: Providers,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>, bool), PlatformError> {
     let mut imports = BTreeSet::new();
-    let transactional = component_type
-        .imports(engine)
-        .any(|(name, _)| name == transaction::STATE || name == transaction::INTENTS);
+    let transactional = component_type.imports(engine).any(|(name, _)| {
+        matches!(
+            name,
+            transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD
+        )
+    });
     if transactional && !config.transactional_state {
         return Err(incompatible("scoped transaction host is unavailable"));
     }
@@ -360,7 +363,11 @@ fn validate_imports(
             providers.phase_http,
         );
         if specification.binding == latent_core::HostInterfaceBinding::Provider
-            && !(transactional && (name == transaction::STATE || name == transaction::INTENTS))
+            && !(transactional
+                && matches!(
+                    name,
+                    transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD
+                ))
             && !providers.supports(name)
             && !nominal_phase_owner
         {
@@ -407,7 +414,7 @@ fn validate_imports(
                             latent_capabilities::broker::streaming_http::STREAMING_HTTP_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
                             latent_capabilities::broker::streaming_http::PHASE_TIMING_CAPABILITY => streaming::validate(name, &function, &interface, engine)?,
                             latent_capabilities::broker::network::named_ipv4::INTERFACE | latent_capabilities::broker::network::nonblocking::INTERFACE | latent_capabilities::broker::network::STREAM_CAPABILITY => networking::validate(name, &function, &interface, engine)?,
-                            transaction::STATE | transaction::INTENTS => transaction::validate(specification.interface, name, &function, &interface, engine, transaction_resource)?,
+                            transaction::STATE | transaction::INTENTS | transaction::RESULT_PAYLOAD => transaction::validate(specification.interface, name, &function, &interface, engine, transaction_resource)?,
                             _ => return Err(incompatible("unsupported host resource interface")),
                         }
                     }
@@ -494,13 +501,19 @@ fn preparation_interface(
     transactional: bool,
 ) -> Option<&'static latent_core::HostInterfaceSpec> {
     // Generic preparation captures both frozen ordinary and transaction ABI
-    // identities. Provider installation and the original strict runtime gate
-    // remain mandatory when composing this exact HTTP client surface.
+    // identities. The strict runtime still blocks these direct provider calls.
     profile.interface(name).or_else(|| {
-        if transactional && name == latent_capabilities::broker::http::HTTP_CAPABILITY {
+        if !transactional {
+            return None;
+        }
+        if matches!(
+            name,
+            latent_capabilities::broker::http::HTTP_CAPABILITY
+                | latent_capabilities::broker::blob::BLOB_CAPABILITY
+        ) {
             latent_core::PHASE3_HOST_ABI_CURRENT.interface(name)
         } else {
-            None
+            latent_core::PHASE4_RESULT_PAYLOAD_ABI.interface(name)
         }
     })
 }

@@ -62,6 +62,11 @@ pub mod host {
         include!(concat!(env!("OUT_DIR"), "/transaction_host.rs"));
     }
 
+    /// Optional result custody uses the existing nominal transaction resource.
+    pub mod result_payload {
+        include!(concat!(env!("OUT_DIR"), "/result_payload_host.rs"));
+    }
+
     /// Host bindings for the maintained echo integration fixture.
     pub mod echo {
         include!(concat!(env!("OUT_DIR"), "/echo_host.rs"));
@@ -103,6 +108,12 @@ pub mod blob_guest {
 pub mod transaction_guest {
     //! Exact opt-in transaction/query/intent imports; commitment is host-owned.
     include!(concat!(env!("OUT_DIR"), "/transaction_guest.rs"));
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "guest-result-payload"))]
+pub mod result_payload_guest {
+    //! Optional result retention borrows the existing nominal transaction resource.
+    include!(concat!(env!("OUT_DIR"), "/result_payload_guest.rs"));
 }
 
 #[cfg(target_arch = "wasm32")]

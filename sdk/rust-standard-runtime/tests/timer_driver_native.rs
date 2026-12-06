@@ -479,3 +479,5 @@ fn sibling_cancellation_during_batch_yield_invalidates_cached_due_work() {
     }
     installed.finish();
 }
+
+include!("timer_idle_driver.rs.inc");

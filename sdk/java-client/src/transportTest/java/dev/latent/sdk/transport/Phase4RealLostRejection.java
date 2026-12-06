@@ -46,8 +46,8 @@ public final class Phase4RealLostRejection {
             } else {
                 check(mode.equals("invoke") || mode.equals("conflict"), "mode");
                 byte[] version = HexFormat.of().parseHex(required("LSF_401_EXPECTED_VERSION_HEX")); check(version.length > 0, "current key version");
-                var target = new Management.InvocationTarget(tenant, "examples/transaction-java-aggregate", "examples:transactional-aggregate/api@1.0.0", "update", Optional.of("transaction-java-aggregate"));
-                var budget = new Management.ResourceBudget(1_000_000_000L, 67_108_864L, 0, 0, 4_194_304L, 2_097_152L, 0, 0, 0, 1, Optional.of(120_000L));
+                var target = Phase4Aggregate.target(tenant, "update");
+                var budget = new Management.ResourceBudget(1_000_000_000L, 67_108_864L, 0, 0, 4_194_304L, 2_097_152L, 0, 0, 0, 1, Optional.of(Phase4Aggregate.wallTimeLimitMillis()));
                 var invocation = new Management.InvokeRequest(Optional.of(key), Optional.empty(), Optional.empty(), Optional.of(target),
                         ByteBuffer.wrap((mode.equals("conflict") ? "[{\"delta\":2,\"reject\":true}]" : "[{\"delta\":1,\"reject\":true}]").getBytes(StandardCharsets.UTF_8)), "application/vnd.latent.wit-values.v1+json", Optional.empty(), 0, Optional.empty(), Optional.of(budget), Map.of());
                 var expected = new Transactions.ExpectedVersion(ByteBuffer.wrap("aggregate/count".getBytes(StandardCharsets.UTF_8)), Optional.empty(), Optional.of(ByteBuffer.wrap(version)));
@@ -60,7 +60,7 @@ public final class Phase4RealLostRejection {
                     var failure=TransactionClient.clientFailure(error).orElseThrow();
                     check(failure.transport().dispatched() && failure.transport().outcome().equals(Management.OutcomeKnowledge.UNKNOWN), "dispatched unknown");
                     check(failure.identity().command().orElseThrow().clientKey().equals(key) && failure.observed().isEmpty(), "original identity without fabricated outcome");
-                    if (mode.equals("conflict")) check(failure.transport().grpcStatus().orElse(-1) == 6, "retained key conflict");
+                    if (mode.equals("conflict")) check(failure.transport().grpcStatus().orElse(-1) == 10, "retained key conflict");
                     if (cancellation) { check(failure.transport().category().equals(Management.FailureCategory.LOCAL_CANCELLED), "caller cancellation"); System.out.println("CANCELLED_DISPATCH_UNKNOWN"); }
                     failed = true;
                 }

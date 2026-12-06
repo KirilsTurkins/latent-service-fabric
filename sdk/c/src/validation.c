@@ -315,9 +315,11 @@ static bool platform_details(latent_profile_call *call, bool *limit) {
     if (count != 0 && (bits & ((1u << count) - 1u)) != 0) return false;
     if (!lsf_decode(&lsf_latent_control_v1_PlatformError, decoded, used, &call->failure.platform_error,
                     &call->arena, call->deadline, limit)) return false;
+    if (!platform_valid(call, &call->failure.platform_error)
+        || platform_code(call->failure.platform_error.code) != call->grpc_status) return false;
     call->failure.has_platform_error = true;
-    return platform_valid(call, &call->failure.platform_error)
-        && platform_code(call->failure.platform_error.code) == call->grpc_status;
+    if (lsf_is_transaction(call->operation)) call->failure.platform_error.retryable = false;
+    return true;
 }
 
 static void metadata_result(latent_profile_call *call) {

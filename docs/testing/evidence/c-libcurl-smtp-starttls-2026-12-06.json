@@ -1,0 +1,372 @@
+{
+  "schemaVersion": "latent.c.libcurl-smtp-starttls.v1",
+  "observedOn": "2026-12-06",
+  "curl": "8.23.0",
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:8d83217a35c2dcb720d579672752c4de26cf925e98c1d876c753ec7a10f5d300",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:45239a3726f4bbefaeb6300ed30b0c26200688288e16b0cb0122c3911ae63bef",
+    "compileCommandsDigest": "sha256:4d02b8557d2a18752efc174f65921a18908a4a2455908040231bdcfdb171840c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:dd3152b5bc81448a9d1c4a7d8d6aa63d640be0fd00cae6c9bc4c8534430798ea",
+    "guestTls": {
+      "release": "mbedtls-3.6.8",
+      "releaseDigest": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+      "translationUnits": 113,
+      "platformSource": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+      "configurationRecipe": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+      "generatedConfiguration": "sha256:114e1b7426c3d1fca7caa05d8456e58604d0a72ce5945c023511a640fcd3777c",
+      "publicHeaders": 112,
+      "platformArchive": "sha256:93ce9df3ab80c28e2377b105d23159ac3c314a0ea8ec4b82b76c295f2eeee41b"
+    }
+  },
+  "sources": {
+    "tools/c_libcurl_https.py": "sha256:68317ab34968c73a92a83ccbd807cf30245ce70e809fa3ab7435ef02e70c2e6b",
+    "tools/c_libcurl_mbedtls.py": "sha256:a7ec66fbad570b663043976e84c4c1472160f2dea1b4fee149f1764c9f26e78b",
+    "tools/c_libcurl_fixture.py": "sha256:19e31d61011557b8dec1823aee1649c95b28d1a9e1750c2738adf7975fdf821f",
+    "tools/c_libcurl_named_ipv4.py": "sha256:f29f35a24f5067e19b6fecbe6afe4a393246cfbc233f8210df9c74ff2803822e",
+    "tools/qualify_c_libcurl.py": "sha256:6951275b366ab8ef0980167340f63b52c06170cbbef6489bfa1cbde03186a2ad",
+    "tools/qualify_c_stream_authority.py": "sha256:16e57d927a1b928a11d609fb6bbb61b9209123c0e33640d4e0ed9384762ed686",
+    "sdk/c-guest/ports/mbedtls/platform.c": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+    "sdk/c-guest/ports/mbedtls/configure.cmake": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+    "tools/fixtures/c-libcurl/tls-transfer.h": "sha256:8e7f88333eec00d5db18023a1153ceaf369477a8c690725bae650018eb8e6135",
+    "tools/fixtures/c-libcurl/tls-reference.c": "sha256:b5e1b58191f98487de5f9077334c11faa502e869cbc0c9396d3338a3dd1eb5a5",
+    "tools/c_libcurl_smtp.py": "sha256:a13858ace0dbfa34d55e0d5fc7e7a2f8696556dee140c43b1500e239b47d6e01",
+    "tools/c_libcurl_starttls.py": "sha256:e1ccc8df8181f96e0964849fc60e161a3c32258a0d137cbaa7d9f5e13f0983dd",
+    "tools/installed_smtp_rotation.py": "sha256:41230733bf6a53231a5c29ad920f3d33adf66694901d8d9ab86c687c511598fc",
+    "tools/fixtures/c-libcurl/main.c": "sha256:0e5b80d053f9d9053aea686f2996d5fa04a8bd3face7245ac5fe29bf44a8aa12",
+    "tools/fixtures/c-libcurl/smtp-transfer.h": "sha256:e48c5d3cb1362ac4eebd56db9d8109ebcf85eef7ab184841d1dd18fe72b43518",
+    "tools/fixtures/c-libcurl/tls-peer.h": "sha256:379097d86f4b979bd4a40d4d8dbb5f9f484d93ed23afa471f770aa6cfadec714"
+  },
+  "nativeSource": "fa568c6bb16d31b10d284504697d660776b3f859",
+  "nativeFeatures": [
+    "latentd/development-outbound-streams",
+    "latentd/development-c-library-verification"
+  ],
+  "nativeBinaries": {
+    "capsule_contracts": {
+      "sha256": "sha256:d7c341cddf5a972474eb64e3028b4653839005fa479e88880fb4b9bb2bf02568",
+      "bytes": 18351128
+    },
+    "package": {
+      "sha256": "sha256:c5dc2c9d5c3a4a2f0a985de916d5c1e4c7962dd596a608bc6b24c9e1c5499a5c",
+      "bytes": 22336864
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:dd47278c70df42fdd385081dca94ec943369eb4a79e87018f2f82459fd631e95",
+      "bytes": 29367664
+    },
+    "latent": {
+      "sha256": "sha256:445614f9d925f99b79ef3cc00e087912b7596f06575bcfeb190613691a0e22b4",
+      "bytes": 79491392
+    },
+    "latentd": {
+      "sha256": "sha256:95463580bc6565115c2f5eae41a40d9c5cdb68c0e71240545c849a4ba4457e6a",
+      "bytes": 219309520
+    }
+  },
+  "stockBinaries": {
+    "binary": {
+      "sha256": "sha256:c5e1c55df2ca01e146d7dafc86e0f3d5067ceed6baabf9d8720e0bb50dab7de0",
+      "bytes": 1352520
+    },
+    "libcurl": {
+      "sha256": "sha256:b0ba08381642d616dc063dd3b0c205bff2a03af003226e42f8384b0ca7867b2f",
+      "bytes": 1930178
+    }
+  },
+  "component": {
+    "sha256": "sha256:bb07af447b826a0af1c37529b57a727b2ae81b19b4d3923bc8dc9b03adc927ec",
+    "bytes": 1324303
+  },
+  "compilerObservation": {
+    "sha256": "sha256:7b72fd5c2b03ae9a107b28c6144c74e67ceadadb90d21e8211c9bc99beec92a0",
+    "bytes": 10845
+  },
+  "packagingObservation": {
+    "sha256": "sha256:1ea39bdb3a7922ea0763bf14a4e9a3f04fca981318b66ed4538c8f971be4bbf2",
+    "bytes": 8901
+  },
+  "profile": "c-context144-sync-cooperative-large-library-v1",
+  "verifierBytesReserved": 100663296,
+  "guestLimits": {
+    "blobReadBytes": 0,
+    "blobWriteBytes": 0,
+    "childCalls": 0,
+    "cpuFuel": 1000000000,
+    "effectCount": 0,
+    "logBytes": 4096,
+    "memoryBytes": 33554432,
+    "outboundRequests": 4,
+    "stateReadBytes": 0,
+    "stateWriteBytes": 0,
+    "wallTimeLimitMillis": 5000
+  },
+  "preparations": {
+    "examples": {
+      "prepared": true,
+      "elapsedNanos": "3643269750",
+      "observation": "sha256:4f7d698ffc3d9cfd65afa5f4f131fb458ddddadded645f523a3ce22f69dd0fbd"
+    },
+    "foreign": {
+      "prepared": true,
+      "elapsedNanos": "3414534315",
+      "observation": "sha256:a5dc700e0605deb4e4c1ee7028fa1623aa62a342f315c7c860d6cfbcc16c6749"
+    }
+  },
+  "smtpStarttls": [
+    {
+      "case": "starttls12",
+      "stockLibcurl": "curl-0/smtp-250/upload-42",
+      "signedLibcurl": "curl-0/smtp-250/upload-42",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.2",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": true
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 96700732,
+      "peakGuestBytes": 4342210,
+      "wallTimeMicros": 3011513
+    },
+    {
+      "case": "starttls13",
+      "stockLibcurl": "curl-0/smtp-250/upload-42",
+      "signedLibcurl": "curl-0/smtp-250/upload-42",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": true
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 99019589,
+      "peakGuestBytes": 4407746,
+      "wallTimeMicros": 3001252
+    },
+    {
+      "case": "starttls-not-offered",
+      "stockLibcurl": "curl-64/smtp-250/upload-0",
+      "signedLibcurl": "curl-64/smtp-250/upload-0",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": false,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 695161,
+      "peakGuestBytes": 6953524,
+      "wallTimeMicros": 520158
+    },
+    {
+      "case": "starttls-refused",
+      "stockLibcurl": "curl-64/smtp-454/upload-0",
+      "signedLibcurl": "curl-64/smtp-454/upload-0",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 728966,
+      "peakGuestBytes": 6953524,
+      "wallTimeMicros": 663816
+    },
+    {
+      "case": "starttls-wrong-root",
+      "stockLibcurl": "curl-60/smtp-220/upload-0",
+      "signedLibcurl": "curl-60/smtp-220/upload-0",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 16476089,
+      "peakGuestBytes": 7084596,
+      "wallTimeMicros": 951061
+    },
+    {
+      "case": "starttls-wrong-pin",
+      "stockLibcurl": "curl-90/smtp-220/upload-0",
+      "signedLibcurl": "curl-90/smtp-220/upload-0",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 96672056,
+      "peakGuestBytes": 6310420,
+      "wallTimeMicros": 1289912
+    },
+    {
+      "case": "starttls-reply-lost",
+      "stockLibcurl": "curl-56/smtp-354/upload-42",
+      "signedLibcurl": "curl-56/smtp-354/upload-42",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": false
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 98956677,
+      "peakGuestBytes": 6087174,
+      "wallTimeMicros": 2844895,
+      "originalStreamAudit": {
+        "pairedStreamOperations": 69,
+        "committedWrites": 16,
+        "unknownOutcomes": 1,
+        "unknown": [
+          {
+            "sequence": "2648",
+            "operation": "write",
+            "kind": "outcome",
+            "attemptSequence": "2646",
+            "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+            "reason": "mutation-uncertain"
+          }
+        ],
+        "connectSequence": "2384",
+        "closeSequence": "2652"
+      }
+    },
+    {
+      "case": "starttls-fresh",
+      "stockLibcurl": "curl-0/smtp-250/upload-42",
+      "signedLibcurl": "curl-0/smtp-250/upload-42",
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": true
+      },
+      "outboundRequests": 2,
+      "cpuFuel": 99028679,
+      "peakGuestBytes": 4407746,
+      "wallTimeMicros": 4325535
+    }
+  ],
+  "tlsBuild": {
+    "signedCases": 31,
+    "permittedPeerContacts": 21,
+    "alternateContacts": 0,
+    "casesWithZeroFinalStreamOwnersAndQuarantinedConnections": 31,
+    "cleanShutdown": true,
+    "caseNames": [
+      "missing-grant",
+      "denied-before-dns",
+      "ungranted-literal",
+      "unchanged-easy-dns",
+      "unchanged-multi-static",
+      "budget-used-by-lookup",
+      "interleaved-early-free",
+      "changed-port-ip-truncated-and-literal",
+      "four-retained-addresses",
+      "smtp-denied-before-dns",
+      "smtp-accepted",
+      "smtp-rejected",
+      "smtp-response-lost",
+      "https-tls12",
+      "https-tls13",
+      "https-wrong-root",
+      "https-wrong-hostname",
+      "https-wrong-pin",
+      "https-fresh",
+      "starttls12",
+      "starttls13",
+      "starttls-not-offered",
+      "starttls-refused",
+      "starttls-wrong-root",
+      "starttls-wrong-pin",
+      "starttls-reply-lost",
+      "starttls-fresh",
+      "issue-reference",
+      "fresh-granted-store",
+      "foreign-tenant-publication",
+      "revoked"
+    ],
+    "stockHttpsControls": 6,
+    "stockStarttlsControls": 8
+  },
+  "plainNamedBuild": {
+    "signedCases": 18,
+    "permittedPeerContacts": 7,
+    "alternateContacts": 0,
+    "casesWithZeroFinalStreamOwnersAndQuarantinedConnections": 18,
+    "cleanShutdown": true,
+    "component": {
+      "sha256": "sha256:0266f9021ebe4f772358adfb80179105c4790851abd2d2e2c260a19e7ff7e5e2",
+      "bytes": 843320
+    },
+    "stockSmtpControls": 3
+  },
+  "firstCleanBuild": {
+    "signedCases": 31,
+    "permittedPeerContacts": 21,
+    "alternateContacts": 0,
+    "casesWithZeroFinalStreamOwnersAndQuarantinedConnections": 31,
+    "cleanShutdown": true,
+    "originalLostReply": {
+      "pairedStreamOperations": 69,
+      "committedWrites": 16,
+      "unknownOutcomes": 1,
+      "unknown": [
+        {
+          "sequence": "2647",
+          "operation": "write",
+          "kind": "outcome",
+          "attemptSequence": "2645",
+          "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "reason": "mutation-uncertain"
+        }
+      ],
+      "connectSequence": "2383",
+      "closeSequence": "2651"
+    }
+  }
+}

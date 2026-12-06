@@ -47,6 +47,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Some(mode) = args.first().and_then(|value| value.to_str()) {
         match (mode, args.as_slice()) {
+            ("--rust-thread-inspect-timer-original-v1", [_, original, output]) => {
+                let raw = bounded_read(
+                    Path::new(original),
+                    latent_component_threading::rust_component::MAX_ORIGINAL_BYTES,
+                    "Rust original exceeds the source byte bound",
+                )?;
+                let receipt =
+                    latent_component_threading::rust_objects::inspect_timer_original(&raw)
+                        .map_err(UnsupportedRustComponent)?;
+                return write_new(Path::new(output), receipt.as_bytes());
+            }
             ("--rust-thread-derive-v1" | "--rust-thread-http-derive-v1", [_, original, output]) => {
                 return rust_derive(
                     Path::new(original),
@@ -83,10 +94,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Path::new(output),
         );
     }
-    if args
-        .first()
-        .is_some_and(|value| value == "--c-thread-bind-v1")
-    {
+    if args.first().is_some_and(|value| {
+        value == "--c-thread-bind-v1" || value == "--c-thread-bind-large-library-v1"
+    }) {
         let [_, input, component, public, output] = args.as_slice() else {
             return Err(
                 "C proof binding requires original core, component, public export and new file"
@@ -94,6 +104,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             );
         };
         return c_bind(
+            if args[0] == "--c-thread-bind-large-library-v1" {
+                latent_component_threading::c_preimage::LARGE_LIBRARY_LIMITS
+            } else {
+                latent_component_threading::c_preimage::STANDARD_LIMITS
+            },
             Path::new(input),
             Path::new(component),
             public.to_str().ok_or("C export must be UTF-8")?,
@@ -202,6 +217,7 @@ fn c_derive(input: &Path, public: &str, output: &Path) -> Result<(), Box<dyn std
 }
 
 fn c_bind(
+    limits: latent_component_threading::c_preimage::CVerificationLimits,
     input: &Path,
     component: &Path,
     public: &str,
@@ -209,8 +225,8 @@ fn c_bind(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let original = c_read(input)?;
     let component = c_read(component)?;
-    let bound = latent_component_threading::c_preimage::attach_c_original_core(
-        &original, &component, public,
+    let bound = latent_component_threading::c_preimage::attach_c_original_core_with_limits(
+        &original, &component, public, limits,
     )?;
     write_new(output, &bound)
 }

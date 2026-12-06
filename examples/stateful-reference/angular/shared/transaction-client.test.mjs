@@ -14,7 +14,7 @@ function response(disposition, {error, revision = '1', units = 3, token = namesp
   const result = error ? '[{"err":' + JSON.stringify(error) + '}]' : '[{"ok":' + draft + '}]';
   const envelope = {profile: 'transaction-http-v1', disposition, representation: 'application-result',
     'command-id': disposition === 'query' ? null : commandId, 'attempt-id': disposition === 'query' ? null : attemptId,
-    'state-view': Buffer.from(token).toString('base64'), 'effect-ids': ['event-original', 'http-original'],
+    'state-view': Buffer.from(token).toString('base64'), 'effect-ids': disposition === 'committed' ? ['e'.repeat(64), 'f'.repeat(64)] : [],
     result: {'media-type': 'application/vnd.latent.wit-values.v1+json', 'body-base64': Buffer.from(result).toString('base64')}};
   if (disposition === 'aborted') {
     envelope.result = null;
@@ -23,6 +23,50 @@ function response(disposition, {error, revision = '1', units = 3, token = namesp
   return new Response(JSON.stringify(envelope), {status: error ? 422 : disposition === 'aborted' ? 409 : 200});
 }
 function client(fetcher) { return new DraftClient(routes, {origin: 'https://node.example', fetcher}); }
+
+test('reload recovers only the original command key, never resubmits its request', async () => {
+  const values = new Map(), requests = [];
+  const storage = {
+    getItem: slot => values.get(slot) ?? null,
+    setItem: (slot, key) => values.set(slot, key),
+    removeItem: slot => values.delete(slot),
+  };
+  const options = {origin: 'https://node.example', recovery: {draftId: 'demo', storage}};
+  const first = new DraftClient(routes, {...options, fetcher: async (url, init) => {
+    requests.push({url, init});
+    throw new Error('response lost');
+  }});
+  const key = first.prepare('demo', '0', 3, false, '"absent"');
+  assert.equal(values.size, 0);
+  await assert.rejects(first.submit(), /response lost/);
+  assert.deepEqual([...values.values()], [key]);
+
+  const reload = new DraftClient(routes, {...options, fetcher: async (url, init) => {
+    requests.push({url, init});
+    return response('aborted');
+  }});
+  assert.equal(reload.status, 'uncertain');
+  assert.deepEqual(reload.pending, {key, draftId: 'demo'});
+  assert.throws(() => reload.prepare('demo', '0', 4), /original-command-still-retained/);
+  assert.equal((await reload.recover()).disposition, 'aborted');
+  assert.equal(reload.canRetryAborted(), false);
+  await assert.rejects(reload.retryAborted(), /original-request-bytes-required/);
+  assert.equal(reload.canFinishOriginal(), true);
+  assert.deepEqual(requests.map(({init}) => [init.method, init.headers.get('idempotency-key')]),
+    [['POST', key], ['GET', key]]);
+  assert.equal(requests[1].init.body, undefined);
+  assert.equal(requests[1].init.headers.has('if-match'), false);
+
+  const other = new DraftClient({...routes, result: '/other/result'}, options);
+  assert.equal(other.pending, undefined);
+  const denied = new DraftClient(routes, {...options, fetcher: async () => new Response(null, {status: 403})});
+  await assert.rejects(denied.recover(), /permission-denied/);
+  assert.equal(denied.view, undefined);
+  assert.deepEqual([...values.values()], [key]);
+  reload.finishOriginal();
+  assert.equal(values.size, 0);
+  assert.equal(new DraftClient(routes, options).pending, undefined);
+});
 
 test('the default fetch transport retains its browser receiver', async (context) => {
   context.mock.method(globalThis, 'fetch', function (url) {
@@ -466,7 +510,9 @@ test('a response for another draft cannot replace the authorized projection', as
 
 test('malformed observation and excess effect identities fail before retaining a terminal result', async () => {
   for (const mutation of [value => { value['state-view'] = 'TlYC'; },
-    value => { value['effect-ids'] = ['one', 'two', 'three']; }]) {
+    value => { value['state-view'] = Buffer.from(keyToken).toString('base64'); },
+    value => { value['effect-ids'] = ['e'.repeat(64), 'f'.repeat(64), 'a'.repeat(64)]; },
+    value => { value['effect-ids'] = ['not-an-effect-id']; }]) {
     const app = client(async () => {
       const value = await response('committed').json(); mutation(value);
       return new Response(JSON.stringify(value));
@@ -477,6 +523,19 @@ test('malformed observation and excess effect identities fail before retaining a
     assert.equal(app.pending.key, key);
     assert.equal(app.last, undefined);
   }
+});
+
+test('only canonical key observations can become conditions on an original edit', async () => {
+  const condition = '"' + Buffer.from(keyToken).toString('base64') + '"';
+  let observed;
+  const app = client(async (_url, init) => { observed = init.headers.get('if-match'); return response('committed'); });
+  for (const invalid of ['"' + view + '"', '"U1YC"', '"' + 'A'.repeat(65536) + '"', condition.slice(1)]) {
+    assert.throws(() => app.prepare('demo', '0', 3, false, invalid), /invalid-original-precondition/);
+    assert.equal(app.pending, undefined);
+  }
+  app.prepare('demo', '0', 3, false, condition);
+  await app.submit();
+  assert.equal(observed, condition);
 });
 
 test('a later response with another command identity cannot replace the original terminal result', async () => {
@@ -510,5 +569,25 @@ test('short or wrong-kind state observations cannot become write preconditions',
     const app=client(async () => {const e=await response('committed').json();const value=JSON.parse(Buffer.from(e.result['body-base64'],'base64'));
       value[0].ok[name]=name==='key-version'?{some:bytes}:bytes;e.result['body-base64']=Buffer.from(JSON.stringify(value)).toString('base64');return new Response(JSON.stringify(e));});
     app.prepare('demo','0',3);await assert.rejects(app.submit(),/invalid-state-observation/);assert.equal(app.status,'uncertain');
+  }
+});
+
+test('missing or expired recovery removes stale retry proof and preserves the original edit', async () => {
+  for (const [status, error, state] of [[404, /original-command-unavailable/, 'uncertain'],
+    [410, /original-command-retention-expired/, 'retention-expired']]) {
+    const calls = [];
+    const app = client(async (_url, options) => {
+      calls.push(options.method);
+      return options.method === 'POST' ? response('aborted') : new Response(null, {status});
+    });
+    const key = app.prepare('demo', '0', 3);
+    await app.submit();
+    assert.equal(app.canRetryAborted(), true);
+    await assert.rejects(app.recover(), error);
+    assert.equal(app.pending.key, key);
+    assert.equal(app.status, state);
+    assert.equal(app.canRetryAborted(), false);
+    await assert.rejects(app.retryAborted(), /affirmative-original-abort-proof-required/);
+    assert.deepEqual(calls, ['POST', 'GET']);
   }
 });

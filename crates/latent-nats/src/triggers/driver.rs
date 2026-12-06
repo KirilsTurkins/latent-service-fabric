@@ -1,8 +1,8 @@
 use super::{
     consumer::{self, Ack},
-    execution::execute,
+    execution::{execute, DeliveryOutcome},
     monitor::Counters,
-    Acknowledgement, NatsTriggers, TriggerStep, TriggerTerminal,
+    Acknowledgement, InboxHoldReason, NatsTriggers, TriggerStep, TriggerTerminal,
 };
 use crate::{network, provider::tick, EventError, Result};
 use latent_node::{transaction_runtime::TransactionCompletionResult, LocalActivationManager};
@@ -61,10 +61,12 @@ impl NatsTriggers {
                 trigger_index: index,
                 stream_sequence: 0,
                 delivery_count: 0,
+                delivery_allowance_remaining: None,
                 route_generation: 0,
                 terminal: TriggerTerminal::Rejected,
                 recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
+                inbox_hold_reason: None,
                 error: Some(error),
             };
             self.monitor.record(report);
@@ -127,17 +129,13 @@ impl NatsTriggers {
             ),
         )
         .await?;
-        let qualified = if binding.transaction.is_some() {
-            Some(
-                interruptible(
-                    stop,
-                    super::inbox::qualify(connection.resource(), &request, binding, &inbox),
-                )
-                .await?,
+        if binding.transaction.is_some() {
+            interruptible(
+                stop,
+                super::inbox::qualify(connection.resource(), &request, binding, &inbox),
             )
-        } else {
-            None
-        };
+            .await?;
+        }
         reservation.publication_eligibility()?;
         network::check_current(credential, &auth.stamp)?;
         tick(&self.monitor.0.pulls);
@@ -157,16 +155,21 @@ impl NatsTriggers {
             return Ok(None);
         };
         let route_generation = reservation.revision().route_generation.0;
+        let delivery_allowance_remaining = binding.transaction.as_ref().map(|_| {
+            self.config
+                .maximum_deliveries
+                .saturating_sub(identity.delivery)
+        });
         let captured = async {
-            let Some(qualified) = qualified else {
+            if binding.transaction.is_none() {
                 return Ok(None);
-            };
+            }
             let original_consumer = consumer_created
                 .as_deref()
                 .ok_or(EventError::PermissionDenied)?;
             // A pre-pull observation cannot detect replacement of the stream
             // or consumer during delivery.
-            interruptible(
+            let qualified = interruptible(
                 stop,
                 super::inbox::requalify_delivery(
                     connection.resource(),
@@ -175,6 +178,7 @@ impl NatsTriggers {
                     &self.config,
                     &inbox,
                     original_consumer,
+                    identity.sequence,
                 ),
             )
             .await?;
@@ -196,59 +200,75 @@ impl NatsTriggers {
         let delivery = match captured {
             Ok(delivery) => delivery,
             Err(error) => {
+                let reason = if error == EventError::InvalidEvent
+                    && message.payload().len() > self.config.maximum_payload_bytes
+                {
+                    InboxHoldReason::PayloadTooLarge
+                } else {
+                    InboxHoldReason::DeliveryUnqualified
+                };
                 return Ok(Some(self.held_after_pull(
                     index,
                     &identity,
                     route_generation,
+                    reason,
                     error,
                 )));
             }
         };
-        let (mut terminal, mut ack, shutdown, completion) =
-            if identity.delivery > self.config.maximum_deliveries {
-                drop(reservation);
-                if delivery.is_some() {
-                    (TriggerTerminal::RecoveryRequired, Ack::Hold, false, None)
-                } else {
-                    (TriggerTerminal::Exhausted, Ack::Terminate, false, None)
-                }
+        let DeliveryOutcome {
+            mut terminal,
+            acknowledgement: mut ack,
+            mut hold_reason,
+            stopping,
+            completion,
+        } = if identity.delivery > self.config.maximum_deliveries {
+            drop(reservation);
+            if delivery.is_some() {
+                DeliveryOutcome::hold(InboxHoldReason::DeliveryLimit)
             } else {
-                let transaction = (|| -> Result<_> {
-                    let Some(delivery) = &delivery else {
-                        return Ok(None);
-                    };
-                    let factory = self
-                        .transaction_admission
-                        .as_ref()
-                        .ok_or(EventError::PermissionDenied)?;
-                    let admission = factory.admission(&reservation, delivery)?;
-                    reservation.bind_transaction(admission.clone())?;
-                    Ok(Some((delivery, admission)))
-                })();
-                let transaction = match transaction {
-                    Ok(transaction) => transaction,
-                    Err(error) => {
-                        return Ok(Some(self.held_after_pull(
-                            index,
-                            &identity,
-                            route_generation,
-                            error,
-                        )));
-                    }
+                DeliveryOutcome::new(TriggerTerminal::Exhausted, Ack::Terminate)
+            }
+        } else {
+            let transaction = (|| -> Result<_> {
+                let Some(delivery) = &delivery else {
+                    return Ok(None);
                 };
-                tick(&self.monitor.0.executions);
-                execute(reservation, message.payload(), stop, transaction).await
+                let factory = self
+                    .transaction_admission
+                    .as_ref()
+                    .ok_or(EventError::PermissionDenied)?;
+                let admission = factory.admission(&reservation, delivery)?;
+                reservation.bind_transaction(admission.clone())?;
+                Ok(Some((delivery, admission)))
+            })();
+            let transaction = match transaction {
+                Ok(transaction) => transaction,
+                Err(error) => {
+                    return Ok(Some(self.held_after_pull(
+                        index,
+                        &identity,
+                        route_generation,
+                        InboxHoldReason::AdmissionRefused,
+                        error,
+                    )));
+                }
             };
-        if shutdown {
+            tick(&self.monitor.0.executions);
+            execute(reservation, message.payload(), stop, transaction).await
+        };
+        if stopping {
             return Ok(Some(TriggerStep {
                 configuration_epoch: self.monitor.0.epoch,
                 trigger_index: index,
                 stream_sequence: identity.sequence,
                 delivery_count: identity.delivery,
+                delivery_allowance_remaining,
                 route_generation,
                 terminal,
                 recovered_terminal: false,
                 acknowledgement: Acknowledgement::NotSent,
+                inbox_hold_reason: hold_reason,
                 error: Some(EventError::Cancelled),
             }));
         }
@@ -256,6 +276,7 @@ impl NatsTriggers {
             if delivery.is_some() {
                 terminal = TriggerTerminal::RecoveryRequired;
                 ack = Ack::Hold;
+                hold_reason = Some(InboxHoldReason::DeliveryLimit);
             } else {
                 terminal = TriggerTerminal::Exhausted;
                 ack = Ack::Terminate;
@@ -285,6 +306,7 @@ impl NatsTriggers {
                     &self.config,
                     &inbox,
                     original_consumer,
+                    identity.sequence,
                 ),
             )
             .await
@@ -292,6 +314,7 @@ impl NatsTriggers {
                 // Broker authority can fail after a durable result is known.
                 // Report that result independently of the withheld acknowledgement.
                 ack = Ack::Hold;
+                hold_reason = Some(InboxHoldReason::SettlementRefused);
                 hold_error = Some(error);
             }
         }
@@ -311,15 +334,24 @@ impl NatsTriggers {
             stop,
         )
         .await;
+        if delivery.is_some() && matches!(ack, Ack::Success | Ack::Terminate) {
+            hold_reason = match acknowledgement {
+                Acknowledgement::NotSent => Some(InboxHoldReason::SettlementRefused),
+                Acknowledgement::Uncertain => Some(InboxHoldReason::AcknowledgementUnconfirmed),
+                _ => hold_reason,
+            };
+        }
         Ok(Some(TriggerStep {
             configuration_epoch: self.monitor.0.epoch,
             trigger_index: index,
             stream_sequence: identity.sequence,
             delivery_count: identity.delivery,
+            delivery_allowance_remaining,
             route_generation,
             terminal,
             recovered_terminal,
             acknowledgement,
+            inbox_hold_reason: hold_reason,
             error: error.or(hold_error),
         }))
     }
@@ -329,6 +361,7 @@ impl NatsTriggers {
         index: usize,
         identity: &super::wire::DeliveryIdentity,
         route_generation: u64,
+        reason: InboxHoldReason,
         error: EventError,
     ) -> TriggerStep {
         // The authenticated connection yielded a physical broker delivery. Its
@@ -341,10 +374,16 @@ impl NatsTriggers {
             trigger_index: index,
             stream_sequence: identity.sequence,
             delivery_count: identity.delivery,
+            delivery_allowance_remaining: Some(
+                self.config
+                    .maximum_deliveries
+                    .saturating_sub(identity.delivery),
+            ),
             route_generation,
             terminal: TriggerTerminal::RecoveryRequired,
             recovered_terminal: false,
             acknowledgement: Acknowledgement::NotSent,
+            inbox_hold_reason: Some(reason),
             error: Some(error),
         }
     }

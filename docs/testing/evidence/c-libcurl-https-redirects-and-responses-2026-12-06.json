@@ -1,0 +1,517 @@
+{
+  "formatVersion": 1,
+  "observedOn": "2026-12-06",
+  "sourceBase": "4e810beedb1e21dd2ea3140e982f4c05a50e0aec",
+  "sourceFiles": {
+    ".github/workflows/c-stream-authority.yml": "sha256:608f16e4e07ce949cfa0d4e629cf8c46058dc2aa34558c627ca940b00e0eaae2",
+    "tools/c_libcurl_https.py": "sha256:a661975cab14b1ae48090914b9258907db02b9b099f614fa47c2576e8af408df",
+    "tools/c_libcurl_https_responses.py": "sha256:622270cef8eada5a1939984c85bb5164e85bbddeea12e101247b2c8b688f28f6",
+    "tools/c_libcurl_named_ipv4.py": "sha256:08697270cd623cf6c71230cab27f4c20aaeef4ddfd79b10228c1127762e8bea1",
+    "tools/ci/contracts/workflows/c-stream-authority.yml/jobs/signed-authority.json": "sha256:9a4ff8231d60100c7e5b34aa1f15a364373e26f09fb0e570b2fb32f42d3f9c46",
+    "tools/ci/contracts/workflows/c-stream-authority.yml/workflow.json": "sha256:fcc1ff2be94cf726a769449618608cb0a817dd62df4099132dba6f35c0446134",
+    "tools/fixtures/c-libcurl/main.c": "sha256:714d920810fc8c0ab2a17363950a6bc781c235cdd70ac8e0714f33e900503021",
+    "tools/fixtures/c-libcurl/tls-reference.c": "sha256:a3cc5af6047eb98420cc0c5264e7b04a85ed0be5a2f298b579c8faad2e9cf591",
+    "tools/fixtures/c-libcurl/tls-transfer.h": "sha256:906eb5d2399602d41be80d52989a85285a0b2ac6d2fef2357df57a2c777ef980",
+    "tools/qualify_c_libcurl.py": "sha256:fb9b30bc869442b2ce4a0cf1fd47cf226a7b75dcbc8047636b6c8d9e70a8d550",
+    "tools/tests/test_c_libcurl_post_audit.py": "sha256:3daeb50fb16a770d3a3afb9d84cfdb8e48370784a2e1f622f698aa1c192cfcd8"
+  },
+  "node": {
+    "source": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+    "base": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+    "binaries": {
+      "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+      "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+      "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+      "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+      "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+    },
+    "target": "/dev/shm/current-native-2372-cargo-yp1qd_0x"
+  },
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:8d83217a35c2dcb720d579672752c4de26cf925e98c1d876c753ec7a10f5d300",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:20fc23b789ec0e5e664dff1f559871d973d6e2015761512327ed640a27653cf5",
+    "compileCommandsDigest": "sha256:4d02b8557d2a18752efc174f65921a18908a4a2455908040231bdcfdb171840c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:543fbe2cf6b6a33fb2199b2a485db290dec933ccd47a1636f638588c912d2b11",
+    "guestTls": {
+      "release": "mbedtls-3.6.8",
+      "releaseDigest": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+      "translationUnits": 113,
+      "platformSource": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+      "configurationRecipe": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+      "generatedConfiguration": "sha256:114e1b7426c3d1fca7caa05d8456e58604d0a72ce5945c023511a640fcd3777c",
+      "publicHeaders": 112,
+      "platformArchive": "sha256:93ce9df3ab80c28e2377b105d23159ac3c314a0ea8ec4b82b76c295f2eeee41b"
+    }
+  },
+  "component": {
+    "sha256": "sha256:9bcdef20307e778e8c323867c7031384c7dd7e221234995956961bb6924b5f7d",
+    "bytes": 1324942
+  },
+  "compilerObservation": {
+    "sha256": "sha256:adc31d0ff8fb83fccd07d91fadcfe27358cad4b21260c3938c2cc0d8bdff7f6f",
+    "bytes": 10845
+  },
+  "stockBinary": {
+    "sha256": "sha256:7ced6408b8494cde02fd42cfd76dfa93d4ef12261f84a908c2135ce7f3d81efe",
+    "bytes": 1356616
+  },
+  "stockLibrary": {
+    "sha256": "sha256:b0ba08381642d616dc063dd3b0c205bff2a03af003226e42f8384b0ca7867b2f",
+    "bytes": 1930178
+  },
+  "qualification": {
+    "signedCases": 39,
+    "priorHttpsStock": 6,
+    "startTlsStock": 8,
+    "additionalHttpsStock": 8,
+    "primaryAudit": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2687,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "smtpAudit": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2892,
+      "audit_unknown_outcomes": 1,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "httpsAudit": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2129,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "independentHttpsAudit": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2140,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "negativeGrants": [
+      {
+        "case": "https-responses-missing-grant",
+        "error": "permission-denied",
+        "contacts": 0,
+        "cpuFuel": "0"
+      },
+      {
+        "case": "https-responses-revoked",
+        "error": "permission-denied",
+        "contacts": 0,
+        "cpuFuel": "0"
+      }
+    ]
+  },
+  "originalCombinedJournalFailure": {
+    "result": [
+      {
+        "err": "curl-6/http-307/"
+      }
+    ],
+    "records": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 4096,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "operationCounts": 56
+  },
+  "responses": [
+    {
+      "case": "https-http-error",
+      "stock": "curl-0/http-418/tea",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "ok": "curl-0/http-418/tea"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3291014,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "ok": "curl-0/http-418/tea"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3283061,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-truncated-body",
+      "stock": "curl-18/http-200/cut",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "err": "curl-18/http-200/cut"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3280750,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "err": "curl-18/http-200/cut"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3291126,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-truncated-tls",
+      "stock": "curl-56/http-200/cut",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "err": "curl-56/http-200/cut"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3283322,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "err": "curl-56/http-200/cut"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3277161,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-callback-refusal",
+      "stock": "curl-23/http-200/",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "err": "curl-23/http-200/"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3283388,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "err": "curl-23/http-200/"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3277209,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-redirect-same-origin",
+      "stock": "curl-0/http-200/final",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        },
+        {
+          "host": "second.test",
+          "path": "/final",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/final"
+          }
+        ],
+        "contacts": 2,
+        "dnsQueries": 0,
+        "outboundRequests": 3,
+        "peakGuestMemoryBytes": 3286146,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/final"
+          }
+        ],
+        "contacts": 2,
+        "dnsQueries": 0,
+        "outboundRequests": 3,
+        "peakGuestMemoryBytes": 3286146,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        },
+        {
+          "host": "second.test",
+          "path": "/final",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-redirect-cross-origin",
+      "stock": "curl-0/http-200/final",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        },
+        {
+          "host": "redirect.test",
+          "path": "/final",
+          "authorizationMarker": false
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/final"
+          }
+        ],
+        "contacts": 2,
+        "dnsQueries": 0,
+        "outboundRequests": 4,
+        "peakGuestMemoryBytes": 3289026,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/final"
+          }
+        ],
+        "contacts": 2,
+        "dnsQueries": 0,
+        "outboundRequests": 4,
+        "peakGuestMemoryBytes": 3286442,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        },
+        {
+          "host": "redirect.test",
+          "path": "/final",
+          "authorizationMarker": false
+        }
+      ]
+    },
+    {
+      "case": "https-redirect-denied",
+      "stock": "curl-0/http-200/final",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        },
+        {
+          "host": "denied.test",
+          "path": "/final",
+          "authorizationMarker": false
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "err": "curl-6/http-307/"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3283171,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "err": "curl-6/http-307/"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3436928,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    },
+    {
+      "case": "https-response-fresh",
+      "stock": "curl-0/http-200/fresh",
+      "stockRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ],
+      "signed": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/fresh"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3280750,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "independentNode": {
+        "result": [
+          {
+            "ok": "curl-0/http-200/fresh"
+          }
+        ],
+        "contacts": 1,
+        "dnsQueries": 0,
+        "outboundRequests": 2,
+        "peakGuestMemoryBytes": 3280750,
+        "ownersAfter": 0,
+        "quarantineAfter": 0
+      },
+      "signedRequests": [
+        {
+          "host": "second.test",
+          "path": "/tls",
+          "authorizationMarker": true
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "The HTTP authorization value was a public fixture marker. Each TLS connection verified its test certificate and public-key pin.",
+    "The stock denied-host control explicitly resolves that host to the private listener. The signed node granted only the two allowed HTTPS names.",
+    "The three original node journals and their reserved capacity are independent. These observations cover the development provider."
+  ]
+}

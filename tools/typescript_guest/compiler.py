@@ -148,7 +148,7 @@ class Compiler:
             self.tools = staged
             self.recipe = isolated_workspace / "compiler-recipe"
             self.recipe.mkdir()
-            for name in ("bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
+            for name in ("node_path.mjs", "stream_builtin.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
                 (self.recipe / name).write_bytes(read_file(ROOT / "tools/typescript_guest" / name))
         modules = self.tools / "node_modules"
         self.jco = modules / "@bytecodealliance/jco/dist/jco.js"
@@ -386,17 +386,20 @@ class Compiler:
             console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
             for directory in (generated, second):
                 (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, net_profile
+        from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
         net_declaration = read_file(ROOT/net_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
+        paths = {}
+        if self.runtime_profile == runtime.IMPORT_PROFILE:
+            stream_profile.declarations((generated, second), paths, ROOT)
+        path_profile.declarations((generated, second), paths, ROOT)
         first_identity = tree_identity(generated)
         if first_identity != tree_identity(second):
             raise ValueError("generated binding drift between identical inputs")
-        paths = {}
         for path in sorted(generated.rglob("*.d.ts")):
             match = re.search(r"@module Interface ([^ ]+)", path.read_text())
             if match:
@@ -474,6 +477,8 @@ class Compiler:
         # The bounded bundler prepass only selects declarations/owned modules.
         # Strict typechecking still precedes all componentization and admission.
         command.run("typecheck", self.node, self.tsc, "--project", work / "tsconfig.json")
+        stream_profile.save(bundled, ROOT, work, output)
+        path_profile.save(bundled, ROOT, work, output)
         net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
         if net_selection is not None:
             if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:

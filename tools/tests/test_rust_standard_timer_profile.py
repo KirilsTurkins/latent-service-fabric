@@ -43,8 +43,8 @@ def artifact():
                          'vendorChecksum': {'package': timer.ARCHIVE_SHA256}}}
 
 
-def captured(root):
-    files = package()
+def captured(root, files=None):
+    files = package() if files is None else files
     row = artifact()
     changes, material = capture.captured_changes(row, files, timer.APPLICATION_PROFILE)
     transformed = []
@@ -166,6 +166,7 @@ class TimerProfile(unittest.TestCase):
         self.assertEqual(material['recipeDigest'], digest(timer.inventory(inputs)))
         self.assertEqual(material['maxTimers'], 64)
         self.assertEqual(material['maxDeliveriesPerTurn'], 32)
+        self.assertEqual(material['idleWorkerPolicy'], 'untimed-wait-until-root-drain')
         self.assertEqual(material['maxDurationNanos'], 2**64 - 1)
         for field in ['zeroDurationAllocates', 'canonicalThreadRuntimeQualified',
                       'privateExecutorGraphAuthenticated', 'privateTimerGraphAuthenticated',
@@ -276,7 +277,8 @@ class TimerCapture(unittest.TestCase):
 
     def test_recipe_metadata_cannot_change_limits_provenance_or_qualification(self):
         mutations = {'recipeDigest': 'sha256:' + '0' * 64, 'maxTimers': 65,
-                     'maxDeliveriesPerTurn': 33, 'privateTimerGraphAuthenticated': True,
+                     'maxDeliveriesPerTurn': 33, 'idleWorkerPolicy': 'cross-activation-worker',
+                     'privateTimerGraphAuthenticated': True,
                      'signedComponentQualified': True, 'remainingGaps': [],
                      'rustCommit': '0' * 40, 'archiveSha256': '0' * 64}
         with tempfile.TemporaryDirectory() as directory:
@@ -324,3 +326,150 @@ class TimerCapture(unittest.TestCase):
                         recorded.append({'path': 'src/native/mod.rs'})
                 with self.assertRaises(DevError):
                     capture.verify_capture(verified, timer.APPLICATION_PROFILE)
+
+
+class TimerSysrootOverlay(unittest.TestCase):
+    runtime = 'std/src/sys/thread/lsf/runtime.rs'
+    root = 'std/src/sys/thread/lsf/runtime/executor_root.rs'
+
+    def inputs(self):
+        inputs = timer.recipe()
+        ordinary = {name: inputs[source] for name, source in threads.SOURCES.items()}
+        return ordinary, inputs
+
+    def test_explicit_overlay_keeps_thread_only_inputs_and_root_ownership_unchanged(self):
+        ordinary, inputs = self.inputs()
+        before = dict(ordinary)
+        captured = dict(inputs)
+        changes = timer.sysroot_overlay(ordinary, inputs)
+        expected = {'std/src/sys/thread/lsf/runtime/' + name.rsplit('/', 1)[-1]
+                    for name in timer.PAL_SOURCES}
+        self.assertEqual(set(changes), expected | {self.runtime})
+        self.assertEqual(ordinary, before)
+        self.assertEqual(inputs, captured)
+        self.assertNotIn(self.root, changes)
+        for name in timer.PAL_SOURCES:
+            destination = 'std/src/sys/thread/lsf/runtime/' + name.rsplit('/', 1)[-1]
+            self.assertEqual(changes[destination], inputs[name])
+            declaration = ('mod ' + name.rsplit('/', 1)[-1][:-3] + ';').encode()
+            self.assertNotIn(declaration, ordinary[self.runtime])
+            self.assertEqual(changes[self.runtime].count(declaration), 1)
+        # The common root fix must not be a second, lossy textual rewrite.
+        self.assertIn(b'free', ordinary[self.root])
+        self.assertEqual({**ordinary, **changes}[self.root], inputs[threads.SOURCES[self.root]])
+
+    def test_overlay_rejects_source_drift_in_either_thread_runtime_or_root(self):
+        for name in (self.runtime, self.root):
+            for side in ('ordinary', 'captured'):
+                ordinary, inputs = self.inputs()
+                if side == 'ordinary':
+                    ordinary[name] += b'\n// unrecorded source\n'
+                else:
+                    inputs[threads.SOURCES[name]] += b'\n// different capture\n'
+                with self.subTest(name=name, side=side), self.assertRaisesRegex(
+                        DevError, 'thread-preimage'):
+                    timer.sysroot_overlay(ordinary, inputs)
+
+    def test_overlay_checks_every_pal_and_root_source_before_returning_any_files(self):
+        for name in (*timer.PAL_SOURCES, threads.SOURCES[self.runtime], threads.SOURCES[self.root]):
+            for value in (None, '', b'', bytearray(b'x'), b'x' * (timer.MAX_PORT_BYTES + 1)):
+                ordinary, inputs = self.inputs()
+                if value is None:
+                    del inputs[name]
+                else:
+                    inputs[name] = value
+                with self.subTest(name=name, kind=type(value)), self.assertRaisesRegex(
+                        DevError, 'sysroot-source-bound'):
+                    timer.sysroot_overlay(ordinary, inputs)
+
+    def test_overlay_does_not_replace_an_existing_timer_module_even_with_no_declaration(self):
+        for source in timer.PAL_SOURCES:
+            ordinary, inputs = self.inputs()
+            name = 'std/src/sys/thread/lsf/runtime/' + source.rsplit('/', 1)[-1]
+            ordinary[name] = inputs[source]
+            with self.subTest(name=name), self.assertRaisesRegex(DevError, 'module-collision'):
+                timer.sysroot_overlay(ordinary, inputs)
+
+    def test_overlay_requires_one_owner_anchor_and_no_preexisting_timer_declarations(self):
+        for replacement in (b'', b'pub(crate) mod owner;\npub(crate) mod owner;\n',
+                            *(('pub(crate) mod owner;\nmod ' + source.rsplit('/', 1)[-1][:-3]
+                               + ';\n').encode() for source in timer.PAL_SOURCES)):
+            ordinary, inputs = self.inputs()
+            source = ordinary[self.runtime].replace(b'pub(crate) mod owner;\n', replacement)
+            ordinary[self.runtime] = inputs[threads.SOURCES[self.runtime]] = source
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(
+                    DevError, 'module-preimage'):
+                timer.sysroot_overlay(ordinary, inputs)
+
+    def test_overlay_rejects_non_object_inputs_and_missing_thread_targets(self):
+        for bad in (None, [], False, 'source'):
+            ordinary, inputs = self.inputs()
+            for first, second in ((bad, inputs), (ordinary, bad)):
+                with self.subTest(kind=type(bad)), self.assertRaisesRegex(
+                        DevError, 'input-object'):
+                    timer.sysroot_overlay(first, second)
+        for name in (self.runtime, self.root):
+            ordinary, inputs = self.inputs()
+            del ordinary[name]
+            with self.subTest(name=name), self.assertRaisesRegex(DevError, 'thread-preimage'):
+                timer.sysroot_overlay(ordinary, inputs)
+
+
+class TimerCargoComments(unittest.TestCase):
+    def commented(self, comment):
+        files = package()
+        checksum = json.loads(files['.cargo-checksum.json'])
+        checksum['$comment'] = comment
+        files['.cargo-checksum.json'] = canonical(checksum)
+        return files
+
+    def test_cargo_comment_is_preserved_without_changing_the_verified_file_inventory(self):
+        for comment in ('', 'cargo vendor generated checksum', '\u03bc: source-only metadata'):
+            files = self.commented(comment)
+            before = dict(files)
+            changes, _ = timer.captured_changes(artifact(), files, timer.APPLICATION_PROFILE)
+            checked = timer.checked_files({**files, **changes})
+            self.assertEqual(checked['$comment'], comment)
+            self.assertEqual(files, before)
+            self.assertEqual(set(checked['files']), set(files) - {'.cargo-checksum.json'})
+
+    def test_non_string_duplicate_or_nonfinite_comment_cannot_hide_bad_metadata(self):
+        for comment in (None, True, 1, [], {}):
+            with self.subTest(comment=comment), self.assertRaisesRegex(DevError, 'checksum-shape'):
+                timer.checked_files(self.commented(comment))
+        for suffix in (b',"$comment":"one","$comment":"two"}', b',"$comment":NaN}'):
+            files = package()
+            files['.cargo-checksum.json'] = files['.cargo-checksum.json'][:-1] + suffix
+            with self.subTest(suffix=suffix), self.assertRaises(DevError):
+                timer.checked_files(files)
+
+    def test_comment_does_not_waive_the_archive_or_any_unchanged_source_checksum(self):
+        for mutation in ('source', 'archive', 'unknown'):
+            files = self.commented('not an integrity waiver')
+            if mutation == 'source':
+                files['src/native/mod.rs'] += b'altered'
+            else:
+                checksum = json.loads(files['.cargo-checksum.json'])
+                checksum['package' if mutation == 'archive' else 'unknown'] = '0' * 64
+                files['.cargo-checksum.json'] = canonical(checksum)
+            with self.subTest(mutation=mutation), self.assertRaises(DevError):
+                timer.checked_files(files)
+
+    def test_commented_vendor_capture_replays_the_same_idle_policy_and_selected_bytes(self):
+        files = self.commented('published Cargo source inventory')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            verified, changes = captured(root, files)
+            capture.verify_capture(verified, timer.APPLICATION_PROFILE)
+            material = verified.lock['transformations'][0]['selection']['runtimeThreadPort']
+            self.assertEqual(material['idleWorkerPolicy'], 'untimed-wait-until-root-drain')
+            self.assertFalse(material['signedComponentQualified'])
+            work, output = root / 'work', root / 'output'
+            work.mkdir()
+            output.mkdir()
+            closure = dependencies.prepare(root, work, output, 'rust')
+            closure.check_unchanged()
+            destination = work / artifact()['mount']
+            observed = {path.relative_to(destination).as_posix(): path.read_bytes()
+                        for path in destination.rglob('*') if path.is_file()}
+            self.assertEqual(observed, {**files, **changes})

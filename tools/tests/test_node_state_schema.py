@@ -149,5 +149,28 @@ class NodeStateSchema(unittest.TestCase):
             self.assertFalse(VALIDATOR.is_valid(changed), name)
 
 
+    def test_signed_jetstream_and_http_pins_validate_independently_on_one_operation(self):
+        event = {"requirementsDigest": "sha256:" + "a" * 64,
+                 "providerId": "events", "providerIncarnation": "b" * 64,
+                 "credentialReference": "jetstream-publisher", "stagingBinding": "stage-event",
+                 "stagingPolicies": ["stage-event"], "dispatchBinding": "dispatch-event",
+                 "dispatchPolicies": ["dispatch-event"],
+                 "dispatchAuthority": {"formatVersion": 1, "mode": "signed-service-integration"}}
+        http = {**event, "requirementsDigest": "sha256:" + "c" * 64,
+                "providerId": "http", "credentialReference": "http-sender"}
+        del http["dispatchAuthority"]
+        for providers in ({"deferredEvent": event}, {"deferredHttp": http, "deferredEvent": event}):
+            VALIDATOR.validate(dict(configuration(), operations=[dict(operation(), **providers)]))
+        without_authority = {key: value for key, value in event.items() if key != "dispatchAuthority"}
+        for invalid in (None, without_authority, {**event, "credential": "embedded-secret"},
+                        {**event, "providerIncarnation": "f" * 63},
+                        {**event, "stagingPolicies": ["same", "same"]},
+                        {**event, "dispatchAuthority": {"formatVersion": 1, "mode": "original-caller"}},
+                        {**event, "dispatchAuthority": {"formatVersion": True, "mode": "signed-service-integration"}}):
+            with self.subTest(invalid=invalid):
+                state = dict(configuration(), operations=[dict(operation(), deferredHttp=http, deferredEvent=invalid)])
+                self.assertFalse(VALIDATOR.is_valid(state))
+
+
 if __name__ == "__main__":
     unittest.main()

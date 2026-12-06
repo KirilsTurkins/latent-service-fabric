@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "latent.c-libcurl.signed-audit-capacity.v1",
+  "sourceBase": "ab8a810ffacb56cab9368e75d3dd97736fb3a42b",
+  "component": {
+    "sha256": "sha256:d792b4924e9f4179a48fc38c49157cd1455e8febacbae9a987b1a74d5bdf80cc",
+    "bytes": 1324408
+  },
+  "compilerObservation": {
+    "sha256": "sha256:ae969a5da95b81be96034179c0abb8fde485ce9bbac259af30efd240bdec4ae8",
+    "bytes": 10845
+  },
+  "hostedObservation": {
+    "job": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47610025161/job/145957336861",
+    "case": "starttls-fresh",
+    "value": "curl-56/smtp-250/upload-0",
+    "artifactSha256": "sha256:9853fd2e2d8a39841cb6129f93802cba624eac6bfd73d13665809bb6fc35e327"
+  },
+  "singleJournalControl": {
+    "case": "named-curl-starttls-wrong-root",
+    "value": [
+      {
+        "err": "curl-6/smtp-0/upload-0"
+      }
+    ],
+    "retainedRecords": 4096,
+    "maximumRecords": 4096,
+    "streamEventsAtFailure": 0
+  },
+  "qualified": {
+    "stockHttps": 6,
+    "stockStarttls": 8,
+    "signedCases": 31,
+    "extraGrantControls": [
+      {
+        "case": "starttls-missing-grant",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "0",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "0",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1062"
+        }
+      },
+      {
+        "case": "starttls-revoked",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "0",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "0",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "841"
+        }
+      }
+    ],
+    "namedAndHttpsJournal": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2680,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "starttlsJournal": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2891,
+      "audit_unknown_outcomes": 1,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    },
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "lostReply": {
+      "value": [
+        {
+          "err": "curl-56/smtp-354/upload-42"
+        }
+      ],
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": false
+      },
+      "streamAudit": {
+        "pairedStreamOperations": 69,
+        "committedWrites": 16,
+        "unknownOutcomes": 1,
+        "unknown": [
+          {
+            "sequence": "2350",
+            "operation": "write",
+            "kind": "outcome",
+            "attemptSequence": "2349",
+            "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+            "reason": "mutation-uncertain"
+          }
+        ],
+        "connectSequence": "1895",
+        "closeSequence": "2353"
+      }
+    },
+    "freshDelivery": {
+      "value": [
+        {
+          "ok": "curl-0/smtp-250/upload-42"
+        }
+      ],
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 42,
+        "replyAfterCommit": true
+      }
+    }
+  },
+  "readiness": {
+    "nativeProviderTests": 166,
+    "originalTwoSocketContention": "premature terminal error",
+    "confirmedObservation": "first socket readable before the audit, second socket became readable during the audit",
+    "physicalReads": [
+      "a",
+      "b"
+    ]
+  }
+}

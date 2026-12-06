@@ -3,7 +3,9 @@
 mod failure;
 use super::{PlatformError, RuntimeThreads, ShutdownReport, StandaloneNode};
 use crate::config::NodeSettings;
+pub(super) use failure::DeferredEventRefusal;
 use failure::Failure;
+pub(crate) use failure::{deferred_event_binding_reason, protected_startup_reason};
 use latent_core::{PlatformErrorCode, PrincipalKind, TenantId};
 use serde::Serialize;
 use std::{cell::RefCell, future::Future};

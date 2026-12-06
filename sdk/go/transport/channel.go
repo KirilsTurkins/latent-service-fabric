@@ -131,7 +131,7 @@ func (channel *rpcChannel) Invoke(ctx context.Context, method string, input, out
 			category = profile.FailureCategoryDeadline
 		}
 		result := state.fail(category, "remote RPC failed; recover by the original identity")
-		if failure = channel.platformDetails(ctx, reply, result); failure != nil {
+		if failure = channel.platformDetails(ctx, reply, result, state.transactional); failure != nil {
 			return failure
 		}
 		return result
@@ -249,7 +249,7 @@ func readAudit(header, trailer http.Header, state *callState) error {
 	return nil
 }
 
-func (channel *rpcChannel) platformDetails(ctx context.Context, reply *http.Response, result *profile.ClientFailure) error {
+func (channel *rpcChannel) platformDetails(ctx context.Context, reply *http.Response, result *profile.ClientFailure, transactional bool) error {
 	values := headerValues(reply.Header, reply.Trailer, "grpc-status-details-bin")
 	if len(values) == 0 {
 		return nil
@@ -283,6 +283,21 @@ func (channel *rpcChannel) platformDetails(ctx context.Context, reply *http.Resp
 	if fromProto(wire, value) != nil {
 		result.Category = profile.FailureCategoryDecode
 		return result
+	}
+	if transactional {
+		if len(value.Code) > 64 || len(value.Message) > 4096 || len(value.DetailItems) > 16 {
+			result.Category = profile.FailureCategoryDecode
+			return result
+		}
+		status := platformCodeStatus(value.Code)
+		if status == 0 || result.GrpcStatus == nil || status != *result.GrpcStatus {
+			result.Category = profile.FailureCategoryDecode
+			if status == 0 {
+				result.UnsupportedWireValue = &profile.UnsupportedWireValue{Field: "platform_error.code", Value: value.Code}
+			}
+			return result
+		}
+		value.Retryable = false
 	}
 	value.Message = redact(value.Message, channel.client.config.BearerToken)
 	for index := range value.DetailItems {

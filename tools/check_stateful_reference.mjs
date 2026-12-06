@@ -13,10 +13,12 @@ assert.ok(bytes.length <= 32768);
 const config = JSON.parse(bytes);
 assert.equal(config.schemaVersion, 'latent.stateful-reference.browser-input.v1');
 assert.match(config.origin, /^http:\/\/stateful\.localhost:19092$/);
-assert.ok(['single-backend', 'six-backend-matrix'].includes(config.scope));
 const languages = ['rust', 'c', 'typescript', 'go', 'java', 'dotnet'];
-assert.ok(Array.isArray(config.backends) && [1, 6].includes(config.backends.length));
-assert.equal(config.backends.length, config.scope === 'single-backend' ? 1 : 6);
+const backendCounts = new Map([
+  ['single-backend', [1]], ['partial-backend-matrix', [2, 3, 4, 5]], ['six-backend-matrix', [6]],
+]);
+assert.ok(Array.isArray(config.backends) && backendCounts.get(config.scope)?.includes(config.backends.length),
+  'backend count must match the declared scope');
 assert.equal(new Set(config.backends.map(row => row.language)).size, config.backends.length);
 assert.ok(config.backends.every(row => languages.includes(row.language)));
 if (config.scope === 'six-backend-matrix') assert.deepEqual(config.backends.map(row => row.language).sort(), [...languages].sort());
@@ -38,7 +40,7 @@ const forbidden = [...config.users.map(user => user.token), alice.rotatedToken];
 const {chromium} = createRequire(path.join(path.resolve(config.toolchain), 'package.json'))('playwright-core');
 const browser = await chromium.launch({executablePath: config.chrome, headless: true,
   args: ['--host-resolver-rules=MAP stateful.localhost 127.0.0.1', '--no-proxy-server']});
-const deadline = setTimeout(() => { process.exitCode = 1; void browser.close(); }, 240000);
+let deadline;
 const observations = [], failures = [], assets = [], contexts = [];
 let requests = 0;
 const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
@@ -50,8 +52,18 @@ function emit(value) {
   process.stdout.write(data + '\n');
 }
 function nextBackend(language) {
-  return new Promise(resolve => {
-    process.once('SIGUSR1', resolve);
+  return new Promise((resolve, reject) => {
+    // Two application components and the renderer can each need 120 seconds
+    // of native preparation. Their time is separate from the browser journey.
+    const waiting = setTimeout(() => {
+      process.off('SIGUSR1', selected);
+      reject(new Error('Timed out waiting for the selected backend'));
+    }, 420000);
+    function selected() {
+      clearTimeout(waiting);
+      resolve();
+    }
+    process.once('SIGUSR1', selected);
     emit({event: 'waiting', phase: 'backend-selected', language});
   });
 }
@@ -160,6 +172,7 @@ async function responseLoss(page, expectedDisposition) {
     assert.equal(++calls, 1);
     const request = intercepted.request();
     observed.key = request.headers()['idempotency-key'];
+    assert.match(request.headers()['if-match'], /^"(?:absent|[A-Za-z0-9+/]{90}==)"$/);
     observed.bodyDigest = digest(request.postDataBuffer());
     // Obtain the actual node's terminal reply, then deliberately lose delivery.
     // No substitute response is produced and the browser receives an error.
@@ -249,6 +262,7 @@ async function readOriginalEffects(page, original) {
 try {
   for (const backend of config.backends) {
     await nextBackend(backend.language);
+    deadline = setTimeout(() => { process.exitCode = 1; void browser.close(); }, 240000);
     const first = await context(alice), second = await context(alice);
     const a = await hydrate(first, 'alice'), b = await hydrate(second, 'alice');
     assert.equal(a.original, b.original);
@@ -264,15 +278,35 @@ try {
     const unchecked = await a.page.locator('#effect-dispositions').textContent();
     assert.equal(unchecked.trim(), 'not checked, not checked');
 
+    const staleResponse = b.page.waitForResponse(config.origin + '/drafts/alice/edit', {timeout: 15000});
+    await submit(b.page, 4);
+    const stale = await staleResponse;
+    assert.equal(stale.status(), 409);
+    assert.match(stale.request().headers()['if-match'], /^"(?:absent|[A-Za-z0-9+/]{90}==)"$/);
+    const staleReceipt = await stale.json();
+    assert.equal(staleReceipt.disposition, 'aborted');
+    assert.equal(staleReceipt.result, null);
+    assert.deepEqual(staleReceipt['effect-ids'], []);
+    assert.equal(staleReceipt['abort-fence']['command-id'], staleReceipt['command-id']);
+    await status(b.page, 'aborted');
+    await b.page.locator('#finish-original-draft').click();
+    await readCurrent(b.page, a.original + 1n);
+
+    await b.page.locator('#reject-edit').check();
     const lostRejection = await responseLoss(b.page, 'rejected');
     await submit(b.page, 4); await status(b.page, 'uncertain'); await lostRejection.close();
+    // Rehydrate from the real SSR page before looking up the lost rejection.
+    const reloaded = await b.page.reload({waitUntil: 'domcontentloaded', timeout: 15000});
+    assert.equal(reloaded?.status(), 200);
+    await status(b.page, 'uncertain');
+    assert.equal(await b.page.locator('#submit-draft').isDisabled(), true);
     await a.page.locator('#finish-original-draft').click();
     await submit(a.page, 5); await status(a.page, 'committed');
     assert.equal(await revision(a.page), a.original + 2n);
     await readCurrent(b.page, a.original + 2n);
     assert.equal(await revision(b.page), a.original + 2n);
     await recover(b.page, lostRejection.observed, 'rejected');
-    assert.equal(await b.page.locator('#application-message').textContent(), 'stale-edit');
+    assert.equal(await b.page.locator('#application-message').textContent(), 'rejected');
     assert.equal(await b.page.locator('#retry-aborted-draft').isDisabled(), true);
 
     await a.page.locator('#finish-original-draft').click();
@@ -284,7 +318,7 @@ try {
     await readCurrent(a.page, a.original + 3n);
     assert.equal(await revision(a.page), a.original + 3n);
     assert.equal(await a.page.locator('#draft-units').textContent(), 'Units 6');
-    assert.equal(commandPosts, 4);
+    assert.equal(commandPosts, 5);
 
     const bob = await context(config.users.find(user => user.subject === 'bob'));
     const own = await hydrate(bob, 'bob');
@@ -310,10 +344,12 @@ try {
         effectIds: lostCommit.observed.effectIds},
       lostRejection: {commandId: lostRejection.observed.commandId, clientKey: lostRejection.observed.key,
         bodyDigest: lostRejection.observed.bodyDigest, resultDigest: lostRejection.observed.resultDigest,
-        effectIds: lostRejection.observed.effectIds},
+        effectIds: lostRejection.observed.effectIds, reloadedBeforeLookup: true},
+      staleCommand: {commandId: staleReceipt['command-id'], status: stale.status(), effectCount: 0},
       originalEffectDispositions, bobSsrDigest: own.ssrDigest, sameTenantForeignResultStatus: denied.status(),
       sameTenantForeignEffectStatus: deniedEffect.status(), tokenRotationSameCommand: true});
     for (const selected of [first, second, bob]) await selected.close();
+    clearTimeout(deadline);
     emit({event: 'complete', phase: 'backend-browser', language: backend.language,
       originalCommandIds: [lostCommit.observed.commandId, lostRejection.observed.commandId]});
   }

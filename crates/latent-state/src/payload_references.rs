@@ -13,8 +13,9 @@ mod physical;
 mod state_links;
 pub use links::{PayloadLinks, LINKS_PREFIX, MAX_LINK_BYTES};
 pub use physical::{
-    physical_owner_count, review_physical_owner_page, validate_physical_inventory_head,
-    validate_physical_inventory_head_with_checkpoint, PhysicalInventory,
+    physical_owner_count, prepare_retired_head_removal, retired_payload_heads,
+    review_physical_owner_page, validate_physical_inventory_head,
+    validate_physical_inventory_head_with_checkpoint, PhysicalInventory, RetiredPayloadPage,
 };
 pub use state_links::{validate_state_linked_row, StatePayloadLink, MAX_STATE_LINK_BYTES};
 #[cfg(test)]

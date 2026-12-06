@@ -102,9 +102,12 @@ impl Flight {
             Waiter::Connecting(p) => p.guarded(&mut self.call).await,
         }
     }
-    fn current(&mut self) -> Result<(), StreamError> {
+    fn current(&mut self) -> Result<bool, StreamError> {
         match &self.waiter {
-            Waiter::Established(p) => p._guard.connection.original_call_current(p, &mut self.call),
+            Waiter::Established(p) => p
+                ._guard
+                .connection
+                .try_original_call_current(p, &mut self.call),
             Waiter::Connecting(p) => p.current(&mut self.call),
         }
     }
@@ -211,13 +214,8 @@ async fn wait(
     plan: &Plan,
     flights: &mut [Option<Flight>; MAX_TARGETS],
     observation: Option<Instant>,
+    lifetime: Instant,
 ) -> Result<Observation, StreamError> {
-    let lifetime = flights
-        .iter()
-        .flatten()
-        .map(Flight::deadline)
-        .min()
-        .ok_or_else(|| error(StreamErrorCode::InvalidInput))?;
     loop {
         check(flights).await?;
         if let Some(ready) = poll_fn(|cx| Poll::Ready(plan.snapshot(flights, cx))).await? {
@@ -235,6 +233,28 @@ async fn wait(
     }
 }
 
+// A later socket's audit may suspend after the first one completes. A successful
+// pass checks all the original grants together and returns the saved observation.
+async fn confirm_observation(
+    flights: &mut [Option<Flight>; MAX_TARGETS],
+    lifetime: Instant,
+) -> Result<(), StreamError> {
+    loop {
+        let mut current = true;
+        for flight in flights.iter_mut().flatten() {
+            current &= flight.current()?;
+        }
+        let now = Instant::now();
+        if now >= lifetime {
+            return Err(error(StreamErrorCode::Timeout));
+        }
+        if current {
+            return Ok(());
+        }
+        tokio::time::sleep_until(lifetime.min(now + Duration::from_millis(10)).into()).await;
+    }
+}
+
 async fn run(
     plan: Plan,
     pending: [Option<Waiter>; MAX_TARGETS],
@@ -246,7 +266,13 @@ async fn run(
             flights[index] = Some(Flight::start(pending).await?);
         }
     }
-    let outcome = wait(&plan, &mut flights, end).await;
+    let lifetime = flights
+        .iter()
+        .flatten()
+        .map(Flight::deadline)
+        .min()
+        .ok_or_else(|| error(StreamErrorCode::InvalidInput))?;
+    let outcome = wait(&plan, &mut flights, end, lifetime).await;
     // Keep every original waiter through every durable outcome, including on failure.
     let mut failure = outcome.as_ref().err().copied();
     for flight in flights.iter_mut().flatten() {
@@ -255,14 +281,7 @@ async fn run(
         }
     }
     if failure.is_none() {
-        // A second socket's audit may have suspended after the first one completed.
-        // Perform the final authority and lifetime checks together without yielding.
-        for flight in flights.iter_mut().flatten() {
-            if let Err(fault) = flight.current() {
-                failure = Some(fault);
-                break;
-            }
-        }
+        failure = confirm_observation(&mut flights, lifetime).await.err();
     }
     for flight in flights.iter_mut().flatten() {
         if let Some(fault) = failure {

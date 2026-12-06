@@ -21,6 +21,7 @@ from tools.c_libcurl_post import cancellation_cases, post_exchange, receive_head
 from tools.build_process_signals import owned_cancellation
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.java_http_release_preparation import prepare
 from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
@@ -79,16 +80,16 @@ def redirect_exchange(peers, destination, *, follow, repeat=False):
 
 
 def stream_operator(client, native, work, descriptor, publication, destinations, *, named_ipv4=False,
-                    service=authority.SERVICE):
+                    service=authority.SERVICE, wall_time_millis=5000, policy_id='curl-tcp'):
     state = work / 'stream-state'
     state.mkdir(mode=0o700)
     selected = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                             'configurationDigest', 'configurationEpoch')}
     return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state, deadline=client.deadline),
         node=NODE_ID, tenant='examples', consumer=service, provider=selected, publication=publication,
-        principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id='curl-tcp',
+        principal=authority.PRINCIPAL, destinations=destinations, binding_id='stream-installed', policy_id=policy_id,
         operations=['connect', 'ready', 'read', 'write', 'close', *(['resolve-ipv4'] if named_ipv4 else [])],
-        ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+        ceiling={'operations': 64, 'inputBytes': 16384, 'outputBytes': 32768, 'wallTimeMillis': wall_time_millis})
 
 
 def execute(artifact: Path, native: Path, output: Path) -> dict:
@@ -122,6 +123,7 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'c-libcurl-signed-release')
+        preparation = prepare(client, publication, 'examples', component['sha256'], output)
         descriptors = {entry['capability']: entry for entry in node.startup_record['providers']}
         grants = authority.runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
@@ -142,6 +144,9 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-libcurl-original-client-result-' + label)
             seen = peer.result(timeout=12) if peer else None
+            if label == 'requested-timeout':
+                require(seen['requestLine'] == 'GET /status HTTP/1.1' and seen['status'] is None
+                        and 1200000 <= int(use['wallTimeMicros']) < 5000000, 'c-libcurl-caller-timeout-after-request')
             contacts = seen.get('contacts', 1) if seen is not None else 0
             require(int(use['outboundRequests']) == contacts <= requests, 'c-libcurl-original-charge-' + label)
             require(not select.select(peers, [], [], 0.1)[0], 'c-libcurl-extra-peer-contact-' + label)
@@ -193,6 +198,13 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             ):
                 response = peer.submit(post_exchange, peers, work / label, body, reply)
                 observe(label, mode, allowed, expected, response, requests=2)
+            from tools import c_libcurl_multi_http, c_libcurl_select, c_libcurl_upload
+            for label, mode, expected in c_libcurl_upload.CASES:
+                observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
+            observe(c_libcurl_select.CASE, 'S', allowed, {'ok': c_libcurl_select.VALUE},
+                    peer.submit(c_libcurl_select.exchange, peers), requests=2)
+            for label, mode, expected in c_libcurl_multi_http.CASES:
+                observe(label, mode, allowed, {'ok': expected}, peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
@@ -200,7 +212,8 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-libcurl-clean-shutdown')
-    return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
+    return {'status': 'passed', 'component': component, 'publication': publication, 'preparation': preparation,
+            'httpPolicy': decisions,
             'cases': cases, 'allowedContacts': sum(v['contacts'] for v in cases), 'alternateContacts': 0,
             'cleanShutdown': True}
 
@@ -210,23 +223,93 @@ def main():
     for name in ('archive', 'native', 'zig', 'wit-bindgen', 'wasm-tools', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--named-ipv4', action='store_true', help='Qualify the optional address ABI and host resolver')
+    parser.add_argument('--guest-tls', type=Path, metavar='MBEDTLS_ARCHIVE',
+                        help='Build and qualify the named IPv4 client with the released guest TLS backend')
     args = parser.parse_args()
     output = fresh(args.output)
     installed = {'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools}
-    project = c_libcurl_fixture.create(output / 'project', named_ipv4=args.named_ipv4)
-    configured = c_libcurl_configure.configure(args.archive, project, output, installed, smtp=args.named_ipv4)
-    selected = c_libcurl_fixture.capture(project, args.archive, configured)
+    tls_prefix = tls_dependencies = tls_receipt = None
+    named = args.named_ipv4 or args.guest_tls is not None
+    if args.guest_tls is not None:
+        from tools import c_libcurl_mbedtls
+        crypto_source = c_libcurl_mbedtls.extract(args.guest_tls, output / 'crypto-source')
+        crypto_work = output / 'wasm-crypto'
+        tls_prefix = c_libcurl_mbedtls.build(crypto_source, crypto_work, args.zig)
+        tls_dependencies, tls_receipt = c_libcurl_mbedtls.dependencies(args.guest_tls, crypto_work, output)
+    project = c_libcurl_fixture.create(output / 'project', named_ipv4=named, guest_tls=tls_prefix is not None)
+    configured = c_libcurl_configure.configure(args.archive, project, output, installed, smtp=named, tls_prefix=tls_prefix)
+    selected = c_libcurl_fixture.capture(project, args.archive, configured, tls_dependencies=tls_dependencies)
+    if tls_receipt is not None:
+        selected['guestTls'] = tls_receipt
     write_json(output / 'release-selection.json', selected)
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
                                      args.native / 'package', SOURCE, installed=installed)
-    if args.named_ipv4:
+    if args.guest_tls is not None:
+        from tools import c_libcurl_https, c_libcurl_https_responses, c_libcurl_starttls
+        from tools.c_libcurl_named_ipv4 import execute_named
+        stock_crypto = c_libcurl_mbedtls.build(crypto_source, output / 'native-crypto')
+        require(file_identity(stock_crypto / 'include/mbedtls/mbedtls_config.h')['sha256'] ==
+                tls_receipt['generatedConfiguration'], 'c-libcurl-same-native-and-guest-tls-configuration')
+        binary, library, _ = c_libcurl_configure.build_reference(output / 'release' / c_libcurl_fixture.RELEASE,
+            output / 'stock-https', 'tls-reference', tls_prefix=stock_crypto)
+        with tempfile.TemporaryDirectory(prefix='lsf-curl-https-peer-') as private:
+            materials = c_libcurl_https.materials(Path(private))
+            stock = c_libcurl_https.stock_cases(binary, materials)
+            responses = c_libcurl_https_responses.stock_cases(binary, materials['endpoint'])
+            from tools import c_libcurl_https_pool
+            pairs = c_libcurl_https_pool.stock_cases(binary, materials['endpoint'])
+            smtp = c_libcurl_starttls.stock(binary, materials)
+            result = execute_named(artifact, args.native, output, tls_materials=materials)
+        observed = {row['case']: row for row in result['cases']}
+        for row in stock:
+            guest = observed[row['case']]
+            require(row['value'] == next(iter(guest['value'][0].values()))
+                    and row['peer']['authenticatedRequest'] == guest['peer']['authenticatedRequest'],
+                    'c-libcurl-https-stock-guest-agreement')
+        for reference in responses:
+            guest = observed[reference['case']]
+            if reference['case'] == 'https-redirect-denied':
+                require(reference['peer']['contacts'] == 2 and guest['peer']['contacts'] == 1
+                        and guest['dnsQueries'] == 0, 'c-libcurl-redirect-authority-before-resolution')
+            else:
+                require(reference['value'] == next(iter(guest['value'][0].values()))
+                        and reference['peer'] == guest['peer'], 'c-libcurl-https-response-stock-guest-agreement')
+        result['nativeHttpsResponses'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                          'cases': responses}
+        for reference in pairs:
+            guest = observed[reference['case']]
+            if reference['case'] == 'https-denied-second':
+                require(reference['peer']['contacts'] == 2 and guest['peer']['contacts'] == 1
+                        and guest['dnsQueries'] == 0, 'c-libcurl-pool-second-authority')
+            else:
+                require(reference['value'] == next(iter(guest['value'][0].values()))
+                        and reference['peer'] == guest['peer'], 'c-libcurl-pool-stock-guest-agreement')
+        result['nativeHttpsPool'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                     'cases': pairs}
+        for reference in smtp:
+            guest = observed[reference['case']]
+            require(reference['value'] == next(iter(guest['value'][0].values()))
+                    and reference['peer'] == guest['peer'], 'smtp-starttls-stock-guest-agreement')
+        result['nativeStarttlsReference'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                             'cases': smtp}
+        result['nativeHttpsReference'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                          'cases': stock}
+    elif args.named_ipv4:
         from tools.c_libcurl_named_ipv4 import execute_named
         from tools.c_libcurl_smtp import native_reference
         result = execute_named(artifact, args.native, output)
         result['nativeSmtpReference'] = native_reference(output / 'release' / c_libcurl_fixture.RELEASE,
                                                          output / 'stock-smtp', result['cases'])
     else:
+        from tools import c_libcurl_multi_http, c_libcurl_select
+        from tools.c_libcurl_upload import stock_reference
         result = execute(artifact, args.native, output)
+        result['nativeUploadReference'] = stock_reference(output / 'release' / c_libcurl_fixture.RELEASE,
+                                                          output / 'stock-upload', result['cases'])
+        result['nativeMultiReference'] = c_libcurl_multi_http.stock_reference(
+            output / 'stock-upload/upload-reference', result['cases'])
+        result['nativeSelectReference'] = c_libcurl_select.stock_reference(
+            output / 'stock-upload/upload-reference', result['cases'])
     write_json(output / 'qualification.json', {**result, 'selection': selected})
     print(f"Passed {len(result['cases'])} signed libcurl controls.")
 

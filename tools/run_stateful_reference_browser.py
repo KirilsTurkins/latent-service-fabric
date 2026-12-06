@@ -18,11 +18,13 @@ from tools.build_process_signals import owned_cancellation
 from tools.java_transaction_qualification.evidence import Evidence, RecordingClient
 from tools.phase2_operator_process import Process, require, write_json
 from tools.rust_capsule_project import fresh
-from tools.stateful_reference_conductor import Backend, attest_originals, decode, regular, select
+from tools.stateful_reference_conductor import Backend, attest_originals, decode, prepare_frontend, regular, select
 from tools.stateful_reference_deployment import HOST
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("rust", "c", "typescript", "go", "java", "dotnet")
+BACKEND_COUNTS = {"single-backend": range(1, 2), "partial-backend-matrix": range(2, 6),
+                  "six-backend-matrix": range(6, 7)}
 
 
 def validate_inputs(inputs: dict) -> tuple[str, list[dict]]:
@@ -35,8 +37,8 @@ def validate_inputs(inputs: dict) -> tuple[str, list[dict]]:
                 and not any(ord(char) < 32 or ord(char) == 127 for char in inputs[name]),
                 "bounded-app-conductor-path")
     scope, plans = inputs["scope"], inputs["backends"]
-    require(scope in ("single-backend", "six-backend-matrix") and isinstance(plans, list)
-            and len(plans) == (1 if scope == "single-backend" else 6), "finite-app-browser-scope")
+    require(isinstance(scope, str) and scope in BACKEND_COUNTS and isinstance(plans, list)
+            and len(plans) in BACKEND_COUNTS[scope], "finite-app-browser-scope")
     for plan in plans:
         require(isinstance(plan, dict) and set(plan) == {"language", "entities"}
                 and isinstance(plan["entities"], dict) and set(plan["entities"]) == {"alice", "bob"},
@@ -118,14 +120,19 @@ def run(source: Path, output: Path) -> dict:
                     selected = plan["entities"][entity]
                     selections.append(select(operator, pair[entity], result_policy=selected["resultPolicy"],
                                              state_policies=selected["statePolicies"], grants=selected["grants"]))
-                require(time.monotonic() < browser_deadline and not browser.owner.exited(),
+                # The node's prepared images are process-local. Warm the exact
+                # frontend and selected pair before opening each bounded journey.
+                frontend = prepare_frontend(operator, inputs["browser"]["frontend"])
+                require(time.monotonic() < deadline and not browser.owner.exited(),
                         "original-live-browser-leader")
+                browser_deadline = min(deadline, time.monotonic() + 240)
                 os.kill(browser.owner.process.pid, signal.SIGUSR1)
                 complete = browser.line(browser_deadline)
                 evidence.record("browser-" + language + "-complete", complete)
                 require(complete.get("event") == "complete" and complete.get("phase") == "backend-browser"
                         and complete.get("language") == language, "actual-browser-backend-completion")
                 report["selections"].append({"language": language, "selected": selections,
+                                             "preparedFrontend": frontend,
                                              "browserOriginalCommandIds": complete["originalCommandIds"]})
             observed = browser.line(browser_deadline)
             evidence.record("browser-receipt", observed)

@@ -94,17 +94,14 @@ fn incoming_principals_are_deduplicated_and_merge_only_into_their_tenant() {
     existing["consumer"] = "EXAMPLES".into();
     existing["filterSubject"] = "examples.event".into();
     document["bindings"].as_array_mut().unwrap().push(existing);
-    config
-        .transactional_triggers
-        .as_mut()
-        .unwrap()
-        .credentials
-        .push(super::super::TriggerCredentialFile {
-            tenant: "examples".into(),
-            reference: "examples-input".into(),
-            file: "examples-credential".into(),
-            username: None,
-        });
+    let credentials = &mut config.transactional_triggers.as_mut().unwrap().credentials;
+    credentials[0].username = Some("input-consumer".into());
+    credentials.push(super::super::TriggerCredentialFile {
+        tenant: "examples".into(),
+        reference: "examples-input".into(),
+        file: "examples-credential".into(),
+        username: Some("example-consumer".into()),
+    });
     fs::write(
         directory.path().join("incoming.json"),
         serde_json::to_vec(&document).unwrap(),
@@ -141,6 +138,11 @@ fn incoming_principals_are_deduplicated_and_merge_only_into_their_tenant() {
     );
     assert!(!existing.allowed_subjects.contains("input"));
 
+    let credentials = &mut config.transactional_triggers.as_mut().unwrap().credentials;
+    credentials[1].username = credentials[0].username.clone();
+    assert!(failure(config.derive())
+        .message
+        .contains("transactionalTriggers.credentials"));
     config
         .transactional_triggers
         .as_mut()
@@ -161,6 +163,56 @@ fn incoming_principals_are_deduplicated_and_merge_only_into_their_tenant() {
         existing.allowed_principal_kinds,
         original.allowed_principal_kinds
     );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn shared_broker_requires_distinct_named_publish_and_consume_users() {
+    let (directory, mut config, mut document) = incoming();
+    config.providers =
+        Some(serde_json::from_value(super::events::document()["providers"].clone()).unwrap());
+    let set = |config: &mut NodeConfig, publisher: Option<&str>, consumer: Option<&str>| {
+        config
+            .providers
+            .as_mut()
+            .unwrap()
+            .events
+            .as_mut()
+            .unwrap()
+            .credential_username = publisher.map(str::to_owned);
+        config.transactional_triggers.as_mut().unwrap().credentials[0].username =
+            consumer.map(str::to_owned);
+    };
+    for (publisher, consumer) in [
+        (None, None),
+        (Some("publisher"), None),
+        (None, Some("consumer")),
+        (Some("both"), Some("both")),
+    ] {
+        set(&mut config, publisher, consumer);
+        assert!(super::super::triggers::derive(&config)
+            .err()
+            .unwrap()
+            .message
+            .contains("transactionalTriggers.distinctPublisherUser"));
+    }
+    set(&mut config, Some("publisher"), Some("consumer"));
+    assert!(super::super::triggers::derive(&config).unwrap().is_some());
+
+    let path = directory.path().join("incoming.json");
+    set(&mut config, Some("both"), Some("both"));
+    document["endpoint"]["serverName"] = "broker-alias.example".into();
+    fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
+    assert!(super::super::triggers::derive(&config)
+        .err()
+        .unwrap()
+        .message
+        .contains("transactionalTriggers.distinctPublisherUser"));
+
+    set(&mut config, None, None);
+    document["endpoint"]["peer"] = "127.0.0.1:4223".into();
+    fs::write(path, serde_json::to_vec(&document).unwrap()).unwrap();
+    assert!(super::super::triggers::derive(&config).unwrap().is_some());
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

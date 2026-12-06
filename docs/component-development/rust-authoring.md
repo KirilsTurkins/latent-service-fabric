@@ -297,6 +297,81 @@ The default pure templates keep their original synchronous contract. Follow the
 profile guide for preparation, explicit `--http-runtime` selection and current
 qualification limits; generator controls alone do not establish HTTP execution.
 
+## Numeric SMTP with the WASI socket profile
+
+Use `rust-wasi-p2-tcp-v1` for dependencies that open numeric TCP sockets through the Rust
+`wasm32-wasip2` standard library. The prepared component supplies the private WASI interfaces.
+The signed application requests the platform stream, nonblocking stream, monotonic clock and
+random providers. The runtime takes 16 granted random bytes for its per-instance hash seed.
+The operator grants access to the selected destination and permits the socket-profile build predicate
+in the protected builder policy.
+
+With Rust 1.97.1 and its `wasm32-wasip2` target installed, use the matching `cargo` and `rustc`,
+the repository-pinned `wasm-tools` and the WAC 0.10.1 executable. The last argument below allows
+Cargo to retrieve the provider's locked inputs. The provider build itself runs offline.
+
+```bash
+python3 tools/rust_capsule.py prepare-wasi-socket "$LSF_RUST_PROJECTS/socket-runtime" \
+  --cargo "$(rustup which cargo)" --rustc "$(rustup which rustc)" \
+  --wasm-tools "$(command -v wasm-tools)" --composer "$(command -v wac)" \
+  --cargo-home "$CARGO_HOME" --fetch
+python3 tools/rust_capsule.py new "$LSF_RUST_PROJECTS/mail" --runtime-profile rust-wasi-p2-tcp-v1
+```
+
+Declare the dependency and capture its Cargo lock through the ordinary Rust SDK workflow. Build
+with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory. A project with
+captured build scripts or procedural macros also needs its exact executable-input review.
+
+The signed SMTP workload exercises the released lettre 0.11.25 transport with socket2 0.6.5.
+It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
+connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
+separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
+
+### Wall clock and system entropy for socket clients
+
+Select `rust-wasi-p2-tcp-wall-entropy-v1` on both the generated project and its
+prepared socket provider to use `std::time::SystemTime` and the stock WASIp2
+`getrandom` backend. The wall provider supplies Unix milliseconds with one-millisecond
+resolution. The random provider supplies the requested bytes or a secure 64-bit word
+under the selected operation, per-call and activation limits. WASI exposes infallible
+operations here. A refused secure request traps the invocation.
+
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v1` build type independently.
+Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
+and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
+`u64-value`. Code that calls the WASI random byte-list operation also needs `bytes`.
+The original numeric socket profile keeps its own provider and signed build type.
+
+Two signed invocations produced wall times within the host observation intervals and
+independent random samples. A missing wall-clock or random grant was refused before
+guest execution. An eight-byte operation ceiling admitted the stock word requests.
+A four-byte ceiling stopped the invocation before it returned a value. All eight
+cases finished with zero outbound contacts. [Signed observations](../testing/evidence/rust-wasi-granted-clock-entropy-2026-12-06.json)
+
+### Required STARTTLS with lettre and rustls
+
+Enable lettre's `smtp-transport` and `rustls-tls` features and configure `Tls::Required`.
+The application connects to its granted numeric TCP endpoint. Its TLS parameters carry the
+certificate name and trust root. The peer must complete certificate verification before the
+client sends the envelope or message.
+
+Build this profile with `tools/rust_capsule.py build` and pass `--wasi-sdk` the unpacked
+WASI SDK 29 directory alongside `--standard-runtime`. The build binds the target C compiler,
+archiver and headers to the executable-input approval for the captured Cargo graph. This lets
+ring compile its C objects for WASIp2 inside the reviewed build environment.
+
+Two independently named Cargo libraries used lettre 0.11.25, rustls 0.23.48 and ring 0.17.14.
+Each signed client matched seven native SMTP exchanges, including TLS 1.2 and 1.3, a missing
+or refused upgrade, a certificate name mismatch and a missing final reply. After the peer
+accepted the message and disconnected, the next invocation delivered over a fresh connection.
+[Signed and stock results](../testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json)
+
+The native reference builds offline with the pinned Cargo, rustc and rustdoc after dependency
+fetch. Installing rust-src preserves the same socket provider bytes for both profiles.
+Each signed node prepares the published component before exercising its existing invocation
+deadline and destination grants. The workflow retains compiler diagnostics for both package
+identities. [Cold build and signed-node results](../testing/evidence/rust-lettre-cold-compiler-2026-12-06.json)
+
 ## Captured allocation on a logical worker
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside

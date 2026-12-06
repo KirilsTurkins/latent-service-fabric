@@ -18,6 +18,7 @@ import sys
 from tools import rust_owned_thread_fixture as fixture, rust_standard_logging_inputs as standard
 from tools import rust_capsule_build as builder, rust_owned_thread_component as component
 from tools import rust_standard_thread_capture as port
+from tools.rust_cargo_runtime_objects import cargo_records, emitted_executor
 from tools import rust_thread_object_graph as objects, rust_thread_callback_paths as callbacks
 from tools import rust_thread_canonical_results as results
 from tools.application_dependencies import prepare, verify_inputs
@@ -37,28 +38,13 @@ RECIPE = tuple(dict.fromkeys(('tools/compile_rust_owned_thread_application.py',
     'tools/toolchain-smoke/examples/tutorial_greeting/component.rs',
     'tools/toolchain-smoke/examples/tutorial_greeting/world.wit',
     'tools/rust_thread_object_graph.py', 'tools/rust_thread_callback_paths.py',
-    'tools/rust_thread_canonical_results.py',
+    'tools/rust_thread_canonical_results.py', 'tools/rust_cargo_runtime_objects.py',
     *builder.selected_recipe(), *standard.source_build_inputs(standard.THREAD), *fixture.RECIPE,
     *sdk_files(), *host_projection_inputs())))
 MAX_CORE = 8 * 1024 * 1024
 MAX_EXPANDED_SOURCE = 128 * 1024 * 1024
 MAX_SOURCE_ARCHIVE = 32 * 1024 * 1024
 MAX_EXECUTOR_OBJECT = 8 * 1024 * 1024
-
-
-def cargo_records(raw: bytes):
-    require(len(raw) <= 4 * 1024 * 1024, 'rust-thread-app-cargo-output-bound')
-    lines = raw.splitlines()
-    require(len(lines) <= 8192, 'rust-thread-app-cargo-record-bound')
-    finished = False
-    for line in lines:
-        row = decode_json(line)
-        require(isinstance(row, dict) and not finished, 'rust-thread-app-cargo-terminal')
-        if row.get('reason') == 'build-finished':
-            require(row.get('success') is True, 'rust-thread-app-build-failed')
-            finished = True
-        yield row
-    require(finished, 'rust-thread-app-cargo-missing-terminal')
 
 
 def emitted_core(raw: bytes, work: Path, target: Path, name: str) -> Path:
@@ -78,48 +64,6 @@ def emitted_core(raw: bytes, work: Path, target: Path, name: str) -> Path:
                 require(path.is_relative_to(target), 'rust-thread-app-core-outside-target')
                 selected.append(path)
     require(len(selected) == 1, 'rust-thread-app-core-emission-closure')
-    return selected[0]
-
-
-def emitted_executor(raw: bytes, work: Path, target: Path, package: dict):
-    """Attribute one actual target rlib to the already verified native capture."""
-    metadata = package['metadata']
-    require(package['format'] == 'directory'
-            and metadata['package'] == port.profile.EXECUTOR
-            and metadata['version'] == port.profile.EXECUTOR_VERSION
-            and metadata['vendorChecksum']['package'] == port.profile.EXECUTOR_ARCHIVE_SHA256,
-            'rust-thread-app-authentic-executor-capture')
-    manifest = checked_path(work / package['mount'] / 'Cargo.toml')
-    source = checked_path(manifest.parent / 'src/lib.rs')
-    directory = target / standard.clock.TARGET / 'release/deps'
-    selected = []
-    for row in cargo_records(raw):
-        if row.get('reason') != 'compiler-artifact' or row.get('target', {}).get('name') != 'futures_executor':
-            continue
-        kind = row['target']
-        features = row.get('features')
-        require(isinstance(row.get('package_id'), str)
-                and digest(row['package_id'].encode()) == metadata['nativeIdDigest']
-                and row.get('manifest_path') == str(manifest)
-                and kind.get('src_path') == str(source)
-                and kind.get('kind') == ['lib'] and kind.get('crate_types') == ['lib']
-                and kind.get('edition') == '2018'
-                and isinstance(features, list) and len(features) <= 64
-                and all(isinstance(value, str) for value in features)
-                and len(features) == len(metadata['features'])
-                and set(features) == set(metadata['features'])
-                and row.get('profile', {}).get('test') is False
-                and row.get('fresh') is False and row.get('executable') is None
-                and isinstance(row.get('filenames'), list) and len(row['filenames']) <= 16,
-                'rust-thread-app-executor-emission-attribution')
-        for value in row['filenames']:
-            require(isinstance(value, str), 'rust-thread-app-executor-emitted-path')
-            path = checked_path(Path(value))
-            require(path.parent == directory and path.suffix in {'.rlib', '.rmeta'},
-                    'rust-thread-app-executor-target-output')
-            if path.suffix == '.rlib':
-                selected.append((path, row))
-    require(len(selected) == 1, 'rust-thread-app-executor-emission-closure')
     return selected[0]
 
 

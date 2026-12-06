@@ -20,12 +20,41 @@ use model_shapes::ModelShape;
 use prost::Message;
 use requests::Context;
 use responses::NativeReply;
+use std::future::{pending, Future};
 use tokio::time::Instant;
 use tonic::{Request, Response, Status};
 
 // The fixed original call lease covers the graph, preserved preconditions and
 // durable observation even when HTTP/2 cancellation outlives the caller future.
 const RETAINED_CONTEXT_BYTES: usize = 384 * 1024;
+
+macro_rules! run_operation {
+    ($client:ident, $request:ident, $options:ident, $cancellation:expr, $variant:ident, $module:ident, $input:ident, $wire:ident, $service:literal, $schema:ident) => {{
+        let started = Instant::now();
+        Box::pin(async move {
+            $request.validate_shape().map_err(|error| {
+                requests::local_failure(error, model::RecoveryIdentity::default())
+            })?;
+            let wire: $module::$input = $request.try_into().map_err(|error| {
+                requests::local_failure(error, model::RecoveryIdentity::default())
+            })?;
+            let native = phase4::Request::$variant(Box::new(wire));
+            let context = requests::prepare(&native, $client, started, &$options)?;
+            let phase4::Request::$variant(wire) = native else {
+                unreachable!()
+            };
+            $client
+                .transaction_call::<$module::$input, $module::$wire, _>(
+                    *wire,
+                    context,
+                    &wire_schemas::$schema,
+                    concat!($service, "/", stringify!($variant)),
+                    $cancellation,
+                )
+                .await
+        })
+    }};
+}
 
 macro_rules! operation {
     ($method:ident, $variant:ident, $request:ident, $response:ident, $module:ident, $service:literal, $schema:ident) => {
@@ -34,41 +63,59 @@ macro_rules! operation {
             request: model::$request,
             options: management::CallOptions,
         ) -> model::ClientFuture<'_, model::$response> {
-            let started = Instant::now();
-            Box::pin(async move {
-                request.validate_shape().map_err(|error| {
-                    requests::local_failure(error, model::RecoveryIdentity::default())
-                })?;
-                let wire: $module::$request = request.try_into().map_err(|error| {
-                    requests::local_failure(error, model::RecoveryIdentity::default())
-                })?;
-                let native = phase4::Request::$variant(Box::new(wire));
-                let context = requests::prepare(&native, self, started, &options)?;
-                let phase4::Request::$variant(wire) = native else {
-                    unreachable!()
-                };
-                self.transaction_call::<$module::$request, $module::$response, model::$response>(
-                    *wire,
-                    context,
-                    &wire_schemas::$schema,
-                    concat!($service, "/", stringify!($variant)),
-                )
-                .await
-            })
+            run_operation!(
+                self,
+                request,
+                options,
+                pending(),
+                $variant,
+                $module,
+                $request,
+                $response,
+                $service,
+                $schema
+            )
         }
     };
 }
 
+impl RpcClient {
+    /// Stop waiting for the original command when the supplied future completes.
+    ///
+    /// Cancellation after transport dispatch preserves the original recovery
+    /// identity and reports an unknown outcome. Use a fresh lookup of that
+    /// identity to determine the durable disposition. This never issues a
+    /// server-side cancellation or resubmits the command.
+    pub fn invoke_command_cancellable<'a>(
+        &'a self,
+        request: model::InvokeCommandRequest,
+        options: management::CallOptions,
+        cancellation: impl Future<Output = ()> + Send + 'a,
+    ) -> model::ClientFuture<'a, model::InvokeCommandResponse> {
+        run_operation!(
+            self,
+            request,
+            options,
+            cancellation,
+            InvokeCommand,
+            transaction,
+            InvokeCommandRequest,
+            InvokeCommandResponse,
+            "/latent.transaction.v1.TransactionService",
+            LATENT_TRANSACTION_V1_INVOKECOMMANDRESPONSE
+        )
+    }
+}
+
 impl model::TransactionClient for RpcClient {
-    operation!(
-        invoke_command,
-        InvokeCommand,
-        InvokeCommandRequest,
-        InvokeCommandResponse,
-        transaction,
-        "/latent.transaction.v1.TransactionService",
-        LATENT_TRANSACTION_V1_INVOKECOMMANDRESPONSE
-    );
+    fn invoke_command(
+        &self,
+        request: model::InvokeCommandRequest,
+        options: management::CallOptions,
+    ) -> model::ClientFuture<'_, model::InvokeCommandResponse> {
+        self.invoke_command_cancellable(request, options, pending())
+    }
+
     operation!(
         query,
         Query,
@@ -240,6 +287,7 @@ impl RpcClient {
         context: Context,
         schema: &'static Schema,
         path: &'static str,
+        cancellation: impl Future<Output = ()> + Send,
     ) -> Result<model::ClientResponse<Output>, model::ClientFailure>
     where
         Input: Message + Send + 'static,
@@ -256,6 +304,7 @@ impl RpcClient {
                 context.deadline,
                 context.transport_identity(),
                 codec::GRAPH_BYTES + RETAINED_CONTEXT_BYTES,
+                cancellation,
                 |channel, request| async {
                     let reply = unary::<Input, Wire>(channel, request, &context, schema, path)
                         .await
@@ -292,8 +341,17 @@ impl RpcClient {
                 // A gRPC status/cancellation describes transport, never durable
                 // business abort. Only a validated record supplies that proof.
                 error.outcome_known = observed.as_ref().is_some_and(responses::known);
-                if error.grpc_code == Some(tonic::Code::DataLoss as i32) {
-                    error.kind = FailureKind::InvalidResponse;
+                if error.grpc_code == Some(tonic::Code::DataLoss as i32)
+                    && error.kind == FailureKind::Connection
+                {
+                    error.kind = if error.platform.is_some() {
+                        FailureKind::Rejected
+                    } else {
+                        FailureKind::InvalidResponse
+                    };
+                }
+                if let Some(platform) = &mut error.platform {
+                    platform.retryable = false;
                 }
                 return Err(model::ClientFailure {
                     transport: Box::new(error.into()),

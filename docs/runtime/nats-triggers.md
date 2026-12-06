@@ -15,6 +15,10 @@ configuration and matches each configured source against retained history and
 the external checkpoint before starting its pull owner. Enroll new sources
 through the [offline recovery command](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source).
 An outbound event staged by a signed command uses a separate installation.
+When an inbox and publisher share a broker socket, give them distinct named
+users. Give each transactional input tenant a distinct broker user on that
+socket. A single input tenant can use token mode on a broker that is separate
+from the node's publisher.
 [Configuration gate](../../apps/latentd/src/config/derive.rs) · [Deferred publication](../development/deferred-jetstream.md)
 
 ## Authority and binding
@@ -139,7 +143,10 @@ the report keeps the stream sequence and delivery count. It shows
 `recovery-required` and `not-sent`. A broker refusal before any delivery reports
 zero for the sequence and delivery count. The standalone node includes the last
 observation in its local shutdown status, with sequence and generation encoded
-as decimal strings.
+as decimal strings. For an observed transactional pull, `deliveryAllowanceRemaining`
+records the configured delivery allowance left for that consumer and sequence.
+Zero means the observed count reached the configured limit. An authenticated
+broker inspection also reports the qualified consumer's `maximumDeliveries`.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker

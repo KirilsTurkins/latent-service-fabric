@@ -32,6 +32,37 @@ bounds the driver's ready-delivery loop even when callbacks continually rearm
 immediately due timers. It does **not** preempt an arbitrary user callback or
 prove CPU-loop/compiler-checkpoint fairness.
 
+### Idle worker and root-drain shutdown
+
+When the deadline heap empties, the driver now parks in an **untimed** wait on the
+existing canonical wait queue. It retains its Task, TLS, frames and service;
+it neither allocates a polling timer nor advances the clock. Ordinary sequential
+`Delay::reset` and new timer construction reuse this worker until root drain
+requests its retirement. This avoids accumulating detached finished workers
+while the root is still executing and cannot yet reap their retained records.
+
+An idle wait carries both a driver generation and an affine wait-turn identity.
+Publication precedes Wait admission, and the predicate is rechecked after the
+wait node is linked. A notification during admission therefore cannot disappear
+between observing an empty heap and entering suspension. The driver acknowledges
+the wait only after its real WaitLease and owner settlement return.
+
+Root progress requests stop only when there are no reserved/armed timers,
+in-flight callbacks or cancellations. Repeated scans do not create epoch churn.
+New accepted reservations, rearms or cancellations revoke an older empty-work stop decision;
+this includes work accepted after notification but before the old wait returns.
+A cancellation still settling permits another idle wait, and its completion
+requires a fresh root notification instead of deduplicating the obsolete stop.
+Root continues to report Pending until the actual wait returns and the driver
+exits. Ready handles remain quiescent results, not erased owners. The normal
+thread reaper still owns physical TLS/frame/Task retirement; stopping the timer
+loop is not permission to refund them early.
+
+The native controls exercise 513 ordinary delay completions across empty queues
+using one worker, plus admission, cancellation, late notification, restart and
+root-stamp races. Their explicit scheduling ports do not prove an engine's
+canonical suspension or fairness implementation.
+
 Zero-duration construction is locally ready and creates no driver or owner.
 A nonzero duration must fit the supported `u64` nanosecond range and the checked
 monotonic deadline. Unsupported durations and admission failures are fail-closed,
@@ -43,6 +74,22 @@ The private bridge checks null/alignment of reply destinations before admission
 and of pending waker pointers before reference construction. Stale and terminal
 handles do not inspect a waker pointer. These checks do **not** authenticate a
 pointer's allocation, provenance, vtable, or complete private call graph.
+
+## Capture and integration
+
+The optional `--threads --timers` sysroot path is retained from `development`.
+Thread-only module selection gains no timer imports. The timer overlay verifies
+the captured thread-runtime/root preimages and each bounded PAL source, rejects
+module collisions and inserts the timer modules exactly once. The common root
+retains the physical-release identity fix instead of applying an obsolete second
+textual patch. Recipe inputs bind that source change; a source receipt is not a
+replacement for a new compiled-object qualification.
+
+Cargo's optional string `$comment` is preserved in vendor checksums without
+relaxing archive/file integrity, duplicate-key checks, malformed JSON rejection,
+or replacement-only capture. Replayed metadata records the exact
+`untimed-wait-until-root-drain` policy and cannot replace it with a persistent or
+cross-activation service policy.
 
 ## Reproduction
 
@@ -65,18 +112,18 @@ It retains the native binaries, compiler-emitted source dependencies, exact case
 listings, execution logs, and a source-bound receipt. The temporary source-recovery
 workflow is not part of the maintained lane.
 
-The 72 distinct native cases run separately in debug and optimized modes. This is
-144 executions, not 144 distinct tests. They cover a 50,000-step independent heap
+The 99 distinct native cases run separately in debug and optimized modes. This is
+198 executions, not 198 distinct tests. They cover a 50,000-step independent heap
 oracle, admission/refusal rollback, resets during host admission and await,
 physical wait retention, cancellation during callbacks, reentrant waker behavior,
 panicking waker ownership, malformed bridge inputs and replies, repeated service
-and activation generations, and bounded ready-batch fairness. The source runner
+and activation generations, bounded ready-batch fairness, and idle-worker shutdown. The source runner
 rejects missing, extra, duplicate, ignored, or filtered cases and rejects changes
 to the compiler-observed source closure. It uses bounded subprocess capture,
 owns descendant cleanup, disables abort-test core dumps, and publishes no success
 receipt before every build and execution succeeds.
 
-The Python controls separately exercise exact package/source selection, complete
+The Python controls separately exercise optional sysroot selection, exact package/source selection, complete
 vendor checksums, malformed metadata, safe relative paths, bounded inputs, normal
 CAS capture/materialization, replay from original CAS, current recipe binding,
 qualification-flag tampering, and false-green receipt/log substitutions.
@@ -97,4 +144,9 @@ do not authenticate private calls/pointers, rebuild and execute the selected
 sysroot, qualify signed components, prove canonical scheduling or compiler
 preemption, add networking/DNS/TLS authority, support shared-memory execution, or
 make timers durable across activations. All corresponding qualification flags
-remain false and the existing final-component gate remains closed.
+remain false and the final-component authenticator is not widened to accept this
+new source graph. The existing
+[2026-12-06 signed timer receipt](evidence/rust-futures-timer-standard-library-2026-12-06.json)
+and its immutable original-object catalogue remain historical evidence for their
+recorded source/component identities. They are preserved unchanged, but they do
+not qualify the new idle-worker runtime, changed root source or their costs.

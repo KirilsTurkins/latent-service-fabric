@@ -1,0 +1,478 @@
+{
+  "schemaVersion": "latent.rust.wasi-required-starttls.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_rust_wasi_smtp.py --wasi-sdk",
+  "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+  "prepared": {
+    "formatVersion": 1,
+    "profile": "rust-wasi-p2-tcp-wall-entropy-v1",
+    "target": "wasm32-wasip2",
+    "recipeDigest": "sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8",
+    "component": {
+      "name": "socket-runtime",
+      "digest": "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
+      "size": 154963
+    },
+    "composer": {
+      "name": "component-composer",
+      "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+      "size": 21726840
+    }
+  },
+  "independentProviderBuilds": 2,
+  "compiler": {
+    "distribution": "WASI SDK 29.0 x86_64 Linux",
+    "archiveSha256": "87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171",
+    "selectedFiles": 2155,
+    "selectedBytes": 140003318,
+    "selectedInventory": "sha256:dbc899bbeb58b126a07984d9c92e230df983ed95968865b7c6c217dfbddcb3b6",
+    "capturedExecutablesPerBuild": 16
+  },
+  "registry": {
+    "lettre": [
+      "0.11.25",
+      "15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899"
+    ],
+    "socket2": [
+      "0.6.5",
+      "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+    ],
+    "cc": [
+      "1.13.0",
+      "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+    ],
+    "ring": [
+      "0.17.14",
+      "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+    ],
+    "rustls": [
+      "0.23.48",
+      "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+    ]
+  },
+  "lockTemplate": {
+    "sha256": "sha256:35a36c1c336c316da4d7d6f937bfe5cf1f291e81d3318dd4394dbc07d2d03d4c",
+    "bytes": 47504
+  },
+  "rustsec": {
+    "status": "pass",
+    "finding_count": 0,
+    "exception_count": 0
+  },
+  "stockCases": [
+    {
+      "case": "tls12",
+      "value": {
+        "ok": "250"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.2",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 37,
+        "replyAfterCommit": true
+      }
+    },
+    {
+      "case": "tls13",
+      "value": {
+        "ok": "250"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 37,
+        "replyAfterCommit": true
+      }
+    },
+    {
+      "case": "not-offered",
+      "value": {
+        "err": "internal client error: STARTTLS is not supported on this server"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": false,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      }
+    },
+    {
+      "case": "refused",
+      "value": {
+        "err": "transient error (454): TLS unavailable"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      }
+    },
+    {
+      "case": "wrong-name",
+      "value": {
+        "err": "network error: invalid peer certificate: certificate not valid for name \"mail.sdk.test\"; certificate is only valid for IpAddress(127.0.0.1) or DnsName(\"wrong.sdk.test\")"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": null,
+        "authenticatedGreeting": false,
+        "dataCommitted": false,
+        "messageBytes": 0,
+        "replyAfterCommit": false
+      }
+    },
+    {
+      "case": "lost-after-data",
+      "value": {
+        "err": "network error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 37,
+        "replyAfterCommit": false
+      }
+    },
+    {
+      "case": "fresh",
+      "value": {
+        "ok": "250"
+      },
+      "peer": {
+        "contacts": 1,
+        "plaintextGreeting": true,
+        "upgradeRequested": true,
+        "negotiatedTls": "TLSv1.3",
+        "authenticatedGreeting": true,
+        "dataCommitted": true,
+        "messageBytes": 37,
+        "replyAfterCommit": true
+      }
+    }
+  ],
+  "builds": [
+    {
+      "package": "external-mail-3bff73fde9be34",
+      "source": "sha256:a1703e21bf7ccacaa998ea675fc26083b9627361307a04219863edcdb20c698a",
+      "capturedInputs": 187,
+      "candidate": "sha256:56081fe4b1afc68a8603a600eec415eca2be0950a75eadc06a73bba122df74ac",
+      "stockBinary": {
+        "sha256": "sha256:541d74c0e346f8399276e02ed5bf158b0cf0101b8c4875c26d6c3b12dcb877b8",
+        "bytes": 1797464
+      },
+      "buildType": "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1",
+      "buildObservation": {
+        "sha256": "sha256:56e00091cdb30df2eae36354cb838b56f7fc93bc76105a3100c30f87c5366c44",
+        "bytes": 4376
+      },
+      "component": {
+        "sha256": "sha256:b33d0564f832286979b5c3743d4008b0b28a420ac1eb9ee75240d4d4795c831d",
+        "bytes": 1337522
+      },
+      "imports": [
+        "latent:clock/monotonic@0.1.0",
+        "latent:clock/wall@0.1.0",
+        "latent:network-nonblocking/streams@0.2.0",
+        "latent:network/streams@0.1.0",
+        "latent:random/random@0.1.0"
+      ],
+      "cleanShutdown": true,
+      "alternateContacts": 0,
+      "cases": [
+        {
+          "case": "no-stream-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-seed-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-wall-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "alternate-port",
+          "cpuFuel": 158048,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "tls12",
+          "cpuFuel": 108984864,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "tls13",
+          "cpuFuel": 192927899,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "not-offered",
+          "cpuFuel": 196028,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "refused",
+          "cpuFuel": 219402,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "wrong-name",
+          "cpuFuel": 182014579,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "lost-after-data",
+          "cpuFuel": 192833769,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "fresh",
+          "cpuFuel": 192927759,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "revoked",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        }
+      ],
+      "lostDeliveryJournal": {
+        "pairedOperations": 26,
+        "committed": {
+          "connect": 1,
+          "ready": 3,
+          "read": 9,
+          "write": 12,
+          "shutdown": 1
+        },
+        "uncertainOperations": [],
+        "unknownOutcomes": 0
+      }
+    },
+    {
+      "package": "external-mail-43f36415f197e4",
+      "source": "sha256:a1703e21bf7ccacaa998ea675fc26083b9627361307a04219863edcdb20c698a",
+      "capturedInputs": 187,
+      "candidate": "sha256:e79e7f040ff821fc2a7cbd4621d48accd0b2d925dd2be73768decdef9e6dc1e0",
+      "stockBinary": {
+        "sha256": "sha256:1dcf3131682307ec71166e2b3c6fe1f20f4cf5b30d50bdb7251bd18565e6029d",
+        "bytes": 1797464
+      },
+      "buildType": "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1",
+      "buildObservation": {
+        "sha256": "sha256:fd39893cdacd381f5e4b0b55424f79bccf5a088336329bd48f6f233bb344c25d",
+        "bytes": 4376
+      },
+      "component": {
+        "sha256": "sha256:1e9fd6cd9187b1ce4a5ab8690a5ed57dd723c2156f415d0db7fe4dd783ec8b25",
+        "bytes": 1337519
+      },
+      "imports": [
+        "latent:clock/monotonic@0.1.0",
+        "latent:clock/wall@0.1.0",
+        "latent:network-nonblocking/streams@0.2.0",
+        "latent:network/streams@0.1.0",
+        "latent:random/random@0.1.0"
+      ],
+      "cleanShutdown": true,
+      "alternateContacts": 0,
+      "cases": [
+        {
+          "case": "no-stream-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-seed-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-wall-grant",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "alternate-port",
+          "cpuFuel": 158048,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "tls12",
+          "cpuFuel": 108985162,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "tls13",
+          "cpuFuel": 192927933,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "not-offered",
+          "cpuFuel": 196028,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "refused",
+          "cpuFuel": 219402,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "wrong-name",
+          "cpuFuel": 182014545,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "lost-after-data",
+          "cpuFuel": 192833691,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "fresh",
+          "cpuFuel": 192927721,
+          "outboundRequests": 1,
+          "matchesStock": true,
+          "error": null,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "revoked",
+          "cpuFuel": 0,
+          "outboundRequests": 0,
+          "matchesStock": null,
+          "error": "permission-denied",
+          "finalOwners": 0,
+          "quarantined": 0
+        }
+      ],
+      "lostDeliveryJournal": {
+        "pairedOperations": 26,
+        "committed": {
+          "connect": 1,
+          "ready": 3,
+          "read": 9,
+          "write": 12,
+          "shutdown": 1
+        },
+        "uncertainOperations": [],
+        "unknownOutcomes": 0
+      }
+    }
+  ]
+}

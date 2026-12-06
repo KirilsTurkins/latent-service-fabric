@@ -9,6 +9,7 @@ use crate::invocation::{
     ActivationCleanupHandle, InvocationLimits, InvocationTraceSource, PrincipalPolicy,
 };
 use latent_core::{ActivationClock, BoxFuture, IncomingDeadline, PlatformError, PlatformErrorCode};
+use latent_manifest::TransactionOperationMode;
 use latent_node::{
     transaction_runtime::{
         NativeTransactionAdmission, TransactionAdmissionOwners, TransactionInstallation,
@@ -82,9 +83,14 @@ impl LocalTransactionRuntime {
         if self.services.clock.monotonic_now() >= expires_at {
             return Err(error(PlatformErrorCode::DeadlineExceeded));
         }
-        let native = self
-            .owners
-            .reserve_ingress(call.request().encoded_len(), expires_at)?;
+        let mode = if matches!(call.request(), contract::Request::Query(_)) {
+            TransactionOperationMode::FreshQuery
+        } else {
+            TransactionOperationMode::StrictCommand
+        };
+        let native =
+            self.owners
+                .reserve_ingress_for(call.request().encoded_len(), expires_at, mode)?;
         let slot = self.cleanup.reserve_activation()?;
         let (context, message) = call.into_parts();
         let selected = selection::select(&self.installations, message, context.principal())?;
@@ -166,7 +172,10 @@ impl Phase4Runtime for LocalTransactionRuntime {
             call.request(),
             contract::Request::InvokeCommand(_) | contract::Request::Query(_)
         ) {
-            let call = if matches!(call.request(), contract::Request::CancelCommand(_)) {
+            let call = if matches!(
+                call.request(),
+                contract::Request::CancelCommand(_) | contract::Request::LookupCommand(_)
+            ) {
                 call.with_original_command_manager(self.manager.clone())
             } else {
                 call

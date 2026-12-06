@@ -201,18 +201,18 @@ int __lsf_c_net_fcntl(int fd, int command, ...) {
 int __lsf_c_net_getsockopt(int fd, int level, int option, void *value, socklen_t *length) {
     struct descriptor *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
-    if (level != SOL_SOCKET) return fail(ENOTSUP);
+    bool fixed_nodelay = level == IPPROTO_TCP && option == TCP_NODELAY;
+    bool supported = fixed_nodelay || (level == SOL_SOCKET && option == SO_TYPE);
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
-    if (option != SO_TYPE && option != SO_ERROR) return fail(ENOTSUP);
-#else
-    if (option != SO_TYPE) return fail(ENOTSUP);
+    supported = supported || (level == SOL_SOCKET && option == SO_ERROR);
 #endif
+    if (!supported) return fail(ENOTSUP);
     if (!length) return fail(EINVAL);
     socklen_t copied = *length < sizeof(int) ? *length : sizeof(int);
     if (copied && !value) return fail(EINVAL);
-    int result = SOCK_STREAM;
+    int result = fixed_nodelay ? 1 : SOCK_STREAM;
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
-    if (option == SO_ERROR) {
+    if (level == SOL_SOCKET && option == SO_ERROR) {
         if (slot->busy) return fail(EBUSY);
         if (slot->connecting) {
             slot->busy = true;
@@ -230,9 +230,13 @@ int __lsf_c_net_getsockopt(int fd, int level, int option, void *value, socklen_t
 }
 
 int __lsf_c_net_setsockopt(int fd, int level, int option, const void *value, socklen_t length) {
-    (void)level; (void)option; (void)value; (void)length;
     if (!find_descriptor(fd)) return fail(EBADF);
-    return fail(ENOTSUP);
+    if (level != IPPROTO_TCP || option != TCP_NODELAY) return fail(ENOTSUP);
+    if (!value || length < sizeof(int)) return fail(EINVAL);
+    int enabled;
+    memcpy(&enabled, value, sizeof(enabled));
+    /* The installed TCP provider sets this before exposing every connection. */
+    return enabled ? 0 : fail(ENOTSUP);
 }
 
 #if defined(LSF_C_NAMED_IPV4) && LSF_C_NAMED_IPV4
@@ -606,6 +610,10 @@ int __lsf_c_net_close(int fd) {
     return closed ? 0 : fail(error_number(error.code));
 }
 
+extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
+#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
+#include "standard-stream-poll.h"
+#else
 /* The authenticated WASI fd_set is a bounded list, not a native bitmap.
  * Exceptional descriptors and more than one distinct descriptor are refused
  * before entering the provider. Entries at or above nfds are ignored.
@@ -671,14 +679,6 @@ int __lsf_c_net_pselect(int nfds, fd_set *readfds, fd_set *writefds,
         return fail(EINVAL);
     return fail(ENOTSUP);
 }
-
-/* The current stream WIT does not identify POLLPRI, POLLERR or POLLHUP.
- * Refuse every descriptor poll, rather than silently erase requested events.
- * The existing libc path remains available for descriptor-free timer polls.
- */
-extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
-#if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
-#include "standard-stream-poll.h"
 #endif
 
 int __lsf_c_net_poll(struct pollfd *fds, nfds_t count, int timeout) {

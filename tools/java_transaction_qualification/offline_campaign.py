@@ -239,10 +239,7 @@ class OfflineCampaign:
             source_data = Path(original_settings["dataDirectory"])
             if not source_data.is_absolute():
                 source_data = (self.configuration.parent / source_data).resolve(strict=True)
-            copied = restore_installation.catalogs(self.client, self.node,
-                source_data, data_destination,
-                Path(original_settings["state"]["checkpointRoot"]))
-            self.client.evidence.record("stopped-catalog-custody-copy", copied)
+            data_destination.mkdir(mode=0o700)
             destination = data_destination / "state"
             checkpoint_destination = self.directory / "restored-checkpoint"
         require(destination.is_absolute() and not destination.exists() and not destination.is_symlink(),
@@ -270,6 +267,12 @@ class OfflineCampaign:
             require(restored['destinationIdentity'] == request['destinationStoreIdentity'],
                     'actual-restored-store-identity')
         require(self.recipient("restored-before-review") == recipient, "restored-history-does-not-redrive-before-review")
+        if self.current_v2:
+            # Native recovery advances the source admission floor. Capture the
+            # stopped catalogs after staging so the destination covers that floor.
+            copied = restore_installation.catalogs(self.client, self.node,
+                source_data, data_destination, Path(original_settings["state"]["checkpointRoot"]))
+            self.client.evidence.record("stopped-catalog-custody-copy", copied)
         settings = (restore_installation.selection(original_settings, data_destination, checkpoint_destination,
                                                    identity=(restored['destinationIdentity']
                                                              if target_identity is not None else None))

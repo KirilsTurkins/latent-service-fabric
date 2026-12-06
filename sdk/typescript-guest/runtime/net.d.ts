@@ -18,7 +18,8 @@ export interface SocketEvents {
   connect: []; ready: []; data: [Buffer]; drain: []; end: []; finish: [];
   error: [Error]; close: [boolean]; timeout: [];
 }
-export class Socket {
+export class Socket implements AsyncIterable<Buffer> {
+  [Symbol.asyncIterator](): AsyncIterableIterator<Buffer>;
   constructor(options?: SocketOptions);
   connect(options: TcpConnectOptions, listener?: () => void): this;
   connect(port: number | string, host?: string, listener?: () => void): this;
@@ -37,13 +38,14 @@ export class Socket {
   end(data: string | Uint8Array, callback?: () => void): this;
   end(data: string, encoding: BufferEncoding, callback?: () => void): this;
   destroy(error?: Error): this;
+  cork(): void; uncork(): void;
   pause(): this; resume(): this; isPaused(): boolean;
   setTimeout(milliseconds: number, callback?: () => void): this;
   readonly connecting: boolean; readonly pending: boolean; readonly destroyed: boolean;
   readonly closed: boolean; readonly readable: boolean; readonly writable: boolean;
   readonly readableEnded: boolean; readonly writableEnded: boolean; readonly writableFinished: boolean;
   readonly readableFlowing: boolean | null; readonly readableLength: number;
-  readonly writableLength: number; readonly writableHighWaterMark: number; readonly writableNeedDrain: boolean;
+  readonly writableCorked: number; readonly writableLength: number; readonly writableHighWaterMark: number; readonly writableNeedDrain: boolean;
   readonly bytesRead: number; readonly bytesWritten: number;
   readonly timeout: number | undefined; readonly remotePort: number | undefined;
   readonly readyState: 'opening' | 'open' | 'readOnly' | 'writeOnly' | 'closed';

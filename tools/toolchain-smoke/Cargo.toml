@@ -161,6 +161,12 @@ bench = false
 doc = false
 
 [[example]]
+name = "dotnet-socket-runtime"
+path = "examples/dotnet_socket_runtime.rs"
+crate-type = ["cdylib"]
+test = false
+
+[[example]]
 name = "dotnet-closed-runtime"
 path = "examples/dotnet_closed_runtime.rs"
 crate-type = ["cdylib"]

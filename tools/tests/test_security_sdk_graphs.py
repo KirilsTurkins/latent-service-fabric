@@ -122,6 +122,36 @@ class SdkGraphTests(unittest.TestCase):
             with self.subTest(orphan=orphan), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, orphan]), self.assertRaises(SecurityError):
                 inventory(root)
 
+    def test_staged_rust_socket_manifest_and_stock_smtp_lock_are_audited(self) -> None:
+        import tomllib
+        from tools.security_common import POLICY, read_file, tracked_paths
+
+        root = Path(__file__).resolve().parents[2]
+        runtime = "sdk/rust-wasi-socket/Cargo.toml.in"
+        smtp = "tools/fixtures/rust-lettre/Cargo.lock.in"
+        policy = json.loads(read_file(POLICY, "inventory.json"))
+        entry = next(row for row in policy["manifests"] if row["path"] == runtime)
+        covered, record = cargo_inventory(root, entry)
+        self.assertEqual(covered, {runtime, "sdk/rust-wasi-socket/Cargo.lock"})
+        self.assertEqual(record["coverage"], "RustSec")
+        with self.assertRaisesRegex(SecurityError, "unreviewed-isolated-cargo-manifest"):
+            cargo_inventory(root, {**entry, "manifest_sha256": "0" * 64})
+        _, records = inventory(root)
+        stock = next(row for row in records if row["path"] == smtp)
+        packages = tomllib.loads(read_file(root, smtp).decode())["package"]
+        self.assertEqual((stock["coverage"], stock["packages"]), ("RustSec", len(packages)))
+        self.assertIn(("lettre", "0.11.25"), {(p["name"], p["version"]) for p in packages})
+        encrypted = "tools/fixtures/rust-lettre/starttls/Cargo.lock.in"
+        tls_scan = next(row for row in records if row["path"] == encrypted)
+        tls_packages = tomllib.loads(read_file(root, encrypted).decode())["package"]
+        self.assertEqual((tls_scan["coverage"], tls_scan["packages"]), ("RustSec", len(tls_packages)))
+        self.assertTrue({("ring", "0.17.14"), ("rustls", "0.23.48")} <= {(p["name"], p["version"]) for p in tls_packages})
+        paths = tracked_paths(root)
+        for missing in (runtime, entry["lock"], smtp, encrypted):
+            with self.subTest(missing=missing), patch("tools.security_inventory.tracked_paths",
+                    return_value=[p for p in paths if p != missing]), self.assertRaises(SecurityError):
+                inventory(root)
+
     def test_wasmtime_fork_inventory_keeps_upstream_advisory_identity_and_refuses_partial_or_mutated_sources(self):
         from tools import host_codec_wasmtime as bounded
         from tools.security_common import POLICY, read_file, tracked_paths
@@ -556,7 +586,7 @@ class SdkGraphTests(unittest.TestCase):
             "sdk/dotnet-guest/probes/http-errors/HttpErrorsProbe.csproj":
                 "766809881ad0b7ff2ce3a59edf7a24de0a86d4869b455e27d3f3e9368fde1546",
             "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj":
-                "aece2967bedd46e2540c797f977db18bf2383a1dbe198004f46d546e310800f7",
+                "e3fad71faabbb15be837c9661a8c9cf394f98123009b289112b228200bf3acba",
             "sdk/dotnet-guest/tests/fixtures/managed-work-state-control/Control.csproj":
                 "e6a82918ae0965ae9267a2e167fd90001fdc02195874d76b6cbf94046d6e0ffd",
             "sdk/dotnet-guest/tests/fixtures/http-abort-control/Control.csproj":
@@ -579,7 +609,7 @@ class SdkGraphTests(unittest.TestCase):
         packages, records = inventory(root)
         helper = xml.fromstring(read_file(root, "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj"))
         self.assertEqual([item.attrib for item in helper.iter("Compile")],
-                         [{"Include": "Program.cs"}, {"Include": "TaskWait.cs"}, {"Include": "AggregateTaskWait.cs"}, {"Include": "MonitorCondition.cs"}, {"Include": "IdleTimerDriver.cs"}, {"Include": "ClosedFilesystem.cs"}, {"Include": "ManagedWorkRuntime.cs"}, {"Include": "ManagedWorkTimers.cs"}, {"Include": "ManagedWorkBindings.cs"}, {"Include": "ManagedWorkCopy.cs"}, {"Include": "ManagedWorkContext.cs"}, {"Include": "ManagedWorkHooks.cs"}, {"Include": "ManagedWorkPort.cs"}, {"Include": "ManagedHttpWork.cs"}])
+                         [{"Include": "Program.cs"}, {"Include": "TaskWait.cs"}, {"Include": "AggregateTaskWait.cs"}, {"Include": "MonitorCondition.cs"}, {"Include": "IdleTimerDriver.cs"}, {"Include": "ClosedFilesystem.cs"}, {"Include": "StandardSocket.cs"}, {"Include": "GuestHostName.cs"}, {"Include": "ManagedWorkRuntime.cs"}, {"Include": "ManagedWorkTimers.cs"}, {"Include": "ManagedWorkBindings.cs"}, {"Include": "ManagedWorkCopy.cs"}, {"Include": "ManagedWorkContext.cs"}, {"Include": "ManagedWorkHooks.cs"}, {"Include": "ManagedWorkPort.cs"}, {"Include": "ManagedHttpWork.cs"}])
         references = [item.attrib for item in helper.iter("Reference")]
         self.assertEqual(references, [{"Include": "Mono.Cecil", "HintPath": "$(LsfCecilPath)"}])
         self.assertIn(Package("NuGet", "Microsoft.NET.ILLink.Tasks", "10.0.0",

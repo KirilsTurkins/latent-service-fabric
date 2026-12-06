@@ -19,9 +19,80 @@ pub(in crate::standalone) enum Failure {
 }
 impl From<&latent_core::PlatformError> for Failure {
     fn from(error: &latent_core::PlatformError) -> Self {
+        if let Some(reason) =
+            deferred_event_binding_reason(error).or_else(|| protected_startup_reason(error))
+        {
+            return Self::Authority(reason);
+        }
         Self::Platform(error.code.wire_code())
     }
 }
+const EVENT_BINDING: &str = "deferred-event-binding";
+
+#[derive(Clone, Copy)]
+pub(in crate::standalone) enum DeferredEventRefusal {
+    RequirementsMissing,
+    RequirementsMismatch,
+    ContractMismatch,
+    ProviderMismatch,
+    CredentialMismatch,
+}
+
+impl DeferredEventRefusal {
+    const fn code(self) -> &'static str {
+        match self {
+            Self::RequirementsMissing => "requirements-missing",
+            Self::RequirementsMismatch => "requirements-mismatch",
+            Self::ContractMismatch => "contract-mismatch",
+            Self::ProviderMismatch => "provider-mismatch",
+            Self::CredentialMismatch => "credential-mismatch",
+        }
+    }
+
+    pub(in crate::standalone) fn detail(self) -> latent_core::ErrorDetail {
+        latent_core::ErrorDetail {
+            kind: EVENT_BINDING.into(),
+            fields: latent_core::Metadata::from([("reason".into(), self.code().into())]),
+        }
+    }
+}
+
+pub(crate) fn deferred_event_binding_reason(
+    error: &latent_core::PlatformError,
+) -> Option<&'static str> {
+    let [detail] = error.details.as_slice() else {
+        return None;
+    };
+    if error.code != latent_core::PlatformErrorCode::PermissionDenied
+        || detail.kind != EVENT_BINDING
+        || detail.fields.len() != 1
+    {
+        return None;
+    }
+    let actual = detail.fields.get("reason")?;
+    [
+        DeferredEventRefusal::RequirementsMissing,
+        DeferredEventRefusal::RequirementsMismatch,
+        DeferredEventRefusal::ContractMismatch,
+        DeferredEventRefusal::ProviderMismatch,
+        DeferredEventRefusal::CredentialMismatch,
+    ]
+    .into_iter()
+    .map(DeferredEventRefusal::code)
+    .find(|reason| actual.as_str() == *reason)
+}
+
+pub(crate) fn protected_startup_reason(error: &latent_core::PlatformError) -> Option<&'static str> {
+    use latent_core::PlatformErrorCode::{StateConflict, Unavailable};
+    match (error.code, error.message.as_str(), error.details.as_slice()) {
+        (Unavailable, "admission-restart-clock-floor", []) => Some("admission-restart-clock-floor"),
+        (StateConflict, "configured-bindings-differ-from-durable-definitions", []) => {
+            Some("configured-bindings-differ-from-durable-definitions")
+        }
+        _ => None,
+    }
+}
+
 impl From<DispatcherError> for Failure {
     fn from(error: DispatcherError) -> Self {
         match error {
@@ -111,5 +182,83 @@ impl From<StoreIoError> for Failure {
             StoreIoError::DrainWaiterBusy => "drainWaiterBusy",
             StoreIoError::AlreadyDelivered => "alreadyDelivered",
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        deferred_event_binding_reason, protected_startup_reason, DeferredEventRefusal, Failure,
+    };
+    use latent_core::{PlatformError, PlatformErrorCode};
+
+    #[test]
+    fn only_the_original_restart_floor_reason_reaches_the_operator_diagnostic() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::Unavailable,
+            message: "admission-restart-clock-floor".into(),
+            retryable: false,
+            details: vec![],
+        };
+        assert_eq!(
+            protected_startup_reason(&error),
+            Some("admission-restart-clock-floor")
+        );
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("admission-restart-clock-floor")
+        );
+        error.message = "admission-restart-clock-floor with private state path".into();
+        assert_eq!(protected_startup_reason(&error), None);
+        error.message = "admission-restart-clock-floor".into();
+        error.code = PlatformErrorCode::PermissionDenied;
+        assert_eq!(protected_startup_reason(&error), None);
+    }
+
+    #[test]
+    fn durable_binding_mismatch_is_distinct_from_an_ordinary_conflict() {
+        let mut error = PlatformError {
+            code: PlatformErrorCode::StateConflict,
+            message: "configured-bindings-differ-from-durable-definitions".into(),
+            retryable: false,
+            details: vec![],
+        };
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("configured-bindings-differ-from-durable-definitions")
+        );
+        error
+            .details
+            .push(DeferredEventRefusal::ProviderMismatch.detail());
+        assert_eq!(Failure::from(&error), Failure::Platform("state-conflict"));
+        error.details.clear();
+        error.message = "configured bindings differ at a private path".into();
+        assert_eq!(Failure::from(&error), Failure::Platform("state-conflict"));
+    }
+
+    #[test]
+    fn only_a_closed_binding_reason_reaches_the_operator_diagnostic() {
+        let detail = DeferredEventRefusal::ProviderMismatch.detail();
+        let mut error = PlatformError {
+            code: PlatformErrorCode::PermissionDenied,
+            message: "private-message".into(),
+            retryable: false,
+            details: vec![detail.clone()],
+        };
+        assert_eq!(
+            deferred_event_binding_reason(&error),
+            Some("provider-mismatch")
+        );
+        assert_eq!(
+            Failure::from(&error),
+            Failure::Authority("provider-mismatch")
+        );
+        error.details[0]
+            .fields
+            .insert("value".into(), "unrecognized".into());
+        assert_eq!(deferred_event_binding_reason(&error), None);
+        error.details = vec![detail];
+        error.code = PlatformErrorCode::Unavailable;
+        assert_eq!(deferred_event_binding_reason(&error), None);
     }
 }

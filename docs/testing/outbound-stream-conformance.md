@@ -33,6 +33,22 @@ workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
 and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
 selects no substitute runtime or version.
 
+The following observations exercised standard socket APIs inside admitted
+components. Each link identifies its own compiler, runtime and node inputs.
+
+| Language | Standard I/O observed on the signed node | Approved SMTP workload |
+| --- | --- | --- |
+| C | A numeric libcurl multi handle drove two pending transfers. The sibling completed after a callback refused data, and removing a waiting handle closed its socket. [Simultaneous transfers](evidence/c-libcurl-simultaneous-http-2026-12-06.json) The named IPv4 libcurl client passed 45 signed cases across four independently granted nodes. Two same-origin requests reused one TLS connection. A forced reconnect opened a second connection. An HTTPS redirect kept authorization on the original origin and removed it on a granted second origin. A denied redirect made no contact with its target. [Redirect and callback results](evidence/c-libcurl-https-redirects-and-responses-2026-12-06.json) [HTTPS connection reuse](evidence/c-libcurl-persistent-https-2026-12-06.json) | libcurl 8.23.0 delivered over guest TLS 1.2 and 1.3. On loss of the final reply the peer accepted the message once and the original stream journal recorded one uncertain final write. [Stock, signed and peer results](evidence/c-libcurl-smtp-starttls-2026-12-06.json) |
+| Go | Two outside modules use the published go-smtp client with an RxGo worker and backoff timer. Both signed nodes exercised the normal TCP grant, HTTP-only denial and revocation. [Installed TCP](evidence/go-published-smtp-outside-module-2026-12-04.json) | Stock and signed clients delivered over TLS 1.3, handled recipient refusal and lost the final reply after a single 56-byte peer commit. A fresh call delivered again. [Installed delivery](evidence/go-installed-smtp-delivery-2026-12-06.json) |
+| Java | Ordinary Socket and InetSocketAddress preserved the hostname grant. A second thread wrote while the first waited for a reply on the same connection. [Hostnames](evidence/java-socket-hostnames-2026-12-05.json) · [Duplex](evidence/java-socket-monitor-rendezvous-2026-12-05.json) | The published Angus WriteTimeoutSocket closed a blocked write on its own scheduled deadline. A subsequent call succeeded. The full Angus SMTP transport remains open. [Angus reader](evidence/java-published-angus-reader-2026-12-03.json) · [Successful writes](evidence/java-angus-owned-socket-deadline-2026-12-06.json) · [Pending read and write deadlines](evidence/java-angus-pending-socket-close-2026-12-06.json) |
+| Rust | Stock and signed TcpStream clones shared nonblocking mode and distinguished a pending read from data and EOF. Two independently named packages using lettre 0.11.25 and socket2 0.6.5 matched stock plaintext SMTP for delivery, recipient refusal and a lost final reply. [TCP controls](evidence/rust-tcp-nonblocking-2026-12-06.json) · [SMTP results](evidence/rust-lettre-standard-smtp-2026-12-06.json) · [Required guest STARTTLS](evidence/rust-lettre-rustls-required-starttls-2026-12-06.json) | Hostname resolution, pooling, cross-tenant recovery and physical resource measurements remain open. |
+| TypeScript | The published is-port-reachable client connected on the installed node. Ordinary Node socket iteration delivered both chunks and released the stream on early return. [Installed client](evidence/stream-operator-standard-client-2026-12-03.json) · [Socket iteration](evidence/typescript-socket-async-iteration-2026-12-05.json) The signed guest also ran the released Nodemailer MIME encoders, SMTP DATA framing and attachment type lookup. The POSIX path operations and stream pipelines use guest-local memory. [MIME byte streams](evidence/typescript-nodemailer-byte-streams-2026-12-06.json) · [Promise pipelines, abort and closure on three nodes](evidence/typescript-nodemailer-promise-streams-2026-12-06.json) | The Nodemailer transport and its guest TLS path still need a signed result. |
+| .NET | Two outside NuGet packages connected using IPv4 strings and address lists, read a split reply and observed EOF after a send half-close. Both ran 17 signed cases. [NativeAOT socket results](evidence/dotnet-numeric-name-connect-2026-12-06.json) MailKit 5.0.0 completed SMTP over buffered and unbuffered TCP streams with the configured guest host name. A timed-out read recovered on the same connection. A stalled write delivered a verified 32,768-byte prefix before retirement. [Signed SMTP and deadlines](evidence/dotnet-mailkit-networkstream-deadlines-2026-12-06.json) | MailKit sent a MimeKit message over the public stream overload, reported recipient and DATA rejections, and raised a protocol exception after the peer accepted a message and lost the final reply. The fresh invocation delivered once. [MailKit delivery](evidence/dotnet-mailkit-message-delivery-2026-12-06.json) The direct host-and-port overload and SslStream remain open. |
+
+Each language uses its own emitted component. Provider rotation, quarantine and
+kernel retirement remain shared qualifications under the provider and operator
+owners.
+
 The configured standalone TCP provider has run the published Go SMTP client.
 The ordinary outside module owns the unchanged mail source and the application
 calls its exported function. The resolver captured `go-smtp` v0.26.0,
@@ -47,7 +63,7 @@ retired and both nodes shut down cleanly.
 [Captured sources, components and per-case observations](evidence/go-published-smtp-outside-module-2026-12-04.json)
 
 The standalone TypeScript port ran the published `is-port-reachable` client.
-The approved Nodemailer workload still needs its own signed result.
+The full Nodemailer SMTP transport still needs its own signed result.
 [Installed TypeScript client](evidence/stream-operator-standard-client-2026-12-03.json)
 
 Two Go programmes have exercised the unchanged `go-smtp` v0.25.0 client on the
@@ -82,7 +98,7 @@ connections and ended with zero user-space owners.
 The TypeScript reference-provider programme ran `is-port-reachable` 4.0.0 on
 the maintained `net.Socket` path. A separate signed call paused the reader,
 received one payload byte and EOF after resuming, and released its original
-user-space owners. The Nodemailer cell still needs its own signed result.
+user-space owners. The full Nodemailer SMTP transport still needs its own signed result.
 [TypeScript socket results](https://github.com/KirilsTurkins/latent-service-fabric/blob/d063d716d40eb566069229050bcf244c78252f2d/docs/testing/evidence/typescript-socket-paused-end-2026-11-23.json)
 
 For the full matrix, each language owner must supply its actual signed
@@ -261,6 +277,12 @@ scheme each produced zero queries and zero contacts.
 Run the named mode of `tools/qualify_c_libcurl.py` for both builds and their wire comparison. The
 separate numeric C poll qualification checks normal readable/writable flags for each requested watch,
 their target aliases and the absence of unsupported STREAMS band events. [Signed SMTP and stock results](evidence/c-libcurl-smtp-2026-12-05.json)
+
+The authenticated libcurl fixture allows ten seconds for the complete transfer and fifteen seconds
+for the signed invocation. Its installed stream has a two-second idle limit and a ten-second absolute
+limit. Three independent nodes each passed all 31 cases. A wrong hostname returned curl error 60,
+a wrong pin returned error 90, and a fresh SMTP transaction still delivered after the preceding
+transaction lost its final reply. [Bounded HTTPS and STARTTLS runs](evidence/c-libcurl-authenticated-transfer-deadlines-2026-12-06.json)
 
 ## Remaining completion gates
 

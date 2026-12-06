@@ -92,7 +92,7 @@ def create(directory: Path, template: str, name: str | None = None, *, threading
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
     if selected_threading:
-        project['threadingProfile'] = threading.PROFILE
+        project['threadingProfile'] = threading_profile
     if selected_headers:
         project['headerProfile'] = closed_headers.PROFILE
     if runtime_profile is not None:
@@ -136,9 +136,10 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("unsupported capsule project format")
     from tools.c_guest.standard_facilities import selected_profile, STREAM_PROFILES, STREAM_STDIO_PROFILES, NONBLOCKING_PROFILES
     from tools.c_guest.standard_facilities import NAMED_IPV4_HEADER, NAMED_IPV4_PROFILE
+    from tools.c_guest import threading
     runtime = selected_profile(project)
     if runtime in STREAM_PROFILES:
-        if project.get('threadingProfile', 'single-threaded') != 'c-context144-sync-cooperative-v1':
+        if not threading.selected(project):
             raise ValueError('c-stream-network-requires-cooperative-threading')
         required = ('vendor/lsf/sdk/c-guest/src/standard-streams.c',
                     'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h',
@@ -164,7 +165,6 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if closed_headers.selected(project) and 'vendor/lsf/sdk/c-guest/' + closed_headers.GUARD not in files:
         raise ValueError('c-closed-headers-require-captured-guard')
     if project.get('threadingProfile', 'single-threaded') != 'single-threaded':
-        from tools.c_guest import threading
         if threading.selected(project) and not all('vendor/lsf/sdk/c-guest/runtime/' + name in files
                                                  for name in ('thread-abi.h', 'thread-abi.json', 'threads.c', 'tls-keys.c', 'template-copy.c', 'synchronization.c')):
             raise ValueError('c-threading-profile-requires-captured-runtime')

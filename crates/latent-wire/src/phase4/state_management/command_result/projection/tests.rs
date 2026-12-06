@@ -4,9 +4,13 @@ use latent_commit::atomic;
 use prost::Message;
 
 fn projected(fixture: &original::StoredAbort) -> t::CommandInspection {
-    let contract::Response::LookupCommand(response) =
-        response(&original::lookup(), &fixture.command, Some(&fixture.result)).unwrap()
-    else {
+    let contract::Response::LookupCommand(response) = response(
+        &original::lookup(),
+        &fixture.command,
+        Some(&fixture.result),
+        false,
+    )
+    .unwrap() else {
         panic!("original command lookup absent");
     };
     let decoded = t::LookupCommandResponse::decode(response.encode_to_vec().as_slice()).unwrap();
@@ -65,7 +69,7 @@ fn actual_pending_and_expired_abort_lookup_cannot_manufacture_a_retained_failure
     .unwrap();
     assert!(result.is_none());
     let contract::Response::LookupCommand(value) =
-        response(&original::lookup(), &record, result.as_ref()).unwrap()
+        response(&original::lookup(), &record, result.as_ref(), false).unwrap()
     else {
         panic!("pending lookup absent");
     };
@@ -74,6 +78,14 @@ fn actual_pending_and_expired_abort_lookup_cannot_manufacture_a_retained_failure
     assert!(!command.metadata_durable && !command.application_state_committed);
     assert!(command.proven_abort.is_none() && command.commit.is_none());
     assert!(command.retained_result.is_none());
+    let contract::Response::LookupCommand(live) =
+        response(&original::lookup(), &record, None, true).unwrap()
+    else {
+        panic!("live command lookup absent");
+    };
+    let live = live.command.unwrap();
+    assert_eq!(live.outcome, t::CommandOutcome::InProgress as i32);
+    assert!(!live.metadata_durable && live.proven_abort.is_none());
     let retirement = pending.claim.retirement();
     drop(pending.claim);
     assert!(retirement.proven_noncommit().is_ok());
@@ -88,7 +100,7 @@ fn actual_pending_and_expired_abort_lookup_cannot_manufacture_a_retained_failure
     .unwrap();
     assert!(result.is_none());
     let contract::Response::LookupCommand(value) =
-        response(&original::lookup(), &record, result.as_ref()).unwrap()
+        response(&original::lookup(), &record, result.as_ref(), false).unwrap()
     else {
         panic!("expired retained lookup absent");
     };

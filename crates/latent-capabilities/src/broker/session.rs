@@ -138,6 +138,26 @@ pub struct CapabilitySession {
     // borrows an already-owned operation; it cannot reopen or prolong authority.
     close_on_drop: bool,
 }
+
+/// The trusted execution owner retired guest access while preserving the
+/// original session identity for a command that still needs to settle.
+pub struct RetiredCapabilitySession {
+    core: SessionCoreOwner,
+}
+
+impl RetiredCapabilitySession {
+    #[must_use]
+    pub fn matches_session(&self, session: &CapabilitySession) -> bool {
+        Shared::ptr_eq(&self.core, &session.core)
+    }
+
+    pub(super) fn check(&self, session: &SessionCoreOwner) -> Result<(), PlatformError> {
+        if !Shared::ptr_eq(&self.core, session) {
+            return Err(denied());
+        }
+        self.core.check_cancel_and_deadline()
+    }
+}
 /// Store-owned resource-table backing storage, independent of provider permits.
 /// It counts as a retained host handle until actual table destruction.
 pub struct SessionResourceTableReservation {
@@ -258,6 +278,23 @@ impl CapabilitySessionObserver {
             && self.reserved_buffer_bytes() == 0
     }
 
+    /// Once the original Store is destroyed, only sealed completion handle
+    /// ownership may remain. Physical calls and lowerings still block handoff.
+    #[must_use]
+    pub fn can_wait_for_completion(&self) -> bool {
+        self.is_closed()
+            && self.live_calls() == 0
+            && self.retained_results() == 0
+            && self.reserved_buffer_bytes() == 0
+    }
+
+    /// Called after the original command has retired its native payload
+    /// custody. Prove retirement of the resource table and registry as usual.
+    #[must_use]
+    pub fn retire_after_completion(&self) -> bool {
+        self.is_quiescent() && self.retire_registry()
+    }
+
     fn retire_registry(&self) -> bool {
         let Some(owner) = self.owner.upgrade() else {
             return false;
@@ -292,7 +329,7 @@ impl CapabilitySessionObserver {
         &self,
         outcome: Result<latent_executor::GuestOutcome, PlatformError>,
     ) -> latent_executor::ExecutionReport {
-        if self.is_quiescent() && self.retire_registry() {
+        if self.retire_after_completion() {
             latent_executor::ExecutionReport::reusable(outcome)
         } else {
             latent_executor::ExecutionReport::quarantine(
@@ -510,10 +547,14 @@ impl ActivationCapabilityBroker {
 }
 impl SessionCore {
     pub(super) fn check(&self) -> Result<(), PlatformError> {
-        if self.stats.closed.load(Ordering::Acquire)
-            || self.probe.is_cancelled()
-            || self.budget.finalized().is_some()
-        {
+        if self.stats.closed.load(Ordering::Acquire) || self.budget.finalized().is_some() {
+            return Err(stopped());
+        }
+        self.check_cancel_and_deadline()
+    }
+
+    fn check_cancel_and_deadline(&self) -> Result<(), PlatformError> {
+        if self.probe.is_cancelled() {
             return Err(stopped());
         }
         if self
@@ -551,8 +592,34 @@ impl SessionCore {
         dimensions: (u64, u64),
         streaming: bool,
     ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
-        let (input_bytes, output_bytes) = dimensions;
         self.check()?;
+        self.policy_decision(binding, operation, resource, dimensions, streaming)
+    }
+
+    pub(super) fn retired_blob_decision<'a>(
+        &'a self,
+        binding: usize,
+        namespace: &'a str,
+        dimensions: (u64, u64),
+    ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
+        self.policy_decision(
+            binding,
+            "open",
+            ResourceTarget::Blob { namespace },
+            dimensions,
+            false,
+        )
+    }
+
+    fn policy_decision<'a>(
+        &'a self,
+        binding: usize,
+        operation: &'a str,
+        resource: ResourceTarget<'a>,
+        dimensions: (u64, u64),
+        streaming: bool,
+    ) -> Result<SealedPolicyDecision<'a>, PlatformError> {
+        let (input_bytes, output_bytes) = dimensions;
         let binding = &self.plan.bindings[binding];
         let remaining_time = self
             .deadline
@@ -602,6 +669,11 @@ impl SessionCore {
     }
 }
 impl CapabilitySession {
+    #[must_use]
+    pub fn matches_activation(&self, activation: &latent_core::ActivationId) -> bool {
+        &self.core.activation_id == activation
+    }
+
     /// Compare aliases of the original host session; this grants no authority.
     #[must_use]
     pub fn is_same_session(&self, other: &Self) -> bool {
@@ -825,6 +897,30 @@ impl CapabilitySession {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.core.stats.closed.store(true, Ordering::Release);
         state.slots.clear();
+    }
+
+    /// The original execution owner consumes the guest session after it has
+    /// severed guest access. A previously cancelled or explicitly closed
+    /// session cannot produce completion custody.
+    pub fn retire_for_completion(mut self) -> Result<RetiredCapabilitySession, PlatformError> {
+        if !self.close_on_drop {
+            return Err(denied());
+        }
+        {
+            let _scope = self
+                .core
+                .active_call_scope
+                .try_write()
+                .map_err(|_| busy())?;
+            let mut state = self.core.state.try_lock().map_err(|_| busy())?;
+            self.core.check()?;
+            self.core.stats.closed.store(true, Ordering::Release);
+            state.slots.clear();
+        }
+        self.close_on_drop = false;
+        Ok(RetiredCapabilitySession {
+            core: self.core.clone(),
+        })
     }
     pub(super) fn row(
         &self,

@@ -10,6 +10,35 @@ from tools.transaction_guest_project import CURRENT_EVENT_PROFILE, EVENT_REQUIRE
 
 
 class CurrentJavaEventInputs(unittest.TestCase):
+    def test_java_creator_captures_the_selected_profile_in_an_ordinary_project(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from tools.java_capsule import main
+        from tools.java_capsule_project import create as create_capsule
+        from tools.rust_capsule_project import digest
+
+        profile = 'js-window-v1:' + 'a' * 64
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'aggregate'
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(['new', str(source), '--template', 'transactional-aggregate',
+                                       '--event-profile', profile]), 0)
+            files = snapshot(source)
+            self.assertEqual(read_json(source / CURRENT_EVENT_PROFILE)['idempotencyProfile'], profile)
+            self.assertEqual(read_json(source / EVENT_REQUIREMENTS)['companionDigest'],
+                             digest(files['transaction-binding.json']))
+            package = root / 'package'
+            package.mkdir()
+            self.assertEqual(package_effect_requirements(package, read_json(source / 'capsule-project.json'), files),
+                             (EVENT_REQUIREMENTS, 'asset', 'application/json'))
+            self.assertEqual(read_file(package / EVENT_REQUIREMENTS), files[EVENT_REQUIREMENTS])
+
+            for template, selected in [('greeting', profile), ('transactional-aggregate', 'unknown')]:
+                with self.subTest(template=template), self.assertRaisesRegex(ValueError, 'Java transaction event profile'):
+                    create_capsule(root / 'invalid', template, event_profile=selected)
+                self.assertFalse((root / 'invalid').exists())
+
     def test_local_event_observation_preserves_capture_and_limits(self):
         evidence = Path(__file__).resolve().parents[2] / 'docs/testing/evidence'
         capture = read_json(evidence / 'java-current-event-capture-e23-2026-11-08.json')['captures']

@@ -73,6 +73,8 @@ enum Boundary {
     Settle(Kind),
     StartTimer,
     AwaitTimer,
+    IdleWait,
+    IdleReturn,
     StopTimer,
     Changed,
     Spawn,
@@ -115,6 +117,9 @@ struct Host {
     timer_starts: usize,
     timer_awaits: usize,
     canonical_resumes: usize,
+    canonical_suspends: usize,
+    suspended: Option<u32>,
+    resume_pending: bool,
     current: Token,
     index: u32,
 }
@@ -135,6 +140,9 @@ impl Host {
             timer_starts: 0,
             timer_awaits: 0,
             canonical_resumes: 0,
+            canonical_suspends: 0,
+            suspended: None,
+            resume_pending: false,
             current: Token { generation, id: 99 },
             index: 0,
         }
@@ -318,9 +326,10 @@ impl Installed {
                 "test did not reach its intended boundary"
             );
             assert!(host.deny.is_none());
+            assert!(host.suspended.is_none() && !host.resume_pending);
             assert_eq!(
-                host.canonical_resumes, 0,
-                "host-await is not canonical suspension"
+                host.canonical_resumes, host.canonical_suspends,
+                "every explicit idle suspension must receive one fenced resume"
             );
         });
     }
@@ -481,11 +490,47 @@ unsafe extern "C" fn wake(generation: u64, id: u64, out: *mut u8) {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn suspend() -> u32 {
-    panic!("timer driver must use the physical host-await domain")
+    // Explicit deterministic scheduling port, not a canonical engine. The real
+    // queue/WaitLease/registry must have published the one untimed idle wait.
+    // Timed waits still use the host-await domain and cannot reach this port.
+    with_host(|host| {
+        assert!(
+            host.timers.is_empty(),
+            "timed await used canonical suspension"
+        );
+        assert!(host.suspended.replace(host.index).is_none());
+        assert!(!host.resume_pending);
+        host.canonical_suspends += 1;
+    });
+    boundary(Boundary::IdleWait);
+    if !with_host(|host| host.resume_pending) {
+        // Unscripted standby is closed by an actual production root scan,
+        // never by a fake elapsed deadline or an unearned successful resume.
+        assert!(!as_root(scan));
+    }
+    assert!(
+        with_host(|host| host.resume_pending),
+        "idle wait lost its wakeup"
+    );
+    boundary(Boundary::IdleReturn);
+    with_host(|host| {
+        assert_eq!(host.suspended.take(), Some(host.index));
+        assert!(std::mem::take(&mut host.resume_pending));
+    });
+    0
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn resume_later(_: u32) {
-    with_host(|host| host.canonical_resumes += 1);
+unsafe extern "C" fn resume_later(index: u32) {
+    with_host(|host| {
+        assert_eq!(
+            host.suspended,
+            Some(index),
+            "resume without original idle suspension"
+        );
+        assert!(!host.resume_pending, "duplicate canonical resume");
+        host.resume_pending = true;
+        host.canonical_resumes += 1;
+    });
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn start_timer(

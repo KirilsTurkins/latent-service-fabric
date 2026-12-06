@@ -35,10 +35,19 @@ interface Envelope {
   result?: {'media-type': string; 'body-base64': string};
   effect?: unknown;
 }
-interface Original {key: string; body: string; draftId: string; ifMatch?: string}
+interface Original {key: string; body?: string; draftId: string; ifMatch?: string}
+type RecoveryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type RequestOptions = Omit<RequestInit, 'headers'> & {headers?: Record<string, string>};
 type FetchReply = {status: number; envelope: Envelope; authorityEpoch: number};
 type ResponseKind = 'command' | 'query' | 'recovery';
+
+class RecoveryUnavailable extends Error {
+  readonly expired: boolean;
+  constructor(expired: boolean) {
+    super(expired ? 'original-command-retention-expired' : 'original-command-unavailable');
+    this.expired = expired;
+  }
+}
 
 const VALUE_MEDIA = 'application/vnd.latent.wit-values.v1+json';
 const PROFILE = 'transaction-http-v1';
@@ -46,6 +55,7 @@ const MAX_RESPONSE = 192 * 1024;
 const MAX_U64 = (1n << 64n) - 1n;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true});
+const ORIGINAL_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -59,8 +69,11 @@ function revision(value: unknown): string {
     throw new Error('invalid-business-revision');
   return value;
 }
+function hasObservationHeader(bytes: ArrayLike<number>, kind: 'NV' | 'SV'): boolean {
+  return bytes.length === 67 && bytes[0] === kind.charCodeAt(0) && bytes[1] === 86 && bytes[2] === 2;
+}
 function binary(bytes: unknown, kind: 'NV' | 'SV'): string {
-  if (!Array.isArray(bytes) || bytes.length !== 67 || bytes[0] !== kind.charCodeAt(0) || bytes[1] !== 86 || bytes[2] !== 2 || bytes.some(value => !Number.isInteger(value) || value < 0 || value > 255))
+  if (!Array.isArray(bytes) || !hasObservationHeader(bytes, kind) || bytes.some(value => !Number.isInteger(value) || value < 0 || value > 255))
     throw new Error('invalid-state-observation');
   return btoa(String.fromCharCode(...bytes));
 }
@@ -70,6 +83,10 @@ function unbase64(value: unknown): Uint8Array {
   const raw = atob(value);
   if (btoa(raw) !== value || raw.length > MAX_RESPONSE) throw new Error('invalid-response-base64');
   return Uint8Array.from(raw, byte => byte.charCodeAt(0));
+}
+function isObservation(value: unknown, kind: 'NV' | 'SV'): boolean {
+  if (typeof value !== 'string' || value.length !== 92) return false;
+  try { return hasObservationHeader(unbase64(value), kind); } catch { return false; }
 }
 function lossless(text: string): unknown {
   if (encoder.encode(text).length > MAX_RESPONSE) throw new Error('response-byte-limit');
@@ -164,8 +181,9 @@ function envelope(value: unknown): Envelope {
     throw new Error('invalid-attempt-identity');
   const effects = value['effect-ids'];
   if (effects != null && (!Array.isArray(effects) || effects.length > 2 || new Set(effects).size !== effects.length ||
-      effects.some(id => typeof id !== 'string' || !id || id.length > 256))) throw new Error('invalid-effect-identities');
-  if (value['state-view'] != null && (typeof value['state-view'] !== 'string' || unbase64(value['state-view']).length !== 67))
+      (value['disposition'] !== 'committed' && effects.length > 0) ||
+      effects.some(id => typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)))) throw new Error('invalid-effect-identities');
+  if (value['state-view'] != null && !isObservation(value['state-view'], 'NV'))
     throw new Error('invalid-minimum-view');
   return value as unknown as Envelope;
 }
@@ -182,9 +200,11 @@ export class DraftClient {
   private sent?: {minimumView: string | undefined};
   private retry?: {key: string; encodedFence: string};
   private authorityEpoch = 0;
+  private readonly recovery?: {storage: RecoveryStorage; draftId: string; slot: string};
 
-  constructor(routes: Routes, {fetcher = globalThis.fetch?.bind(globalThis), csrfHeaders = () => ({}), origin = globalThis.location?.origin, initialView}: {
+  constructor(routes: Routes, {fetcher = globalThis.fetch?.bind(globalThis), csrfHeaders = () => ({}), origin = globalThis.location?.origin, initialView, recovery}: {
     fetcher?: typeof fetch; csrfHeaders?: () => Record<string, string>; origin?: string; initialView?: DraftView;
+    recovery?: {storage: RecoveryStorage; draftId: string};
   } = {}) {
     if (typeof origin !== 'string' || new URL(origin).origin !== origin || typeof fetcher !== 'function')
       throw new Error('invalid-application-origin');
@@ -196,18 +216,51 @@ export class DraftClient {
     this.routes = {command: route('command'), query: route('query'), result: route('result')};
     this.fetcher = fetcher; this.csrfHeaders = csrfHeaders;
     this.view = initialView; this.minimumView = initialView?.namespaceView;
+    if (recovery) {
+      const draftId = boundedId(recovery.draftId);
+      this.recovery = {...recovery, slot: 'lsf-order-draft:' + JSON.stringify([this.routes.result, draftId])};
+      const key = this.retainedKey();
+      if (key !== null) {
+        this.pending = Object.freeze({key, draftId});
+        this.status = 'uncertain';
+      }
+    }
   }
+  private retainedKey(): string | null {
+    if (!this.recovery) return null;
+    try {
+      const key = this.recovery.storage.getItem(this.recovery.slot);
+      return key !== null && ORIGINAL_KEY.test(key) ? key : null;
+    } catch { return null; }
+  }
+
+  private rememberOriginal(original: Readonly<Original>): void {
+    if (this.recovery?.draftId !== original.draftId) return;
+    const previous = this.retainedKey();
+    if (previous !== null && previous !== original.key) {
+      this.pending = Object.freeze({key: previous, draftId: original.draftId});
+      this.status = 'uncertain';
+      throw new Error('original-command-still-retained');
+    }
+    // Keep only the opaque command key. A reloaded client can look up the
+    // disposition, while an explicit retry still needs the in-memory request.
+    try { this.recovery.storage.setItem(this.recovery.slot, original.key); }
+    catch { /* Continue with the in-memory original if browser storage is disabled. */ }
+  }
+
   prepare(draftId: string, expectedRevision: string, units: number, reject = false, ifMatch?: string): string {
     if (this.pending) throw new Error('original-command-still-retained');
     boundedId(draftId); revision(expectedRevision);
     if (!Number.isInteger(units) || units < 0 || units > 10000 || typeof reject !== 'boolean') throw new Error('invalid-draft-edit');
-    if (ifMatch !== undefined && ifMatch !== '"absent"' && !/^"[A-Za-z0-9+/]+={0,2}"$/.test(ifMatch)) throw new Error('invalid-original-precondition');
+    if (ifMatch !== undefined && ifMatch !== '"absent"' &&
+        (ifMatch.length !== 94 || !ifMatch.startsWith('"') || !ifMatch.endsWith('"') ||
+         !isObservation(ifMatch.slice(1, -1), 'SV'))) throw new Error('invalid-original-precondition');
     const body = JSON.stringify([{'draft-id': draftId, 'expected-revision': expectedRevision, units, reject}]);
     const key = globalThis.crypto.randomUUID();
     this.pending = Object.freeze({key, body, draftId, ifMatch}); this.status = 'prepared';
     return key;
   }
-  private async request(url: string, options: RequestOptions, kind?: 'query'): Promise<FetchReply> {
+  private async request(url: string, options: RequestOptions, kind?: 'query' | 'recovery'): Promise<FetchReply> {
     const authorityEpoch = this.authorityEpoch;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -222,6 +275,10 @@ export class DraftClient {
         throw new Error('permission-denied');
       }
       if (authorityEpoch !== this.authorityEpoch) { controller.abort(); throw new Error('permission-denied'); }
+      if (kind === 'recovery' && (response.status === 404 || response.status === 410)) {
+        controller.abort();
+        throw new RecoveryUnavailable(response.status === 410);
+      }
       if (kind === 'query' && response.status === 409) {
         controller.abort();
         throw new DraftViewConflict();
@@ -279,6 +336,8 @@ export class DraftClient {
     if (!this.pending || this.status !== 'prepared') throw new Error('command-must-be-explicitly-prepared');
     const original = this.pending;
     const {key, body, ifMatch} = original;
+    if (body === undefined) throw new Error('original-request-bytes-required');
+    this.rememberOriginal(original);
     const previousMinimum = this.minimumView;
     this.sent = {minimumView: previousMinimum};
     this.status = 'pending';
@@ -294,8 +353,18 @@ export class DraftClient {
   async recover(): Promise<Reply> {
     if (!this.pending) throw new Error('no-original-command');
     const original = this.pending;
-    const reply = await this.request(this.routes.result, {method: 'GET', headers: {'idempotency-key': original.key}});
-    return this.applyCommand(reply, original, 'recovery', undefined);
+    try {
+      const reply = await this.request(this.routes.result, {method: 'GET', headers: {'idempotency-key': original.key}}, 'recovery');
+      return this.applyCommand(reply, original, 'recovery', undefined);
+    } catch (error) {
+      if (error instanceof RecoveryUnavailable && this.pending === original &&
+          !['committed', 'rejected'].includes(this.status)) {
+        this.last = undefined;
+        this.retry = undefined;
+        this.status = error.expired ? 'retention-expired' : 'uncertain';
+      }
+      throw error;
+    }
   }
   async query(draftId: string): Promise<Reply> {
     boundedId(draftId);
@@ -344,17 +413,19 @@ export class DraftClient {
     };
   }
   canRetryAborted(): boolean {
+    if (this.pending?.body === undefined) return false;
     try { this.abortProof(); return true; } catch { return false; }
   }
   canFinishOriginal(): boolean {
     if (!this.last) return false;
-    return ['committed', 'rejected'].includes(this.last.disposition) || this.canRetryAborted();
+    if (['committed', 'rejected'].includes(this.last.disposition)) return true;
+    try { this.abortProof(); return true; } catch { return false; }
   }
   async retryAborted(): Promise<Reply> {
     const proof = this.abortProof();
     const encodedFence = btoa(String.fromCharCode(...encoder.encode(JSON.stringify(proof))));
     const original = this.pending;
-    if (!original) throw new Error('no-original-command');
+    if (!original || original.body === undefined) throw new Error('original-request-bytes-required');
     const previousMinimum = this.minimumView;
     const prior = this.retry?.encodedFence === encodedFence ? this.retry : undefined;
     const retry = prior ?? {key: globalThis.crypto.randomUUID(), encodedFence};
@@ -370,6 +441,10 @@ export class DraftClient {
   }
   finishOriginal(): void {
     if (!this.canFinishOriginal()) throw new Error('original-command-not-terminal');
+    if (this.recovery && this.pending && this.retainedKey() === this.pending.key) {
+      try { this.recovery.storage.removeItem(this.recovery.slot); }
+      catch { /* The same opaque selector can be recovered again if storage fails. */ }
+    }
     this.pending = undefined; this.last = undefined;
     this.sent = undefined; this.retry = undefined; this.status = 'idle';
   }

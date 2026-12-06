@@ -16,9 +16,22 @@ public final class Capsule implements Bindings.Exports {
             int slash = name.indexOf('/');
             String mode = slash < 0 ? "" : name.substring(0, slash);
             int port = Integer.parseInt(name.substring(slash + 1));
+            if (mode.equals("values")) return Result.ok(AddressValues.values());
             if (mode.equals("unopened")) return unopened(port);
             boolean delayed = mode.equals("timeout");
             boolean staged = mode.endsWith("-connect");
+            if (mode.startsWith("address-")) {
+                String host = mode.equals("address-alias") ? "alias.sdk.test" : "peer.sdk.test";
+                int reply = mode.equals("address-scoped") ? HostnameClient.namedOnly(host, port)
+                    : HostnameClient.staged(host, port, mode.equals("address-timed") ? 750 : 0,
+                    mode.equals("address-unresolved"));
+                return Result.ok(reply == -1 ? "unresolved endpoint" : "socket reply " + reply);
+            }
+            if (mode.startsWith("named") || mode.equals("numeric-alias")) {
+                String host = mode.equals("numeric-alias") ? "127.0.0.1" :
+                    mode.equals("named-alias") ? "alias.sdk.test" : "peer.sdk.test";
+                return Result.ok("socket reply " + HostnameClient.exchange(host, port));
+            }
             Socket socket = staged ? new Socket() : new Socket("127.0.0.1", port);
             try (socket) {
                 socket.setSoTimeout(1000);
@@ -77,14 +90,17 @@ public final class Capsule implements Bindings.Exports {
 
     private static final class Reader implements Runnable {
         final InputStream input;
-        volatile boolean started;
+        boolean started;
         int value;
         IOException failure;
 
         Reader(InputStream input) { this.input = input; }
 
         @Override public void run() {
-            started = true;
+            synchronized (this) {
+                started = true;
+                notifyAll();
+            }
             try { value = input.read(); }
             catch (IOException error) { failure = error; }
         }
@@ -97,7 +113,9 @@ public final class Capsule implements Bindings.Exports {
         Thread thread = new Thread(reader);
         thread.start();
         try {
-            while (!reader.started) Thread.yield();
+            synchronized (reader) {
+                while (!reader.started) reader.wait();
+            }
             output.write(46);
             thread.join();
         } catch (InterruptedException interrupted) {

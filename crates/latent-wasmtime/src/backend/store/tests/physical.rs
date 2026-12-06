@@ -16,7 +16,7 @@ fn destroy_original(
         custody.retirement.finalized(result.is_ok());
     }
     custody.retirement.lift_proven = lift_proven;
-    custody.destroy(|data| Some(data.limiter.runtime.clone()));
+    custody.destroy(|data, _| Some(data.limiter.runtime.clone()));
 }
 
 #[test]

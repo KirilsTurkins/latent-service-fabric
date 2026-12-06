@@ -22,6 +22,13 @@ struct Peer {
 }
 
 async fn peer(fail_audit: bool) -> Peer {
+    peer_with_command_barrier(fail_audit, None).await
+}
+
+async fn peer_with_command_barrier(
+    fail_audit: bool,
+    command_entered: Option<Arc<tokio::sync::Notify>>,
+) -> Peer {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = listener.local_addr().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
@@ -34,6 +41,7 @@ async fn peer(fail_audit: bool) -> Peer {
     let transaction = super::test_peer::Service {
         calls: Arc::clone(&calls),
         fail_audit,
+        command_entered,
     };
     let dispatcher = super::test_peer::Dispatcher {
         calls: Arc::clone(&calls),
@@ -501,6 +509,137 @@ async fn local_deadline_keeps_original_identity_and_shutdown_retires() {
     assert_eq!(client.usage().reserved_message_bytes, 0);
 }
 
+fn command_request() -> model::InvokeCommandRequest {
+    model::InvokeCommandRequest {
+        profile: Some(model::current_profile()),
+        command: lookup().command.map(Into::into),
+        invocation: Some(crate::management::InvokeRequest {
+            activation_id: Some("original-activation".into()),
+            target: Some(crate::management::InvocationTarget {
+                tenant: "tests".into(),
+                service: "aggregate".into(),
+                contract: "example:aggregate/api@1.0.0".into(),
+                function: "update".into(),
+                route: None,
+            }),
+            payload: vec![1],
+            media_type: "application/octet-stream".into(),
+            budget: Some(crate::management::ResourceBudget::default()),
+            ..Default::default()
+        }),
+        input_format: "raw-v1".into(),
+        expected_versions: vec![model::ExpectedVersion {
+            key: vec![1],
+            absent: Some(true),
+            version: None,
+        }],
+        retry_attempt: None,
+    }
+}
+
+#[tokio::test]
+async fn command_wait_can_cancel_before_or_after_dispatch_with_original_identity() {
+    use crate::management::{FailureCategory, OutcomeKnowledge};
+    use model::TransactionClient;
+
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let peer = peer_with_command_barrier(true, Some(Arc::clone(&entered))).await;
+    let request = command_request();
+    let options = model::CallOptions::default();
+    let cancelled = peer
+        .client
+        .invoke_command_cancellable(request.clone(), options.clone(), std::future::ready(()))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        cancelled.transport.category,
+        FailureCategory::LOCAL_CANCELLED
+    );
+    assert_eq!(
+        cancelled.transport.outcome,
+        OutcomeKnowledge::NOT_DISPATCHED
+    );
+    assert!(!cancelled.transport.dispatched);
+    assert_eq!(cancelled.identity.command, request.command);
+    assert_eq!(peer.calls.load(Ordering::Acquire), 0);
+    assert_eq!(peer.connections.load(Ordering::Acquire), 0);
+    assert_eq!(peer.client.usage().active_calls, 0);
+
+    let cancelled = peer
+        .client
+        .invoke_command_cancellable(request.clone(), options.clone(), entered.notified())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        cancelled.transport.category,
+        FailureCategory::LOCAL_CANCELLED
+    );
+    assert_eq!(cancelled.transport.outcome, OutcomeKnowledge::UNKNOWN);
+    assert!(cancelled.transport.dispatched);
+    assert!(cancelled.observed.is_none());
+    assert_eq!(cancelled.identity.command, request.command);
+    assert_eq!(
+        cancelled.identity.expected_versions,
+        request.expected_versions
+    );
+    assert_eq!(
+        cancelled.identity.activation_id.as_deref(),
+        Some("original-activation")
+    );
+    assert_eq!(peer.calls.load(Ordering::Acquire), 1);
+
+    // Independent result lookup uses the original selector and shared connection.
+    let mut recovery = lookup();
+    recovery.command = cancelled
+        .identity
+        .command
+        .clone()
+        .map(|value| value.try_into().unwrap());
+    let observed = peer
+        .client
+        .lookup_command(recovery.into(), options)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(observed.observed, Some(model::ObservedOutcome::Command(value))
+        if value.outcome == model::CommandOutcome::REJECTED)
+    );
+    assert_eq!(peer.calls.load(Ordering::Acquire), 2);
+    assert_eq!(peer.connections.load(Ordering::Acquire), 1);
+    peer.shutdown().await;
+}
+
+#[tokio::test]
+async fn typed_rpc_refusal_preserves_original_key_without_proving_abort() {
+    use model::TransactionClient;
+    let peer = peer(false).await;
+    let mut request = lookup();
+    request.attempt_id = Some("typed-corruption".into());
+    let error = peer
+        .client
+        .lookup_command(request.into(), model::CallOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.transport.category,
+        crate::management::FailureCategory::RPC
+    );
+    assert_eq!(
+        error.transport.outcome,
+        crate::management::OutcomeKnowledge::UNKNOWN
+    );
+    let refusal = error.transport.platform_error.unwrap();
+    assert_eq!(refusal.code, "corrupt-artifact");
+    assert!(!refusal.retryable);
+    assert_eq!(
+        error.identity.command.unwrap().client_key,
+        "original-client-key"
+    );
+    assert!(error.observed.is_none());
+    assert_eq!(peer.calls.load(Ordering::Acquire), 1);
+    peer.shutdown().await;
+}
+
 #[tokio::test]
 async fn actual_unary_keeps_durable_rejection_through_later_audit_failure_and_never_resubmits() {
     use model::TransactionClient;
@@ -532,31 +671,7 @@ async fn actual_unary_keeps_durable_rejection_through_later_audit_failure_and_ne
                 crate::management::OutcomeKnowledge::UNKNOWN
             );
             assert!(error.observed.is_none());
-            let request = model::InvokeCommandRequest {
-                profile: Some(model::current_profile()),
-                command: lookup().command.map(Into::into),
-                invocation: Some(crate::management::InvokeRequest {
-                    activation_id: Some("original-activation".into()),
-                    target: Some(crate::management::InvocationTarget {
-                        tenant: "tests".into(),
-                        service: "aggregate".into(),
-                        contract: "example:aggregate/api@1.0.0".into(),
-                        function: "update".into(),
-                        route: None,
-                    }),
-                    payload: vec![1],
-                    media_type: "application/octet-stream".into(),
-                    budget: Some(crate::management::ResourceBudget::default()),
-                    ..Default::default()
-                }),
-                input_format: "raw-v1".into(),
-                expected_versions: vec![model::ExpectedVersion {
-                    key: vec![1],
-                    absent: Some(true),
-                    version: None,
-                }],
-                retry_attempt: None,
-            };
+            let request = command_request();
             let error = peer
                 .client
                 .invoke_command(request, model::CallOptions::default())

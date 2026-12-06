@@ -1,5 +1,5 @@
 //! Serialization/transport peer only; this is not a node transaction executor.
-use latent_rpc::{invocation::v1 as i, transaction::v1 as t};
+use latent_rpc::{control::v1 as c, invocation::v1 as i, transaction::v1 as t};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,
@@ -146,6 +146,7 @@ impl latent_rpc::control::v1::state_service_server::StateService for State {
 pub(super) struct Service {
     pub calls: Arc<AtomicUsize>,
     pub fail_audit: bool,
+    pub command_entered: Option<Arc<tokio::sync::Notify>>,
 }
 
 #[tonic::async_trait]
@@ -160,6 +161,10 @@ impl t::transaction_service_server::TransactionService for Service {
             "original-client-key"
         );
         assert_eq!(request.get_ref().expected_versions.len(), 1);
+        if let Some(entered) = &self.command_entered {
+            entered.notify_one();
+            std::future::pending::<()>().await;
+        }
         Err(Status::aborted("transport fixture abort"))
     }
     async fn query(
@@ -202,6 +207,19 @@ impl t::transaction_service_server::TransactionService for Service {
             request.metadata().get("authorization").unwrap(),
             "Bearer LSF-PUBLIC-SDK-TRANSPORT-FIXTURE-ONLY"
         );
+        if request.get_ref().attempt_id.as_deref() == Some("typed-corruption") {
+            let detail = c::PlatformError {
+                code: "corrupt-artifact".into(),
+                message: "captured-format-unavailable".into(),
+                retryable: true,
+                detail_items: Vec::new(),
+            };
+            return Err(Status::with_details(
+                tonic::Code::DataLoss,
+                "captured-format-unavailable",
+                prost::Message::encode_to_vec(&detail).into(),
+            ));
+        }
         if !self.fail_audit {
             return Err(Status::aborted("transport fixture abort"));
         }

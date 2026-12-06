@@ -38,6 +38,7 @@ fn main() -> io::Result<()> {
     write_blob_bindings(&output, &blob_wit)?;
     stage_runtime_world(&platform_wit, &transaction_wit, "runtime-phase4")?;
     write_transaction_guest_bindings(&output, &transaction_wit)?;
+    write_result_payload_bindings(&output, &platform_wit)?;
     write_web_bindings(&output, &platform_wit)?;
     write_activation_bindings(&output, &platform_wit)?;
     write_native_bindings(&output, &platform_wit)?;
@@ -54,6 +55,42 @@ fn main() -> io::Result<()> {
     );
     println!("cargo:rerun-if-changed={}", platform_wit.display());
     Ok(())
+}
+
+fn write_result_payload_bindings(output: &Path, platform: &Path) -> io::Result<()> {
+    let wit = output.join("result-payload-wit");
+    recreate(&wit)?;
+    copy_wit_tree(&platform.join("state"), &wit.join("deps/state"))?;
+    copy_wit_tree(
+        &platform.join("payload-retention"),
+        &wit.join("deps/payload-retention"),
+    )?;
+    fs::write(
+        wit.join("world.wit"),
+        "package latent:result-payload-host@0.1.0; world profile { import latent:payloads/retention@0.1.0; }\n",
+    )?;
+    let path = format!("{:?}", wit.to_string_lossy());
+    fs::write(
+        output.join("result_payload_host.rs"),
+        format!(
+            r#"wasmtime::component::bindgen!({{
+        path: {path}, world: "latent:result-payload-host/profile@0.1.0",
+        imports: {{ default: async | trappable }}, exports: {{ default: async }},
+        with: {{ "latent:state/key-value@0.2.0": crate::host::transaction::latent::state::key_value }},
+    }});"#
+        ),
+    )?;
+    fs::write(
+        output.join("result_payload_guest.rs"),
+        format!(
+            r#"wit_bindgen::generate!({{
+        path: {path}, world: "latent:result-payload-host/profile@0.1.0",
+        with: {{ "latent:state/key-value@0.2.0": crate::transaction_guest::latent::state::key_value }},
+        type_section_suffix: "-phase4-result-payload",
+        generate_all,
+    }});"#
+        ),
+    )
 }
 
 fn write_native_bindings(output: &Path, platform: &Path) -> io::Result<()> {

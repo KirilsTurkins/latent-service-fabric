@@ -1,4 +1,5 @@
 use super::{key_value as wit, port};
+use latent_capabilities::broker::blob::BlobInvoker;
 use std::sync::Arc;
 
 const PAGE_SLOTS: usize = 16;
@@ -14,6 +15,8 @@ pub(super) struct PageSlot {
 #[derive(Default)]
 pub(crate) struct Access {
     pub(super) host: Option<Arc<dyn port::TransactionHost>>,
+    pub(crate) blob_provider: Option<Arc<dyn BlobInvoker>>,
+    pub(super) retained_payloads: bool,
     command: bool,
     query: bool,
     pub(super) pages: Vec<Option<PageSlot>>,
@@ -24,6 +27,7 @@ impl Access {
     pub(crate) fn attach(host: Arc<dyn port::TransactionHost>) -> Self {
         Self {
             host: Some(host),
+            blob_provider: None,
             pages: Vec::with_capacity(TOTAL_PAGES),
             lowerings: Vec::with_capacity(256),
             ..Self::default()

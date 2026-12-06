@@ -195,7 +195,7 @@ class SeparateEntropySelection(unittest.TestCase):
                     self.compiler_patches, self.generated_materials = [original], []
                     self.wasm, self.rechecked = native, False
                     instances.append(self)
-                def compile(self, work, world, output):
+                def compile(self, work, world, output, *, guest_host_name=None):
                     output.mkdir()
                     component = output / "component.wasm"
                     component.write_bytes(b"unit boundary component")

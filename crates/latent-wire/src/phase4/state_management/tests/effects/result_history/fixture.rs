@@ -25,10 +25,11 @@ pub(super) fn backend(
     );
     binding.state_schema = schema.into();
     binding.result_policy = result_policy.into();
-    binding
-        .state
-        .operations
-        .extend(["read-result".into(), "cancel-command".into()]);
+    binding.state.operations.extend([
+        "read-result".into(),
+        "read-delegated-result".into(),
+        "cancel-command".into(),
+    ]);
     let services = &effect.fixture.backend.0.services;
     StateManagementBackend::new(
         StateManagementServices {

@@ -8,6 +8,13 @@ on:
       - 'tools/java_guest/compiler.py'
       - 'tools/java_capsule_build.py'
       - 'tools/java_standard_socket_fixture.py'
+      - 'tools/java_angus_socket_reference.py'
+      - 'tools/qualify_java_angus_reader.py'
+      - 'tools/fixtures/java-angus-socket/**'
+      - 'sdk/java-guest/facilities/**'
+      - 'tools/installed_smtp_rotation.py'
+      - 'wit/platform/network-named-ipv4/**'
+      - 'wit/platform/network-nonblocking/**'
       - 'tools/fixtures/java-standard-socket/**'
       - 'tools/qualify_java_standard_socket.py'
       - '.github/workflows/java-standard-socket.yml'
@@ -103,4 +110,14 @@ jobs:
             ${{ runner.temp }}/java-standard-socket/authoring/java-socket-profile.json
             ${{ runner.temp }}/java-standard-socket/authoring/package-inputs.json
             ${{ runner.temp }}/java-standard-socket/authoring/surface.json
+            ${{ runner.temp }}/java-standard-socket/hostname-authoring/BUILD-*.json
+            ${{ runner.temp }}/java-standard-socket/hostname-authoring/java-socket-profile.json
+            ${{ runner.temp }}/java-standard-socket/hostname-authoring/package-inputs.json
+            ${{ runner.temp }}/java-standard-socket/hostname-authoring/surface.json
             ${{ runner.temp }}/java-standard-socket/node/*.json
+            ${{ runner.temp }}/java-standard-socket/node/hostname/*.json
+            ${{ runner.temp }}/java-standard-socket/node/mail/*.json
+            ${{ runner.temp }}/java-standard-socket/node/mail-pressure/*.json
+            ${{ runner.temp }}/java-standard-socket/mail-authoring/BUILD-*.json
+            ${{ runner.temp }}/java-standard-socket/mail-authoring/java-socket-profile.json
+            ${{ runner.temp }}/java-standard-socket/mail-authoring/application-dependencies.json

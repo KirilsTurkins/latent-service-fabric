@@ -3,12 +3,46 @@ mod configuration;
 mod export;
 mod fixture;
 mod package;
+mod payload_reclamation;
 mod policy;
 mod restore;
 mod seed;
 
 use fixture::*;
 use latent_state::{embedded::StoreError, recovery::snapshot::RequiredArtifact};
+
+#[tokio::test]
+async fn protected_snapshot_receipt_recovers_only_the_original_archive() {
+    let mut fixture = Box::pin(Fixture::new(1)).await;
+    let written = fixture.snapshot().await;
+    let original = ["snapshotDigest", "manifestDigest", "fileBytes", "manifest"]
+        .map(|key| (key, written.get()[key].clone()));
+    drop(written);
+    fixture.idle().await;
+    fixture.reseal(Action::InspectSnapshot {
+        operation_id: "different-export".into(),
+        file: fixture.file("installed.snapshot"),
+    });
+    let refused = super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap_err();
+    assert!(refused.message.contains("Conflict"), "{refused:?}");
+    fixture.idle().await;
+
+    fixture.reseal(Action::InspectSnapshot {
+        operation_id: "installed-snapshot".into(),
+        file: fixture.file("installed.snapshot"),
+    });
+    let recovered = super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+        .await
+        .unwrap();
+    assert_eq!(recovered["action"], "inspect-snapshot");
+    for (key, value) in original {
+        assert_eq!(recovered[key], value, "{key}");
+    }
+    assert_eq!(recovered["resourcePhysicallyRetired"], true);
+    assert!(fixture.finish().await);
+}
 
 #[tokio::test]
 async fn protected_result_sweep_checks_the_inspected_generation() {

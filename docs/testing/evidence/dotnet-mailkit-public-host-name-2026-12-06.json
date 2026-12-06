@@ -1,0 +1,239 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "4658c41b424198470c4085c8bd29368a1085e3e2",
+  "sourceFiles": {
+    "sdk/dotnet-guest/tools/http-errors/GuestHostName.cs": "sha256:e0f62091cfb0dc84ebbe35d11ab45746be1134c6456f931e4a7b666824e4395f",
+    "sdk/dotnet-guest/tools/http-errors/HttpErrors.csproj": "sha256:e3fad71faabbb15be837c9661a8c9cf394f98123009b289112b228200bf3acba",
+    "sdk/dotnet-guest/tools/http-errors/Program.cs": "sha256:71ef99bd7ffb9cda26c4f02b71bdd4849bdddf4169d2ba3ff0734e1a9edc7617",
+    "sdk/dotnet-guest/tools/http-errors/StandardSocket.targets": "sha256:cc5b7e8ec897abd9117a92de06076effb4ecd0e8de1c52bfb2cca30467472ae2",
+    "tools/dotnet_capsule.py": "sha256:612b359cad8a9afffd79f2a685df90c507b1a4f94e4aec2e0b531eb1470b6c4f",
+    "tools/dotnet_guest/build.py": "sha256:a423cc94cdcd986b9d41e9fccced8e1c1f7e328b77109c1b5ec701f6ca373b0a",
+    "tools/dotnet_guest/compiler.py": "sha256:a317277db709f8872f75e3b38a6e61732a18043f7e49c15280ddd80099e0ca63",
+    "tools/dotnet_guest/project.py": "sha256:5ae0482a575d6bf2ab568c077ed0e8c34f387a6a8ead86f3628aa6f6c5d7c4b4",
+    "tools/dotnet_guest/standard_socket.py": "sha256:313ac99d73858decbb286a4e9c23b6bd21d9bcaa7453bcf35d489b82185ceadd",
+    "tools/fixtures/dotnet-mailkit-host-name/Delivery.cs": "sha256:193bbba0509213377521299a8736840cd421765368c8441c9693becbbfbd7118",
+    "tools/fixtures/dotnet-mailkit-host-name/Main.cs": "sha256:921282c934043123f2affdc0917e28c6adcac1ef09afb1c85e46efbc46d0890f",
+    "tools/qualify_dotnet_mailkit_host.py": "sha256:f93f7a29a7b1de8015b4823769b055c01deeacc4b10e4d7d72e5b564b224501f"
+  },
+  "guestHostName": "client.capsule.test",
+  "runtimeProfile": "dotnet-standard-tcp-v1",
+  "component": "sha256:29ba8df7554a266ec6ee9bc05715a6de0ba7301b0b5716155ff33583a2ba13d3",
+  "componentBytes": 5287233,
+  "surface": {
+    "exports": [
+      "examples:greeting/api@1.0.0"
+    ],
+    "imports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:network-nonblocking/streams@0.2.0",
+      "latent:network/streams@0.1.0",
+      "latent:random/random@0.1.0"
+    ],
+    "world": "examples:greeting/service@1.0.0"
+  },
+  "stockSdk": "10.0.100",
+  "release": "MailKit 5.0.0",
+  "originalPackages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "stock": {
+    "direct": {
+      "result": "accepted NOOP and QUIT",
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ]
+    },
+    "buffered": {
+      "result": "accepted NOOP and QUIT",
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ]
+    }
+  },
+  "frameworks": {
+    "network-properties": {
+      "name": "latent.dotnet.wasi-network-properties.v1",
+      "profile": "dotnet-standard-tcp-v1",
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:015bd083cd416be157b544210a3a03d891fc819debd1cc81fdf4ed54becf6df7",
+        "size": 32256
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:210c159e48f64d5413eeb848fbed27dfa6a037ce24c06c047e07cbfaebd9df92",
+        "size": 31232
+      },
+      "selection": {
+        "sourceCaptureDigest": "sha256:1dc47bf75dcb3ae3879c3adcec9cd88d0381e5e3c926c0cfca48e0435d6a170d",
+        "targetsDigest": "sha256:5f6646b40fcf587c8fac1ba1c2cb37ad18bbeed5c67071ff6b23bb2cf795cd00",
+        "methods": {
+          "System.Net.NetworkInformation.IPGlobalProperties System.Net.NetworkInformation.IPGlobalProperties::GetIPGlobalProperties()": {
+            "before": "0951d57b505c3a15f171457e3e00098b49d85f658fd8fcabd17f77229e70ebb0",
+            "after": "d5d71f56338f20f5762f75c52f9c0a540b296ac2135f95bd3ba7d96ee6c03b2f"
+          }
+        },
+        "unchangedMethods": 321,
+        "nativeAotResponse": "sha256:b7582856eb3202fa9cc94172070170f3741751cb406538066f43805508aec121",
+        "guestHostName": "client.capsule.test",
+        "addedMethods": {
+          "System.Void System.Net.NetworkInformation.IPGlobalProperties::.ctor(System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties)": "026204ebe43daaf3879187608c91cfafc26712ce9adaf523e60ca037dcbb3165",
+          "System.Void System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::.ctor()": "599cb2920c5bbe8975e752bdef644c3961951df9aba70c91846da3e2db7e73a2",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_DhcpScopeName()": "bdcaf4cb4e9d5d8c57bb7ba6bb7e203b5afd6120fbab9f494513ad0e0c4822f9",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_DomainName()": "e624b6791ba24203f79cc5c85eaa9d38d86d8dccaebd4419ee2b98749d662513",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_HostName()": "302aafa2c7f952baf4df13433e398097541ec8b15aff04b4fb41b24b0dc25133",
+          "System.Boolean System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_IsWinsProxy()": "d89ea47846a42abed8f92987f1f402089e0144a163a96d0fc30d936ec0441574",
+          "System.Net.NetworkInformation.NetBiosNodeType System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_NodeType()": "fb1894dfdfb313b39fdc61c1301f6c0b031b10a496c99d138667dcce8ca4ae88",
+          "System.Net.NetworkInformation.TcpConnectionInformation[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveTcpConnections()": "1746dc496d876db9c34ffeab914602f639aefeaba8ec64dd2663210ea841cdd8",
+          "System.Net.IPEndPoint[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveTcpListeners()": "11a98c3c3caebc4867a4a9d1c642a6365d243944e5e98c261810ab718a2710e6",
+          "System.Net.IPEndPoint[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveUdpListeners()": "a3a64d021fc938e8d5e3db924568392e3f4a67ec8073f775a1ed81ef56406ee2",
+          "System.Net.NetworkInformation.IcmpV4Statistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIcmpV4Statistics()": "71950c2401324437c17f43643d9a90c5f35810a2236d342ba18ce66ae79b18d9",
+          "System.Net.NetworkInformation.IcmpV6Statistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIcmpV6Statistics()": "c7f54087cba75bb172c7d60226c53c1e44c6f1c295596c043472ed6fc578dc22",
+          "System.Net.NetworkInformation.IPGlobalStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIPv4GlobalStatistics()": "d24f1f8012c52a56db97e70e6b840df3abd13ff79b929f25928ae5f086c88835",
+          "System.Net.NetworkInformation.IPGlobalStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIPv6GlobalStatistics()": "d3c0c6877695f5937a31c141d21127c6da608662a7edf77bbb9a1b82d2daf8b0",
+          "System.Net.NetworkInformation.TcpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetTcpIPv4Statistics()": "8846a89358fc949517d634cdf14ef3cd67aeb1274cf9974aeae3d6f0594a5ba2",
+          "System.Net.NetworkInformation.TcpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetTcpIPv6Statistics()": "f994fbc1e97795d6b6ec26f47cb97ef96e48766b0fb23d2721ef85fbcf2b1718",
+          "System.Net.NetworkInformation.UdpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetUdpIPv4Statistics()": "1850d0e5fb24792497ca54e5472cf254b82187277577a964a642ad5963a41e6a",
+          "System.Net.NetworkInformation.UdpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetUdpIPv6Statistics()": "7549f3932a29f378fbe1adf5797e1b899f961b4fb02c361f819c455c0346b4b6"
+        }
+      }
+    },
+    "dns-host-name": {
+      "name": "latent.dotnet.wasi-dns-host-name.v1",
+      "profile": "dotnet-standard-tcp-v1",
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:f22a81156e6d1388c15d43f6248422f56a810082341e8a5f6adb67c7d7dede1e",
+        "size": 42496
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:5bfc0ae603e442dd4014086617cae3f50030a463dce8d87eadf2ffa97e40645b",
+        "size": 41984
+      },
+      "selection": {
+        "sourceCaptureDigest": "sha256:1dc47bf75dcb3ae3879c3adcec9cd88d0381e5e3c926c0cfca48e0435d6a170d",
+        "targetsDigest": "sha256:71e1a8d441b36b153ba666b45b1019f8c7e0e3863a1eb9e0cec2100c97fa3c56",
+        "methods": {
+          "System.String System.Net.NameResolutionPal::GetHostName()": {
+            "before": "7ec404e60906efb2ea040e20865adf15eac6ce00eb65c97a5c2a451ace40c92e",
+            "after": "fe63561aab077dba9e3c09a99d8213de11ca8148935f3ca244782ed72a9d06d1"
+          }
+        },
+        "unchangedMethods": 156,
+        "nativeAotResponse": "sha256:b7582856eb3202fa9cc94172070170f3741751cb406538066f43805508aec121",
+        "guestHostName": "client.capsule.test",
+        "addedMethods": {}
+      }
+    }
+  },
+  "nodeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+  "nodeBinaries": {
+    "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+    "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+    "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+    "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+    "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+  },
+  "missingGrant": "permission-denied",
+  "revokedGrant": "permission-denied",
+  "cleanShutdown": true,
+  "signed": [
+    {
+      "case": "identity",
+      "value": [
+        {
+          "ok": "client.capsule.test"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "construct",
+      "value": [
+        {
+          "ok": "client.capsule.test"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "allowed",
+      "value": [
+        {
+          "ok": "client.capsule.test accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "alternate",
+      "value": {
+        "exception": "System.Net.Sockets.SocketException",
+        "reason": "Permission denied"
+      },
+      "commands": [],
+      "outboundRequests": 0,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "fresh",
+      "value": [
+        {
+          "ok": "client.capsule.test accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    }
+  ],
+  "otherEntryPoints": [
+    {
+      "entry": "direct-host-and-port",
+      "component": "sha256:2656618e502b14b4fa3b78ec1be26f424d051fa6d42772b52f467a0fed808add",
+      "category": "platform-failure",
+      "terminalState": "guest_trap",
+      "error": "guest-trap",
+      "outboundRequests": 0
+    },
+    {
+      "entry": "unbuffered-NetworkStream",
+      "component": "sha256:d4f23c469d0aa6a958ad886498f95f391018575292f732f98f0e2c8e9badfa64",
+      "category": "declared-error",
+      "terminalState": null,
+      "error": "System.PlatformNotSupportedException",
+      "outboundRequests": 1
+    }
+  ]
+}

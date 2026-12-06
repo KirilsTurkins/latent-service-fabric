@@ -1,9 +1,9 @@
-//! One protected transactional trigger is enrolled under offline ownership.
+//! Protected trigger enrollment, inspection, and settlement review.
 
 use super::{
     authority::{Authority, NativeProfile},
     operation::{inspect_checkpoint_with_payloads, RecoveryOwners},
-    request::{Action, NativeRecoveryRequest},
+    request::{Action, InboxAbort, NativeRecoveryRequest},
     selection::{capture_current, RecoverySource},
 };
 use crate::{
@@ -11,11 +11,15 @@ use crate::{
     standalone::{effects::ProtectedEffectClock, state::StateBootstrap},
 };
 use latent_capabilities::namespace::{CallerScope, RecoverySelection};
-use latent_commit::atomic::{inspect_inbox_delivery, InboxDeliveryInspection, Outcome};
+use latent_commit::atomic::{
+    inspect_inbox_delivery_status, AtomicError, CommandTime, InboxDeliveryInspection,
+    InboxDeliveryStatus, InboxPoisonDecision, InboxPoisonRequest, InboxPoisonReview, Outcome,
+    PreparedInboxPoisonReview,
+};
 use latent_control_store::DeploymentStore;
 use latent_core::{
-    native_capacity::NativeReservation, DeploymentId, InvocationPrincipal, PlatformError,
-    PlatformErrorCode, StateNamespaceId,
+    native_capacity::{NativeBufferClass, NativeReservation},
+    DeploymentId, InvocationPrincipal, PlatformError, PlatformErrorCode, StateNamespaceId,
 };
 use latent_effects::dispatch_store::DispatchCatalog;
 use latent_manifest::TransactionOperationMode;
@@ -94,7 +98,15 @@ pub(super) async fn run(
         Some(&floor),
     )?;
     let (approved, binding) = select(
-        settings, state, principal, request, owners, store, bootstrap, original, clock,
+        settings,
+        state,
+        principal,
+        request,
+        owners,
+        store,
+        bootstrap,
+        original,
+        Arc::clone(&clock),
     )
     .await?;
     let approved = Arc::new(approved);
@@ -165,6 +177,47 @@ pub(super) async fn run(
                 "enrolled": true,
             }))
         }
+        Action::ReviewInboxPoison {
+            operation_id,
+            expected_scope,
+            expected_view,
+            expected_checkpoint_generation,
+            expected_abort,
+            ..
+        } => {
+            let result = if expected_scope != &scope_digest
+                || floor.generation() != *expected_checkpoint_generation
+            {
+                Err(poison_error(AtomicError::Conflict))
+            } else {
+                review_poison(
+                    store,
+                    original,
+                    Arc::clone(&approved),
+                    clock,
+                    expected_abort,
+                    expected_view,
+                    *expected_checkpoint_generation,
+                    operation_id,
+                    &principal.subject,
+                )
+                .await
+            };
+            checkpoint.retire().await;
+            let review = result?;
+            Ok(serde_json::json!({
+                "action": "review-inbox-poison",
+                "operationId": operation_id,
+                "binding": binding,
+                "inputBinding": scope_digest,
+                "checkpointGeneration": floor.generation(),
+                "selectedDelivery": {
+                    "streamSequence": expected_abort.stream_sequence.to_string(),
+                    "history": "reviewed-poison",
+                    "poisonReview": review_report(review),
+                },
+            }))
+        }
         action => {
             Box::pin(inspect_source(
                 settings,
@@ -181,6 +234,125 @@ pub(super) async fn run(
             ))
             .await
         }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The original custody and the exact reviewed request remain separate"
+)]
+async fn review_poison(
+    store: &ProtectedStoreOwner,
+    original: &Arc<NativeReservation>,
+    approved: Arc<ApprovedSource>,
+    clock: Arc<ProtectedEffectClock>,
+    abort: &InboxAbort,
+    expected_view: &[u8],
+    checkpoint_generation: u64,
+    operation_id: &str,
+    reviewer: &str,
+) -> Result<InboxPoisonReview, PlatformError> {
+    const WORK_BYTES: u64 = 512 * 1024;
+    let permit = original
+        .reserve_buffer(NativeBufferClass::Work, WORK_BYTES)
+        .map_err(|_| super::capacity())?;
+    let selector = abort.selector()?;
+    let sequence = abort.stream_sequence;
+    let expected_view = expected_view.to_vec();
+    let operation_id = operation_id.to_owned();
+    let reviewer = reviewer.to_owned();
+    let keeper = Arc::clone(original);
+    let job = store
+        .with_store_retaining(
+            StoreIoKind::RecoveryWrite,
+            WORK_BYTES,
+            keeper,
+            move |engine| {
+                let _permit = permit;
+                let view = engine.snapshot()?;
+                let (_, enrolled) = approved.observe(&view)?;
+                if !enrolled {
+                    return Err(StoreError::Conflict);
+                }
+                let sample = clock.sample().map_err(|_| StoreError::Unavailable)?;
+                let plan = PreparedInboxPoisonReview::prepare(
+                    &view,
+                    &InboxPoisonRequest {
+                        scope: &approved.scope,
+                        operation: &approved.source.target().function.0,
+                        recovery_scope: &approved.trigger_recovery_scope,
+                        sequence,
+                        expected_abort: selector,
+                        expected_view: &expected_view,
+                        checkpoint_generation,
+                        review_operation_id: &operation_id,
+                        reviewer: &reviewer,
+                    },
+                    CommandTime {
+                        unix_millis: sample.unix_millis(),
+                        continuity_proven: true,
+                    },
+                    |record| {
+                        approved.check()?;
+                        if record.is_some_and(|record| {
+                            let source = record.source();
+                            source.input_format != super::catalog::VALUES
+                                || source.result_format != super::catalog::VALUES
+                                || !approved.source.recognizes_command_source(source)
+                        }) {
+                            return Err(AtomicError::UnsupportedFormat);
+                        }
+                        Ok(())
+                    },
+                );
+                drop(view);
+                let result = plan.and_then(|decision| match decision {
+                    InboxPoisonDecision::AlreadyReviewed(review) => {
+                        approved.check()?;
+                        Ok(review)
+                    }
+                    InboxPoisonDecision::Prepared(plan) => plan.publish(engine, || {
+                        approved.check()?;
+                        let sample = clock.sample().map_err(|_| AtomicError::Unavailable)?;
+                        Ok(CommandTime {
+                            unix_millis: sample.unix_millis(),
+                            continuity_proven: true,
+                        })
+                    }),
+                });
+                match result {
+                    Err(AtomicError::Corrupt) => Err(StoreError::Corrupt),
+                    result => Ok(result),
+                }
+            },
+        )
+        .map_err(protected_error)?;
+    job.await
+        .map_err(|_| uncertain())?
+        .map_err(protected_error)?
+        .map_err(poison_error)
+}
+
+fn poison_error(error: AtomicError) -> PlatformError {
+    match error {
+        AtomicError::Conflict => crate::standalone::error(
+            PlatformErrorCode::StateConflict,
+            "inbox-poison-review-precondition",
+        ),
+        AtomicError::Invalid => crate::standalone::error(
+            PlatformErrorCode::InvalidArgument,
+            "inbox-invalid-input-proof-required",
+        ),
+        AtomicError::Expired => crate::standalone::error(
+            PlatformErrorCode::StateConflict,
+            "inbox-poison-review-expired",
+        ),
+        AtomicError::Limit => super::capacity(),
+        AtomicError::RecoveryRequired => uncertain(),
+        AtomicError::Unavailable | AtomicError::Corrupt | AtomicError::UnsupportedFormat => {
+            super::super::unavailable()
+        }
+        _ => super::denied(),
     }
 }
 
@@ -267,11 +439,14 @@ async fn inspect_source(
         "view": view,
         "enrolled": existing,
     });
-    if let Some(broker) = broker {
-        report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
+    if let Some((disposition, abort, review)) = history {
+        report_delivery(&mut report, selected_sequence, disposition, abort, review);
     }
-    if let Some((disposition, abort)) = history {
-        report_delivery(&mut report, selected_sequence, disposition, abort);
+    if let Some(broker) = broker {
+        if let Some(sequence) = selected_sequence {
+            report["selectedDelivery"]["streamPosition"] = broker.stream_position(sequence).into();
+        }
+        report["brokerProgress"] = serde_json::to_value(broker).map_err(|_| super::denied())?;
     }
     Ok(report)
 }
@@ -281,6 +456,7 @@ fn report_delivery(
     selected_sequence: Option<u64>,
     disposition: &'static str,
     abort: Option<serde_json::Value>,
+    review: Option<InboxPoisonReview>,
 ) {
     if let Some(sequence) = selected_sequence {
         let mut selected = serde_json::json!({
@@ -290,41 +466,67 @@ fn report_delivery(
         if let Some(abort) = abort {
             selected["abort"] = abort;
         }
+        if let Some(review) = review {
+            selected["poisonReview"] = review_report(review);
+        }
         report["selectedDelivery"] = selected;
     } else {
         report["latestDeliveryHistory"] = disposition.into();
         if let Some(abort) = abort {
             report["latestDeliveryAbort"] = abort;
         }
+        if let Some(review) = review {
+            report["latestDeliveryPoisonReview"] = review_report(review);
+        }
     }
 }
+
+fn review_report(review: InboxPoisonReview) -> serde_json::Value {
+    serde_json::json!({
+        "operationDigest": review.operation().hex(),
+        "reviewedAtUnixMillis": review.reviewed_at().to_string(),
+    })
+}
+
+type DeliveryHistory = (
+    &'static str,
+    Option<serde_json::Value>,
+    Option<InboxPoisonReview>,
+);
 
 fn delivery_history(
     view: &ReadView,
     approved: &ApprovedSource,
     enrolled: bool,
     sequence: u64,
-) -> Result<(&'static str, Option<serde_json::Value>), StoreError> {
+) -> Result<DeliveryHistory, StoreError> {
     if !enrolled {
-        return Ok(("not-enrolled", None));
+        return Ok(("not-enrolled", None, None));
     }
     if sequence == 0 {
-        return Ok(("not-yet-delivered", None));
+        return Ok(("not-yet-delivered", None, None));
     }
-    let Some(InboxDeliveryInspection { outcome, abort }) = inspect_inbox_delivery(
+    let observed = inspect_inbox_delivery_status(
         view,
         &approved.scope,
         &approved.source.target().function.0,
         &approved.trigger_recovery_scope,
         sequence,
-    )?
-    else {
-        return Ok(("unconfirmed", None));
+    )?;
+    let InboxDeliveryInspection {
+        outcome,
+        abort,
+        poison_review,
+    } = match observed {
+        Some(InboxDeliveryStatus::Retained(delivery)) => delivery,
+        Some(InboxDeliveryStatus::Expired) => return Ok(("retention-expired", None, None)),
+        None => return Ok(("unconfirmed", None, None)),
     };
     let disposition = match outcome {
         Outcome::Committed => "retained-commit",
         Outcome::Rejected => "retained-rejection",
         Outcome::Pending => "retained-pending",
+        Outcome::Aborted if poison_review.is_some() => "reviewed-poison",
         Outcome::Aborted => "retained-technical-abort",
     };
     let abort = abort.map(|abort| {
@@ -336,7 +538,7 @@ fn delivery_history(
             "ownerFence": abort.owner_fence.hex(),
         })
     });
-    Ok((disposition, abort))
+    Ok((disposition, abort, poison_review))
 }
 
 #[expect(

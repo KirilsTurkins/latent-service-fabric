@@ -19,6 +19,28 @@ from tools.rust_capsule_project import TEMPLATES, snapshot
 from tools.tests.test_build_process import _alive
 
 
+
+class GuestHostNameProject(unittest.TestCase):
+    def test_explicit_name_is_captured_only_by_opted_in_socket_projects(self):
+        from tools.dotnet_guest.project import create, public_host_name, validate
+        from tools.dotnet_guest.runtime import SOCKET_PROFILE
+        from tools.rust_capsule_project import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for label, name in (('default', None), ('single', 'mailer'), ('qualified', 'mailer.capsule.test')):
+                path = create(root / label, 'greeting', runtime_profile=SOCKET_PROFILE, guest_host_name=name)
+                project, _, _ = validate(snapshot(path))
+                self.assertEqual(project.get('guestHostName'), name)
+                self.assertEqual('guestHostName' in project, name is not None)
+            with self.assertRaisesRegex(ValueError, 'requires the standard socket'):
+                create(root / 'clock', 'greeting', guest_host_name='mailer')
+            for invalid in (None, '', '127.0.0.1', 'A.example', '-mail', 'mail-', 'a..b', 'mail.',
+                            'https://mail', 'a' * 64, '.'.join(['a' * 63] * 4)):
+                with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, 'canonical lower-case'):
+                    public_host_name(invalid)
+            self.assertEqual(public_host_name('a' * 63), 'a' * 63)
+
+
 class DotnetAuthoringTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="lsf-dotnet-authoring-test-")
@@ -54,6 +76,21 @@ class DotnetAuthoringTests(unittest.TestCase):
             self.assertIn(b"latent:clock/monotonic@0.1.0", files["wit/world.wit"])
             self.assertEqual(lock["language"], "dotnet")
             self.assertEqual(json.loads(files["global.json"])["sdk"]["version"], "10.0.100")
+
+    def test_standard_tcp_profile_declares_its_dependencies_and_keeps_the_outbound_budget_explicit(self):
+        for name in ('greeting', 'word-count', 'shipping', 'recovery', 'http-status'):
+            files = snapshot(create(self.root / name, name, runtime_profile=runtime.SOCKET_PROFILE))
+            config, lock, _ = validate(files)
+            world = files['wit/world.wit'].decode()
+            self.assertEqual(lock['template']['name'], name)
+            self.assertIn(': async func(', world)
+            self.assertEqual(config['limits']['outboundRequests'], int(name == 'http-status'))
+            for capability in (runtime.CLOCK, runtime.STREAM, runtime.NONBLOCKING, runtime.RANDOM):
+                self.assertIn('import ' + capability + ';', world)
+            for package in ('clock', 'network', 'network-nonblocking', 'random'):
+                self.assertTrue(any(key.startswith('wit/deps/' + package + '/') for key in files))
+        with self.assertRaisesRegex(ValueError, 'unsupported C# runtime profile'):
+            create(self.root / 'transaction', 'transactional-aggregate', runtime_profile=runtime.SOCKET_PROFILE)
 
     def test_application_source_and_authoritative_wit_remain_editable(self):
         files = self.files()
@@ -320,6 +357,22 @@ class RuntimeProfileTests(unittest.TestCase):
     def setUp(self):
         from tools.dotnet_guest import runtime
         self.runtime = runtime
+
+    def test_standard_tcp_requires_both_authorities_and_the_original_tcp_imports(self):
+        r = self.runtime
+        emitted = sorted(r.WASI_SOCKETS)
+        both = [r.CLOCK, r.RANDOM, r.STREAM, r.NONBLOCKING]
+        self.assertEqual(r.select(both, emitted), 'socket')
+        self.assertEqual(r.select(both, []), 'closed')
+        for capability in (r.STREAM, r.NONBLOCKING):
+            with self.assertRaisesRegex(ValueError, 'unsupported-wasi-import'):
+                r.select([v for v in both if v != capability], emitted)
+        with self.assertRaisesRegex(ValueError, 'unsupported-runtime-combination'):
+            r.select(both, ['wasi:sockets/udp@0.2.6'])
+        with self.assertRaisesRegex(ValueError, 'unsupported-runtime-combination'):
+            r.select([*both, r.ACTIVATION], emitted)
+        with self.assertRaisesRegex(ValueError, 'cannot-declare-ambient-wasi'):
+            r.select([*both, *emitted], emitted)
 
     def test_retained_http_imports_do_not_create_network_authority(self):
         emitted = ["wasi:http/types@0.2.0", "wasi:http/outgoing-handler@0.2.0",

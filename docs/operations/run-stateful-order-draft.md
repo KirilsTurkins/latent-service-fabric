@@ -1,11 +1,26 @@
 # Run a stateful order draft
 
-Use the Development tools and a Linux x86-64 execution host. The node needs the
-protected state store and checkpoint, enforced supply-chain policy, audit owner,
-and current capability policies. Use a separate test namespace and the
-[installed transaction configuration](../development/installed-transaction-rpc.md).
-For tools and a local or remote Linux build host, follow the
-[development workspace setup](../start/development-workspace.md).
+## Choose the runtime
+
+Select the Development CLI and Linux x86-64 node from an authenticated candidate
+that includes the Phase 4 transaction profile. The alpha.5 release supports
+the greeting tutorial. This walkthrough needs the Development runtime and
+the matching signed transaction companion.
+
+For a persistent node, follow the [native installation](../../packaging/linux/INSTALL.md#persistent-server)
+using the enforced external-capsule profile. For a Development candidate, use
+its independently approved publisher policy and `--allow-candidate` in the
+verification and installation commands. [Verify the candidate publisher](../development/native-release-gate.md#publisher-identity-and-offline-verification)
+
+For a developer workspace, use the Windows x86-64 frontend with its owned WSL2
+workspace, or select a direct Linux or SSH backend. Follow the workspace setup
+for the host selection and supply the approved Development runtime in the
+`dev install` input document. Use compiler and template artifacts selected for
+the same Development workflow. [Set up the workspace](../start/development-workspace.md)
+
+Configure the protected state store and checkpoint, enforced supply-chain
+policy, audit owner, and current capability policies. Use a separate test
+namespace. [Configure installed transactions](../development/installed-transaction-rpc.md)
 
 ## Create and admit the guest
 
@@ -71,6 +86,35 @@ cover the installed provider's bounded response body, header copies and
 response framing. Keep two execution cells available for a renderer and its
 upstream query on the shared listener.
 
+When using the ingress browser origin allowlist, include
+`stateful.localhost:19092`, `alice-read.test:19092` and `bob-read.test:19092`
+for tenant `examples`. The listener checks the two upstream authorities as
+well as the browser authority. The document selector expects the browser
+subjects `alice` and `bob`. Give the two upstream GET credentials their own
+subjects and restrict each to its draft's fresh-query policy.
+
+On a new reference node, include the renderer's host binding alongside any
+event bindings before the first start. Use `stateful-reference` for its consumer
+service and route, `latent:http/client@0.2.0` for the contract and
+`reference-render-installed` for the provider binding identity. Set the provider
+service to the installed HTTP service name. Startup checks that the configured
+host bindings agree with the durable definitions.
+
+Save the exact installed buffered HTTP provider descriptor from the node's
+startup `providers` array as `renderer-provider.json`. After publishing the
+frontend, generate its two scoped GET rules and the exact installed binding.
+
+```bash
+python tools/stateful_reference_deployment.py \
+  --renderer-provider renderer-provider.json --renderer-publication "$FrontendPublication" \
+  --output renderer-access.json
+```
+
+Apply `providerBinding.document` and `policy.document` under their respective
+IDs using `latent policy`, and add `grant` to the frontend deployment. Each rule
+ties one signed frontend publication and browser user to that user's query
+origin and path. The provider credentials stay in their protected files.
+
 Pass the frontend's current publication, revision and deployment generation
 to `--renderer-selection` in the reference deployment helper and apply the
 emitted GET and HEAD triggers. Prepare the approved publication on the
@@ -82,6 +126,10 @@ latent --phase4 --rpc-timeout-ms 120000 web prepare \
   --publication "$FrontendPublication" --lifecycle-generation "$FrontendGeneration" \
   --maximum-wait-ms 120000
 ```
+
+After a node restart, prepare both draft publications and the renderer again
+in the running node before opening the application. The browser conductor
+prepares the selected pair and the frontend before beginning each browser phase.
 
 ## Create the namespace and submit a draft
 
@@ -108,12 +156,12 @@ actual namespace and current deployment. Inspect it with
 `latent --phase4 state inspect` and the same namespace selector.
 
 Open the installed draft application with Alice's authorized credential.
-Change the units and choose **Save draft**. The command records the original
-screen revision. A committed update changes both state keys and stages two
-notification intents. A fresh query displays the new revision. Open the draft
-in two tabs before saving to exercise a stale edit. After the first tab commits,
-the second tab's original revision can conflict. Use a fresh query before
-choosing a new edit.
+Change the units and choose **Save draft**. The command keeps the screen's
+business revision and sends the originally observed key version as `If-Match`.
+A committed update changes both state keys and stages two notification intents.
+Open the draft in two tabs before saving to exercise a stale edit. After the
+first tab commits, the second tab's original version can conflict. Resolve
+the original command and load the current draft before choosing a new edit.
 
 Select **Reject this edit** before saving to exercise a durable business
 rejection. Check that the revision and units stay the same and the original

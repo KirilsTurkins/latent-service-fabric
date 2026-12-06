@@ -298,7 +298,10 @@ async fn possible_failed_open_retains_original_node_charge() {
     assert!(retained.metadata_bytes >= before.metadata_bytes + 1024 * 1024);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+// The accepted-close control below must get a cleanup slot. Run pool
+// maintenance on this runtime thread so it cannot race the synchronous
+// try-lock. The physical descriptor work still runs on the blocking table.
+#[tokio::test]
 async fn postopen_failure_closes_real_fd_without_refunding_backing() {
     let fixture = Fixture::new(config());
     let directory = tempfile::tempdir().unwrap();

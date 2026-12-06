@@ -588,6 +588,22 @@ evidence from the failed normal authoring run. Neither those observations nor th
 new twelve are retagged as later native cohorts. Full Java-profile and cost-model
 qualification and whole #741 closure remain open.
 
+## Concurrent socket reads and writes
+
+The signed socket workload uses a Java monitor to signal that the reader thread
+has started. The peer holds its reply until a sibling thread writes on the same
+socket and the runtime reports a pending read. On three fresh nodes the sibling
+wrote byte 46, the waiting reader received byte 47, and each invocation charged
+one connection. The [signed socket runs](../testing/evidence/java-socket-monitor-rendezvous-2026-12-05.json)
+record the peer events, consumption, and counters after cleanup.
+
+A sibling can call `Socket.close()` while a read or write is blocked. Grant
+`shutdown` and `close` on the same endpoint. The SDK marks the Java socket
+closed, requests shutdown, and waits for the pending operation to return before
+consuming its connection handle. An interrupted write can leave a prefix at
+the peer. Angus Mail exercises this path through its own scheduled write timeout.
+[Stock JDK and signed socket results](../testing/evidence/java-angus-pending-socket-close-2026-12-06.json)
+
 ## Completed logical threads
 
 After a healthy worker finishes on the TeaVM activation profile, the runtime releases

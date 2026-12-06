@@ -72,6 +72,20 @@ requirements are described below.
   allowed; changed bytes and gaps fail. Installer execution follows final hashes
   and its existing publisher verification. Set `resume: true` explicitly to use
   the existing installer's interrupted-install recovery.
+  For an upgrade, stop the workspace with `dev down` and select the separately
+  authenticated candidate files and publisher policy in the runtime input
+  document. Set `upgrade` to `true`. If the reviewed release changes the
+  external compiler, set `approveCompilerSha256` to the exact `compilerSha256`
+  from the authenticated release manifest. The installer checks the original
+  predecessor, current profile and retained state before it selects a new
+  version. For an interrupted upgrade, use the same input document with
+  `resume` set to `true`. Start the existing workspace after installation
+  and verify the current publication and namespace before issuing a new command.
+  If retained-state preflight refuses the candidate, use `dev up --workspace NAME
+  --original-after-refused-upgrade` to start the verified original runtime for
+  recovery. Run this as a startup-only command. Stop the workspace before
+  resuming the candidate install. Ordinary startup requires the install journal
+  to be settled.
 - `dev install-tools --workspace NAME --tool-inputs PATH` transfers a selected
   compiler bundle and authenticates it inside the workspace before extraction.
   The JSON input has `schemaVersion: "latent.dev.tool-inputs.v1"`, the explicit
@@ -192,8 +206,10 @@ version-2 state configuration. Set `requires` to include `transactional-state`
 and set `transactionQuery` to the intended `namespace` and exact decimal
 string `incarnation`. The optional `route`, `entity`, and
 `minimumViewVersion` select the original route, entity and padded base64
-view version. The runner uses the currently admitted deployment and its
-configured read authority. Keep the captured namespace incarnation in the
+view version. Before sending the query, the runner matches the declared
+fresh-query operation against the captured signed companion and the installed
+publication, route, entity, and namespace incarnation. The node still applies
+its current read authority. Keep the captured namespace incarnation in the
 scenario and explicitly update it after provisioning a different namespace.
 The distributed template selects incarnation `"1"` for its first namespace.
 Configure the node's Phase 4 storage and runtime first. In a disposable test

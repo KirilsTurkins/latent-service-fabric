@@ -32,8 +32,11 @@ Current action fields are:
 | Action | Fields in `request`, in addition to `action` |
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
+| `inspect-snapshot` | original `operationId` and `file: {root,name}` |
 | `inspect-namespace` | none |
-| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` |
+| `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` or `reviewReclamation` |
+| `inspect-retired-payloads` | optional `cursor` |
+| `reclaim-retired-payload` | `digest`, `sizeBytes`, `mediaType`, exact `expectedView` and `reclaimToken` from a reviewed inspection |
 | `compact-namespace` | exact `expectedView` byte array from `inspect-namespace` |
 | `sweep-result-bodies` | exact `expectedView` and `expectedGeneration` from `inspect-namespace` |
 | `inspect-result-maintenance` | none |
@@ -41,6 +44,7 @@ Current action fields are:
 | `inspect-inbox-source` | `binding` |
 | `inspect-inbox-broker` | `binding`, optional `streamSequence` |
 | `inspect-inbox-delivery` | `binding`, `streamSequence` |
+| `review-inbox-poison` | `binding`, `operationId`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration`, `expectedAbort` |
 | `enroll-inbox-source` | `binding`, `expectedScope`, `expectedView`, `expectedCheckpointGeneration` |
 | `inspect-restore` | `file`, `destinationRoot`, `destinationCheckpointRoot`, `operationId`, `snapshotDigest`, `manifestDigest`, optional `destinationStoreIdentity` |
 | `restore` | the inspect fields plus exact `windowAcknowledgement` |
@@ -51,6 +55,12 @@ Current action fields are:
 | `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
+
+If export completed but its result was lost, use `inspect-snapshot` with the
+original operation ID and protected file. The current snapshot permission and
+original operator identity are checked against the archive. The command
+reopens the existing file, validates its contents and required artifacts, and
+returns the original snapshot and manifest digests.
 
 Digests use `sha256:` and 64 lowercase hexadecimal digits. Restore inspection
 returns `windowDigest`; restore requires that exact acknowledgement. Namespace
@@ -68,6 +78,10 @@ counts as decimal strings. One record can require more than one decoder.
 
 Namespace inspection reports the protected file through `storeCapacity`, including
 its observed length, configured limit, growth headroom and compaction activity.
+Writes whose retained value bytes alone exceed the configured backing limit
+return a capacity error before changing the file. The physical limit also
+covers indexes and copy-on-write pages. A failure at that limit can require
+reopening the store and recovering the original command's disposition.
 To compact a stopped installation, use `compact-namespace` with its exact
 `expectedView` and the protected `state-checkpoint` permission. The worker
 rechecks the view and current authority before using the bounded redb compactor.
@@ -96,6 +110,25 @@ current command belongs to the selected namespace and that its response
 retention deadline has passed. The receipt reports reclaimed response bytes
 and the new maintenance generation. The shared sweep cursor stays in place;
 related effects and inbox records retain their original identities.
+
+For physical cleanup on a stopped single-tenant node, use `inspect-retired-payloads`
+to discover candidates or `inspect-payload-owners` with `reviewReclamation: true`
+for a known object. Each discovery call visits up to 16 durable ownership heads.
+Follow `nextCursor` even if `candidates` is empty. Restart from the first page if
+the namespace view, tenant generation or checkpoint changes. A present
+`reclaimToken` identifies the object's physical generation and a known
+reference history with zero remaining owners and no active reader or
+provisional pin at inspection. Once pins retire, repeat the inspection to
+find the eligible object. The protected `reclaim-retired-payload` permission
+authorizes physical maintenance of that tenant's installed local payload
+provider. Copy `view` into `expectedView` and use the exact inspected token and
+payload selector. The recovery worker checks the latest reference history and
+refuses while a reader or provisional reference pin is live. It then removes
+the object and releases its ownership head and tenant metadata charge. If the
+file was already removed during an earlier interrupted attempt, inspection
+offers a new token to retire the remaining head. A successful metadata-only
+retirement reports `reclaimedBytes: 0`. After an uncertain response, inspect
+the original object again and use only a current token for another attempt.
 
 To review a staged restore, use the restored namespace's inspected `view` as
 `expectedView`, the original snapshot digest and the restore's acknowledged
@@ -184,6 +217,14 @@ Omitting the field preserves the legacy inspection/refusal path. Require the
 actual restore receipt's `destinationIdentity` to match, then select that actual
 identity as the restored node's `state.storeIdentity`. Successful inspection
 does not approve restoration or replace the reviewed window acknowledgement.
+
+Copy the current catalog data into the separate staged installation after the
+original node's `restore` action succeeds and its catalogs retire. That action
+advances the source admission floor used to seal the restored checkpoint. A
+catalog copy taken before it can have an older supply-chain floor and cause the
+restored node to refuse clock continuity. Keep the original node stopped during
+the handoff. Preserve the staged business files and checkpoint produced by
+native restore, then revalidate current authority before recovery review.
 
 The requested publication must match a configured current operation and its
 actual current deployment. Each extra source independently captures eligible
@@ -274,6 +315,28 @@ held for review. Remove the retry selector when recovery is complete. If the
 consumer has exhausted its configured deliveries, this declaration does not
 rewind its position or grant another delivery.
 
+### Review an invalid inbox delivery
+
+Stop the node and run `inspect-inbox-delivery` for the original binding and
+sequence. If the retained technical abort proves malformed input and you have
+decided to discard it, submit a protected `review-inbox-poison` request for the
+same signed publication using the existing `namespace-review-recovery`
+permission. Copy `inputBinding`, `view`, `checkpointGeneration`, and the entire
+`selectedDelivery.abort` into `expectedScope`, `expectedView`,
+`expectedCheckpointGeneration`, and `expectedAbort` respectively. Supply a
+stable operator `operationId`. The request requires the original durable
+`invalid-argument` result within its body retention window. Repeat the exact
+request under the same operator if the response is lost.
+
+The review and a new explicit retry both compare the original attempt at
+acceptance, so only one can win. Remove any stale retry selection before
+restarting the node. Inspection reports `reviewed-poison` and the review digest.
+On the next qualified redelivery of the same original input, the node recovers
+the review and sends a terminal JetStream acknowledgement without entering the
+guest. The review does not publish to another stream or rewind exhausted
+deliveries. Confirm settlement through protected broker inspection and keep
+the original input scope until its approved retention horizon ends.
+
 To approve a new logical source, run `enroll-inbox-source` under the
 `namespace-enroll-inbox-source` policy. Supply the reported `inputBinding` as
 `expectedScope`, `view` as `expectedView`, and `checkpointGeneration` as
@@ -314,6 +377,13 @@ qualification after a pull, the report preserves the original broker sequence
 and delivery count. If source qualification fails after a durable commit or
 rejection, the report keeps the durable disposition and shows the broker error
 alongside the withheld acknowledgement.
+When a transactional delivery is held, `inboxHoldReason` distinguishes
+failed delivery qualification, oversized payload, admission refusal, the
+delivery limit, proven abort, unconfirmed outcome and settlement refusal.
+`abort-proven` describes a physically retired original attempt. Starting
+another attempt still requires the approved retry proof and current authority.
+Inspect the original sequence with the protected recovery command before
+making a redelivery or permanent disposition decision.
 The poller checks the original consumer's creation identity after each pull
 and before settling a durable result. A changed identity holds the delivery.
 A replacement consumer on a later poll still uses the original logical
@@ -379,6 +449,18 @@ Their supply-chain epoch and restart floor are real control writes. A collector
 waits the original admission lease interval after either catalog-owning
 inspection before starting another owner; an inspection result cannot waive
 that floor or renew its deadline.
+The `admission-restart-clock-floor` diagnostic identifies an owner that tried
+to reopen the catalogs before that lease interval elapsed. It appears in
+protected inspection or private startup output without the floor timestamp.
+
+If the configured deferred JetStream binding is refused, the command can
+report a fixed `deferred-event-binding` reason on standard error. Use
+`requirements-missing`, `requirements-mismatch` and `contract-mismatch` to
+identify a problem with the selected signed requirements or operation.
+`provider-mismatch` reports a missing or ambiguous match for the configured
+provider identity and profile. `credential-mismatch` means the protected reference differs
+from the selected provider rule. The reason is also available in the private
+startup observation.
 
 `latentd inspect-configured-http-effects --config CONFIG` exposes actual
 constructor-derived adapter profiles before publications exist. The schema is
@@ -524,3 +606,21 @@ remain in the current tree, including the [default tuple](evidence/recovery970-d
 They retain their exact sources and limits; later code needs new evidence.
 Full signed recovery and packaged acceptance cannot be inferred from those
 separate compiler, synthetic-peer or controlled-owner observations.
+
+## Withhold a single client reply
+
+Use the signed standalone test node and the maintained external client's
+lost-response probe. Set its original namespace, service, route and expected
+key version, then run it through the bounded loopback fixture.
+
+```bash
+python3 tools/run_phase4_client_reply_loss.py --node "$NodeEndpoint" -- "$ClientProbe"
+```
+
+The fixture gives the probe a temporary loopback endpoint and checks for an
+actual response body and either `LOST_RESPONSE_UNKNOWN` or
+`LOST_REJECTION_UNKNOWN`. Restart the node and recover on its current direct
+endpoint using the original command key. Check the original command, attempt
+and fingerprint. For a committed result, check the original receipt and effect
+and one state transition. For a rejection, check the original business outcome
+and the absence of a commit or effects.

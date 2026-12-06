@@ -8,7 +8,9 @@ use super::{
 use latent_core::{PlatformError, PlatformErrorCode};
 
 pub const BLOB_CAPABILITY: &str = "latent:blob/blob@0.2.0";
+pub const LOCAL_BLOB_PROFILE: &str = "linux-immutable-blobs-v1";
 pub type BlobFuture<'a, T> = IoFuture<'a, Result<T, BlobError>>;
+pub type DurableBlobOwner = Box<dyn std::any::Any + Send + Sync>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlobError {
@@ -92,6 +94,16 @@ pub trait BlobInvoker: Send + Sync {
         session: &CapabilitySession,
         reference: BlobReference,
     ) -> Result<BlobFuture<'static, Box<dyn BlobReader>>, BlobError>;
+
+    /// The qualified local immutable provider may hand verified custody to
+    /// the command host. Unqualified providers have no durable owner to offer.
+    fn capture_durable(
+        &self,
+        _session: &CapabilitySession,
+        _reference: BlobReference,
+    ) -> Result<Option<BlobFuture<'static, DurableBlobOwner>>, BlobError> {
+        Ok(None)
+    }
 }
 pub trait BlobWriter: Send {
     /// Admission precedes future allocation. An accepted failure abandons the

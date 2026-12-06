@@ -1482,6 +1482,105 @@ assert.equal(released,false);assert.equal(cancelAck,false);assert.equal(mutatorC
 ack.resolve();await release;await cancel;assert.equal(released,true);assert.equal(cancelAck,true);
 """, parser=True)
 
+    def test_async_iterator_pulls_acknowledged_buffers_in_order_and_reaches_eof(self):
+        self.javascript(r"""
+const payloads = [new Uint8Array([97,98,99]), new Uint8Array([100,101,102])];
+let reads = 0, drops = 0;
+const f = fixture({read() {
+  ++reads; const bytes = payloads.shift();
+  return settled(bytes && {bytes,[Symbol.dispose]() { ++drops; }});
+}, chunkBytes: chunk => settled(chunk.bytes)});
+const socket = new f.net.Socket(), closed = deferred();
+socket.once('close', closed.resolve);
+const it = socket[Symbol.asyncIterator]();
+assert.equal(socket.readableFlowing, null);
+assert.equal(it[Symbol.asyncIterator](), it);
+const first = it.next(), second = it.next();
+assert.equal(socket.readableFlowing, false);
+socket.connect(12345, 'localhost');
+assert.equal((await first).value.toString(), 'abc');
+assert.equal((await second).value.toString(), 'def');
+assert.deepEqual(await it.next(), {value:undefined, done:true});
+assert.deepEqual(await it.next(), {value:undefined, done:true});
+await closed.promise;
+assert.equal(reads, 3); assert.equal(drops, 2); assert.equal(socket.bytesRead, 6);
+assert.equal(socket.readableLength, 0); f.transport.assertEmpty();
+""")
+
+    def test_async_iterator_early_return_aborts_the_original_socket_after_one_read(self):
+        self.javascript(r"""
+let reads = 0, drops = 0;
+const f = fixture({read() { ++reads; return settled({[Symbol.dispose]() { ++drops; }}); }});
+const socket = new f.net.Socket(), errors = [], closed = deferred();
+socket.on('error', e => errors.push(e.code)).once('close', closed.resolve);
+socket.connect(12345, 'localhost');
+const it = socket[Symbol.asyncIterator]();
+assert.equal((await it.next()).value.toString(), 'AB');
+assert.deepEqual(await it.return('sentinel'), {value:'sentinel',done:true});
+assert.equal(socket.destroyed, true); await closed.promise;
+assert.deepEqual(errors,['ABORT_ERR']); assert.equal(reads,1); assert.equal(drops,1);
+assert.deepEqual(await it.next(), {value:undefined,done:true});
+assert.equal(f.calls.filter(v=>v==='close').length,1); f.transport.assertEmpty();
+""")
+
+    def test_async_iterator_caps_pending_requests_and_preserves_original_read_failure(self):
+        self.javascript(r"""
+const f=fixture(), socket=new f.net.Socket(), it=socket[Symbol.asyncIterator]();
+const original=Object.assign(new Error('outside-read'),{code:'EUSER'});
+const results=Promise.allSettled(Array.from({length:16},()=>it.next()));
+const other=new f.net.Socket()[Symbol.asyncIterator]();
+await assert.rejects(other.next(), e=>e.code==='ERR_LSF_RESOURCE_EXHAUSTED');
+socket.destroy(original);
+const observations=await results;
+assert.equal(observations[0].reason,original);
+assert.ok(observations.slice(1).every(row=>row.status==='fulfilled' && row.value.done));
+assert.deepEqual(await other.return('unused'),{value:'unused',done:true});
+assert.deepEqual(f.calls,[]); f.transport.assertEmpty();
+""")
+
+    def test_nested_cork_preserves_the_original_partial_write_and_end_releases_queued_bytes(self):
+        self.javascript(r"""
+const first = deferred(), connected = deferred(), closed = deferred(), sent = [], callbacks = [];
+const f = fixture({write(_, bytes) {
+  sent.push(Buffer.from(bytes).toString());
+  return sent.length === 1 ? {...settled(0), promise: first.promise} : settled(bytes.length);
+}});
+const socket = new f.net.Socket({allowHalfOpen: true, highWaterMark: 2});
+socket.on('error', closed.reject).on('close', closed.resolve).on('finish', () => socket.destroy());
+socket.connect(12345, 'localhost', connected.resolve); await connected.promise;
+assert.equal(socket.cork(), undefined); socket.cork();
+assert.equal(socket.write('abc', () => callbacks.push('abc')), false);
+socket.write('d', () => callbacks.push('d')); assert.equal(socket.writableLength, 4);
+socket.uncork(); await turn(); assert.deepEqual(sent, []); assert.equal(socket.writableCorked, 1);
+socket.uncork(); await turn(); assert.deepEqual(sent, ['abc']);
+socket.cork(); first.resolve(1); await turn(); await turn();
+assert.deepEqual(sent, ['abc', 'bc']); assert.deepEqual(callbacks, ['abc']);
+assert.equal(socket.writableLength, 1); assert.equal(socket.writableNeedDrain, true);
+socket.cork(); socket.end('e', () => callbacks.push('end'));
+assert.equal(socket.writableCorked, 0); await closed.promise;
+assert.deepEqual(sent, ['abc', 'bc', 'd', 'e']); assert.deepEqual(callbacks, ['abc', 'd', 'end']);
+assert.equal(socket.bytesWritten, 5); f.transport.assertEmpty();
+""")
+
+    def test_destroy_of_corked_writes_retires_callbacks_without_contact(self):
+        self.javascript(r"""
+const connected = deferred(), closed = deferred(), sent = [], errors = [];
+const f = fixture({write(_, bytes) { sent.push(bytes); return settled(bytes.length); }});
+const socket = f.net.connect(12345, 'localhost', connected.resolve);
+socket.on('error', closed.reject).on('close', closed.resolve); await connected.promise;
+socket.cork(); socket.write('x', err => errors.push(err.code)); socket.write('', err => errors.push(err.code));
+socket.destroy(); await closed.promise; await turn();
+assert.deepEqual(sent, []); assert.deepEqual(errors, ['ERR_STREAM_DESTROYED', 'ERR_STREAM_DESTROYED']);
+assert.equal(socket.writableLength, 0); f.transport.assertEmpty();
+const reference = new (await import('node:net')).Socket();
+const mirror = new f.net.Socket();
+for (const name of ['uncork', 'cork', 'cork', 'uncork', 'destroy', 'cork', 'uncork']) {
+  const ordinary = reference[name](), actual = mirror[name]();
+  assert.equal(actual === undefined, ordinary === undefined);
+  assert.equal(mirror.writableCorked, reference.writableCorked);
+}
+""")
+
     def test_empty_write_callbacks_are_deferred_pump_restarts_and_record_limit_is_finite(self):
         self.javascript(r"""
 const connect=deferred(),events=[];let writes=0;

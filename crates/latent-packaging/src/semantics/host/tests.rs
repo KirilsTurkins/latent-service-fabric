@@ -191,6 +191,44 @@ fn phase4_resources_are_never_accepted_as_application_export_authority() {
 }
 
 #[test]
+fn result_retention_uses_the_original_borrowed_command_resource() {
+    let contract = latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION;
+    let state = PHASE4_HOST_ABI_V1
+        .interface("latent:state/key-value@0.2.0")
+        .unwrap()
+        .wit;
+    let original = latent_core::PHASE4_RESULT_PAYLOAD_ABI
+        .interface(contract)
+        .unwrap()
+        .wit;
+    for (source, accepted) in [
+        (original.to_owned(), true),
+        (
+            original.replace("retain-result: async func", "retain-result: func"),
+            false,
+        ),
+        (
+            original.replace(
+                "{transaction, state-error}",
+                "{query-view as transaction, state-error}",
+            ),
+            false,
+        ),
+    ] {
+        let (resolve, imports) = transaction_sources(state, &source);
+        assert_eq!(
+            validate(
+                &resolve,
+                &BTreeMap::from([(contract.into(), imports[contract])]),
+                SemanticLimits::default(),
+            )
+            .is_ok(),
+            accepted,
+        );
+    }
+}
+
+#[test]
 fn phase_semantics_bind_original_resource_owners_and_exact_versioned_extension() {
     let cap = "latent:http/phase-timing@0.4.0";
     let original = latent_core::PHASE3_HOST_ABI_V3

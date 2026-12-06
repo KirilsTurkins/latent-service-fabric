@@ -19,6 +19,30 @@ class Catalogue(unittest.TestCase):
         for entry in self.value['entries']:
             entry['identity'] = subject.identity({k: v for k, v in entry.items() if k != 'identity'})
 
+    def test_fourth_edition_preserves_prior_observations_and_covers_all_six_languages(self):
+        previous = json.loads((DATA.parent / 'v3/catalogue.json').read_bytes())
+        edition = DATA.parent / 'v4'
+        current = json.loads((edition / 'catalogue.json').read_bytes())
+        subject.validate(current, edition)
+        self.assertEqual((edition / 'README.md').read_text(encoding='utf-8'), subject.markdown(current))
+        self.assertEqual({row['language'] for row in current['entries']}, subject.LANGUAGES)
+        for previous_row, current_row in zip(previous['entries'], current['entries'][:len(previous['entries'])],
+                                             strict=True):
+            for field in previous_row.keys() - {'identity', 'documentsIdentity'}:
+                self.assertEqual(previous_row[field], current_row[field])
+        for name, metadata in previous['documents'].items():
+            self.assertEqual(current['documents'][name], metadata)
+        additions = current['entries'][len(previous['entries']):]
+        self.assertEqual([row['package']['coordinate'] for row in additions],
+                         ['src/libfetch/fetch.c', 'waki', 'golem-wasi-http'])
+        http = json.loads((edition / current['documents']['rs-composition']['path']).read_bytes())
+        threads = json.loads((edition / current['documents']['rs-thread-component']['path']).read_bytes())
+        worker = json.loads((edition / current['documents']['rs-worker']['path']).read_bytes())
+        self.assertEqual(http['selectedComponentDigest'], threads['normalComponentDigest'])
+        self.assertEqual(threads['componentDigest'], worker['component']['sha256'])
+        self.assertEqual([row['status'] for row in additions],
+                         ['supported-ordinary-configuration', 'tested-default-path', 'tested-default-path'])
+
     def test_retained_actual_receipts_validate_and_readable_catalogue_is_current(self):
         import jsonschema
         schema = json.loads((DATA / 'schema.json').read_bytes())

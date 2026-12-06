@@ -83,6 +83,38 @@ def runtime_package(row: dict) -> bool:
     return True
 
 
+def sysroot_overlay(ordinary: dict[str, bytes], inputs: dict[str, bytes]) -> dict[str, bytes]:
+    """Select timers only in the explicit owned-thread timer sysroot.
+
+    Thread-only builds must not acquire timer imports or a timer service. The
+    common root source already carries the physical-release identity fix; do
+    not apply an obsolete textual patch to a second copy of that implementation.
+    """
+    base = 'std/src/sys/thread/lsf/runtime'
+    runtime = base + '.rs'
+    root = base + '/executor_root.rs'
+    require(type(ordinary) is dict and type(inputs) is dict,
+            'rust-timer-sysroot-input-object')
+    sources = (*PAL_SOURCES, threads.SOURCES[runtime], threads.SOURCES[root])
+    require(all(name in inputs and type(inputs[name]) is bytes
+                and 0 < len(inputs[name]) <= MAX_PORT_BYTES for name in sources),
+            'rust-timer-sysroot-source-bound')
+    require(ordinary.get(runtime) == inputs[threads.SOURCES[runtime]]
+            and ordinary.get(root) == inputs[threads.SOURCES[root]],
+            'rust-timer-sysroot-thread-preimage')
+    modules = {base + '/' + name.rsplit('/', 1)[-1]: inputs[name] for name in PAL_SOURCES}
+    require(not (modules.keys() & ordinary.keys()), 'rust-timer-sysroot-module-collision')
+    declarations = (b'pub(crate) mod timer_bridge;\npub(crate) mod timer_driver;\n'
+                    b'mod timer_platform;\nmod timer_registry;\nmod timer_waker;\n')
+    anchor = b'pub(crate) mod owner;\n'
+    original = ordinary[runtime]
+    require(original.count(anchor) == 1 and all(
+                ('mod ' + name.rsplit('/', 1)[-1][:-3] + ';').encode() not in original
+                for name in PAL_SOURCES), 'rust-timer-sysroot-module-preimage')
+    modules[runtime] = original.replace(anchor, anchor + declarations, 1)
+    return modules
+
+
 def recipe() -> dict[str, bytes]:
     return {name: read_file(ROOT / name) for name in RECIPE}
 
@@ -124,7 +156,9 @@ def checked_files(files: dict[str, bytes]) -> dict:
                               parse_constant=lambda _: require(False, 'rust-timer-nonfinite-checksum'))
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
         raise DevError('rust-timer-vendor-checksum-json') from error
-    require(type(checksum) is dict and set(checksum) == {'package', 'files'}
+    require(type(checksum) is dict and set(checksum) in (
+                {'package', 'files'}, {'package', 'files', '$comment'})
+            and type(checksum.get('$comment', '')) is str
             and type(checksum['files']) is dict,
             'rust-timer-vendor-checksum-shape')
     require(checksum['package'] == ARCHIVE_SHA256
@@ -196,6 +230,7 @@ def captured_changes(row: dict, files: dict[str, bytes], selected_profile: str):
         'maxDeliveriesPerTurn': MAX_DELIVERIES_PER_TURN,
         'maxDurationNanos': MAX_DURATION_NANOS,
         'zeroDurationAllocates': False,
+        'idleWorkerPolicy': 'untimed-wait-until-root-drain',
         'canonicalThreadRuntimeQualified': False,
         'privateExecutorGraphAuthenticated': False,
         'privateTimerGraphAuthenticated': False,

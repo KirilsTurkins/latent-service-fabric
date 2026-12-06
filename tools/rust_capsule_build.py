@@ -40,7 +40,7 @@ RECIPE += ("tools/guest_dependency_inputs.py", "tools/dev_workflow/__init__.py",
            "tools/dev_workflow/snapshot.py", "tools/dev_workflow/paths.py", "tools/dev_workflow/state.py",
            "tools/dev_workflow/windows.py")
 RECIPE += ("tools/transaction_guest_project.py", "tools/dev_workflow/transaction_binding.py")
-RECIPE += guest_compatibility_build.RECIPE
+RECIPE += (*guest_compatibility_build.RECIPE, guest_compatibility_build.RETENTION_SOURCE)
 RECIPE += guest_compatibility_context_build.RECIPE
 RECIPE += ('tools/guest_runtime_receipts.py',)
 RECIPE += ('tools/dev_workflow/executable_approval.py', 'tools/rust_compiler_environment.py')
@@ -99,13 +99,19 @@ def selected_recipe(root: Path | None = None) -> tuple[str, ...]:
 def environment_material(environment: dict, isolation) -> dict:
     """Observe only actual Rust child selections; never retain private values."""
     from tools.application_dependency_store import DependencyError, regular_path
-    from tools.rust_compiler_environment import RUST_ENVIRONMENT_PATHS, RUST_ENVIRONMENT_SCALARS, validate_environment_material
+    from tools.rust_compiler_environment import (RUST_ENVIRONMENT_PATHS, RUST_ENVIRONMENT_SCALARS, TARGET_C_DISTRIBUTION,
+        TARGET_C_PATHS, TARGET_C_PROFILE, validate_environment_material)
     try:
         if (not isinstance(environment, dict) or isolation.receipt.get('profile') != 'linux-captured-compiler-namespaces-v1'
                 or isolation.child_path is not None or isolation.loader_directories):
             raise ValueError()
         scalars, paths = {}, {}
-        for key in (*RUST_ENVIRONMENT_SCALARS, *RUST_ENVIRONMENT_PATHS):
+        selected_paths = RUST_ENVIRONMENT_PATHS
+        profile = 'rust-captured-environment-v1'
+        if TARGET_C_DISTRIBUTION in isolation.distributions:
+            selected_paths = {**selected_paths, **TARGET_C_PATHS}
+            profile = TARGET_C_PROFILE
+        for key in (*RUST_ENVIRONMENT_SCALARS, *selected_paths):
             if key not in environment:
                 if key not in {'LANG', 'RUSTDOC'}:
                     raise ValueError()
@@ -122,7 +128,7 @@ def environment_material(environment: dict, isolation) -> dict:
             if not path.is_absolute():
                 raise ValueError()
             selected = regular_path(path).resolve(strict=False)
-            if owner := RUST_ENVIRONMENT_PATHS[key]:
+            if owner := selected_paths[key]:
                 if owner not in isolation.tools or selected != isolation.tools[owner] or not selected.is_file():
                     raise ValueError()
                 paths[key] = {'tool': owner}
@@ -132,7 +138,7 @@ def environment_material(environment: dict, isolation) -> dict:
                     raise ValueError()
                 paths[key] = {'owner': 'owned-workspace',
                               'relativeDigest': digest(selected.relative_to(isolation.workspace).as_posix().encode('utf-8'))}
-        return validate_environment_material({'formatVersion': 1, 'profile': 'rust-captured-environment-v1',
+        return validate_environment_material({'formatVersion': 1, 'profile': profile,
                                               'scalars': scalars, 'paths': paths})
     except (OSError, TypeError, ValueError, AttributeError):
         raise DependencyError('cargo-execution-environment-invalid') from None
@@ -170,16 +176,16 @@ MAX_EXECUTABLE_OUTPUT_FILES = 8192
 MAX_EXECUTABLE_OUTPUT_BYTES = 64 * 1024 * 1024
 
 
-def executable_output_inventory(target: Path) -> dict:
+def executable_output_inventory(target: Path, component_target=COMPONENT_TARGET) -> dict:
     """One aggregate inventory for approved build-script and proc-macro outputs."""
     from tools.application_dependency_store import DependencyError
     try:
-        return _observe_executable_outputs(target)
+        return _observe_executable_outputs(target, component_target)
     except OSError:
         raise DependencyError('cargo-executable-outputs-unavailable') from None
 
 
-def _observe_executable_outputs(target: Path) -> dict:
+def _observe_executable_outputs(target: Path, component_target: str) -> dict:
     from tools.application_dependency_store import DependencyError, directory_files, regular_path
     target = regular_path(target).resolve(strict=True)
     if not target.is_dir():
@@ -188,7 +194,9 @@ def _observe_executable_outputs(target: Path) -> dict:
     def limit(size):
         if len(outputs) >= MAX_EXECUTABLE_OUTPUT_FILES or total + size > MAX_EXECUTABLE_OUTPUT_BYTES:
             raise DependencyError('captured build-tool generated output limit exceeded')
-    for profile in ('release', f'{COMPONENT_TARGET}/release'):
+    if component_target not in (COMPONENT_TARGET, 'wasm32-wasip2'):
+        raise DependencyError('cargo-target-profile-not-maintained')
+    for profile in ('release', f'{component_target}/release'):
         parent = regular_path(target / profile / 'build')
         for directory in parent.glob('*/out'):
             directories += 1
@@ -210,10 +218,11 @@ def _observe_executable_outputs(target: Path) -> dict:
 
 
 class RustExecutableOutputs:
-    def __init__(self, target: Path, output: Path, approval_identity: str):
+    def __init__(self, target: Path, output: Path, approval_identity: str, component_target=COMPONENT_TARGET):
+        self.component_target = component_target
         self.target, self.path = target, output / 'executable-input-outputs.json'
         self.before = canonical({'formatVersion': 1, 'approvalIdentity': approval_identity,
-            'outputs': executable_output_inventory(target),
+            'outputs': executable_output_inventory(target, component_target),
             'cleanup': 'namespace-and-owned-process-reaped', 'hermetic': False})
         write_json(self.path, json.loads(self.before))
 
@@ -221,7 +230,7 @@ class RustExecutableOutputs:
         from tools.application_dependency_store import DependencyError
         try:
             before = json.loads(self.before)
-            if (executable_output_inventory(self.target) == before['outputs']
+            if (executable_output_inventory(self.target, self.component_target) == before['outputs']
                     and canonical(read_json(self.path, 8 * 1024 * 1024)) == self.before):
                 return
         except (OSError, ValueError, TypeError, RecursionError):
@@ -296,9 +305,9 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
     if (not isinstance(project, dict) or not required_project <= set(project) <= required_project | {'runtimeProfile', 'target'}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
-    if project.get("target", COMPONENT_TARGET) != COMPONENT_TARGET:
-        raise ValueError("cargo-target-profile-not-maintained")
     runtime_profile = standard.selection(project)
+    if project.get("target", COMPONENT_TARGET) != standard.component_target(runtime_profile):
+        raise ValueError("cargo-target-profile-not-maintained")
     if not isinstance(project["name"], str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project["name"]) or len(project["name"]) > 64:
         raise ValueError("invalid Cargo capsule name")
     if not all(isinstance(project[key], str) and 0 < len(project[key]) <= 512 for key in ("version", "tenant", "service", "world")):
@@ -324,14 +333,21 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
         raise ValueError("dependency patches and replacements cannot override the pinned SDK")
     expected = {"wit-bindgen": "=" + pins["toolchain"]["rust"]["dependencies"]["wit-bindgen"],
                 "latent-guest": {"path": "vendor/lsf/sdk/rust-guest"}}
+    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
+    if not isinstance(maintained, dict):
+        raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     if pins["template"]["name"] == "transactional-aggregate":
-        expected["latent-guest"]["features"] = ["transaction"]
+        sdk = maintained.get("latent-guest")
+        selected = sdk.get("features") if isinstance(sdk, dict) else None
+        features = ["transaction"]
+        if isinstance(selected, list) and "result-payload" in selected:
+            features.append("result-payload")
+        expected["latent-guest"]["features"] = features
     if standard.has_logging(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append('standard-logging')
-    if runtime_profile == standard.TCP:
-        expected['latent-guest'].setdefault('features', []).append('standard-tcp')
-    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
-    if (not isinstance(maintained, dict) or any(maintained.get(name) != value for name, value in expected.items())
+    if standard.has_tcp(runtime_profile):
+        expected['latent-guest'].setdefault('features', []).append(standard.tcp_feature(runtime_profile))
+    if (any(maintained.get(name) != value for name, value in expected.items())
             or not captured and maintained != expected):
         raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     # Other registry dependencies are allowed with exact direct versions and a
@@ -488,7 +504,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
           repository: str, *, offline: bool = False, host_linker: Path | None = None,
           rust_bin: Path | None = None, executable_approval: str | None = None,
           standard_runtime: Path | None = None, http_runtime: Path | None = None,
-          _deadline: float | None = None) -> Path:
+          wasi_sdk: Path | None = None, _deadline: float | None = None) -> Path:
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
                                  or _deadline <= time.monotonic() + 5):
         raise ValueError('Rust-build-original-owner-deadline')
@@ -513,13 +529,21 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
     files = observed.files
     project, pins = validate_project(files)
     runtime_profile = standard.selection(project)
-    if (standard_runtime is not None) != (runtime_profile in standard.PREPARED):
+    target = standard.component_target(runtime_profile)
+    wasi_socket = runtime_profile in standard.WASI_SOCKETS
+    if (standard_runtime is not None) != (runtime_profile in standard.PREPARED or wasi_socket):
         raise ValueError('explicit Rust logging profile requires its owned prepared standard runtime only')
+    if wasi_socket and http_runtime is not None:
+        raise ValueError('rust-wasi-socket-incompatible-http-runtime')
+    if wasi_sdk is not None and (not wasi_socket or observed.dependency_root is None):
+        raise ValueError('Rust target C compilation requires a captured WASI socket project')
     source_inputs = inventory(files)
     from tools import guest_compiler_capture
     compiler_edges = guest_compiler_capture.Capture(files, 'rust')
     recipe_files = {name: read_file(ROOT / name)
                     for name in dict.fromkeys((*selected_recipe(), *standard.source_build_inputs(runtime_profile)))}
+    if wasi_sdk is not None:
+        recipe_files['tools/rust_wasi_cc.py'] = read_file(ROOT / 'tools/rust_wasi_cc.py')
     if http_runtime is not None:
         from tools import rust_wasi_http_inputs as http_inputs
         recipe_files.update(http_inputs.consumer_files())
@@ -553,8 +577,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 environment.update(CARGO_NET_OFFLINE="true", RUSTUP_AUTO_INSTALL="0")
             probe_deadline = {} if _deadline is None else {'_deadline': _deadline}
             paths, materials = resolve_tools(pins["toolchain"], work, environment, installed=rust_bin, **probe_deadline)
-            prepared_runtime = standard.Prepared(standard_runtime, paths['rustc'], runtime_profile) if standard_runtime is not None else None
+            prepared_runtime = (standard.Prepared(standard_runtime, paths['rustc'], runtime_profile)
+                                if runtime_profile in standard.PREPARED else None)
             thread_component = None
+            uses_timers = False
             prepared_http = http_inputs.Prepared(http_runtime, paths['rustc'], paths['wasm-tools']) if http_runtime is not None else None
             bindgen_path = shutil.which("wit-bindgen", path=environment.get("PATH"))
             if bindgen_path is None:
@@ -575,6 +601,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if _deadline <= time.monotonic() + 5:
                     raise ValueError('compiler-setup-consumed-parent-cleanup-reserve')
                 commands.deadline = min(commands.deadline, _deadline - 5)
+            socket_runtime = None
+            if wasi_socket:
+                from tools.rust_wasi_socket_compose import Runtime
+                socket_runtime = Runtime(standard_runtime, paths['rustc'], paths['wasm-tools'], commands, profile=runtime_profile)
             stage = "application-dependencies"
             direct_exports = None
             linked_runtime = prepared_runtime
@@ -589,6 +619,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if direct_exports is not None:
                     linked_runtime = prepared_runtime.single_root_member()
             verified = verify_inputs(observed.dependency_root, "rust")
+            if wasi_sdk is not None and verified is None:
+                raise ValueError('Rust target C compilation requires reviewed dependency inputs')
             closure, approval, output_guard = None, None, None
             isolation, adapted_manifest, environment_guard = None, None, None
             if verified is not None:
@@ -615,6 +647,14 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 distributions = {"rust-compiler-and-sysroot": sysroot, "zig-host-linker-and-sysroot": zig.parent}
                 if prepared_runtime is not None:
                     distributions['rust-standard-stdio-sysroot'] = linked_runtime.root
+                if wasi_sdk is not None:
+                    from tools.rust_compiler_environment import TARGET_C_DISTRIBUTION, TARGET_C_PATHS
+                    from tools.rust_wasi_cc import stage as stage_target_cc
+                    cc_root = temporary / 'wasi-target-c'
+                    target_tools = stage_target_cc(wasi_sdk, cc_root)
+                    distributions[TARGET_C_DISTRIBUTION] = cc_root
+                    selected_tools.update(target_tools)
+                    environment.update({key: str(target_tools[name]) for key, name in TARGET_C_PATHS.items()})
                 isolation = Isolation(temporary, selected_tools, distributions, **probe_deadline)
                 environment_guard = RustEnvironment(environment, isolation)
                 write_json(output / "rust-compiler-inputs.json", isolation.receipt)
@@ -632,6 +672,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if standard.has_threads(runtime_profile):
                     from tools.rust_standard_thread_capture import verify_capture as verify_thread_capture
                     verify_thread_capture(verified, runtime_profile)
+                    from tools import rust_standard_timer_profile as timer
+                    uses_timers = any(timer.runtime_package(row) for row in verified.lock['artifacts'])
+                    if uses_timers and prepared_runtime.value.get('standardTimerSource') != timer.PROFILE:
+                        raise ValueError('captured futures-timer requires a standard runtime prepared with --threads --timers')
                 closure = prepare(observed.dependency_root, work, output, "rust", execution_approval=approval)
                 adapted_manifest, cargo_inputs = configure_application(closure, work, Path(environment["CARGO_HOME"]))
                 isolation.protect_inputs(work)
@@ -642,8 +686,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 raise ValueError("wit-bindgen CLI does not match the project pin")
             binding_digest = binding_check(work, pins, commands, paths["wit-bindgen"])
             stage = "compile"
-            diagnostics = ["--message-format=json"] if packager is None else []
-            compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", COMPONENT_TARGET, *diagnostics]
+            diagnostics = ["--message-format=json"] if packager is None or uses_timers else []
+            compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", target, *diagnostics]
             mir_output = temporary / 'compiler-edge.mir'
             if prepared_runtime is not None:
                 prepared_runtime.check()
@@ -660,9 +704,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if selection.get("noDefaultFeatures"):
                     compile_arguments.append("--no-default-features")
                 compile_arguments.extend(['--', '--emit=mir=' + str(mir_output) + ',link'])
-                environment_guard.compile(commands, paths["cargo"], compile_arguments, work)
+                cargo_output = environment_guard.compile(commands, paths["cargo"], compile_arguments, work)
                 if approval is not None:
-                    output_guard = RustExecutableOutputs(temporary / 'target', output, approval.identity)
+                    output_guard = RustExecutableOutputs(temporary / 'target', output, approval.identity, target)
             else:
                 compile_arguments.extend(['--', '--emit=mir=' + str(mir_output) + ',link'])
                 commands.run("compile", paths["cargo"], *compile_arguments)
@@ -675,7 +719,11 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     for query in compiler_edges.queries: compiler_edges.failed(query['id'])
             if prepared_runtime is not None:
                 prepared_runtime.check()
-            module = temporary / "target" / COMPONENT_TARGET / "release" / (project["name"].replace("-", "_") + ".wasm")
+            module = temporary / "target" / target / "release" / (project["name"].replace("-", "_") + ".wasm")
+            if uses_timers:
+                from tools import rust_timer_object_origin
+                rust_timer_object_origin.record(output, module, prepared_runtime, verified, cargo_output,
+                                              work, temporary / 'target')
             stage = "component"
             if direct_exports is not None:
                 try:
@@ -695,7 +743,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     prepared_runtime, paths['rustc'], module, output, digest(source_inputs),
                     digest(verified.lock_bytes) if verified is not None else None,
                     commands=commands, contracts=paths['contracts-tool'], worker_http=prepared_http is not None)
-            if thread_component is not None:
+            if socket_runtime is not None:
+                stage = 'standard-wasi-socket-composition'
+                socket_runtime.compose(module, output)
+            elif thread_component is not None:
                 thread_component.componentize(commands, paths['wasm-tools'])
             else:
                 componentize(commands, paths["wasm-tools"], module, output, digest(source_inputs))
@@ -733,8 +784,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 (output / name).write_bytes(read_file(packaged_surface / name))
             if standard.has_entropy(runtime_profile) and 'latent:random/random@0.1.0' not in surface['imports']:
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
-            if runtime_profile == standard.TCP:
-                from tools.rust_standard_tcp import CAPABILITY
+            if standard.has_tcp(runtime_profile):
+                from tools.rust_standard_tcp import CAPABILITY, NONBLOCKING
+                if runtime_profile in {standard.TCP_NONBLOCKING, *standard.WASI_SOCKETS} and NONBLOCKING not in surface['imports']:
+                    raise ValueError('standard nonblocking TCP requires the explicit companion declaration')
                 if CAPABILITY not in surface['imports']:
                     raise ValueError('standard TCP requires an explicit network streams declaration')
             if standard.has_logging(runtime_profile) and standard.LOG not in surface['imports']:
@@ -788,6 +841,12 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 materials.append({'name': 'rust-standard-runtime', 'digest': digest(standard_inputs), 'size': len(standard_inputs)})
                 if thread_component is not None:
                     materials.extend(thread_component.materials())
+            if socket_runtime is not None:
+                socket_runtime.check()
+                for key, name in (('component', 'rust-wasi-socket-provider'), ('composer', 'rust-wasi-socket-composer')):
+                    materials.append({**socket_runtime.receipt[key], 'name': name})
+                data = read_file(output / 'rust-wasi-socket-composition.json')
+                materials.append({'name': 'rust-wasi-socket-composition', 'digest': digest(data), 'size': len(data)})
             if prepared_http is not None:
                 prepared_http.check()
                 for name in ('rust-http-runtime.json', 'rust-http-composition.json',
@@ -815,15 +874,21 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             materials.append(guest_runtime_receipts.emit(output, 'rust', runtime_profile, files,
                 source_inputs, component, materials, graph=closure.lock if closure is not None else None,
                 binding_digest=binding_digest, configuration={"profile": runtime_profile, "world": project['world'],
-                    "target": COMPONENT_TARGET, "selection": closure.lock['selection'] if closure is not None else {}}))
+                    "target": target, "selection": closure.lock['selection'] if closure is not None else {}}))
             finished = int(time.time())
             if finished < started or time.monotonic() - start > 900 or finished - started > 900:
                 raise ValueError("build clock or overall deadline invalid")
-            observation = {"formatVersion": 1, "buildType": BUILD_TYPE,
+            build_type = BUILD_TYPE
+            if socket_runtime is not None:
+                from tools.rust_standard_logging_inputs import WASI_WALL_ENTROPY
+                build_type = ("https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1"
+                              if runtime_profile == WASI_WALL_ENTROPY
+                              else "https://latent.dev/build/rust-wasi-socket-capsule/v1")
+            observation = {"formatVersion": 1, "buildType": build_type,
                 "source": {"repository": repository, "revision": digest(source_inputs)[7:],
                            "snapshotDigest": digest(source_inputs), "repositoryTrust": "operator-asserted", "capture": "explicit-input-files"},
                 "componentDigest": digest(component), "componentSize": len(component), "materials": sorted(materials, key=lambda item: item["name"]),
-                "parameters": {"cargoPackage": project["name"], "manifestPath": "Cargo.toml", "crateType": "cdylib", "target": COMPONENT_TARGET,
+                "parameters": {"cargoPackage": project["name"], "manifestPath": "Cargo.toml", "crateType": "cdylib", "target": target,
                                "profile": "release", "locked": True, "incremental": False},
                 "startedAt": started, "finishedAt": finished, "reproducibility": "not-checked", "hermetic": False,
                 "dependencyCompleteness": "declared-inputs-incomplete"}

@@ -117,7 +117,7 @@ class CSourceCapacity(unittest.TestCase):
     def test_captured_source_count_is_finite_across_artifacts(self):
         from copy import deepcopy
         from tools.c_application_dependencies import MAX_SOURCE_UNITS
-        self.assertEqual(MAX_SOURCE_UNITS, 256)
+        self.assertEqual(MAX_SOURCE_UNITS, 384)
         project, library, work, output = (self.root / name for name in ("project", "outside", "work", "output"))
         for path in (project, library, work, output):
             path.mkdir()
@@ -179,7 +179,7 @@ class CSourceCapacity(unittest.TestCase):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'response path'):
                 _link_response_bytes([path])
         with self.assertRaisesRegex(ValueError, 'response count'):
-            _link_response_bytes([Path('/tmp/object.o')] * 257)
+            _link_response_bytes([Path('/tmp/object.o')] * 385)
         with self.assertRaisesRegex(ValueError, 'response byte limit'):
             _link_response_bytes([Path('/' + 'x' * 32700)] * 33)
 
@@ -193,8 +193,15 @@ class CSourceCapacity(unittest.TestCase):
         compiler.isolation = SimpleNamespace(receipt={}, observe_inputs=lambda _path: [])
         compiler.validate_static_libraries = lambda *_args: None
         compiler.check_unchanged = lambda: None
-        with self.assertRaisesRegex(ValueError, 'between 1 and 256'):
-            compiler.compile([self.root / 'any.c'] * 257, self.root, 'service', self.root / 'refused')
+        with self.assertRaisesRegex(ValueError, 'between 1 and 384'):
+            compiler.compile([self.root / 'any.c'] * 385, self.root, 'service', self.root / 'refused')
+        oversized = self.root / 'oversized.c'
+        oversized.write_bytes(b' ' * (256 * 1024 + 1))
+        with self.assertRaisesRegex(ValueError, 'oversized C source'):
+            compiler.compile([oversized], self.root, 'service', self.root / 'refused')
+        oversized.write_bytes(b' ' * (512 * 1024 + 1))
+        with self.assertRaisesRegex(ValueError, 'oversized C source'):
+            compiler.compile([oversized], self.root, 'service', self.root / 'refused', dependency_sources=(oversized,))
         application = self.root / 'application.c'
         application.write_text('int app(void) { return 1; }\n')
         dependencies = tuple(self.root / f'source-{i:03}.c' for i in range(65))

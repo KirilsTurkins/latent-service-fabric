@@ -1,5 +1,6 @@
 use super::*;
 use latent_core::native_capacity::NativeCapacityLimits;
+use latent_manifest::TransactionOperationMode;
 
 fn one_slot() -> NativeCapacityLimits {
     let mut limits = NativeCapacityLimits::default();
@@ -9,15 +10,21 @@ fn one_slot() -> NativeCapacityLimits {
 
 #[tokio::test]
 async fn ingress_prepayment_transfers_one_original_slot_through_query_and_response() {
-    let fixture = Fixture::with_native_limits(one_slot()).await;
+    let mut limits = one_slot();
+    limits.ordinary.slots = 2;
+    limits.ordinary.bytes = 90 * 1024 * 1024;
+    let fixture = Fixture::with_native_limits(limits).await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let command = fixture.owners.reserve_ingress(512, deadline).unwrap();
+    // Two full command envelopes exceed the shared budget. The smaller
+    // read-only envelope must still fit beside the original command.
+    assert!(fixture.owners.reserve_ingress(512, deadline).is_err());
     let native = fixture
         .owners
-        .reserve_ingress(
-            512,
-            std::time::Instant::now() + std::time::Duration::from_secs(10),
-        )
+        .reserve_ingress_for(512, deadline, TransactionOperationMode::FreshQuery)
         .unwrap();
-    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 1);
+    assert_eq!(native.work_bytes(), 16 * 1024 * 1024);
+    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 2);
     let (admission, envelope, budget) = fixture.prepaid_invocation(true, "prepaid-query", native);
     // A second independent reservation would fail this actual native snapshot.
     let guest = admission.admit(&envelope, &budget).await.unwrap();
@@ -36,10 +43,12 @@ async fn ingress_prepayment_transfers_one_original_slot_through_query_and_respon
     let response = admission.take_owned_completion().unwrap().unwrap();
     response.authority.with_current(&mut || ()).unwrap();
     drop((guest, admission));
-    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 1);
+    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 2);
     assert_eq!(fixture.rows(Family::Command).await, 0);
     assert_eq!(fixture.rows(Family::Result).await, 0);
     drop(response);
+    assert_eq!(fixture.native.snapshot().unwrap().ordinary.slots, 1);
+    drop(command);
     assert!(fixture.native.snapshot().unwrap().physically_retired());
     fixture.shutdown().await;
 }
@@ -112,6 +121,17 @@ async fn foreign_recovery_and_underfunded_ingress_cannot_open_native_or_command_
         )
         .is_err());
     }
+    let query = fixture
+        .owners
+        .reserve_ingress_for(512, deadline, TransactionOperationMode::FreshQuery)
+        .unwrap();
+    assert!(NativeTransactionAdmission::with_ingress_reservation(
+        Arc::clone(&fixture.owners),
+        Arc::clone(&fixture.installation),
+        take_selection(),
+        query,
+    )
+    .is_err());
     assert!(fixture.native.snapshot().unwrap().physically_retired());
     assert!(foreign.snapshot().unwrap().physically_retired());
     assert_eq!(fixture.rows(Family::Command).await, 0);

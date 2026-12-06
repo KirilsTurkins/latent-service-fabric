@@ -24,9 +24,13 @@ impl WasmtimeConfig {
             Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1) => true,
             _ => false,
         };
-        if self.selected_thread_profile()
-            == Some(crate::NativeThreadProfile::CContext144SyncCooperativeV1)
-        {
+        let c_cooperative = match self.selected_thread_profile() {
+            Some(crate::NativeThreadProfile::CContext144SyncCooperativeV1) => true,
+            #[cfg(feature = "development-c-library-verification")]
+            Some(crate::NativeThreadProfile::CContext144LargeLibraryV1) => true,
+            _ => false,
+        };
+        if c_cooperative {
             profile.with_c_cooperative_context()
         } else if rust_cooperative {
             profile.with_rust_cooperative_context()

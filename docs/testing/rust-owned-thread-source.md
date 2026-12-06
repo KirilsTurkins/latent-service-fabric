@@ -22,6 +22,23 @@ standard channel and return 84. Cold, warm and post-error calls each returned
 returned its declared application error and then greeted Ada. Each of the five
 calls retired its measured runtime owners. [Signed observations](evidence/rust-normal-thread-package-2026-12-03.json)
 
+## Optional futures-timer preparation
+
+Prepare the owned Rust standard library with `--threads --timers` to compile the captured
+`futures-timer` 3.0.4 backend. The ordinary `--threads` preparation keeps the ThreadPool
+runtime used by existing applications. Two independently named dependencies exercised the
+same create, reset, drop and await sequence. A third polled two delays, dropped the pending
+one, then reset and awaited the completed one. Each returned 42 on stock Rust.
+
+Normal authoring writes `rust-timer-object-origin.json` for the Cargo archives and
+`rust-timer-native-source.json` when the installed worker host verifies the linked core.
+Across all three applications, the host matched 516 functions, 931 data definitions and
+6,492 relocated references. It found both typed callback addresses in the original timer
+constructor. The existing thread-only component retained its digest and passed all five
+signed activations with the same contracts tool. Signed timer execution still requires
+verification of callback dispatch and wake ownership.
+[Compiler, stock, native and signed results](evidence/rust-futures-timer-standard-library-2026-12-06.json)
+
 ## Two default ThreadPools with WASI HTTP
 
 The ordinary Cargo builder also supports the selected async greeting ABI with

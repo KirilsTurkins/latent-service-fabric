@@ -179,3 +179,119 @@ static int poll_streams(struct pollfd *fds, nfds_t count, int timeout) {
     }
     return ready;
 }
+
+/* select counts ready bits across sets. Snapshot each distinct socket and its
+ * requested bits before a provider call can suspend or another fiber can run. */
+struct select_sockets {
+    struct pollfd watches[SLOT_COUNT];
+    nfds_t count;
+};
+
+static int select_set(struct select_sockets *sockets, const fd_set *set, int nfds, short event) {
+    if (!set) return 0;
+    if (set->__nfds > FD_SETSIZE) return fail(EINVAL);
+    for (size_t i = 0; i < set->__nfds; ++i) {
+        int fd = set->__fds[i];
+        if (fd < 0) return fail(EINVAL);
+        if (fd >= nfds) continue;
+        if (fd < FIRST_FD) return fail(ENOTSUP);
+        if (!find_descriptor(fd)) return fail(EBADF);
+        nfds_t index = 0;
+        while (index < sockets->count && sockets->watches[index].fd != fd) ++index;
+        if (index == sockets->count) {
+            /* find_descriptor limits the unique descriptors to SLOT_COUNT. */
+            sockets->watches[index].fd = fd;
+            ++sockets->count;
+        }
+        sockets->watches[index].events |= event;
+    }
+    return 0;
+}
+
+static short select_events(const struct pollfd *watch) {
+    short available = 0;
+    if (watch->revents & (POLLIN | POLLHUP | POLLERR)) available |= POLLIN;
+    if (watch->revents & (POLLOUT | POLLERR)) available |= POLLOUT;
+    if (watch->revents & POLLPRI) available |= POLLPRI;
+    return watch->events & available;
+}
+
+static int select_streams(int nfds, fd_set *reads, fd_set *writes, fd_set *exceptions,
+                          const struct timespec *timeout) {
+    if (nfds < 0) return fail(EINVAL);
+    uint64_t duration = 0, start = 0;
+    if (timeout) {
+        if (timeout->tv_sec < 0 || timeout->tv_nsec < 0 || timeout->tv_nsec >= 1000000000)
+            return fail(EINVAL);
+        uint64_t fraction = ((uint64_t)timeout->tv_nsec + 999999) / 1000000;
+        uint64_t seconds = (uint64_t)timeout->tv_sec;
+        duration = seconds > (UINT64_MAX - fraction) / 1000 ? UINT64_MAX : seconds * 1000 + fraction;
+    }
+    struct select_sockets sockets = {0};
+    if (select_set(&sockets, reads, nfds, POLLIN) ||
+        select_set(&sockets, writes, nfds, POLLOUT) ||
+        select_set(&sockets, exceptions, nfds, POLLPRI)) return -1;
+    if (duration && poll_now(&start)) return -1;
+
+    short result[SLOT_COUNT] = {0};
+    for (;;) {
+        int interval = -1;
+        uint64_t remaining = duration;
+        if (timeout) {
+            if (duration) {
+                uint64_t now;
+                if (poll_now(&now)) return -1;
+                if (now < start) return fail(EIO);
+                uint64_t elapsed = (now - start) / 1000000;
+                remaining = elapsed < duration ? duration - elapsed : 0;
+            }
+            interval = remaining > INT_MAX ? INT_MAX : (int)remaining;
+        }
+        int observed = sockets.count ? poll_streams(sockets.watches, sockets.count, interval)
+                                     : net_original_poll(NULL, 0, interval);
+        if (observed < 0) return -1;
+        if (!observed) {
+            if (remaining > INT_MAX) continue;
+            break;
+        }
+        nfds_t kept = 0;
+        bool matched = false;
+        for (nfds_t i = 0; i < sockets.count; ++i) {
+            struct pollfd watch = sockets.watches[i];
+            if (watch.revents & POLLNVAL) return fail(EBADF);
+            short events = select_events(&watch);
+            result[watch.fd - FIRST_FD] = events;
+            if (events) matched = true;
+            /* A terminal socket can wake poll for an unrequested condition.
+             * It cannot supply fresh urgent data. Wait on the remaining
+             * sockets or timer under the original deadline. */
+            if (!(watch.revents & (POLLHUP | POLLERR))) sockets.watches[kept++] = watch;
+        }
+        if (matched || (timeout && !remaining)) break;
+        sockets.count = kept;
+    }
+    if (reads) FD_ZERO(reads);
+    if (writes) FD_ZERO(writes);
+    if (exceptions) FD_ZERO(exceptions);
+    int count = 0;
+    for (int i = 0; i < SLOT_COUNT; ++i) {
+        if (result[i] & POLLIN) { FD_SET(FIRST_FD + i, reads); ++count; }
+        if (result[i] & POLLOUT) { FD_SET(FIRST_FD + i, writes); ++count; }
+        if (result[i] & POLLPRI) { FD_SET(FIRST_FD + i, exceptions); ++count; }
+    }
+    return count;
+}
+
+int __lsf_c_net_select(int nfds, fd_set *reads, fd_set *writes,
+                       fd_set *exceptions, const struct timeval *timeout) {
+    if (!timeout) return select_streams(nfds, reads, writes, exceptions, NULL);
+    struct timeval value = *timeout;
+    if (value.tv_usec < 0 || value.tv_usec >= 1000000) return fail(EINVAL);
+    struct timespec delay = {.tv_sec = value.tv_sec, .tv_nsec = value.tv_usec * 1000};
+    return select_streams(nfds, reads, writes, exceptions, &delay);
+}
+
+int __lsf_c_net_pselect(int nfds, fd_set *reads, fd_set *writes,
+                        fd_set *exceptions, const struct timespec *timeout) {
+    return select_streams(nfds, reads, writes, exceptions, timeout);
+}

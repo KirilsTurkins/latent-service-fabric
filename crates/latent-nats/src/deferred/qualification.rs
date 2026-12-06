@@ -98,6 +98,40 @@ struct StreamInfo<'a> {
     created: &'a str,
     #[serde(borrow)]
     config: StreamConfig<'a>,
+    state: Option<StreamHistory>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+pub(crate) struct StreamHistory {
+    pub(crate) messages: u64,
+    pub(crate) first_seq: u64,
+    pub(crate) last_seq: u64,
+}
+
+impl StreamHistory {
+    fn validate(self, limit: u64) -> Result<Self> {
+        let consistent = if self.messages == 0 {
+            (self.first_seq == 0 && self.last_seq == 0)
+                || self.first_seq == self.last_seq.saturating_add(1)
+        } else {
+            self.first_seq != 0
+                && self
+                    .last_seq
+                    .checked_sub(self.first_seq)
+                    .is_some_and(|span| self.messages - 1 <= span)
+        };
+        if !consistent || self.messages > limit {
+            return Err(EventError::PermissionDenied);
+        }
+        Ok(self)
+    }
+
+    pub(crate) fn require_in_range(self, sequence: u64) -> Result<()> {
+        if self.messages == 0 || !(self.first_seq..=self.last_seq).contains(&sequence) {
+            return Err(EventError::Unavailable);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -169,6 +203,7 @@ pub(super) fn validate_response(
         mapping.duplicate_window_millis,
         true,
     )
+    .map(|_| ())
 }
 
 pub(crate) fn validate_stream_response(
@@ -178,7 +213,7 @@ pub(crate) fn validate_stream_response(
     expected: &[&str],
     duplicate_window_millis: u64,
     require_publish_ack: bool,
-) -> Result<()> {
+) -> Result<Option<StreamHistory>> {
     protocol::guard(bytes)?;
     let info: StreamInfo<'_> =
         serde_json::from_slice(bytes).map_err(|_| EventError::Unavailable)?;
@@ -227,7 +262,12 @@ pub(crate) fn validate_stream_response(
     {
         return Err(EventError::PermissionDenied);
     }
-    Ok(())
+    if require_publish_ack {
+        // The publish profile has no reason to interpret stream occupancy.
+        return Ok(None);
+    }
+    let history = info.state.ok_or(EventError::Unavailable)?;
+    history.validate(qualification.maximum_messages).map(Some)
 }
 
 #[cfg(test)]

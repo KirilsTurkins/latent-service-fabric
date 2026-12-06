@@ -1,4 +1,4 @@
-"""Copy stopped catalog custody for a fresh v2 installation; grant no authority."""
+"""Copy stopped catalog custody after native restore has staged the v2 state."""
 from __future__ import annotations
 
 import copy
@@ -71,14 +71,16 @@ def selection(original: dict, data_root: Path, checkpoint_root: Path, *, identit
 def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Path) -> dict:
     require_stopped_owner(client, node)
     before_root = directory(source)
-    parent = directory(destination.parent)
-    require(os.name != 'posix' or (before_root.st_mode | parent.st_mode) & 0o077 == 0,
+    catalog_root = directory(destination)
+    business_root = destination / 'state'
+    before_state = directory(business_root)
+    require(os.name != 'posix' or (before_root.st_mode | catalog_root.st_mode | before_state.st_mode) & 0o077 == 0,
             'private-restore-catalog-roots')
-    require(destination.is_absolute() and destination.resolve() == destination
-            and len(str(destination)) <= 4096 and '..' not in destination.parts
-            and not destination.exists() and not destination.is_symlink()
-            and not destination.is_relative_to(source)
-            and not source.is_relative_to(destination), 'fresh-restore-catalog-root')
+    with os.scandir(destination) as children:
+        only = next(children, None)
+        require(not destination.is_relative_to(source) and not source.is_relative_to(destination)
+                and only is not None and only.name == 'state' and next(children, None) is None,
+                'fresh-restore-catalog-root')
     checkpoint = checkpoint_root.resolve(strict=True)
     directory(checkpoint)
     excluded = [source / 'state']
@@ -119,7 +121,8 @@ def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Pat
     for group in groups.values():
         require(len(group) == entries[group[0]].st_nlink,
                 'restore-catalog-links-must-remain-inside-copied-custody')
-    destination.mkdir(mode=0o700)
+    require(identity(directory(destination)) == identity(catalog_root)
+            and identity(directory(business_root)) == identity(before_state), 'restore-catalog-destination-changed')
     for relative in sorted(directories, key=lambda path: (len(path.parts), path.as_posix())):
         (destination / relative).mkdir(mode=0o700)
     copied, distinct_bytes = {}, 0
@@ -154,7 +157,7 @@ def catalogs(client, node, source: Path, destination: Path, checkpoint_root: Pat
                     for relative, info in scanned_directories.items())
             and all(identity((source / relative).lstat()) == identity(info)
                     for relative, info in entries.items()), 'restore-catalog-custody-changed')
-    require(not (destination / 'state').exists(), 'restore-state-created-only-by-native-stage')
+    require(identity(directory(business_root)) == identity(before_state), 'restored-state-custody-changed')
     return {'schemaVersion': 'latent.java.restore-catalog-custody.v1',
             'files': len(entries), 'directories': len(directories),
             'logicalBytes': logical, 'distinctBytes': distinct_bytes,

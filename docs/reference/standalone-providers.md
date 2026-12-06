@@ -54,8 +54,36 @@ An optional `providers.blob.durableRetention: true` prepares the local blob
 owner for state-bound retention and requires configured state. The mode marker
 persists across restarts; removing the option does not revert an existing
 durable root. Startup fails if the original state identity or required bytes
-cannot be verified. This preparation does not yet expose guest payload
-attachment or authorize orphan deletion; those paths remain under development.
+cannot be verified.
+
+A strict command with the installed local blob binding and an explicit signed
+`open` grant can attach an existing immutable object to a state write or an
+authorized deferred intent. Use
+`application/vnd.latent.local-blob-reference.v1` as the input value's media
+type. Set its bytes to the object's media type, one zero byte, and the original
+value bytes. The host derives the digest and length, checks the original
+caller's scoped blob permission and verifies that the local object already
+exists. Metadata, media type and value bytes read back as the underlying state
+value. The full input remains subject to the transaction's value and write
+limits. Local object verification also charges the transaction's state read
+budget. Direct blob calls from strict transactions are refused.
+
+The value and its reference commit in one state-store transaction after the
+guest has retired. A failed command releases its provisional pin. Replacing
+or deleting a state value releases its state reference. Each deferred effect
+keeps its own reference until terminal retention rules release it. Independent
+references and active physical readers keep the object retained.
+
+A capsule can also import the optional
+[`latent:payloads/retention@0.1.0`](../../wit/platform/payload-retention/package.wit)
+interface and call `retain-result` once with its original command resource.
+Supply the local object's SHA-256 digest, byte length, and media type. Its
+verified bytes and media type must match the part of the terminal response
+that the host stores as the result value. A direct Wasmtime component result
+uses the encoded value bytes and media type
+`application/vnd.latent.wit-values.v1+json`. A mismatch refuses the commit.
+The same association works for successful and declared rejection results.
+Rejection discards staged state and effects before committing its result.
 
 This example is the provider section of a protected node file:
 
@@ -304,7 +332,9 @@ The protected local-secret store binds the credential to the exact tenant,
 provider ID, TLS server name and port. The credential bytes and their digest
 stay private. For a shared broker, configure a publish-only user here and set
 the transactional trigger's `username` to a separate pull and acknowledge user.
-The node rejects an explicitly shared username on the same TLS broker endpoint.
+The same broker socket requires distinct named users. A TLS name alias on the
+same socket still requires separation. Token mode remains available for
+publisher and inbox installations on separate brokers.
 Bind `latent:events/publisher@0.2.0` and the
 actual `nats-jetstream-publish-v1` descriptor, then grant only approved logical
 topics. Installation grants no publish authority. A missing or invalid reply

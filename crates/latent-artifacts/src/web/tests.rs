@@ -451,7 +451,15 @@ fn renderer_requires_the_same_asset_tree_and_supported_compatibility_identity() 
             _ => renderer.profile = WebRendererProfile::AngularSsrComponentV1,
         }
         let (package, bytes) = package(&document);
-        assert!(inspect_web_layout(&package, &bytes).is_err());
+        let Err(error) = inspect_web_layout(&package, &bytes) else {
+            panic!("mismatched renderer accepted");
+        };
+        let expected = if kind == 0 {
+            "web-profile-incompatible"
+        } else {
+            super::WEB_RENDERER_PROFILE_DIGEST_MISMATCH
+        };
+        assert_eq!(error.message, expected);
     }
 }
 

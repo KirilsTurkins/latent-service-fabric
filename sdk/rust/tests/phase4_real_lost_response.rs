@@ -1,11 +1,10 @@
 //! Explicit lost-response and fresh-client recovery on a provisioned node.
 #![cfg(feature = "transport")]
+
+mod phase4_aggregate;
 use latent_core::TenantId;
 use latent_sdk::{
-    management::{
-        CallOptions, InvocationTarget, InvokeRequest, OutcomeKnowledge, PublicationRef,
-        ResourceBudget,
-    },
+    management::{CallOptions, InvokeRequest, OutcomeKnowledge, PublicationRef, ResourceBudget},
     network::{ClientConfig, ClientLimits, RpcClient},
     transaction::{
         self, CommandOutcome, CommandSelector, ExpectedVersion, InvokeCommandRequest,
@@ -71,13 +70,7 @@ async fn lost_committed_response_reports_unknown() {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {
             activation_id: Some(key.into()),
-            target: Some(InvocationTarget {
-                tenant,
-                service: "examples/transaction-java-aggregate".into(),
-                contract: "examples:transactional-aggregate/api@1.0.0".into(),
-                function: "update".into(),
-                route: Some("transaction-java-aggregate".into()),
-            }),
+            target: Some(phase4_aggregate::target(tenant, "update")),
             payload: br#"[{"delta":1,"reject":false}]"#.to_vec(),
             media_type: "application/vnd.latent.wit-values.v1+json".into(),
             budget: Some(ResourceBudget {
@@ -86,7 +79,7 @@ async fn lost_committed_response_reports_unknown() {
                 state_read_bytes: 4_194_304,
                 state_write_bytes: 2_097_152,
                 effect_count: 1,
-                wall_time_limit_millis: Some(120_000),
+                wall_time_limit_millis: Some(phase4_aggregate::wall_limit_millis()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -101,6 +94,39 @@ async fn lost_committed_response_reports_unknown() {
         retry_attempt: None,
     };
     let client = client();
+    if env::var("LSF_401_CANCEL_AFTER_DISPATCH").as_deref() == Ok("1") {
+        use latent_sdk::management::FailureCategory;
+
+        let options = CallOptions::default();
+        let early = client
+            .invoke_command_cancellable(request.clone(), options.clone(), std::future::ready(()))
+            .await
+            .expect_err("already cancelled before submission");
+        assert_eq!(early.transport.category, FailureCategory::LOCAL_CANCELLED);
+        assert_eq!(early.transport.outcome, OutcomeKnowledge::NOT_DISPATCHED);
+        assert_eq!(client.usage().sockets, 0);
+
+        let command = request.command.clone();
+        let preconditions = request.expected_versions.clone();
+        let late = client
+            .invoke_command_cancellable(
+                request,
+                options,
+                tokio::time::sleep(Duration::from_secs(5)),
+            )
+            .await
+            .expect_err("the response must be held until the caller cancels");
+        assert_eq!(late.transport.category, FailureCategory::LOCAL_CANCELLED);
+        assert_eq!(late.transport.outcome, OutcomeKnowledge::UNKNOWN);
+        assert!(late.transport.dispatched);
+        assert!(late.observed.is_none());
+        assert_eq!(late.identity.command, command);
+        assert_eq!(late.identity.expected_versions, preconditions);
+        retire(&client).await;
+        println!("CANCELLED_COMMIT_UNKNOWN");
+        println!("LOST_RESPONSE_UNKNOWN");
+        return;
+    }
     if env::var("LSF_401_DROP_AFTER_DISPATCH").as_deref() == Ok("1") {
         assert!(
             tokio::time::timeout(
@@ -176,6 +202,14 @@ async fn recover_original_commit_after_lost_response() {
 async fn fresh_query_after_commit() {
     let namespace = selector().namespace.expect("namespace");
     let minimum = unhex(&required("LSF_401_QUERY_MINIMUM_HEX"));
+    let count = env::var("LSF_401_QUERY_EXPECTED_COUNT").unwrap_or_else(|_| "2".into());
+    assert_eq!(
+        count
+            .parse::<u64>()
+            .expect("expected query count")
+            .to_string(),
+        count
+    );
     let expected = env::var("LSF_401_QUERY_EXPECTED_HEX")
         .ok()
         .filter(|value| !value.is_empty())
@@ -188,20 +222,14 @@ async fn fresh_query_after_commit() {
                     profile: Some(transaction::current_profile()),
                     invocation: Some(InvokeRequest {
                         activation_id: Some(format!("rust-sdk-fresh-query-{index}")),
-                        target: Some(InvocationTarget {
-                            tenant: namespace.tenant.clone(),
-                            service: "examples/transaction-java-aggregate".into(),
-                            contract: "examples:transactional-aggregate/api@1.0.0".into(),
-                            function: "query".into(),
-                            route: Some("transaction-java-aggregate".into()),
-                        }),
+                        target: Some(phase4_aggregate::target(namespace.tenant.clone(), "query")),
                         payload: b"[]".to_vec(),
                         media_type: "application/vnd.latent.wit-values.v1+json".into(),
                         budget: Some(ResourceBudget {
                             cpu_fuel: 1_000_000_000,
                             memory_bytes: 67_108_864,
                             state_read_bytes: 4_194_304,
-                            wall_time_limit_millis: Some(120_000),
+                            wall_time_limit_millis: Some(phase4_aggregate::wall_limit_millis()),
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -229,7 +257,7 @@ async fn fresh_query_after_commit() {
         let array = frame.as_array().expect("result frame");
         assert_eq!(array.len(), 1);
         let aggregate = &array[0]["ok"];
-        assert_eq!(aggregate["count"], "2");
+        assert_eq!(aggregate["count"].as_str(), Some(count.as_str()));
         let view_bytes: Vec<u8> =
             serde_json::from_value(aggregate["view-version"].clone()).expect("view bytes");
         assert_eq!(view_bytes, expected);

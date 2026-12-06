@@ -109,16 +109,11 @@ fn assert_stale_counter_merge(view: &ReadView, tenant: &TenantId, old: &Prepared
     assert_eq!(snapshot_bytes(&fresh), unchanged);
 }
 
-#[test]
-fn payload_reference_metadata_uses_one_tenant_and_does_not_recharge_payload_bytes() {
+fn result_reference() -> crate::payload_references::PayloadReference {
     use crate::payload_references::{
         LocalPayloadIdentity, PayloadOwner, PayloadOwnerKind, PayloadReference,
-        PreparedPayloadReferences,
     };
-    let mut fixture = Fixture::new();
-    let quotas = [quota("alpha")];
-    fixture.install(&quotas);
-    let reference = PayloadReference {
+    PayloadReference {
         owner: PayloadOwner {
             tenant: "alpha".into(),
             namespace: "business".into(),
@@ -138,7 +133,17 @@ fn payload_reference_metadata_uses_one_tenant_and_does_not_recharge_payload_byte
             size: 64,
             media_type: "application/octet-stream".into(),
         },
-    };
+    }
+}
+
+#[test]
+fn payload_reference_metadata_uses_one_tenant_and_does_not_recharge_payload_bytes() {
+    use crate::payload_references::PreparedPayloadReferences;
+
+    let mut fixture = Fixture::new();
+    let quotas = [quota("alpha")];
+    fixture.install(&quotas);
+    let reference = result_reference();
     let view = fixture.store().snapshot().unwrap();
     let plan = PreparedPayloadReferences::prepare(&view, &[(None, Some(reference))]).unwrap();
     let mut batch = AtomicBatch::default();
@@ -191,6 +196,57 @@ fn payload_reference_metadata_uses_one_tenant_and_does_not_recharge_payload_byte
         })
         .unwrap();
     assert!(census::verify(&fixture.store().snapshot().unwrap(), &quotas).is_err());
+}
+
+#[test]
+fn retiring_a_zero_owner_payload_head_refunds_one_tenant_metadata_row_after_reopen() {
+    use crate::payload_references::{
+        physical_owner_count, prepare_retired_head_removal, PreparedPayloadReferences,
+    };
+
+    let mut fixture = Fixture::new();
+    let quotas = [quota("alpha")];
+    fixture.install(&quotas);
+    let tenant = &quotas[0].tenant;
+    let snapshot = fixture.store().snapshot().unwrap();
+    let original = inspect(&snapshot, tenant).unwrap().unwrap().usage;
+    drop(snapshot);
+
+    let reference = result_reference();
+    for change in [
+        (None, Some(reference.clone())),
+        (Some(reference.clone()), None),
+    ] {
+        let view = fixture.store().snapshot().unwrap();
+        let mut batch = AtomicBatch::default();
+        PreparedPayloadReferences::prepare(&view, &[change])
+            .unwrap()
+            .append_to(&mut batch)
+            .unwrap();
+        prepare_update(&view, tenant, TenantDelta::default())
+            .unwrap()
+            .rebuild_batch(&mut batch)
+            .unwrap();
+        drop(view);
+        fixture.store().apply(batch).unwrap();
+    }
+    let view = fixture.store().snapshot().unwrap();
+    assert_eq!(
+        inspect(&view, tenant).unwrap().unwrap().usage.metadata_rows,
+        original.metadata_rows + 1
+    );
+    assert!(matches!(
+        prepare_retired_head_removal(&view, &reference.payload, 1),
+        Err(StoreError::Conflict)
+    ));
+    let retirement = prepare_retired_head_removal(&view, &reference.payload, 2).unwrap();
+    drop(view);
+    fixture.store().apply(retirement).unwrap();
+    fixture.reopen();
+    let view = fixture.store().snapshot().unwrap();
+    assert_eq!(inspect(&view, tenant).unwrap().unwrap().usage, original);
+    assert_eq!(physical_owner_count(&view, &reference.payload), Ok(None));
+    census::verify(&view, &quotas).unwrap();
 }
 
 #[test]

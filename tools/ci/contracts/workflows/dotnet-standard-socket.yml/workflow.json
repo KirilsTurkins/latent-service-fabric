@@ -1,0 +1,78 @@
+{
+  "kind": "workflow",
+  "policy": {
+    "concurrency": {
+      "cancel-in-progress": false,
+      "group": "dotnet-standard-socket-${{ github.event.pull_request.number || github.ref }}"
+    },
+    "name": "Signed standard .NET sockets",
+    "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/dotnet-guest/runtime/socket/**",
+          "sdk/dotnet-guest/runtime/closed_support.rs",
+          "sdk/dotnet-guest/runtime/http/quota.rs",
+          "sdk/dotnet-guest/tools/http-errors/**",
+          "sdk/dotnet-guest/tools/native-entropy/**",
+          "tools/toolchain-smoke/examples/dotnet_socket_runtime.rs",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/dotnet_capsule.py",
+          "tools/dotnet_guest/**",
+          "tools/rust_standard_tcp_node.py",
+          "tools/dotnet_standard_socket_node.py",
+          "tools/qualify_dotnet_standard_socket.py",
+          "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/qualify_dotnet_mailkit_host.py","tools/dotnet_mailkit_message_peer.py",
+          "wit/platform/network/**",
+          "wit/platform/network-nonblocking/**",
+          ".github/workflows/dotnet-standard-socket.yml"
+        ],
+        "types": [
+          "opened",
+          "synchronize",
+          "reopened",
+          "ready_for_review"
+        ]
+      },
+      "push": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          "sdk/dotnet-guest/runtime/socket/**",
+          "sdk/dotnet-guest/runtime/closed_support.rs",
+          "sdk/dotnet-guest/runtime/http/quota.rs",
+          "sdk/dotnet-guest/tools/http-errors/**",
+          "sdk/dotnet-guest/tools/native-entropy/**",
+          "tools/toolchain-smoke/examples/dotnet_socket_runtime.rs",
+          "tools/toolchain-smoke/Cargo.toml",
+          "tools/dotnet_capsule.py",
+          "tools/dotnet_guest/**",
+          "tools/rust_standard_tcp_node.py",
+          "tools/dotnet_standard_socket_node.py",
+          "tools/qualify_dotnet_standard_socket.py",
+          "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/qualify_dotnet_mailkit_host.py","tools/dotnet_mailkit_message_peer.py",
+          "wit/platform/network/**",
+          "wit/platform/network-nonblocking/**",
+          ".github/workflows/dotnet-standard-socket.yml"
+        ]
+      },
+      "workflow_dispatch": {}
+    },
+    "permissions": {
+      "contents": "read"
+    }
+  },
+  "requiredJobs": [
+    "signed-socket"
+  ],
+  "reviewReason": "Keep the signed standard socket workflow on its existing triggers and include the published MailKit workload and host-name source.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/dotnet-standard-socket.yml"
+}

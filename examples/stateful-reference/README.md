@@ -53,6 +53,30 @@ companion. The node's strict edit operation installs `deferredHttp` and
 `deferredEvent` with their own current staging and dispatch policies. Fresh
 query operations need neither provider setting.
 
+The Go capsule also imports the standalone monotonic clock, wall clock and
+random providers for its runtime. Install scoped bindings for `now-nanos`,
+`now-unix-millis` and `u64-value`. The C# capsule needs the monotonic clock's
+`now-nanos` binding. Scope these grants to the exact draft publication and its
+approved callers, including the read-only renderer caller. Include the same
+grants in that entity's browser conductor plan. See the
+[standalone provider configuration](../../docs/reference/standalone-providers.md)
+for the provider identity and binding fields.
+
+For each draft, the deployment helper can emit the runtime provider bindings,
+caller policies and deployment grants. Add `--runtime-language "$GuestLanguage"`,
+`--runtime-surface "$CompletedBuild/surface.json"` and `--runtime-providers
+runtime-providers.json` to the ordinary draft route command. The last file is
+the selected `configuredProviders` array from `latentd inspect-transaction-hosts`.
+Include one matching `examples` provider for each clock or randomness import.
+
+In each `runtimeAccess` entry, `hostBinding` describes the node configuration,
+`providerBinding` and `policy` are the documents to apply with `latent policy`,
+and `grant` belongs in the signed publication's deployment and conductor plan.
+The host binding name and `providerBinding` ID are `<deployment>-<facility>-runtime`,
+where the facility is `clockmonotonic`, `clockwall` or `random`. Configure these
+host bindings before the node first starts. The rules name the draft user and
+the internal read subject `ref-ssr-<draft-id>` and apply only to that publication.
+
 For the paired browser run, create Bob's project with `--draft-id bob` and a separate name such as
 `--name order-draft-c-bob`. Then sign both
 completed builds together with
@@ -84,7 +108,11 @@ the user explicitly finishes that command. After a proven technical abort,
 the user may explicitly retry the original command or finish it without retry;
 missing or invalid abort proof permits neither action. The client preserves all u64 bits,
 limits response bytes and request time, refuses foreign origins and clears
-private observations when current authority refuses access.
+private observations when current authority refuses access. If the tab reloads,
+the browser can recover the original command from its stored opaque key for
+that draft and result route. Request bytes and preconditions stay in memory.
+After reload the browser can recover and finish the command, and retry requires
+the original request to still be in memory.
 
 For effects returned with the original command, **Check effect status** performs
 an explicit read through the result route. Current `inspect-effect` permission
@@ -114,6 +142,24 @@ through the maintained operator workflow. Bind each query or edit grant to
 the exact draft ID in the installed operation's `entity` field. Namespace
 administration uses its own namespace-level scope.
 
+For an edit with both deferred effects, pass `--effect-bindings` a protected
+JSON file with `deferredHttp` and `deferredEvent` entries. Supply the actual
+provider ID and incarnation, credential reference, staging binding and policies,
+and dispatch binding and policies for each provider. JetStream also requires
+`dispatchAuthority` with `formatVersion` 1 and mode `signed-service-integration`.
+Use `--companion` from the assembled build, alongside both original
+requirements assets. The helper validates those assets against the companion,
+computes their exact `requirementsDigest` values, and attaches the two
+installations to the edit operation. The query requires its own read policy.
+
+Save `latentd inspect-configured-http-effects --config <node-config>` and
+`latentd inspect-configured-event-effects --config <node-config>` output to
+private files. Pass them as `--http-provider-inspection` and
+`--event-provider-inspection` to verify the selections before generating the
+plan. HTTP uses `endpointIncarnation`. JetStream uses `configurationDigest`
+with the `sha256:` prefix removed. Each inspection's
+`profile.idempotency_profile` must also match the signed requirements.
+
 Deploy the signed frontend as `stateful-reference` with the approved Angular
 renderer limits and one outbound request. Use the ordinary two control workers
 so the covered clock can renew during package verification. Keep two execution
@@ -142,10 +188,18 @@ pins the same draft entity and namespace incarnation as the signed edit operatio
 Approve its exact inbox custody before starting the consumer. A second delivery
 of the same stream sequence resolves the original command.
 
+For a retained technical abort, include the broker inspection's complete
+`latestDeliveryAbort` and your original `requestId` together under
+`approvedRetry` in the same protected `--inbox-binding` input. The helper
+carries that selector into the installed trigger. The node rechecks the
+original broker source, command fingerprint, aborted attempt and current
+authority when the matching sequence is redelivered. [Review an inbox retry](../../docs/testing/installed-transaction-recovery.md)
+
 `tools/check_stateful_reference.mjs` drives one frontend against the selected
 actual node backend. It checks SSR DOM reuse, the captured immutable client
-asset, submit/query freshness, stale-edit rejection, original lost-result
-recovery, stable-subject token rotation and same-tenant result refusal. Its
+asset, submit/query freshness, a stale storage precondition, recovery of the
+original committed and business-rejected replies, stable-subject token rotation
+and same-tenant result refusal. Its
 response-loss schedule obtains the node's actual terminal response and then
 aborts delivery; it creates no substitute browser response. The node conductor
 must attest each selected guest's admitted component/compiler/ABI identities
@@ -154,12 +208,15 @@ and actual command records before treating the browser receipt as qualification.
 `tools/run_stateful_reference_browser.py --inputs ../private-conductor.json
 --output ../browser-evidence` coordinates that journey on the preinstalled
 ordinary node. The private input uses schema
-`latent.stateful-reference.conductor-input.v1`, the declared single-backend or
-six-backend scope, the actual `latent` executable, protected operator/Alice client
+`latent.stateful-reference.conductor-input.v1`, the actual `latent` executable,
+protected operator/Alice client
 configurations, the pinned Node executable, and the browser inputs above. Each
 backend entry has its language and two `entities` entries, `alice` and `bob`;
 each supplies the ordinary assembled build directory, its actual admitted
 publication, result/state policy identities and exact installed deployment grants.
+Set the scope to `single-backend` for one language, `partial-backend-matrix` for
+two to five distinct languages, or `six-backend-matrix` for all six. The browser
+and conductor preserve the declared scope in their receipts.
 Apply those deployments and configure their state operations before starting the
 node. The conductor verifies each selected deployment and switches its HTTP
 triggers while the node retains the deployments captured at startup. It keeps

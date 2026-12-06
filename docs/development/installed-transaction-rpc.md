@@ -6,6 +6,10 @@ owner and protected store. `InvokeCommand` and `Query` use the normal activation
 lifecycle. `LookupCommand` and `LookupCommit` read original durable records on
 the reserved recovery lane without starting an activation or guest.
 
+The node rejects a mismatched Phase 4 profile before admitting work. A typed
+**incompatible-contract** refusal calls for a client and node with matching
+host ABI and preparation profile identities.
+
 Use the version-2 `state` member described by
 [the configuration schema](../../schemas/node-state.schema.json). Phase 4
 accounting, enforced supply-chain, audit and capability-policy owners are
@@ -15,6 +19,19 @@ namespace incarnation and result-read policy. The companion's formats are
 `lsf-wit-values-v1`. This slice accepts one explicit state grant/policy per
 selected deployment and preserves its operation narrowing. Additional grant
 constraints refuse until their adapter is implemented.
+
+After installing the state configuration with `createIfMissing` set to `true`,
+prepare the managed state and checkpoint directories in the stopped developer
+workspace.
+
+```bash
+latent-dev dev prepare-state-roots --workspace "$Workspace"
+```
+
+This command uses the selected workspace's installed native runtime and its
+protected configuration. It checks the current release and managed roots before
+creating directories. Configure the signed operation and current namespace
+permissions separately.
 
 The maintained guest builders include the exact captured `state-schema.json`
 and `transaction-profile.json` in the signed package. When a package carries a
@@ -52,8 +69,10 @@ Original-result lookup derives the default caller scope from the authenticated
 principal. A user requires current `read-result` permission; namespace and
 dispatcher administration require their existing operator permissions. Lookup
 preserves the original fingerprint, publication/schema, attempt, result and
-receipt. Explicit historical attempts read their real linked rows. A pending
-command is recovery-required and supplies no inferred abort proof. Policy
+receipt. Explicit historical attempts read their real linked rows. Lookup
+reports in-progress for a pending attempt with its exact registered node owner.
+A pending attempt without that owner reports recovery-required. Neither status
+supplies abort proof. Policy
 revocation, original deadlines and retention cutoffs remain enforced through
 the final response frame. Receipt-only lookup follows identity retention after
 payload expiry.
@@ -91,6 +110,10 @@ the installed namespace, exact service, contract, function and any configured
 route. Supply canonical WIT JSON values in the input file and the approved
 Phase 4 ceilings in a budget JSON file. The read budget must leave
 `stateWriteBytes` and `effectCount` at zero.
+Fresh queries prepay a 16 MiB native work allowance for the bounded read
+view, authorization and codecs. Commands prepay the larger work allowance that
+also covers state and intent staging. Both retain their original request,
+response and activation owners through physical retirement.
 
 ```bash
 latent --phase4 --output json transaction invoke \
@@ -124,6 +147,55 @@ chosen retry. The file contains `requestId` and `expectedAbort`, with `commandId
 `transactionId` and the exact padded base64 `ownerFence`. Keep the same original command ID,
 input and expectations and use a new request ID for the expressly approved
 retry. An ambiguous timeout or an unconfirmed cancellation supplies no fence.
+
+## Test a deployed command from the developer toolkit
+
+Select a `test-` workspace with the exact installed Phase 4 operation. In the
+project's scenario file, add `transactional-state` and `transactional-command`
+to the case's `requires` list and include its scope in `transactionCommand`.
+The following scope selects the `alice` entity, supplies the original absence
+precondition for `aggregate/count`, and expects one durable effect ID.
+
+```json
+{
+  "namespace": "transactional-aggregate",
+  "incarnation": "1",
+  "route": "transaction-rust-aggregate",
+  "entity": "alice",
+  "expectedVersions": [{"key": "KEY_BASE64", "absent": true}],
+  "expectedEffectCount": 1
+}
+```
+
+Replace `KEY_BASE64` with the output of `printf %s aggregate/count | base64`.
+Use the case's actual installed namespace, route, entity and operation. The
+optional `expectedEffectCount` checks the durable commit receipt. Provider
+acknowledgement can be checked separately. Run the named case explicitly.
+
+```bash
+latent-dev dev test --workspace test-stateful --environment node \
+  --allow-transaction-commands --select commit-change
+```
+
+The six packaged `transactional-aggregate` templates include the optional
+`transactional-aggregate-update` case for a fresh namespace with the exact
+signed JetStream staging and dispatch configuration. Run the optional
+`transactional-aggregate-reject` case against a fresh namespace before the
+update case. It expects a durable business rejection with no committed
+business state or effects, so the update still uses its original absence
+precondition. After the update commits, run
+`transactional-aggregate-0` to query the retained aggregate.
+
+To exercise a stale edit, keep the exact version from the original read in
+`expectedVersions` after another command changes that value. A command case with
+expected category `platform-failure` and code `state-conflict` requires a durable
+abort for the original attempt, with no business commit or new effects.
+
+The toolkit records a fresh client key, original target and request digests
+before submission. If a response is lost, the operation stays in the workspace
+journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
+original client key. Recovery issues a read against the retained command and
+keeps the operation pending when its disposition is still unknown.
 
 For the operational lookup sequence, use [transaction recovery](../operations/transaction-recovery.md).
 The [installed native recovery helper](../testing/installed-transaction-recovery.md)

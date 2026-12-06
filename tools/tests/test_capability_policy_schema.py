@@ -87,14 +87,14 @@ class CapabilityPolicySchemaTests(unittest.TestCase):
             expected[entry["interface"]] = operations
         # These independently enumerated host-domain labels are current policy
         # operations, never extra guest WIT imports or guest commit authority.
-        host_operations = {"commit", "read-result", "inspect-effect", "cancel-command",
+        host_operations = {"commit", "read-result", "read-delegated-result", "inspect-effect", "cancel-command",
                            "namespace-create", "namespace-inspect", "namespace-list",
                            "namespace-quiesce", "namespace-retire", "namespace-destroy", "namespace-recreate",
                            "namespace-snapshot", "namespace-inspect-restore", "namespace-restore",
                            "namespace-schema-migrate", "namespace-review-recovery", "namespace-resume",
                            "namespace-enroll-inbox-source",
                            "effect-plan", "effect-reconcile", "effect-redrive", "effect-terminate",
-                           "state-checkpoint", "purge-expired-payload"}
+                           "state-checkpoint", "purge-expired-payload", "reclaim-retired-payload"}
         self.assertTrue(expected["latent:state/key-value@0.2.0"].isdisjoint(host_operations))
         expected["latent:state/key-value@0.2.0"].update(host_operations)
         # The opt-in hostname interface charges the original stream capability.

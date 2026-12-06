@@ -12,9 +12,9 @@ mod state_management;
 pub use local_transaction::projection::response as project_transaction_completion;
 pub use local_transaction::{LocalTransactionRuntime, LocalTransactionServices};
 pub use state_management::{
-    DisabledStateMaintenanceClock, StateMaintenanceClock, StateManagementAdmission,
-    StateManagementBackend, StateManagementBinding, StateManagementRecoveryAdmission,
-    StateManagementReservation, StateManagementServices,
+    CommandRetentionStatus, DisabledStateMaintenanceClock, StateMaintenanceClock,
+    StateManagementAdmission, StateManagementBackend, StateManagementBinding,
+    StateManagementRecoveryAdmission, StateManagementReservation, StateManagementServices,
 };
 #[cfg(test)]
 mod retained_abort_fixture;
@@ -280,7 +280,7 @@ impl Phase4ServiceAdapter {
                 original_command_manager: None,
             })
             .await
-            .map_err(crate::invocation::platform_status)?;
+            .map_err(|error| public_error::status(error, &self.limits))?;
         owned
             .response
             .validate_association(&original)
@@ -310,9 +310,7 @@ fn validation_status(error: contract::ValidationError) -> Status {
         contract::ValidationError::Capacity => {
             Status::resource_exhausted("Phase 4 data exceeds configured limits")
         }
-        contract::ValidationError::UnsupportedProfile => {
-            Status::failed_precondition("unsupported Phase 4 profile")
-        }
+        contract::ValidationError::UnsupportedProfile => public_error::unsupported_profile(),
         contract::ValidationError::Shape | contract::ValidationError::Association => {
             Status::invalid_argument("invalid Phase 4 request")
         }

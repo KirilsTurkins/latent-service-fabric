@@ -16,6 +16,25 @@ complete terminal/pending native and packaged qualification. The
 describes native action inputs, original source identities, destination custody
 and retained acceptance limits.
 
+## Restart with retained state
+
+In a toolkit workspace, `dev down` stops the supervisor and leaves its private
+state in place. Start the same workspace with its original runtime selection
+and configuration. Keep the protected state, checkpoint, and audit history
+together when using a persistent Linux installation. [Workspace lifecycle](../development/windows-developer-workflow.md#implemented-controller-contracts)
+
+After a rootless upgrade refuses retained-state preflight, use the verified
+candidate bootstrap to run the still-selected original release as the original
+ordinary user. Set `LSF_ROOT` to the existing rootless installation directory.
+
+```bash
+python3 -I ./lsf-install.pyz run-local --directory "$LSF_ROOT" --original-after-refused-upgrade
+```
+
+Check the original node's authenticated readiness and keep the refused upgrade
+journal. Stop the original node cleanly before using `--resume` with the same
+verified candidate and profile. [Native upgrade and recovery](../../packaging/linux/INSTALL.md#reinstall-upgrade-and-recovery)
+
 ## Observe state store pressure
 
 Run `latent --config "$OperatorConfig" --output json node get "$NodeId"` and
@@ -26,6 +45,12 @@ The file length is an engine observation. Underlying filesystem space is a
 separate constraint. Ordinary retained bytes include the resident engine
 allocation. Accepted jobs keep their charge until their physical owners
 retire, even after a client disconnects.
+
+The engine refuses an ordinary value that exceeds the store's configured
+physical limit before staging its write. A recovery slot reserves work
+capacity. A recovery write still depends on the store's actual I/O and space.
+If the command response was lost, inspect its original identity before
+deciding what to do next.
 
 ## Run a command once
 
@@ -161,8 +186,16 @@ can recover the same disposition and settle it without another business edit.
 To inspect an earlier delivery after the broker has advanced, include its
 original `streamSequence` as a positive decimal string in the same request.
 The response includes the current `brokerProgress` and the selected sequence
-and disposition under `selectedDelivery`. An unconfirmed disposition requires
-review under the original identity.
+and disposition under `selectedDelivery`. The broker range comes from
+`streamFirstSequence`, `streamLastSequence` and `streamRetainedMessages`.
+`streamPosition` shows whether the selected sequence is before the retained
+range, within the observed range or beyond the observed end. A position within
+the range alone cannot confirm that an individual message is still available.
+The node holds a delivery outside that range before guest admission or
+acknowledgement. Resolve an unconfirmed disposition under its original
+identity. A retained expiry marker reports `retention-expired`. It confirms
+the identity was retired under an approved policy and supplies no settlement or
+replay authority.
 
 When JetStream is unavailable, use `inspect-inbox-delivery` with that binding
 and sequence. It reads the enrolled source's retained disposition from the node
@@ -176,9 +209,22 @@ development outbound-stream controls, the local service operator can send
 stops new pulls between poll steps while the current delivery finishes
 with its original owners.
 
+`inboxHoldCount` counts bindings with an observed unsettled delivery in the
+current configuration epoch. `inboxHolds` includes the most recent hold for up
+to the first 16 of those bindings in configuration order. Successful delivery
+on another binding leaves the observation available. Confirmed settlement of
+the same stream sequence clears it. These observations are local to the current
+node process. Use the inspection commands to check durable disposition and
+current broker progress, including after an `acknowledgement-unconfirmed` hold.
+
 An unconfirmed or pending outcome requires resolution under the original
 identity. Use the [explicit inbox retry procedure](../testing/installed-transaction-recovery.md#enroll-a-transactional-inbox-source)
 only when inspection returns the original durable technical-abort selector.
+If the exact delivery retained an `invalid-argument` technical abort and an
+operator has confirmed the input should be discarded, use
+[`review-inbox-poison`](../testing/installed-transaction-recovery.md#review-an-invalid-inbox-delivery).
+The returned review authorizes terminal acknowledgement on qualified redelivery.
+Check broker progress separately to confirm settlement.
 After restoring older history, complete its separate inbox reconciliation
 before resuming delivery.
 

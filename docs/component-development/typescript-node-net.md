@@ -6,6 +6,15 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+Sockets support `for await (const chunk of socket)`. Each pull returns an
+owned Buffer after the host acknowledges the copy. A peer half-close completes
+the iterator. Breaking a loop destroys the socket with `ABORT_ERR`. An
+underlying read error rejects the pending pull with the original error.
+All socket iterators in an activation share a limit of 16 pending consumer calls.
+The signed two-chunk exchange used 934,668,425 fuel and the early return used
+407,993,017 in a separate activation. Each used one connection.
+[Stock Node and signed measurements](../testing/evidence/typescript-socket-async-iteration-2026-12-05.json)
+
 The standard `net.isIP`, `net.isIPv4` and `net.isIPv6` functions classify
 numeric address text locally. Both import forms accept strict dotted IPv4,
 compressed and embedded IPv6, and the zone identifiers supported by the
@@ -67,6 +76,20 @@ pressure on the socket whose outgoing queue reached its high-water mark.
 The signed pair sent 65,535 bytes and one byte on separate sockets and
 observed the pressure clear before the first socket's write callback.
 [Component identity and observed socket states](../testing/evidence/typescript-socket-flow-state-2026-12-05.json)
+
+Use `cork()` to hold outgoing writes and `uncork()` to release them.
+`writableCorked` counts outstanding cork calls. The final `uncork()` releases
+queued writes in order. `end()` releases every outstanding cork and sends the
+queued bytes before the send half-close. Corked bytes and callbacks consume
+the same activation limits as other pending writes. A write already in
+progress can finish its original suffix while later writes remain corked.
+[Node writable stream API](https://nodejs.org/api/stream.html#writablecork)
+
+On Node 24.22.3 a loopback peer received zero bytes with four queued under a
+nested cork. Calling `end()` released all four. The signed client also
+flushed corked writes under the shared write limit. Its two peers received
+65,535 and one byte respectively.
+[Stock and signed socket results](../testing/evidence/typescript-socket-cork-2026-12-05.json)
 
 When backpressure clears, `drain` precedes the callback for the final write that
 emptied the buffer. Calling `end()` while that write is pending suppresses the
