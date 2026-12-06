@@ -145,11 +145,12 @@ precondition for `aggregate/count`, and expects one durable effect ID.
   "incarnation": "1",
   "route": "transaction-rust-aggregate",
   "entity": "alice",
-  "expectedVersions": [{"key": "YWdncmVnYXRlL2NvdW50", "absent": true}],
+  "expectedVersions": [{"key": "KEY_BASE64", "absent": true}],
   "expectedEffectCount": 1
 }
 ```
 
+Replace `KEY_BASE64` with the output of `printf %s aggregate/count | base64`.
 Use the case's actual installed namespace, route, entity and operation. The
 optional `expectedEffectCount` checks the durable commit receipt. Provider
 acknowledgement can be checked separately. Run the named case explicitly.

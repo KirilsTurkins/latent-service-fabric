@@ -1,6 +1,7 @@
 """Stage language-owned SDK recipes, pinned tools and maintained templates."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -237,11 +238,12 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                 if language == "go":
                     entries[-1]["requires"].append("random")
         if host_abi == TRANSACTION_HOST_ABI:
+            count_key = base64.b64encode(b"aggregate/count").decode("ascii")
             (directory / "tests/update-input.json").write_bytes(b'[{"delta":1,"reject":false}]')
             entries.append({**entries[0], "id": name + "-update", "function": "update", "required": False,
                             "input": "tests/update-input.json", "requires": ["transactional-state", "transactional-command"],
                             "transactionCommand": {**entries[0]["transactionQuery"],
-                                "expectedVersions": [{"key": "YWdncmVnYXRlL2NvdW50", "absent": True}],
+                                "expectedVersions": [{"key": count_key, "absent": True}],
                                 "expectedEffectCount": 1}})
             del entries[-1]["transactionQuery"]
         if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
