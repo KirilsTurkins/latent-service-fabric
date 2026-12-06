@@ -33,6 +33,10 @@ pub(super) enum Action {
         operation_id: String,
         file: File,
     },
+    InspectSnapshot {
+        operation_id: String,
+        file: File,
+    },
     InspectNamespace {},
     InspectPayloadOwners {
         digest: String,
@@ -351,7 +355,7 @@ impl Action {
 
     pub const fn purposes(&self) -> &'static [&'static str] {
         match self {
-            Self::Snapshot { .. } => &["namespace-snapshot"],
+            Self::Snapshot { .. } | Self::InspectSnapshot { .. } => &["namespace-snapshot"],
             Self::InspectPayloadOwners {
                 review_reclamation: true,
                 ..
@@ -387,7 +391,10 @@ impl Action {
     pub const fn reviewed_open(&self) -> bool {
         !matches!(
             self,
-            Self::Snapshot { .. } | Self::InspectRestore { .. } | Self::Restore { .. }
+            Self::Snapshot { .. }
+                | Self::InspectSnapshot { .. }
+                | Self::InspectRestore { .. }
+                | Self::Restore { .. }
         )
     }
     #[expect(
@@ -535,6 +542,10 @@ impl Action {
                 Ok(())
             }
             Self::Snapshot {
+                operation_id,
+                file: input,
+            }
+            | Self::InspectSnapshot {
                 operation_id,
                 file: input,
             } => {

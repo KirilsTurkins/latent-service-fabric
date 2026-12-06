@@ -189,6 +189,9 @@ pub(super) async fn execute(
         Action::Snapshot { operation_id, file } => {
             snapshot(store, Arc::clone(&codecs), operation_id, file).await
         }
+        Action::InspectSnapshot { operation_id, file } => {
+            inspect_snapshot(store, &codecs, operation_id, file).await
+        }
         Action::InspectRestore {
             file,
             destination_root,
@@ -686,6 +689,57 @@ async fn snapshot(
             "sourceDigest": digest(custody.digest),
         });
     }
+    Ok(report)
+}
+
+async fn inspect_snapshot(
+    store: &ProtectedStoreOwner,
+    codecs: &Arc<Codecs>,
+    operation: &str,
+    file: &File,
+) -> Result<serde_json::Value, PlatformError> {
+    let row = Arc::clone(codecs);
+    let current = Arc::clone(codecs);
+    let (snapshot, result) = awaited(
+        store
+            .open_snapshot_profile(
+                file_config(file),
+                Arc::clone(&codecs.original),
+                move |key, bytes| row.row(key, bytes),
+                Arc::new(move || current.check()),
+                codecs.authority.file_bytes,
+                latent_state::protected_store::ProtectedSnapshotProfile::SingleNamespace,
+            )
+            .map_err(protected)?,
+        codecs,
+    )
+    .await?;
+    let outcome = result.map_err(protected)?.map_err(snapshot_error);
+    let retired = retire(snapshot, codecs).await;
+    let receipt = outcome?;
+    let manifest = &receipt.manifest;
+    let [archived] = manifest.namespaces.as_slice() else {
+        return Err(storage(StoreError::Conflict));
+    };
+    let (namespace, _) = archived.decode().map_err(storage)?;
+    if manifest.metadata.operation_id != operation
+        || manifest.metadata.operator_id != codecs.authority.actor
+        || manifest.metadata.tenant != codecs.namespace.tenant.0
+        || manifest.source_store_identity != codecs.identity.encode()
+        || namespace.tenant != codecs.namespace.tenant
+        || namespace.id != codecs.namespace.id
+        || namespace.version.incarnation != codecs.namespace.version.incarnation
+    {
+        return Err(storage(StoreError::Conflict));
+    }
+    for artifact in &manifest.metadata.required_artifacts {
+        codecs.artifact(artifact).map_err(storage)?;
+    }
+    codecs
+        .fence("namespace-snapshot", || Ok(()))
+        .map_err(storage)?;
+    let mut report = with_retirement(snapshot_value(&receipt), retired);
+    report["action"] = "inspect-snapshot".into();
     Ok(report)
 }
 
