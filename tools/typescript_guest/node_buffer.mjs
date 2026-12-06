@@ -226,7 +226,10 @@ export class Buffer extends Uint8Array {
     start = Number(start); end = Number(end);
     start = Number.isNaN(start) || start < 0 ? 0 : Math.min(Math.trunc(start), this.length);
     end = Number.isNaN(end) || end < 0 ? 0 : Math.min(Math.trunc(end), this.length);
-    const view = this.subarray(start, Math.max(start, end));
+    if (end <= start) return '';
+    // A one-byte ASCII acknowledgement is already a complete UTF-8 scalar.
+    if (enc === 'utf8' && end === start + 1 && this[start] < 128) return String.fromCharCode(this[start]);
+    const view = this.subarray(start, end);
     if (enc === 'utf8') return new TextDecoder('utf-8', {ignoreBOM: true}).decode(view);
     if (enc === 'utf16le') {
       const units = new Uint16Array(Math.floor(view.length / 2));

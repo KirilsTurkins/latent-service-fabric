@@ -2,10 +2,9 @@
 // It observes the ORIGINAL native operations; it cannot mint a host owner.
 export function createNodeNetTransport(calls, target, inspect) {
   const apply = Reflect.apply, freeze = Object.freeze, E = Error;
-  const arrays = freeze({find: Array.prototype.find, indexOf: Array.prototype.indexOf,
+  const arrays = freeze({indexOf: Array.prototype.indexOf,
     splice: Array.prototype.splice, push: Array.prototype.push, slice: Array.prototype.slice,
     includes: Array.prototype.includes, some: Array.prototype.some});
-  const find = (values, predicate) => apply(arrays.find, values, [predicate]);
   const indexOf = (values, value) => apply(arrays.indexOf, values, [value]);
   const push = (values, value) => apply(arrays.push, values, [value]);
   const remove = (values, index) => apply(arrays.splice, values, [index, 1]);
@@ -17,6 +16,7 @@ export function createNodeNetTransport(calls, target, inspect) {
   const resolve = value => apply(promiseResolve, P, [value]);
   const react = (promise, yes, no) => apply(then, promise, [yes, no]);
   const dispose = Symbol.dispose || Symbol.for('dispose');
+  const noArguments = freeze([]);
   const slots = []; // Explicit two-Socket port ceiling, not an activation ledger.
   let returning; // Exact private owner spans accepted close and canonical return.
   let drain;
@@ -24,9 +24,11 @@ export function createNodeNetTransport(calls, target, inspect) {
   const rootKey = '__lsfNodeNetRootCheck';
   if (descriptor(target, rootKey)) throw failure('root-check-already-installed');
   const state = token => {
-    const item = find(slots, value => value.token === token);
-    if (!item) throw failure('foreign-or-retired-socket');
-    return item;
+    for (let i = 0; i < slots.length; ++i) {
+      const item = slots[i];
+      if (item.token === token) return item;
+    }
+    throw failure('foreign-or-retired-socket');
   };
   function poison(item, error, user = false) {
     item.unknown = true;
@@ -43,8 +45,8 @@ export function createNodeNetTransport(calls, target, inspect) {
     finally { --item.callbackTails; }
   }
   function maybeRetire(item) {
-    if (item.unknown || item.pending.length || item.chunks.length || item.callbackTails ||
-        item.externalTails || item.notification || !item.closed) return;
+    if (!item.closed || item.unknown || item.pending.length || item.chunks.length ||
+        item.callbackTails || item.externalTails || item.notification) return;
     const index = indexOf(slots, item);
     if (index < 0) throw failure('socket-registry-identity');
     remove(slots, index);
@@ -64,13 +66,13 @@ export function createNodeNetTransport(calls, target, inspect) {
     if (item.userFaulted || item.callbackTails || item.externalTails || item.progressing) return;
     item.progressing = true;
     try {
-      stopReady(item);
+      if (item.stop) stopReady(item);
       if (!item.callbackTails && !item.externalTails && item.afterTail)
-        apply(item.afterTail, item.receiver, []);
+        apply(item.afterTail, item.receiver, noArguments);
       // A drain listener can request destroy during the fixed progress hook.
       // Retire that tail, then deliver stop and one closing continuation.
-      if (stopReady(item) && !item.callbackTails && !item.externalTails && item.afterTail)
-        apply(item.afterTail, item.receiver, []);
+      if (item.stop && stopReady(item) && !item.callbackTails && !item.externalTails && item.afterTail)
+        apply(item.afterTail, item.receiver, noArguments);
     } catch (error) { poison(item, error, true); throw error; }
     finally { item.progressing = false; }
     maybeRetire(item);
@@ -81,6 +83,10 @@ export function createNodeNetTransport(calls, target, inspect) {
   }
   function advance(item, record) {
     if (!record.logicalDone || !record.borrowObserved || item.userFaulted) return;
+    // The logical result and physical borrow acknowledgement have both arrived.
+    // Stop skips precisely these completed operations. Keep an issued cancel
+    // promise until its own acknowledgement arrives.
+    if (item.callbackOnly && record.borrowDone && !record.borrowFailed) record.original = undefined;
     if (record.callback && !record.delivered) {
       record.delivered = true; record.tail = true;
       // User callbacks live OUTSIDE bookkeeping catches. A thrown value becomes
@@ -105,7 +111,11 @@ export function createNodeNetTransport(calls, target, inspect) {
     if (callback !== undefined && typeof callback !== 'function' ||
         item.unknown || item.pending.length >= 3 || item.closing && kind !== 'close')
       throw failure('operation-state');
-    const record = {kind, borrowed, callback, receiver, delivered: false, tail: false,
+    // The standard Socket consumes these records through fixed callbacks. Their
+    // pending flags are false until set by the original completion. A null
+    // prototype prevents application prototype changes from supplying flags.
+    const record = item.callbackOnly ? {__proto__: null, kind, borrowed, callback, receiver} :
+      {kind, borrowed, callback, receiver, delivered: false, tail: false,
       tailReturned: callback === undefined, logicalDone: false, logicalFailed: false,
       value: undefined, logicalFault: undefined, borrowObserved: false, borrowDone: false,
       borrowFailed: false, borrowFault: undefined, cancelIssued: false, cancelDone: false,
@@ -113,21 +123,24 @@ export function createNodeNetTransport(calls, target, inspect) {
     // Every callback/receiver/state slot exists BEFORE the original CAP start.
     push(item.pending, record);
     let original;
-    record.assertBorrowReleased = () => {
+    if (!item.callbackOnly) record.assertBorrowReleased = () => {
       if (record.borrowFailed) throw record.borrowFault;
       if (!record.borrowDone) {
         borrowFailure(item, record, failure('borrow-release-unconfirmed'));
         throw record.borrowFault;
       }
     };
-    record.cancel = () => {
+    if (!item.callbackOnly) record.cancel = () => {
       try { return original.cancel(); }
       catch (error) { poison(item, error); throw error; }
     };
-    try { original = apply(calls[kind], undefined, args); }
+    try {
+      original = apply(calls[kind], undefined, args);
+      if (item.callbackOnly) record.original = original;
+    }
     catch (error) { poison(item, error); throw error; }
     try {
-      record.promise = react(original.promise, value => {
+      const logical = react(original.promise, value => {
         try {
           if (kind === 'connect') { item.connection = value; item.connectDone = true; }
           if (kind === 'read' && value !== undefined) push(item.chunks, value);
@@ -135,7 +148,7 @@ export function createNodeNetTransport(calls, target, inspect) {
           record.value = value; record.logicalDone = true;
         } catch (error) { borrowFailure(item, record, error); record.logicalDone = true; }
         advance(item, record);
-        return value;
+        if (!item.callbackOnly) return value;
       }, error => {
         if (kind === 'connect') item.connectDone = true;
         if (kind === 'close') poison(item, error);
@@ -145,20 +158,24 @@ export function createNodeNetTransport(calls, target, inspect) {
         // Direct private controls still receive the original logical rejection.
         if (!callback) throw error;
       });
+      if (!item.callbackOnly) record.promise = logical;
     } catch (error) { poison(item, error); throw error; }
     try {
-      record.borrowSettlement = react(original.borrowReleased, () => {
+      const settled = react(original.borrowReleased, () => {
         record.borrowObserved = true; record.borrowDone = true;
         advance(item, record);
       }, error => {
         record.borrowObserved = true; borrowFailure(item, record, error);
         advance(item, record);
       });
+      if (!item.callbackOnly) record.borrowSettlement = settled;
     } catch (error) {
       record.borrowObserved = true; borrowFailure(item, record, error);
-      try { record.borrowSettlement = resolve(); }
+      try { if (!item.callbackOnly) record.borrowSettlement = resolve(); }
       catch { throw error; }
     }
+    // The standard Socket observes completion through its registered callback.
+    if (item.callbackOnly) return;
     return freeze({promise: record.promise, borrowSettlement: record.borrowSettlement,
       assertBorrowReleased: record.assertBorrowReleased, cancel: record.cancel});
   }
@@ -192,13 +209,13 @@ export function createNodeNetTransport(calls, target, inspect) {
       if (!returning || owner !== returning) throw failure('root-return-not-held');
       returning = undefined; drain = undefined;
     },
-    reserve(afterTail, receiver, prepare, listener) {
+    reserve(afterTail, receiver, prepare, listener, callbackOnly = false) {
       if (afterTail !== undefined && typeof afterTail !== 'function') throw failure('socket-progress');
       if (prepare !== undefined && typeof prepare !== 'function') throw failure('socket-setup');
       if (returning) throw failure('canonical-return-admission');
       if (slots.length >= 2) throw failure('socket-port-limit');
       const token = freeze({});
-      const item = {token, pending: [], chunks: [], connection: undefined,
+      const item = {token, callbackOnly, pending: [], chunks: [], connection: undefined,
         connecting: false, connectDone: false, closing: false, closed: false, unknown: false, terminalIntent: false,
         faulted: false, fault: undefined, userFaulted: false, afterTail, receiver, progressing: false,
         callbackTails: 0, externalTails: 0, notification: false, stop: undefined};
@@ -298,7 +315,7 @@ export function createNodeNetTransport(calls, target, inspect) {
       for (const record of pending) {
         if (record.logicalDone && record.borrowDone && !record.borrowFailed) continue;
         record.cancelIssued = true;
-        try { record.cancelPromise = record.cancel(); }
+        try { record.cancelPromise = item.callbackOnly ? record.original.cancel() : record.cancel(); }
         catch (error) { record.cancelFailed = true; record.cancelFault = error; poison(item, error); }
       }
       for (const record of pending) {

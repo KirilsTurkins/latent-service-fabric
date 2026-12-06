@@ -188,6 +188,31 @@ async function stopSocketIteration(port: number): Promise<string> {
   return 'node-net:async-iteration:break';
 }
 
+async function encodedSocket(port: number, iterate: boolean): Promise<string> {
+  const socket = new Socket().setEncoding('utf-8');
+  let received = '', acknowledged = false;
+  function consume(text: string): void {
+    if (typeof text !== 'string' || !text.length) throw new Error('node-net:text-type');
+    received += text;
+    if (!acknowledged) {
+      if (text !== 'A' || socket.bytesRead !== 2) throw new Error('node-net:text-first-window');
+      acknowledged = true;
+      socket.write('n');
+    }
+  }
+  const closed = new Promise<boolean>((resolve, reject) => {
+    socket.once('error', reject);
+    socket.once('close', resolve);
+  });
+  if (!iterate) socket.on('data', consume);
+  socket.connect(port, '127.0.0.1');
+  if (iterate) for await (const text of socket) consume(text);
+  if (await closed || received !== 'A\u20ac\ud83d\ude00\ufffd' || !socket.readableEnded ||
+      socket.readableEncoding !== 'utf8' || socket.readableLength !== 0 ||
+      socket.bytesRead !== 10 || socket.bytesWritten !== 1) throw new Error('node-net:text-end');
+  return iterate ? 'node-net:text:iterator' : 'node-net:text:events';
+}
+
 function classifyAddressLiterals(): string {
   const cases: [string, number][] = [
     ['0.0.0.0', 4], ['255.255.255.255', 4], ['127.00.0.1', 0], ['256.1.1.1', 0],
@@ -210,6 +235,7 @@ export const api = {
     if (mode === 10) return terminalWriteBudget(port);
     if (mode === 11) return iterateSocket(port);
     if (mode === 12) return stopSocketIteration(port);
+    if (mode === 13 || mode === 14) return encodedSocket(port, mode === 14);
     if (mode === 5 || mode === 6)
       return isPortReachable(port, {host: '127.0.0.1'}).then(reachable => 'node-net:published:' + reachable);
     if (!Number.isInteger(mode) || mode < 0 || mode > 4)

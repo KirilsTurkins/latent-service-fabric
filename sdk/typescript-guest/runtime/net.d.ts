@@ -14,24 +14,24 @@ export interface SocketError extends Error {
   nativeAcceptedPrefixBytes?: number; nativeMayHaveApplied?: boolean;
   cause?: unknown;
 }
-export interface SocketEvents {
-  connect: []; ready: []; data: [Buffer]; drain: []; end: []; finish: [];
+export interface SocketEvents<Chunk extends Buffer | string = Buffer> {
+  connect: []; ready: []; data: [Chunk]; drain: []; end: []; finish: [];
   error: [Error]; close: [boolean]; timeout: [];
 }
-export class Socket implements AsyncIterable<Buffer> {
-  [Symbol.asyncIterator](): AsyncIterableIterator<Buffer>;
+export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIterable<Chunk> {
+  [Symbol.asyncIterator](): AsyncIterableIterator<Chunk>;
   constructor(options?: SocketOptions);
   connect(options: TcpConnectOptions, listener?: () => void): this;
   connect(port: number | string, host?: string, listener?: () => void): this;
   connect(port: number | string, listener?: () => void): this;
-  on<K extends keyof SocketEvents>(event: K, listener: (...args: SocketEvents[K]) => void): this;
-  addListener<K extends keyof SocketEvents>(event: K, listener: (...args: SocketEvents[K]) => void): this;
-  once<K extends keyof SocketEvents>(event: K, listener: (...args: SocketEvents[K]) => void): this;
-  off<K extends keyof SocketEvents>(event: K, listener: (...args: SocketEvents[K]) => void): this;
-  removeListener<K extends keyof SocketEvents>(event: K, listener: (...args: SocketEvents[K]) => void): this;
+  on<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
+  addListener<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
+  once<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
+  off<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
+  removeListener<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
   removeAllListeners(event?: keyof SocketEvents): this;
   listenerCount(event: keyof SocketEvents): number;
-  emit<K extends keyof SocketEvents>(event: K, ...args: SocketEvents[K]): boolean;
+  emit<K extends keyof SocketEvents<Chunk>>(event: K, ...args: SocketEvents<Chunk>[K]): boolean;
   write(data: string | Uint8Array, callback?: (error?: Error) => void): boolean;
   write(data: string, encoding: BufferEncoding, callback?: (error?: Error) => void): boolean;
   end(callback?: () => void): this;
@@ -40,6 +40,8 @@ export class Socket implements AsyncIterable<Buffer> {
   destroy(error?: Error): this;
   cork(): void; uncork(): void;
   pause(): this; resume(): this; isPaused(): boolean;
+  setEncoding(encoding?: BufferEncoding | null): Socket<string>;
+  readonly readableEncoding: BufferEncoding | null;
   setTimeout(milliseconds: number, callback?: () => void): this;
   readonly connecting: boolean; readonly pending: boolean; readonly destroyed: boolean;
   readonly closed: boolean; readonly readable: boolean; readonly writable: boolean;

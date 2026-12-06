@@ -60,6 +60,82 @@ function fixture(overrides={}) {
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_encoded_data_and_iterators_match_node_across_incomplete_characters(self):
+        self.javascript("""
+const {StringDecoder} = await import('node:string_decoder');
+const chunks = [[0xef], [0xbb,0xbf,0x41,0xe2], [0x82], [0xac,0xf0,0x9f], [0x98,0x80],
+                [0xed,0xa0], [0x41,0xc0], [0xff], [0x3d,0xd8], [0,0xde,0xff], [0xe2,0x82]];
+async function exchange(encoding, parts, iterator) {
+ const reference = new StringDecoder(encoding), expected = [];
+ for (const part of parts) {
+   const value = reference.write(Uint8Array.from(part));
+   if (value) expected.push(value);
+ }
+ const last = reference.end();
+ if (last) expected.push(last);
+ let at = 0, drops = 0;
+ const f = fixture({read() {
+   if (at === parts.length) return settled(undefined);
+   return settled({part:parts[at++], [Symbol.dispose](){++drops}});
+ }, chunkBytes:chunk => settled(Uint8Array.from(chunk.part))});
+ const socket = new f.net.Socket(), got = [];
+ assert.equal(socket.readableEncoding, null);
+ assert.equal(socket.setEncoding(encoding), socket);
+ assert.equal(socket.readableEncoding, reference.encoding);
+ const closed = new Promise((ok,fail) => {socket.once('error',fail);socket.once('close',ok)});
+ if (!iterator) socket.on('data', value => got.push(value));
+ socket.connect(2525,'localhost');
+ if (iterator) for await (const value of socket) got.push(value);
+ await closed;
+ assert.deepEqual(got, expected, JSON.stringify([encoding,parts,iterator]));
+ assert.equal(socket.bytesRead, parts.reduce((n,x) => n+x.length,0));
+ assert.equal(drops, parts.length);
+ assert.equal(socket.readableLength, 0);
+ assert.equal(socket.readableEnded, true);
+}
+for (const name of ['UTF-8','ascii','binary','hex','base64','base64url','ucs-2'])
+ for (const iterator of [false,true]) await exchange(name,chunks,iterator);
+for (const bytes of [[0xc0,0xbf,0x61],[0xe2,0x28,0xa1],[0xed,0xa0,0x80],[0xf7,0x81,0xa3,0x8c],
+                     [0x3d,0xd8,0,0xde,0x41,0],[0xd8,0xd8,0x3d,0xd8,0xff]]) {
+ for (let split=1; split<bytes.length; ++split) {
+   const parts = [bytes.slice(0,split),bytes.slice(split)];
+   await exchange('utf8',parts,false);
+   await exchange('utf16le',parts,false);
+ }
+}
+const f=fixture(), sock=new f.net.Socket();
+for (const value of [false,3,'no-such-codec'])
+ assert.throws(()=>sock.setEncoding(value), cause=>cause.code==='ERR_UNKNOWN_ENCODING');
+assert.equal(sock.readableEncoding,null);
+for (const value of [null,undefined,'']) assert.equal(sock.setEncoding(value).readableEncoding,'utf8');
+""")
+
+    def test_paused_decoder_exposes_code_units_and_defers_terminal_text_until_resume(self):
+        self.javascript("""
+const available=deferred(), finish=deferred(), eofRead=deferred(); let reads=0;
+const f=fixture({read() {
+ ++reads;
+ if (reads===1) return settled(f.chunk);
+ eofRead.resolve(); return {promise:finish.promise,borrowReleased:Promise.resolve(),cancel(){return Promise.resolve()}};
+}, chunkBytes() {available.resolve();return settled(Uint8Array.from([0xf0,0x9f,0x98,0x80,0xe2]))}});
+const sock=new f.net.Socket();sock.pause();
+const trace=[],closed=new Promise((yes,no)=>{sock.on('error',no);sock.once('close',yes)});
+sock.once('connect',()=>sock.end());
+sock.on('data',value=>trace.push(value));sock.on('end',()=>trace.push('end'));
+sock.connect(2525,'localhost');await available.promise;
+for(let i=0;i<16&&!sock.readableLength;++i) await turn();
+assert.equal(sock.readableLength,5);sock.setEncoding('utf8');
+assert.equal(sock.readableLength,2);
+assert.throws(()=>sock.setEncoding('no-such-codec'),cause=>cause.code==='ERR_UNKNOWN_ENCODING');
+assert.equal(sock.readableEncoding,'utf8');assert.equal(sock.readableLength,2);
+sock.once('data',()=>sock.pause());sock.resume();await eofRead.promise;
+finish.resolve(undefined);
+for(let i=0;i<16&&!sock.readableLength;++i) await turn();
+assert.deepEqual(trace,['😀']);assert.equal(sock.readableLength,1);assert.equal(sock.readableEnded,false);
+sock.resume();await closed;
+assert.deepEqual(trace,['😀','�','end']);assert.equal(sock.bytesRead,5);assert.equal(reads,2);
+""")
+
     def test_address_classification_agrees_with_node_without_opening_a_socket(self):
         self.javascript("""
 const reference = await import('node:net');
