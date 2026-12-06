@@ -7,6 +7,23 @@
     },
     "name": "Execute ordinary Go SMTP and guest STARTTLS",
     "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          ".github/workflows/go-smtp-tls-runtime.yml",
+          "sdk/go-guest/runtime/published-smtp-conformance/**",
+          "tools/go_native_reference.py",
+          "tools/go_outside_smtp.py",
+          "tools/go_smtp_delivery_reference.py",
+          "tools/installed_smtp_tls_peer.py",
+          "tools/installed_smtp_rotation.py",
+          "tools/qualify_go_outside_smtp.py",
+          "tools/qualify_go_published_smtp.py",
+          "tools/qualify_installed_go_smtp.py"
+        ]
+      },
       "push": {
         "branches": [
           "feat/go-smtp-starttls-20261020",
@@ -64,7 +81,7 @@
   "requiredJobs": [
     "runtime"
   ],
-  "reviewReason": "Qualify the published v7 Go client with the existing signed reference and an explicitly selected standalone node using the same packaged component.",
+  "reviewReason": "Select matching changes to both the ordinary mail profiles and the shared journal reader used by the post-DATA observation.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }

@@ -20,7 +20,7 @@ if __package__ in (None, ''):
 from tools import go_outside_smtp, guest_runtime_grants, installed_smtp_current_generation
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
-from tools.installed_smtp_tls_peer import StartTlsPeer
+from tools.installed_smtp_tls_peer import DELIVERIES, MESSAGE, StartTlsPeer
 from tools.go_standard_http_node import ACTIVATION, audit_cleanup_ready, runtime_grants
 from tools.outbound_stream_adversarial import GatedSmtpPeer
 from tools.installed_smtp_rotation import adopt_generation, control_result, original_stream_operations, pending_rotation, signal_control
@@ -159,8 +159,8 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
 
 
 def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rotate_provider=False,
-        observe_current_provider=False, outside_module=None):
-    require(sum((guest_starttls, rotate_provider, observe_current_provider)) <= 1,
+        observe_current_provider=False, outside_module=None, guest_delivery=False):
+    require(sum((guest_starttls, rotate_provider, observe_current_provider, guest_delivery)) <= 1,
             'installed-smtp-one-peer-scenario-per-node')
     output = fresh(output)
     cli, node_binary, signer = (path.resolve(strict=True) for path in (cli, node_binary, signer))
@@ -200,7 +200,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
         selector = owners.enter_context(selectors.DefaultSelector())
         if rotate_provider:
             allowed = GatedSmtpPeer(selector, scenario='mutation')
-        elif guest_starttls:
+        elif guest_starttls or guest_delivery:
             allowed = StartTlsPeer(work / 'smtp-certificates')
         else:
             allowed = SmtpPeer(selector)
@@ -314,6 +314,35 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                         'installed-smtp-guest-verification-' + label)
             report['guestTls'] = {'serverName': allowed.server_name, 'endpointTransport': endpoint['transport'],
                                   'trust': 'explicit temporary public root', 'sessions': allowed.sessions}
+        if guest_delivery:
+            tls = {'serverName': allowed.server_name, 'rootPEM': allowed.root_pem}
+            for label, scenario, value in DELIVERIES:
+                allowed.next_delivery(scenario)
+                observe(label, allowed.port, [value], None, [1, 0], 6, tls)
+                session = report['cases'][-1]['peerSession']
+                committed = scenario != 'refuse-recipient'
+                expected_digest = hashlib.sha256(MESSAGE).hexdigest() if committed else None
+                require(session['version'] == 'TLSv1.3' and session['noop']
+                        and session['committedBytes'] == (len(MESSAGE) if committed else 0)
+                        and session['committedDigest'] == expected_digest
+                        and session['quit'] == session['acknowledged'] == (scenario == 'accept'),
+                        'installed-smtp-delivery-outcome-' + label)
+                if scenario == 'lose-reply':
+                    journal = original_stream_operations(client, 'smtp-' + label, intervals[-1][1],
+                        intervals[-1][2] + 1, max_pages=48, page_size=128)
+                    write_json(output / (label + '-audit.json'), journal)
+                    events = journal['events']
+                    attempts = {e['sequence']: e['operation'] for e in events if e['kind'] == 'attempt'}
+                    outcomes = [e for e in events if e['kind'] == 'outcome']
+                    require(len(attempts) == len(outcomes) and {e['attemptSequence'] for e in outcomes} == set(attempts)
+                            and all(attempts[e['attemptSequence']] == e['operation']
+                                    and int(e['sequence']) > int(e['attemptSequence'])
+                                    and e['result'] == 'AUDIT_OPERATION_RESULT_COMMITTED' for e in outcomes)
+                            and sum(e['operation'] == 'connect' for e in outcomes) == 1
+                            and sum(e['operation'] == 'close' for e in outcomes) == 1
+                            and {'write', 'read'} <= set(attempts.values()) and journal['scopeUnknownOutcomes'] == 0,
+                            'installed-smtp-original-delivery-operations')
+                    report['lostDeliveryJournal'] = journal
         usage = operator('inspect', *arguments, '--deployment', target['name'])['nodeUsage']
         require(not usage['unavailable'] and int(usage['counters']['stream_owners']) == 0
                 and int(usage['streamQuarantinedConnections']) == 0, 'installed-smtp-retirement')
@@ -353,10 +382,12 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, required=True, type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--guest-starttls', action='store_true')
+    modes.add_argument('--guest-delivery', action='store_true')
     modes.add_argument('--rotate-provider', action='store_true')
     modes.add_argument('--observe-current-provider', action='store_true')
     parser.add_argument('--outside-module', help='verify the captured external module at this coordinate')
     args = parser.parse_args()
     print(run(args.fixture, args.cli, args.node, args.signer, args.output,
               guest_starttls=args.guest_starttls, rotate_provider=args.rotate_provider,
-              observe_current_provider=args.observe_current_provider, outside_module=args.outside_module)['status'])
+              observe_current_provider=args.observe_current_provider, outside_module=args.outside_module,
+              guest_delivery=args.guest_delivery)['status'])

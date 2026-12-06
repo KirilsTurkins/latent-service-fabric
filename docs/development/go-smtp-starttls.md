@@ -150,3 +150,17 @@ publication and provider generation for revocation. A revoked idle connection
 closes without another guest request. New calls and physical I/O continue to
 use the final admission fence. This lets a guest handshake obtain system
 entropy while a separate idle connection check is running.
+
+## Delivery from outside Go modules
+
+The installed outside-module qualification runs the original `go-smtp` SendMail
+path from two independently captured modules. Each build starts its RxGo worker
+and backoff timer before connecting. The stock Linux executable and the signed
+component use the same library sources and an explicit public root.
+
+The peer accepts one 56-byte message, rejects a recipient before DATA, then
+commits a second message and closes before returning the final reply. An
+explicit fresh invocation delivers another message. Each invocation uses one
+connection. The frozen audit pairs the original read, write, connect and close
+operations for the lost reply. The peer records commitment even when the
+published client returns an error. [Stock, signed and peer results](../testing/evidence/go-installed-smtp-delivery-2026-12-06.json)

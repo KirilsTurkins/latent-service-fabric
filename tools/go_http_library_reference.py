@@ -7,11 +7,8 @@ import sys
 import tempfile
 import time
 
-from tools.application_dependencies import prepare
-from tools.application_dependency_store import directory_files
-from tools.build_observation import build_environment
 from tools.build_process import run_bounded
-from tools.go_application_dependencies import configure
+from tools.go_native_reference import native_environment
 from tools.guest_dependency_inputs import capture_source
 from tools.phase2_operator_process import require, write_json
 from tools.phase3_resource_identity import file_identity
@@ -102,18 +99,7 @@ def observe(app: Path, go: Path, output: Path, *, deadline: float, include_malfo
         with tempfile.TemporaryDirectory(prefix='lsf-go-http-native-reference-') as temporary:
             root = Path(temporary)
             work = root/'project'; work.mkdir()
-            for name, data in observed.files.items():
-                path = work/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
-            closure = prepare(observed.dependency_root, work, root, 'go')
-            require(closure is not None, 'go-http-native-reference-captured-closure-required')
-            selected = configure(closure, work)
-            for name, data in directory_files(Path(selected['downloadCache'])).items():
-                path = root/'modules/cache/download'/name
-                path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
-            environment = build_environment(root)
-            environment.update(GOTOOLCHAIN='local', GOWORK='off', GOENV='off', CGO_ENABLED='0',
-                GOOS='linux', GOARCH='amd64', GOCACHE=str(root/'cache'), GOMODCACHE=str(root/'modules'),
-                GOPROXY='off', GOSUMDB='off', GONOPROXY='none', GONOSUMDB='none', GOPRIVATE='', GOFLAGS='-mod=readonly')
+            closure, selected, environment = native_environment(observed, work, root)
             def command(arguments, maximum):
                 remaining = min(maximum, deadline-time.monotonic())
                 require(remaining > 0, 'go-http-native-reference-original-deadline')

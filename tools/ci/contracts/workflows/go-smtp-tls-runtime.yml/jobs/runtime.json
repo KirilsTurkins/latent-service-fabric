@@ -1,12 +1,14 @@
 {
   "definition": {
+    "if": "github.event_name != 'pull_request' || !github.event.pull_request.draft",
     "name": "Actual ordinary SMTP and verified guest TLS over declared TCP",
     "runs-on": "ubuntu-24.04",
     "steps": [
       {
         "uses": "actions/checkout",
         "with": {
-          "persist-credentials": false
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
         }
       },
       {
@@ -20,7 +22,7 @@
         "run": "python3 -m pip install -r tools/requirements.lock"
       },
       {
-        "if": "${{ github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}",
+        "if": "${{ github.event_name == 'pull_request' || github.ref_name == 'feat/go-published-smtp-v7-20261110' || github.ref_name == 'fix/go-smtp-reference-pin-20261110' || github.ref_name == 'test/go-smtp-lost-reply-20261110' || (github.event_name == 'workflow_dispatch' && (inputs.program == 'published' || inputs.program == 'published-lost-reply')) }}",
         "name": "Install captured Go compiler namespace for published client",
         "run": "sudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n"
       },
@@ -57,10 +59,10 @@
           "CARGO_BUILD_JOBS": "2",
           "CARGO_INCREMENTAL": "0",
           "CARGO_PROFILE_DEV_DEBUG": "0",
-          "REQUESTED_PROFILE": "${{ inputs.profile }}",
-          "REQUESTED_PROGRAM": "${{ inputs.program }}"
+          "REQUESTED_PROFILE": "${{ github.event_name == 'pull_request' && 'v7' || inputs.profile }}",
+          "REQUESTED_PROGRAM": "${{ github.event_name == 'pull_request' && 'published' || inputs.program }}"
         },
-        "if": "inputs.qualify-installed-smtp || inputs.qualify-outside-smtp",
+        "if": "github.event_name == 'pull_request' || inputs.qualify-installed-smtp || inputs.qualify-outside-smtp",
         "name": "Build the selected standalone node and package tools",
         "run": "test \"$REQUESTED_PROFILE\" = v7\ntest \"$REQUESTED_PROGRAM\" = published\ncargo build --locked -p latentd --features development-outbound-streams --bin latentd\ncargo build --locked -p latent --bin latent -p latent-policy --example capsule_authoring -p latent-packaging --example package --example capsule_contracts\ninstall -d -m 700 \"$RUNNER_TEMP/go-smtp-installed-tools\"\ninstall -m 755 target/debug/{latent,latentd} target/debug/examples/{capsule_authoring,package,capsule_contracts} \"$RUNNER_TEMP/go-smtp-installed-tools/\"\n"
       },
@@ -70,6 +72,7 @@
           "LSF_GO_SMTP_TLS_DISPATCH_PROGRAM": "${{ inputs.program }}",
           "QUALIFY_INSTALLED_SMTP": "${{ inputs.qualify-installed-smtp }}"
         },
+        "if": "github.event_name != 'pull_request'",
         "name": "Compile ordinary SMTP guest TLS then execute one targeted signed harness",
         "run": "options=()\nif [ \"$QUALIFY_INSTALLED_SMTP\" = true ]; then\n  options+=(--standalone-packager \"$RUNNER_TEMP/go-smtp-installed-tools/package\")\nfi\npython3 tools/qualify_go_smtp_tls_runtime.py --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" --source-commit \"${{ github.sha }}\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime\" --workflow-selection \"${options[@]}\"\n"
       },
@@ -89,9 +92,12 @@
         "run": "python3 -B tools/qualify_installed_go_smtp.py --fixture \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture\" \\\n  --cli \"$RUNNER_TEMP/go-smtp-installed-tools/latent\" --node \"$RUNNER_TEMP/go-smtp-installed-tools/latentd\" \\\n  --signer \"$RUNNER_TEMP/go-smtp-installed-tools/capsule_authoring\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/rotation\" --rotate-provider\n"
       },
       {
-        "if": "inputs.qualify-outside-smtp",
+        "env": {
+          "WORKFLOW_EVENT": "${{ github.event_name }}"
+        },
+        "if": "github.event_name == 'pull_request' || inputs.qualify-outside-smtp",
         "name": "Capture the private Go SMTP client at two coordinates and build after source removal",
-        "run": "python3 -B tools/qualify_go_outside_smtp.py --native \"$RUNNER_TEMP/go-smtp-installed-tools\" --output \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" --reviewed-project \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project\""
+        "run": "set -euo pipefail\noptions=()\nif [ \"$WORKFLOW_EVENT\" != pull_request ]; then\n  options+=(--reviewed-project \"$RUNNER_TEMP/go-smtp-tls-runtime/fixture/project\")\nfi\npython3 -B tools/qualify_go_outside_smtp.py --native \"$RUNNER_TEMP/go-smtp-installed-tools\" \\\n  --reference-go \"$RUNNER_TEMP/go-smtp-tls-tools/go/bin/go\" \\\n  --output \"$RUNNER_TEMP/go-smtp-tls-runtime/outside\" \"${options[@]}\"\n"
       },
       {
         "if": "always()",
@@ -99,8 +105,8 @@
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
-          "name": "go-smtp-tls-runtime-${{ github.sha }}",
-          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/current-generation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
+          "name": "go-smtp-tls-runtime-${{ github.event.pull_request.head.sha || github.sha }}",
+          "path": "${{ runner.temp }}/go-smtp-tls-runtime/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/standalone/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/rotation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/result.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*-stock.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*-signed/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/outside/*/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/*.log\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-TLS-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/GO-SMTP-PUBLISHED-COMPILE.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/PUBLISHED-FAILED.json\n${{ runner.temp }}/go-smtp-tls-runtime/current-generation/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.mod\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go.sum\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/go-resolved.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/latent.dependencies.lock.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/project/dependency-inputs/objects/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/*.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/authoring/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/go-runtime-transformations.json\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/logs/**\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wasm\n${{ runner.temp }}/go-smtp-tls-runtime/fixture/build/component.wit\n",
           "retention-days": 7
         }
       }
@@ -109,7 +115,7 @@
   },
   "jobId": "runtime",
   "kind": "job",
-  "reviewReason": "Verify guest STARTTLS, provider rotation, and independently captured outside Go modules using the verified public-module downloads from the same run.",
+  "reviewReason": "On matching Go mail changes, use one installed node build for both captured package identities and compare each signed result with stock Go. Preserve the existing standalone, reference and rotation dispatch controls.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/go-smtp-tls-runtime.yml"
 }
