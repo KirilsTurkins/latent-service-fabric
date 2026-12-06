@@ -143,7 +143,10 @@ the report keeps the stream sequence and delivery count. It shows
 `recovery-required` and `not-sent`. A broker refusal before any delivery reports
 zero for the sequence and delivery count. The standalone node includes the last
 observation in its local shutdown status, with sequence and generation encoded
-as decimal strings.
+as decimal strings. For an observed transactional pull, `deliveryAllowanceRemaining`
+records the configured delivery allowance left for that consumer and sequence.
+Zero means the observed count reached the configured limit. An authenticated
+broker inspection also reports the qualified consumer's `maximumDeliveries`.
 It contains no payload, broker diagnostic string or secret. An empty poll does not
 erase it. A sequence of failures requires external observation; this slot is not
 a durable event log. Consumer delivery exhaustion remains observable in the broker

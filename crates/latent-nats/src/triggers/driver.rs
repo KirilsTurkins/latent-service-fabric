@@ -61,6 +61,7 @@ impl NatsTriggers {
                 trigger_index: index,
                 stream_sequence: 0,
                 delivery_count: 0,
+                delivery_allowance_remaining: None,
                 route_generation: 0,
                 terminal: TriggerTerminal::Rejected,
                 recovered_terminal: false,
@@ -154,6 +155,11 @@ impl NatsTriggers {
             return Ok(None);
         };
         let route_generation = reservation.revision().route_generation.0;
+        let delivery_allowance_remaining = binding.transaction.as_ref().map(|_| {
+            self.config
+                .maximum_deliveries
+                .saturating_sub(identity.delivery)
+        });
         let captured = async {
             if binding.transaction.is_none() {
                 return Ok(None);
@@ -257,6 +263,7 @@ impl NatsTriggers {
                 trigger_index: index,
                 stream_sequence: identity.sequence,
                 delivery_count: identity.delivery,
+                delivery_allowance_remaining,
                 route_generation,
                 terminal,
                 recovered_terminal: false,
@@ -339,6 +346,7 @@ impl NatsTriggers {
             trigger_index: index,
             stream_sequence: identity.sequence,
             delivery_count: identity.delivery,
+            delivery_allowance_remaining,
             route_generation,
             terminal,
             recovered_terminal,
@@ -366,6 +374,11 @@ impl NatsTriggers {
             trigger_index: index,
             stream_sequence: identity.sequence,
             delivery_count: identity.delivery,
+            delivery_allowance_remaining: Some(
+                self.config
+                    .maximum_deliveries
+                    .saturating_sub(identity.delivery),
+            ),
             route_generation,
             terminal: TriggerTerminal::RecoveryRequired,
             recovered_terminal: false,
