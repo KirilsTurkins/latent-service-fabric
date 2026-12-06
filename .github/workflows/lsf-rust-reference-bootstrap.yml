@@ -13,46 +13,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.2
         with:
           persist-credentials: false
-      - name: Retain the published crate and its registry checksum
+      - name: Retain the exact source tree for native source-reference controls
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/timer-source"
-          curl --fail --location --retry 2 --max-time 60 https://static.crates.io/crates/futures-timer/futures-timer-3.0.4.crate -o "$RUNNER_TEMP/timer-source/futures-timer-3.0.4.crate"
-          curl --fail --location --retry 2 --max-time 60 https://index.crates.io/fu/tu/futures-timer -o "$RUNNER_TEMP/timer-source/registry-index.jsonl"
-          python3 - "$RUNNER_TEMP/timer-source" <<'PY'
-          import hashlib, json, pathlib, subprocess, sys, tarfile
-          root = pathlib.Path(sys.argv[1])
-          rows = [json.loads(line) for line in (root / 'registry-index.jsonl').read_text().splitlines()]
-          row, = [row for row in rows if row['vers'] == '3.0.4']
-          assert not row['yanked']
-          assert hashlib.sha256((root / 'futures-timer-3.0.4.crate').read_bytes()).hexdigest() == row['cksum']
-          (root / 'selected-registry-record.json').write_text(json.dumps(row, indent=2) + '\n')
-          names = subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0')
-          selected = [name for name in names if name and (
-              name.startswith(('sdk/', 'wit/', 'schemas/')) or
-              (name.startswith('tools/') and name.endswith(('.py', '.json', '.toml', '.lock', '.rs', '.wit', '.wat', '.md'))) or
-              name in ('rust-toolchain.toml', 'Cargo.toml', 'Cargo.lock', 'rustfmt.toml'))]
-          assert sum(pathlib.Path(name).stat().st_size for name in selected) < 64 * 1024 * 1024
-          with tarfile.open(root / 'implementation-inputs.tar.gz', 'w:gz') as archive:
-              for name in selected:
-                  archive.add(name, recursive=False)
-          print(json.dumps({'registry': row, 'implementationInputs': selected}, indent=2))
-          PY
-      - name: Retain pinned native source-reference tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup toolchain install 1.97.1 --profile minimal --component rustfmt
-          sysroot="$(rustup run 1.97.1 rustc --print sysroot)"
-          rustup run 1.97.1 rustc -vV > "$RUNNER_TEMP/timer-source/native-rustc.txt"
-          tar -C "$sysroot" -czf "$RUNNER_TEMP/timer-source/native-reference-tools.tar.gz" bin/rustc bin/rustfmt lib
+          git rev-parse HEAD > "$RUNNER_TEMP/timer-source/source-commit.txt"
+          git rev-parse HEAD^{tree} > "$RUNNER_TEMP/timer-source/source-tree.txt"
+          git archive --format=tar.gz HEAD > "$RUNNER_TEMP/timer-source/implementation-inputs.tar.gz"
+          sha256sum "$RUNNER_TEMP/timer-source/implementation-inputs.tar.gz" > "$RUNNER_TEMP/timer-source/source-checksum.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: futures-timer-published-source-${{ github.sha }}
+          name: timer-source-snapshot-${{ github.sha }}
           path: ${{ runner.temp }}/timer-source
           if-no-files-found: error
           retention-days: 1
