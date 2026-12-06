@@ -1,0 +1,221 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "568f4ab517548c9502afa832ea6d21c0374d553e",
+  "topicBase": "e438574db22ebb697ed733098b5c6e6ffd09cba6",
+  "developmentBase": "e563e770738a0b365ef688aff8a55eeb138216a5",
+  "release": "curl-8.23.0",
+  "profile": "c-stream-nonblocking-stdio-v2",
+  "scenario": "Two real pthreads each own a blocking libcurl easy handle. The peers observe both requests before sending replies. Each peer has a separate granted port.",
+  "sources": {
+    "crates/latent-audit/src/durable/worker.rs": {
+      "sha256": "sha256:b0d238dfc5249559a1d3b5b6c5dd985ce32f342f9f662cd0fafbfb7e01e0848e",
+      "bytes": 31362
+    },
+    "crates/latent-audit/src/durable/worker/critical.rs": {
+      "sha256": "sha256:32f3c21511072d6b7d5f76abef93e1ff10830b52583c4b1e98caad48c15dc62c",
+      "bytes": 13307
+    },
+    "crates/latent-audit/src/durable/worker/control_tests.rs": {
+      "sha256": "sha256:74f0afc2f2a33e3227a193d5cc335c22b6cd6bc9361fc269ce552370023543eb",
+      "bytes": 19970
+    },
+    "tools/fixtures/c-libcurl/main.c": {
+      "sha256": "sha256:4d4ca99233c2f2c9bbb0d57acd5b05fbd9f2853d9322e90abac56f8ade4db137",
+      "bytes": 12783
+    },
+    "tools/fixtures/c-libcurl/threaded-http.h": {
+      "sha256": "sha256:eb832020091a2112dadb491171e3572278d45af53afdfee6c141447bccf9291d",
+      "bytes": 4551
+    },
+    "tools/fixtures/c-libcurl/upload-reference.c": {
+      "sha256": "sha256:6e7a5ad1668f63569990844181f421eeb94f46c62ad93924b6098746eeab6b5b",
+      "bytes": 1175
+    },
+    "tools/c_libcurl_multi_http.py": {
+      "sha256": "sha256:fe7e0f5106a7f963ebdda08774e92211c63eaca98d34a10d02393ef2669a2313",
+      "bytes": 4737
+    },
+    "tools/c_libcurl_fixture.py": {
+      "sha256": "sha256:7e1999706b7e9c3ef3f136c393ac4f2f5a525676ff0054856e38d54c0af5510f",
+      "bytes": 6998
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:b274ee905a8671713d7f0d0acb4c0297bd69c7b1b2073a455985f4987db63eea",
+      "bytes": 22267
+    }
+  },
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fe37c6336f946c870622496def0a04ea61ccaed8034a6a26f4170cc43c8a18cb",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:83c66a22669c3b5281b36f2d9fc39ee919aeeea376e1b3baadba5e12077bb408",
+    "compileCommandsDigest": "sha256:d7c08aeaa808509efb0f82acb233a6c9759561505580630723f70ee7bee427b1",
+    "translationUnits": 195,
+    "lockDigest": "sha256:bb3ef1e80d34bc2c3f3d0eb1699e58efe73e8edc80feca4fc835bc033ceb3323"
+  },
+  "component": {
+    "sha256": "sha256:e5344bad41695c5d6155073618fccd492dc5d6fdcc0c1a4d1c771f25cd857634",
+    "bytes": 820143
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:4a46e1329b0d74a78b32673065a1b57169dc8fc02e1fb0cab5316b66cdd5cbf2",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:b3472044d71ef694704f9f1e41b9c2b53477e6b9b2404cbdcb33e1cce3fe3e86",
+      "bytes": 220722464
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:b5680bb2a65e23e6eba786be5d40d3f0b47a088a2eb83ef029e9f88112e153dc",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:25f3c22242628aefa69fc83dfb99670a03f236c166411e53d17dea4604d9129b",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:737e1c14adeba64a6a575a147d4ac98359d6ed2dbdf39cbee67cb663721bbbb7",
+      "bytes": 29384824
+    }
+  },
+  "stockLibrary": {
+    "sha256": "sha256:baaec19f00c8669bab057ab090fcfe9ffe75b5d00b7c9f9cc7d1f56bfaedbf54",
+    "bytes": 1779956
+  },
+  "stockExecutable": {
+    "sha256": "sha256:3faef92b6e34d0807e75599b9e3622c65eb790d977018f39bf7bb830f816b295",
+    "bytes": 899592
+  },
+  "cases": [
+    {
+      "case": "pthread-two-blocking-easy",
+      "stockAndSignedValue": "fast-0-201-fast/held-0-200-slow",
+      "wire": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      },
+      "cpuFuel": 992721,
+      "peakMemoryBytes": 7877718,
+      "wallTimeMicros": 594395
+    },
+    {
+      "case": "pthread-callback-refusal",
+      "stockAndSignedValue": "fast-23-201-fast/held-0-200-slow",
+      "wire": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      },
+      "cpuFuel": 972000,
+      "peakMemoryBytes": 7877670,
+      "wallTimeMicros": 512112
+    },
+    {
+      "case": "pthread-partial-body",
+      "stockAndSignedValue": "fast-0-201-fast/held-18-200-slow",
+      "wire": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      },
+      "cpuFuel": 988155,
+      "peakMemoryBytes": 7877456,
+      "wallTimeMicros": 601832
+    },
+    {
+      "case": "pthread-fresh-pair",
+      "stockAndSignedValue": "fast-0-201-fast/held-0-200-slow",
+      "wire": {
+        "contacts": 2,
+        "requests": [
+          "fast",
+          "held"
+        ],
+        "bothRequestsBeforeReplies": true,
+        "fastClosedFirst": true,
+        "heldBodyBytes": 4
+      },
+      "cpuFuel": 992741,
+      "peakMemoryBytes": 7877382,
+      "wallTimeMicros": 610336
+    }
+  ],
+  "beforeFix": {
+    "guestResult": [
+      {
+        "ok": "fast-43-0-/held-43-0-"
+      }
+    ],
+    "contacts": 2,
+    "requests": [
+      "held"
+    ],
+    "committed": {
+      "connect": 2,
+      "ready": 7,
+      "write": 1,
+      "read": 2,
+      "close": 1
+    },
+    "unknown": {
+      "ready": 1
+    }
+  },
+  "afterFix": {
+    "guestResult": [
+      {
+        "ok": "fast-0-201-fast/held-0-200-slow"
+      }
+    ],
+    "contacts": 2,
+    "requests": [
+      "held",
+      "fast"
+    ],
+    "committed": {
+      "connect": 2,
+      "ready": 11,
+      "write": 2,
+      "read": 6,
+      "close": 2
+    },
+    "unknown": {}
+  },
+  "controls": {
+    "signedCases": 35,
+    "allowedContacts": 42,
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "auditUnitTests": 90
+  },
+  "activationMemoryBytes": 33554432,
+  "outboundRequestBudgetPerPair": 2,
+  "limits": [
+    "One active dial per provider destination. Simultaneous initial dials to the same endpoint can return CURLE_COULDNT_CONNECT before a second physical contact.",
+    "The peer release order proves independent progress while a sibling is parked. Timing and peak memory are local activation measurements.",
+    "The signed node selects the development outbound stream provider. Physical kernel retirement on the production provider is tracked separately."
+  ],
+  "threadingProfile": "c-context144-sync-cooperative-v1"
+}

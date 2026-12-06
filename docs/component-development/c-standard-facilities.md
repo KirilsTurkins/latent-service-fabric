@@ -202,6 +202,15 @@ finished normally. Removing the pending handle closed its socket without a
 body callback or a completion message for it. Each pair consumed two outbound
 requests. [Stock and signed multi-handle results](../testing/evidence/c-libcurl-simultaneous-http-2026-12-06.json)
 
+Two pthreads can each call blocking `curl_easy_perform` against separate granted
+ports. The write callback runs on its calling pthread with the original user
+pointer. A callback error or a truncated reply on one handle leaves the other
+transfer able to finish. Both calls share the original activation budget. The
+provider admits one connection setup at a time for each destination. A second
+initial dial to that destination can return `CURLE_COULDNT_CONNECT` while the
+first dial is active.
+[Stock and signed pthread results](../testing/evidence/c-libcurl-blocking-pthreads-2026-12-06.json)
+
 ### Name-bound IPv4 sockets
 
 Select `c-stream-named-ipv4-stdio-v1` when every translation unit that exchanges
