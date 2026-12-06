@@ -128,6 +128,20 @@ Copy any needed recovery identity and observation inside the callback, since
 all nested pointers expire on callback return. A transport failure never
 resubmits a command or supplies a technical-abort proof.
 
+### Recover an Order Draft after restart
+
+The [C recovery example](examples/order_draft_recovery.c) uses the current
+transaction vtable against the installed signed Rust Order Draft node. It copies
+the receipt identity and opaque version before the callback returns, releases
+every local call handle after notification, and drains both authenticated
+transports. It uses the [same fixture and arguments as the Java example](../java-client/README.md#recover-an-order-draft-after-restart).
+
+```sh
+python3 sdk/c/tools/build.py --build-dir target/c-sdk
+target/c-sdk/order-draft-recovery "$ENDPOINT" "$INCARNATION" "$PUBLICATION" \
+  "$COMMITTED_KEY" "$REJECTED_KEY" "$COMMAND_ID" "$ATTEMPT_ID" "$ROUTE" < "$PRIVATE_CREDENTIAL_INPUT"
+```
+
 The native `transaction-tests` program exercises all sixteen methods against an
 independent authenticated HTTP/2 peer during `validate.py`, including immutable
 caller input, UINT64_MAX generations, paired large results, lost-response
