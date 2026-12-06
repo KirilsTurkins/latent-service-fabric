@@ -160,7 +160,8 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
                 app, outside, graph, selection = application(work, rust_bin / 'cargo',
                         trust=tls['valid'] / 'ca.pem' if tls else None)
                 control = stock(work / 'stock', app, outside, selection['package'], rust_bin / 'cargo',
-                                cache=tools / 'stock-cargo', target=tools / 'stock-target', tls=tls)
+                                cache=tools / 'stock-cargo', target=tools / 'stock-target', tls=tls,
+                                diagnostics=destination / 'stock-commands')
                 outside.rename(work / 'retained-library')
                 artifact = build(app, graph, destination, native, rust_bin, runtime, wasi_sdk=wasi_sdk)
                 require(not outside.exists(), 'rust-smtp-captured-outside-directory')

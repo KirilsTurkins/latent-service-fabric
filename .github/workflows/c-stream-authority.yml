@@ -235,6 +235,10 @@ jobs:
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/rust-standard-tcp/qualified.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/signed/examples-preparation.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/signed/examples-preparation.json
+            ${{ runner.temp }}/rust-wasi-starttls/*/stock-commands/logs/*-stock-*.stderr.txt
+            ${{ runner.temp }}/rust-wasi-smtp/*/stock-commands/logs/*-stock-*.stderr.txt
             ${{ runner.temp }}/rust-wasi-starttls/receipt.json
             ${{ runner.temp }}/rust-wasi-starttls/*/result.json
             ${{ runner.temp }}/rust-wasi-starttls/*/authoring/BUILD-*.json

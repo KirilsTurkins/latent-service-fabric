@@ -80,6 +80,19 @@ class ComponentTargetTests(unittest.TestCase):
                 compose.Runtime.check(kit)
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
+        previous = {
+            runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
+                'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e'},
+            runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8'},
+        }
+        for profile, recipes in previous.items():
+            selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
+            other = runtime.WASI_TCP if profile == runtime.WASI_WALL_ENTROPY else runtime.WASI_WALL_ENTROPY
+            for recipe in recipes:
+                with self.subTest(profile=profile, recipe=recipe):
+                    verify(profile, {**selected, 'recipeDigest': recipe}, selected)
+                    with self.assertRaisesRegex(ValueError, 'prepared-runtime-changed'):
+                        verify(other, {**selected, 'profile': other, 'recipeDigest': recipe}, {**selected, 'profile': other})
         for key in ('profile', 'recipeDigest', 'component', 'composer'):
             with self.subTest(changed=key), self.assertRaisesRegex(ValueError, 'prepared-runtime-changed'):
                 verify(runtime.WASI_TCP, {**original, key: 'unrecognized'}, current)

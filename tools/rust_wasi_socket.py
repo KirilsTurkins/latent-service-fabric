@@ -21,7 +21,7 @@ MODULES = {'poll.rs': 'socket/poll.rs', 'quota.rs': 'http/quota.rs', 'streams.rs
 WIT = {'io': 'socket/wit/deps/io.wit', 'sockets': 'socket/wit/deps/sockets.wit',
        **{name: 'wit/deps/' + name + '.wit' for name in ('clocks', 'cli', 'filesystem', 'random')}}
 PLATFORM = ('clock', 'network', 'network-nonblocking', 'random')
-RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py',
+RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py', 'tools/rust_standard_clock_profile.py',
           'tools/dotnet_guest/internal_io.py', 'tools/dotnet_guest/composer.py',
           'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs', 'ip-name-lookup.wit.in')),
           SHARED + '/socket/wit/world.wit', *(SHARED + '/' + f for f in (*MODULES.values(), *WIT.values())),
@@ -114,6 +114,7 @@ def stage(directory: Path, *, profile=PROFILE):
 
 def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wasm: Path, cargo_home: Path, fetch=False, profile=PROFILE):
     from tools.rust_capsule_build import Commands
+    from tools.rust_standard_clock_profile import RUST_COMMIT
 
     stage(project, profile=profile)
     pins = tomllib.loads(read_file(ROOT / 'tools/toolchain.toml').decode())
@@ -124,10 +125,18 @@ def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wa
         'CARGO_ENCODED_RUSTFLAGS': '\x1f'.join(('--remap-path-prefix=' + str(project) + '=/runtime',
                                                  '--remap-path-prefix=' + str(cargo_home) + '=/cargo'))}
     commands = Commands(project, output, environment)
-    rust_version = commands.run('rust-version', rustc, '--version').decode().split()
+    rust_version = commands.run('rust-version', rustc, '--version', '--verbose').decode().splitlines()
     tool_version = commands.run('wasm-tools-version', wasm, '--version').decode().split()
-    if rust_version[:2] != ['rustc', pins['rust']['toolchain']] or tool_version[:2] != ['wasm-tools', pins['contracts']['wasm-tools']]:
+    if (f"release: {pins['rust']['toolchain']}" not in rust_version or f'commit-hash: {RUST_COMMIT}' not in rust_version
+            or tool_version[:2] != ['wasm-tools', pins['contracts']['wasm-tools']]):
         raise ValueError('rust-wasi-socket-toolchain-pin')
+    sysroot = Path(commands.run('rust-sysroot', rustc, '--print', 'sysroot').decode().strip())
+    if not sysroot.is_absolute() or '\x1f' in str(sysroot):
+        raise ValueError('rust-wasi-socket-sysroot-path')
+    # When rust-src is installed, rustc expands inlined core panic locations to
+    # local paths. Match the names embedded in the official target libraries.
+    library = sysroot / 'lib/rustlib/src/rust'
+    environment['CARGO_ENCODED_RUSTFLAGS'] += '\x1f--remap-path-prefix=' + str(library) + '=/rustc/' + RUST_COMMIT
     if fetch:
         environment['CARGO_NET_OFFLINE'] = 'false'
         try:

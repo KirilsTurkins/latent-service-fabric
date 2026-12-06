@@ -366,6 +366,12 @@ or refused upgrade, a certificate name mismatch and a missing final reply. After
 accepted the message and disconnected, the next invocation delivered over a fresh connection.
 [Signed and stock results](../testing/evidence/rust-lettre-rustls-required-starttls-2026-12-06.json)
 
+The native reference builds offline with the pinned Cargo, rustc and rustdoc after dependency
+fetch. Installing rust-src preserves the same socket provider bytes for both profiles.
+Each signed node prepares the published component before exercising its existing invocation
+deadline and destination grants. The workflow retains compiler diagnostics for both package
+identities. [Cold build and signed-node results](../testing/evidence/rust-lettre-cold-compiler-2026-12-06.json)
+
 ## Captured allocation on a logical worker
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside
