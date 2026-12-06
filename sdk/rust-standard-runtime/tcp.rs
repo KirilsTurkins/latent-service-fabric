@@ -22,6 +22,16 @@ unsafe extern "Rust" {
         bytes: &[u8],
         timeout: Option<u32>,
     ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_read_vectored_v1(
+        owner: &Owner,
+        buffers: &mut [IoSliceMut<'_>],
+        timeout: Option<u32>,
+    ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_write_vectored_v1(
+        owner: &Owner,
+        buffers: &[IoSlice<'_>],
+        timeout: Option<u32>,
+    ) -> io::Result<usize>;
     safe fn __lsf_std_tcp_set_nonblocking_v1(owner: &Owner, nonblocking: bool) -> io::Result<()>;
     safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
 }
@@ -121,11 +131,15 @@ impl TcpStream {
     }
 
     pub fn read_vectored(&self, bufs: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-        io::default_read_vectored(|bytes| self.read(bytes), bufs)
+        __lsf_std_tcp_read_vectored_v1(
+            &*self.shared.owner,
+            bufs,
+            timeout_value(&self.shared.read_millis),
+        )
     }
 
     pub fn is_read_vectored(&self) -> bool {
-        false
+        true
     }
 
     pub fn write(&self, buf: &[u8]) -> io::Result<usize> {
@@ -140,11 +154,15 @@ impl TcpStream {
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
-        io::default_write_vectored(|bytes| self.write(bytes), bufs)
+        __lsf_std_tcp_write_vectored_v1(
+            &*self.shared.owner,
+            bufs,
+            timeout_value(&self.shared.write_millis),
+        )
     }
 
     pub fn is_write_vectored(&self) -> bool {
-        false
+        true
     }
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
         Ok(self.shared.remote)
