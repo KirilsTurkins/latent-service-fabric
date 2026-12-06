@@ -379,24 +379,32 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(cli.call.call_args.args[-3:], (pending["id"], "--entity", "alice"))
                 self.assertIsNone(journal.read()["pending"])
 
-    def test_command_scenario_requires_the_installed_original_signed_operation(self):
-        from tools.dev_workflow import node_transaction_command as tx
-
+    def test_phase4_scenarios_require_the_installed_original_signed_operation(self):
         raw = declaration()
         selected = json.loads(raw)
-        case = transaction_command_case()
-        case["transactionCommand"].update(namespace=selected["namespace"], route="aggregate")
         deployment = {"deployment": "aggregate", "publication": "original-publication", "componentDigest": "original-component"}
-        installed = {**deployment, "tenant": "examples", "contract": case["contract"], "function": "update",
-                     "companionDigest": common.digest(raw), "binding": selected["binding"],
-                     "incarnation": 2, "entity": "alice", "route": "aggregate"}
-        tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
-        for field in ("entity", "route", "publication", "companionDigest"):
-            with self.subTest(field=field), self.assertRaisesRegex(common.DevError, "installation-mismatch"):
-                tx.require_installation(case, "examples", deployment, {"operations": [{**installed, field: "other"}]}, raw)
-        case["function"] = "query"
-        with self.assertRaisesRegex(common.DevError, "outside-signed-companion"):
-            tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+        for label, selection, operation, other in (
+            ("transaction-command", "transactionCommand", "update", "query"),
+            ("transaction-query", "transactionQuery", "query", "update"),
+        ):
+            case = transaction_command_case()
+            case.pop("transactionCommand")
+            case["function"] = operation
+            case[selection] = {"namespace": selected["namespace"], "incarnation": str(2**64 - 1),
+                               "entity": "alice", "route": "aggregate"}
+            installed = {**deployment, "tenant": "examples", "contract": case["contract"], "function": operation,
+                         "companionDigest": common.digest(raw), "binding": selected["binding"],
+                         "incarnation": 2**64 - 1, "entity": "alice", "route": "aggregate"}
+            transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+            for field in ("entity", "route", "publication", "companionDigest", "incarnation"):
+                with self.subTest(mode=label, field=field), self.assertRaisesRegex(common.DevError, f"{label}-scenario-installation-mismatch"):
+                    transaction_binding.require_installation(case, "examples", deployment,
+                                                             {"operations": [{**installed, field: "other"}]}, raw)
+            with self.assertRaisesRegex(common.DevError, f"{label}-scenario-installation-mismatch"):
+                transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed, installed]}, raw)
+            case["function"] = other
+            with self.assertRaisesRegex(common.DevError, f"{label}-scenario-outside-signed-companion"):
+                transaction_binding.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
 
     def test_command_preconditions_must_be_exact_and_cannot_use_query_controls(self):
         case = transaction_command_case()

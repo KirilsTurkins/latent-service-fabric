@@ -31,26 +31,6 @@ def validate(case: dict) -> None:
         integer(scope["expectedEffectCount"], 0, 128)
 
 
-def require_installation(case: dict, tenant: str, deployed: dict, configuration: dict, companion: bytes) -> None:
-    from .common import decode
-    from .transaction_binding import validate as validate_binding
-
-    scope = case["transactionCommand"]
-    declaration = decode(companion)
-    validate_binding(companion, capsule=case["service"], deployment=deployed["deployment"], binding=declaration["binding"])
-    require(scope["namespace"] == declaration["namespace"] and any(
-        item["operation"] == case["function"] and item["mode"] == "strict-command"
-        for item in declaration["operations"]), "transaction-command-scenario-outside-signed-companion")
-    expected = {"tenant": tenant, "contract": case["contract"], "function": case["function"],
-                "deployment": deployed["deployment"], "publication": deployed["publication"],
-                "componentDigest": deployed["componentDigest"], "companionDigest": digest(companion),
-                "binding": declaration["binding"], "incarnation": int(scope["incarnation"]),
-                "entity": scope.get("entity"), "route": scope.get("route")}
-    installed = configuration.get("operations", [])
-    matches = [row for row in installed if all(row.get(key) == value for key, value in expected.items())]
-    require(len(matches) == 1, "transaction-command-scenario-installation-mismatch")
-
-
 def execute(root, cli, journal, case: dict, raw: bytes, budget: dict, revision: dict) -> dict:
     if journal.read()["pending"] is not None:
         raise DevError("recover-original-operation-before-new-mutation", uncertain=True)
