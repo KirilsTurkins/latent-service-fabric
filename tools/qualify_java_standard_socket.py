@@ -153,6 +153,9 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46
                     break
+                # The peer event stays set until this observer releases its reply.
+                # Pace subsequent inventory queries while the guest enters read.
+                time.sleep(0.05)
             if duplex_gate:
                 allowed.duplex_release.set()
             row = finish_call(client, process)
@@ -179,6 +182,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
             write_json(output / (case + '-failed.json'), {
                 'case': case, 'component': component, 'exitCode': row['exitCode'],
                 'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
+                'pendingReadObserved': overlap is not None, 'controlCalls': client.calls,
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
