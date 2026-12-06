@@ -64,14 +64,22 @@ available mutex and preserves the ordinary recursive and error-checking
 behavior. If acquisition would wait, it returns `ENOTSUP` without reading the
 deadline or admitting a Wait. C11 timed mutexes still require clock support.
 
-New cooperative-runtime captures also select a source-level pthread rwlock
-port. It supports default attributes, recursive shared reads, exclusive writes,
-try operations and admitted blocking waiters. New readers have priority, so
-sustained readers can starve a writer. Timed rwlock operations acquire an
-immediately available lock without clock authority; if they would wait, they
-return `ENOTSUP`. Process-shared attributes are refused. Calls inside prebuilt
-libc objects are not remapped; this source port is not signed runtime
-qualification.
+Cooperative C projects support process-local pthread read/write locks with
+default attributes, recursive shared reads, exclusive writes and try operations.
+New readers have priority, so a sustained stream of readers can delay a writer.
+
+An available lock succeeds immediately, including when a timed operation has
+no clock grant. With the standard clock profile, `pthread_rwlock_timedrdlock`
+and `pthread_rwlock_timedwrlock` wait until their absolute realtime deadline.
+A blocked caller owns its original Wait and Timer. Expiry returns
+`ETIMEDOUT` and removes just that caller from the queue. A clock-free profile
+returns `ENOTSUP` on contention. These functions preserve `errno`.
+
+Two signed nodes each ran 46 cases. Two readers held the same lock concurrently
+after an exclusive release. A separate case expired a reader while a writer
+remained queued. The writer acquired the lock after release, and the application
+could destroy the lock after both joins. All measured physical and provider
+owners retired. [Signed read/write lock results](../../docs/testing/evidence/c-posix-timed-read-write-locks-2026-12-06.json)
 
 New cooperative-runtime captures also select bounded, unnamed process-local
 semaphores. `sem_wait` parks its original admitted Wait and `sem_post` hands a
