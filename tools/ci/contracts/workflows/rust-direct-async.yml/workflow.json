@@ -20,6 +20,13 @@
           "tools/rust_standard_logging_inputs.py",
           "tools/rust_standard_sysroot_build.py",
           "tools/rust_standard_thread_profile.py",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_timer_object_origin.py",
+          "tools/rust_thread_host_catalogue.py",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "crates/latent-component-threading/src/rust_objects/timer_original.rs",
+          "crates/latent-component-threading/src/rust_original_delta.rs",
+          "crates/latent-component-threading/src/rust_catalogue/timer-v1/**",
           "sdk/rust-standard-runtime/**",
           "tools/rust_application_dependencies.py",
           "tools/fixtures/rust-direct-async/**",
@@ -43,7 +50,7 @@
   "requiredJobs": [
     "signed-async"
   ],
-  "reviewReason": "Compile direct Rust async exports with each standard-library selection, verify original worker refusals, and exercise signed cancellation, deadlines and fresh activation state.",
+  "reviewReason": "Exercise signed direct Rust async exports, verify the worker and timer object catalogues, and preserve cancellation, deadlines and fresh activation state.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-direct-async.yml"
 }

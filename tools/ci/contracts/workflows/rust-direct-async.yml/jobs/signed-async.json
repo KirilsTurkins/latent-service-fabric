@@ -55,7 +55,7 @@
       },
       {
         "name": "Build this checkout's thread-enabled daemon, CLI, packager and signer",
-        "run": "set -euo pipefail\ncargo --config .cargo/managed-guest.toml --config 'profile.dev.package.latent-component-threading.opt-level=3' \\\n  build --locked -p latent -p latentd -p latent-component-threading --bins \\\n  -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring \\\n  --features latent-component-threading/rust-thread-worker-u64-catalogue\nmkdir \"$RUNNER_TEMP/rust-direct-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/rust-direct-native/\"\n",
+        "run": "set -euo pipefail\ncargo --config .cargo/managed-guest.toml --config 'profile.dev.package.latent-component-threading.opt-level=3' \\\n  build --locked -p latent -p latentd -p latent-component-threading --bins \\\n  -p latent-packaging --example package --example capsule_contracts -p latent-policy --example capsule_authoring \\\n  --features latent-component-threading/rust-thread-worker-u64-catalogue\ncargo test --locked -p latent-component-threading --lib --features rust-thread-worker-u64-catalogue\nmkdir \"$RUNNER_TEMP/rust-direct-native\"\ncp target/debug/{latent,latentd} target/debug/examples/{capsule_contracts,capsule_authoring,package} \"$RUNNER_TEMP/rust-direct-native/\"\n",
         "shell": "bash"
       },
       {
@@ -79,7 +79,7 @@
   },
   "jobId": "signed-async",
   "kind": "job",
-  "reviewReason": "Compile direct Rust async exports with each standard-library selection, verify original worker refusals, and exercise signed cancellation, deadlines and fresh activation state.",
+  "reviewReason": "Exercise signed direct Rust async exports, verify the worker and timer object catalogues, and preserve cancellation, deadlines and fresh activation state.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-direct-async.yml"
 }
