@@ -1,0 +1,230 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "939f1f6a7dfba30e91f4e074a72dce7c2790da34",
+  "sources": {
+    "sdk/c-guest/runtime/synchronization.c": {
+      "sha256": "sha256:1de81161812bac3e5fe96943652ebeee0330ba2bdf251d9bdb5574390aafdbe3",
+      "bytes": 58532
+    },
+    "sdk/c-guest/runtime/thread-abi.json": {
+      "sha256": "sha256:b3dd295187e39a84c45c701d03711e6aba8998002d1b0ac7a6c1c31c656f65b8",
+      "bytes": 8087
+    },
+    "tools/c_timed_runtime_fixture.py": {
+      "sha256": "sha256:29c2d354a17aa9646c4293ffb5921fdc7f58ec12183e8145cc1cb1f654da0f6d",
+      "bytes": 4389
+    },
+    "tools/c_timed_runtime_node.py": {
+      "sha256": "sha256:6acb6bfc9ad2a4d32ddc832ead8966420914d53b232046ab9b2d5c493d38eabc",
+      "bytes": 15338
+    },
+    "tools/fixtures/c-thread-runtime/timing.h": {
+      "sha256": "sha256:d7e0390b3b2c33c5ca764517cc4b01f2aa9e28b4fe2d340a58ed5f4cec827323",
+      "bytes": 26119
+    },
+    "tools/qualify_c_timed_runtime.py": {
+      "sha256": "sha256:94ac95f56af74c07b738f5ea825b1b52c0bcd6f274e51204542d6c74247772b3",
+      "bytes": 14424
+    },
+    "tools/tests/test_c_timed_runtime.py": {
+      "sha256": "sha256:833299026030bf54633e4634d20f4ccadabc453457c8def27ac14f51117d9cc6",
+      "bytes": 22557
+    }
+  },
+  "runtimeProfile": "c-context144-sync-cooperative-v1",
+  "limits": {
+    "tasks": 8,
+    "executors": 2,
+    "queuedWork": 8,
+    "waits": 16,
+    "timers": 8,
+    "results": 8,
+    "nativeOwners": 8
+  },
+  "compiledSource": "sha256:18f3a7d3d4f467a9f3e4d2da956cfc08b6769505f0bc096ee4de944b9d1aec1b",
+  "buildObservation": "sha256:83d0ecc9c5ebc80eda1aa1bdaf34451ff2d1a7d0f166cc83a3571004c2f96b00",
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    }
+  },
+  "runs": [
+    {
+      "cases": 46,
+      "timedReadWriteLocks": [
+        {
+          "case": "timed-rwlock-shared-handoff",
+          "witness": {
+            "timers": 2,
+            "waits": 5,
+            "parkedTasks": 3,
+            "nativeMemoryBytes": 12715913,
+            "overlappingReaders": 2,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 9402127,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-writer-handoff",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 9766627,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 7213724,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-read-timeout",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186469,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 8344204,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-write-timeout",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186476,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 8344206,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-expiry-before-writer",
+          "witness": {
+            "timers": 2,
+            "waits": 5,
+            "parkedTasks": 3,
+            "nativeMemoryBytes": 13135811,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 9418513,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "sha256": "sha256:8642205a515d65e1d43ac90bcbcf475763d1f53d6d84bde1e91df93a3562f5c5",
+        "bytes": 121859
+      }
+    },
+    {
+      "cases": 46,
+      "timedReadWriteLocks": [
+        {
+          "case": "timed-rwlock-shared-handoff",
+          "witness": {
+            "timers": 2,
+            "waits": 5,
+            "parkedTasks": 3,
+            "nativeMemoryBytes": 12715913,
+            "overlappingReaders": 2,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 9403428,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-writer-handoff",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186483,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 7216333,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-read-timeout",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186469,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 8344204,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-write-timeout",
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 9766620,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 8344204,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "case": "timed-rwlock-expiry-before-writer",
+          "witness": {
+            "timers": 2,
+            "waits": 5,
+            "parkedTasks": 3,
+            "nativeMemoryBytes": 12296099,
+            "overlappingReaders": 0,
+            "lockDestroyedAfterJoin": true
+          },
+          "guestPeakMemoryBytes": 9418513,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      ],
+      "cleanShutdown": true,
+      "component": {
+        "sha256": "sha256:8642205a515d65e1d43ac90bcbcf475763d1f53d6d84bde1e91df93a3562f5c5",
+        "bytes": 121859
+      }
+    }
+  ]
+}
