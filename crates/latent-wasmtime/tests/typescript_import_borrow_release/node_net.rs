@@ -48,7 +48,15 @@ async fn configured_socket(
     assert_eq!(selected["maximumDecoderCarryBytes"], 3);
     assert_eq!(
         selected["readEncodings"],
-        json!(["ascii", "base64", "base64url", "hex", "latin1", "utf16le", "utf8"])
+        json!([
+            "ascii",
+            "base64",
+            "base64url",
+            "hex",
+            "latin1",
+            "utf16le",
+            "utf8"
+        ])
     );
     let callee = packages::callee(42);
     let signers = package::Signers::typescript_with_echo_fixture();
