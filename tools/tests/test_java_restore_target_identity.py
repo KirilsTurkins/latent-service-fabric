@@ -50,6 +50,8 @@ class RestoreTargetIdentity(unittest.TestCase):
         requests = []
 
         def action(request):
+            data = Path(request['destinationRoot']).parent
+            self.assertEqual(list(data.iterdir()), [])
             requests.append(copy.deepcopy(request))
             if request['action'] == 'inspect-restore':
                 return window
@@ -63,7 +65,8 @@ class RestoreTargetIdentity(unittest.TestCase):
         return runner, settings, snapshot, requests
 
     def copied_catalogs(self, client, node, source, destination, checkpoint):
-        destination.mkdir()
+        self.assertEqual(list(destination.iterdir()), [destination / 'state'])
+        (destination / 'current-admission-floor').write_text('copied after staging', encoding='utf-8')
         return {'sourceStateCopied': False, 'currentAuthorityInferred': False}
 
     def invoke(self, runner, snapshot, *, pending):
@@ -82,6 +85,7 @@ class RestoreTargetIdentity(unittest.TestCase):
                          {key: value for key, value in requests[1].items()
                           if key not in {'action', 'windowAcknowledgement'}})
         selected = json.loads(runner.configuration.read_text(encoding='utf-8'))
+        self.assertTrue((Path(selected['dataDirectory']) / 'current-admission-floor').is_file())
         self.assertEqual(selected['state']['storeIdentity'], TARGET)
         self.assertEqual(selected['state']['native'], original['state']['native'])
         self.assertEqual(selected['providers'], original['providers'])

@@ -17,7 +17,14 @@ class RestoreInstallationCustody(unittest.TestCase):
         return SimpleNamespace(deadline=time.monotonic() + 30,
                                cancellation=SimpleNamespace(check=lambda: None))
 
-    def test_copied_catalog_hardlinks_are_independent_and_state_checkpoint_are_excluded(self):
+    def staged(self, root):
+        destination = root / 'destination'
+        destination.mkdir(mode=0o700)
+        (destination / 'state').mkdir(mode=0o700)
+        (destination / 'state/database').write_bytes(b'native restored business state')
+        return destination
+
+    def test_copied_catalog_hardlinks_are_independent_and_staged_state_is_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             source = root / 'source'
@@ -31,7 +38,7 @@ class RestoreInstallationCustody(unittest.TestCase):
             checkpoint = source / 'checkpoint'
             checkpoint.mkdir()
             (checkpoint / 'clock').write_bytes(b'original protected clock')
-            destination = root / 'destination'
+            destination = self.staged(root)
             with patch.object(restore, 'require_stopped_owner') as stopped:
                 observed = restore.catalogs(self.client(), object(), source, destination, checkpoint)
                 stopped.assert_called_once()
@@ -44,12 +51,12 @@ class RestoreInstallationCustody(unittest.TestCase):
             self.assertNotEqual((first.stat().st_dev, first.stat().st_ino),
                                 (blob.stat().st_dev, blob.stat().st_ino))
             self.assertEqual(first.stat().st_nlink, 2)
-            self.assertFalse((destination / 'state').exists())
+            self.assertEqual((destination / 'state/database').read_bytes(), b'native restored business state')
             self.assertFalse((destination / 'checkpoint').exists())
             self.assertEqual((source / 'state/database').read_bytes(), b'original business state')
             self.assertFalse(observed['currentAuthorityInferred'])
 
-    def test_external_link_is_refused_before_creating_destination(self):
+    def test_external_link_is_refused_before_copying_catalogs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             source = root / 'source'
@@ -58,9 +65,10 @@ class RestoreInstallationCustody(unittest.TestCase):
             os.link(source / 'catalog', root / 'outside')
             checkpoint = root / 'clock'
             checkpoint.mkdir()
+            destination = self.staged(root)
             with patch.object(restore, 'require_stopped_owner'), self.assertRaisesRegex(ValueError, 'links-must-remain'):
-                restore.catalogs(self.client(), object(), source, root / 'destination', checkpoint)
-            self.assertFalse((root / 'destination').exists())
+                restore.catalogs(self.client(), object(), source, destination, checkpoint)
+            self.assertEqual(list(destination.iterdir()), [destination / 'state'])
 
     def test_source_change_during_copy_refuses_and_retains_failed_destination(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -71,14 +79,15 @@ class RestoreInstallationCustody(unittest.TestCase):
             original.write_bytes(b'before')
             checkpoint = root / 'clock'
             checkpoint.mkdir()
+            destination = self.staged(root)
             real_sync = os.fsync
             def change(descriptor):
                 real_sync(descriptor)
                 original.write_bytes(b'changed original')
             with patch.object(restore, 'require_stopped_owner'), patch.object(restore.os, 'fsync', change):
                 with self.assertRaisesRegex(ValueError, 'custody-changed'):
-                    restore.catalogs(self.client(), object(), source, root / 'destination', checkpoint)
-            self.assertEqual((root / 'destination/catalog').read_bytes(), b'before')
+                    restore.catalogs(self.client(), object(), source, destination, checkpoint)
+            self.assertEqual((destination / 'catalog').read_bytes(), b'before')
             self.assertEqual(original.read_bytes(), b'changed original')
 
     def test_v2_selection_changes_only_roots_and_creation_and_refuses_overlap(self):
@@ -117,6 +126,7 @@ class RestoreInstallationCustody(unittest.TestCase):
             original.write_bytes(b'original retained record')
             checkpoint = root / 'clock'
             checkpoint.mkdir()
+            destination = self.staged(root)
             real_sync = os.fsync
             added = False
             def change(descriptor):
@@ -127,7 +137,7 @@ class RestoreInstallationCustody(unittest.TestCase):
                     added = True
             with patch.object(restore, 'require_stopped_owner'), patch.object(restore.os, 'fsync', change):
                 with self.assertRaisesRegex(ValueError, 'custody-changed'):
-                    restore.catalogs(self.client(), object(), source, root / 'destination', checkpoint)
+                    restore.catalogs(self.client(), object(), source, destination, checkpoint)
             self.assertEqual(original.read_bytes(), b'original retained record')
             self.assertEqual((root / 'destination/catalog/original').read_bytes(), original.read_bytes())
             self.assertFalse((root / 'destination/catalog/unobserved').exists())
