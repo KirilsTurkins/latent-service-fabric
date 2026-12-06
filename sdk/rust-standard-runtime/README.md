@@ -448,3 +448,12 @@ binds the 48 recipe inputs to revision `21e24c85`, the actual native test binary
 three encoded components and nine signed executions. All sampled original owners
 retired in each execution; 119 focused native controls also passed. Hosted CI and
 the ordinary Rust standard-library port remain separate requirements.
+
+## Invocation-owned timer source slice
+
+The explicit owned-thread source profile includes a captured `futures-timer`
+3.0.4 `Delay` port, a 64-slot indexed deadline heap, and one lazy logical timer
+driver. The driver yields between bounded ready batches and retains original
+owners through actual waker and physical-await cleanup. This source selection
+is not signed-runtime qualification. See the [timer source controls](../../docs/testing/rust-owned-timers.md)
+for reproduction, exact evidence, finite-duration behavior, and remaining gates.

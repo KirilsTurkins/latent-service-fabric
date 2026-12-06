@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "suites": {
+    "futures_timer_api_native": {
+      "cases": [
+        "constructor_cannot_publish_an_already_terminal_success_reply",
+        "each_constructor_refusal_is_inert_and_never_reported_as_elapsed_success",
+        "each_poll_refusal_panics_without_claiming_the_timer_elapsed",
+        "each_reset_refusal_cancels_the_old_owner_once_and_preserves_inert_state",
+        "malformed_cancellation_never_silently_refunds_an_unconfirmed_owner",
+        "malformed_reset_success_does_not_invent_a_replacement_handle_during_unwind",
+        "maximum_nanosecond_duration_is_transferred_without_signed_or_unit_conversion",
+        "overflowing_reset_cancels_original_handle_once_and_cannot_recover_silently",
+        "pending_and_repeated_ready_polls_keep_the_original_identity_until_drop",
+        "public_type_retains_send_sync_unpin_and_unwind_trait_surface",
+        "reset_from_local_zero_allocates_once_and_later_resets_retain_identity",
+        "success_requires_every_identity_field_and_a_known_readiness_tag",
+        "successful_poll_cannot_change_generation_service_or_public_serial",
+        "terminal_failed_readiness_is_not_interchangeable_with_elapsed_or_pending",
+        "unknown_status_error_readiness_and_error_ownership_are_refused",
+        "unsupported_duration_is_inert_without_truncation_or_a_driver_call",
+        "zero_construction_poll_reset_debug_and_drop_make_no_private_call"
+      ],
+      "source": "sdk/rust-standard-runtime/tests/futures_timer_api_native.rs",
+      "sources": [
+        "sdk/rust-standard-runtime/futures_timer.rs",
+        "sdk/rust-standard-runtime/tests/futures_timer_api_native.rs"
+      ]
+    },
+    "timer_bridge_native": {
+      "cases": [
+        "all_original_broker_refusals_return_canonical_empty_error_images",
+        "completed_poll_uses_no_waker_pointer_or_new_native_admission",
+        "error_poll_does_not_replace_a_previous_successful_registration",
+        "malformed_reply_destination_aborts_before_any_accepted_operation",
+        "overflowing_deadline_refuses_without_changing_the_live_revision",
+        "pending_poll_refuses_null_and_unaligned_wakers_before_reference_construction",
+        "raw_zero_creation_is_invalid_while_public_zero_delay_is_entirely_local",
+        "reply_layout_and_identity_are_exactly_the_closed_scalar_abi",
+        "stale_identity_is_rejected_before_touching_even_an_aligned_invalid_pointer",
+        "successful_pending_poll_clones_current_waker_and_elapsed_poll_keeps_identity",
+        "worker_start_failure_is_failed_readiness_for_previously_accepted_sibling"
+      ],
+      "source": "sdk/rust-standard-runtime/tests/timer_bridge_native.rs",
+      "sources": [
+        "sdk/rust-standard-runtime/executor_root.rs",
+        "sdk/rust-standard-runtime/futures_timer.rs",
+        "sdk/rust-standard-runtime/runtime_owner.rs",
+        "sdk/rust-standard-runtime/tests/timer_bridge_native.rs",
+        "sdk/rust-standard-runtime/tests/timer_driver_support.rs.inc",
+        "sdk/rust-standard-runtime/thread_wait.rs",
+        "sdk/rust-standard-runtime/thread_wait_driver.rs",
+        "sdk/rust-standard-runtime/thread_wait_registry.rs",
+        "sdk/rust-standard-runtime/timer_bridge.rs",
+        "sdk/rust-standard-runtime/timer_driver.rs",
+        "sdk/rust-standard-runtime/timer_registry.rs",
+        "sdk/rust-standard-runtime/timer_waker.rs"
+      ]
+    },
+    "timer_driver_native": {
+      "cases": [
+        "a_full_ready_batch_yields_only_after_actual_callback_and_owner_retirement",
+        "bounded_slots_reject_before_result_admission_and_reset_history_stays_bounded",
+        "cancellation_during_physical_await_fences_wakeup_but_keeps_live_owners",
+        "cancellation_inside_waker_retains_dispatch_until_callback_really_returns",
+        "elapsed_while_wait_is_admitted_cancels_the_unused_physical_timer",
+        "failed_reset_preserves_original_deadline_and_owner_until_caller_cancels",
+        "failing_worker_start_never_returns_an_elapsed_delay_or_keeps_a_result_owner",
+        "identical_waker_is_not_recloned_and_replacement_drops_outside_registry_borrow",
+        "late_keys_cannot_address_replacement_service_or_another_activation",
+        "logical_timer_admission_failure_rolls_back_result_without_publishing_handle",
+        "ordinary_delay_can_be_rearmed_after_ready_and_zero_reset_still_wakes_waiter",
+        "ordinary_delay_uses_one_driver_and_releases_after_actual_result_drop",
+        "ordinary_zero_delay_does_not_create_service_worker_or_owner",
+        "reset_during_physical_await_recomputes_deadline_after_real_stop_return",
+        "reset_during_wait_admission_closes_the_unlinked_notification_window",
+        "self_rearming_ready_timer_cannot_monopolize_the_drivers_ready_loop",
+        "service_and_root_registration_admission_failures_leave_no_hidden_allocation",
+        "sibling_cancellation_during_batch_yield_invalidates_cached_due_work",
+        "timer_firing_during_waker_clone_does_not_lose_readiness_or_store_dead_waker",
+        "waker_admission_refusal_does_not_invoke_clone_or_replace_existing_registration",
+        "waker_callback_can_reset_its_timer_without_old_settlement_erasing_new_work"
+      ],
+      "source": "sdk/rust-standard-runtime/tests/timer_driver_native.rs",
+      "sources": [
+        "sdk/rust-standard-runtime/executor_root.rs",
+        "sdk/rust-standard-runtime/futures_timer.rs",
+        "sdk/rust-standard-runtime/runtime_owner.rs",
+        "sdk/rust-standard-runtime/tests/timer_driver_native.rs",
+        "sdk/rust-standard-runtime/tests/timer_driver_support.rs.inc",
+        "sdk/rust-standard-runtime/thread_wait.rs",
+        "sdk/rust-standard-runtime/thread_wait_driver.rs",
+        "sdk/rust-standard-runtime/thread_wait_registry.rs",
+        "sdk/rust-standard-runtime/timer_bridge.rs",
+        "sdk/rust-standard-runtime/timer_driver.rs",
+        "sdk/rust-standard-runtime/timer_registry.rs",
+        "sdk/rust-standard-runtime/timer_waker.rs"
+      ]
+    },
+    "timer_registry_native": {
+      "cases": [
+        "callback_and_cancellation_can_complete_in_either_order_without_early_reuse",
+        "cancellation_retains_its_slot_until_actual_cleanup_acknowledgement",
+        "driver_generations_fence_late_start_stop_and_failure_callbacks",
+        "due_rearmed_timer_cannot_dispatch_twice_while_its_old_callback_is_live",
+        "equal_deadlines_are_ordered_by_creation_not_heap_shape_or_reset_history",
+        "monotonic_regression_and_deadline_overflow_never_fabricate_elapsed_time",
+        "rearm_admission_may_overlap_firing_but_not_overwrite_another_reset",
+        "rearm_survives_old_callback_completion_and_requires_a_new_delivery",
+        "repeated_reset_and_arbitrary_removal_match_an_independent_ordered_map",
+        "reservation_pins_capacity_before_admission_and_rollback_invalidates_keys",
+        "terminal_result_is_quiescent_but_its_handle_still_owns_capacity",
+        "worker_admission_failure_notifies_failure_not_elapsed_success_and_can_recover",
+        "zero_capacity_and_empty_driver_are_allocation_free_and_quiescent"
+      ],
+      "source": "sdk/rust-standard-runtime/tests/timer_registry_native.rs",
+      "sources": [
+        "sdk/rust-standard-runtime/tests/timer_registry_native.rs",
+        "sdk/rust-standard-runtime/timer_registry.rs"
+      ]
+    },
+    "timer_waker_native": {
+      "cases": [
+        "a_raw_waker_shared_by_many_timers_keeps_one_owner_per_registration",
+        "actual_owner_is_admitted_before_raw_clone_and_settled_after_raw_drop",
+        "clone_panic_retains_the_admitted_owner_instead_of_refunding_unknown_capture",
+        "consuming_wake_panic_does_not_run_owner_drop_during_native_unwind",
+        "consuming_wake_retains_original_owner_through_the_entire_callback",
+        "identity_comparison_never_executes_raw_clone_drop_or_wake",
+        "invalid_parent_is_rejected_without_even_calling_the_original_broker",
+        "nested_registration_during_clone_has_distinct_affine_ownership",
+        "raw_destructor_panic_keeps_native_ownership_after_actual_drop_started",
+        "refused_admission_never_clones_or_consumes_the_callers_waker"
+      ],
+      "source": "sdk/rust-standard-runtime/tests/timer_waker_native.rs",
+      "sources": [
+        "sdk/rust-standard-runtime/runtime_owner.rs",
+        "sdk/rust-standard-runtime/tests/timer_waker_native.rs",
+        "sdk/rust-standard-runtime/timer_waker.rs"
+      ]
+    }
+  }
+}
