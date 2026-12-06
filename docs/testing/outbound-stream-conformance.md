@@ -33,6 +33,22 @@ workloads: Rust `TcpStream`/lettre, C POSIX sockets/libcurl SMTP, Go
 and .NET `NetworkStream`/MailKit. This owner adds no package allow-list and
 selects no substitute runtime or version.
 
+The following observations exercised standard socket APIs inside admitted
+components. Each link identifies its own compiler, runtime and node inputs.
+
+| Language | Standard I/O observed on the signed node | Approved SMTP workload |
+| --- | --- | --- |
+| C | The named IPv4 libcurl client used the ordinary easy and multi APIs. Two fresh nodes each passed 31 signed controls. | libcurl 8.23.0 delivered over guest TLS 1.2 and 1.3. On loss of the final reply the peer accepted the message once and the original stream journal recorded one uncertain final write. [Stock, signed and peer results](evidence/c-libcurl-smtp-starttls-2026-12-06.json) |
+| Go | Two separately named outside modules used a published client and worker. Each node saw two permitted connections and zero alternate contacts. | The installed TCP test ran go-smtp v0.26.0. The reference-provider campaign separately observed a TLS 1.3 delivery. [Installed TCP](evidence/go-published-smtp-outside-module-2026-12-04.json) · [TLS delivery](evidence/go-published-smtp-acknowledged-2026-11-24.json) |
+| Java | Ordinary Socket and InetSocketAddress preserved the hostname grant. A second thread wrote while the first waited for a reply on the same connection. [Hostnames](evidence/java-socket-hostnames-2026-12-05.json) · [Duplex](evidence/java-socket-monitor-rendezvous-2026-12-05.json) | The Angus reader ran in an admitted component. Its full SMTP transport and scheduled write timeout still need a signed result. [Angus reader](evidence/java-published-angus-reader-2026-12-03.json) |
+| Rust | Stock and signed TcpStream clones shared nonblocking mode and distinguished a pending read from data and EOF. [Standard TCP profiles](evidence/rust-tcp-nonblocking-2026-12-06.json) | The lettre 0.11.23 transport and its selected TLS backend still need a signed result. |
+| TypeScript | The published is-port-reachable client connected on the installed node. Ordinary Node socket iteration delivered both chunks and released the stream on early return. [Installed client](evidence/stream-operator-standard-client-2026-12-03.json) · [Socket iteration](evidence/typescript-socket-async-iteration-2026-12-05.json) | The Nodemailer transport and its guest TLS path still need a signed result. |
+| .NET | Two outside NuGet packages used TcpClient and NetworkStream, read a split reply and observed EOF after a send half-close. [NativeAOT socket results](evidence/dotnet-standard-tcp-2026-12-05.json) | MailKit Connect and SslStream still need a signed result. |
+
+Each language uses its own emitted component. Provider rotation, quarantine and
+kernel retirement remain shared qualifications under the provider and operator
+owners.
+
 The configured standalone TCP provider has run the published Go SMTP client.
 The ordinary outside module owns the unchanged mail source and the application
 calls its exported function. The resolver captured `go-smtp` v0.26.0,
