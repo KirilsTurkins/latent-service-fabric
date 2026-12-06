@@ -121,8 +121,9 @@ def run(source: Path, output: Path) -> dict:
                 # The node's prepared images are process-local. Warm the exact
                 # frontend and selected pair before opening each bounded journey.
                 frontend = prepare_frontend(operator, inputs["browser"]["frontend"])
-                require(time.monotonic() < browser_deadline and not browser.owner.exited(),
+                require(time.monotonic() < deadline and not browser.owner.exited(),
                         "original-live-browser-leader")
+                browser_deadline = min(deadline, time.monotonic() + 240)
                 os.kill(browser.owner.process.pid, signal.SIGUSR1)
                 complete = browser.line(browser_deadline)
                 evidence.record("browser-" + language + "-complete", complete)
