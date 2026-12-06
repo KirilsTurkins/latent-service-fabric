@@ -440,5 +440,15 @@
     "cleanShutdown": true,
     "alternateContacts": 0
   },
-  "scope": "Synchronous hiredis commands over numeric IPv4 TCP. TLS, asynchronous hiredis operations, Unix-domain sockets, automatic retry and physical kernel retirement are outside this run."
+  "scope": "Synchronous hiredis commands over numeric IPv4 TCP. TLS, asynchronous hiredis operations, Unix-domain sockets, automatic retry and physical kernel retirement are outside this run.",
+  "sdkSocketSources": {
+    "sdk/c-guest/include/lsf/standard-streams.h": {
+      "sha256": "sha256:e80efcf0a2b7f7c6a7e15ea106deb13605783a81b7167456742a563fa13da5f1",
+      "bytes": 5089
+    },
+    "sdk/c-guest/src/standard-streams.c": {
+      "sha256": "sha256:173f928e5e1965412041919f891142d70dd3fc4aa68c1ca9e3b2fecabadd5889",
+      "bytes": 29839
+    }
+  }
 }
