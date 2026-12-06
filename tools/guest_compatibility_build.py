@@ -11,7 +11,7 @@ RETENTION_SOURCE = "wit/platform/payload-retention/package.wit"
 RECIPE = ("tools/guest_compatibility.py", "tools/guest_compatibility_build.py",
           "tools/dev_workflow/common.py", "tools/dev_workflow/transaction_binding.py",
           "wit/host-abi-phase3-v4.json", "wit/host-abi-phase4-v1.json",
-          "sdk/profile/transaction-requirements-v1.json", RETENTION_SOURCE)
+          "sdk/profile/transaction-requirements-v1.json")
 
 DEFAULT_PROFILE = "lsf-host-abi-phase3-v4"
 HOST_MANIFESTS = {
