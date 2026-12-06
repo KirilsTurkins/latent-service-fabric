@@ -21,7 +21,7 @@ results to another graph, configuration, compiler, engine, runtime or backend.
 
 ## com.github.kevinsawicki:http-request:6.0
 
-Entry identity: `sha256:141b833bc2c6da263c63513067b707261c96adeb9bb276086651a74c4d882095`.
+Entry identity: `sha256:7a2f25ffd36c462b2dddfb6d9a8b95a11086c7e594bacb894448476e01a5de6b`.
 
 Observed:
 - Thirteen signed/admitted cases passed through ordinary client factories and the typed HTTP provider.
@@ -38,7 +38,7 @@ Limits:
 
 ## node_modules/ky
 
-Entry identity: `sha256:f29eefa613a5ebe18853f1dc1ebb04cda69294bebc9192e5b800b7da8739ad68`.
+Entry identity: `sha256:ab566011b3fef51f84ce1a132a2e528149dd93b4d5393e483af9662145d5e675`.
 
 Observed:
 - Unmodified ordinary client code affects parsed domain results through global fetch, without an injected application transport.
@@ -55,7 +55,7 @@ Limits:
 
 ## node_modules/wretch
 
-Entry identity: `sha256:e5768614e114e75789174a19771f289ea15e53ab544e081e9323d7662f840731`.
+Entry identity: `sha256:0de80cea118c60f48a05ab1552d0e983b98cc70f84ff4bc23aebb5ec6ec077b0`.
 
 Observed:
 - Unmodified ordinary client code affects parsed domain results through global fetch, without an injected application transport.
@@ -72,7 +72,7 @@ Limits:
 
 ## outside-fetch-phase
 
-Entry identity: `sha256:50606937b1203c986a8fc5f39498a59cd0f86f4a7dd22595ddd240bec8f8f6c9`.
+Entry identity: `sha256:c78f20afc46e5d2eb4948e752a923a3c66069c7374eca74697e9dbfa28568b8f`.
 
 Observed:
 - Unmodified ordinary client code affects parsed domain results through global fetch, without an injected application transport.
@@ -89,7 +89,7 @@ Limits:
 
 ## github.com/dghubble/sling
 
-Entry identity: `sha256:8d435cb84e44a928af44ecfe7f1a79f6a9a8e472be61b0774b1503ee31a95898`.
+Entry identity: `sha256:c11b8e61ac7c0c8e07f4be446592a1bbde3c19237297bd44ec489f2552f78ab6`.
 
 Observed:
 - Unchanged published client code uses its ordinary default http.Client and affects actual domain parsing, without an injected application transport.
@@ -106,7 +106,7 @@ Limits:
 
 ## github.com/carlmjohnson/requests
 
-Entry identity: `sha256:39420a66bd0ab770834ecd72f9d360a94e1493fe3993143b61df2763ed982e00`.
+Entry identity: `sha256:d51228548b33604e74ba1e750a6205a04119021c2f29f6191efd9e6416e805b4`.
 
 Observed:
 - Unchanged published client code uses its ordinary default http.Client and affects actual domain parsing, without an injected application transport.
@@ -123,7 +123,7 @@ Limits:
 
 ## flurl.http
 
-Entry identity: `sha256:291cfd966c29425d4038de9c2d82e60657749aea6ef9f05fd55a077dfdfe65f9`.
+Entry identity: `sha256:ec8028a2b1041e10874d0c3627245d0aedef91350c575cd3ec9170b9cee4e6db`.
 
 Observed:
 - Unchanged published NuGet code uses its ordinary factory and default HttpClient transport; no injected handler, scheduler or privileged host plugin supplies default-path credit.
@@ -140,7 +140,7 @@ Limits:
 
 ## refit
 
-Entry identity: `sha256:b3a82b0d32ffbef7ada3463862dbd49dc8d09368fd9367f55fa93a71f2de5282`.
+Entry identity: `sha256:4d1332cd27f1854d9a03d6b35d028f95b5d36c0bf776db8b976bb51915e7ca74`.
 
 Observed:
 - Unchanged published NuGet code uses its ordinary factory and default HttpClient transport; no injected handler, scheduler or privileged host plugin supplies default-path credit.
@@ -157,7 +157,7 @@ Limits:
 
 ## src/libfetch/fetch.c
 
-Entry identity: `sha256:6cf1443e77f1e8eaea9f368103ab8f70c08c130687c30b43b57db970f8987be5`.
+Entry identity: `sha256:3567486337c6099122ab278abeaf14c4e9fc9fd1f81594038fef4d533ebca680`.
 
 Observed:
 - The signed C component exercised 24 cases covering HTTP metadata, ranges, conditional requests, a missing grant, deadlines and a fresh request after timeout.
@@ -171,7 +171,7 @@ Limits:
 
 ## waki
 
-Entry identity: `sha256:90877a084ec1b61ac3cde50b2e20214758528892c8f57418cbce6a26762fac69`.
+Entry identity: `sha256:36fb725df715df9e1fdc5a8a77d5b66a1e3a624653674db4991973b6001a3da7`.
 
 Observed:
 - The normal Rust builder captured the original client crate and linked the published client through the selected WASI HTTP adapter.
@@ -185,7 +185,7 @@ Limits:
 
 ## golem-wasi-http
 
-Entry identity: `sha256:c1dc51a3bd15c900806813bde74b5b693320c82f8a7f4e86c00889c87c0c42e5`.
+Entry identity: `sha256:dc82701c4ce995234a0d5977504d2da99035e63f937f09c798e9bd7c89cae419`.
 
 Observed:
 - The normal Rust builder captured the original client crate and linked the published client through the selected WASI HTTP adapter.

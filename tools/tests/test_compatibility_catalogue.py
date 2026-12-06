@@ -35,6 +35,11 @@ class Catalogue(unittest.TestCase):
         additions = current['entries'][len(previous['entries']):]
         self.assertEqual([row['package']['coordinate'] for row in additions],
                          ['src/libfetch/fetch.c', 'waki', 'golem-wasi-http'])
+        http = json.loads((edition / current['documents']['rs-composition']['path']).read_bytes())
+        threads = json.loads((edition / current['documents']['rs-thread-component']['path']).read_bytes())
+        worker = json.loads((edition / current['documents']['rs-worker']['path']).read_bytes())
+        self.assertEqual(http['selectedComponentDigest'], threads['normalComponentDigest'])
+        self.assertEqual(threads['componentDigest'], worker['component']['sha256'])
         self.assertEqual([row['status'] for row in additions],
                          ['supported-ordinary-configuration', 'tested-default-path', 'tested-default-path'])
 
