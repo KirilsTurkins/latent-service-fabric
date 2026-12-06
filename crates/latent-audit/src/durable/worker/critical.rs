@@ -2,7 +2,7 @@ use super::{
     closed, codec, error, invalid, store, ticket, unavailable, AtomicBool, AtomicU64,
     AuditAppendTicket, AuditArc, AuditBeginTicket, AuditCallMemory, AuditHandle,
     AuditOperationAttempt, AuditOperationConclusion, AuditOperationResult, AuditOwned, AuditReason,
-    AuditRecordData, Finish, Heap, Operation, Ordering, Pending, Result, MAX_PENDING,
+    AuditRecordData, Finish, Heap, Operation, Ordering, Pending, Result,
 };
 pub struct AuditCriticalReservation {
     pending: Option<AuditArc<Pending>>,
@@ -88,14 +88,7 @@ impl AuditHandle {
     ) -> Result<AuditCriticalReservation> {
         self.shared.queue_room(&s, 1, super::RECORD_QUEUE_BYTES)?;
         let operation = Operation::of(attempt);
-        let limit = if self.shared.stream_observations {
-            self.shared
-                .limits
-                .maximum_queued_operations
-                .min(MAX_PENDING)
-        } else {
-            1
-        };
+        let limit = self.shared.critical_slot_limit();
         let allowed = s
             .pending()
             .all(|p| !p.recovered && operation.can_overlap(Operation::of(&p.attempt)));

@@ -49,7 +49,7 @@ def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
                          cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=4 if named_ipv4 else 2)
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
-    headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'socket-select.h', 'multi-http.h')
+    headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'socket-select.h', 'multi-http.h', 'threaded-http.h')
     if guest_tls:
         headers += ('tls-peer.h', 'tls-transfer.h', 'tls-pair.h')
     for header in headers:
