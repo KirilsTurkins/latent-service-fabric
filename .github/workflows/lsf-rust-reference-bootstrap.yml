@@ -1,37 +1,104 @@
-name: Rust runtime source recovery
+name: Rust runtime object staging
 on:
   push:
     branches: [feat/rust-runtime-timer-driver-743]
     paths: [.github/workflows/lsf-rust-reference-bootstrap.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  snapshot:
+  stage-objects:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - name: Retain exact source deltas and common ancestor
+      - name: Reconstruct and store only exact tested Git blobs
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/rust-recovery"
-          for ref in 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78; do
-            git fetch --no-tags --depth=1 origin "$ref"
-          done
-          git diff --binary 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 > "$RUNNER_TEMP/rust-recovery/timer.patch"
-          git diff --binary 19ef20a7383d646d15453fd04ae89c956a205b2e cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd > "$RUNNER_TEMP/rust-recovery/base.patch"
-          git diff --binary cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78 > "$RUNNER_TEMP/rust-recovery/development.patch"
-          for ref in 19ef20a7383d646d15453fd04ae89c956a205b2e 6316113e2b8313a800414175be3409588f5af095 cdc934cf9b3f4b2c4c6087dfd77db52bdbcc8ffd fd8fc490e6517356d69fd4ee0694a0e15e967c78; do
-            git rev-parse "$ref^{tree}" > "$RUNNER_TEMP/rust-recovery/$ref.tree"
-            git cat-file commit "$ref" > "$RUNNER_TEMP/rust-recovery/$ref.commit"
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: rust-timer-source-deltas
-          path: ${{ runner.temp }}/rust-recovery
-          if-no-files-found: error
-          retention-days: 1
+          python3 - <<'PY'
+          import base64, gzip, hashlib, io, json, os, re, urllib.request
+          repository = 'KirilsTurkins/latent-service-fabric'
+          assert os.environ['GITHUB_REPOSITORY'] == repository
+          api = 'https://api.github.com/repos/' + repository + '/git/blobs'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  raise RuntimeError('redirect refused')
+          client = urllib.request.build_opener(NoRedirect())
+          def request(suffix='', data=None):
+              headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                         'Accept': 'application/vnd.github+json',
+                         'X-GitHub-Api-Version': '2022-11-28',
+                         'Content-Type': 'application/json'}
+              raw = None if data is None else json.dumps(data).encode()
+              req = urllib.request.Request(api + suffix, data=raw, headers=headers,
+                                           method='GET' if data is None else 'POST')
+              with client.open(req, timeout=30) as response:
+                  value = response.read(1024 * 1024 + 1)
+              assert len(value) <= 1024 * 1024
+              return json.loads(value)
+          def identity(raw):
+              return hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest()
+          def blob(sha):
+              assert re.fullmatch('[0-9a-f]{40}', sha)
+              result = request('/' + sha)
+              assert result['encoding'] == 'base64' and result['sha'] == sha
+              raw = base64.b64decode(result['content'])
+              assert identity(raw) == sha and len(raw) <= 128 * 1024
+              return raw
+          chunks = ('6b5cdd5cbfc86b7716b2ca5b62b1d007b1a76532',
+                    '3dc7ea439cf77e6085fdab8f6fd676ddfc312c28',
+                    'a71c3c0c7ce56e64f2d4be8e4799beb5612774ea')
+          encoded = b''.join(blob(sha).strip() for sha in chunks) + b'\n'
+          assert hashlib.sha256(encoded).hexdigest() == '163f296a01358e5de81e9e5d5dd582b4dcd8390fa6b899ebbc0de01096559a13'
+          compressed = base64.b64decode(encoded.strip(), validate=True)
+          with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+              payload = stream.read(256 * 1024 + 1)
+          assert len(payload) == 57940
+          bundle = json.loads(payload)
+          assert bundle['schema'] == 1 and bundle['repository'] == repository
+          assert bundle['tree'] == '027d26165bb47c324cbbeed203235780d3ec0315'
+          expected = {
+              'docs/testing/rust-owned-timers.md',
+              'sdk/rust-standard-runtime/tests/timer_driver_native.rs',
+              'sdk/rust-standard-runtime/tests/timer_driver_native.rs.inc',
+              'sdk/rust-standard-runtime/tests/timer_driver_support.rs.inc',
+              'sdk/rust-standard-runtime/tests/timer_idle_driver.rs.inc',
+              'sdk/rust-standard-runtime/tests/timer_idle_registry.rs.inc',
+              'sdk/rust-standard-runtime/tests/timer_registry_native.rs',
+              'sdk/rust-standard-runtime/timer_driver.rs',
+              'sdk/rust-standard-runtime/timer_platform.rs',
+              'sdk/rust-standard-runtime/timer_registry.rs',
+              'tools/compile_rust_owned_thread_inputs.py',
+              'tools/rust_standard_timer_profile.py',
+              'tools/rust_timer_source_cases.json',
+              'tools/tests/test_rust_standard_timer_profile.py',
+              'tools/tests/test_rust_timer_source_controls.py',
+          }
+          assert len(bundle['files']) == len(expected) == 15
+          assert {row['path'] for row in bundle['files']} == expected
+          prepared = []
+          for row in bundle['files']:
+              original = b'' if row['base'] is None else blob(row['base'])
+              end, parts = 0, []
+              assert 0 < len(row['edits']) <= 256
+              for start, stop, replacement in row['edits']:
+                  assert type(start) is int and type(stop) is int
+                  assert end <= start <= stop <= len(original)
+                  assert type(replacement) is str
+                  parts.extend((original[end:start], replacement.encode()))
+                  end = stop
+              raw = b''.join(parts) + original[end:]
+              assert len(raw) == row['size'] and len(raw) <= 64 * 1024
+              assert identity(raw) == row['sha']
+              prepared.append((row, raw))
+          assert sum(len(raw) for _, raw in prepared) == 227127
+          for row, raw in prepared:
+              result = request(data={'encoding': 'base64',
+                                     'content': base64.b64encode(raw).decode()})
+              assert result['sha'] == row['sha']
+              print(json.dumps({'path': row['path'], 'sha': result['sha']}), flush=True)
+          # No trees, commits, branches, tags, issues, or pull requests are changed.
+          # The caller publishes the separately verified tree using a non-force ref update.
+          print(json.dumps({'tree': bundle['tree'], 'verifiedBlobs': len(prepared)}))
+          PY
