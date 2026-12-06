@@ -1,8 +1,10 @@
 //! Explicit live command probe; caller provisions a separate signed node.
 #![cfg(feature = "transport")]
+
+mod phase4_aggregate;
 use latent_core::TenantId;
 use latent_sdk::{
-    management::{CallOptions, InvocationTarget, InvokeRequest, ResourceBudget},
+    management::{CallOptions, InvokeRequest, ResourceBudget},
     network::{ClientConfig, ClientLimits, RpcClient},
     transaction::{
         self, CommandOutcome, CommandSelector, ExpectedVersion, InvokeCommandRequest,
@@ -35,13 +37,7 @@ async fn command_commits_through_real_client_and_retires() {
         profile: Some(transaction::current_profile()),
         invocation: Some(InvokeRequest {
             activation_id: Some("rust-sdk-direct-command".into()),
-            target: Some(InvocationTarget {
-                tenant: tenant.clone(),
-                service: "examples/transaction-java-aggregate".into(),
-                contract: "examples:transactional-aggregate/api@1.0.0".into(),
-                function: "update".into(),
-                route: Some("transaction-java-aggregate".into()),
-            }),
+            target: Some(phase4_aggregate::target(tenant.clone(), "update")),
             payload: br#"[{"delta":1,"reject":false}]"#.to_vec(),
             media_type: "application/vnd.latent.wit-values.v1+json".into(),
             budget: Some(ResourceBudget {
@@ -50,7 +46,7 @@ async fn command_commits_through_real_client_and_retires() {
                 state_read_bytes: 4_194_304,
                 state_write_bytes: 2_097_152,
                 effect_count: 1,
-                wall_time_limit_millis: Some(120_000),
+                wall_time_limit_millis: Some(phase4_aggregate::wall_limit_millis()),
                 ..Default::default()
             }),
             ..Default::default()

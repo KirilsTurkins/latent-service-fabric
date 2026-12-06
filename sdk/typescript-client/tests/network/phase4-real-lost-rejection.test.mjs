@@ -1,6 +1,7 @@
 // Explicit lost-response and fresh-client recovery on a provisioned node.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { aggregateTarget, fixtureWallLimitMillis } from "./phase4-aggregate.mjs";
 import { RpcClient } from "../../dist/node/index.js";
 import { FailureCategory, OutcomeKnowledge } from "../../dist/management.js";
 import { currentProfile, CommandOutcome } from "../../dist/transactions.js";
@@ -21,9 +22,9 @@ test("lost rejection response preserves unknown outcome and explicit recovery", 
       console.log("LOST_REJECTION_RECOVERED");
     } else {
       assert.ok(mode === "invoke" || mode === "conflict");
-      const request = { profile: currentProfile(), command, invocation: { activationId: key, target: { tenant, service: "examples/transaction-java-aggregate", contract: "examples:transactional-aggregate/api@1.0.0", function: "update", route: "transaction-java-aggregate" },
+      const request = { profile: currentProfile(), command, invocation: { activationId: key, target: aggregateTarget(tenant, "update"),
         payload: Buffer.from(mode === "conflict" ? '[{"delta":2,"reject":true}]' : '[{"delta":1,"reject":true}]'), mediaType: "application/vnd.latent.wit-values.v1+json", priority: 0, metadata: {},
-        budget: { cpuFuel: 1000000000n, memoryBytes: 67108864n, childCalls: 0, outboundRequests: 0, stateReadBytes: 4194304n, stateWriteBytes: 2097152n, blobReadBytes: 0n, blobWriteBytes: 0n, logBytes: 0n, effectCount: 1, wallTimeLimitMillis: 120000n } }, inputFormat: "lsf-wit-values-v1", expectedVersions: [{ key: Buffer.from("aggregate/count"), version: bytes(required("LSF_401_EXPECTED_VERSION_HEX")) }] };
+        budget: { cpuFuel: 1000000000n, memoryBytes: 67108864n, childCalls: 0, outboundRequests: 0, stateReadBytes: 4194304n, stateWriteBytes: 2097152n, blobReadBytes: 0n, blobWriteBytes: 0n, logBytes: 0n, effectCount: 1, wallTimeLimitMillis: fixtureWallLimitMillis() } }, inputFormat: "lsf-wit-values-v1", expectedVersions: [{ key: Buffer.from("aggregate/count"), version: bytes(required("LSF_401_EXPECTED_VERSION_HEX")) }] };
       const cancellation = mode === "invoke" && process.env.LSF_401_CANCEL_AFTER_DISPATCH === "1";
       let controller, timer;
       if (cancellation) {
@@ -41,7 +42,7 @@ test("lost rejection response preserves unknown outcome and explicit recovery", 
       assert.ok(failure); assert.equal(failure.dispatched, true); assert.equal(failure.outcome, OutcomeKnowledge.Unknown);
       if (cancellation) { assert.equal(failure.category, FailureCategory.LocalCancelled); console.log("CANCELLED_DISPATCH_UNKNOWN"); }
       assert.equal(failure.transactionIdentity?.command?.clientKey, key); assert.equal(failure.observedTransaction, undefined);
-      if (mode === "conflict") { assert.equal(failure.grpcStatus, 6); console.log("CHANGED_INPUT_CONFLICT"); }
+      if (mode === "conflict") { assert.equal(failure.grpcStatus, 10); console.log("CHANGED_INPUT_CONFLICT"); }
       else console.log("LOST_REJECTION_UNKNOWN");
     }
   } finally {

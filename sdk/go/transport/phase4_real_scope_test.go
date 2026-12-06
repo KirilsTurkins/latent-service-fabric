@@ -30,7 +30,14 @@ func TestPhase4ForeignCallerCannotRecoverOriginal(t *testing.T) {
 	}()
 	current := tx.CurrentProfile()
 	tenant := rejectionField(t, "LSF_401_TENANT")
-	selector := tx.CommandSelector{Namespace: &tx.NamespaceSelector{Tenant: tenant, Namespace: rejectionField(t, "LSF_401_NAMESPACE"), Incarnation: rejectionField(t, "LSF_401_INCARNATION")}, Operation: "update", ClientKey: rejectionField(t, "LSF_401_COMMAND_KEY")}
+	operation, present := os.LookupEnv("LSF_401_OPERATION")
+	if !present {
+		operation = "update"
+	}
+	selector := tx.CommandSelector{Namespace: &tx.NamespaceSelector{Tenant: tenant, Namespace: rejectionField(t, "LSF_401_NAMESPACE"), Incarnation: rejectionField(t, "LSF_401_INCARNATION")}, Operation: operation, ClientKey: rejectionField(t, "LSF_401_COMMAND_KEY")}
+	if entity, present := os.LookupEnv("LSF_401_ENTITY"); present {
+		selector.Entity = &entity
+	}
 	_, err = client.LookupCommand(ctx, tx.LookupCommandRequest{Profile: &current, Command: &selector, AuthorizationPublication: &profile.PublicationRef{Tenant: tenant, Id: rejectionField(t, "LSF_401_PUBLICATION")}}, profile.CallOptions{})
 	if err == nil {
 		t.Fatal("foreign caller recovered original")

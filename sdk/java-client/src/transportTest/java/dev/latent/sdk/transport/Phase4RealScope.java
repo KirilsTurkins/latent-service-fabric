@@ -21,7 +21,9 @@ public final class Phase4RealScope {
     public static void main(String[] args) throws Exception {
         String tenant = required("LSF_401_TENANT"), key = required("LSF_401_COMMAND_KEY");
         var namespace = new Transactions.NamespaceSelector(tenant, required("LSF_401_NAMESPACE"), required("LSF_401_INCARNATION"));
-        var selector = new Transactions.CommandSelector(Optional.of(namespace), required("LSF_401_OPERATION"), Optional.empty(), key, Optional.empty());
+        var operation = System.getenv().getOrDefault("LSF_401_OPERATION", "update");
+        var entity = Optional.ofNullable(System.getenv("LSF_401_ENTITY"));
+        var selector = new Transactions.CommandSelector(Optional.of(namespace), operation, entity, key, Optional.empty());
         var publication = new Management.PublicationRef(required("LSF_401_PUBLICATION"), tenant);
         var request = new Transactions.LookupCommandRequest(Optional.of(Transactions.currentProfile()), Optional.of(selector), Optional.empty(), Optional.of(publication));
         var client = new RpcClient(ClientConfig.loopback("http://" + required("LSF_401_ENDPOINT"), tenant, required("LSF_401_SCOPE_TOKEN")));
