@@ -322,7 +322,7 @@ Declare the dependency and capture its Cargo lock through the ordinary Rust SDK 
 with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory. A project with
 captured build scripts or procedural macros also needs its exact executable-input review.
 
-The signed SMTP workload exercises the released lettre 0.11.23 transport with socket2 0.6.5.
+The signed SMTP workload exercises the released lettre 0.11.25 transport with socket2 0.6.5.
 It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
 separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)

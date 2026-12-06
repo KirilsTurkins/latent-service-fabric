@@ -40,7 +40,7 @@ def exchange(peers, disposition):
             connection.sendall(b'250 accepted\r\n')
             expect('DATA')
             connection.sendall(b'354 send DATA\r\n')
-            for line in ('Subject: ordinary client', '', '...message', '', '.'):
+            for line in ('Subject: ordinary client', '', '...message', '.'):
                 expect(line)
             if disposition == 'accepted':
                 connection.sendall(b'250 enqueued\r\n')

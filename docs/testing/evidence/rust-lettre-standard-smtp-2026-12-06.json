@@ -1,15 +1,15 @@
 {
   "schemaVersion": "latent.rust.lettre-standard-smtp.v1",
   "observedOn": "2026-12-06",
-  "sourceBase": "bcea855d4cf9411ea662e337d1e79f6dd6b4ddfe",
+  "sourceBase": "eb6c8ea428d07e5e32d7b1c4ae752de5849305d3",
   "recipeFiles": {
     "tools/qualify_rust_wasi_smtp.py": {
-      "sha256": "sha256:ac678486f1a72091810eab8dc70d73caa3541368c710d6a2606a51e1caecf676",
-      "bytes": 9504
+      "sha256": "sha256:8d79b2a3237b74ae5a411ff37728d1a233ec6e6ceac69d88e3d20dd9633987f1",
+      "bytes": 9526
     },
     "tools/rust_wasi_smtp_peer.py": {
-      "sha256": "sha256:1dab3363375c616a82392457eb9e32d7ea7bee2182fbb94bf6640b0299ef653c",
-      "bytes": 4717
+      "sha256": "sha256:4565e978854abd048d076ce6fd30e9f67e38e5ae8a73b72daa47124679a7e24a",
+      "bytes": 4713
     },
     "tools/rust_wasi_smtp_node.py": {
       "sha256": "sha256:f628c8feacf569cc6129053d6923fa3e2a90f2e88b8ac74f13084641c4fff22f",
@@ -20,7 +20,7 @@
       "bytes": 662
     },
     "tools/fixtures/rust-lettre/Cargo.lock.in": {
-      "sha256": "sha256:028efedb8fc711dd392d9227582b0361d135aa6e73671afd86bf479cc4e5a0b3",
+      "sha256": "sha256:64967865951eb8ffe856b101bb90701a3bcc1f8031833212bb3f6c8421989a09",
       "bytes": 43173
     },
     "tools/rust_wasi_socket.py": {
@@ -80,15 +80,15 @@
   "builds": [
     {
       "library": {
-        "package": "external-mail-f13d19d9ca2670",
+        "package": "external-mail-6539073d8272c7",
         "originalSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
-        "artifact": "external-mail-f13d19d9ca2670/1.0.0/b049df08e096575e",
-        "candidateDigest": "sha256:01f40df5073f09e6d49776b48fb7477dc56b0614b835a2ab6a3adae142aa23b4",
+        "artifact": "external-mail-6539073d8272c7/1.0.0/db9844e59c45761d",
+        "candidateDigest": "sha256:ad7554f7836c3946cb0eecdc8e15ece5ecc9007902ca2f8e3957b577d67643c1",
         "artifactCount": 169,
         "registry": {
           "lettre": [
-            "0.11.23",
-            "f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae"
+            "0.11.25",
+            "15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899"
           ],
           "socket2": [
             "0.6.5",
@@ -97,15 +97,15 @@
         }
       },
       "component": {
-        "sha256": "sha256:d891e96e83ab86c6e3cc2f63a78b47472d2fa24573007d302d3f8dcf33a454b0",
-        "bytes": 586848
+        "sha256": "sha256:f14d51bb02947a1a14c36c7650e16f1bd75994e285f5d14fcc36d672cf9e2fc9",
+        "bytes": 586236
       },
       "stockBinary": {
-        "sha256": "sha256:7884f09be63e13dedf89e7d6fa4d262423459a9382a224a738792cc0b06c9a17",
-        "bytes": 632128
+        "sha256": "sha256:c2afc708d217f25c74bffd67f7c4671856a3d5de15172cca6f24e6b5db7b6bfb",
+        "bytes": 634840
       },
       "cargoLock": {
-        "sha256": "sha256:97c0d19081f07fda762a3f09311d422a56e8e6c15814cdc9ecbf34743101d1c7",
+        "sha256": "sha256:3e1ff1e20e3acfd2c90e1de1957aff78259eb2ce24bd8954b9a68800e50452bc",
         "bytes": 43195
       },
       "stockSource": {
@@ -113,17 +113,17 @@
         "bytes": 662
       },
       "buildObservation": {
-        "sha256": "sha256:05aca3b12487be93fef4970513c892d85816d6bb27afb1b35f32dfb01f8570d3",
+        "sha256": "sha256:421afa77f3f3851bfc34ec3374571b2396b2789f0b6f1ee7c010998ff7367789",
         "bytes": 4353
       },
       "compositionObservation": {
-        "sha256": "sha256:daf0a11c97c9f2979db27b3c528fdb0ee1760e21fcae90e371b153ff9d365105",
+        "sha256": "sha256:85d95c6b9fe0aad65b9d1013d0d607175b9bffe4fdb42e5dda796c3e14f79867",
         "bytes": 16103
       },
       "rawComponent": {
         "name": "stock-compiler-output",
-        "digest": "sha256:572be842bea97dd3a9f742a467f600431e989a8434c650e39a1b78fb0abd5037",
-        "size": 426053
+        "digest": "sha256:ca6db7d550e6db09ec2a14876344f7b0d0b563e1880a2fc639410936e1649969",
+        "size": 425441
       },
       "shippedSysrootInputs": 62,
       "privateImports": 23,
@@ -180,7 +180,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             ".",
             "QUIT"
           ]
@@ -226,7 +225,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             "."
           ],
           "journal": {
@@ -263,7 +261,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             ".",
             "QUIT"
           ]
@@ -283,15 +280,15 @@
     },
     {
       "library": {
-        "package": "external-mail-fda67325c96b20",
+        "package": "external-mail-44837b97c352ba",
         "originalSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
-        "artifact": "external-mail-fda67325c96b20/1.0.0/edfb677005081384",
-        "candidateDigest": "sha256:036fb02267b6d788d61d55147e433f0b6b1db08baf8c08c33832a74bfa11e5da",
+        "artifact": "external-mail-44837b97c352ba/1.0.0/6b0e6f25c5ea6be6",
+        "candidateDigest": "sha256:2f0b257975f432ad4924f9cced747910956eeb6c4f39e5d66319b7e2d6cda154",
         "artifactCount": 169,
         "registry": {
           "lettre": [
-            "0.11.23",
-            "f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae"
+            "0.11.25",
+            "15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899"
           ],
           "socket2": [
             "0.6.5",
@@ -300,15 +297,15 @@
         }
       },
       "component": {
-        "sha256": "sha256:66cfbcc69041b23b5e2f92dc19b5758d2e755750ffb659f8ba04bc80ca30a514",
-        "bytes": 586851
+        "sha256": "sha256:a5a1dcd9d4af865bbdb6ef9782ddc751df7243b21ea27af987a533ce74e63790",
+        "bytes": 586236
       },
       "stockBinary": {
-        "sha256": "sha256:1ea080e190b1940b15f8700ef132960263535bd1abcd07a420f494b24e7ebf9b",
-        "bytes": 632160
+        "sha256": "sha256:1103f09773d88af6dfcdb1ad500a7e57baaf48cc86ad3fedc4af23809a8f2d88",
+        "bytes": 634840
       },
       "cargoLock": {
-        "sha256": "sha256:e28ee24c6459ed859a4bb596c2480cb46849fc6e68698c952c3ebfde28a695e4",
+        "sha256": "sha256:da2998a353ec0b31fa0cbb953f4c03937b8c3038ff05b58c785dfc85054c7307",
         "bytes": 43195
       },
       "stockSource": {
@@ -316,17 +313,17 @@
         "bytes": 662
       },
       "buildObservation": {
-        "sha256": "sha256:6b1fa593f4c5a073ee7dfd2d3d68c31671fa095284160c1f36fc155bf5add612",
+        "sha256": "sha256:55dcd368c4a76dc5d1e7c1e0d386e2e7e9189c3a9b848f016515b1e6c1aa9114",
         "bytes": 4353
       },
       "compositionObservation": {
-        "sha256": "sha256:c25dfd295811e7dc7f2e870c55eed0882c57eb42e3a2dea1dbb24c1075230699",
+        "sha256": "sha256:664a1855f5dc6161ee7bf8ef8dbc60ac845f057e3ec1e0d0bda8659dcab0bdf8",
         "bytes": 16103
       },
       "rawComponent": {
         "name": "stock-compiler-output",
-        "digest": "sha256:1c5420efdfd76b8442ce73a7bb339f22966416c3af97b48c2a808c62eead57de",
-        "size": 426056
+        "digest": "sha256:5f43986b27f1a2e56626c1c53e0e44ea8717b89250451b20e69ea9c04a9a9e04",
+        "size": 425441
       },
       "shippedSysrootInputs": 62,
       "privateImports": 23,
@@ -383,7 +380,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             ".",
             "QUIT"
           ]
@@ -429,7 +425,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             "."
           ],
           "journal": {
@@ -466,7 +461,6 @@
             "Subject: ordinary client",
             "",
             "...message",
-            "",
             ".",
             "QUIT"
           ]
@@ -484,5 +478,19 @@
       "alternateContacts": 0,
       "cleanShutdown": true
     }
-  ]
+  ],
+  "rustsec": {
+    "tool": "cargo-audit 0.22.2",
+    "database": {
+      "commit": "7720381ba9643c278c87f0a39c94c5e129d1522d",
+      "commit_timestamp": 1796426137,
+      "max_age_seconds": 1209600,
+      "url": "https://github.com/RustSec/advisory-db.git",
+      "verified_at": "2026-12-06T04:02:29.643784+00:00"
+    },
+    "lockedPackages": 173,
+    "lockSha256": "64967865951eb8ffe856b101bb90701a3bcc1f8031833212bb3f6c8421989a09",
+    "findingCount": 0,
+    "exceptionCount": 0
+  }
 }

@@ -20,7 +20,7 @@ from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock
 
 FIXTURE = ROOT / 'tools/fixtures/rust-lettre'
-REGISTRY = {'lettre': ('0.11.23', 'f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae'),
+REGISTRY = {'lettre': ('0.11.25', '15000d8223b52e56d577590183331413c0ef732ebdd9c9b6aebce15824aba899'),
             'socket2': ('0.6.5', 'c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4')}
 # These are the six executable registry inputs in the checked qualification lock.
 EXECUTABLES = {
@@ -39,7 +39,7 @@ def application(work: Path, cargo: Path):
     (outside / 'src').mkdir(parents=True)
     (outside / 'src/lib.rs').write_bytes(read_file(FIXTURE / 'lib.rs'))
     (outside / 'Cargo.toml').write_text('[package]\nname="' + name + '"\nversion="1.0.0"\nedition="2021"\n'
-        '[dependencies]\nlettre = {version="=0.11.23", default-features=false, features=["smtp-transport"]}\n',
+        '[dependencies]\nlettre = {version="=' + REGISTRY['lettre'][0] + '", default-features=false, features=["smtp-transport"]}\n',
         encoding='utf-8')
     app = create(work / 'application', 'greeting', name='rust-wasi-smtp', runtime_profile=PROFILE)
     entry = app / 'src/lib.rs'

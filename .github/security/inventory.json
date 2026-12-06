@@ -304,7 +304,7 @@
       "absent_when_directory_missing": "tools/fixtures/rust-lettre",
       "kind": "cargo-lock-template",
       "path": "tools/fixtures/rust-lettre/Cargo.lock.in",
-      "sha256": "028efedb8fc711dd392d9227582b0361d135aa6e73671afd86bf479cc4e5a0b3"
+      "sha256": "64967865951eb8ffe856b101bb90701a3bcc1f8031833212bb3f6c8421989a09"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tests/fixtures/task-wait-context-control",
