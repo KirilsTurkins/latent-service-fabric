@@ -204,5 +204,27 @@ This source milestone includes six model sets and all six current transport faca
 The six transport suites include real-node command, rejection and lost-response
 scenarios. Compare their executed evidence separately from [signed guest results](../testing/phase4-guest-progress-2026-11-09.md)
 and the [browser reference application](../../examples/stateful-reference/README.md).
+
+The real-node command, query, stale-edit, rejection and lost-response probes
+share the `examples:transactional-aggregate/api@1.0.0` fixture contract. Set
+`LSF_401_AGGREGATE_SERVICE` and `LSF_401_AGGREGATE_ROUTE` to the installed
+service and command route of the selected signed aggregate. If the query is
+installed on a separate route, set `LSF_401_AGGREGATE_QUERY_ROUTE`. Use the
+matching namespace, incarnation, publication and original command or view
+values for each scenario. Omitting all three variables selects the original
+Java fixture. Each client uses a distinct command key.
+
+For the fresh-query probes, set `LSF_401_QUERY_EXPECTED_COUNT` to the
+fixture's expected committed count as a canonical unsigned decimal string.
+The existing two-update fixture defaults to `2`. Keep the original minimum
+view token and independently supplied expected view when selecting a different
+signed aggregate.
+
+For the caller-scope refusal probe, set `LSF_401_SCOPE_TOKEN` to the other
+caller's credential. Use the same namespace, incarnation, publication, command
+key and operation as the original successful request. Set `LSF_401_OPERATION`
+when the operation differs from `update`. Set `LSF_401_ENTITY` when the original
+command is entity-scoped.
+
 The full client matrix, backup/migration and packaged qualification remain
 separate acceptance work.

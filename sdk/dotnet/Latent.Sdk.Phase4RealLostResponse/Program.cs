@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Latent.Sdk.Transport;
@@ -9,7 +10,20 @@ static string Required(string key) => Environment.GetEnvironmentVariable(key) is
     ? value : throw new InvalidOperationException("missing live fixture field: " + key);
 static void Check(bool value, string label) { if (!value) throw new InvalidOperationException(label); }
 static string Hex(ReadOnlyMemory<byte> value) => Convert.ToHexString(value.Span).ToLowerInvariant();
+static ulong FixtureWallLimitMillis()
+{
+    var value = Environment.GetEnvironmentVariable("LSF_401_WALL_TIME_MILLIS");
+    if (value is null) return 120000;
+    Check(ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var millis)
+          && millis is > 0 and <= 120000 && millis.ToString(CultureInfo.InvariantCulture) == value,
+          "invalid fixture wall-time limit");
+    return millis;
+}
+ulong wallTimeLimit = FixtureWallLimitMillis();
 string tenant = Required("LSF_401_TENANT"), key = "dotnet-sdk-lost-response";
+string service = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_SERVICE") ?? "examples/transaction-java-aggregate";
+string route = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_ROUTE") ?? "transaction-java-aggregate";
+string queryRoute = Environment.GetEnvironmentVariable("LSF_401_AGGREGATE_QUERY_ROUTE") ?? route;
 var ns = new Tx.NamespaceSelector(tenant, Required("LSF_401_NAMESPACE"), Required("LSF_401_INCARNATION"));
 var selector = new Tx.CommandSelector(ns, "update", null, key, null);
 bool cancellation = Environment.GetEnvironmentVariable("LSF_401_CANCEL_AFTER_DISPATCH") == "1";
@@ -24,10 +38,20 @@ try
         string? expectedHex = Environment.GetEnvironmentVariable("LSF_401_QUERY_EXPECTED_HEX");
         byte[] expectedView = string.IsNullOrEmpty(expectedHex) ? minimum : Convert.FromHexString(expectedHex);
         Check(minimum.Length > 0 && expectedView.Length > 0, "minimum and expected views");
+        var count = Environment.GetEnvironmentVariable("LSF_401_QUERY_EXPECTED_COUNT") ?? "2";
+        Check(ulong.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+              && parsed.ToString(CultureInfo.InvariantCulture) == count, "expected query count");
+        var memoryProfile = Environment.GetEnvironmentVariable("LSF_401_QUERY_MEMORY_MIB") ?? "64";
+        ulong memoryBytes = memoryProfile switch
+        {
+            "64" => 64UL * 1024 * 1024,
+            "128" => 128UL * 1024 * 1024,
+            _ => throw new InvalidOperationException("query memory must select 64 or 128 MiB")
+        };
         for (int i = 0; i < 3; ++i)
         {
-            var target = new Profile.InvocationTarget(tenant, "examples/transaction-java-aggregate", "examples:transactional-aggregate/api@1.0.0", "query", "transaction-java-aggregate");
-            var budget = new Profile.ResourceBudget(1000000000, 67108864, 0, 0, 4194304, 0, 0, 0, 0, 0, 120000);
+            var target = new Profile.InvocationTarget(tenant, service, "examples:transactional-aggregate/api@1.0.0", "query", queryRoute);
+            var budget = new Profile.ResourceBudget(1000000000, memoryBytes, 0, 0, 4194304, 0, 0, 0, 0, 0, wallTimeLimit);
             var invoke = new Profile.InvokeRequest("dotnet-sdk-fresh-query-" + i, null, null, target, Encoding.UTF8.GetBytes("[]"), "application/vnd.latent.wit-values.v1+json", null, 0, null, budget, new Dictionary<string,string>());
             var response = await client.QueryAsync(new Tx.QueryRequest(Tx.CurrentTransactionProfile.Create(), invoke, ns, null, minimum), options);
             var value = response.Value; var view = value.View ?? throw new InvalidOperationException("query view");
@@ -36,7 +60,7 @@ try
             Check(success.CommittedStateVersion is null && success.EffectIds.Count == 0, "query-only outcome");
             using var frame = JsonDocument.Parse(success.Payload);
             var aggregate = frame.RootElement[0].GetProperty("ok");
-            Check(frame.RootElement.GetArrayLength() == 1 && aggregate.GetProperty("count").GetString() == "2", "committed value");
+            Check(frame.RootElement.GetArrayLength() == 1 && aggregate.GetProperty("count").GetString() == count, "committed value");
             var token = aggregate.GetProperty("view-version"); Check(token.GetArrayLength() == expectedView.Length, "result view size");
             for (int j = 0; j < expectedView.Length; ++j) Check(token[j].GetByte() == expectedView[j], "result view identity");
         }
@@ -47,8 +71,8 @@ try
         const string staleKey = "dotnet-sdk-stale-edit";
         byte[] version = Convert.FromHexString(Required("LSF_401_EXPECTED_VERSION_HEX")); Check(version.Length > 0, "original version");
         var staleSelector = new Tx.CommandSelector(ns, "update", null, staleKey, null);
-        var target = new Profile.InvocationTarget(tenant, "examples/transaction-java-aggregate", "examples:transactional-aggregate/api@1.0.0", "update", "transaction-java-aggregate");
-        var budget = new Profile.ResourceBudget(1000000000, 67108864, 0, 0, 4194304, 2097152, 0, 0, 0, 1, 120000);
+        var target = new Profile.InvocationTarget(tenant, service, "examples:transactional-aggregate/api@1.0.0", "update", route);
+        var budget = new Profile.ResourceBudget(1000000000, 67108864, 0, 0, 4194304, 2097152, 0, 0, 0, 1, wallTimeLimit);
         var invocation = new Profile.InvokeRequest(staleKey, null, null, target, Encoding.UTF8.GetBytes("[{\"delta\":1,\"reject\":false}]"), "application/vnd.latent.wit-values.v1+json", null, 0, null, budget, new Dictionary<string,string>());
         var request = new Tx.InvokeCommandRequest(Tx.CurrentTransactionProfile.Create(), invocation, staleSelector, "lsf-wit-values-v1", new[] { new Tx.ExpectedVersion(Encoding.UTF8.GetBytes("aggregate/count"), null, version) }, null);
         var response = await client.InvokeCommandAsync(request, options);
@@ -71,8 +95,8 @@ try
     {
         Check(Required("LSF_401_MODE") == "invoke", "mode");
         byte[] version = Convert.FromHexString(Required("LSF_401_EXPECTED_VERSION_HEX")); Check(version.Length > 0, "current key version");
-        var target = new Profile.InvocationTarget(tenant, "examples/transaction-java-aggregate", "examples:transactional-aggregate/api@1.0.0", "update", "transaction-java-aggregate");
-        var budget = new Profile.ResourceBudget(1000000000, 67108864, 0, 0, 4194304, 2097152, 0, 0, 0, 1, 120000);
+        var target = new Profile.InvocationTarget(tenant, service, "examples:transactional-aggregate/api@1.0.0", "update", route);
+        var budget = new Profile.ResourceBudget(1000000000, 67108864, 0, 0, 4194304, 2097152, 0, 0, 0, 1, wallTimeLimit);
         var invocation = new Profile.InvokeRequest(key, null, null, target, Encoding.UTF8.GetBytes("[{\"delta\":1,\"reject\":false}]"),
             "application/vnd.latent.wit-values.v1+json", null, 0, null, budget, new Dictionary<string,string>());
         var request = new Tx.InvokeCommandRequest(Tx.CurrentTransactionProfile.Create(), invocation, selector, "lsf-wit-values-v1", new[] { new Tx.ExpectedVersion(Encoding.UTF8.GetBytes("aggregate/count"), null, version) }, null);

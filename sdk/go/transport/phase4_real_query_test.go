@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -36,6 +37,14 @@ func TestPhase4FreshQueryAfterCommitAgainstRealNode(t *testing.T) {
 	if err != nil || len(minimum) == 0 {
 		t.Fatal("invalid minimum view")
 	}
+	count, selected := os.LookupEnv("LSF_401_QUERY_EXPECTED_COUNT")
+	if !selected {
+		count = "2"
+	}
+	parsed, err := strconv.ParseUint(count, 10, 64)
+	if err != nil || strconv.FormatUint(parsed, 10) != count {
+		t.Fatal("invalid expected query count")
+	}
 	expected := minimum
 	if raw := os.Getenv("LSF_401_QUERY_EXPECTED_HEX"); raw != "" {
 		expected, err = hex.DecodeString(raw)
@@ -43,11 +52,11 @@ func TestPhase4FreshQueryAfterCommitAgainstRealNode(t *testing.T) {
 			t.Fatal("invalid expected view")
 		}
 	}
-	key, route, wall := "go-sdk-fresh-query", "transaction-java-aggregate", uint64(120000)
+	key, wall := "go-sdk-fresh-query", phase4FixtureWallLimit(t)
 	current := tx.CurrentProfile()
 	ns := tx.NamespaceSelector{Tenant: tenant, Namespace: rejectionField(t, "LSF_401_NAMESPACE"), Incarnation: rejectionField(t, "LSF_401_INCARNATION")}
 	query := tx.QueryRequest{Profile: &current, Namespace: &ns, MinimumViewVersion: &minimum, Invocation: &profile.InvokeRequest{
-		ActivationId: &key, Target: &profile.InvocationTarget{Tenant: tenant, Service: "examples/transaction-java-aggregate", Contract: "examples:transactional-aggregate/api@1.0.0", Function: "query", Route: &route},
+		ActivationId: &key, Target: phase4AggregateTarget(tenant, "query"),
 		Payload: []byte(`[]`), MediaType: "application/vnd.latent.wit-values.v1+json", Budget: &profile.ResourceBudget{CpuFuel: 1000000000, MemoryBytes: 67108864, StateReadBytes: 4194304, WallTimeLimitMillis: &wall},
 	}}
 	for i := 0; i < 3; i++ {
@@ -73,7 +82,7 @@ func TestPhase4FreshQueryAfterCommitAgainstRealNode(t *testing.T) {
 				ViewVersion []int  `json:"view-version"`
 			} `json:"ok"`
 		}
-		if json.Unmarshal(value.Invocation.Success.Payload, &payload) != nil || len(payload) != 1 || payload[0].OK.Count != "2" || len(payload[0].OK.ViewVersion) != len(value.View.Version) {
+		if json.Unmarshal(value.Invocation.Success.Payload, &payload) != nil || len(payload) != 1 || payload[0].OK.Count != count || len(payload[0].OK.ViewVersion) != len(value.View.Version) {
 			t.Fatal("unexpected query value")
 		}
 		for j, octet := range payload[0].OK.ViewVersion {

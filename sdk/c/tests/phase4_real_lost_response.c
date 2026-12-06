@@ -1,5 +1,5 @@
 /* Explicit lost response and fresh-client recovery against a provisioned node. */
-#include <latent/transaction_client.h>
+#include "phase4_aggregate.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +11,7 @@ static const char *required(const char *name) { const char *v=getenv(name); if (
 static latent_string str(const char *v) { return (latent_string){v,strlen(v)}; }
 static int digit(char c) { if (c >= '0' && c <= '9') return c-'0'; if (c >= 'a' && c <= 'f') return c-'a'+10; return -1; }
 static bool equal_hex(const uint8_t *v, size_t n, const char *hex) { if (strlen(hex)!=n*2) return false; for(size_t i=0;i<n;i++) { int a=digit(hex[2*i]),b=digit(hex[2*i+1]); if(a<0 || b<0 || v[i]!=(uint8_t)(a*16+b)) return false; } return true; }
-typedef struct observed { unsigned calls; } observed;
+typedef struct observed { unsigned calls; bool failed; } observed;
 static void invoked(const latent_transaction_invoke_command_result *r, const latent_transaction_client_failure *f, void *ctx) {
     observed *o=ctx; assert(o->calls++ == 0 && r==NULL && f);
     assert(f->transport.dispatched && f->transport.outcome==LATENT_PROFILE_OUTCOME_KNOWLEDGE_UNKNOWN);
@@ -68,7 +68,15 @@ static bool payload_view_matches(latent_bytes payload, const char *hex) {
     return true;
 }
 static void queried(const latent_transaction_query_result *r, const latent_transaction_client_failure *f, void *ctx) {
-    observed *o=ctx; assert(o->calls++ == 0 && r && !f);
+    observed *o=ctx;
+    assert(o->calls++ == 0 && ((r == NULL) != (f == NULL)));
+    if (f) {
+        fprintf(stderr, "query failed with category=%d outcome=%d grpc=%d dispatched=%d\n",
+                f->transport.category, f->transport.outcome,
+                f->transport.has_grpc_status ? f->transport.grpc_status : -1, (int)f->transport.dispatched);
+        o->failed = true;
+        return;
+    }
     assert(!r->metadata.observed.has_command && !r->metadata.observed.effect && !r->metadata.observed.state);
     const latent_transaction_query_response *v=&r->value;
     assert(v->has_view && v->view.has_namespace && v->has_source && v->has_invocation && v->invocation.has_success);
@@ -76,7 +84,15 @@ static void queried(const latent_transaction_query_result *r, const latent_trans
     const char *expected=getenv("LSF_401_QUERY_EXPECTED_HEX"); if (!expected || !*expected) expected=required("LSF_401_QUERY_MINIMUM_HEX");
     assert(equal_hex(v->view.version.data,v->view.version.length,expected));
     assert(!v->invocation.success.has_committed_state_version && v->invocation.success.effect_ids_count==0);
-    assert(contains_bytes(v->invocation.success.payload,"\"count\":\"2\""));
+    const char *count=getenv("LSF_401_QUERY_EXPECTED_COUNT");
+    if (!count) count="2";
+    const size_t length=strlen(count);
+    assert(length>0 && length<=20 && strspn(count,"0123456789")==length
+        && (length==1 || count[0]!='0') && (length<20 || strcmp(count,"18446744073709551615")<=0));
+    char expected_count[32];
+    const int written=snprintf(expected_count,sizeof(expected_count),"\"count\":\"%s\"",count);
+    assert(written>0 && (size_t)written<sizeof(expected_count));
+    assert(contains_bytes(v->invocation.success.payload,expected_count));
     assert(payload_view_matches(v->invocation.success.payload,expected));
 }
 static void wait(latent_transport *owner, observed *o) { for(unsigned i=0; o->calls==0 && i<1000; ++i) assert(latent_transport_poll(owner,10)); assert(o->calls==1); }
@@ -96,8 +112,9 @@ int main(void) {
         for (unsigned i=0; i<3; ++i) {
             char activation[40]; int n=snprintf(activation,sizeof(activation),"c-sdk-fresh-query-%u",i); assert(n>0 && (size_t)n<sizeof(activation));
             latent_transaction_query_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_namespace=true,.namespace=selector.namespace,.has_minimum_view_version=true,.minimum_view_version={version,len/2},
-                .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=str(activation),.has_target=true,.target={.tenant=str(tenant),.service=TEXT("examples/transaction-java-aggregate"),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("query"),.has_route=true,.route=TEXT("transaction-java-aggregate")},.payload=BYTES("[]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.has_wall_time_limit_millis=true,.wall_time_limit_millis=120000}}};
+                .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=str(activation),.has_target=true,.target={.tenant=str(tenant),.service=phase4_aggregate_service(),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("query"),.has_route=true,.route=phase4_aggregate_route(true)},.payload=BYTES("[]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=400000000,.memory_bytes=67108864,.state_read_bytes=1048576,.has_wall_time_limit_millis=true,.wall_time_limit_millis=15000}}};
             out=(observed){0}; call=api->query(latent_transport_transaction(owner),&req,NULL,queried,&out); assert(call); wait(owner,&out); api->release_call(call);
+            if (out.failed) { close_owner(owner); return 1; }
         }
         close_owner(owner); puts("FRESH_QUERY_AFTER_COMMIT"); return 0;
     }
@@ -107,7 +124,7 @@ int main(void) {
         selector.client_key=TEXT("c-sdk-stale-edit");
         latent_transaction_expected_version expected={.key=BYTES("aggregate/count"),.has_version=true,.version={version,len/2}};
         latent_transaction_invoke_command_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_command=true,.command=selector,.input_format=TEXT("lsf-wit-values-v1"),.expected_versions=&expected,.expected_versions_count=1,
-            .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=TEXT("c-sdk-stale-edit"),.has_target=true,.target={.tenant=str(tenant),.service=TEXT("examples/transaction-java-aggregate"),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=TEXT("transaction-java-aggregate")},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=120000}}};
+            .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=TEXT("c-sdk-stale-edit"),.has_target=true,.target={.tenant=str(tenant),.service=phase4_aggregate_service(),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=phase4_aggregate_route(false)},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=phase4_aggregate_command_wall_limit()}}};
         call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,stale_received,&out); assert(call); wait(owner,&out); api->release_call(call); close_owner(owner); return 0;
     }
     if (strcmp(required("LSF_401_MODE"),"recover")==0) {
@@ -118,7 +135,7 @@ int main(void) {
         for(size_t i=0;i<len/2;i++) { int a=digit(hex[i*2]),b=digit(hex[i*2+1]); assert(a>=0 && b>=0); version[i]=(uint8_t)(a*16+b); }
         latent_transaction_expected_version expected={.key=BYTES("aggregate/count"),.has_version=true,.version={version,len/2}};
         latent_transaction_invoke_command_request req={.has_profile=true,.profile=latent_transaction_current_profile(),.has_command=true,.command=selector,.input_format=TEXT("lsf-wit-values-v1"),.expected_versions=&expected,.expected_versions_count=1,
-            .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=TEXT("c-sdk-lost-response"),.has_target=true,.target={.tenant=str(tenant),.service=TEXT("examples/transaction-java-aggregate"),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=TEXT("transaction-java-aggregate")},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=120000}}};
+            .has_invocation=true,.invocation={.has_activation_id=true,.activation_id=TEXT("c-sdk-lost-response"),.has_target=true,.target={.tenant=str(tenant),.service=phase4_aggregate_service(),.contract=TEXT("examples:transactional-aggregate/api@1.0.0"),.function=TEXT("update"),.has_route=true,.route=phase4_aggregate_route(false)},.payload=BYTES("[{\"delta\":1,\"reject\":false}]"),.media_type=TEXT("application/vnd.latent.wit-values.v1+json"),.has_budget=true,.budget={.cpu_fuel=1000000000,.memory_bytes=67108864,.state_read_bytes=4194304,.state_write_bytes=2097152,.effect_count=1,.has_wall_time_limit_millis=true,.wall_time_limit_millis=phase4_aggregate_command_wall_limit()}}};
         call=api->invoke_command(latent_transport_transaction(owner),&req,NULL,invoked,&out); assert(call);
         if (cancel_after_dispatch) {
             struct timespec begin, now; assert(clock_gettime(CLOCK_MONOTONIC,&begin)==0);

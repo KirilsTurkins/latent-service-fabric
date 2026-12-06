@@ -26,9 +26,11 @@ int main(void) {
     config.endpoint = str(url); config.tenant = str(tenant); config.bearer_token = (latent_bytes){(const uint8_t *)token, strlen(token)};
     latent_transport *owner = NULL; assert(latent_transport_create(&config, &owner, NULL));
     const latent_transaction_client_vtable *api = latent_transport_transaction_vtable();
+    const char *operation = getenv("LSF_401_OPERATION"), *entity = getenv("LSF_401_ENTITY");
     latent_transaction_lookup_command_request request = {.has_profile = true, .profile = latent_transaction_current_profile(),
         .has_command = true, .command = {.has_namespace = true, .namespace = {str(tenant), str(required("LSF_401_NAMESPACE")), str(required("LSF_401_INCARNATION"))},
-        .operation = str(required("LSF_401_OPERATION")), .client_key = str(required("LSF_401_COMMAND_KEY"))},
+        .operation = str(operation != NULL ? operation : "update"), .has_entity = entity != NULL,
+        .entity = entity != NULL ? str(entity) : (latent_string){0}, .client_key = str(required("LSF_401_COMMAND_KEY"))},
         .has_authorization_publication = true, .authorization_publication = {.id = str(required("LSF_401_PUBLICATION")), .tenant = str(tenant)}};
     observation out = {0};
     for (unsigned i = 0; i < 1; ++i) {
