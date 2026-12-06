@@ -235,6 +235,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                     and committed.count('close') == 1, 'java-mail-original-shutdown-' + case)
             pending_close(journal['events'], 'read' if case == 'mail-read-close' else 'write')
             observation['originalStreamEvents'] = journal['events']
+        if case == 'mail-linked-types':
+            require(not journal['events'], 'java-mail-class-lookup-made-no-stream-calls')
         if case in ('mail-missing', 'mail-revoked'):
             require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
         if cost_case:
@@ -343,6 +345,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
                 foreign.resource_case((allowed, alternate), 'trap-before-fresh-write', 'trap')
             observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif published_mail:
+            observe('mail-linked-types', allowed.port, [{'ok': 'linked mail and application types'}])
             if foreign:
                 for mode, wire in fixture.COST_CASES.items():
                     observe('mail-' + mode, allowed.port, [{'ok': fixture.COST_VALUE}], wire)

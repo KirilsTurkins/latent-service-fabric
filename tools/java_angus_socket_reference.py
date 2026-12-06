@@ -25,6 +25,7 @@ def compare(project: Path, output: Path) -> dict:
     require(value == 'numeric addresses and factory permission', 'java-mail-stock-address-values')
     results['values'] = {'value': value, 'events': []}
     expected_cases = {
+        'linked-types': ('linked mail and application types', []),
         'echo': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
         'lost': ('java.io.EOFException/missing reply', ['connected', 'mail-request-0150ff0d', 'mail-reply-lost']),
         'read-close': ('sibling closed pending read', ['connected', 'mail-read-held', 'mail-read-closed']),
