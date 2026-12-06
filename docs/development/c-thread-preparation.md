@@ -68,6 +68,28 @@ facts; default report fields remain absent. The new ordinary-stack source
 controls have their own native producer evidence; the signed C lifecycle result
 below uses the separately authenticated 128-control native tuple.
 
+## Development verification for larger C libraries
+
+The optional `development-c-library-verification` build supports the operator
+selection `c-context144-sync-cooperative-large-library-v1` under local
+experimental isolation. A C project can request that profile through
+`--threading-profile`. Both ends use the same 144-byte context ABI,
+original-core envelope and socket grants. The node records the selection in
+the engine and prepared descriptor. A cached proof must match that selection
+and the complete component digest.
+
+The selected preparer reserves 96 MiB of verification work in addition to
+component storage before reading the proof. Sixteen 4 MiB image allowances
+cover the intermediate encodings. The graph and scalar validator each receive
+a 16 MiB allowance. An original core can contain 2,048 functions, 8,192
+locals and 294,912 operators. The derived core has 24 additional function
+slots. Across the entire core, element groups can use a total of 64 function
+indices beyond the ordinary per-group limit of 256. Each function above
+the standard count has 80 prepaid graph slots.
+An individual body still has an 8,192-operator limit, and the graph scanner
+still allows at most 65,536 actual direct edges. The original source envelope
+is capped at 1 MiB. The ordinary C selection keeps the limits below.
+
 ## Prepaid verification work
 
 The original component and verifier work are two costs. Borrowing the original

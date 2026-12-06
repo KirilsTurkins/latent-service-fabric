@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "profile": "npm-12.2.3-lsf-bundle-v10",
+  "profile": "npm-12.2.3-lsf-bundle-v8",
   "base": {
     "name": "npm",
     "version": "12.2.3",
@@ -72,28 +72,6 @@
   ],
   "bundleRepair": {
     "path": "repairs/npm-glob-minimatch.json",
-    "sha256": "0fb8bbc479394f3b49ab6cb4296cbc14b1f3fba8a7897a655f6a63af539a59c9"
-  },
-  "globReleases": [
-    {
-      "name": "glob",
-      "version": "14.0.7",
-      "integrity": "sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw=="
-    },
-    {
-      "name": "minimatch",
-      "version": "11.0.10",
-      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw=="
-    },
-    {
-      "name": "path-scurry",
-      "version": "3.0.3",
-      "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg=="
-    },
-    {
-      "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.1.0",
-      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
-    }
-  ]
+    "sha256": "dbce1431a6cb4318833adefd74027187953db34d08601deec75a1305638f0a31"
+  }
 }

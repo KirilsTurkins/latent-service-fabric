@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "npm": "file:../../target/website-package-manager/npm-12.2.3-lsf-bundle-v10.tar"
+    "npm": "file:../../target/website-package-manager/npm-12.2.3-lsf-bundle-v8.tar"
   },
   "overrides": {
     "tar": "8.0.5"

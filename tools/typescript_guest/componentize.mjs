@@ -128,7 +128,7 @@ if (netSelectionPath !== undefined) {
   netSelection = JSON.parse(raw);
   const fixed = {schemaVersion:'latent.typescript.standard-net-selection.v1', profile:NET_PROFILE,
     modules:['node:net'], identities:netSelection.identities, maximumSocketStates:2,
-    maximumPendingOperationsPerSocket:3, maximumQueuedWriteBytes:65536, maximumQueuedWriteRecords:16,
+    maximumPendingOperationsPerSocket:3, maximumQueuedWriteBytes:65536, maximumQueuedWriteRecords:16, maximumPendingIteratorRequests:16,
     maximumTransferWindowBytes:16384,
     transport:'tcp', tlsApi:false, dnsApi:false, listeners:false, descriptorNamespace:false,
     rootRequiresCompletedClose:true, automaticCloseDrain:true,

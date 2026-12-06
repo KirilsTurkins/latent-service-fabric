@@ -47,7 +47,7 @@
     {
       "path": "node_modules/glob/dist/commonjs/index.min.js",
       "beforeSha256": "3178e109aa75b45d6970a51a718f01e5b5b8f87150563ee6cb4c0e75ec215617",
-      "afterSha256": "eeeba3cd046bd6587abd45e63002251f1b39cb81e2d8f939a0df190bed7773d0",
+      "afterSha256": "f67f367239d3d1d9284dce1a8eb5c35d96c1e43e077402dd054a9a026cd5b0f5",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -98,6 +98,11 @@
           "before": "(n,{max:t.braceExpandMax})",
           "after": "((function(pattern,options){\n    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return p;\n})(n,t),{max:t.braceExpandMax})",
           "count": 1
+        },
+        {
+          "before": "}this.nocase=this.scurry.nocase;",
+          "after": "}\n        // This bundled major cannot safely rebase absolute ignores through a glob root containing braces.\n        const ignorePatterns = Array.isArray(this.ignore) ? this.ignore : [this.ignore];\n        if (ignorePatterns.some(pattern => typeof pattern === 'string' &&\n            (/^(?:[/\\\\]|[a-z]:[/\\\\])/i.test(pattern) || pattern.includes('{'))) &&\n            [this.scurry.cwd.fullpath(), this.scurry.cwd.resolve(this.root || '/').fullpath()]\n                .some(path => /[{}]/.test(path))) {\n            throw new TypeError('absolute glob ignores require a root and working directory without braces');\n        }\n        this.nocase=this.scurry.nocase;\n        ",
+          "count": 1
         }
       ]
     },
@@ -143,7 +148,7 @@
     {
       "path": "node_modules/glob/dist/esm/index.min.js",
       "beforeSha256": "9eff492e16fdf9ea47a5f3c3d64784f9238b607f95a278101eb5a4e882f6ea85",
-      "afterSha256": "31b4bd3aba8297d8f635516c55b4c9ec14e9850dd982f622dbb1fb67ff2246ff",
+      "afterSha256": "7162a0e568f6fbfab6b8d7c5400f11843bf8e3a2b0dd9d53a9a37c74c565e5d7",
       "edits": [
         {
           "before": "firstPhasePreProcess(t){let e=!1;",
@@ -193,6 +198,11 @@
         {
           "before": "(n,{max:t.braceExpandMax})",
           "after": "((function(pattern,options){\n    let p = pattern.replace(/\\\\\\\\/g, '\\\\\\\\\\\\\\\\');\n    // brace-expansion does not know about [...] classes. In\n    // windowsPathsNoEscape mode, escape() writes a literal brace as '[{]'\n    // or '[}]'. Escape the brace for brace-expansion, which removes that\n    // backslash again, leaving '[{]' or '[}]'.\n    if (options.windowsPathsNoEscape || options.allowWindowsEscape === false) {\n        p = p.replace(/\\[([{}])\\]/g, '[\\\\$1]');\n    }\n    return p;\n})(n,t),{max:t.braceExpandMax})",
+          "count": 1
+        },
+        {
+          "before": "}this.nocase=this.scurry.nocase;",
+          "after": "}\n        // This bundled major cannot safely rebase absolute ignores through a glob root containing braces.\n        const ignorePatterns = Array.isArray(this.ignore) ? this.ignore : [this.ignore];\n        if (ignorePatterns.some(pattern => typeof pattern === 'string' &&\n            (/^(?:[/\\\\]|[a-z]:[/\\\\])/i.test(pattern) || pattern.includes('{'))) &&\n            [this.scurry.cwd.fullpath(), this.scurry.cwd.resolve(this.root || '/').fullpath()]\n                .some(path => /[{}]/.test(path))) {\n            throw new TypeError('absolute glob ignores require a root and working directory without braces');\n        }\n        this.nocase=this.scurry.nocase;\n        ",
           "count": 1
         }
       ]
@@ -387,6 +397,30 @@
         }
       ],
       "afterSha256": "d390cd2406d5ff239acf8ef9c346050d7410ee5bb61acb5eb3cb833d74d7b035"
+    },
+    {
+      "path": "node_modules/glob/dist/commonjs/glob.js",
+      "beforeSha256": "3c707e4e8f27c17247412789ddbea9f70fbbcc1570f5dd79e25037ebe6e4404f",
+      "afterSha256": "bb5b6d6fbfd69dd4dd70dd22f8cac592c7da0ee4fd59ca108ee5ed638dda9a8c",
+      "edits": [
+        {
+          "before": "        this.nocase = this.scurry.nocase;",
+          "after": "        // This bundled major cannot safely rebase absolute ignores through a glob root containing braces.\n        const ignorePatterns = Array.isArray(this.ignore) ? this.ignore : [this.ignore];\n        if (ignorePatterns.some(pattern => typeof pattern === 'string' &&\n            (/^(?:[/\\\\]|[a-z]:[/\\\\])/i.test(pattern) || pattern.includes('{'))) &&\n            [this.scurry.cwd.fullpath(), this.scurry.cwd.resolve(this.root || '/').fullpath()]\n                .some(path => /[{}]/.test(path))) {\n            throw new TypeError('absolute glob ignores require a root and working directory without braces');\n        }\n        this.nocase = this.scurry.nocase;",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "node_modules/glob/dist/esm/glob.js",
+      "beforeSha256": "bd01ce3815a4745b5a357936f8d82a01d3275deb22b093de3ce4b41e8e46d676",
+      "afterSha256": "6f7cf4b05327c094e0cfc88a8b9d50101da84dc33760941a76dda79e9b6eb0cd",
+      "edits": [
+        {
+          "before": "        this.nocase = this.scurry.nocase;",
+          "after": "        // This bundled major cannot safely rebase absolute ignores through a glob root containing braces.\n        const ignorePatterns = Array.isArray(this.ignore) ? this.ignore : [this.ignore];\n        if (ignorePatterns.some(pattern => typeof pattern === 'string' &&\n            (/^(?:[/\\\\]|[a-z]:[/\\\\])/i.test(pattern) || pattern.includes('{'))) &&\n            [this.scurry.cwd.fullpath(), this.scurry.cwd.resolve(this.root || '/').fullpath()]\n                .some(path => /[{}]/.test(path))) {\n            throw new TypeError('absolute glob ignores require a root and working directory without braces');\n        }\n        this.nocase = this.scurry.nocase;",
+          "count": 1
+        }
+      ]
     }
   ]
 }

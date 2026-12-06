@@ -193,12 +193,10 @@ pub(super) fn transaction_outcome(
             proof: Ok(_),
             ..
         } => Some(command),
-        TransactionCompletionResult::Existing {
-            command,
-            result: Ok(_),
-            ..
-        } if command.outcome() == Outcome::Aborted => Some(command),
-        _ => None,
+        // A newly persisted technical abort has the same positive disposition
+        // as a recovered abort. Both still require original identity and
+        // current authority, and neither permits a terminal acknowledgement.
+        _ => record.filter(|command| command.outcome() == Outcome::Aborted),
     };
     if aborted.is_some_and(|command| delivery.matches(command))
         && completion.authority.with_current(&mut || {}).is_ok()

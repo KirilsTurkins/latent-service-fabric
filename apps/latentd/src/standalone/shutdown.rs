@@ -83,7 +83,7 @@ impl ShutdownReport {
             && {
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                 {
-                    self.triggers.is_none_or(|report| report.clean)
+                    self.triggers.as_ref().is_none_or(|report| report.clean)
                 }
                 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
                 {

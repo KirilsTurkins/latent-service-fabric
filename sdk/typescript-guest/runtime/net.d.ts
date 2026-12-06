@@ -18,7 +18,8 @@ export interface SocketEvents {
   connect: []; ready: []; data: [Buffer]; drain: []; end: []; finish: [];
   error: [Error]; close: [boolean]; timeout: [];
 }
-export class Socket {
+export class Socket implements AsyncIterable<Buffer> {
+  [Symbol.asyncIterator](): AsyncIterableIterator<Buffer>;
   constructor(options?: SocketOptions);
   connect(options: TcpConnectOptions, listener?: () => void): this;
   connect(port: number | string, host?: string, listener?: () => void): this;

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "source_sha256": "4ad1d49911a1d749f5bbd18f232df3f49d5f2a4eecf32060e1dba48d3f6b1b0d",
-  "builder_sha256": "3ce3d554c8b0003273e8a2015996ee9f639d3c2dd8baa425b242f6b113c00b6c",
+  "source_sha256": "433b3863f7b114ca1d1323298b66e65c44937ff53a82dcb3f503a2ce1685e91c",
+  "builder_sha256": "0f25b5c7be881c0641c2c6c3f8f43f91b7dafcc2f5d63d368ed17959ef583271",
   "repairs": {
     "braces": {
       "version": "3.0.3",
@@ -37,8 +37,22 @@
   },
   "bundle_repair": {
     "profile": "npm-12.2.3-lsf-glob-minimatch-source-v1",
-    "repair_sha256": "0fb8bbc479394f3b49ab6cb4296cbc14b1f3fba8a7897a655f6a63af539a59c9",
+    "repair_sha256": "dbce1431a6cb4318833adefd74027187953db34d08601deec75a1305638f0a31",
     "advisories": {
+      "glob": [
+        {
+          "id": "GHSA-3g3m-2fjr-6pw4",
+          "modified": "2026-11-30T16:00:17.656153Z"
+        },
+        {
+          "id": "GHSA-qxr8-q827-836c",
+          "modified": "2026-12-01T01:45:03.942946Z"
+        },
+        {
+          "id": "GHSA-c6wh-w8c3-cv3g",
+          "modified": "2026-12-05T18:48:25.055365Z"
+        }
+      ],
       "minimatch": [
         {
           "id": "GHSA-c859-jr93-m5j4",

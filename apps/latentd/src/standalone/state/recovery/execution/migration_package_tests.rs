@@ -3,6 +3,7 @@ mod configuration;
 mod export;
 mod fixture;
 mod package;
+mod payload_reclamation;
 mod policy;
 mod restore;
 mod seed;

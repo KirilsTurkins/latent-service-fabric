@@ -322,7 +322,7 @@ def verify_node_net_project(source):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':40,'skipped':0,'failures':0,'errors':0}
+    require(type(controls) is dict and controls=={'testsRun':43,'skipped':0,'failures':0,'errors':0}
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
@@ -561,6 +561,16 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                 and terminal[0].get('outboundRequests') == terminal[0].get('peerConnections') == 1
                 and terminal[0].get('peerBytes') == 0, 'node-net-signed-terminal-write-budget')
         record['terminalWriteBudget'] = terminal[0]
+        iterations = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_ASYNC_ITERATION '))
+                      for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_ASYNC_ITERATION ')]
+        require(len(iterations) == 1, 'node-net-signed-async-iteration-record')
+        for field, expected, acknowledgement in (('readToEnd', 'eof', ord('n')), ('earlyReturn', 'break', None)):
+            observation = iterations[0].get(field, {})
+            require(observation.get('guestResult') == 'node-net:async-iteration:' + expected
+                    and observation.get('outboundRequests') == observation.get('peerConnections') == 1
+                    and 'acknowledgement' in observation and observation['acknowledgement'] == acknowledgement,
+                    'node-net-signed-async-iteration-' + field)
+        record['asyncIteration'] = iterations[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')

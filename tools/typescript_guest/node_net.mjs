@@ -56,7 +56,9 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
   const setTimer = target.setTimeout.bind(target), clearTimer = target.clearTimeout.bind(target);
-  let queuedBytes = 0, queuedRecords = 0;
+  let queuedBytes = 0, queuedRecords = 0, iteratorCalls = 0;
+  const ReadPromise = target.Promise ?? Promise;
+  const observedIteratorError = () => {};
   const maxQueuedBytes = 65536, maxQueuedRecords = 16, windowBytes = 16384;
   const codes = Object.freeze({
     'invalid-input': 'EINVAL', 'invalid-state': 'ERR_INVALID_STATE', unsupported: 'ENOTSUP',
@@ -125,6 +127,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #invalidEndCallbacks; #nextInvalidEndCallback = 0; #invalidEndError;
     #invalidEndQueued = false; #invalidEndAdmitted = false;
     #readBusy = false; #writeBusy = false; #connectBusy = false; #chunk;
+    #readWaiters; #observesIteratorErrors = false;
     #progressing = false; #stopReady = false; #stopUncertain = false; #closeStarted = false; #nativeClosed = false;
     #cleanupFailed = false; #notificationQueued = false; #notificationDone = false;
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
@@ -416,12 +419,111 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (this.#buffered !== undefined) { const bytes = this.#buffered; this.#buffered = undefined; this.#emit('data', bytes); }
       this.#progress();
     }
+    #nextChunk(resolve, reject) {
+      if (this.#error !== undefined) throw this.#error;
+      if (this.#buffered !== undefined) {
+        const bytes = this.#buffered;
+        this.#buffered = undefined;
+        this.#emit('data', bytes);
+        resolve(bytes);
+        return;
+      }
+      if (this.#eof) { resolve(undefined); return; }
+      if (this.#notificationDone) throw error('ERR_STREAM_PREMATURE_CLOSE', 'read');
+      const waiter = {resolve, reject};
+      const waiters = this.#readWaiters ??= [];
+      waiters.push(waiter);
+      try { this.#progress(); }
+      catch (cause) {
+        const index = waiters.indexOf(waiter);
+        if (index >= 0) waiters.splice(index, 1);
+        if (!waiters.length) this.#readWaiters = undefined;
+        throw cause;
+      }
+    }
+    #finishReads(cause) {
+      const waiters = this.#readWaiters;
+      if (!waiters) return;
+      this.#readWaiters = undefined;
+      for (const waiter of waiters) {
+        if (cause === undefined) waiter.resolve(undefined);
+        else waiter.reject(cause);
+      }
+    }
+    [Symbol.asyncIterator]() {
+      const socket = this, requests = [];
+      let started = false, ended = false;
+      function stop() {
+        const abort = started && !ended && !socket.#destroyed;
+        ended = true;
+        if (abort) {
+          const cause = error('ABORT_ERR', 'read');
+          cause.name = 'AbortError';
+          socket.destroy(cause);
+        }
+      }
+      function advance() {
+        const call = requests[0];
+        function settle(deliver, value) {
+          requests.shift();
+          --iteratorCalls;
+          deliver(value);
+          if (requests.length) advance();
+        }
+        function fail(cause) {
+          try { stop(); } catch (cleanup) { cause = cleanup; }
+          settle(call.reject, cause);
+        }
+        try {
+          if (call.method === 'next' && !ended) {
+            if (!started) {
+              started = true;
+              socket.pause();
+              // The stream keeps its observer for errors delivered after a read.
+              if (!socket.#observesIteratorErrors) {
+                socket.#add('error', observedIteratorError, false);
+                socket.#observesIteratorErrors = true;
+              }
+            }
+            socket.#nextChunk(value => {
+              if (value === undefined) ended = true;
+              settle(call.resolve, {value, done: ended});
+            }, fail);
+            return;
+          }
+          if (call.method !== 'next') stop();
+          if (call.method === 'throw') throw call.value;
+          const value = call.method === 'return' ? call.value : undefined;
+          if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+            ReadPromise.resolve(value).then(
+              resolved => settle(call.resolve, {value: resolved, done: true}), fail);
+          } else settle(call.resolve, {value, done: true});
+        } catch (cause) { fail(cause); }
+      }
+      // Only the first queued request can start a read. All iterators in this
+      // activation share the bound, including calls waiting behind a held read.
+      function step(method, value) {
+        if (iteratorCalls >= maxQueuedRecords)
+          return ReadPromise.reject(error('ERR_LSF_RESOURCE_EXHAUSTED', 'read'));
+        return new ReadPromise((resolve, reject) => {
+          ++iteratorCalls;
+          requests.push({method, value, resolve, reject});
+          if (requests.length === 1) advance();
+        });
+      }
+      return {
+        next: value => step('next', value),
+        return: value => step('return', value),
+        throw: cause => step('throw', cause),
+        [Symbol.asyncIterator]() { return this; },
+      };
+    }
     #pumpReads() {
       if (this.#readBusy || !this.#connected || this.#eof || this.#destroyed) return;
       // Keep at most one completed window while paused. Even if resume has
       // already been requested, its queued delivery must precede another read.
       if (this.#buffered !== undefined) return;
-      if (!this.#flowing && !(this.#ending && this.#finished)) return;
+      if (!this.#flowing && !this.#readWaiters?.length && !(this.#ending && this.#finished)) return;
       this.#readBusy = true;
       let failed = false, cause;
       try { transport.read(this.#token, windowBytes, undefined, this.#onRead, this); }
@@ -439,7 +541,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (chunk === undefined) {
         this.#readBusy = false;
         if (this.#destroyed) return;
-        this.#eof = true; this.#emit('end');
+        this.#eof = true; this.#finishReads(undefined); this.#emit('end');
         if (!this.#halfOpen && !this.#ending && !this.#destroyed) this.end();
         this.#maybeClose(); return;
       }
@@ -476,7 +578,12 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (this.#destroyed) return;
       if (copy.length === 0) { this.destroy(error('ERR_LSF_ZERO_READ', 'read')); return; }
       this.#bytesRead += copy.length; this.#touch();
-      if (this.#flowing) this.#emit('data', copy); else this.#buffered = copy;
+      const reader = this.#readWaiters?.shift();
+      if (reader) {
+        if (!this.#readWaiters.length) this.#readWaiters = undefined;
+        reader.resolve(copy);
+      }
+      if (this.#flowing || reader) this.#emit('data', copy); else this.#buffered = copy;
       // The after-tail hook, not a worker await/loop, starts the next read.
     }
     write(data, encoding, callback) {
@@ -789,6 +896,9 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         // that earlier cleanup actually completed; retain the notification.
         if (this.#stopUncertain) return;
         try {
+          if (this.#readWaiters) {
+            this.#finishReads(this.#error ?? (this.#eof ? undefined : error('ERR_STREAM_PREMATURE_CLOSE', 'read')));
+          }
           if (this.#error) this.#emit('error', this.#error);
           this.#deliverInvalidEndCallbacks();
           this.#emit('close', this.#error !== undefined);

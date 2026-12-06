@@ -170,6 +170,8 @@ async fn prepare(
             &request.request,
             Action::InspectNamespace {}
                 | Action::InspectPayloadOwners { .. }
+                | Action::InspectRetiredPayloads { .. }
+                | Action::ReclaimRetiredPayload { .. }
                 | Action::CompactNamespace { .. }
                 | Action::SweepResultBodies { .. }
                 | Action::InspectResultMaintenance {}
