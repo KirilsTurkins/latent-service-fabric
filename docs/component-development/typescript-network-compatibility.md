@@ -374,3 +374,19 @@ installed only clocks and the activation scheduler and recorded zero outbound
 requests for every call. The full SMTP factory passed four stock STARTTLS cases.
 Its signed build still requires additional Node modules, including TLS.
 [Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
+
+In the activation profile, import `finished` and `pipeline` from
+`node:stream/promises` or `stream/promises`. Captured CommonJS modules can
+require either spelling. These modules share the `promises` object exported by
+`node:stream`. Pipelines accept an array or a sequence of maintained byte
+streams and the optional `signal` and `end` settings. Passing `end: false`
+leaves the destination writable after the source ends. Callback and promise
+registrations share 64 lifecycle records per activation. A pipeline charges
+one record per stage, and `finished` charges one per observation.
+
+The published Nodemailer SMTP DATA transform produced identical line endings
+and dot stuffing under both call forms on stock Node and the signed guest.
+Aborting before or during a pipeline rejected both observations and closed
+both streams. A failure from its source closed all three stages. The 25 cases
+ran on three freshly installed nodes with a zero outbound-request budget.
+[Promise pipeline results](../testing/evidence/typescript-nodemailer-promise-streams-2026-12-06.json)

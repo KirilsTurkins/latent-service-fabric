@@ -1,0 +1,918 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "b5167dc5890ecc7284f9d3af5133318be9b0e43e",
+  "sourceBase": "270dc9a38e354d0fd8501236bd8aac32854ece76",
+  "nativeSource": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+  "nativeBinaries": {
+    "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+    "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+    "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+    "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+    "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+  },
+  "stockRuntime": "v24.22.3",
+  "release": "nodemailer@10.6.3",
+  "originalArchive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "originalSources": {
+    "base64/index.js": "sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5",
+    "qp/index.js": "sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032",
+    "mime-funcs/mime-types.js": "sha256:44f91f610dccc452d10a0b19dcc0a34b9efd564a54ef36b62fa7fc9839c00cac",
+    "shared/objects.js": "sha256:c9b2591c189c9b37c428eb10fd7176639279f8bb2d6835f86acf4436ba6de145",
+    "mime-funcs/index.js": "sha256:d05613464f8dfb91a544fa61a07a18ba5da3f5c989ae8e311909480ab72e5f79",
+    "smtp-connection/data-stream.js": "sha256:dd38616960acd6f1e1295b031953033bb3c19dbeaac77523b42c2c8f37ab6ec5"
+  },
+  "component": "sha256:93328cad2b7c871449d1e8b008b161e3e615df79cf477a7501e657bffbcd94d8",
+  "componentBytes": 14597543,
+  "surface": {
+    "exports": [
+      "examples:mime-encoders/api@1.0.0"
+    ],
+    "imports": [
+      "latent:clock/monotonic@0.1.0",
+      "latent:clock/wall@0.1.0",
+      "latent:runtime/activation@0.1.0"
+    ],
+    "world": "examples:lsf-typescript-activation/selected@1.0.0"
+  },
+  "streamSelection": {
+    "schemaVersion": "latent.typescript.streams-selection.v1",
+    "profile": "lsf-node-byte-transforms-v1",
+    "modules": [
+      "node:events",
+      "node:stream",
+      "node:stream/promises"
+    ],
+    "frontendSources": {
+      "events/events.js": "b6d7d26a2395a94dd1b9dc0d06e699bb50b4ec664589fd477ce7cc344e20e172",
+      "readable-stream/lib/internal/streams/add-abort-signal.js": "ae439fce5363fe06de088a6d05bae035e45204d06c7e39da41554da683f234d4",
+      "readable-stream/lib/internal/streams/buffer_list.js": "c8a1206970857cf3d1df0b8dfa54be336b93fce9ecafdcc3e630f25b6f4415d7",
+      "readable-stream/lib/internal/streams/compose.js": "b3b00a0bd8e885dabb93e82629fde89826a76371f6df513933df609e4eed1075",
+      "readable-stream/lib/internal/streams/destroy.js": "35a58bd6aafa9979a90fb1911ccee11566ed3160f4a8845d4c7207b31eeebf29",
+      "readable-stream/lib/internal/streams/duplex.js": "b0c5ba644550c6d8fd7c46f7e8a6f55acbee9747eb03988405b48450324e7939",
+      "readable-stream/lib/internal/streams/duplexify.js": "83a6ce38243cd4eb73450421be28194ec020954be7d1673551e97f3630c9c548",
+      "readable-stream/lib/internal/streams/end-of-stream.js": "0913841412f20ba752fb764e41007e660677012e0ec619faefac063776eba08c",
+      "readable-stream/lib/internal/streams/from.js": "ab6dfb093c9b8b6fde0a253989bca67cf6ce8ffe6da67690f9ec911de65d246b",
+      "readable-stream/lib/internal/streams/legacy.js": "403075374f930c41710bc8c69b76671b145bc9e9bca0200d874d8dcb8fdba11b",
+      "readable-stream/lib/internal/streams/operators.js": "d0f2fbacb921c71d452500111b78c94d41901cb235f129fa21c753b130385f70",
+      "readable-stream/lib/internal/streams/passthrough.js": "ca81a4020f70d788d91166cb2cff2802371a35070b68984ded4084e8e669bb2d",
+      "readable-stream/lib/internal/streams/pipeline.js": "39cf77a7b141a2f4facb28670392fff0d5ee421748c1ef503052febde9a4a436",
+      "readable-stream/lib/internal/streams/readable.js": "77caf854fa593d83da7a194bbd5737264ce87ff3b66c4d0ab0d2341c010fe0a7",
+      "readable-stream/lib/internal/streams/state.js": "6b75f041bfcd3343d28692a2af49ef1b2eef1e169be23e28e06ef1113b30a14b",
+      "readable-stream/lib/internal/streams/transform.js": "835ed1ce041a4f0455226aaa5b9258e5e048e98ef231f964e6272a70481eb923",
+      "readable-stream/lib/internal/streams/utils.js": "7e1ccce441ef100776ea40f3ae95417d2079541800d4715d7565aaf86a8c1bf0",
+      "readable-stream/lib/internal/streams/writable.js": "28b0cfad8e4d3528d72f6354cbf17b520c56023407cb6d92c1a3a9890af95647",
+      "readable-stream/lib/internal/validators.js": "e7a11dce260566449ae38764ccd3b7fb9cbc48739c846cd3c33f187eafb484a1",
+      "readable-stream/lib/ours/errors.js": "45d098df354b167e00400d769931ff0c02f929d50d29d3751293580bd6134bdb",
+      "readable-stream/lib/ours/primordials.js": "0a0beaa19ee8bc6a976331af836d83cd05c70b7306c22e08745ddc00e220867b",
+      "readable-stream/lib/ours/util.js": "ec4fd4de5a5120855c605dc271dd05b7844bc2ab7abda2b6031b74eebd705e1b",
+      "readable-stream/lib/ours/util/inspect.js": "02031609cb7ae9cd10ce15be81f3b34388ba226159946328150e980dbad11e41",
+      "readable-stream/lib/stream.js": "76b4ba307f4cfee5e819803469881f2ecd22f9026f4fae97b6ec3be0a5bf0416",
+      "readable-stream/lib/stream/promises.js": "310c85f47b48350573ec4f57c191a566740593352d19ac6b9c5b5317c3b1f4d7",
+      "safe-buffer/index.js": "184d5c4a83512e3f49d4d5b52f7073f601f933bad11f1fbb3ad364ca5e6478e1",
+      "string_decoder/lib/string_decoder.js": "f1d36d47b2c579063392c1a68963467f2d4f51a069af09eb068d974c63ee3b37"
+    },
+    "thirdPartyNotices": "events 3.3.0\n\nMIT\n\nCopyright Joyent, Inc. and other Node contributors.\n\nPermission is hereby granted, free of charge, to any person obtaining a\ncopy of this software and associated documentation files (the\n\"Software\"), to deal in the Software without restriction, including\nwithout limitation the rights to use, copy, modify, merge, publish,\ndistribute, sublicense, and/or sell copies of the Software, and to permit\npersons to whom the Software is furnished to do so, subject to the\nfollowing conditions:\n\nThe above copyright notice and this permission notice shall be included\nin all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS\nOR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF\nMERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN\nNO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,\nDAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR\nOTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE\nUSE OR OTHER DEALINGS IN THE SOFTWARE.\n\nreadable-stream 4.7.0\n\nNode.js is licensed for use as follows:\n\n\"\"\"\nCopyright Node.js contributors. All rights reserved.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to\ndeal in the Software without restriction, including without limitation the\nrights to use, copy, modify, merge, publish, distribute, sublicense, and/or\nsell copies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS\nIN THE SOFTWARE.\n\"\"\"\n\nThis license applies to parts of Node.js originating from the\nhttps://github.com/joyent/node repository:\n\n\"\"\"\nCopyright Joyent, Inc. and other Node contributors. All rights reserved.\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to\ndeal in the Software without restriction, including without limitation the\nrights to use, copy, modify, merge, publish, distribute, sublicense, and/or\nsell copies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS\nIN THE SOFTWARE.\n\"\"\"\n\nsafe-buffer 5.2.1\n\nThe MIT License (MIT)\n\nCopyright (c) Feross Aboukhadijeh\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.\n\nstring_decoder 1.4.0\n\nNode.js is licensed for use as follows:\n\n\"\"\"\nCopyright Node.js contributors. All rights reserved.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to\ndeal in the Software without restriction, including without limitation the\nrights to use, copy, modify, merge, publish, distribute, sublicense, and/or\nsell copies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS\nIN THE SOFTWARE.\n\"\"\"\n\nThis license applies to parts of Node.js originating from the\nhttps://github.com/joyent/node repository:\n\n\"\"\"\nCopyright Joyent, Inc. and other Node contributors. All rights reserved.\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to\ndeal in the Software without restriction, including without limitation the\nrights to use, copy, modify, merge, publish, distribute, sublicense, and/or\nsell copies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING\nFROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS\nIN THE SOFTWARE.\n\"\"\"\n",
+    "compilerSources": {
+      "tools/typescript_guest/stream_profile.py": "sha256:b1ab55529e53e64862320f3d90934c6115f1fe0540648a4bbea497e47a98d710",
+      "tools/typescript_guest/stream_builtin.mjs": "sha256:a06678cc63da94a40ab5066a482dfb1a363322d4670cb795aea992e3b08bd4c7",
+      "tools/typescript_guest/stream_ticks.mjs": "sha256:e2eaf86996c91dc84ff50dc1bc2c94af57e4f9868b8843d715b2cd2db7743347",
+      "tools/typescript_guest/byte_transforms.mjs": "sha256:fe5326537e4a230b78de5cbdc0f09dcea77f070647d6b38446f32a6d6e5457b2",
+      "tools/typescript_guest/stream-sources.json": "sha256:aad2569e5a1d9decaf38d7ee861482604a49769f9d1ac99383bfcc08fc02f573",
+      "sdk/typescript-guest/runtime/events.d.ts": "sha256:016d202e12d99b0d445c2e71055f58932b5d1d77a1c1e0b4f0e9cabf384ebc71",
+      "sdk/typescript-guest/runtime/stream.d.ts": "sha256:788115a8a57d8e150d15397025007c60e5ed7a28718c4fc0861d5f892606dcd4",
+      "sdk/typescript-guest/runtime/stream-promises.d.ts": "sha256:2ae0ed72c0f175efccd6ea22471ee88c5f0acea865f09ab084b0ca925c145096",
+      "sdk/typescript-guest/runtime/node-stream-notices.txt": "sha256:99a241cf64aad3a8b28e1b4f2ac27410e592f88b773e468825c8ed67914eb484"
+    },
+    "scheduling": "activation-microtask",
+    "maximumPendingNextTicks": 256,
+    "maximumNextTicksPerTurn": 64,
+    "maximumBufferedBytesPerDirection": 65536,
+    "maximumQueueRecordsPerDirection": 64,
+    "maximumLifecycleRecordsPerActivation": 64,
+    "authority": "none"
+  },
+  "pathProfile": "lsf-node-posix-lexical-v1",
+  "missingRuntimeGrant": "permission-denied",
+  "cleanShutdownOnEveryNode": true,
+  "nodeBatches": [
+    [
+      "base64-split",
+      "base64-single",
+      "base64-empty",
+      "quoted-split",
+      "quoted-single",
+      "quoted-empty",
+      "nested-events",
+      "passthrough",
+      "write-byte-limit",
+      "write-record-limit",
+      "read-record-limit"
+    ],
+    [
+      "smtp-data-split",
+      "smtp-data-joined",
+      "smtp-data-empty",
+      "pipeline-error",
+      "observer-capacity",
+      "attachment-mime-types",
+      "promise-mail-variadic",
+      "promise-mail-array",
+      "promise-abort-before",
+      "promise-abort-pending",
+      "promise-end-false"
+    ],
+    [
+      "promise-upstream-error",
+      "shared-observer-limit",
+      "fresh"
+    ]
+  ],
+  "cases": [
+    {
+      "case": "base64-split",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "33754240",
+      "peakGuestBytes": "10857312"
+    },
+    {
+      "case": "base64-single",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "31405668",
+      "peakGuestBytes": "10854913"
+    },
+    {
+      "case": "base64-empty",
+      "stock": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "28429483",
+      "peakGuestBytes": "10856278"
+    },
+    {
+      "case": "quoted-split",
+      "stock": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "35756590",
+      "peakGuestBytes": "10854893"
+    },
+    {
+      "case": "quoted-single",
+      "stock": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "=00=01=02=\r\n=03=07=09\r\n .=3D~=7F=\r\n=FE=FF",
+        "callbacks": [
+          0,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "33693863",
+      "peakGuestBytes": "10852216"
+    },
+    {
+      "case": "quoted-empty",
+      "stock": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "",
+        "callbacks": [
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "28367374",
+      "peakGuestBytes": "10852186"
+    },
+    {
+      "case": "nested-events",
+      "stock": {
+        "order": [
+          "first",
+          "first",
+          "once",
+          "last",
+          "last"
+        ],
+        "remaining": 2
+      },
+      "signed": {
+        "order": [
+          "first",
+          "first",
+          "once",
+          "last",
+          "last"
+        ],
+        "remaining": 2
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "26379932",
+      "peakGuestBytes": "10861438"
+    },
+    {
+      "case": "passthrough",
+      "stock": {
+        "chunks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "ended": true
+      },
+      "signed": {
+        "chunks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "ended": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "28547580",
+      "peakGuestBytes": "10854873"
+    },
+    {
+      "case": "write-byte-limit",
+      "stock": {
+        "overflow": "accepted",
+        "seen": 2,
+        "callbacks": 2
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "seen": 1,
+        "callbacks": 1
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "28639826",
+      "peakGuestBytes": "10859971"
+    },
+    {
+      "case": "write-record-limit",
+      "stock": {
+        "overflow": "accepted",
+        "seen": 65,
+        "callbacks": 65
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "seen": 64,
+        "callbacks": 64
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "41775585",
+      "peakGuestBytes": "10862738"
+    },
+    {
+      "case": "read-record-limit",
+      "stock": {
+        "overflow": "accepted",
+        "size": 65,
+        "last": 64
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "size": 64,
+        "last": 63
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "36902434",
+      "peakGuestBytes": "10853821"
+    },
+    {
+      "case": "smtp-data-split",
+      "stock": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "100035883",
+      "peakGuestBytes": "10856348"
+    },
+    {
+      "case": "smtp-data-joined",
+      "stock": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "Subject: =?UTF-8?Q?R=C4=ABga_=E2=9C=93?=\r\n\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n",
+        "input": 64,
+        "output": 71,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "93892728",
+      "peakGuestBytes": "10852272"
+    },
+    {
+      "case": "smtp-data-empty",
+      "stock": {
+        "wire": "\r\n.\r\n",
+        "input": 0,
+        "output": 5,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "signed": {
+        "wire": "\r\n.\r\n",
+        "input": 0,
+        "output": 5,
+        "returnedDestination": true,
+        "finishedCount": 1,
+        "cleanups": 0
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "88897037",
+      "peakGuestBytes": "10857532"
+    },
+    {
+      "case": "pipeline-error",
+      "stock": {
+        "message": "mail part unavailable",
+        "callbacks": 1,
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "signed": {
+        "message": "mail part unavailable",
+        "callbacks": 1,
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "44240488",
+      "peakGuestBytes": "10854793"
+    },
+    {
+      "case": "observer-capacity",
+      "stock": {
+        "overflow": "accepted",
+        "callbacks": 0,
+        "listenersRestored": true
+      },
+      "signed": {
+        "overflow": "ERR_LSF_RESOURCE_EXHAUSTED",
+        "callbacks": 0,
+        "listenersRestored": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "60077922",
+      "peakGuestBytes": "10858971"
+    },
+    {
+      "case": "attachment-mime-types",
+      "stock": {
+        "mime": [
+          "application/pdf",
+          "application/x-gzip",
+          "image/png",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream"
+        ],
+        "parts": [
+          [
+            {
+              "root": "/",
+              "dir": "/mail",
+              "base": "Invoice.PDF",
+              "ext": ".PDF",
+              "name": "Invoice"
+            },
+            "/mail",
+            "Invoice.PDF",
+            ".PDF",
+            true,
+            "/mail/Invoice.PDF"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "notes",
+              "base": "archive.tar.gz",
+              "ext": ".gz",
+              "name": "archive.tar"
+            },
+            "notes",
+            "archive.tar.gz",
+            ".gz",
+            false,
+            "notes/archive.tar.gz"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "photos",
+              "base": "picture.PNG?download",
+              "ext": ".PNG?download",
+              "name": "picture"
+            },
+            "photos",
+            "picture.PNG?download",
+            ".PNG?download",
+            false,
+            "photos/picture.PNG?download"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "drafts",
+              "base": ".hidden",
+              "ext": "",
+              "name": ".hidden"
+            },
+            "drafts",
+            ".hidden",
+            "",
+            false,
+            "drafts/.hidden"
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/nested//a/..",
+              "base": "b",
+              "ext": "",
+              "name": "b"
+            },
+            "/nested//a/..",
+            "b",
+            "",
+            true,
+            "/nested/b/"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            ".",
+            "",
+            "",
+            false,
+            "."
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            "/",
+            "",
+            "",
+            true,
+            "/"
+          ]
+        ],
+        "joined": "mail/Invoice.PDF",
+        "suffix": "Invoice",
+        "identity": true,
+        "sep": "/",
+        "delimiter": ":"
+      },
+      "signed": {
+        "mime": [
+          "application/pdf",
+          "application/x-gzip",
+          "image/png",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream",
+          "application/octet-stream"
+        ],
+        "parts": [
+          [
+            {
+              "root": "/",
+              "dir": "/mail",
+              "base": "Invoice.PDF",
+              "ext": ".PDF",
+              "name": "Invoice"
+            },
+            "/mail",
+            "Invoice.PDF",
+            ".PDF",
+            true,
+            "/mail/Invoice.PDF"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "notes",
+              "base": "archive.tar.gz",
+              "ext": ".gz",
+              "name": "archive.tar"
+            },
+            "notes",
+            "archive.tar.gz",
+            ".gz",
+            false,
+            "notes/archive.tar.gz"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "photos",
+              "base": "picture.PNG?download",
+              "ext": ".PNG?download",
+              "name": "picture"
+            },
+            "photos",
+            "picture.PNG?download",
+            ".PNG?download",
+            false,
+            "photos/picture.PNG?download"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "drafts",
+              "base": ".hidden",
+              "ext": "",
+              "name": ".hidden"
+            },
+            "drafts",
+            ".hidden",
+            "",
+            false,
+            "drafts/.hidden"
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/nested//a/..",
+              "base": "b",
+              "ext": "",
+              "name": "b"
+            },
+            "/nested//a/..",
+            "b",
+            "",
+            true,
+            "/nested/b/"
+          ],
+          [
+            {
+              "root": "",
+              "dir": "",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            ".",
+            "",
+            "",
+            false,
+            "."
+          ],
+          [
+            {
+              "root": "/",
+              "dir": "/",
+              "base": "",
+              "ext": "",
+              "name": ""
+            },
+            "/",
+            "",
+            "",
+            true,
+            "/"
+          ]
+        ],
+        "joined": "mail/Invoice.PDF",
+        "suffix": "Invoice",
+        "identity": true,
+        "sep": "/",
+        "delimiter": ":"
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "44902337",
+      "peakGuestBytes": "10856496"
+    },
+    {
+      "case": "promise-mail-variadic",
+      "stock": {
+        "wire": "..part\r\nnext\r\n.\r\n",
+        "input": 11,
+        "output": 17,
+        "fulfilled": true,
+        "aliases": true
+      },
+      "signed": {
+        "wire": "..part\r\nnext\r\n.\r\n",
+        "input": 11,
+        "output": 17,
+        "fulfilled": true,
+        "aliases": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "152204940",
+      "peakGuestBytes": "10857508"
+    },
+    {
+      "case": "promise-mail-array",
+      "stock": {
+        "wire": "..part\r\nnext\r\n.\r\n",
+        "input": 11,
+        "output": 17,
+        "fulfilled": true,
+        "aliases": true
+      },
+      "signed": {
+        "wire": "..part\r\nnext\r\n.\r\n",
+        "input": 11,
+        "output": 17,
+        "fulfilled": true,
+        "aliases": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "152201060",
+      "peakGuestBytes": "10860007"
+    },
+    {
+      "case": "promise-abort-before",
+      "stock": {
+        "values": [
+          "AbortError",
+          "AbortError"
+        ],
+        "sourceClosed": true,
+        "destinationClosed": true
+      },
+      "signed": {
+        "values": [
+          "AbortError",
+          "AbortError"
+        ],
+        "sourceClosed": true,
+        "destinationClosed": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "212572778",
+      "peakGuestBytes": "11905677"
+    },
+    {
+      "case": "promise-abort-pending",
+      "stock": {
+        "values": [
+          "AbortError",
+          "AbortError"
+        ],
+        "sourceClosed": true,
+        "destinationClosed": true
+      },
+      "signed": {
+        "values": [
+          "AbortError",
+          "AbortError"
+        ],
+        "sourceClosed": true,
+        "destinationClosed": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "220253186",
+      "peakGuestBytes": "11902972"
+    },
+    {
+      "case": "promise-end-false",
+      "stock": {
+        "value": "first second",
+        "open": true,
+        "ended": true
+      },
+      "signed": {
+        "value": "first second",
+        "open": true,
+        "ended": true
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "65876360",
+      "peakGuestBytes": "10856408"
+    },
+    {
+      "case": "promise-upstream-error",
+      "stock": {
+        "message": "mail bytes failed",
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "signed": {
+        "message": "mail bytes failed",
+        "closed": [
+          true,
+          true,
+          true
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "44543677",
+      "peakGuestBytes": "10862694"
+    },
+    {
+      "case": "shared-observer-limit",
+      "stock": {
+        "result": "accepted"
+      },
+      "signed": {
+        "result": "ERR_LSF_RESOURCE_EXHAUSTED"
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "54664366",
+      "peakGuestBytes": "10857510"
+    },
+    {
+      "case": "fresh",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0,
+      "cpuFuel": "33754240",
+      "peakGuestBytes": "10854753"
+    }
+  ]
+}
