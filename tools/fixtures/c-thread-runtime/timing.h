@@ -16,7 +16,8 @@ static latent_runtime_activation_observation_t timed_snapshot;
 
 static struct timespec timed_deadline(clockid_t clock, long millis) {
     struct timespec value; require(clock_gettime(clock, &value) == 0);
-    value.tv_nsec += millis * 1000000L;
+    value.tv_sec += millis / 1000;
+    value.tv_nsec += (millis % 1000) * 1000000L;
     value.tv_sec += value.tv_nsec / 1000000000L;
     value.tv_nsec %= 1000000000L; return value;
 }

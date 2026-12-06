@@ -64,6 +64,13 @@ def before_deadline_sampling(text):
 
 def before_truncated_response(text):
     current = hashlib.sha256(text.encode()).hexdigest()
+    if current == '290f91b586ecc6dc1a00e5096b0526f8fb42f29a4260d7c703c457182857ea2c':
+        # Reconstruct the original observer envelope before checking the earlier node.
+        text = text.replace('Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.', 'Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.', 1)
+        text = text.replace('((9 * 2 + 1) * 16384 + 4096) // 4096', '(9 * 2 * 16384 + 4096) // 4096', 1)
+        current = hashlib.sha256(text.encode()).hexdigest()
+        if current != '6dc99ea97b39000cb0913b50e94195d66ecda9bd6471aa701ad511b0c9ff1542':
+            raise AssertionError('c-thread-before-critical-slot-source')
     if current == '6dc99ea97b39000cb0913b50e94195d66ecda9bd6471aa701ad511b0c9ff1542':
         text = text.replace("'five-ordinary-http-cells' if is_post", "'four-ordinary-post-cells' if is_post", 1)
         text = text.replace('(len(post.CASES) if is_post else', '(4 if is_post else', 1)
@@ -316,7 +323,7 @@ if products is not None and products.SOURCE == 'f5351a9331ed954c49ae83f2f4004e0f
             '        witness = child_entry(inventory, pages, process.authoring_activation,\n'
             '            expected_revision=revision, positive_only=True)\n',
             '        witness = child_entry(inventory, pages, process.authoring_activation, expected_revision=revision)\n')
-        projected = projected.replace("    require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,\n            'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')\n    # Nine original pre-hold provider calls can offer 18 optional observations.\n    # Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.\n    # This is a finite test-environment envelope, not a durable/lossless guarantee.\n    settings['audit']['queuedOperations'] = ((9 * 2 + 1) * 16384 + 4096) // 4096\n", '')
+        projected = projected.replace("    require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,\n            'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')\n    # Nine original pre-hold provider calls can offer 18 optional observations.\n    # Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.\n    # This is a finite test-environment envelope, not a durable/lossless guarantee.\n    settings['audit']['queuedOperations'] = (9 * 2 * 16384 + 4096) // 4096\n", '')
         projected = project_once(projected, "    if mode in ('cancel', 'deadline'):\n"
             "        wait_audit_idle(client, target, output, activation)\n", '')
         self.assertEqual(retained, projected.encode())
