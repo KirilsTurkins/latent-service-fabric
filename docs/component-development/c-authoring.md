@@ -354,6 +354,22 @@ signed pthread application acquired the same single cell and returned its
 initial counter. Both calls left zero queued activations and stream owners.
 [Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
 
+### Returning with an accepted HTTP worker
+
+An activation that returns from its C export drains pthreads it already
+accepted. A worker can finish its pending HTTP call, run its write callback
+with the original userdata and release its easy handle. Place that state
+in storage that outlives the returning C frame. A new pthread requested
+during drain receives `EAGAIN`.
+
+Two signed nodes ran the same libcurl worker with three caller lifetimes.
+The caller that joined the worker allowed a nested pthread to run. When the
+caller returned an application success or error immediately, the accepted
+worker still read all four response bytes, closed the connection and updated
+the original result before delivery. The subsequent independent tenant
+received its own initial state on the same cell.
+[Signed root outcomes and stock pthread comparison](../testing/evidence/c-libcurl-pending-root-drain-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash
