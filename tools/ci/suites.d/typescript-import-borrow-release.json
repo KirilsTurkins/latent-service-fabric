@@ -5,12 +5,14 @@
       "boundary": "runtime",
       "expectedIgnored": [
         "signed_borrow_release_preserves_original_socket_until_consuming_close_and_root_retirement",
-        "signed_normal_node_net_socket_uses_original_stream_owners_and_close_events"
+        "signed_normal_node_net_socket_uses_original_stream_owners_and_close_events",
+        "signed_socket_pipes_forward_original_tcp_bytes_and_drain"
       ],
       "id": "latent-wasmtime.test.typescript_import_borrow_release",
       "ignoredLeaves": [
         "signed_borrow_release_preserves_original_socket_until_consuming_close_and_root_retirement",
-        "signed_normal_node_net_socket_uses_original_stream_owners_and_close_events"
+        "signed_normal_node_net_socket_uses_original_stream_owners_and_close_events",
+        "signed_socket_pipes_forward_original_tcp_bytes_and_drain"
       ],
       "kind": "test",
       "manifest": "crates/latent-wasmtime/Cargo.toml",
