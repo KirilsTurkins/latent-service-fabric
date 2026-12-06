@@ -73,11 +73,11 @@ class CThreadRuntime(unittest.TestCase):
         capsule = {'imports': [{'contract': name, 'optional': False} for name in node.IMPORTS],
             'execution': {'limits': {'memoryBytes': 33554432, 'wallTimeLimitMillis': 5000}}}
         node.configure(settings, capsule)
-        expected = dict(before['audit'], queuedOperations=73)
+        expected = dict(before['audit'], queuedOperations=77)
         self.assertEqual(settings['audit'], expected)
-        self.assertEqual(73 * 4096, 9 * 2 * 16384 + 4096)
-        self.assertEqual((73 * 4096 - 4096) // 16384, 18)
-        self.assertLess(72 * 4096, 18 * 16384 + 4096)
+        self.assertEqual(77 * 4096, (9 * 2 + 1) * 16384 + 4096)
+        self.assertEqual((77 * 4096 - 4096) // 16384 - 1, 18)
+        self.assertLess(76 * 4096, 19 * 16384 + 4096)
         for name in ('workers', 'cells', 'execution'):
             self.assertEqual(settings[name], before[name])
         self.assertEqual(settings['providers']['activationRuntime']['limits'], fixture.LIMITS)

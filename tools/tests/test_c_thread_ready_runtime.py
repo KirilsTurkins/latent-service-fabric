@@ -316,7 +316,7 @@ if products is not None and products.SOURCE == 'f5351a9331ed954c49ae83f2f4004e0f
             '        witness = child_entry(inventory, pages, process.authoring_activation,\n'
             '            expected_revision=revision, positive_only=True)\n',
             '        witness = child_entry(inventory, pages, process.authoring_activation, expected_revision=revision)\n')
-        projected = projected.replace("    require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,\n            'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')\n    # Nine original pre-hold provider calls can offer 18 optional observations.\n    # Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.\n    # This is a finite test-environment envelope, not a durable/lossless guarantee.\n    settings['audit']['queuedOperations'] = (9 * 2 * 16384 + 4096) // 4096\n", '')
+        projected = projected.replace("    require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,\n            'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')\n    # Nine original pre-hold provider calls can offer 18 optional observations.\n    # Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.\n    # This is a finite test-environment envelope, not a durable/lossless guarantee.\n    settings['audit']['queuedOperations'] = ((9 * 2 + 1) * 16384 + 4096) // 4096\n", '')
         projected = project_once(projected, "    if mode in ('cancel', 'deadline'):\n"
             "        wait_audit_idle(client, target, output, activation)\n", '')
         self.assertEqual(retained, projected.encode())

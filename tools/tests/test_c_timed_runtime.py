@@ -29,7 +29,7 @@ class CTimedRuntime(unittest.TestCase):
         selected = node.configure(copy.deepcopy(settings), capsule)
         for name in ('workers', 'cells', 'execution'):
             self.assertEqual(selected[name], before[name])
-        self.assertEqual(selected['audit'], dict(before['audit'], records=4096, queuedOperations=73))
+        self.assertEqual(selected['audit'], dict(before['audit'], records=4096, queuedOperations=77))
         self.assertEqual(selected['providers']['activationRuntime']['limits'], original_fixture.LIMITS)
         self.assertEqual(len(selected['providers']['bindings']), 6)
         self.assertNotIn('grants', selected)
