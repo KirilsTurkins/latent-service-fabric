@@ -11,7 +11,7 @@ STOCK = {'echo': ('ok', 'echo-4'), 'set': ('ok', 'stored-2'), 'server-error': ('
          'short-bulk': ('err', 'receive-3'), 'fresh': ('ok', 'echo-4')}
 
 
-def exchange(peers, case, tag, *, release=None):
+def exchange(peers, case, tag, *, gate=None):
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == peers[:1], 'hiredis-authorized-peer')
     connection, _ = ready[0].accept()
@@ -32,8 +32,8 @@ def exchange(peers, case, tag, *, release=None):
         message = bytes((0, tag, 255, 13))
         expected = [b'SET', b'sdk:owned', message] if mutation else [b'ECHO', message]
         require(parts == expected, 'hiredis-command-arguments')
-        if release is not None:
-            require(release.wait(5), 'c-client-pending-read-not-released')
+        if gate is not None:
+            gate.hold_reply()
         if case in ('echo', 'fresh'):
             connection.sendall(b'$4\r\n' + message[:1])
             connection.sendall(message[1:] + b'\r\n')
