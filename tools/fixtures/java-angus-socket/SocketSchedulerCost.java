@@ -10,6 +10,7 @@ final class SocketSchedulerCost {
     private SocketSchedulerCost() {}
 
     static String run(String mode, String host, int port) throws Exception {
+        if (mode.equals("cost-gc-scheduled")) return CapturedMailBuffer.run(host, port);
         byte[] retained = new byte[32 * 1024];
         for (int i = 0; i < retained.length; i++) retained[i] = (byte)(31 * i + 7);
         if (mode.equals("cost-local-first") || mode.equals("cost-local-repeat"))
@@ -35,7 +36,7 @@ final class SocketSchedulerCost {
         }
     }
 
-    private static String checksum(byte[] retained) {
+    static String checksum(byte[] retained) {
         int sum = 0;
         for (byte value : retained) sum += value & 255;
         return retained.length + "/" + sum;
