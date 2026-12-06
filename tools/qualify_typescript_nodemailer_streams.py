@@ -19,7 +19,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.phase2_operator_process import require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.qualify_stream_reachability import RUNTIME_PROVIDERS, runtime_grants, runtime_node_configuration
-from tools.qualify_typescript_dependencies import prepared_native
+from tools.qualify_typescript_dependencies import prepared_native, stage_native_products
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.typescript_application_dependencies import resolve
@@ -186,6 +186,7 @@ def execute(artifact, native, expected, out, cases):
 
 def qualify(output, tools, engine, splicer, native):
     out = fresh(output)
+    native, _ = stage_native_products(native, out / 'selected-native')
     app = application(out / 'project')
     stock = reference(app, out)
     artifact = out / 'build'

@@ -34,6 +34,20 @@ from tools.typescript_guest.project import create
 PRODUCTS = ('latent', 'latentd', 'capsule_contracts', 'package', 'capsule_authoring')
 
 
+def stage_native_products(originals: dict[str, Path], output: Path) -> tuple[dict, dict]:
+    """Make executable copies of the verified products in the owning workspace."""
+    require(set(originals) == set(PRODUCTS), 'typescript-library-prepared-products-not-exact')
+    selected = fresh(output)
+    identities = {name: file_identity(path, 512 * 1024 * 1024) for name, path in originals.items()}
+    binaries = {name: selected / name for name in PRODUCTS}
+    for name, path in binaries.items():
+        shutil.copyfile(originals[name], path)
+        path.chmod(0o700)
+    captured = {name: file_identity(path, 512 * 1024 * 1024) for name, path in binaries.items()}
+    require(captured == identities, 'typescript-library-native-copy-changed')
+    return binaries, captured
+
+
 def prepared_native(prepared: Path) -> tuple[dict, dict]:
     """Consume exact frozen products of the preceding maintained qualification."""
     qualified = read_json(prepared / 'qualification.json')
