@@ -381,6 +381,30 @@ above expose inspection and effect management, not a general checkpoint/restore
 workflow; those native and packaged acceptance requirements remain separate.
 Code rollback cannot reverse an external action.
 
+## Recover a fixed aggregate migration
+
+Use the protected native command on a stopped node. Quiesce the single
+namespace and drain unresolved external work while its original publication
+remains authorized. Select the reviewed writer package and original decoder
+sources in the installed recovery configuration. Take a verified `snapshot`
+under that selection and keep its path, snapshot digest and manifest digest.
+Use the reviewed writer publication with current schema-migration permission.
+
+1. Use the paused namespace's inspected view, a new operation ID and both
+   checkpoint digests in `stage-migration`. Keep that request. Use the same
+   fields in `complete-migration` after the stage succeeds.
+2. After an interruption or lost response, use `inspect-migration` with that
+   operation ID and the same authorized operator subject. `staged` identifies
+   the original interrupted migration. `completed` confirms the fixed rewrite
+   and leaves the namespace paused. Preserve the checkpoint and original
+   request fields in either case.
+3. Use a separate `resume-migration` operation with current resume authority.
+   Supply the inspected current view as `expectedView` and the original
+   stage view as `migrationExpectedView`. Confirm the receipt before starting
+   normal ingress and load a fresh application view.
+
+[Installed recovery action schemas](../testing/installed-transaction-recovery.md)
+
 ## Stage and review an older-history restore
 
 Use the protected native recovery command on the stopped, supported Linux
