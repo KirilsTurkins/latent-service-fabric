@@ -70,6 +70,9 @@
           "tools/c_libcurl_mbedtls.py",
           "tools/c_libcurl_configure.py",
           "tools/c_libcurl_fixture.py",
+          "tools/qualify_c_hiredis.py",
+          "tools/c_hiredis_*.py",
+          "tools/fixtures/c-hiredis/**",
           "tools/c_libcurl_named_ipv4.py",
           "tools/c_libcurl_smtp.py",
           "tools/c_libcurl_starttls.py",
@@ -99,7 +102,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Run the shared native stream suite for its C and Rust library, compiler, socket, TLS, and authorization sources.",
+  "reviewReason": "Run the shared native stream suite for its C and Rust library, compiler, socket, TLS, and authorization sources, including the hiredis capture and peer.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

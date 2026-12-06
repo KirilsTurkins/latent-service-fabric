@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "latent.c.hiredis-standard-client.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_c_hiredis.py",
+  "upstream": {
+    "name": "redis/hiredis",
+    "releaseUrl": "https://github.com/redis/hiredis/releases/tag/v1.5.1",
+    "version": "v1.5.1",
+    "commit": "644e39907c7722a992a51e54f892f4d416a910bd",
+    "archive": "sha256:1b8076f2a942b3e3e2ef68ce3d46a92f7d31cea10e6e61fece170ed367b1db3f",
+    "bytes": 184476,
+    "files": {
+      "alloc.c": "sha256:7c35dc4905d2d00921207f18905558bb9aff8663358ac8f4ceac30dcd1252f88",
+      "async.c": "sha256:ede2a8f019d3b372d16409e40c3174dc8dceaf8eb3fc0924fc84f362eee632fb",
+      "hiredis.c": "sha256:d0a55d5673d37304484518d5f6ea32683020177ff069510d3bd43a8cba86fc74",
+      "net.c": "sha256:fe1a19bc4adfe3680ce4d6976aac96877e5f966647db87eb97daec81e57730f5",
+      "read.c": "sha256:78c5dc06dd53414a1deabfcef5528ea2b339e02fc66763e61e60e599daecb844",
+      "sds.c": "sha256:52eb0d2158ac355315082e60fbe0cfd816792f404cd716f18cce0b095140be5d",
+      "sockcompat.c": "sha256:11c57477a67bcf66f3e3944156e72bd686e9b515134fa9b2b0c4f5121a721570",
+      "alloc.h": "sha256:b4b8e85d075838306560a7a9c3256afa86015269e227290dc294df7cf4d259ce",
+      "async.h": "sha256:d0cc2dd4a746ea12af8d74bcfff943cbec83dce3770de8d3909ce6978e53f328",
+      "async_private.h": "sha256:1dab90250c9c78cc88ce9744a062e496fd4d4a507bf83387b6c9b4d6c95d2f98",
+      "dict.h": "sha256:5aa2b5e4479e5578cef20b84b1dfca0d5c4fe1a866052d732458f032ed07b3e1",
+      "ffc.h": "sha256:1df02f4a22e28ad8057c7c64a82b4bf3e9e30b405cc64252acab1fe591760868",
+      "fmacros.h": "sha256:2898a5dc6e80dd0514511dfa717d7a5f56dda242115f77b82930fe133db20ec7",
+      "hiredis.h": "sha256:bfbd8bfe2f1895e0944cb943bb7596b02f6a7914d2009c30174800abd4742b60",
+      "net.h": "sha256:083e63016b5e7fc37674be8fe13b5f246a2664ae2d56b0288685609928fd3e4e",
+      "read.h": "sha256:c7a3bcd40e29ea00a6fa6ed08766fa2018601f9c27707ce211177c5fb362ced0",
+      "sds.h": "sha256:eb2383c4ddb58991e3429614673b1787a8302a3465883e234f004f0d8368f7fd",
+      "sdsalloc.h": "sha256:894bc4ed039c744bf701e7eb9d5954e21b4633a15bf3258a0d6231e5b12071f1",
+      "sockcompat.h": "sha256:dc9d2ec2c4dabcb0e464fe72454ca6e8e58ff66d9dcd7f254d9465c97707715a",
+      "win32.h": "sha256:6c6708013b7368b1033db694169ed3235a357314b09bde08771aa80231221211",
+      "dict.c": "sha256:3d03513f88eca566db6f6c49b79c2b7bb20481ad1b8afda7e28903dc889f825a",
+      "COPYING": "sha256:dca05ce8fc87a8261783b4aed0deef8becc9350b6aa770bc714d0c1833b896eb",
+      "CMakeLists.txt": "sha256:6791e8f3cd9c4f2777288d14bb06e3d1645bf035f17793a7bc52f479a390c535"
+    }
+  },
+  "recipeDigests": {
+    "tools/fixtures/c-hiredis/capsule.c": "sha256:1dd0c49701f9ad7825c739a01ff4786b266b9a8838e721dd7617413e7f8b1181",
+    "tools/fixtures/c-hiredis/outside.h": "sha256:55c31d7cea309dbc4a26c8b131e8c7c27df0c0ad2196bc670634ece9ee634c6a",
+    "tools/fixtures/c-hiredis/stock.c": "sha256:0d70a2073a3f5458fb39643e674125da36229a2760d43f76642771fc829e2934",
+    "tools/fixtures/c-hiredis/workload.c": "sha256:f53c52be4e45e98840e7709296ddc91b3a9b7abfaaea978eacdeb8a93b59478a",
+    "tools/c_hiredis_fixture.py": "sha256:dae9dad2b904eac213b72986ccd81d19c87459d40245da408b486e1f2a6032ad",
+    "tools/c_hiredis_peer.py": "sha256:35db64e8117f6e782da1bc62417e740f2690c7f2832e218b876ba0c749fdf5e5",
+    "tools/c_hiredis_node.py": "sha256:fe091cff1c68d848496b42ba35d59a00aaec24aa6b8e7989dc600a7b10ab9781",
+    "tools/qualify_c_hiredis.py": "sha256:90bc329094fe02ae984259801c9746398dda9a53a5e5dd1d87fb31e1018ee621"
+  },
+  "tools": {
+    "zig": {
+      "name": "zig",
+      "digest": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
+      "size": 172641672
+    },
+    "wit-bindgen": {
+      "name": "wit-bindgen",
+      "digest": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72",
+      "size": 19856344
+    },
+    "wasm-tools": {
+      "name": "wasm-tools",
+      "digest": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623",
+      "size": 20266752
+    },
+    "c-threading-transformer": {
+      "name": "c-threading-transformer",
+      "digest": "sha256:d7c341cddf5a972474eb64e3028b4653839005fa479e88880fb4b9bb2bf02568",
+      "size": 18351128
+    }
+  },
+  "libraries": [
+    {
+      "captured": {
+        "coordinate": "outside/redis-ce29e32ff8f282/1",
+        "messageTag": 80,
+        "lockDigest": "sha256:0076f468c3afd4dbfcb0f0f88864bc4307d5e61598b13236d1200c9587cf9cc3",
+        "wrapper": "sha256:f53c52be4e45e98840e7709296ddc91b3a9b7abfaaea978eacdeb8a93b59478a",
+        "message": "sha256:3a9ab32b6493182247ce20951a8a3cc401924f94c87a6c6fba66b7b326ce7143"
+      },
+      "stockBinary": {
+        "sha256": "sha256:ba266b9e49f5e4232e51f3ceec231f1c4ae02a6389c4aeb61d432d5cf5f84a80",
+        "bytes": 147168
+      },
+      "component": {
+        "sha256": "sha256:13d37bd48bbf37e52f1bd9e22eaf081eee35c2a0aa2d0f7dcfea39170a75879c",
+        "bytes": 243833
+      },
+      "publication": "publication:sha256:0bfd242b1b0efe5b450c0234b095dfe6f0c5d8a5c20a2e8989b28960b8d2c8e1",
+      "observations": {
+        "compiler-inputs.json": "sha256:df97bd7ce826115888b5d55496e2c54ea5a19a22c58a83dfe1375dce88afff70",
+        "c-libraries.json": "sha256:f79ca7c8bb0a2ffd5ceda7c7c42e2328209a5d8701ac2ba18ac3022fb605b8fa",
+        "recipe-inputs.json": "sha256:3299a1a58e869d6755cf71debdf8d3943968c8e856c78512903bbb808edcf8ef",
+        "build-observation.json": "sha256:fe8ea3a7b7a601956cbf11232f7ff05ecf493e036c4a9cc148a9ebe95d36f9b8",
+        "package-inputs.json": "sha256:45b28c434692ccf44da95058a0f64ac7331a8fd02b2fdb90f9d62a3e209a0e4a"
+      },
+      "stock": {
+        "echo": {
+          "result": "ok",
+          "value": "echo-4"
+        },
+        "set": {
+          "result": "ok",
+          "value": "stored-2"
+        },
+        "server-error": {
+          "result": "err",
+          "value": "server-error-6"
+        },
+        "lost": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "missing-reply": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "short-bulk": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "fresh": {
+          "result": "ok",
+          "value": "echo-4"
+        }
+      },
+      "signed": {
+        "missing": {
+          "outcome": {
+            "error": "permission-denied"
+          },
+          "exitCode": 4,
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0
+        },
+        "http-only": {
+          "outcome": {
+            "err": "connect-1"
+          },
+          "exitCode": 3,
+          "cpuFuel": 39307,
+          "peakMemoryBytes": 2685599,
+          "outboundRequests": 0
+        },
+        "alternate": {
+          "outcome": {
+            "err": "connect-1"
+          },
+          "exitCode": 3,
+          "cpuFuel": 39307,
+          "peakMemoryBytes": 2685595,
+          "outboundRequests": 0
+        },
+        "echo": {
+          "outcome": {
+            "ok": "echo-4"
+          },
+          "exitCode": 0,
+          "cpuFuel": 64389,
+          "peakMemoryBytes": 2831866,
+          "outboundRequests": 1
+        },
+        "set": {
+          "outcome": {
+            "ok": "stored-2"
+          },
+          "exitCode": 0,
+          "cpuFuel": 70446,
+          "peakMemoryBytes": 2831842,
+          "outboundRequests": 1
+        },
+        "server-error": {
+          "outcome": {
+            "err": "server-error-6"
+          },
+          "exitCode": 3,
+          "cpuFuel": 64900,
+          "peakMemoryBytes": 2832058,
+          "outboundRequests": 1
+        },
+        "lost": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 66929,
+          "peakMemoryBytes": 2831866,
+          "outboundRequests": 1
+        },
+        "missing-reply": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 60910,
+          "peakMemoryBytes": 2832082,
+          "outboundRequests": 1
+        },
+        "short-bulk": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 63437,
+          "peakMemoryBytes": 2832010,
+          "outboundRequests": 1
+        },
+        "fresh": {
+          "outcome": {
+            "ok": "echo-4"
+          },
+          "exitCode": 0,
+          "cpuFuel": 64389,
+          "peakMemoryBytes": 2831890,
+          "outboundRequests": 1
+        },
+        "revoked": {
+          "outcome": {
+            "error": "permission-denied"
+          },
+          "exitCode": 4,
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0
+        }
+      },
+      "lostReply": {
+        "peer": {
+          "command": "SET",
+          "arguments": [
+            "73646b3a6f776e6564",
+            "0050ff0d"
+          ],
+          "acceptedMutation": true,
+          "reply": false
+        },
+        "committedOperations": {
+          "connect": 1,
+          "ready": 4,
+          "write": 1,
+          "read": 1,
+          "close": 1
+        },
+        "observedMutationCommands": 1
+      },
+      "unknownStreamOutcomes": "0",
+      "alternateContacts": 0,
+      "streamOwnersAfterEachCase": 0,
+      "quarantinedConnectionsAfterEachCase": 0,
+      "cleanShutdown": true
+    },
+    {
+      "captured": {
+        "coordinate": "outside/redis-cda88fc40ac163/1",
+        "messageTag": 81,
+        "lockDigest": "sha256:72858c81de038bd833a1dd31f8bee8b538c2824a2f7fe31810ce1639db041f9d",
+        "wrapper": "sha256:f53c52be4e45e98840e7709296ddc91b3a9b7abfaaea978eacdeb8a93b59478a",
+        "message": "sha256:1dfec25dec9a090883af35d2b0a86d6bd7cee25286bd1e16596d77e887454b49"
+      },
+      "stockBinary": {
+        "sha256": "sha256:b53005e7aa4b98bbf93d1614be18dbc23ccc7e80d2c9a5eb5faf1629072a75c8",
+        "bytes": 147168
+      },
+      "component": {
+        "sha256": "sha256:a650a416193fa9eef49b0d8622277a7c7da89401b1d7875f37afae3bf86a823c",
+        "bytes": 243833
+      },
+      "publication": "publication:sha256:32d35e1a1b1fa304f61a4b33d61f839ff5c574841035ee2af79011de940ef81f",
+      "observations": {
+        "compiler-inputs.json": "sha256:073d16414133d52189e39064eb859420a6ea8e5be9558e20e858af1a5b1d3554",
+        "c-libraries.json": "sha256:a1855c63466ebb13a6fa532f7bf57737a767a2415bfc4b501e67e8be6efc2770",
+        "recipe-inputs.json": "sha256:3299a1a58e869d6755cf71debdf8d3943968c8e856c78512903bbb808edcf8ef",
+        "build-observation.json": "sha256:61ed05160ff46bb1d259d67159a063096627c8ee40eaf50fcc8a25a7c64cf36d",
+        "package-inputs.json": "sha256:e3d5dd96fbe003959c3f8301b53dbdec242f1c40acdc206a3528d6ca4fe49369"
+      },
+      "stock": {
+        "echo": {
+          "result": "ok",
+          "value": "echo-4"
+        },
+        "set": {
+          "result": "ok",
+          "value": "stored-2"
+        },
+        "server-error": {
+          "result": "err",
+          "value": "server-error-6"
+        },
+        "lost": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "missing-reply": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "short-bulk": {
+          "result": "err",
+          "value": "receive-3"
+        },
+        "fresh": {
+          "result": "ok",
+          "value": "echo-4"
+        }
+      },
+      "signed": {
+        "missing": {
+          "outcome": {
+            "error": "permission-denied"
+          },
+          "exitCode": 4,
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0
+        },
+        "http-only": {
+          "outcome": {
+            "err": "connect-1"
+          },
+          "exitCode": 3,
+          "cpuFuel": 39307,
+          "peakMemoryBytes": 2685599,
+          "outboundRequests": 0
+        },
+        "alternate": {
+          "outcome": {
+            "err": "connect-1"
+          },
+          "exitCode": 3,
+          "cpuFuel": 39307,
+          "peakMemoryBytes": 2685595,
+          "outboundRequests": 0
+        },
+        "echo": {
+          "outcome": {
+            "ok": "echo-4"
+          },
+          "exitCode": 0,
+          "cpuFuel": 64389,
+          "peakMemoryBytes": 2831866,
+          "outboundRequests": 1
+        },
+        "set": {
+          "outcome": {
+            "ok": "stored-2"
+          },
+          "exitCode": 0,
+          "cpuFuel": 70446,
+          "peakMemoryBytes": 2831842,
+          "outboundRequests": 1
+        },
+        "server-error": {
+          "outcome": {
+            "err": "server-error-6"
+          },
+          "exitCode": 3,
+          "cpuFuel": 64900,
+          "peakMemoryBytes": 2832058,
+          "outboundRequests": 1
+        },
+        "lost": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 66929,
+          "peakMemoryBytes": 2831866,
+          "outboundRequests": 1
+        },
+        "missing-reply": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 60910,
+          "peakMemoryBytes": 2832082,
+          "outboundRequests": 1
+        },
+        "short-bulk": {
+          "outcome": {
+            "err": "receive-3"
+          },
+          "exitCode": 3,
+          "cpuFuel": 63437,
+          "peakMemoryBytes": 2832010,
+          "outboundRequests": 1
+        },
+        "fresh": {
+          "outcome": {
+            "ok": "echo-4"
+          },
+          "exitCode": 0,
+          "cpuFuel": 64389,
+          "peakMemoryBytes": 2831890,
+          "outboundRequests": 1
+        },
+        "revoked": {
+          "outcome": {
+            "error": "permission-denied"
+          },
+          "exitCode": 4,
+          "cpuFuel": 0,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0
+        }
+      },
+      "lostReply": {
+        "peer": {
+          "command": "SET",
+          "arguments": [
+            "73646b3a6f776e6564",
+            "0051ff0d"
+          ],
+          "acceptedMutation": true,
+          "reply": false
+        },
+        "committedOperations": {
+          "connect": 1,
+          "ready": 4,
+          "write": 1,
+          "read": 1,
+          "close": 1
+        },
+        "observedMutationCommands": 1
+      },
+      "unknownStreamOutcomes": "0",
+      "alternateContacts": 0,
+      "streamOwnersAfterEachCase": 0,
+      "quarantinedConnectionsAfterEachCase": 0,
+      "cleanShutdown": true
+    }
+  ],
+  "libcurlRegression": {
+    "component": {
+      "sha256": "sha256:d792b4924e9f4179a48fc38c49157cd1455e8febacbae9a987b1a74d5bdf80cc",
+      "bytes": 1324408
+    },
+    "stockHttpsCases": 6,
+    "stockStarttlsCases": 8,
+    "signedCases": 31,
+    "cleanShutdown": true,
+    "alternateContacts": 0
+  },
+  "scope": "Synchronous hiredis commands over numeric IPv4 TCP. TLS, asynchronous hiredis operations, Unix-domain sockets, automatic retry and physical kernel retirement are outside this run."
+}
