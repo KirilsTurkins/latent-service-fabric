@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {chromium} from '@playwright/test';
+import {chromium, expect} from '@playwright/test';
 import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {websiteRoot} from '../lib/repository.mjs';
 
@@ -14,14 +15,16 @@ const browser = await chromium.launch({headless: true, timeout: 15000});
 const results = [];
 async function selectVersion(page, label) {
   const dropdown = page.locator('.navbar__item.dropdown').filter({has: page.locator('[aria-haspopup="true"]')});
-  await dropdown.getByRole('button').click();
+  const toggle = dropdown.getByRole('button');
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   const link = dropdown.getByRole('link', {name: label, exact: true});
   const target = new URL(await link.getAttribute('href'), page.url());
   await link.click();
   await page.waitForURL(url => url.pathname === target.pathname);
   const version = label === 'Development' ? 'development' : label.replace(/ \(alpha\)$/, '');
   await page.locator(`[data-doc-version="${version}"]`).waitFor();
-  await page.waitForLoadState('networkidle');
+  await waitForHydration(page);
 }
 try {
   for (const variant of ['project', 'root']) {
@@ -44,7 +47,8 @@ try {
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
       if (fixtures) {
         const [first, second] = expectations.versions;
-        await page.goto(server.origin + built.manifest.baseUrl + `docs/${first.version}/development/website-code-examples/`, {waitUntil: 'networkidle'});
+        await page.goto(server.origin + built.manifest.baseUrl + `docs/${first.version}/development/website-code-examples/`, {waitUntil: 'domcontentloaded'});
+        await waitForHydration(page);
         const block = page.locator('[data-example="client/specimen"]');
         const panel = block.locator('[role="tabpanel"]:not([hidden])');
         const support = page.getByRole('complementary', {name: 'Documentation support'});
@@ -72,11 +76,14 @@ try {
           assert.equal(await block.getByRole('tab').count(), expected.languages);
         }
         await verify(first);
-        await block.getByRole('tab', {name: 'Go', exact: true}).click();
+        const go = block.getByRole('tab', {name: 'Go', exact: true});
+        await go.click();
+        await expect(go).toHaveAttribute('aria-selected', 'true');
         await selectVersion(page, `${second.version} (alpha)`);
         await verify(second);
         assert.match(await panel.innerText(), /requested language is unavailable.*Showing Rust/s);
-        await page.reload({waitUntil: 'networkidle'});
+        await page.reload({waitUntil: 'domcontentloaded'});
+        await waitForHydration(page);
         await verify(second);
         await selectVersion(page, `${first.version} (alpha)`);
         await block.getByRole('tab', {name: 'Rust', exact: true}).click();
@@ -89,7 +96,8 @@ try {
           notices: true, directReload: true, returnedToDevelopment: true, browserErrors: errors.length});
       } else {
         assert.ok(built.manifest.versions.every(version => version.profile !== 'synthetic-fixture'));
-        await page.goto(server.origin + built.manifest.baseUrl + 'docs/architecture/overview/', {waitUntil: 'networkidle'});
+        await page.goto(server.origin + built.manifest.baseUrl + 'docs/architecture/overview/', {waitUntil: 'domcontentloaded'});
+        await waitForHydration(page);
         assert.equal(await page.locator('[data-doc-version]').getAttribute('data-doc-version'), 'development');
         assert.ok(built.manifest.versions.length > 0);
         for (const released of built.manifest.versions) {
@@ -100,7 +108,8 @@ try {
           assert.match(await support.innerText(), /Historical source snapshot/);
           assert.ok((await support.getByRole('link', {name: 'Exact documentation source'}).getAttribute('href')).includes(released.documentationSource));
           assert.equal(await page.locator('[data-document-version="development"]').count(), 0);
-          await page.reload({waitUntil: 'networkidle'});
+          await page.reload({waitUntil: 'domcontentloaded'});
+          await waitForHydration(page);
           results.push({variant, fixtureOnly: false, sourceRevision: built.manifest.revision, releasedSnapshot: released.snapshotIdentity,
             releasedSource: released.documentationSource, switchedVersions: true, honestHistoricalAvailability: true,
             notices: true, directReload: true, browserErrors: errors.length});

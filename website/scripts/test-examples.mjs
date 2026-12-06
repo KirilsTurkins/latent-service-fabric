@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {chromium, expect} from '@playwright/test';
 import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory, prepare} from '../lib/prepare.mjs';
 import {websiteRoot} from '../lib/repository.mjs';
 
@@ -30,23 +31,25 @@ try {
     context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
     try {
       const page = await context.newPage();
-      await page.goto(url, {waitUntil: 'networkidle'});
+      await page.goto(url, {waitUntil: 'domcontentloaded'});
+      await waitForHydration(page);
       const blocks = page.locator('[data-example="client/ui-syntax"]');
       assert.equal(await blocks.count(), 2);
       assert.equal(await blocks.first().getByRole('tab').count(), 6);
       await blocks.first().getByRole('tab', {name: 'Java', exact: true}).click();
-      await blocks.last().getByRole('tab', {name: 'Java', exact: true}).waitFor();
-      assert.equal(await blocks.last().getByRole('tab', {name: 'Java', exact: true}).getAttribute('aria-selected'), 'true');
+      await expect(blocks.last().getByRole('tab', {name: 'Java', exact: true})).toHaveAttribute('aria-selected', 'true');
       assert.equal(new URL(page.url()).searchParams.get('lsf-client-language'), 'java');
       assert.match(await page.locator('[data-example="client/ui-subset"] [role="tabpanel"]:not([hidden])').innerText(), /unavailable.*Showing Rust/s);
-      assert.equal(await page.locator('[data-example="guest/rust-echo"]').getByRole('tab', {name: 'Rust'}).getAttribute('aria-selected'), 'true');
-      await page.reload({waitUntil: 'networkidle'});
-      assert.equal(await blocks.first().getByRole('tab', {name: 'Java', exact: true}).getAttribute('aria-selected'), 'true');
+      await expect(page.locator('[data-example="guest/rust-echo"]').getByRole('tab', {name: 'Rust'})).toHaveAttribute('aria-selected', 'true');
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await waitForHydration(page);
+      await expect(blocks.first().getByRole('tab', {name: 'Java', exact: true})).toHaveAttribute('aria-selected', 'true');
       for (const language of ['Rust', 'TypeScript', 'Go', 'C', 'Java', 'C#/.NET']) {
-        await blocks.first().getByRole('tab', {name: language, exact: true}).click();
+        const tab = blocks.first().getByRole('tab', {name: language, exact: true});
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
         const panel = blocks.first().locator('[role="tabpanel"]:not([hidden])');
         const id = await panel.getAttribute('id');
-        const tab = blocks.first().getByRole('tab', {name: language, exact: true});
         assert.equal(await tab.getAttribute('aria-controls'), id);
         assert.equal(await panel.getAttribute('aria-labelledby'), await tab.getAttribute('id'));
         await panel.getByRole('button', {name: `Copy ${language} snippet`, exact: true}).click();
@@ -60,15 +63,17 @@ try {
         assert.equal(nativeText.replace(/\r\n/g, '\n'), expected);
       }
       const remembered = await context.newPage();
-      await remembered.goto(url, {waitUntil: 'networkidle'});
+      await remembered.goto(url, {waitUntil: 'domcontentloaded'});
+      await waitForHydration(remembered);
       await expect(remembered.locator('[data-example="client/ui-syntax"]').first().getByRole('tab', {name: 'C#/.NET', exact: true})).toHaveAttribute('aria-selected', 'true');
       await remembered.close();
-      await page.goto(url + '?lsf-client-language=invalid&lsf-guest-language=c', {waitUntil: 'networkidle'});
+      await page.goto(url + '?lsf-client-language=invalid&lsf-guest-language=c', {waitUntil: 'domcontentloaded'});
+      await waitForHydration(page);
       const selected = blocks.first().getByRole('tab', {name: 'Rust', exact: true});
       await selected.focus();
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('Enter');
-      assert.equal(await blocks.first().getByRole('tab', {name: 'TypeScript', exact: true}).getAttribute('aria-selected'), 'true');
+      await expect(blocks.first().getByRole('tab', {name: 'TypeScript', exact: true})).toHaveAttribute('aria-selected', 'true');
       assert.equal(await page.evaluate(() => window.__lsfUnsafeExample), undefined);
       await page.setViewportSize({width: 390, height: 844});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -82,20 +87,22 @@ try {
         });
         const deniedPage = await denied.newPage();
         deniedPage.on('pageerror', error => errors.push(error.message));
-        await deniedPage.goto(url, {waitUntil: 'networkidle'});
+        await deniedPage.goto(url, {waitUntil: 'domcontentloaded'});
+        await waitForHydration(deniedPage);
         const block = deniedPage.locator('[data-example="client/ui-syntax"]').first();
         await block.getByRole('tab', {name: 'Go', exact: true}).click();
         await block.getByRole('button', {name: 'Copy Go snippet', exact: true}).click();
         await block.getByText('Clipboard unavailable. Select and copy the code below.', {exact: true}).waitFor();
       } finally { await denied.close(); }
       // Exercise the actual learning page, not only developer UI specimens.
-      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/use-a-client/', {waitUntil: 'networkidle'});
+      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/use-a-client/', {waitUntil: 'domcontentloaded'});
+      await waitForHydration(page);
       const invocation = page.locator('[data-example="client/provider-invoke"]');
       assert.equal(await invocation.getByText('Choose a language', {exact: true}).count(), 1);
       for (const language of ['Rust', 'TypeScript', 'Go', 'C', 'Java', 'C#/.NET']) {
         const tab = invocation.getByRole('tab', {name: language, exact: true});
         await tab.click();
-        assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
         const panel = invocation.locator('[role="tabpanel"]:not([hidden])');
         await panel.getByRole('button', {name: `Copy ${language} snippet`, exact: true}).click();
         await panel.getByText(`${language} snippet copied.`, {exact: true}).waitFor();
@@ -109,7 +116,8 @@ try {
         assert.ok(boxes.every(box => box.width > 0 && box.left >= 0 && box.right <= width + 1));
         await invocation.screenshot({path: path.join(output, `${variant}-sdk-${width}.png`)});
       }
-      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/build-and-deliver-angular/', {waitUntil: 'networkidle'});
+      await page.goto(server.origin + built.manifest.baseUrl + 'docs/learn/build-and-deliver-angular/', {waitUntil: 'domcontentloaded'});
+      await waitForHydration(page);
       const angular = page.locator('[data-example="guest/angular-dependency"]');
       assert.equal(await angular.getByRole('tab').count(), 1);
       assert.equal(await angular.getByRole('tab', {name: 'TypeScript', exact: true}).count(), 1);

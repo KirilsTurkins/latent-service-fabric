@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {chromium} from '@playwright/test';
+import {chromium, expect} from '@playwright/test';
 import {serveBuiltSite, validateBuiltSite} from '../lib/built-site.mjs';
+import {waitForHydration} from '../lib/browser-readiness.mjs';
 import {generatedDirectory} from '../lib/prepare.mjs';
 import {assetRoute, readSource, repositoryRoot, sha256, websiteRoot} from '../lib/repository.mjs';
 import {loadPalette, palettePath, validatePalette} from '../lib/palette.mjs';
@@ -20,7 +21,8 @@ const illustrations = [];
 const browser = await chromium.launch({headless: true, timeout: 15000});
 
 async function visit(page, url) {
-  assert.equal((await page.goto(url, {waitUntil: 'networkidle', timeout: 15000})).status(), 200);
+  assert.equal((await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 15000})).status(), 200);
+  await waitForHydration(page);
 }
 
 async function screenshot(page, name) {
@@ -71,7 +73,7 @@ try {
           assert.equal(cssHex(firstFrame.background), palette.modes[mode].canvas);
           allowHydration = true;
           for (const resume of hydrationRequests.splice(0)) resume();
-          await page.waitForLoadState('networkidle', {timeout: 15000});
+          await waitForHydration(page);
           const actual = await page.evaluate(() => Object.fromEntries(Array.from(getComputedStyle(document.documentElement)).filter(name => name.startsWith('--lsf-')).map(name => [name, getComputedStyle(document.documentElement).getPropertyValue(name).trim()])));
           for (const [token, value] of Object.entries(palette.modes[mode])) assert.equal(actual[`--lsf-${token.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`].toUpperCase(), value, token);
           const reading = assertTextContrast(await textSamples(page));
@@ -118,9 +120,9 @@ try {
           }
           await page.getByRole('tab', {name: 'Contract', exact: true}).focus();
           await page.keyboard.press('ArrowRight');
-          assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Evidence');
+          await expect(page.getByRole('tab', {name: 'Evidence', exact: true})).toBeFocused();
           await page.keyboard.press('Enter');
-          assert.equal(await page.getByRole('tab', {name: 'Evidence', exact: true}).getAttribute('aria-selected'), 'true');
+          await expect(page.getByRole('tab', {name: 'Evidence', exact: true})).toHaveAttribute('aria-selected', 'true');
           assertControlContrast(await controlSamples(page, controlSelector));
           await assertFocus(page);
           await page.getByRole('button', {name: 'Exercise control', exact: true}).focus();
@@ -151,7 +153,8 @@ try {
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
           await page.keyboard.press('Enter');
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-          await page.reload({waitUntil: 'networkidle'});
+          await page.reload({waitUntil: 'domcontentloaded'});
+          await waitForHydration(page);
           assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
           await page.waitForFunction(() => window.__lsfFirstPaint !== undefined);
           assert.equal((await page.evaluate(() => window.__lsfFirstPaint)).theme, 'dark', 'Persisted theme initializes before first contentful paint');
