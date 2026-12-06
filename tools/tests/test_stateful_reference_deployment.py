@@ -79,6 +79,28 @@ class StatefulReferenceDeployment(unittest.TestCase):
         self.assertFalse({"deferredHttp", "deferredEvent"} & query.keys())
         self.assertFalse(plan["createsGrants"])
 
+    def test_runtime_access_binds_the_requested_import_to_the_exact_publication_and_callers(self):
+        capability = "latent:clock/monotonic@0.1.0"
+        surface = {"world": deployment.REFERENCE_WORLD, "imports": [capability]}
+        provider = {"tenant": "examples", "service": "runtime-host", "capability": capability,
+                    "profile": "activation-monotonic-v1", "configurationDigest": "sha256:" + "d" * 64,
+                    "configurationEpoch": "3"}
+        target = self.derive()["triggers"][0]["spec"]["target"]
+        access, = deployment.runtime_access("dotnet", surface, [provider], target, "alice")
+        self.assertEqual(access["hostBinding"]["providerBinding"], access["providerBinding"]["id"])
+        self.assertEqual(access["providerBinding"]["document"]["configurationDigest"], provider["configurationDigest"])
+        self.assertEqual(access["providerBinding"]["document"]["configurationEpoch"], 3)
+        self.assertEqual(access["grant"]["operations"], ["now-nanos"])
+        rules = access["policy"]["document"]["rules"]
+        self.assertEqual([rule["principals"] for rule in rules],
+                         [[{"kind": "user", "subject": subject}] for subject in ("alice", "ref-ssr-alice")])
+        self.assertTrue(all(rule["publications"] == [self.published["publication"]] for rule in rules))
+        for owners in ([], [provider, provider], [{**provider, "profile": "different"}]):
+            with self.subTest(providers=owners), self.assertRaisesRegex(ValueError, "provider"):
+                deployment.runtime_access("dotnet", surface, owners, target, "alice")
+        with self.assertRaisesRegex(ValueError, "unreviewed"):
+            deployment.runtime_access("typescript", surface, [provider], target, "alice")
+
     def test_effect_pins_refuse_wrong_companion_or_implicit_dispatch_authority(self):
         assets, bindings = self.effect_source()
         for name in assets:

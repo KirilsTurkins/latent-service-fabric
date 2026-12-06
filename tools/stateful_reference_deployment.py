@@ -15,6 +15,7 @@ if __package__ in {None, ""}:
 
 from tools.dev_workflow.common import decode, encode
 from tools.dev_workflow.transaction_binding import validate
+from tools.guest_runtime_profiles import RUNTIME, profiles
 from tools.transaction_guest_project import (
     EVENT_REQUIREMENTS, HTTP_REQUIREMENTS, REFERENCE_WORLD, reference_event_requirements, reference_http_requirements,
 )
@@ -109,6 +110,52 @@ def renderer_access(provider: dict, publication: str) -> dict:
 def positive_u64(value: object) -> bool:
     return (isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,19}", value) is not None
             and int(value) <= MAX_U64)
+
+
+def runtime_access(language: str, surface: dict, providers: list[dict], target: dict, entity: str) -> list[dict]:
+    """Use the built draft imports and current configured provider identities."""
+    require(isinstance(surface, dict) and surface.get("world") == REFERENCE_WORLD
+            and isinstance(surface.get("imports"), list), "built order-draft surface required")
+    imports = surface["imports"]
+    require(len(imports) <= 64 and all(isinstance(item, str) and len(item) <= 256 for item in imports),
+            "bounded order-draft runtime imports required")
+    require(isinstance(providers, list) and len(providers) <= 64 and all(isinstance(item, dict) for item in providers),
+            "bounded installed runtime providers required")
+    profiles_for_language = {} if language == "typescript" else profiles(language)
+    capabilities = {capability for capability, _, _, _ in RUNTIME.values()} & set(imports)
+    selected = {name: row for name, row in profiles_for_language.items() if row[0] in capabilities}
+    require({row[0] for row in selected.values()} == capabilities, "unreviewed order-draft runtime import")
+    deploy, service, publication = target["route"], target["service"], target["publication"]
+    require(entity in ENTITIES and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", deploy), "bounded draft runtime target required")
+    access = []
+    for name, (capability, profile, function, kind) in selected.items():
+        owners = [item for item in providers if item.get("tenant") == "examples" and item.get("capability") == capability]
+        require(len(owners) == 1, "one configured provider required for each draft runtime import")
+        provider, = owners
+        require(provider.get("profile") == profile and positive_u64(provider.get("configurationEpoch"))
+                and isinstance(provider.get("service"), str)
+                and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", provider["service"]), "installed draft runtime provider mismatch")
+        configuration = pinned(provider.get("configurationDigest"), "sha256:")
+        binding = f"{deploy}-{name.lower()}-runtime"
+        policy = binding + "-allow"
+        operations = [function]
+        rules = [{"id": "runtime-" + subject, "effect": "allow", "principals": [{"kind": "user", "subject": subject}],
+                  "services": [service], "publications": [publication], "capability": capability,
+                  "operations": operations, "resources": {"kind": kind},
+                  "ceiling": {"operations": 4096, "inputBytes": 8 if kind == "random" else 0,
+                              "outputBytes": 32768, "wallTimeMillis": 12000}}
+                 for subject in (entity, "ref-ssr-" + entity)]
+        access.append({
+            "hostBinding": {"name": binding, "tenant": "examples", "consumerService": service,
+                            "providerService": provider["service"], "contract": capability, "providerBinding": binding},
+            "providerBinding": {"id": binding, "document": {
+                "formatVersion": 1, "tenant": "examples", "capability": capability, "providerProfile": profile,
+                "configurationDigest": configuration, "configurationEpoch": int(provider["configurationEpoch"]),
+                "restriction": {"operations": operations}}},
+            "policy": {"id": policy, "document": {"formatVersion": 1, "tenant": "examples", "rules": rules}},
+            "grant": {"capability": capability, "policy": policy, "operations": operations},
+        })
+    return access
 
 
 def approved_inbox_retry(proof: object) -> dict:
@@ -316,12 +363,16 @@ def main() -> int:
     parser.add_argument("--renderer-selection", type=Path)
     parser.add_argument("--renderer-provider", type=Path, help="exact installed HTTP provider descriptor")
     parser.add_argument("--renderer-publication", help="admitted frontend publication for the read grant")
+    parser.add_argument("--runtime-providers", type=Path, help="configuredProviders array from protected host inspection")
+    parser.add_argument("--runtime-surface", type=Path, help="surface.json from the assembled draft build")
+    parser.add_argument("--runtime-language", choices=("rust", "c", "typescript", "go", "java", "dotnet"))
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     backend_args = (args.companion, args.published, args.entity, args.incarnation, args.result_policy, args.state_policy)
+    runtime_args = (args.runtime_providers, args.runtime_surface, args.runtime_language)
     if args.renderer_provider is not None or args.renderer_publication is not None:
         if (args.renderer_provider is None or args.renderer_publication is None
-                or any(backend_args + (args.effect_bindings, args.inbox_binding, args.renderer_selection))):
+                or any(backend_args + runtime_args + (args.effect_bindings, args.inbox_binding, args.renderer_selection))):
             parser.error("renderer access requires --renderer-provider and --renderer-publication alone")
         provider = decode(read_effect_input(args.renderer_provider, 4096), 4096)
         access = renderer_access(provider, args.renderer_publication)
@@ -330,6 +381,8 @@ def main() -> int:
         return 0
     if not all(item is not None for item in backend_args):
         parser.error("draft routes require --companion, --published, --entity, --incarnation, --result-policy and --state-policy")
+    if any(runtime_args) and not all(runtime_args):
+        parser.error("runtime access requires --runtime-providers, --runtime-surface and --runtime-language")
     require(args.companion.is_file() and not args.companion.is_symlink()
             and args.companion.stat().st_size <= 128 * 1024, "companion must be a bounded regular file")
     require(args.published.is_file() and not args.published.is_symlink()
@@ -362,6 +415,11 @@ def main() -> int:
         require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 16384,
                 "renderer selection must be a bounded regular file")
         value["triggers"].extend(renderer_triggers(json.loads(path.read_bytes()), args.entity))
+    if args.runtime_providers is not None:
+        surface = decode(read_effect_input(args.runtime_surface, 65536), 65536)
+        providers = decode(read_effect_input(args.runtime_providers, 65536), 65536)
+        target = value["triggers"][0]["spec"]["target"]
+        value["runtimeAccess"] = runtime_access(args.runtime_language, surface, providers, target, args.entity)
     with args.output.open("x", encoding="utf8", newline="\n") as stream:
         stream.write(json.dumps(value, indent=2) + "\n")
     return 0
