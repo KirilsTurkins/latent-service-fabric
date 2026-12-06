@@ -11,6 +11,8 @@ These three cases ran from identical C# library source on the stock .NET
 executed 69 node calls, including 37 managed cases. Each released its observed
 cell, queue and reserved quota. [Signed PeriodicTimer observations](../testing/evidence/dotnet-periodic-timer-2026-12-05.json)
 
+With `dotnet-managed-tcp-v1`, a periodic waiter can share an open `NetworkStream` with its caller. A cancelled wait reports its original token and the same timer can deliver another tick after rearming. Several elapsed periods leave one tick available. Disposing the timer completes its pending wait with `false`. Each signed invocation sent its acknowledgements on the original connection and released its stream owner. [Stock and signed socket results](../testing/evidence/dotnet-periodic-socket-waits-2026-12-06.json)
+
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
 `Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth
