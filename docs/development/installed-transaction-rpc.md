@@ -16,6 +16,19 @@ namespace incarnation and result-read policy. The companion's formats are
 selected deployment and preserves its operation narrowing. Additional grant
 constraints refuse until their adapter is implemented.
 
+After installing the state configuration with `createIfMissing` set to `true`,
+prepare the managed state and checkpoint directories in the stopped developer
+workspace.
+
+```bash
+latent-dev dev prepare-state-roots --workspace "$Workspace"
+```
+
+This command uses the selected workspace's installed native runtime and its
+protected configuration. It checks the current release and managed roots before
+creating directories. Configure the signed operation and current namespace
+permissions separately.
+
 The maintained guest builders include the exact captured `state-schema.json`
 and `transaction-profile.json` in the signed package. When a package carries a
 schema asset, standalone selection verifies that the retained asset matches

@@ -748,6 +748,15 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(InstallError, "unsupported-upgrade"):
                 self.install(first, upgrade=True)
 
+    def test_explicit_upgrade_requires_a_predecessor_before_creating_installation_content(self):
+        with selected(self.root) as release:
+            with self.assertRaisesRegex(InstallError, "upgrade-requires-installed-predecessor"):
+                self.install(release, upgrade=True)
+        self.assertFalse(self.layout.transaction.exists())
+        self.assertFalse(self.layout.state.exists())
+        self.assertFalse(self.layout.data.exists())
+        self.probe.assert_not_called()
+
     def test_retained_state_check_runs_before_upgraded_release_is_selected(self):
         with selected(self.root) as first:
             self.install(first)

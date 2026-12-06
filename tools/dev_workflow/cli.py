@@ -68,7 +68,8 @@ def parser() -> argparse.ArgumentParser:
     for name in ("wsl-recover", "wsl-purge"):
         command = dev.add_parser(name)
         command.add_argument("--confirm-distribution", required=True)
-    for name in ("install", "install-tools", "up", "status", "logs", "down", "purge", "build", "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
+    for name in ("install", "install-tools", "prepare-state-roots", "up", "status", "logs", "down", "purge", "build",
+                 "build-status", "executable-approval-request", "deploy", "recover", "invoke", "test", "prepare-test"):
         command = dev.add_parser(name)
         command.add_argument("--workspace", required=True)
         if name == "prepare-test":
@@ -89,6 +90,8 @@ def parser() -> argparse.ArgumentParser:
             option(command)
         if name == "up":
             command.add_argument("--watch", action="store_true")
+            command.add_argument("--original-after-refused-upgrade", action="store_true",
+                                 help="start the verified original runtime for recovery")
             command.add_argument("--test-select", action="append", default=[], help="focused post-deploy cases in a test- workspace")
         if name == "purge":
             command.add_argument("--confirm-workspace", required=True)
@@ -147,6 +150,10 @@ def foreground_up(args, workspace: Path, connection) -> dict:
     from .foreground import lease
     require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
     approval = getattr(args, 'executable_approval', None)
+    original = getattr(args, "original_after_refused_upgrade", False)
+    if original:
+        require(not args.watch and args.project is None and args.tool_root is None and approval is None,
+                "original-runtime-recovery-requires-startup-only")
     if approval is not None:
         from .executable_approval import selection
         require(args.watch and args.project is not None, 'executable-approval-requires-watch-project')
@@ -164,7 +171,13 @@ def foreground_up(args, workspace: Path, connection) -> dict:
         try:
             with state.lock(workspace):
                 start_dispatched = True
-                ready = connection.call("up", {}, timeout=MAX_START_SECONDS + 15)
+                try:
+                    ready = connection.call("up", {"originalAfterRefusedUpgrade": True} if original else {},
+                                            timeout=MAX_START_SECONDS + 15)
+                except DevError as error:
+                    if error.code == "workspace-start-installation-state-refused" and not error.uncertain:
+                        start_dispatched = False
+                    raise
             emit({"event": "ready", "workspace": args.workspace, "result": ready})
             if args.watch:
                 return watch(workspace, connection, args.project, args.tool_root,
@@ -332,6 +345,8 @@ def dispatch(args) -> dict:
                 from .assets import install_inputs
                 inputs = install_inputs(connection, inputs)
             return connection.call("install", inputs, timeout=180)
+        if args.command == "prepare-state-roots":
+            return connection.call("install", {"prepareStateRoots": True}, timeout=180)
         if args.command == "install-tools":
             from .tool_install import inputs as tool_inputs
             return tool_inputs(workspace, connection, decode(paths.read(args.tool_inputs.absolute().parent, args.tool_inputs.name)))
