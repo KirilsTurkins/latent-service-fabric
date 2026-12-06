@@ -297,6 +297,36 @@ The default pure templates keep their original synchronous contract. Follow the
 profile guide for preparation, explicit `--http-runtime` selection and current
 qualification limits; generator controls alone do not establish HTTP execution.
 
+## Numeric SMTP with the WASI socket profile
+
+Use `rust-wasi-p2-tcp-v1` for dependencies that open numeric TCP sockets through the Rust
+`wasm32-wasip2` standard library. The prepared component supplies the private WASI interfaces.
+The signed application requests the platform stream, nonblocking stream, monotonic clock and
+random providers. The runtime takes 16 granted random bytes for its per-instance hash seed.
+The operator grants access to the selected destination and permits the socket-profile build predicate
+in the protected builder policy.
+
+With Rust 1.97.1 and its `wasm32-wasip2` target installed, use the matching `cargo` and `rustc`,
+the repository-pinned `wasm-tools` and the WAC 0.10.1 executable. The last argument below allows
+Cargo to retrieve the provider's locked inputs. The provider build itself runs offline.
+
+```bash
+python3 tools/rust_capsule.py prepare-wasi-socket "$LSF_RUST_PROJECTS/socket-runtime" \
+  --cargo "$(rustup which cargo)" --rustc "$(rustup which rustc)" \
+  --wasm-tools "$(command -v wasm-tools)" --composer "$(command -v wac)" \
+  --cargo-home "$CARGO_HOME" --fetch
+python3 tools/rust_capsule.py new "$LSF_RUST_PROJECTS/mail" --runtime-profile rust-wasi-p2-tcp-v1
+```
+
+Declare the dependency and capture its Cargo lock through the ordinary Rust SDK workflow. Build
+with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory. A project with
+captured build scripts or procedural macros also needs its exact executable-input review.
+
+The signed SMTP workload exercises the released lettre 0.11.23 transport with socket2 0.6.5.
+It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
+connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
+separate qualification requirements. [Signed and stock results](../testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
+
 ## Captured allocation on a logical worker
 
 A local library can use `#![no_std]`, `extern crate alloc` and `Vec` inside

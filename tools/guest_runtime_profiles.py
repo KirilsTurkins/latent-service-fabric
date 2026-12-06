@@ -8,7 +8,7 @@ RUNTIME = {
 
 
 def profiles(language):
-    if language not in {"go", "dotnet", "java", "c"}:
+    if language not in {"go", "dotnet", "java", "c", "rust"}:
         raise ValueError("runtime-grant-language")
     if language == "c":
         return {**RUNTIME, "random": (*RUNTIME["random"][:2], "bytes", "random")}

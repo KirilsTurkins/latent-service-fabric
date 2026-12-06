@@ -37,6 +37,21 @@ class ComponentTargetTests(unittest.TestCase):
         files['capsule-project.json'] = json.dumps(config).encode()
         self.assertEqual(compiler.validate_project(files)[0], config)
 
+    def test_wasi_socket_selects_the_shipped_target_and_declares_its_host_interfaces(self):
+        owner = project.create(self.root / 'sockets', 'greeting', runtime_profile=runtime.WASI_TCP)
+        files = project.snapshot(owner)
+        config, _ = compiler.validate_project(files)
+        self.assertEqual(config['target'], 'wasm32-wasip2')
+        self.assertEqual(config['runtimeProfile'], runtime.WASI_TCP)
+        for interface in (b'latent:network/streams@0.1.0', b'latent:network-nonblocking/streams@0.2.0',
+                          b'latent:clock/monotonic@0.1.0', b'latent:random/random@0.1.0'):
+            self.assertIn(b'import ' + interface, files['wit/world.wit'])
+        self.assertIn(b'greet: async func(', files['wit/world.wit'])
+        config['target'] = project.COMPONENT_TARGET
+        files['capsule-project.json'] = json.dumps(config).encode()
+        with self.assertRaisesRegex(ValueError, 'cargo-target-profile-not-maintained'):
+            compiler.validate_project(files)
+
     def test_project_and_captured_graph_reject_host_and_unqualified_component_targets(self):
         path = self.project / 'capsule-project.json'
         config = project.read_json(path)

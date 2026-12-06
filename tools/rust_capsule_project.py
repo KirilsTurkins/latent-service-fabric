@@ -346,8 +346,8 @@ panic = "abort"
                "limits": limits}
     if selected_runtime != standard.DEFAULT:
         project['runtimeProfile'] = selected_runtime
-    if standard.has_threads(selected_runtime):
-        project['target'] = COMPONENT_TARGET
+    if standard.has_threads(selected_runtime) or selected_runtime == standard.WASI_TCP:
+        project['target'] = standard.component_target(selected_runtime)
     if standard.has_logging(selected_runtime):
         # Explicit creator selection declares a dependency; it grants nothing.
         marker = b'world service {'
@@ -369,7 +369,8 @@ panic = "abort"
         files['src/lib.rs'] = binding_source.encode()
     if standard.has_tcp(selected_runtime):
         from tools.rust_standard_tcp import declare
-        declare(files, nonblocking=selected_runtime == standard.TCP_NONBLOCKING)
+        declare(files, nonblocking=selected_runtime in (standard.TCP_NONBLOCKING, standard.WASI_TCP),
+                wasi=selected_runtime == standard.WASI_TCP)
     if standard.has_entropy(selected_runtime):
         marker = b'world service {'
         current_world = files['wit/world.wit']

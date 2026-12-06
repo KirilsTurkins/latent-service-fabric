@@ -91,10 +91,10 @@ def reference(work, rust_bin, library, *, nonblocking=False):
 
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
-              maximum_transfer_bytes=24576):
+              maximum_transfer_bytes=24576, clock_and_seed=False):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
-    if language == 'dotnet':
+    if language == 'dotnet' or clock_and_seed:
         from tools.guest_runtime_grants import configure as configure_runtime
         from tools.dotnet_guest.entropy_grants import configure as configure_entropy
         configure_runtime(settings, ['greeting'], language)
@@ -120,6 +120,27 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
     prepared = directory / 'prepared.json'
     stream.prepare_configuration(base, installation, prepared, native / 'latentd', development_profile=True)
     return prepared
+
+
+def clock_and_seed_grants(client, node, publication, service, *, clock_policy):
+    from tools.dotnet_guest import entropy_grants
+    from tools.guest_runtime_profiles import RUNTIME
+    from tools.qualify_c_stream_authority import install_policy
+
+    name = 'clockMonotonic'
+    capability, profile, operation, kind = RUNTIME[name]
+    clock = next(row for row in node.startup_record['providers'] if row['id'] == name)
+    require(clock['capability'] == capability and clock['profile'] == profile, 'socket-clock-provider-identity')
+    clock_grant = install_policy(client, clock, name + '-installed', clock_policy, publication,
+        {'kind': kind}, [operation], {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768,
+                                     'wallTimeMillis': 5000}, service=service)
+    provider = next(row for row in node.startup_record['providers'] if row['id'] == entropy_grants.PROVIDER)
+    require(provider['capability'] == 'latent:random/random@0.1.0' and provider['profile'] == entropy_grants.PROFILE,
+            'socket-hash-seed-provider-identity')
+    seed = install_policy(client, provider, entropy_grants.BINDING, entropy_grants.POLICY, publication,
+        {'kind': 'random'}, ['bytes'], {'operations': 16, 'inputBytes': 8, 'outputBytes': 512,
+                                       'wallTimeMillis': 5000}, service=service)
+    return clock_grant, seed
 
 
 def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False,

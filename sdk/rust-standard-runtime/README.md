@@ -137,6 +137,19 @@ handles, transferred the reply and observed EOF. The signed journal recorded
 one connection and one close for each exchange.
 [Stock and signed socket results](../../docs/testing/evidence/rust-tcp-nonblocking-2026-12-06.json)
 
+## Released Rust SMTP client
+
+The optional `rust-wasi-p2-tcp-v1` profile uses the shipped Rust 1.97.1 `wasm32-wasip2` sysroot.
+The SDK records the original compiler output and checks the public component interfaces after
+internal composition. Policy binds the socket provider and composer digests to the dedicated
+`https://latent.dev/build/rust-wasi-socket-capsule/v1` build predicate.
+
+Two independently captured Cargo libraries called the published lettre SMTP transport with a
+numeric destination. Each signed component matched four stock client and peer outcomes. In the
+lost-reply case the server accepted one message, the client returned an incomplete-response error,
+and the next invocation established a fresh connection. All signed attempts retired their stream
+owners. [Authoring instructions](../../docs/component-development/rust-authoring.md#numeric-smtp-with-the-wasi-socket-profile) · [Wire and admission observations](../../docs/testing/evidence/rust-lettre-standard-smtp-2026-12-06.json)
+
 ## Owned std build and ordinary clock control
 
 `tools/rust_standard_sysroot_build.py` now executes the clock-only overlay's

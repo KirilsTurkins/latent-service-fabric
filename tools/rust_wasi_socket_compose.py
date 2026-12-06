@@ -1,0 +1,81 @@
+"""Close the stock Rust sysroot's private WASI calls over ordinary admitted imports."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from tools.build_observation import file_identity
+from tools.dotnet_guest import internal_io
+from tools.rust_capsule_project import checked_path, read_json, write_json
+from tools.rust_wasi_socket import PROFILE, TARGET, WASI, observe
+
+TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
+           for name, operations in internal_io.SOCKET_TARGETS.items()}
+
+
+def public_functions(graph):
+    result = {}
+    for iface, functions in internal_io.functions(graph, 'exports').items():
+        result[iface] = {}
+        for name, value in functions.items():
+            if value['kind'] != 'async-freestanding':
+                raise ValueError('rust-wasi-socket-public-async-value-contract-required')
+            result[iface][name] = internal_io.shape(graph, value)
+    if not result:
+        raise ValueError('rust-wasi-socket-public-export-required')
+    return result
+
+
+def shipped_sysroot(rustc: Path, commands):
+    sysroot = Path(commands.run('wasi-rust-sysroot', rustc, '--print', 'sysroot').decode().strip()).resolve(strict=True)
+    libdir = sysroot / 'lib/rustlib' / TARGET / 'lib'
+    files = sorted(path for path in libdir.rglob('*') if path.is_file())
+    if not 1 <= len(files) <= 256 or sum(path.stat().st_size for path in files) > 384 * 1024 * 1024:
+        raise ValueError('rust-wasi-socket-shipped-sysroot-bound')
+    linker = sysroot / 'lib/rustlib/x86_64-unknown-linux-gnu/bin'
+    if not any(path.name.startswith('libstd-') and path.suffix == '.rlib' for path in files):
+        raise ValueError('rust-wasi-socket-standard-library-required')
+    files.extend([linker / 'rust-lld', linker / 'wasm-component-ld'])
+    return [file_identity(checked_path(path), str(path.relative_to(sysroot))) for path in files]
+
+
+class Runtime:
+    def __init__(self, path: Path, rustc: Path, wasm: Path, commands):
+        self.path, self.rustc, self.wasm = checked_path(path), rustc, wasm
+        self.commands = commands
+        self.receipt = read_json(self.path / 'INSTALL-COMPLETE.json')
+        self.check()
+        self.sysroot = shipped_sysroot(self.rustc, self.commands)
+
+    def check(self):
+        if observe(self.path) != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
+            raise ValueError('rust-wasi-socket-prepared-runtime-changed')
+
+    def compose(self, module: Path, output: Path):
+        run = self.commands.run
+        original = json.loads(run('wasi-original-wit', self.wasm, 'component', 'wit', module, '--json'))
+        supplied = self.path / 'socket-runtime.wasm'
+        adapter = json.loads(run('wasi-runtime-wit', self.wasm, 'component', 'wit', supplied, '--json'))
+        exports = public_functions(original)
+        imports = set(internal_io.functions(original, 'imports'))
+        private = {name for name in imports if name.startswith('wasi:')}
+        if not private or any(not name.endswith('@' + WASI) for name in private):
+            raise ValueError('rust-wasi-socket-pinned-private-interface-required')
+        compiler = SimpleNamespace(wasm=self.wasm, commands=self.commands, run=run)
+        selected, projection = internal_io.prepare(compiler, module, supplied, output / 'wasi-private-io',
+            original, targets=TARGETS, profile=PROFILE)
+        final = output / 'component.wasm'
+        run('wasi-compose', self.path / 'wac', 'plug', selected, '--plug', supplied, '-o', final)
+        run('wasi-validate', self.wasm, 'validate', '--features', 'all', final)
+        actual = json.loads(run('wasi-final-wit', self.wasm, 'component', 'wit', final, '--json'))
+        expected = (imports - private) | set(internal_io.functions(adapter, 'imports'))
+        if set(internal_io.functions(actual, 'imports')) != expected or public_functions(actual) != exports:
+            raise ValueError('rust-wasi-socket-final-interface-mismatch')
+        self.check()
+        if self.sysroot != shipped_sysroot(self.rustc, self.commands):
+            raise ValueError('rust-wasi-socket-sysroot-changed')
+        write_json(output / 'rust-wasi-socket-composition.json', {'profile': PROFILE, 'target': TARGET,
+            'installed': self.receipt, 'shippedSysroot': self.sysroot, 'raw': file_identity(module, 'stock-compiler-output'),
+            'actualPrivateImports': sorted(private), 'projection': projection, 'finalImports': sorted(expected),
+            'component': file_identity(final, 'composed-component')})
