@@ -123,6 +123,16 @@ through the maintained operator workflow. Bind each query or edit grant to
 the exact draft ID in the installed operation's `entity` field. Namespace
 administration uses its own namespace-level scope.
 
+For an edit with both deferred effects, pass `--effect-bindings` a protected
+JSON file with `deferredHttp` and `deferredEvent` entries. Supply the actual
+provider ID and incarnation, credential reference, staging binding and policies,
+and dispatch binding and policies for each provider. JetStream also requires
+`dispatchAuthority` with `formatVersion` 1 and mode `signed-service-integration`.
+Use `--companion` from the assembled build, alongside both original
+requirements assets. The helper validates those assets against the companion,
+computes their exact `requirementsDigest` values, and attaches the two
+installations to the edit operation. The query requires its own read policy.
+
 Deploy the signed frontend as `stateful-reference` with the approved Angular
 renderer limits and one outbound request. Use the ordinary two control workers
 so the covered clock can renew during package verification. Keep two execution
