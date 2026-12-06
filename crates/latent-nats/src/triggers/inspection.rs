@@ -21,6 +21,7 @@ pub struct BrokerInputProgress {
     stream_retained_messages: u64,
     consumer: String,
     consumer_created: String,
+    maximum_deliveries: u32,
     delivered_consumer_sequence: String,
     #[serde(serialize_with = "sequence_text")]
     delivered_stream_sequence: u64,
@@ -182,6 +183,7 @@ impl NatsTriggers {
             stream_retained_messages: history.messages,
             consumer: binding.consumer.clone(),
             consumer_created: progress.created.into(),
+            maximum_deliveries: self.config.maximum_deliveries,
             delivered_consumer_sequence: progress.delivered.consumer_seq.to_string(),
             delivered_stream_sequence: progress.delivered.stream_seq,
             acknowledgement_floor_consumer_sequence: progress.ack_floor.consumer_seq.to_string(),

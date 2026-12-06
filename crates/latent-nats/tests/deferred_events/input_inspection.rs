@@ -121,6 +121,7 @@ async fn real_deferred_input_inspection_keeps_original_consumer_position_and_nev
     assert_eq!(observed["streamLastSequence"], "1");
     assert_eq!(observed["streamRetainedMessages"], "1");
     assert_eq!(observed["consumerCreated"], prior["created"]);
+    assert_eq!(observed["maximumDeliveries"], 3);
     assert_eq!(observed["pending"], "1");
     assert_eq!(observed["acknowledgementPending"], "0");
     assert_eq!(observed["acknowledgementFloorStreamSequence"], "0");
