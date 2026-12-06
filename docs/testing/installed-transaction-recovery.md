@@ -32,6 +32,7 @@ Current action fields are:
 | Action | Fields in `request`, in addition to `action` |
 | --- | --- |
 | `snapshot` | `operationId`, `file: {root,name}` |
+| `inspect-snapshot` | original `operationId` and `file: {root,name}` |
 | `inspect-namespace` | none |
 | `inspect-payload-owners` | `digest`, `sizeBytes`, `mediaType`, optional `cursor` or `reviewReclamation` |
 | `inspect-retired-payloads` | optional `cursor` |
@@ -53,6 +54,12 @@ Current action fields are:
 | `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
+
+If export completed but its result was lost, use `inspect-snapshot` with the
+original operation ID and protected file. The current snapshot permission and
+original operator identity are checked against the archive. The command
+reopens the existing file, validates its contents and required artifacts, and
+returns the original snapshot and manifest digests.
 
 Digests use `sha256:` and 64 lowercase hexadecimal digits. Restore inspection
 returns `windowDigest`; restore requires that exact acknowledgement. Namespace
