@@ -303,6 +303,15 @@ response. The qualification records guest fuel and memory, plus node process
 samples before, during and after a held response.
 [Stock and signed neon results](../testing/evidence/c-neon-standard-http-2026-12-06.json)
 
+For pull-based reads, call `ne_begin_request`, read successive blocks with
+`ne_read_response_block`, then call `ne_end_request` after EOF. A signed
+client using two-byte buffers retained five bytes when the peer closed before
+the declared response length. The next read returned an error. When the client
+called `ne_close_connection` after two bytes, the peer observed the close.
+Two complete requests on a single `ne_session` used one physical connection
+and one outbound connection charge.
+[Stock and signed block reads and session reuse](../testing/evidence/c-neon-streamed-responses-2026-12-06.json)
+
 ## Paused libcurl response callbacks
 
 The receive callback may return `CURL_WRITEFUNC_PAUSE` to suspend delivery.

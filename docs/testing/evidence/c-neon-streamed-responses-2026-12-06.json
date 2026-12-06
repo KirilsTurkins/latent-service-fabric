@@ -1,0 +1,1009 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "359091b9cf3d76dc483010f2568c6c9e6875e3c6",
+  "sources": {
+    "tools/c_neon_peer.py": {
+      "sha256": "sha256:e9deee2926f8f18107311bc48cb3e2b56dbf1af79389e8be86cd15e22b7cb2e7",
+      "bytes": 5088
+    },
+    "tools/fixtures/c-neon/capsule.c": {
+      "sha256": "sha256:18bf54569c5fc0244095ecdf994945ed5c25217c7672f41fd7b5dfb9ad767f9e",
+      "bytes": 850
+    },
+    "tools/fixtures/c-neon/request.c": {
+      "sha256": "sha256:4b0f643b976bde1b117e2a077b4c2ab1d053bf9a5aaa41d416310e64844ab12c",
+      "bytes": 4100
+    },
+    "tools/qualify_c_neon.py": {
+      "sha256": "sha256:c78b4cd281c8f4fee9c9909b608584aaa5a4fc865ed3906218734cff1d83436b",
+      "bytes": 4557
+    }
+  },
+  "release": {
+    "release": "neon-0.37.1",
+    "archive": "sha256:a99b7262525a454d1065cf76dd17240fd808dfc4ef15636990ff83a5d0d9e740",
+    "configureOptions": [
+      "--disable-webdav",
+      "--disable-shared",
+      "--enable-static",
+      "--disable-nls",
+      "--without-ssl",
+      "--without-zlib",
+      "--without-pakchois",
+      "--without-gssapi",
+      "--without-libntlm",
+      "--without-libproxy"
+    ],
+    "sourceMakefile": "sha256:210941814c0bf050d775018f9f27c0e7cf7fbd0692cb073da9e916a28e999ebb",
+    "featureReceipt": "sha256:449cab4d75c555243c734ad0102358fc7da88aa95c71ed69807da6bd4a611778",
+    "targetConfig": "sha256:5a04f03546fac4dec77ec84b9d4fd69482e7e71a7be4fcb54a0339d613130ccb",
+    "sources": {
+      "ne_request.c": "sha256:8d59f3630cc79c0f220abd258c6f674133431e927a01bdcdfaa30eeaa2ee9b91",
+      "ne_session.c": "sha256:7de8e5b3649723b20fdf9fa9aa76d3983f12edc3302cb3709e840a0ac22e9d66",
+      "ne_basic.c": "sha256:ebe642cb9d412cd763848257bc285037a6546edbda296b0daa0fefd0d8ddcd8a",
+      "ne_string.c": "sha256:3b2751958132661cdc82b42fae3f6d4efacb2d4cd3d66b0ffef76fde04828991",
+      "ne_uri.c": "sha256:7706699d83e1bcbf123cd2f69545f9ca81f3a92be7837c988ad1e81fb6782d20",
+      "ne_dates.c": "sha256:41231f804e8a9200dfa1d13db09ea84250ee5bd0342b643f6318fe578ed89e2b",
+      "ne_alloc.c": "sha256:9ce2a271fa2583872448a3d1b7577bd5c6a5b0bd4ee384a251a331a2505fe26d",
+      "ne_md5.c": "sha256:5dd6e8c2592c264a522c2f6d0c13bb12c403bf7ad70cba51c2ff2782818ba85c",
+      "ne_utils.c": "sha256:75f6b54d0a8e72dbcc47fd90fa632cc98d2f210a16e2cfc72fabcca3ea3480cc",
+      "ne_socket.c": "sha256:6d099e94cfc560e848a4b7a7a62d49898563e844616d17e3061e84fef2018401",
+      "ne_auth.c": "sha256:c728ec43b9bfe1bd16cdde61685192754f86fc7ea3548fdd36502f922beb16d8",
+      "ne_redirect.c": "sha256:e8a396851de4d019a895fc8d38a8deabec0aeb3f25c03ff1506c15e6f0809846",
+      "ne_compress.c": "sha256:b71c3dc59cfdc54fd8be737f7e9e7d4ce0d2009d4547241e64628a59ca5fedf4",
+      "ne_i18n.c": "sha256:176e41facf7cc5faedb26bb02bacb0db1629c34d4288602845601f0086be16f4",
+      "ne_pkcs11.c": "sha256:ed32053aa100d04bcc79dbdd9c216066673d735c593cc435555b706023be8bdd",
+      "ne_socks.c": "sha256:17098e55cf784ba68857b78f7b33af9da1cd85e0e475d6d57674d20e6aed429b",
+      "ne_ssl.c": "sha256:9b613bcc5806fb8f754abfc27bd0929ca3507a3b40d87d8cd44b6ff444c6c853",
+      "ne_stubssl.c": "sha256:57d80a4a07d19173e48efa3e6baab35d9407e82e3f6161b92ac3a9f5d66b5126"
+    }
+  },
+  "archiveBytes": 979090,
+  "profile": "c-stream-nonblocking-stdio-v2",
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "applications": [
+    {
+      "capture": {
+        "coordinate": "outside/http-e7d31892b6ebe7/1",
+        "messageTag": 80,
+        "lockDigest": "sha256:a36e0d33f513e71c989837548267896c84eacecc9394b7db6d55c797364547fc",
+        "source": "sha256:4b0f643b976bde1b117e2a077b4c2ab1d053bf9a5aaa41d416310e64844ab12c",
+        "message": "sha256:3a9ab32b6493182247ce20951a8a3cc401924f94c87a6c6fba66b7b326ce7143"
+      },
+      "stockBinary": {
+        "sha256": "sha256:733e49415293ee1c472730b0fe99a17f9c7851fc21ae1b4f0d34eb4dcca91287",
+        "bytes": 295664
+      },
+      "originalStock": {
+        "get": {
+          "value": "0/200/1/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/g",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "not-found": {
+          "value": "0/404/1/616273656e74",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/n",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "post": {
+          "value": "0/201/1/0050ff0d",
+          "outcome": "ok",
+          "peer": {
+            "method": "POST",
+            "path": "/p",
+            "requestBodyHex": "0050ff0d",
+            "acceptedMutation": true,
+            "reply": true
+          }
+        },
+        "empty": {
+          "value": "0/204/1/",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/e",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "lost": {
+          "value": "1/0/0/",
+          "outcome": "err",
+          "peer": {
+            "method": "POST",
+            "path": "/l",
+            "requestBodyHex": "0050ff0d",
+            "acceptedMutation": true,
+            "reply": false
+          }
+        },
+        "blocks": {
+          "value": "0/200/0/0/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/b",
+            "requestPaths": [
+              "/b"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "truncated": {
+          "value": "0/200/-1/-1/00ff41805a",
+          "outcome": "err",
+          "peer": {
+            "method": "GET",
+            "path": "/t",
+            "requestPaths": [
+              "/t"
+            ],
+            "declaredFirstBodyBytes": 8,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "abandon": {
+          "value": "0/200/1/-1/00ff",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/a",
+            "requestPaths": [
+              "/a"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": true,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "reuse": {
+          "value": "0/200/0/0/00ff41805a+0/200/0/0/52",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/k",
+            "requestPaths": [
+              "/k",
+              "/again"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "fresh": {
+          "value": "0/200/1/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/g",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        }
+      },
+      "buildInputs": {
+        "recipe-inputs.json": {
+          "sha256": "sha256:70594a3a371290a8cfd0d98f7d17dcafed62731989318afbbb0aa4fd97b1d0e9",
+          "bytes": 8549
+        },
+        "compiler-inputs.json": {
+          "sha256": "sha256:8b998db7d4859ed615ed52307d5968f27f0964634c6dab5dc78d7b2dfe522be6",
+          "bytes": 3865626
+        },
+        "source-inputs.json": {
+          "sha256": "sha256:3ac6fe625000bba7afaa8aed5e06a69efbcecf7e7943dd82ee43140f26028017",
+          "bytes": 12501
+        },
+        "standard-runtime-selection.json": {
+          "sha256": "sha256:9cf3fe72b8c53d094d8fa98c37545c263bb5418aecec37ebb6c8e65dfc7fe7dc",
+          "bytes": 10062
+        },
+        "wit-lock.json": {
+          "sha256": "sha256:d0406d0a8af7d9491f2ee6a361e6a3a104e8704e50ddf8bae500e2fb8b2d7f7a",
+          "bytes": 1805
+        },
+        "BUILD-COMPLETE.json": {
+          "sha256": "sha256:20a37fe9c5e23bdef7370b819b2a36f91404197f2cb9cc100915f444d4d6bce4",
+          "bytes": 6392
+        }
+      },
+      "component": {
+        "sha256": "sha256:ba609ffd3be6e7a431a54f0fc23141d605529dfbc9550c6ea28c45fa0fc3ab4b",
+        "bytes": 201577
+      },
+      "publication": "publication:sha256:0c370569acf0956bc69bd2e0d2696a1a4e1fa21f27d3da94988f7fe3219f93ab",
+      "signed": [
+        {
+          "case": "missing",
+          "value": null,
+          "error": "permission-denied",
+          "exitCode": 4,
+          "outboundRequests": 0,
+          "cpuFuel": "0",
+          "peakGuestBytes": "0",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "http-only",
+          "value": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 0,
+          "cpuFuel": "214974",
+          "peakGuestBytes": "2750017",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "alternate",
+          "value": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 0,
+          "cpuFuel": "214974",
+          "peakGuestBytes": "2750007",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "get",
+          "value": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248440",
+          "peakGuestBytes": "3109268",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "not-found",
+          "value": [
+            {
+              "ok": "0/404/1/616273656e74"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "243972",
+          "peakGuestBytes": "3109272",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "post",
+          "value": [
+            {
+              "ok": "0/201/1/0050ff0d"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248805",
+          "peakGuestBytes": "3109264",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "empty",
+          "value": [
+            {
+              "ok": "0/204/1/"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "241755",
+          "peakGuestBytes": "3109248",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "lost",
+          "value": [
+            {
+              "err": "1/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 1,
+          "cpuFuel": "230166",
+          "peakGuestBytes": "3043712",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "blocks",
+          "value": [
+            {
+              "ok": "0/200/0/0/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "234650",
+          "peakGuestBytes": "3043736",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/b",
+            "requestPaths": [
+              "/b"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 1,
+            "read": 1,
+            "close": 1
+          }
+        },
+        {
+          "case": "truncated",
+          "value": [
+            {
+              "err": "0/200/-1/-1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 1,
+          "cpuFuel": "246695",
+          "peakGuestBytes": "4303312",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/t",
+            "requestPaths": [
+              "/t"
+            ],
+            "declaredFirstBodyBytes": 8,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 2,
+            "read": 2,
+            "close": 1
+          }
+        },
+        {
+          "case": "abandon",
+          "value": [
+            {
+              "ok": "0/200/1/-1/00ff"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "232069",
+          "peakGuestBytes": "3043726",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/a",
+            "requestPaths": [
+              "/a"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": true,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 1,
+            "read": 1,
+            "close": 1
+          }
+        },
+        {
+          "case": "reuse",
+          "value": [
+            {
+              "ok": "0/200/0/0/00ff41805a+0/200/0/0/52"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "379071",
+          "peakGuestBytes": "4368866",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/k",
+            "requestPaths": [
+              "/k",
+              "/again"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 2,
+            "ready": 2,
+            "read": 2,
+            "close": 1
+          }
+        },
+        {
+          "case": "fresh",
+          "value": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248440",
+          "peakGuestBytes": "3109268",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "revoked",
+          "value": null,
+          "error": "permission-denied",
+          "exitCode": 4,
+          "outboundRequests": 0,
+          "cpuFuel": "0",
+          "peakGuestBytes": "0",
+          "streamOwners": "0",
+          "quarantined": "0"
+        }
+      ],
+      "alternateContacts": 0,
+      "unknownStreamOutcomes": "0",
+      "cleanShutdown": true
+    },
+    {
+      "capture": {
+        "coordinate": "outside/http-11cf396ea9a8cd/1",
+        "messageTag": 81,
+        "lockDigest": "sha256:13fb275ca87cc740d6c9277e60c46c486806bd92d23f7f51219d36a41270bc45",
+        "source": "sha256:4b0f643b976bde1b117e2a077b4c2ab1d053bf9a5aaa41d416310e64844ab12c",
+        "message": "sha256:1dfec25dec9a090883af35d2b0a86d6bd7cee25286bd1e16596d77e887454b49"
+      },
+      "stockBinary": {
+        "sha256": "sha256:29c335f66ea904d47dd179dd08469881cfb0f04fc14a95502ef1826f4e07f313",
+        "bytes": 295664
+      },
+      "originalStock": {
+        "get": {
+          "value": "0/200/1/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/g",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "not-found": {
+          "value": "0/404/1/616273656e74",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/n",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "post": {
+          "value": "0/201/1/0051ff0d",
+          "outcome": "ok",
+          "peer": {
+            "method": "POST",
+            "path": "/p",
+            "requestBodyHex": "0051ff0d",
+            "acceptedMutation": true,
+            "reply": true
+          }
+        },
+        "empty": {
+          "value": "0/204/1/",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/e",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "lost": {
+          "value": "1/0/0/",
+          "outcome": "err",
+          "peer": {
+            "method": "POST",
+            "path": "/l",
+            "requestBodyHex": "0051ff0d",
+            "acceptedMutation": true,
+            "reply": false
+          }
+        },
+        "blocks": {
+          "value": "0/200/0/0/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/b",
+            "requestPaths": [
+              "/b"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "truncated": {
+          "value": "0/200/-1/-1/00ff41805a",
+          "outcome": "err",
+          "peer": {
+            "method": "GET",
+            "path": "/t",
+            "requestPaths": [
+              "/t"
+            ],
+            "declaredFirstBodyBytes": 8,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "abandon": {
+          "value": "0/200/1/-1/00ff",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/a",
+            "requestPaths": [
+              "/a"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": true,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "reuse": {
+          "value": "0/200/0/0/00ff41805a+0/200/0/0/52",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/k",
+            "requestPaths": [
+              "/k",
+              "/again"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          }
+        },
+        "fresh": {
+          "value": "0/200/1/00ff41805a",
+          "outcome": "ok",
+          "peer": {
+            "method": "GET",
+            "path": "/g",
+            "requestBodyHex": "",
+            "acceptedMutation": false,
+            "reply": true
+          }
+        }
+      },
+      "buildInputs": {
+        "recipe-inputs.json": {
+          "sha256": "sha256:70594a3a371290a8cfd0d98f7d17dcafed62731989318afbbb0aa4fd97b1d0e9",
+          "bytes": 8549
+        },
+        "compiler-inputs.json": {
+          "sha256": "sha256:07242dede09f11b029c68c6ceabc31824f8141df97d42ae5f2165532eda83257",
+          "bytes": 3865626
+        },
+        "source-inputs.json": {
+          "sha256": "sha256:23934bdc8efe65380d249884974105023a9ff08f2b9f4367cab608e23f2fa12b",
+          "bytes": 12501
+        },
+        "standard-runtime-selection.json": {
+          "sha256": "sha256:9caf294d46e4ccbbb96aa3bb467f43782ca4f0f1b24330f17566b8b9506687cf",
+          "bytes": 10062
+        },
+        "wit-lock.json": {
+          "sha256": "sha256:d0406d0a8af7d9491f2ee6a361e6a3a104e8704e50ddf8bae500e2fb8b2d7f7a",
+          "bytes": 1805
+        },
+        "BUILD-COMPLETE.json": {
+          "sha256": "sha256:e983066a5268d3ec6f8a38bcbc1e0792822f62de43f21c426f337c74a901ad1b",
+          "bytes": 6388
+        }
+      },
+      "component": {
+        "sha256": "sha256:f0f10f5c7abfe5487af7399990c9387b1d39da12b54931551bfb71a36716fa97",
+        "bytes": 201577
+      },
+      "publication": "publication:sha256:511898843c3b6d2651900cdf965cd5950bf37237ecc0f5d8f05efc1bd73519d5",
+      "signed": [
+        {
+          "case": "missing",
+          "value": null,
+          "error": "permission-denied",
+          "exitCode": 4,
+          "outboundRequests": 0,
+          "cpuFuel": "0",
+          "peakGuestBytes": "0",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "http-only",
+          "value": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 0,
+          "cpuFuel": "214974",
+          "peakGuestBytes": "2750017",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "alternate",
+          "value": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 0,
+          "cpuFuel": "214974",
+          "peakGuestBytes": "2750007",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "get",
+          "value": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248440",
+          "peakGuestBytes": "3109268",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "not-found",
+          "value": [
+            {
+              "ok": "0/404/1/616273656e74"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "243972",
+          "peakGuestBytes": "3109272",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "post",
+          "value": [
+            {
+              "ok": "0/201/1/0051ff0d"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248805",
+          "peakGuestBytes": "3109264",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "empty",
+          "value": [
+            {
+              "ok": "0/204/1/"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "241755",
+          "peakGuestBytes": "3109248",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "lost",
+          "value": [
+            {
+              "err": "1/0/0/"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 1,
+          "cpuFuel": "230166",
+          "peakGuestBytes": "3043712",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "blocks",
+          "value": [
+            {
+              "ok": "0/200/0/0/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "234650",
+          "peakGuestBytes": "3043736",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/b",
+            "requestPaths": [
+              "/b"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 1,
+            "read": 1,
+            "close": 1
+          }
+        },
+        {
+          "case": "truncated",
+          "value": [
+            {
+              "err": "0/200/-1/-1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 3,
+          "outboundRequests": 1,
+          "cpuFuel": "246695",
+          "peakGuestBytes": "4303312",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/t",
+            "requestPaths": [
+              "/t"
+            ],
+            "declaredFirstBodyBytes": 8,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 2,
+            "read": 2,
+            "close": 1
+          }
+        },
+        {
+          "case": "abandon",
+          "value": [
+            {
+              "ok": "0/200/1/-1/00ff"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "232069",
+          "peakGuestBytes": "3043726",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/a",
+            "requestPaths": [
+              "/a"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": true,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 1,
+            "ready": 1,
+            "read": 1,
+            "close": 1
+          }
+        },
+        {
+          "case": "reuse",
+          "value": [
+            {
+              "ok": "0/200/0/0/00ff41805a+0/200/0/0/52"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "379071",
+          "peakGuestBytes": "4368866",
+          "streamOwners": "0",
+          "quarantined": "0",
+          "peer": {
+            "method": "GET",
+            "path": "/k",
+            "requestPaths": [
+              "/k",
+              "/again"
+            ],
+            "declaredFirstBodyBytes": 5,
+            "offeredFirstBodyHex": "00ff41805a",
+            "closedByClient": false,
+            "acceptedMutation": false,
+            "reply": true
+          },
+          "committedOperations": {
+            "connect": 1,
+            "write": 2,
+            "ready": 2,
+            "read": 2,
+            "close": 1
+          }
+        },
+        {
+          "case": "fresh",
+          "value": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "error": null,
+          "exitCode": 0,
+          "outboundRequests": 1,
+          "cpuFuel": "248440",
+          "peakGuestBytes": "3109268",
+          "streamOwners": "0",
+          "quarantined": "0"
+        },
+        {
+          "case": "revoked",
+          "value": null,
+          "error": "permission-denied",
+          "exitCode": 4,
+          "outboundRequests": 0,
+          "cpuFuel": "0",
+          "peakGuestBytes": "0",
+          "streamOwners": "0",
+          "quarantined": "0"
+        }
+      ],
+      "alternateContacts": 0,
+      "unknownStreamOutcomes": "0",
+      "cleanShutdown": true
+    }
+  ]
+}
