@@ -18,6 +18,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
+    new.add_argument("--event-profile", help="Exact observed event idempotency profile for the transaction template")
     add = commands.add_parser('add', help='Declare an exact Maven coordinate for explicit resolution and review')
     add.add_argument('project', type=Path)
     add.add_argument('coordinate', help='group:name:exact-version')
@@ -165,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
             receipt = dependencies.record(args.project, result)
             print(canonical({**result, 'receipt': str(receipt)}).decode())
             return 0
-        elif args.command == "new": result = create(args.directory, args.template, args.name)
+        elif args.command == "new":
+            result = create(args.directory, args.template, args.name, event_profile=args.event_profile)
         elif args.command == "new-server":
             from tools.java_server_project import create_server
             result = create_server(args.directory, args.name)

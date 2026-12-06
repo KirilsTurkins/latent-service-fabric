@@ -42,9 +42,14 @@ def runtime_wit(source: bytes, world: str) -> bytes:
     return (text + "\nworld runtime-support {" + clocks + "}\n").encode()
 
 
-def create(directory: Path, template: str, name: str | None = None) -> Path:
+def create(directory: Path, template: str, name: str | None = None, *,
+           event_profile: str | None = None) -> Path:
     if template not in AUTHORING_TEMPLATES:
         raise ValueError("unknown Java capsule template")
+    if event_profile is not None and (template != "transactional-aggregate"
+            or not isinstance(event_profile, str)
+            or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
+        raise ValueError("explicit Java transaction event profile required")
     name = name or "my-" + template
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
@@ -75,6 +80,16 @@ def create(directory: Path, template: str, name: str | None = None) -> Path:
         # their captured definition so the project is a closed WIT input even
         # before the compiler stages its separate runtime-support world.
         files["wit/deps/clock/package.wit"] = vendor["wit/platform/clock/package.wit"]
+        if event_profile is not None:
+            from tools.transaction_guest_project import (
+                CURRENT_EVENT_PROFILE, EVENT_REQUIREMENTS, current_java_event_requirements,
+            )
+            marker = {"schemaVersion": "latent.java.current-event-source-input.v1",
+                      "idempotencyProfile": event_profile}
+            requirements = current_java_event_requirements(
+                project, files["transaction-binding.json"], event_profile)
+            files[CURRENT_EVENT_PROFILE] = json.dumps(marker, indent=2).encode() + b"\n"
+            files[EVENT_REQUIREMENTS] = json.dumps(requirements, indent=2).encode() + b"\n"
     files["sdk-lock.json"] = json.dumps(lock, indent=2).encode() + b"\n"
     files["README.md"] = (f"# {name}\n\nEdit `src/dev/latent/app/Capsule.java` and `wit/world.wit`.\n"
         "Keep `vendor/lsf` unchanged. Build with `tools/java_capsule.py` from the SDK checkout.\n"
