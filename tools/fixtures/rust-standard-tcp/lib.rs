@@ -33,6 +33,9 @@ pub fn exchange(port: u16, mode: &str) -> io::Result<String> {
     if mode == "nonblocking" || mode == "nonblocking-eof" {
         return nonblocking_handles(socket, mode == "nonblocking-eof");
     }
+    if mode == "vectored" || mode == "vectored-nonblocking" {
+        return vectored_exchange(socket, mode == "vectored-nonblocking");
+    }
     if mode == "windows" {
         let request: Vec<u8> = (0..16_403).map(|i| (i % 251) as u8).collect();
         socket.write_all(&request)?;
@@ -150,4 +153,74 @@ fn nonblocking_handles(mut original: TcpStream, eof_only: bool) -> io::Result<St
     } else {
         "nonblocking pong"
     }))
+}
+
+fn vectored_exchange(mut socket: TcpStream, probe_nonblocking: bool) -> io::Result<String> {
+    let mut reader = socket.try_clone()?;
+    if reader.read_vectored(&mut [io::IoSliceMut::new(&mut [])])? != 0
+        || socket.write_vectored(&[io::IoSlice::new(&[])])? != 0
+    {
+        return Err(io::Error::other("empty vectors transferred bytes"));
+    }
+    if probe_nonblocking {
+        socket.set_nonblocking(true)?;
+        let mut first = [0xaa];
+        let mut second = [0xbb];
+        let mut buffers = [
+            io::IoSliceMut::new(&mut first),
+            io::IoSliceMut::new(&mut second),
+        ];
+        let error = reader.read_vectored(&mut buffers).unwrap_err();
+        if error.kind() != ErrorKind::WouldBlock || first != [0xaa] || second != [0xbb] {
+            return Err(io::Error::other("pending vectored read changed the output"));
+        }
+        reader.set_nonblocking(false)?;
+    }
+
+    let payload: Vec<u8> = (0..16_403).map(|i| (i % 251) as u8).collect();
+    let mut send = [
+        io::IoSlice::new(&[]),
+        io::IoSlice::new(&payload[..3]),
+        io::IoSlice::new(&[]),
+        io::IoSlice::new(&payload[3..16_400]),
+        io::IoSlice::new(&payload[16_400..]),
+    ];
+    let mut pending = &mut send[..];
+    let mut sent = 0;
+    while sent < payload.len() {
+        let count = socket.write_vectored(pending)?;
+        if count == 0 || (sent == 0 && count <= 3) {
+            return Err(io::Error::other(
+                "vectored write did not span the first slice",
+            ));
+        }
+        io::IoSlice::advance_slices(&mut pending, count);
+        sent += count;
+    }
+    socket.shutdown(Shutdown::Write)?;
+
+    let mut output = vec![0xff; payload.len() + 3];
+    let (prefix, suffix) = output.split_at_mut(2);
+    let mut receive = [
+        io::IoSliceMut::new(&mut []),
+        io::IoSliceMut::new(prefix),
+        io::IoSliceMut::new(&mut []),
+        io::IoSliceMut::new(suffix),
+    ];
+    let mut available = &mut receive[..];
+    let mut read = 0;
+    loop {
+        let count = reader.read_vectored(available)?;
+        if count == 0 {
+            break;
+        }
+        io::IoSliceMut::advance_slices(&mut available, count);
+        read += count;
+    }
+    if read != payload.len() || output[..read] != payload || output[read..] != [0xff; 3] {
+        return Err(io::Error::other(
+            "vectored response or untouched suffix differed",
+        ));
+    }
+    Ok(format!("vectored {read}"))
 }

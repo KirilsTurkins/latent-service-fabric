@@ -27,7 +27,7 @@ def peer_reply(listeners, mode, finished):
     conn, _ = listeners[0].accept()
     with conn:
         conn.settimeout(4)
-        expected = bytes(i % 251 for i in range(16_403)) if mode == 'windows' else b'ping'
+        expected = bytes(i % 251 for i in range(16_403)) if mode in ('windows', 'vectored', 'vectored-nonblocking') else b'ping'
         body = bytearray()
         while len(body) <= len(expected):
             chunk = conn.recv(min(8192, len(expected) + 1 - len(body)))
@@ -40,7 +40,7 @@ def peer_reply(listeners, mode, finished):
             return {'request': body.hex(), 'sendEof': True, 'reply': ''}
         if mode == 'last-drop':
             return {'request': body.hex(), 'sendEof': True, 'reply': ''}
-        if mode == 'windows':
+        if mode in ('windows', 'vectored', 'vectored-nonblocking'):
             conn.sendall(body)
             conn.shutdown(socket.SHUT_WR)
             return {'requestBytes': len(body), 'replyBytes': len(body), 'digest': digest(body), 'sendEof': True}
@@ -70,9 +70,9 @@ def reference(work, rust_bin, library, *, nonblocking=False):
                    check=True, timeout=60, capture_output=True)
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        modes = ['echo', 'timeout', 'windows', 'clones', 'last-drop']
+        modes = ['echo', 'timeout', 'windows', 'vectored', 'clones', 'last-drop']
         if nonblocking:
-            modes.extend(['nonblocking', 'nonblocking-eof'])
+            modes.extend(['nonblocking', 'nonblocking-eof', 'vectored-nonblocking'])
         for mode in modes:
             finished = Event()
             observed = peer.submit(peer_reply, [listener], mode, finished)
@@ -83,6 +83,7 @@ def reference(work, rust_bin, library, *, nonblocking=False):
                 finished.set()
             expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
                         'clones': ('shared pong',), 'last-drop': ('last handle closed',),
+                        'vectored': ('vectored 16403',), 'vectored-nonblocking': ('vectored 16403',),
                         'nonblocking': ('nonblocking pong',), 'nonblocking-eof': ('nonblocking EOF',)}
             require(result in expected[mode],
                     'rust-tcp-stock-result')
@@ -241,6 +242,15 @@ def run(artifact, native, output, *, nonblocking=False):
                     and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
             cases[-1]['committedReads'] = committed.count('read')
             cases[-1]['committedWrites'] = committed.count('write')
+            for mode in ('vectored', 'vectored-nonblocking') if nonblocking else ('vectored',):
+                observe(mode, mode, endpoints[0], {'ok': 'vectored 16403'}, executor)
+                journal = original_stream_operations(client, 'rust-tcp-' + mode)
+                operations = [event['operation'] for event in journal['events']
+                              if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                require(operations.count('connect') == operations.count('close') == 1
+                        and operations.count('read') >= 2 and operations.count('write') >= 2
+                        and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-vectored-original-stream')
+                cases[-1]['committedStreamOperations'] = operations
             for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
                 observe(mode, mode, endpoints[0], {'ok': value}, executor)
                 journal = original_stream_operations(client, 'rust-tcp-' + mode)

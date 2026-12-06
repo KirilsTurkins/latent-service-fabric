@@ -117,7 +117,12 @@ pub extern "Rust" fn __lsf_std_tcp_read_v1(
     bytes: &mut [u8],
     timeout: Option<u32>,
 ) -> io::Result<usize> {
-    let maximum = bytes.len().min(WINDOW);
+    let data = received(owner, bytes.len().min(WINDOW), timeout)?;
+    bytes[..data.len()].copy_from_slice(&data);
+    Ok(data.len())
+}
+
+fn received(owner: &Owner, maximum: usize, timeout: Option<u32>) -> io::Result<Vec<u8>> {
     let source = connection(owner)?;
     let limit = u32::try_from(maximum).expect("16 KiB transfer bound");
     #[cfg(feature = "nonblocking")]
@@ -127,23 +132,88 @@ pub extern "Rust" fn __lsf_std_tcp_read_v1(
     {
         return match nonblocking::try_read(source, limit).map_err(|e| error(&e))? {
             nonblocking::ReadResult::WouldBlock => Err(ErrorKind::WouldBlock.into()),
-            nonblocking::ReadResult::Eof => Ok(0),
-            nonblocking::ReadResult::Bytes(chunk) => copy_received(&chunk, &mut bytes[..maximum]),
+            nonblocking::ReadResult::Eof => Ok(Vec::new()),
+            nonblocking::ReadResult::Bytes(chunk) => received_bytes(&chunk, maximum),
         };
     }
     match streams::read(source, limit, timeout).map_err(|e| error(&e))? {
-        None => Ok(0),
-        Some(chunk) => copy_received(&chunk, &mut bytes[..maximum]),
+        None => Ok(Vec::new()),
+        Some(chunk) => received_bytes(&chunk, maximum),
     }
 }
 
-fn copy_received(chunk: &streams::Chunk, bytes: &mut [u8]) -> io::Result<usize> {
+fn received_bytes(chunk: &streams::Chunk, maximum: usize) -> io::Result<Vec<u8>> {
     let data = streams::chunk_bytes(chunk).map_err(|failure| error(&failure))?;
-    if data.is_empty() || data.len() > bytes.len() {
+    if data.is_empty() || data.len() > maximum {
         return Err(io::Error::from(ErrorKind::InvalidData));
     }
-    bytes[..data.len()].copy_from_slice(&data);
+    Ok(data)
+}
+
+fn transfer_length(lengths: impl Iterator<Item = usize>) -> usize {
+    let mut total = 0;
+    for length in lengths {
+        total += length.min(WINDOW - total);
+        if total == WINDOW {
+            break;
+        }
+    }
+    total
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __lsf_std_tcp_read_vectored_v1(
+    owner: &Owner,
+    buffers: &mut [io::IoSliceMut<'_>],
+    timeout: Option<u32>,
+) -> io::Result<usize> {
+    let maximum = transfer_length(buffers.iter().map(|buffer| buffer.len()));
+    if maximum == 0 {
+        return Ok(0);
+    }
+    let data = received(owner, maximum, timeout)?;
+    let mut remaining = data.as_slice();
+    for buffer in buffers {
+        if remaining.is_empty() {
+            break;
+        }
+        let count = buffer.len().min(remaining.len());
+        buffer[..count].copy_from_slice(&remaining[..count]);
+        remaining = &remaining[count..];
+    }
     Ok(data.len())
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __lsf_std_tcp_write_vectored_v1(
+    owner: &Owner,
+    buffers: &[io::IoSlice<'_>],
+    timeout: Option<u32>,
+) -> io::Result<usize> {
+    let Some(start) = buffers.iter().position(|buffer| !buffer.is_empty()) else {
+        return Ok(0);
+    };
+    let buffers = &buffers[start..];
+    let count = transfer_length(buffers.iter().map(|buffer| buffer.len()));
+    if buffers[0].len() >= count {
+        return __lsf_std_tcp_write_v1(owner, &buffers[0][..count], timeout);
+    }
+
+    // One provider write preserves the accepted prefix across slice boundaries.
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(count)
+        .map_err(|_| ErrorKind::OutOfMemory)?;
+    for buffer in buffers {
+        let take = buffer.len().min(count - bytes.len());
+        bytes.extend_from_slice(&buffer[..take]);
+        if bytes.len() == count {
+            break;
+        }
+    }
+    __lsf_std_tcp_write_v1(owner, &bytes, timeout)
 }
 
 #[allow(unsafe_code)]
