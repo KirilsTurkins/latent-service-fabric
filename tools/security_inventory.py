@@ -11,7 +11,7 @@ from tools.security_common import POLICY, SecurityError, decode_json, digest, re
 from tools.security_sdk_graphs import c_packages, go_packages, legacy_c_tree, legacy_manifest, maven_packages, nuget_packages
 
 MANIFEST_NAMES = frozenset({
-    "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "npm-shrinkwrap.json",
+    "Cargo.toml", "Cargo.toml.in", "Cargo.lock", "Cargo.lock.in", "package.json", "package-lock.json", "npm-shrinkwrap.json",
     "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "go.mod", "go.sum", "go.work",
     "pyproject.toml", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock", "setup.py", "setup.cfg",
     "requirements.txt", "requirements.in", "requirements.lock", "build.gradle", "build.gradle.kts",
@@ -41,6 +41,15 @@ def is_manifest(path: str) -> bool:
             or (name.startswith("requirements") and name.endswith((".txt", ".in", ".lock"))))
 
 
+def cargo_lock_packages(payload: bytes) -> list[dict]:
+    packages = tomllib.loads(payload.decode()).get("package", [])
+    require(isinstance(packages, list) and len(packages) > 0, "empty-cargo-lock")
+    for package in packages:
+        require(package.get("source", "") in {"", "registry+https://github.com/rust-lang/crates.io-index"},
+                "unreviewed-cargo-registry-or-git-source")
+    return packages
+
+
 def cargo_inventory(repo: Path, entry: dict) -> tuple[set[str], dict]:
     manifest = tomllib.loads(read_file(repo, entry["path"]).decode())
     if entry["path"] == "Cargo.toml" and "bytes" in manifest.get("patch", {}).get("crates-io", {}):
@@ -49,13 +58,14 @@ def cargo_inventory(repo: Path, entry: dict) -> tuple[set[str], dict]:
         # fork behind the historical optional-directory inventory rule.
         verify(repo)
     payload = read_file(repo, entry["lock"])
-    lock = tomllib.loads(payload.decode())
-    packages = lock.get("package", [])
-    require(isinstance(packages, list) and len(packages) > 0, "empty-cargo-lock")
+    packages = cargo_lock_packages(payload)
     covered = {entry["path"], entry["lock"]}
     names = {item["name"] for item in packages if "source" not in item}
     if entry.get("isolated") is True:
-        require(manifest.get("workspace") == {}
+        # A staged manifest is copied to an otherwise empty Cargo project.
+        staged = PurePosixPath(entry["path"]).name == "Cargo.toml.in"
+        workspace = manifest.get("workspace", {} if staged else None)
+        require(workspace == {}
                 and digest(read_file(repo, entry["path"]).replace(b"\r\n", b"\n")) == entry["manifest_sha256"],
                 "unreviewed-isolated-cargo-manifest")
         require(manifest["package"]["name"] in names, "isolated-package-missing-from-lock")
@@ -69,9 +79,6 @@ def cargo_inventory(repo: Path, entry: dict) -> tuple[set[str], dict]:
         package = tomllib.loads(read_file(repo, path).decode())["package"]
         require(package["name"] in names, "workspace-member-missing-from-lock")
         covered.add(path)
-    for package in packages:
-        require(package.get("source", "") in {"", "registry+https://github.com/rust-lang/crates.io-index"},
-                "unreviewed-cargo-registry-or-git-source")
     return covered, {"path": entry["path"], "coverage": "RustSec", "lock": entry["lock"],
                      "lock_sha256": digest(payload), "packages": len(packages), "members": len(members)}
 
@@ -275,6 +282,17 @@ def inventory(repo: Path, policy: Path = POLICY) -> tuple[list[Package], list[di
             cargo_paths, record = cargo_inventory(repo, entry)
             covered.update(cargo_paths)
             records.append(record)
+            continue
+        if entry["kind"] == "cargo-lock-template":
+            # Only the local application name changes between captures. Audit all
+            # original registry coordinates in the same lock used by qualification.
+            require(PurePosixPath(path).name == "Cargo.lock.in"
+                    and digest(payload.replace(b"\r\n", b"\n")) == entry["sha256"],
+                    "unreviewed-cargo-lock-template")
+            locked = cargo_lock_packages(payload)
+            covered.add(path)
+            records.append({"path": path, "coverage": "RustSec", "lock": path,
+                            "lock_sha256": digest(payload), "packages": len(locked)})
             continue
         if entry["kind"] == "bounded-rustls":
             from tools.security_tls_provider import inventory_record

@@ -122,6 +122,31 @@ class SdkGraphTests(unittest.TestCase):
             with self.subTest(orphan=orphan), patch("tools.security_inventory.tracked_paths", return_value=[*legacy, orphan]), self.assertRaises(SecurityError):
                 inventory(root)
 
+    def test_staged_rust_socket_manifest_and_stock_smtp_lock_are_audited(self) -> None:
+        import tomllib
+        from tools.security_common import POLICY, read_file, tracked_paths
+
+        root = Path(__file__).resolve().parents[2]
+        runtime = "sdk/rust-wasi-socket/Cargo.toml.in"
+        smtp = "tools/fixtures/rust-lettre/Cargo.lock.in"
+        policy = json.loads(read_file(POLICY, "inventory.json"))
+        entry = next(row for row in policy["manifests"] if row["path"] == runtime)
+        covered, record = cargo_inventory(root, entry)
+        self.assertEqual(covered, {runtime, "sdk/rust-wasi-socket/Cargo.lock"})
+        self.assertEqual(record["coverage"], "RustSec")
+        with self.assertRaisesRegex(SecurityError, "unreviewed-isolated-cargo-manifest"):
+            cargo_inventory(root, {**entry, "manifest_sha256": "0" * 64})
+        _, records = inventory(root)
+        stock = next(row for row in records if row["path"] == smtp)
+        packages = tomllib.loads(read_file(root, smtp).decode())["package"]
+        self.assertEqual((stock["coverage"], stock["packages"]), ("RustSec", len(packages)))
+        self.assertIn(("lettre", "0.11.23"), {(p["name"], p["version"]) for p in packages})
+        paths = tracked_paths(root)
+        for missing in (runtime, entry["lock"], smtp):
+            with self.subTest(missing=missing), patch("tools.security_inventory.tracked_paths",
+                    return_value=[p for p in paths if p != missing]), self.assertRaises(SecurityError):
+                inventory(root)
+
     def test_wasmtime_fork_inventory_keeps_upstream_advisory_identity_and_refuses_partial_or_mutated_sources(self):
         from tools import host_codec_wasmtime as bounded
         from tools.security_common import POLICY, read_file, tracked_paths

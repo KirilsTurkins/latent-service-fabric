@@ -79,7 +79,7 @@ def audit_lock(payload: bytes, path: str, binary: Path, database: Path, identity
 
 def rustsec(repo: Path, scratch: Path, tools: Path) -> tuple[list[Finding], dict]:
     tracked = tracked_paths(repo)
-    paths = sorted(path for path in tracked if Path(path).name == "Cargo.lock")
+    paths = sorted(path for path in tracked if Path(path).name in {"Cargo.lock", "Cargo.lock.in"})
     require("Cargo.lock" in paths and 0 < len(paths) <= 32, "missing-or-excessive-rust-lockfiles")
     binary = verify_tool("cargo-audit", tools)
     database, identity = fetch_rustsec(scratch)
