@@ -77,6 +77,12 @@ After an older-history restore a previous view can be incompatible with the
 new recovery epoch. Follow the recovery workflow before obtaining a new
 business precondition. [Transaction recovery](../operations/transaction-recovery.md)
 
+The [C](../../sdk/c/README.md#recover-an-order-draft-after-restart) and
+[Java](../../sdk/java-client/README.md#recover-an-order-draft-after-restart)
+Order Draft examples use the same signed Rust application to recover an original
+commit, its two effect receipts and a durable rejection, then query at or above
+the committed view after restart.
+
 ## Transport and recovery APIs
 
 Rust exposes `latent_sdk::transaction::TransactionClient` on the existing

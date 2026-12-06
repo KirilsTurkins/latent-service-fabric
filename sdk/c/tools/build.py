@@ -219,6 +219,7 @@ def main():
         "private-config-tests": SDK / "tests/private_config.c",
         "provider-workflow": SDK / "examples/provider_workflow.c",
         "provider-client": SDK / "examples/provider_client.c",
+        "order-draft-recovery": SDK / "examples/order_draft_recovery.c",
     }
     for name, source in programs.items():
         if source.exists():
