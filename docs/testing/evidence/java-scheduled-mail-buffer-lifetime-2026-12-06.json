@@ -222,5 +222,311 @@
       }
     }
   },
-  "observations": "Two weak-reference witnesses cleared after independent collections. The queued application retained its 262144-byte capture and verified all bytes after a parked read. The capture cleared after task completion and executor shutdown. Process RSS and activation memory use different meters."
+  "observations": "Two weak-reference witnesses cleared after independent collections. The queued application retained its 262144-byte capture and verified all bytes after a parked read. The capture cleared after task completion and executor shutdown. Process RSS and activation memory use different meters.",
+  "auditPageQualification": {
+    "sourceCommit": "b870c9e2ee68a3be1c23cdc084b5964c9f8fa3b7",
+    "nativeSources": {
+      "git": "b2d3a571137e3c7750f502b6a63d326cc3117a90",
+      "tree": "d58cff5ecc2bd9cbbcc1d6142234f6b8f86f9607"
+    },
+    "installations": [
+      {
+        "profile": "numeric",
+        "primaryCases": 20,
+        "foreignRecoveryCases": 0,
+        "permittedContacts": 11,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:b24e07d04fb7fa553093b8e0e31cb8bd6328b3aeee9ff1edc3169317d72ebd1b",
+          "bytes": 18815
+        },
+        "completeAuditQueries": []
+      },
+      {
+        "profile": "named",
+        "primaryCases": 12,
+        "foreignRecoveryCases": 0,
+        "permittedContacts": 5,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:77e97b0cbd8598d1a7c15e640e02eb3b6060959bfdda3a648a7bb43a9bccf42d",
+          "bytes": 12439
+        },
+        "completeAuditQueries": [
+          {
+            "case": "address-untimed",
+            "coverage": {
+              "pages": 4,
+              "scanned": 124,
+              "retainedFloor": 1,
+              "highWatermark": 124,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-timed",
+            "coverage": {
+              "pages": 4,
+              "scanned": 168,
+              "retainedFloor": 1,
+              "highWatermark": 168,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-scoped",
+            "coverage": {
+              "pages": 4,
+              "scanned": 208,
+              "retainedFloor": 1,
+              "highWatermark": 208,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-alias",
+            "coverage": {
+              "pages": 1,
+              "scanned": 220,
+              "retainedFloor": 1,
+              "highWatermark": 220,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-unresolved",
+            "coverage": {
+              "pages": 1,
+              "scanned": 230,
+              "retainedFloor": 1,
+              "highWatermark": 230,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          }
+        ]
+      },
+      {
+        "profile": "mail",
+        "primaryCases": 13,
+        "foreignRecoveryCases": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:bec775974115a172dadf67921ac69deb4563b45213cb76b7dd7ef1ae597635fb",
+          "bytes": 22150
+        },
+        "completeAuditQueries": [
+          {
+            "case": "mail-missing",
+            "coverage": {
+              "pages": 1,
+              "scanned": 18,
+              "retainedFloor": 1,
+              "highWatermark": 18,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-local-first",
+            "coverage": {
+              "pages": 6,
+              "scanned": 84,
+              "retainedFloor": 1,
+              "highWatermark": 84,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-local-repeat",
+            "coverage": {
+              "pages": 6,
+              "scanned": 147,
+              "retainedFloor": 1,
+              "highWatermark": 147,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-direct",
+            "coverage": {
+              "pages": 7,
+              "scanned": 228,
+              "retainedFloor": 1,
+              "highWatermark": 228,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-scheduled",
+            "coverage": {
+              "pages": 7,
+              "scanned": 308,
+              "retainedFloor": 1,
+              "highWatermark": 308,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-gc-scheduled",
+            "coverage": {
+              "pages": 35,
+              "scanned": 725,
+              "retainedFloor": 1,
+              "highWatermark": 725,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-echo",
+            "coverage": {
+              "pages": 3,
+              "scanned": 753,
+              "retainedFloor": 1,
+              "highWatermark": 753,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-denied",
+            "coverage": {
+              "pages": 1,
+              "scanned": 765,
+              "retainedFloor": 1,
+              "highWatermark": 765,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-lost",
+            "coverage": {
+              "pages": 3,
+              "scanned": 793,
+              "retainedFloor": 1,
+              "highWatermark": 793,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-write-budget",
+            "coverage": {
+              "pages": 3,
+              "scanned": 823,
+              "retainedFloor": 1,
+              "highWatermark": 823,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-read-close",
+            "coverage": {
+              "pages": 4,
+              "scanned": 865,
+              "retainedFloor": 1,
+              "highWatermark": 865,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-fresh",
+            "coverage": {
+              "pages": 3,
+              "scanned": 897,
+              "retainedFloor": 1,
+              "highWatermark": 897,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-revoked",
+            "coverage": {
+              "pages": 1,
+              "scanned": 897,
+              "retainedFloor": 1,
+              "highWatermark": 897,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          }
+        ]
+      },
+      {
+        "profile": "mail-pressure",
+        "primaryCases": 4,
+        "foreignRecoveryCases": 3,
+        "permittedContacts": 2,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:d6179511e7b29871832667028ab69fb2a985fd1575ebe284f12653c412107c63",
+          "bytes": 10470
+        },
+        "completeAuditQueries": [
+          {
+            "case": "mail-missing",
+            "coverage": {
+              "pages": 1,
+              "scanned": 18,
+              "retainedFloor": 1,
+              "highWatermark": 18,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-write-deadline",
+            "coverage": {
+              "pages": 6,
+              "scanned": 82,
+              "retainedFloor": 1,
+              "highWatermark": 82,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-fresh",
+            "coverage": {
+              "pages": 3,
+              "scanned": 115,
+              "retainedFloor": 1,
+              "highWatermark": 115,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-revoked",
+            "coverage": {
+              "pages": 1,
+              "scanned": 115,
+              "retainedFloor": 1,
+              "highWatermark": 115,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          }
+        ]
+      }
+    ]
+  }
 }
