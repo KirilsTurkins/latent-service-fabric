@@ -3,9 +3,11 @@ package transport
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
+	"latent.dev/sdk/go/internal/rpc/controlv1"
 	"latent.dev/sdk/go/internal/rpc/statev1"
 	"latent.dev/sdk/go/internal/rpc/transactionv1"
 	"latent.dev/sdk/go/profile"
@@ -103,6 +105,38 @@ func transactionFailureFixture(test *testing.T, failure error, category profile.
 		test.Fatalf("expected independent transaction failure %d: %v", category, failure)
 	}
 	return result
+}
+
+func TestTransactionTypedStatusPreservesRecoveryWithoutARetryHint(test *testing.T) {
+	var calls atomic.Int32
+	peer := newPeer(test, func(writer http.ResponseWriter, request *http.Request) {
+		wire := &transactionv1.LookupCommandRequest{}
+		decodePeerRequest(test, request, wire)
+		calls.Add(1)
+		status := "9"
+		if wire.GetAttemptId() == "mismatch" {
+			status = "10"
+		}
+		detail, err := proto.Marshal(&controlv1.PlatformError{Code: "incompatible-contract", Retryable: true})
+		if err != nil {
+			test.Error(err)
+		}
+		writer.Header().Set("grpc-status-details-bin", base64.RawStdEncoding.EncodeToString(detail))
+		peerFailure(writer, status)
+	})
+	client := testClient(test, peer)
+	_, err := client.LookupCommand(context.Background(), transactionLookupFixture(nil), profile.CallOptions{})
+	refusal := transactionFailureFixture(test, err, profile.FailureCategoryRPC)
+	if refusal.Transport.PlatformError == nil || refusal.Transport.PlatformError.Code != "incompatible-contract" ||
+		refusal.Transport.PlatformError.Retryable || refusal.Transport.Outcome != profile.OutcomeKnowledgeUnknown ||
+		refusal.Observed != nil || refusal.Identity.Command.ClientKey != "business-key-a" {
+		test.Fatalf("refusal changed recovery facts: %#v", refusal)
+	}
+	_, err = client.LookupCommand(context.Background(), transactionLookupFixture(pointer("mismatch")), profile.CallOptions{})
+	mismatch := transactionFailureFixture(test, err, profile.FailureCategoryDecode)
+	if mismatch.Transport.PlatformError != nil || mismatch.Transport.Outcome != profile.OutcomeKnowledgeUnknown || calls.Load() != 2 {
+		test.Fatal("inconsistent status became a typed refusal or repeated the request")
+	}
 }
 
 // Real HTTP/2 serialization peers, independent of the signed-node acceptance gate.

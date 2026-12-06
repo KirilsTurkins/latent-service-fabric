@@ -146,6 +146,17 @@ public sealed partial class BoundedClient
         Decode(payload, message, cancellationToken, Math.Min(512, config.MaxGraphNodes));
         var detail = (Profile.PlatformError)ProfileCodec.FromWire(message, typeof(Profile.PlatformError));
         if (detail.Code.Length == 0) throw state.Error(Profile.FailureCategory.Decode, "remote diagnostic lacks a code");
+        if (state.Transactional)
+        {
+            if (GraphBudget.Utf8.GetByteCount(detail.Code) > 64 || GraphBudget.Utf8.GetByteCount(detail.Message) > 4096 ||
+                detail.DetailItems.Count > 16)
+                throw state.Error(Profile.FailureCategory.Decode, "remote transaction diagnostic exceeds client limit");
+            int status = TransactionRules.PlatformStatus(detail.Code);
+            if (status == 0) throw new TransactionWireValueException("platform_error.code", detail.Code);
+            if (status != state.GrpcStatus)
+                throw state.Error(Profile.FailureCategory.Decode, "remote transaction diagnostic status does not match");
+            detail = detail with { Retryable = false };
+        }
         detail = detail with
         {
             Code = Redact(detail.Code), Message = Redact(detail.Message),

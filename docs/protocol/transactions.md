@@ -129,6 +129,11 @@ inline results remain bound to the exact source and durable disposition.
 Standalone command lookup carries its own retained result and cannot borrow an
 invocation body. The existing per-value and total response limits remain fixed.
 
+The six external clients retain a typed RPC refusal alongside the original
+request identity. A refusal without a validated durable record leaves the
+transaction outcome unknown and clears the retry hint. An explicit command
+retry still requires the retained technical abort and its original owner fence.
+
 [StateService](../../api/proto/latent/control/v1/state.proto) defines namespace
 inspection, entity selection and guarded approved mutations with immutable
 operation receipts. Writes require current management credentials, expected
