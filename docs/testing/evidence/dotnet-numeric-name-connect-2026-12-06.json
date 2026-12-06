@@ -1,0 +1,654 @@
+{
+  "formatVersion": 1,
+  "observedOn": "2026-12-06",
+  "sourceBase": "b42e4a4e028c4cd35d724aec2f6f32ccc3954f1d",
+  "sourceFiles": {
+    "sdk/dotnet-guest/runtime/socket/wit/deps/sockets.wit": "sha256:4b099cd2bdd788f0a0f4c2eb8394e1e05df439d5ee2d9343aa3c1d308e32ddb2",
+    "sdk/dotnet-guest/runtime/socket/wit/world.wit": "sha256:8ea22862639d7f8757d93a69682eb5c27684df5fa98d9945442302c58507f511",
+    "sdk/dotnet-guest/tools/http-errors/StandardSocket.cs": "sha256:b200e6fe6625af920b434a2267aa27a5bbd364f21cf25a41e74fe650b927108f",
+    "tools/dotnet_guest/runtime.py": "sha256:d90c8b33d568b861f859f39b6d86ecf34e304990e7a8072bfb2f0cda12452af5",
+    "tools/dotnet_guest/standard_socket.py": "sha256:017a0649bd5984b40b64616bbfc4097e7f6602a0e97b07728074b88196407e8e",
+    "tools/dotnet_standard_socket_node.py": "sha256:2bc8db1788176073ef8edbda43a455997aea950ad679e1edfc364fb5c2fb4a31",
+    "tools/fixtures/dotnet-standard-socket/Library.cs": "sha256:f7a845729b57a8b3b0ade8903403e753b99f0ec58b8c86bb33f44da19a85b778",
+    "tools/fixtures/dotnet-standard-socket/Main.cs": "sha256:793dc00d115af179db6b75f70e51756c0d0608c590bc43c9db048c322a271fe4",
+    "tools/fixtures/dotnet-standard-socket/Reference.cs": "sha256:fe970a066045915dc222e8844aeac2ed39005f11071a38d31182a38da1c28927",
+    "tools/installed_smtp_rotation.py": "sha256:d00b7dd669be54b7d64d03e8a69b88817434dc326c45264c1271598989583c7f",
+    "tools/qualify_dotnet_standard_socket.py": "sha256:1da9cc2f0bc81b480a987bb04f69e181fdbfdf7f8138bd75ba12fd4b7dc6277c",
+    "tools/rust_wasi_socket.py": "sha256:438a215aca2501ccd9f0b5a177d48b324f2bffcdc5f5c1231c2d6cfb032256ab",
+    "tools/rust_wasi_socket_compose.py": "sha256:165ba252592c860000eee9846ef83b7fa7e1b709f23bbd7abc163141a3f42e4c",
+    "tools/tests/test_installed_smtp_rotation.py": "sha256:f2c9becf117c387100b6630d462a1898a27d76374434efd91ffff8e69eb4a0a7",
+    "tools/tests/test_rust_component_target.py": "sha256:a6aee64c842457574dfc44625592557cd77c36989142f825166fd2cb4ad542d9",
+    "tools/toolchain-smoke/examples/dotnet_socket_runtime.rs": "sha256:276c82d3766d4dbfa769311a9fbfdfea1538f5d2f1b377df71d1790f75d0dc96"
+  },
+  "node": {
+    "source": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+    "base": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+    "binaries": {
+      "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+      "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+      "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+      "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+      "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+    },
+    "target": "/dev/shm/current-native-2372-cargo-yp1qd_0x"
+  },
+  "socketFramework": {
+    "profile": "dotnet-standard-tcp-v1",
+    "patch": "latent.dotnet.wasi-standard-socket.v3",
+    "original": {
+      "name": "dotnet-wasi-socket-framework",
+      "digest": "sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8",
+      "size": 226304
+    },
+    "derived": {
+      "name": "dotnet-standard-socket-derived",
+      "digest": "sha256:4e6c147d200cd3a990cb65051038792621461c2ca5842fe14ae7b81530d932c8",
+      "size": 225792
+    },
+    "changedMethods": 24,
+    "unchangedMethods": 1249,
+    "sourceCaptureDigest": "sha256:661ae0829ea8bcdbdfcad050325c6b7bbee0c00c3c9dcf3b026cf42cfc2777a8",
+    "targetsDigest": "sha256:cc5b7e8ec897abd9117a92de06076effb4ecd0e8de1c52bfb2cca30467472ae2"
+  },
+  "originalFailures": {
+    "stringConnect": {
+      "typedResult": {
+        "err": "PlatformNotSupportedException"
+      },
+      "outboundRequests": 0
+    },
+    "concurrentAuditQuery": {
+      "category": "platform-failure",
+      "code": "resource-exhausted",
+      "reason": "audit-busy",
+      "outcomeKnown": true
+    }
+  },
+  "applications": [
+    {
+      "package": {
+        "identity": "Outside.Standard.Tcp.40d37c5f6fb784d6",
+        "assembly": "sha256:b1d9f1f511b822828f28292231237566b0d297e39e2ec1c77334c69be87a040e",
+        "package": "sha256:95ccb36cd4840a873b70e16270a818ecdbbcdb062eef1602cd434671dbb1ec71",
+        "source": "sha256:f7a845729b57a8b3b0ade8903403e753b99f0ec58b8c86bb33f44da19a85b778",
+        "reviewedLock": "sha256:916a06467ea8dcc017494ac9494c8665e79733e7f3c4a6722c928fbeeeb5f89d"
+      },
+      "component": {
+        "sha256": "sha256:55f9ce4f63f34415f55996bf6ad334c695552d1d92d0cffef25780b77c3033ef",
+        "bytes": 3646705
+      },
+      "nativeAotResponse": "sha256:ba458b3356bfd9252938858364a4e53d2cfae4ee56c2503d04d11d78798f37ec",
+      "buildObservation": "sha256:fec6ae0d0784126ea572317cb01617d8079fd5f963207c0dedc35823fa7fb2b5",
+      "runtimeComposition": "sha256:b21d99767c68cf1dc30ccff81a221abce90f809d2414db0978efe8770d5a4473",
+      "privateAdapters": [
+        {
+          "name": "primary",
+          "componentDigest": "sha256:49ec5447476688ca1b9c9fd7313daf3f3a090e996b3c15bf67e8963ac18ef39a"
+        },
+        {
+          "name": "entropy",
+          "componentDigest": "sha256:33a894598ac52e4c69b28ae1da5b8162f35f7eeac58ec77943188562c384b430"
+        }
+      ],
+      "stock": [
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "numeric-connect",
+          "result": "pong"
+        },
+        {
+          "case": "address-list",
+          "result": "pong"
+        },
+        {
+          "case": "name-connect",
+          "result": "pong"
+        },
+        {
+          "case": "lookup-literal",
+          "result": "127.0.0.1"
+        },
+        {
+          "case": "lookup-localhost",
+          "result": "127.0.0.1"
+        },
+        {
+          "case": "bulk",
+          "result": "copied 49189"
+        },
+        {
+          "case": "short",
+          "result": "short frame: 3"
+        },
+        {
+          "case": "limit",
+          "result": "sent 65537"
+        }
+      ],
+      "signed": [
+        {
+          "case": "missing",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        },
+        {
+          "case": "missing-runtime-entropy",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        },
+        {
+          "case": "alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56167464,
+          "physicalContact": false
+        },
+        {
+          "case": "lookup-literal",
+          "result": [
+            {
+              "ok": "127.0.0.1"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 55835286,
+          "physicalContact": false
+        },
+        {
+          "case": "lookup-localhost",
+          "result": [
+            {
+              "err": "SocketError"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56095266,
+          "physicalContact": false
+        },
+        {
+          "case": "name-connect",
+          "result": [
+            {
+              "err": "SocketError"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56095238,
+          "physicalContact": false
+        },
+        {
+          "case": "numeric-alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56167528,
+          "physicalContact": false
+        },
+        {
+          "case": "address-list-alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56167555,
+          "physicalContact": false
+        },
+        {
+          "case": "numeric-connect",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057965,
+          "physicalContact": true
+        },
+        {
+          "case": "address-list",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057926,
+          "physicalContact": true
+        },
+        {
+          "case": "echo",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057817,
+          "physicalContact": true
+        },
+        {
+          "case": "held-read",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057877,
+          "physicalContact": true
+        },
+        {
+          "case": "bulk",
+          "result": [
+            {
+              "ok": "copied 49189"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56243513,
+          "physicalContact": true
+        },
+        {
+          "case": "short",
+          "result": [
+            {
+              "ok": "short frame: 3"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56177994,
+          "physicalContact": true
+        },
+        {
+          "case": "limit",
+          "result": [
+            {
+              "err": "stream SocketError"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56158579,
+          "physicalContact": true
+        },
+        {
+          "case": "fresh-echo",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057889,
+          "physicalContact": true
+        },
+        {
+          "case": "revoked",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        }
+      ],
+      "splitRead": {
+        "peerChunks": [
+          2,
+          2
+        ],
+        "observedPending": {
+          "sequence": "190",
+          "operation": "ready",
+          "kind": "attempt"
+        },
+        "originalConclusion": {
+          "sequence": "191",
+          "operation": "ready",
+          "kind": "outcome",
+          "attemptSequence": "190",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        "committedReads": 4
+      },
+      "allowedContacts": 8,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    {
+      "package": {
+        "identity": "Outside.Standard.Tcp.eebd8ac3d5012728",
+        "assembly": "sha256:bc64f864ebd5d81fd8dfa2b5272ceb0b8ea4d2670b24a166f07a0a00dad54e54",
+        "package": "sha256:b76067df9058ddc9b2e6dd8e9257d6406cc367d339e888d332be0891f11b9e5c",
+        "source": "sha256:f7a845729b57a8b3b0ade8903403e753b99f0ec58b8c86bb33f44da19a85b778",
+        "reviewedLock": "sha256:4d29ec97a6fd4826bd46da516f4c0b0ee75ef0aa7b6f7a96eeb7c9a678c6e010"
+      },
+      "component": {
+        "sha256": "sha256:a86c58e490aa191fb6636965514627bf14b696355e9be96b3b020cdbc33c299f",
+        "bytes": 3646705
+      },
+      "nativeAotResponse": "sha256:f4d4cf513bfdc995f1e6cf8f331c4252164d7c6ad2f1d4c30f4a7a0fcb373aed",
+      "buildObservation": "sha256:dcf3b0ad24fadb2800c1d82377ceca709bb48f8bed34083bb1e9a8d8e3600932",
+      "runtimeComposition": "sha256:e4f8b6f64822e870142330e5c89e2510c6698d01d8ed23882affd33f867b465d",
+      "privateAdapters": [
+        {
+          "name": "primary",
+          "componentDigest": "sha256:49ec5447476688ca1b9c9fd7313daf3f3a090e996b3c15bf67e8963ac18ef39a"
+        },
+        {
+          "name": "entropy",
+          "componentDigest": "sha256:33a894598ac52e4c69b28ae1da5b8162f35f7eeac58ec77943188562c384b430"
+        }
+      ],
+      "stock": [
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "echo",
+          "result": "pong"
+        },
+        {
+          "case": "numeric-connect",
+          "result": "pong"
+        },
+        {
+          "case": "address-list",
+          "result": "pong"
+        },
+        {
+          "case": "name-connect",
+          "result": "pong"
+        },
+        {
+          "case": "lookup-literal",
+          "result": "127.0.0.1"
+        },
+        {
+          "case": "lookup-localhost",
+          "result": "127.0.0.1"
+        },
+        {
+          "case": "bulk",
+          "result": "copied 49189"
+        },
+        {
+          "case": "short",
+          "result": "short frame: 3"
+        },
+        {
+          "case": "limit",
+          "result": "sent 65537"
+        }
+      ],
+      "signed": [
+        {
+          "case": "missing",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        },
+        {
+          "case": "missing-runtime-entropy",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        },
+        {
+          "case": "alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56167464,
+          "physicalContact": false
+        },
+        {
+          "case": "lookup-literal",
+          "result": [
+            {
+              "ok": "127.0.0.1"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 55837867,
+          "physicalContact": false
+        },
+        {
+          "case": "lookup-localhost",
+          "result": [
+            {
+              "err": "SocketError"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56095266,
+          "physicalContact": false
+        },
+        {
+          "case": "name-connect",
+          "result": [
+            {
+              "err": "SocketError"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56095238,
+          "physicalContact": false
+        },
+        {
+          "case": "numeric-alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56167528,
+          "physicalContact": false
+        },
+        {
+          "case": "address-list-alternate",
+          "result": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "outboundRequests": 0,
+          "peakMemoryBytes": 56169743,
+          "physicalContact": false
+        },
+        {
+          "case": "numeric-connect",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057965,
+          "physicalContact": true
+        },
+        {
+          "case": "address-list",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057926,
+          "physicalContact": true
+        },
+        {
+          "case": "echo",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057817,
+          "physicalContact": true
+        },
+        {
+          "case": "held-read",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057877,
+          "physicalContact": true
+        },
+        {
+          "case": "bulk",
+          "result": [
+            {
+              "ok": "copied 49189"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56243513,
+          "physicalContact": true
+        },
+        {
+          "case": "short",
+          "result": [
+            {
+              "ok": "short frame: 3"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56177994,
+          "physicalContact": true
+        },
+        {
+          "case": "limit",
+          "result": [
+            {
+              "err": "stream SocketError"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56158579,
+          "physicalContact": true
+        },
+        {
+          "case": "fresh-echo",
+          "result": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "outboundRequests": 1,
+          "peakMemoryBytes": 56057889,
+          "physicalContact": true
+        },
+        {
+          "case": "revoked",
+          "result": "permission-denied",
+          "outboundRequests": 0,
+          "peakMemoryBytes": 0,
+          "physicalContact": false
+        }
+      ],
+      "splitRead": {
+        "peerChunks": [
+          2,
+          2
+        ],
+        "observedPending": {
+          "sequence": "187",
+          "operation": "ready",
+          "kind": "attempt"
+        },
+        "originalConclusion": {
+          "sequence": "191",
+          "operation": "ready",
+          "kind": "outcome",
+          "attemptSequence": "187",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        "committedReads": 4
+      },
+      "allowedContacts": 8,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  ],
+  "rustCompilerInputsComparedToParent": {
+    "PROFILE": {
+      "count": 20,
+      "tree": "3fc68e3e9874ec8024fdc6c9b47364c4b4841a1e660fd1c53bb8871f15946240"
+    },
+    "WASI_WALL_ENTROPY": {
+      "count": 21,
+      "tree": "9463abc3542d64cc8df05138b1e1e497baf2cef50ced40756516f8ffbc60d442"
+    }
+  },
+  "mailKit": {
+    "version": "5.0.0",
+    "capturedNuGetInputs": {
+      "mailkit": {
+        "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+        "size": 6551006
+      },
+      "mimekit.core": {
+        "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+        "size": 8637112
+      }
+    },
+    "stockCommands": [
+      "EHLO client.example.test",
+      "NOOP",
+      "QUIT"
+    ],
+    "stockResult": "accepted NOOP and QUIT",
+    "originalCompilerRefusal": "dotnet-runtime-unsupported-wasi-import:wasi:sockets/ip-name-lookup@0.2.6",
+    "compiledComponent": "sha256:cd5851b867124b9325de694aabcd4f243143a4083284fec2b3bd99bcab98fa36",
+    "diagnosticComponent": "sha256:5aea13f183a0576b1910ae643b39b47b0bc1e75994025d69ab4b2d9eee167dca",
+    "signedInitializer": "MailKit.Net.Smtp.SmtpClient..cctor()",
+    "frameworkMember": "System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()",
+    "typedCause": "System.PlatformNotSupportedException",
+    "outboundRequests": 0
+  },
+  "limits": [
+    "Name lookup uses numeric IPv4 only. Named DNS and guest TLS are outside this socket profile.",
+    "The SMTP initializer still requires local identity before its first connection.",
+    "Physical memory observations come from the signed activation reports. Kernel final-free qualification remains open."
+  ]
+}

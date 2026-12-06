@@ -91,16 +91,20 @@ def prepare(work, tools):
 def reference(dotnet, binary):
     result = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        for _ in range(3):
+        for mode in ('', '', '', 'numeric-connect:', 'address-list:', 'name-connect:'):
             done = Event()
             exchange = peer.submit(peer_reply, [listener], 'echo', done)
             try:
-                reply = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1])],
+                reply = subprocess.check_output([dotnet, binary, mode + str(listener.getsockname()[1])],
                                                 text=True, timeout=8).strip()
             finally:
                 done.set()
             require(reply == 'pong', 'dotnet-standard-socket-stock-response')
-            result.append({'result': reply, 'peer': exchange.result(timeout=8)})
+            result.append({'case': mode.rstrip(':') or 'echo', 'result': reply, 'peer': exchange.result(timeout=8)})
+        for mode in ('lookup-literal', 'lookup-localhost'):
+            reply = subprocess.check_output([dotnet, binary, mode + ':0'], text=True, timeout=8).strip()
+            require(reply == '127.0.0.1', 'dotnet-standard-stock-' + mode)
+            result.append({'case': mode, 'result': reply})
         for mode, expected in (('bulk', 'copied 49189'), ('short', 'short frame: 3'), ('limit', 'sent 65537')):
             exchange = (peer.submit(limited_request, [listener], 65537) if mode == 'limit'
                         else peer.submit(transfer_reply, [listener], mode))

@@ -82,8 +82,10 @@ class ComponentTargetTests(unittest.TestCase):
         verify(runtime.WASI_TCP, original, current)
         previous = {
             runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
-                'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e'},
-            runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8'},
+                'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
+                'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8'},
+            runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
+                'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228'},
         }
         for profile, recipes in previous.items():
             selected = {**current, 'profile': profile, 'component': 'provider-' + profile}

@@ -13,7 +13,8 @@ STREAM = 'latent:network/streams@0.1.0'
 NONBLOCKING = 'latent:network-nonblocking/streams@0.2.0'
 WASI_TCP = frozenset('wasi:sockets/' + name + '@0.2.6' for name in
                      ('instance-network', 'network', 'tcp', 'tcp-create-socket'))
-WASI_SOCKETS = WASI_TCP | {'wasi:sockets/udp@0.2.6', 'wasi:sockets/udp-create-socket@0.2.6'}
+WASI_SOCKETS = WASI_TCP | {
+    'wasi:sockets/udp@0.2.6', 'wasi:sockets/udp-create-socket@0.2.6', 'wasi:sockets/ip-name-lookup@0.2.6'}
 SOCKET_WORLD = 'sdk/dotnet-guest/runtime/socket/wit/world.wit'
 SOCKET_EXAMPLE = 'tools/toolchain-smoke/examples/dotnet_socket_runtime.rs'
 ADAPTERS = {

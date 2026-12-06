@@ -36,9 +36,11 @@ def control_result(node, client, operation, output):
     return status
 
 
-def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS, max_pages=24, page_size=32):
+def original_stream_operations(client, activation, start_millis=None, end_millis=None, *, operations=stream.OPERATIONS, max_pages=24, page_size=32, live_sample=False):
     """Read one activation from a frozen tenant journal, optionally by wall-clock interval."""
     require((start_millis is None) == (end_millis is None), 'stream-journal-interval')
+    require(type(live_sample) is bool and (not live_sample or start_millis is not None),
+            'stream-journal-live-sample-interval')
     require(type(max_pages) is int and 1 <= max_pages <= 48, 'stream-journal-page-bound')
     require(type(page_size) is int and 1 <= page_size <= 128, 'stream-journal-page-size')
     args = ('audit', 'query', '--scope', 'tenant', '--page-size', str(page_size))
@@ -50,7 +52,19 @@ def original_stream_operations(client, activation, start_millis=None, end_millis
     events = []
     for _ in range(max_pages):
         extra = ('--page-token', token) if token is not None else ()
-        page = client.call(*args, *extra)['data']
+        if live_sample:
+            response = client.call(*args, *extra, codes=(0, 4))
+            if response['category'] != 'success':
+                error = response['error'] or {}
+                require(response['category'] == 'platform-failure' and response['outcomeKnown'] is True
+                        and response['requestDispatched'] is True and error.get('code') == 'resource-exhausted'
+                        and error.get('details') == [{'kind': 'audit-journal', 'fields': {'reason': 'audit-busy'}}],
+                        'stream-journal-unexpected-live-query-failure')
+                # A writer owns the journal. Nothing in this incomplete snapshot witnesses a pending operation.
+                return None
+        else:
+            response = client.call(*args, *extra)
+        page = response['data']
         coverage = page['coverage']
         current = (coverage['epoch'], coverage['retainedFloor'], coverage['highWatermark'])
         if snapshot is None:

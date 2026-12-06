@@ -15,6 +15,11 @@ public class ApiExportsImpl : IApiExports
             string result = parts.Length == 1 ? StandardNetworking.Client.Exchange(port)
                 : parts[0] switch
                 {
+                    "numeric-connect" => StandardNetworking.Client.ExchangeNamed("127.0.0.1", port),
+                    "address-list" => StandardNetworking.Client.ExchangeAddresses(port),
+                    "name-connect" => StandardNetworking.Client.ExchangeNamed("localhost", port),
+                    "lookup-literal" => StandardNetworking.Client.Lookup("127.0.0.1"),
+                    "lookup-localhost" => StandardNetworking.Client.Lookup("localhost"),
                     "bulk" => StandardNetworking.Client.Transfer(port, false),
                     "short" => StandardNetworking.Client.Transfer(port, true),
                     "limit" => StandardNetworking.Client.SendPastLimit(port),

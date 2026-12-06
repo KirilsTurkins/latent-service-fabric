@@ -36,6 +36,25 @@ class RotationReadAuditTests(unittest.TestCase):
                 rotation.original_stream_operations(client, "held", page_size=invalid)
         self.assertEqual(client.call.call_count, 2)
 
+    def test_active_writer_yields_no_partial_or_successful_snapshot(self):
+        client = Mock()
+        attempted, _ = self.records()
+        first = {'category': 'success', 'data': {'records': [attempted], 'page': {'nextPageToken': 'next'},
+                 'coverage': {'epoch': 'same', 'retainedFloor': '1', 'highWatermark': '7'}}}
+        busy = {'category': 'platform-failure', 'outcomeKnown': True, 'requestDispatched': True,
+                'error': {'code': 'resource-exhausted',
+                          'details': [{'kind': 'audit-journal', 'fields': {'reason': 'audit-busy'}}]}}
+        client.call.side_effect = [first, busy]
+        self.assertIsNone(rotation.original_stream_operations(client, 'held', 10, 20, live_sample=True))
+        self.assertEqual(client.call.call_count, 2)
+        for failure in ({**busy, 'outcomeKnown': False}, {**busy, 'requestDispatched': False},
+                        {**busy, 'error': {**busy['error'], 'details': []}}):
+            client.call.side_effect = [failure]
+            with self.assertRaisesRegex(WorkflowError, 'unexpected-live-query-failure'):
+                rotation.original_stream_operations(client, 'held', 10, 20, live_sample=True)
+        with self.assertRaisesRegex(WorkflowError, 'live-sample-interval'):
+            rotation.original_stream_operations(client, 'held', live_sample=True)
+
     def observe(self, records, unknown):
         client = Mock()
         coverage = {"epoch": "test-epoch", "retainedFloor": "1", "highWatermark": "7",

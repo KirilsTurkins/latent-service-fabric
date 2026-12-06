@@ -69,11 +69,38 @@ public static class Client
         return "copied " + Size;
     }
 
+    public static string Lookup(string host)
+    {
+        IPAddress[] addresses = Dns.GetHostAddresses(host, AddressFamily.InterNetwork);
+        if (addresses.Length != 1 || !IPAddress.Loopback.Equals(addresses[0]))
+            throw new IOException("unexpected IPv4 lookup result");
+        return addresses[0].ToString();
+    }
+
+    public static string ExchangeAddresses(int port)
+    {
+        using TcpClient client = new TcpClient(AddressFamily.InterNetwork);
+        client.Connect(new[] { IPAddress.Loopback }, port);
+        return Exchange(client);
+    }
+
+    public static string ExchangeNamed(string host, int port)
+    {
+        using TcpClient client = new TcpClient(AddressFamily.InterNetwork);
+        client.Connect(host, port);
+        return Exchange(client);
+    }
+
     public static string Exchange(int port)
     {
         using TcpClient client = new TcpClient(AddressFamily.InterNetwork);
         if (!client.Client.Blocking) throw new IOException("unexpected initial socket mode");
         client.Connect(IPAddress.Loopback, port);
+        return Exchange(client);
+    }
+
+    private static string Exchange(TcpClient client)
+    {
         using NetworkStream stream = client.GetStream();
         stream.Write("ping"u8);
         client.Client.Shutdown(SocketShutdown.Send);

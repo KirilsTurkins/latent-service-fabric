@@ -79,8 +79,9 @@ def held_call(client, target, endpoint, activation, first, release):
             process.drain()
             require(not process.owner.exited() and time.monotonic() < until, 'dotnet-tcp-first-reply')
         while True:
-            operations = original_stream_operations(client, activation, start, time.time_ns() // 1_000_000 + 1)
-            events = operations['events']
+            operations = original_stream_operations(client, activation, start, time.time_ns() // 1_000_000 + 1,
+                                                    live_sample=True)
+            events = operations['events'] if operations is not None else ()
             reads = [int(e['sequence']) for e in events if e['operation'] == 'read'
                      and e.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
             ended = {e['attemptSequence'] for e in events if e['kind'] == 'outcome'}
@@ -136,6 +137,12 @@ def run(artifact, native, output):
             activation = 'dotnet-tcp-' + label
             held = None
             argument = str(endpoint['port'])
+            if label in ('numeric-connect', 'numeric-alternate'):
+                argument = 'numeric-connect:' + argument
+            elif label in ('address-list', 'address-list-alternate'):
+                argument = 'address-list:' + argument
+            elif label == 'name-connect' or label.startswith('lookup-'):
+                argument = label + ':' + argument
             if label == 'limit':
                 argument = 'limit:' + argument
                 exchange = peer.submit(limited_request, peers, 65536)
@@ -186,13 +193,26 @@ def run(artifact, native, output):
         target = deploy(client, artifact / 'deployment.json', publication, generation=str(target['generation']),
                         grants=[clock, entropy, network])
         observe('alternate', endpoints[1], {'err': 'AccessDenied'})
+        observe('lookup-literal', endpoints[0], {'ok': '127.0.0.1'})
+        observe('lookup-localhost', endpoints[0], {'err': 'SocketError'})
+        observe('name-connect', endpoints[0], {'err': 'SocketError'})
+        observe('numeric-alternate', endpoints[1], {'err': 'AccessDenied'})
+        observe('address-list-alternate', endpoints[1], {'err': 'AccessDenied'})
         with ThreadPoolExecutor(max_workers=1) as peer:
+            observe('numeric-connect', endpoints[0], {'ok': 'pong'}, peer)
+            observe('address-list', endpoints[0], {'ok': 'pong'}, peer)
             observe('echo', endpoints[0], {'ok': 'pong'}, peer)
             observe('held-read', endpoints[0], {'ok': 'pong'}, peer)
             journal = original_stream_operations(client, 'dotnet-tcp-held-read')
             reads = [e for e in journal['events'] if e['operation'] == 'read'
                      and e.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
             require(len(reads) >= 2 and journal['scopeUnknownOutcomes'] == 0, 'dotnet-tcp-distinct-physical-reads')
+            pending = cases[-1]['heldOperation']
+            settled = [e for e in journal['events'] if e.get('attemptSequence') == pending['sequence']
+                       and e['operation'] == pending['operation']]
+            require(len(settled) == 1 and settled[0]['result'] == 'AUDIT_OPERATION_RESULT_COMMITTED',
+                    'dotnet-tcp-original-held-operation-settled')
+            cases[-1]['heldConclusion'] = settled[0]
             cases[-1]['committedReads'] = len(reads)
             for mode, value in (('bulk', 'copied 49189'), ('short', 'short frame: 3')):
                 observe(mode, endpoints[0], {'ok': value}, peer)

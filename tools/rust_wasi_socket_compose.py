@@ -10,10 +10,12 @@ from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
 from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, observe
 
-# Both previous installers produced the same authenticated component and composer.
+# Historical installers are accepted only with the same authenticated component and composer.
 PREVIOUS_RECIPES = {
-    PROFILE: {ORIGINAL_NUMERIC_RECIPE, 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e'},
-    WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8'},
+    PROFILE: {ORIGINAL_NUMERIC_RECIPE, 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
+              'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8'},
+    WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
+                        'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228'},
 }
 
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations

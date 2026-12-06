@@ -98,12 +98,23 @@ connections. The operator binds the publication to its exact TCP destination
 and grants the monotonic clock and noncryptographic entropy used by the runtime.
 The latter supplies the framework hash seed, including during error formatting.
 
-The profile covers numeric IPv4 TCP. DNS, TLS and UDP require additional
+The profile accepts IPv4 addresses through the ordinary `TcpClient.Connect(string, port)`,
+`TcpClient.Connect(IPAddress[], port)` and socket overloads. A numeric port still needs its
+destination grant. The socket adapter parses dotted IPv4 locally. A name such as
+`localhost` returns the WASI access-denied error without a DNS query. The .NET 10
+name-resolution API exposes that refusal as `SocketError`. TLS and UDP need additional
 runtime support. The build records the selected framework methods and the
 public and private assembly inputs in `standard-socket-framework.json`.
 The signed qualification includes a split reply held until the original read
 waits for more data, a subsequent fresh connection and grant revocation.
 [Two NuGet assemblies, compiler identities and seven signed cases per component](../testing/evidence/dotnet-standard-tcp-2026-12-05.json)
+
+Two independently named NuGet packages each passed 17 signed cases and 11 stock .NET
+controls. An allowed numeric string and a one-element address list each connected once.
+Both overloads rejected the alternate port before contact. The published MailKit 5.0.0
+SMTP client passes its stock NOOP and QUIT exchange. Its signed build composes, then its
+static initializer requests local machine information that the guest does not expose.
+[Framework selection, socket cases and MailKit results](../testing/evidence/dotnet-numeric-name-connect-2026-12-06.json)
 
 The array overloads preserve the framework's offset/count validation and use
 the same reviewed socket operations as spans. An ordinary NuGet client copied

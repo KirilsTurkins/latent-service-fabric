@@ -48,6 +48,11 @@ interface network {
     permanent-resolver-failure,
   }
 
+  variant ip-address {
+    ipv4(ipv4-address),
+    ipv6(ipv6-address),
+  }
+
   enum ip-address-family {
     ipv4,
     ipv6,
@@ -158,4 +163,16 @@ interface tcp-create-socket {
   use network.{error-code};
 
   create-tcp-socket: func(address-family: ip-address-family) -> result<tcp-socket, error-code>;
+}
+
+interface ip-name-lookup {
+    use network.{network, ip-address, error-code};
+    use wasi:io/poll@0.2.6.{pollable};
+
+    resource resolve-address-stream {
+        resolve-next-address: func() -> result<option<ip-address>, error-code>;
+        subscribe: func() -> pollable;
+    }
+
+    resolve-addresses: func(network: borrow<network>, name: string) -> result<resolve-address-stream, error-code>;
 }

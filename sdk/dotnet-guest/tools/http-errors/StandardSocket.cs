@@ -11,8 +11,13 @@ internal static class StandardSocket
     // canonical async stack. The original framework check equates blocking
     // support with OS threads. Every other socket API retains that check.
     private static readonly string[] Names = [
+        "System.Net.Sockets.TcpClient::Connect(System.String,System.Int32)",
+        "System.Net.Sockets.TcpClient::Connect(System.Net.IPAddress[],System.Int32)",
         "System.Net.Sockets.TcpClient::Connect(System.Net.IPAddress,System.Int32)",
         "System.Net.Sockets.TcpClient::Connect(System.Net.IPEndPoint)",
+        "System.Net.Sockets.Socket::Connect(System.String,System.Int32)",
+        "System.Net.Sockets.Socket::Connect(System.Net.IPAddress[],System.Int32)",
+        "System.Net.Sockets.Socket::Connect(System.Net.IPAddress,System.Int32)",
         "System.Net.Sockets.Socket::Connect(System.Net.EndPoint)",
         "System.Net.Sockets.SocketAsyncContext::Connect(System.Memory`1<System.Byte>)",
         "System.Net.Sockets.SocketAsyncContext::PerformSyncOperation(System.Net.Sockets.SocketAsyncContext/OperationQueue`1<TOperation>&,TOperation,System.Int32,System.Int32)",
