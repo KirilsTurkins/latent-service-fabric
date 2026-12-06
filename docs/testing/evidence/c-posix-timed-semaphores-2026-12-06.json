@@ -1,0 +1,138 @@
+{
+  "sourceCommit": "1708bcec0a6664e91883c238a97cd9cc32bd8c80",
+  "sources": {
+    "sdk/c-guest/runtime/synchronization.c": "sha256:c34bbcd5e281bc13d7644c663776ca82111eb745e6a85dd0f24dc40370b30e49",
+    "sdk/c-guest/runtime/thread-abi.json": "sha256:708441e0ea6e00a98997e29bebe309324a33a848a19bc2d466f5667a9d16927f",
+    "tools/c_thread_runtime_node.py": "sha256:290f91b586ecc6dc1a00e5096b0526f8fb42f29a4260d7c703c457182857ea2c",
+    "tools/c_timed_runtime_fixture.py": "sha256:9eb58e45acaa8acd09d34b1d4ffb0421146e7f49a18abbd70c57f74f90e6e749",
+    "tools/c_timed_runtime_node.py": "sha256:745b4a7012c161860e8a91184cd92cfbe64ed95cf60ef8e9eaa876749c866502",
+    "tools/fixtures/c-thread-runtime/timing.h": "sha256:c38267e685ab939920a35256698368bd40e4fd6cbcecc6440410b8b06b474c25",
+    "tools/qualify_c_timed_runtime.py": "sha256:4fefef2bf7db68dc6215c623840d3c59b9c46700b6a67070a889de52b05d0281",
+    "tools/tests/test_c_thread_ready_runtime.py": "sha256:65cb106d8eb6e6b32416bfd2fae29be279cd8f0d8ec28ff7d51914f308c9d7fb",
+    "tools/tests/test_c_thread_runtime.py": "sha256:1b6e4ec32fadad4b3cd50528ff9383e2a0504e8823e1628a1c15f1960ae1ef12",
+    "tools/tests/test_c_timed_runtime.py": "sha256:e0e4ed5ed0920386c1ac6b0fea6c8c83d53bff2085cfbcaa09880386700d08ac"
+  },
+  "normalSignedCases": 41,
+  "runs": [
+    {
+      "component": {
+        "sha256": "sha256:6d0cba7b21877de435f0b56da0d98c1de0c90c4ca535326993fdce11267e502a",
+        "bytes": 111501
+      },
+      "ordinaryCases": 41,
+      "semaphoreCases": [
+        {
+          "mode": "timed-semaphore-post",
+          "exitCode": 0,
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186434,
+            "semaphoreOutcome": "posted",
+            "permitCountAfterJoin": 0
+          },
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "mode": "timed-semaphore-timeout",
+          "exitCode": 0,
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186455,
+            "semaphoreOutcome": "expired",
+            "permitCountAfterJoin": 0
+          },
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      ],
+      "cleanShutdown": true
+    },
+    {
+      "component": {
+        "sha256": "sha256:6d0cba7b21877de435f0b56da0d98c1de0c90c4ca535326993fdce11267e502a",
+        "bytes": 111501
+      },
+      "ordinaryCases": 41,
+      "semaphoreCases": [
+        {
+          "mode": "timed-semaphore-post",
+          "exitCode": 0,
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10606290,
+            "semaphoreOutcome": "posted",
+            "permitCountAfterJoin": 0
+          },
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "mode": "timed-semaphore-timeout",
+          "exitCode": 0,
+          "witness": {
+            "timers": 1,
+            "waits": 3,
+            "parkedTasks": 2,
+            "nativeMemoryBytes": 10186455,
+            "semaphoreOutcome": "expired",
+            "permitCountAfterJoin": 0
+          },
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        }
+      ],
+      "cleanShutdown": true
+    }
+  ],
+  "runtimeProfile": "c-context144-sync-cooperative-v1",
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    }
+  },
+  "activationLimits": {
+    "tasks": 8,
+    "executors": 2,
+    "queuedWork": 8,
+    "waits": 16,
+    "timers": 8,
+    "results": 8,
+    "nativeOwners": 8
+  },
+  "compiledSource": "sha256:fae013bf28b378d6c8e8a88256bd2e7d183d5342cef76d2e6ef4ea5c872e6cb0",
+  "buildObservation": "sha256:1c3ab84e5ca89cd652ea23cd8857b100d4a23e37b411086984d3029f1f0cf456",
+  "diagnosticQueue": {
+    "records": 4096,
+    "serializedQueryBytes": 4096,
+    "criticalReservationBytes": 16384,
+    "maximumQueuedOperations": 77
+  },
+  "sourceControls": [
+    "original synchronization ABI and cooperative source checks",
+    "timed clock and real WASI fixture source checks"
+  ]
+}

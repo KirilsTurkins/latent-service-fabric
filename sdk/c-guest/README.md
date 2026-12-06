@@ -85,7 +85,10 @@ leaves the next post available. A clock-free profile returns `ENOTSUP` when
 the call needs to wait. Process-shared and named semaphores and calls
 inside prebuilt libc objects are not supported. Cancellation traps the
 activation and retains the existing owners rather than reporting a successful
-wait. Source controls are not signed-node or actual-engine qualification.
+wait. Two signed runs observed one timer, three wait records and two parked
+logical tasks during both post and expiry. The calls retired all provider and
+physical owners.
+[Signed semaphore results](../../docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json)
 
 New cooperative-runtime captures also select reusable process-local pthread
 barriers for 1 through 33 participants. Each nonfinal participant retains its
