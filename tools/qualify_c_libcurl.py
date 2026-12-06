@@ -198,11 +198,13 @@ def execute(artifact: Path, native: Path, output: Path) -> dict:
             ):
                 response = peer.submit(post_exchange, peers, work / label, body, reply)
                 observe(label, mode, allowed, expected, response, requests=2)
-            from tools import c_libcurl_select, c_libcurl_upload
+            from tools import c_libcurl_multi_http, c_libcurl_select, c_libcurl_upload
             for label, mode, expected in c_libcurl_upload.CASES:
                 observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
             observe(c_libcurl_select.CASE, 'S', allowed, {'ok': c_libcurl_select.VALUE},
                     peer.submit(c_libcurl_select.exchange, peers), requests=2)
+            for label, mode, expected in c_libcurl_multi_http.CASES:
+                observe(label, mode, allowed, {'ok': expected}, peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))
         operator.revoke()
         observe('revoked', 'e', allowed, None)
@@ -299,11 +301,13 @@ def main():
         result['nativeSmtpReference'] = native_reference(output / 'release' / c_libcurl_fixture.RELEASE,
                                                          output / 'stock-smtp', result['cases'])
     else:
-        from tools import c_libcurl_select
+        from tools import c_libcurl_multi_http, c_libcurl_select
         from tools.c_libcurl_upload import stock_reference
         result = execute(artifact, args.native, output)
         result['nativeUploadReference'] = stock_reference(output / 'release' / c_libcurl_fixture.RELEASE,
                                                           output / 'stock-upload', result['cases'])
+        result['nativeMultiReference'] = c_libcurl_multi_http.stock_reference(
+            output / 'stock-upload/upload-reference', result['cases'])
         result['nativeSelectReference'] = c_libcurl_select.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'])
     write_json(output / 'qualification.json', {**result, 'selection': selected})

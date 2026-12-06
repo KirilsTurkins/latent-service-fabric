@@ -12,6 +12,7 @@
 #else
 #include "http-upload.h"
 #include "socket-select.h"
+#include "multi-http.h"
 #endif
 
 #ifdef LSF_C_GUEST_TLS
@@ -162,6 +163,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && port <= 65535 && mode && strchr("MJK", mode)) {
+        char origin[64], result[96];
+        snprintf(origin, sizeof(origin), "http://127.0.0.1:%u/multi/", port);
+        bool ok = simultaneous_http(origin, mode, result, sizeof(result));
+        probe_string_dup(ok ? value : error, ok ? result : "multi-http-call-failed");
+        return ok;
+    }
     if (port && port <= 65535 && mode == 'S') {
         char url[64];
         snprintf(url, sizeof(url), "http://127.0.0.1:%u/", port);
