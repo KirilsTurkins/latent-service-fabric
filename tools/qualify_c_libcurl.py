@@ -241,6 +241,8 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
             for label, mode, _, signed_result in c_libcurl_receive.ALLOCATION_CASES:
                 if signed_result is None:
                     observe(label, mode, allowed, None, memory_exhaustion=True)
+                    if recovery is not None:
+                        recovery.observe(peers, 'foreign-after-' + label, 'fresh', 'fresh:1')
                 else:
                     marker = c_libcurl_receive.allocation_marker(mode)
                     response = peer.submit(post_exchange, peers, work / label, marker, 'created')
