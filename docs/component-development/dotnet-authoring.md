@@ -91,7 +91,7 @@ Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-que
 Add `--runtime-profile dotnet-standard-tcp-v1` to the project creation command in step 1.
 
 An external NuGet assembly can use `TcpClient(AddressFamily.InterNetwork)`,
-`Connect(IPAddress, port)`, `GetStream()`, and synchronous span reads and writes.
+`Connect(IPAddress, port)`, `GetStream()`, and synchronous span or byte-array reads and writes.
 The application can send a TCP half-close and continue reading until EOF. Set
 `limits.outboundRequests` in `capsule-project.json` for the expected number of
 connections. The operator binds the publication to its exact TCP destination
@@ -104,6 +104,16 @@ public and private assembly inputs in `standard-socket-framework.json`.
 The signed qualification includes a split reply held until the original read
 waits for more data, a subsequent fresh connection and grant revocation.
 [Two NuGet assemblies, compiler identities and seven signed cases per component](../testing/evidence/dotnet-standard-tcp-2026-12-05.json)
+
+The array overloads preserve the framework's offset/count validation and use
+the same reviewed socket operations as spans. An ordinary NuGet client copied
+49,189 binary bytes in each direction with `NetworkStream.Write` and
+`Stream.CopyTo`. When the peer closed a six-byte frame after three bytes,
+`ReadExactly` raised `EndOfStreamException` and preserved the untouched buffer
+positions. With a 65,536-byte stream allowance, the peer received exactly that
+prefix. The next byte produced an `IOException` wrapping `SocketException`,
+and a fresh connection succeeded.
+[Stock and signed byte-array and limit measurements](../testing/evidence/dotnet-networkstream-arrays-2026-12-06.json)
 
 ## 2. Build and package the project
 

@@ -24,7 +24,7 @@ from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import Compiler
 from tools.dotnet_guest.project import create
 from tools.dotnet_guest.runtime import SOCKET_PROFILE
-from tools.dotnet_standard_socket_node import run
+from tools.dotnet_standard_socket_node import limited_request, run, transfer_reply
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file
@@ -101,6 +101,13 @@ def reference(dotnet, binary):
                 done.set()
             require(reply == 'pong', 'dotnet-standard-socket-stock-response')
             result.append({'result': reply, 'peer': exchange.result(timeout=8)})
+        for mode, expected in (('bulk', 'copied 49189'), ('short', 'short frame: 3'), ('limit', 'sent 65537')):
+            exchange = (peer.submit(limited_request, [listener], 65537) if mode == 'limit'
+                        else peer.submit(transfer_reply, [listener], mode))
+            reply = subprocess.check_output([dotnet, binary, mode + ':' + str(listener.getsockname()[1])],
+                                            text=True, timeout=8).strip()
+            require(reply == expected, 'dotnet-standard-transfer-stock-' + mode)
+            result.append({'case': mode, 'result': reply, 'peer': exchange.result(timeout=8)})
     return result
 
 
