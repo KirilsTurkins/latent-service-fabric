@@ -55,6 +55,7 @@ pub const MAX_WEB_STYLE_HASHES: usize = 64;
 pub const MAX_WEB_ASSET_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_WEB_ASSET_TREE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_WEB_RENDERER_BYTES: u64 = 32 * 1024 * 1024;
+pub const WEB_RENDERER_PROFILE_DIGEST_MISMATCH: &str = "web-renderer-profile-digest-mismatch";
 
 fn invalid(reason: &'static str) -> PlatformError {
     failure(PlatformErrorCode::InvalidArgument, reason)
@@ -68,6 +69,13 @@ pub(crate) fn incompatible() -> PlatformError {
     failure(
         PlatformErrorCode::IncompatibleContract,
         "web-profile-incompatible",
+    )
+}
+
+fn renderer_profile_digest_mismatch() -> PlatformError {
+    failure(
+        PlatformErrorCode::IncompatibleContract,
+        WEB_RENDERER_PROFILE_DIGEST_MISMATCH,
     )
 }
 
