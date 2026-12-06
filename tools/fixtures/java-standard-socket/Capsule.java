@@ -16,6 +16,7 @@ public final class Capsule implements Bindings.Exports {
             int slash = name.indexOf('/');
             String mode = slash < 0 ? "" : name.substring(0, slash);
             int port = Integer.parseInt(name.substring(slash + 1));
+            if (mode.startsWith("factory-")) return Result.ok(DefaultSocketClient.exchange(mode, port));
             if (mode.equals("values")) return Result.ok(AddressValues.values());
             if (mode.equals("unopened")) return unopened(port);
             boolean delayed = mode.equals("timeout");

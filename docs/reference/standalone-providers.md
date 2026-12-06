@@ -30,10 +30,15 @@ binding with `latent:runtime/activation@0.1.0`; each tenant still needs its own
 provider-binding policy, principals, publications and grant. Missing or revoked
 authority remains a concrete failure.
 
-This registration mapping enables a genuine same-node multi-tenant runtime
-programme; it does not by itself qualify guest state isolation, cancellation
-races or fresh cross-tenant reuse. HTTP and credential installations are not
-aliasable through this array.
+For a cooperative C service that starts pthreads, configure two aliases of
+the installed activation runtime. Use the ordinary alias for
+`latent:runtime/activation@0.1.0`. Set `nativeThreadsOnly` to `true` on
+the second alias and bind it to `latent:runtime-native/threads@0.1.0`.
+The source installation must enable `nativeThreads`. Give the aliases distinct
+IDs, the original epoch, and a provider-binding policy and publication grant
+for each contract. They can select the same tenant and provider service.
+The native companion and each alias occupy one of the fourteen descriptor
+slots. Each pthread start charges the invoking activation’s original limits.
 
 The opt-in `providers` object installs the existing bounded HTTP and immutable
 local-blob providers in the standalone node. Explicit `clockMonotonic`, `clockWall`

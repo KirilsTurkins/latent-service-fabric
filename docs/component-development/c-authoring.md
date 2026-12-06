@@ -280,6 +280,50 @@ retained native binary bytes were not independently rehashed. These finite
 programmes do not qualify the full #690 HTTP/lifecycle/cancellation/uncertain-POST
 matrix or the complete C cost model.
 
+## Plain HTTP with neon
+
+Select `c-stream-nonblocking-stdio-v2` and grant the TCP endpoint used by
+the application. The checked build of neon 0.37.1 uses its public
+`ne_session_create`, `ne_request_create` and `ne_request_dispatch` calls.
+Its configure script links the SDK's socket and resolver objects and selects
+18 original source files for plain HTTP on numeric IPv4 endpoints.
+
+Inspect both the result of `ne_request_dispatch` and `ne_get_status`.
+A delivered HTTP 404 returns `NE_OK` and exposes the response body. An
+HTTP 204 completes with an empty body. Keep a buffer passed to
+`ne_set_request_body_buffer` alive through dispatch. For a non-idempotent POST,
+clear `NE_REQFLAG_IDEMPOTENT`. If the peer accepts the body and closes before
+sending a response, the application receives an error and the external write
+may already have happened.
+
+The stock and signed clients read a chunked binary response and sent a binary
+POST. Two independently captured applications produced different component
+digests. Each released its stream owners after every call, including the lost
+response. The qualification records guest fuel and memory, plus node process
+samples before, during and after a held response.
+[Stock and signed neon results](../testing/evidence/c-neon-standard-http-2026-12-06.json)
+
+For pull-based reads, call `ne_begin_request`, read successive blocks with
+`ne_read_response_block`, then call `ne_end_request` after EOF. A signed
+client using two-byte buffers retained five bytes when the peer closed before
+the declared response length. The next read returned an error. When the client
+called `ne_close_connection` after two bytes, the peer observed the close.
+Two complete requests on a single `ne_session` used one physical connection
+and one outbound connection charge.
+[Stock and signed block reads and session reuse](../testing/evidence/c-neon-streamed-responses-2026-12-06.json)
+
+## Paused libcurl response callbacks
+
+The receive callback may return `CURL_WRITEFUNC_PAUSE` to suspend delivery.
+When the progress callback calls `curl_easy_pause(handle, CURLPAUSE_CONT)`,
+libcurl can invoke the receive callback again before `curl_easy_pause` returns.
+Keep its userdata and destination buffer alive through that call. In the signed
+and native clients, the callback accepted the same five binary bytes exactly
+once after resumption. When it rejected the redelivery, `curl_easy_pause`
+returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
+and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
+[Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash

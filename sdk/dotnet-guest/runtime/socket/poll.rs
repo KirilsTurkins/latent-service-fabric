@@ -2,6 +2,7 @@ use crate::{
     io,
     latent::{clock::monotonic, network_nonblocking::streams as v2},
     quota::Slot,
+    socket_time::Timer,
     streams::Session,
     tcp::State,
 };
@@ -10,7 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone)]
 enum Source {
     Closed,
-    Timer(u64),
+    Timer(Timer),
     Socket(Rc<RefCell<State>>),
     Input(Rc<Session>),
     Output(Rc<Session>),
@@ -50,7 +51,7 @@ impl Pollable {
         } else {
             monotonic::now_nanos().saturating_add(nanos)
         };
-        Self::resource(Source::Timer(deadline))
+        Self::resource(Source::Timer(Timer::new(deadline)))
     }
     pub fn wait(inputs: Vec<io::poll::PollableBorrow<'_>>) -> Vec<u32> {
         assert!((1..=8).contains(&inputs.len()), "TCP poll watch limit");
@@ -62,18 +63,21 @@ impl Pollable {
         Self::wait_sources(&sources)
     }
     fn wait_sources(sources: &[Source]) -> Vec<u32> {
+        Timer::enter_poll();
         loop {
             let mut ready = Vec::new();
             let mut targets = Vec::new();
-            let mut deadline: Option<u64> = None;
+            let mut earliest: Option<&Timer> = None;
             let now = monotonic::now_nanos();
             for (index, source) in sources.iter().enumerate() {
                 let index = index as u32;
                 match source {
                     Source::Closed => ready.push(index),
-                    Source::Timer(at) if *at <= now => ready.push(index),
-                    Source::Timer(at) => {
-                        deadline = Some(deadline.map_or(*at, |first| first.min(*at)))
+                    Source::Timer(timer) if timer.ready(now) => ready.push(index),
+                    Source::Timer(timer) => {
+                        if earliest.is_none_or(|first| timer.deadline() < first.deadline()) {
+                            earliest = Some(timer);
+                        }
                     }
                     Source::Socket(state) => match &*state.borrow() {
                         State::Connecting(a, _) => {
@@ -100,11 +104,13 @@ impl Pollable {
                 }
             }
             if targets.is_empty() {
-                assert!(
-                    !ready.is_empty(),
-                    "timer-only wait requires an activation timer grant"
-                );
-                return ready;
+                if !ready.is_empty() {
+                    return ready;
+                }
+                earliest
+                    .expect("socket poll without a readiness source")
+                    .wait_only();
+                continue;
             }
             let watches = targets
                 .iter()
@@ -122,7 +128,8 @@ impl Pollable {
             let timeout = if !ready.is_empty() {
                 Some(0)
             } else {
-                deadline.map(|at| {
+                earliest.map(|timer| {
+                    let at = timer.deadline();
                     u32::try_from(at.saturating_sub(now).div_ceil(1_000_000)).unwrap_or(u32::MAX)
                 })
             };
@@ -160,9 +167,8 @@ impl Pollable {
             }
         }
     }
-}
-impl io::poll::GuestPollable for Pollable {
-    fn block(&self) {
+
+    pub fn block_source(&self) {
         Self::wait_sources(std::slice::from_ref(&self.source));
     }
 }

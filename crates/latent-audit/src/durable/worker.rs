@@ -447,6 +447,14 @@ impl Shared {
             std::sync::TryLockError::Poisoned(_) => unavailable(),
         })
     }
+    fn critical_slot_limit(&self) -> usize {
+        if self.stream_observations {
+            self.limits.maximum_queued_operations.min(MAX_PENDING)
+        } else {
+            1
+        }
+    }
+
     fn queue_room(&self, s: &State, entries: usize, cost: usize) -> Result<()> {
         if s.closed {
             return Err(closed());
@@ -573,14 +581,21 @@ impl AuditHandle {
             let _scratch = memory.codec_scratch(self.shared.limits.maximum_record_bytes)?;
             codec::observation(event)?;
             let mut s = self.shared.lock()?;
-            // Optional capability observations can arrive in bursts from the
-            // same activation that next needs a durable provider attempt. Keep
-            // one entry and its byte charge available when the queue can admit
-            // both. Only the observation itself is allocated and charged.
-            let keep_critical = event.identities.capability.is_some()
-                && self.shared.limits.maximum_queued_operations >= 2
-                && self.shared.limits.maximum_queued_bytes >= 2 * RECORD_QUEUE_BYTES;
-            let entries = 1 + usize::from(keep_critical);
+            // Optional observations must leave space for the critical attempts
+            // this journal already supports. Check both queue limits before
+            // admitting a burst. Only this observation is allocated or charged.
+            let limits = &self.shared.limits;
+            let entries = if event.identities.capability.is_some() {
+                let queue_slots = limits
+                    .maximum_queued_operations
+                    .min(limits.maximum_queued_bytes / RECORD_QUEUE_BYTES);
+                1 + self
+                    .shared
+                    .critical_slot_limit()
+                    .min(queue_slots.saturating_sub(1))
+            } else {
+                1
+            };
             self.shared
                 .queue_room(&s, entries, entries * RECORD_QUEUE_BYTES)?;
             self.shared.record_room(&s, 1)?;

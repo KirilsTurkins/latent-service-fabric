@@ -1,0 +1,489 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "2e5c06caffb9704d360614d3df5e6cc28ae7d42a",
+  "sources": {
+    ".github/workflows/dotnet-standard-socket.yml": {
+      "sha256": "sha256:4dada2fa34caebc3d84834c3180c1986a08b260d6095b12cceb22d0e24209f35",
+      "bytes": 9626
+    },
+    "tools/ci/contracts/workflows/dotnet-standard-socket.yml/jobs/signed-socket.json": {
+      "sha256": "sha256:743fb84ff48b54db4cb85c4845b38932a35ca4a6dce0f49f82324d9295c2880d",
+      "bytes": 6530
+    },
+    "tools/ci/contracts/workflows/dotnet-standard-socket.yml/workflow.json": {
+      "sha256": "sha256:cc85f780576bb409c81838d695ac6031d004b97d142bc5bf3e28cda454706d4b",
+      "bytes": 3870
+    },
+    "tools/dotnet_managed_socket_workload.py": {
+      "sha256": "sha256:3ac43e70b684010fc728415fc2f8fe2c03babf37fdd63dc62d748eaf0dfb6118",
+      "bytes": 3257
+    },
+    "tools/dotnet_socket_tenant_recovery.py": {
+      "sha256": "sha256:ab6eb53d88fa063deff97d18fe7343800e1a74a26aa49f8821966f8e5d0b7d6d",
+      "bytes": 3758
+    },
+    "tools/fixtures/dotnet-managed-socket/ContextExchange.cs": {
+      "sha256": "sha256:532f939e8b5e95de99d70bf06aeacbc93f545730f614352bf41f9d349dbf3f31",
+      "bytes": 3255
+    },
+    "tools/fixtures/dotnet-managed-socket/Main.cs": {
+      "sha256": "sha256:733474de0d0951351ca2908e122ee9e330168471094454caf40cdd8ef58299cf",
+      "bytes": 927
+    },
+    "tools/fixtures/dotnet-managed-socket/Stock.cs": {
+      "sha256": "sha256:b1f303e48410dcac5d577b8966d1b6528cbb8eaf02b6f3c6a988d9cb72e7f14f",
+      "bytes": 266
+    },
+    "tools/qualify_dotnet_mailkit_host.py": {
+      "sha256": "sha256:25da696d18b37b81c654a958db6312121a94e6a17baf487ef15167a8117e818a",
+      "bytes": 23908
+    },
+    "tools/rust_standard_tcp_node.py": {
+      "sha256": "sha256:8ed876eb7e4af91e438f4695dd17b8acafefc690514076f41acc497089a48499",
+      "bytes": 18229
+    }
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "primaryBuild": {
+    "componentDigest": "sha256:7871f8f78eb0773f0fabff923f605330d1ddddfadf1df0a4633d30c732edef79",
+    "sourceDigest": "sha256:3dbbd45eafc795d0f27119f2c32d2818e2f77916c27ecc81ec269491c567121a",
+    "sdkBindingDigest": "sha256:105ea24a1e1bd17e389b32d9fa481e74dff275a214e0f611473598b9572c45a4",
+    "observationDigest": "sha256:1107fa81294d30f6501f4674a4862948f130055d1eec96643445cbe464e13bbc"
+  },
+  "primaryPreparation": {
+    "receipt": {
+      "sha256": "sha256:6da438bb7128bc07d16cb5e4f0649fe8c37c63402ec0050d32b132f41223eead",
+      "bytes": 949
+    },
+    "publication": "publication:sha256:27f053fa06201d42b46dfa3905abde287ea8ffcc484bfeb5dbe46c66a5930e34",
+    "componentDigest": "sha256:7871f8f78eb0773f0fabff923f605330d1ddddfadf1df0a4633d30c732edef79"
+  },
+  "packages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "stock": {
+    "result": "accepted NOOP and QUIT",
+    "commands": [
+      "EHLO client.capsule.test",
+      "NOOP",
+      "QUIT"
+    ],
+    "entryPoints": {
+      "smtp": {
+        "result": "accepted NOOP and QUIT",
+        "commands": [
+          "EHLO client.capsule.test",
+          "NOOP",
+          "QUIT"
+        ]
+      },
+      "constructor": {
+        "result": "one cancellation callback on the original connection",
+        "observation": {
+          "request": "OTF",
+          "reply": "GPA",
+          "elapsedSeconds": 0.25719737500185147
+        }
+      },
+      "rearm": {
+        "result": "one cancellation callback on the original connection",
+        "observation": {
+          "request": "OTF",
+          "reply": "GPA",
+          "elapsedSeconds": 0.25192297600005986
+        }
+      },
+      "context": {
+        "result": "tasks=A/B/empty, callbacks=B/A, caller=root",
+        "observation": {
+          "request": "OTF",
+          "reply": "GPA",
+          "elapsedSeconds": 0.3034855570003856
+        }
+      }
+    }
+  },
+  "signed": [
+    {
+      "case": "allowed",
+      "value": [
+        {
+          "ok": "accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "cpuFuel": 51730084,
+      "peakGuestBytes": 61477340,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "constructor",
+      "value": [
+        {
+          "ok": "one cancellation callback on the original connection"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 51732420,
+      "peakGuestBytes": 61897256,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.3692462590006471
+      }
+    },
+    {
+      "case": "rearm",
+      "value": [
+        {
+          "ok": "one cancellation callback on the original connection"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 51760008,
+      "peakGuestBytes": 61897256,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.34762952199889696
+      }
+    },
+    {
+      "case": "context",
+      "value": [
+        {
+          "ok": "tasks=A/B/empty, callbacks=B/A, caller=root"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52128061,
+      "peakGuestBytes": 61897238,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.4051201559996116
+      }
+    },
+    {
+      "case": "alternate",
+      "value": [
+        {
+          "err": "SocketException"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 0,
+      "cpuFuel": 51676349,
+      "peakGuestBytes": 62382560,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    },
+    {
+      "case": "fresh",
+      "value": [
+        {
+          "ok": "accepted NOOP and QUIT"
+        }
+      ],
+      "commands": [
+        "EHLO client.capsule.test",
+        "NOOP",
+        "QUIT"
+      ],
+      "outboundRequests": 1,
+      "cpuFuel": 51729959,
+      "peakGuestBytes": 61057484,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0"
+    }
+  ],
+  "missingStreamGrant": "permission-denied",
+  "missingActivationGrant": "permission-denied",
+  "revokedStreamGrant": "permission-denied",
+  "foreignBuild": {
+    "componentDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+    "sourceDigest": "sha256:eb87ced2fecdf5bfb0e02b7f01ca94d9125f4c23aaefa9578329405acd719315",
+    "sdkBindingDigest": "sha256:64b7cf4a39c056b5a384b279c7068b190be83b2507b123b412d51ea424c162d7",
+    "observationDigest": "sha256:9b1d8a19896700fa7cdbb2a03d1893676277accadd22c3f8b72bb9b674215e34"
+  },
+  "foreignPreparation": {
+    "receipt": {
+      "sha256": "sha256:e43e22645f3eb71aa2dbe22deb3c4f798cef7aa3a58dfc7121355bb357911fab",
+      "bytes": 946
+    },
+    "publication": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+    "componentDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3"
+  },
+  "foreignInput": {
+    "acceptedLock": "sha256:8b492cb5443ed31e469b5a53b979a01e5077d062b99fdf75b348972504fdc623",
+    "originalSource": "sha256:08fe81c1ba991525387001e613b6a1f4c0eae3d4d9a6190826bdf24e0029bd2d",
+    "packages": {
+      "Outside.ResourceRuntime.Library": {
+        "assembly": "sha256:bc81a1bcd4a0572d3021e60dd6ad7e54ed8c207f304c741eeaa98fea569b97f9",
+        "package": "sha256:1a5f12fd2bf8e7f8be3b14a7870555a0098a9aae7ae005912ff95c556d55751f"
+      },
+      "Outside.ResourceRuntime.Data": {
+        "assembly": "sha256:84a4f95e1b7570e8cf6efdab8d56529c230991709b86b1d9170e167d427623a7",
+        "package": "sha256:e3aa39d0543378f14908a3193a133f11bf73ebd60df899f691dfb9ff981e39a3"
+      }
+    },
+    "originalLibraryAndFeedRemoved": true
+  },
+  "foreignRecovery": {
+    "component": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+    "publication": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+    "grants": [
+      {
+        "capability": "latent:clock/monotonic@0.1.0",
+        "policy": "clockMonotonic-foreign-allow"
+      },
+      {
+        "capability": "latent:clock/wall@0.1.0",
+        "policy": "clockWall-foreign-allow"
+      },
+      {
+        "capability": "latent:random/random@0.1.0",
+        "policy": "random-foreign-allow"
+      },
+      {
+        "capability": "latent:log/log@0.1.0",
+        "policy": "log-foreign-allow"
+      },
+      {
+        "capability": "latent:runtime/activation@0.1.0",
+        "policy": "resource-activation-foreign"
+      }
+    ],
+    "cellCapacity": 1,
+    "cases": [
+      {
+        "case": "secure-random-before-grant",
+        "value": [
+          {
+            "ok": "resource-dotnet|secure=cryptographic-denied|fresh=1"
+          }
+        ],
+        "exitCode": 0,
+        "category": "success",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51629885",
+          "effectCount": 0,
+          "logBytes": "303",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "61792822",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "55717"
+        },
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+          "releaseDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+          "revisionId": "revision-v1:sha256:bcd8860f1ef5069a3e808eeef9b3ad10bd7f4dd2036b8e6eb7fd26bf21c15dda",
+          "routeGeneration": "4"
+        },
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-callback",
+        "value": [
+          {
+            "ok": "resource-dotnet|parallel=first:80410d0a+second:00ff80410d0a|text=4772c3bcc39f6500e99baa0a|empty=0|entropy=16|wall64=1|fresh=1"
+          }
+        ],
+        "exitCode": 0,
+        "category": "success",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51755798",
+          "effectCount": 0,
+          "logBytes": "635",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "61373114",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "57397"
+        },
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+          "releaseDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+          "revisionId": "revision-v1:sha256:bcd8860f1ef5069a3e808eeef9b3ad10bd7f4dd2036b8e6eb7fd26bf21c15dda",
+          "routeGeneration": "8"
+        },
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "trap-before-fresh-mail",
+        "value": null,
+        "exitCode": 4,
+        "category": "platform-failure",
+        "terminalState": "guest_trap",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "54922838",
+          "effectCount": 0,
+          "logBytes": "1771",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "61438128",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "43657"
+        },
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+          "releaseDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+          "revisionId": "revision-v1:sha256:bcd8860f1ef5069a3e808eeef9b3ad10bd7f4dd2036b8e6eb7fd26bf21c15dda",
+          "routeGeneration": "8"
+        },
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-revocation",
+        "value": [
+          {
+            "ok": "resource-dotnet|clear=00ff80410d0a|text=4772c3bcc39f6500e99baa0a|empty=0|fresh=1"
+          }
+        ],
+        "exitCode": 0,
+        "category": "success",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51632929",
+          "effectCount": 0,
+          "logBytes": "302",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "61792880",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "64135"
+        },
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+          "releaseDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+          "revisionId": "revision-v1:sha256:bcd8860f1ef5069a3e808eeef9b3ad10bd7f4dd2036b8e6eb7fd26bf21c15dda",
+          "routeGeneration": "8"
+        },
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "fresh-after-disposed-timer",
+        "value": [
+          {
+            "ok": "resource-dotnet|fresh=00ff80410d0a|text=4772c3bcc39f6500e99baa0a|empty=0|fresh=1"
+          }
+        ],
+        "exitCode": 0,
+        "category": "success",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51467981",
+          "effectCount": 0,
+          "logBytes": "304",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "61373024",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "46199"
+        },
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:a351c612d086eec17825f22a3a46b5fece4ff6defe35b4ae10c0c993ce22b39f",
+          "releaseDigest": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+          "revisionId": "revision-v1:sha256:bcd8860f1ef5069a3e808eeef9b3ad10bd7f4dd2036b8e6eb7fd26bf21c15dda",
+          "routeGeneration": "8"
+        },
+        "contacts": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      }
+    ],
+    "withoutActivationGrant": {
+      "code": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "1166"
+      }
+    }
+  },
+  "cleanShutdown": true
+}

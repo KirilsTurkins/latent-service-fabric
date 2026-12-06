@@ -11,6 +11,7 @@ if __package__ in {None, ''}:
 
 from tools import cargo_native_authoring, rust_application_dependencies, rust_capsule_build, rust_dependency_authoring
 from tools.application_dependency_store import Store
+from tools.embedded_resource_fixture import capture
 from tools.dotnet_guest import composer
 from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
@@ -134,6 +135,20 @@ def build(app, graph, output, native, rust_bin, runtime, *, wasi_sdk=None):
     return rust_capsule_build.build(app, output / 'authoring', *args, **options, executable_approval=request['identity'])
 
 
+def recovery_resource(destination, native, rust_bin):
+    destination.mkdir()
+    app, captured = capture('rust', destination / 'project', destination / 'outside', rust_bin / 'cargo')
+    artifact = rust_capsule_build.build(app, destination / 'authoring', native / 'capsule_contracts', native / 'package',
+        'https://github.com/KirilsTurkins/latent-service-fabric', rust_bin=rust_bin, offline=True)
+    inputs = read_json(artifact / 'cargo-inputs.json')
+    require(captured['originalsRemoved'] and inputs['networkResolution'] is False
+            and inputs['inputIdentity'] == captured['capturedInputIdentity']
+            and read_json(artifact / 'capsule.json')['imports'] == [], 'rust-smtp-captured-import-free-resource')
+    return artifact, {'component': file_identity(artifact / 'component.wasm'),
+                      'packages': captured['packages'], 'capturedInputIdentity': inputs['inputIdentity'],
+                      'buildObservation': file_identity(artifact / 'build-observation.json')}
+
+
 def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None):
     output = fresh(output)
     records = []
@@ -152,6 +167,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
         tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
                            wac=wac, cargo_home=cache, fetch=True, profile=profile)
+        resource, recovery = recovery_resource(output / 'foreign-resource', native, rust_bin)
         for index in range(2):
             destination = output / ('first' if index == 0 else 'renamed')
             destination.mkdir()
@@ -168,7 +184,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
                 proper = read_json(artifact / 'build-observation.json')
                 require(proper['buildType'] == build_type
                         and proper['parameters']['target'] == 'wasm32-wasip2', 'rust-smtp-bound-provenance')
-                signed = run(artifact, native, destination / 'signed', control, tls_materials=tls)
+                signed = run(artifact, native, destination / 'signed', control, tls_materials=tls, recovery_artifact=resource)
                 record = {'library': selection, 'stock': control, 'signed': signed,
                           'buildObservation': file_identity(artifact / 'build-observation.json'),
                           'composition': file_identity(artifact / 'rust-wasi-socket-composition.json')}
@@ -178,7 +194,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
             and records[0]['library']['originalSource'] == records[1]['library']['originalSource'],
             'rust-smtp-independent-package-identities')
     result = {'schemaVersion': 'latent.rust.wasi-smtp-qualification.v1', 'status': 'passed',
-              'runtimeProfile': profile, 'prepared': prepared, 'builds': records}
+              'runtimeProfile': profile, 'prepared': prepared, 'recoveryResource': recovery, 'builds': records}
     write_json(output / 'receipt.json', result)
     return result
 

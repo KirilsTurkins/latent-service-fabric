@@ -67,6 +67,7 @@ public final class PublishedMailSocket {
     }
 
     public static String run(String mode, String host, int port) throws Exception {
+        if (mode.startsWith("cost-")) return SocketSchedulerCost.run(mode, host, port);
         if ("read-close".equals(mode)) return closeDuringRead(host, port);
         if ("write-deadline".equals(mode)) return expireWrite(host, port);
         return exchange(host, port, "lost".equals(mode));

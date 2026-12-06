@@ -218,7 +218,8 @@ class DeliveredCompilerHostPath(unittest.TestCase):
         from unittest.mock import patch
         from tools import dotnet_compiler_isolation as isolation
         from tools import captured_compiler_isolation as captured
-        from tools.dotnet_guest.runtime import ADAPTERS
+        from tools.dotnet_guest.runtime import available_adapters
+        from tools.rust_capsule_project import ROOT
         self.isolation = isolation
         self.captured = captured
         temporary = tempfile.TemporaryDirectory(prefix='dotnet-host-path-')
@@ -236,10 +237,10 @@ class DeliveredCompilerHostPath(unittest.TestCase):
             path = self.root / name; path.mkdir(); (path / 'input').write_bytes(name.encode()); roots[name] = path
         (roots['component-composer'] / 'wac').write_bytes(b'selected-composer')
         runtimes = {}
-        for name in ADAPTERS:
+        for name in available_adapters(ROOT):
             path = self.root / ('runtime-' + name); path.write_bytes(('adapter-' + name).encode()); runtimes[name] = path
         stdlib = self.root / 'stdlib'; stdlib.mkdir(); (stdlib / 'selected.py').write_bytes(b'# selected stdlib')
-        self.compiler = SimpleNamespace(roots=roots, dotnet=self.selected['dotnet'], runtimes=runtimes,
+        self.compiler = SimpleNamespace(roots=roots, vendor=ROOT, dotnet=self.selected['dotnet'], runtimes=runtimes,
             wasi_sdk=roots['wasi-sdk'], wasm=self.selected['wasm-tools'], bindgen=self.selected['wit-bindgen'],
             compiler_patches=[], commands=SimpleNamespace(environment={'PATH': self.host_path}))
         self.stack = ExitStack(); self.addCleanup(self.stack.close)

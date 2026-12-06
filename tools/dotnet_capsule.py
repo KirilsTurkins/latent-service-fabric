@@ -85,9 +85,9 @@ def parser():
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
-    from tools.dotnet_guest.runtime import SOCKET_PROFILE
+    from tools.dotnet_guest.runtime import SOCKET_PROFILES
     new.add_argument('--guest-host-name', help='Public guest DNS name for the standard socket runtime')
-    new.add_argument('--runtime-profile', choices=[SOCKET_PROFILE], help='Declare bounded standard TCP in the application WIT')
+    new.add_argument('--runtime-profile', choices=SOCKET_PROFILES, help='Declare bounded standard TCP and optionally CLR task and timer support')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
     resolve_ = commands.add_parser('resolve')
     resolve_.add_argument('project', type=Path)

@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 
 from tools.build_observation import build_environment
-from tools.java_standard_socket_fixture import APPLICATION, Peer
+from tools.java_standard_socket_fixture import APPLICATION, COST_CASES, COST_VALUE, Peer
 from tools.phase2_operator_process import require
 from tools.qualify_java_angus_reader import captured_jars
 from tools.rust_capsule_build import Commands
@@ -15,10 +15,10 @@ def compare(project: Path, output: Path) -> dict:
     output = fresh(output)
     commands = Commands(output, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=450, command_seconds=60)
-    jars, reference, classpath = captured_jars(project, output, commands.deadline)
+    jars, reference, classpath = captured_jars(project, output, commands)
     source = project / 'src/dev/latent/app/PublishedMailSocket.java'
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', classpath,
-                 '-d', reference, source, APPLICATION.with_name('AddressValues.java'))
+                 '-d', reference, source, source.with_name('SocketSchedulerCost.java'), APPLICATION.with_name('AddressValues.java'))
     command = ('java', '-cp', str(reference) + os.pathsep + classpath, 'dev.latent.app.PublishedMailSocket')
     results = {}
     value = commands.run('reference-values', *command[:-1], 'dev.latent.app.AddressValues').decode().strip()
@@ -31,14 +31,16 @@ def compare(project: Path, output: Path) -> dict:
         'write-deadline': ('Angus closed pending write', ['connected', 'mail-write-prefix', 'mail-write-closed']),
         'fresh': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
     }
+    expected_cases.update({name: (COST_VALUE, wire) for name, wire in COST_CASES.items()})
     with Peer(mail_deadlines=True) as peer:
+        peer.duplex_release.set()
         for case, (expected, events) in expected_cases.items():
             start = len(peer.events)
             actual = commands.run('reference-' + case, *command, case, '127.0.0.1', str(peer.port)).decode().strip()
             if case == 'write-deadline':
                 peer.drain_write.set()
             until = time.monotonic() + 3
-            while len(peer.events) < start + 3 and time.monotonic() < until:
+            while len(peer.events) < start + len(events) and time.monotonic() < until:
                 time.sleep(0.01)
             require(actual == expected and peer.events[start:] == events and peer.failure is None,
                     'java-mail-stock-' + case)

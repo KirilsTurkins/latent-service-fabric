@@ -152,12 +152,17 @@ def _qualify(prepared, output, *, current=False):
                 and record['node']['programme']['originalSeventeenOutcomePrefix'] == 17
                 and record['node']['programme']['originalTwentyOutcomePrefix'] == 20
                 and record['node']['programme']['originalThirtySixOutcomePrefix'] == 36
-                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS),
+                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES),
                 'c-timed-all-original-twenty-and-sixteen-timed-outcomes')
         require(record['node']['programme']['outcomes'][36]['mode'] == timed.SELECT_MODE
                 and record['node']['programme']['descriptorFreeSelectTimerCaseQualified'] is True,
                 'c-timed-exact-descriptor-free-select-outcome')
-        completed = record['node']['programme']['outcomes'][37:]
+        tail = record['node']['programme']['outcomes'][37:]
+        completed, semaphores = tail[:len(timed.READY_JOINS)], tail[len(timed.READY_JOINS):]
+        require([row['mode'] for row in semaphores] == list(timed.SEMAPHORES)
+                and [row['witness']['semaphoreOutcome'] for row in semaphores] == ['posted', 'expired']
+                and all(row['witness']['timers'] == 1 and row['witness']['permitCountAfterJoin'] == 0
+                        for row in semaphores), 'c-timed-semaphore-real-ownership-and-outcomes')
         require([row['mode'] for row in completed] == list(timed.READY_JOINS)
                 and all(row['witness']['joinedWaits'] == fixture.LIMITS['waits']
                         and row['witness']['releasedWaits'] == 0 for row in completed),

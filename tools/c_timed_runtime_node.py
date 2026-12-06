@@ -41,7 +41,7 @@ def configure(settings, capsule):
     projected = dict(capsule, imports=[row for row in capsule['imports']
         if row['contract'] in original.IMPORTS])
     original.configure(settings, projected)
-    # This programme runs 39 invocations before its mandatory deployment deletion.
+    # This programme runs 41 invocations before its mandatory deployment deletion.
     # Retain their audit observations and the final control operation in one journal.
     settings['audit']['records'] = 4096
     for name, (contract, _, _, _) in profiles('c').items():
@@ -159,7 +159,7 @@ def programme(client, node, probe, manifest, target, output):
     require(len(outcomes) == 36, 'c-timed-original-twenty-plus-sixteen-outcomes')
     outcomes.append(invoke_timed(client, probe, target, output, fixture.SELECT_MODE, 'c-thread-timed-select'))
     require(len(outcomes) == 37, 'c-timed-original-thirty-six-and-select-outcome')
-    for mode in fixture.READY_JOINS:
+    for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES):
         outcomes.append(invoke_timed(client, probe, target, output, mode, 'c-thread-' + mode))
     return {'schemaVersion': 'latent.c.thread-runtime.v1', 'status': 'passed',
         'profile': PROFILE, 'runtimeLimits': dict(original_fixture.LIMITS), 'outcomes': outcomes,

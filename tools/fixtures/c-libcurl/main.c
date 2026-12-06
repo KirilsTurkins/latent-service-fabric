@@ -11,8 +11,10 @@
 #include "smtp-transfer.h"
 #else
 #include "http-upload.h"
+#include "http-receive.h"
 #include "socket-select.h"
 #include "multi-http.h"
+#include "threaded-http.h"
 #endif
 
 #ifdef LSF_C_GUEST_TLS
@@ -112,6 +114,16 @@ static CURLcode multi_transfer(CURL *easy) {
     return outcome;
 }
 
+static unsigned parse_port(const unsigned char *digits, size_t length) {
+    if (!length || length > 5) return 0;
+    unsigned port = 0;
+    for (size_t i = 0; i < length; ++i) {
+        if (digits[i] < '0' || digits[i] > '9') return 0;
+        port = 10u * port + (unsigned)(digits[i] - '0');
+    }
+    return port <= 65535 ? port : 0;
+}
+
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value,
                                         probe_string_t *error) {
 #ifdef LSF_C_GUEST_TLS
@@ -133,13 +145,19 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
             mode = 0;
     }
 #endif
-    if (input->len > start && input->len - start <= 5) {
-        for (size_t i = start; i < input->len; ++i) {
-            unsigned char digit = input->ptr[i];
-            if (digit < '0' || digit > '9') { port = 0; break; }
-            port = 10u * port + (unsigned)(digit - '0');
+    size_t end = input->len;
+#ifndef LSF_C_NAMED_IPV4
+    unsigned fast_port = 0;
+    if (mode && strchr("PEB", mode) && end > start) {
+        const unsigned char *separator = memchr(input->ptr + start, ',', end - start);
+        if (separator) {
+            size_t index = (size_t)(separator - input->ptr);
+            fast_port = parse_port(separator + 1, end - index - 1);
+            end = index;
         }
     }
+#endif
+    if (end > start) port = parse_port(input->ptr + start, end - start);
     probe_string_free(input);
 #ifdef LSF_C_NAMED_IPV4
     if (port && port <= 65535 && mode && strchr("STXA", mode)) {
@@ -163,6 +181,14 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && fast_port && mode && strchr("PEB", mode)) {
+        char held_origin[64], fast_origin[64], result[96];
+        snprintf(held_origin, sizeof(held_origin), "http://127.0.0.1:%u/threads/", port);
+        snprintf(fast_origin, sizeof(fast_origin), "http://127.0.0.1:%u/threads/", fast_port);
+        bool ok = threaded_http(held_origin, fast_origin, mode, result, sizeof(result));
+        probe_string_dup(ok ? value : error, ok ? result : "threaded-http-call-failed");
+        return ok;
+    }
     if (port && port <= 65535 && mode && strchr("MJK", mode)) {
         char origin[64], result[96];
         snprintf(origin, sizeof(origin), "http://127.0.0.1:%u/multi/", port);
@@ -176,6 +202,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         const char *reason = socket_selection(url);
         probe_string_dup(reason ? error : value, reason ? reason : "fast-then-held-and-eof");
         return reason == NULL;
+    }
+    if (port && port <= 65535 && (mode == 'D' || mode == 'F')) {
+        char url[64], result[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/receive", port);
+        CURLcode code = http_receive(url, mode == 'F', result, sizeof(result));
+        probe_string_dup(code == CURLE_OK ? value : error, result);
+        return code == CURLE_OK;
     }
     if (port && port <= 65535 && mode && strchr("VWZ", mode)) {
         char url[64], result[96];

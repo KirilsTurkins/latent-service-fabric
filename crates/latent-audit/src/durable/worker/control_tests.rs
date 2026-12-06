@@ -378,10 +378,18 @@ pub(super) fn deferred_journal(
     path: &Path,
     limits: AuditLimits,
 ) -> (Store, SharedOwner<Shared>, AuditHandle) {
+    journal_before_writer_start(path, limits, false)
+}
+
+fn journal_before_writer_start(
+    path: &Path,
+    limits: AuditLimits,
+    stream_observations: bool,
+) -> (Store, SharedOwner<Shared>, AuditHandle) {
     let store = Store::open(path, limits).unwrap();
     let (records, bytes, next) = store.summary();
     let shared = SharedOwner::unaccounted(Shared {
-        stream_observations: false,
+        stream_observations,
         limits,
         state: Mutex::new(State {
             waiting: false,
@@ -414,6 +422,52 @@ pub(super) fn deferred_journal(
         shared: shared.clone(),
     };
     (store, shared, handle)
+}
+
+#[test]
+fn optional_capability_burst_leaves_room_for_overlapping_stream_attempts() {
+    // Limit once by entries and once by bytes. The real writer stays stopped
+    // until the assertions finish, so neither result depends on disk speed.
+    for (entries, records) in [(6, 8), (8, 6)] {
+        let directory = Directory::new();
+        let limits = AuditLimits {
+            maximum_queued_operations: entries,
+            maximum_queued_bytes: records * RECORD_QUEUE_BYTES,
+            ..Default::default()
+        };
+        let (store, shared, handle) =
+            journal_before_writer_start(&directory.0.join("audit"), limits, true);
+        let optional = crate::durable::tests::native_thread_observation(false);
+        handle.try_capture(&optional).unwrap();
+        handle.try_capture(&optional).unwrap();
+        assert_eq!(
+            handle.try_capture(&optional).unwrap_err().message,
+            "audit-capacity"
+        );
+        let snapshot = handle.snapshot();
+        assert_eq!(snapshot.dropped_observations, 1);
+        assert_eq!(snapshot.queued_operations, 2);
+        assert_eq!(snapshot.queued_bytes, 2 * RECORD_QUEUE_BYTES);
+        {
+            let state = shared.state.lock().unwrap();
+            assert!(shared
+                .queue_room(&state, MAX_PENDING, MAX_PENDING * RECORD_QUEUE_BYTES)
+                .is_ok());
+            assert!(shared
+                .queue_room(
+                    &state,
+                    MAX_PENDING + 1,
+                    (MAX_PENDING + 1) * RECORD_QUEUE_BYTES
+                )
+                .is_err());
+        }
+        handle.close();
+        run::run(shared, store);
+        let drained = handle.snapshot();
+        assert_eq!(drained.retained_records, 2);
+        assert_eq!(drained.queued_bytes, 0);
+        assert_eq!(drained.reserved_records, 0);
+    }
 }
 
 #[test]

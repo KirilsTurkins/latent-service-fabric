@@ -594,6 +594,7 @@ class DotnetRuntimeDistribution(unittest.TestCase):
             self.assertEqual((target / "tools/component-composer/input").read_bytes(), b"component-composer")
             self.assertEqual(ADAPTERS, {
                 "socket": ("dotnet-socket-runtime", "socket-runtime.wasm"),
+                "socket-managed": ("dotnet-managed-socket-runtime", "managed-socket-runtime.wasm"),
                 "closed": ("dotnet-closed-runtime", "runtime.wasm"),
                 "runtime": ("dotnet-activation-runtime", "activation-runtime.wasm"),
                 "http": ("dotnet-http-runtime", "http-runtime.wasm"),

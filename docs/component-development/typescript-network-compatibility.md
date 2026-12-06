@@ -49,6 +49,7 @@ later, not to every operation or adversarial case in a row.
 | `connect({host, port})` and finite positional overloads | Broker `streams.connect` with transport `tcp`; bounded host/port validation. | Hostname resolution is internal to the authorized provider operation. No custom `lookup`, `family`, `localAddress`, descriptor adoption, address racing or implicit reconnect. |
 | `write`, callback, return-value backpressure, `drain` | Bounded copied queue; partial `streams.write`; zero progress waits on `streams.ready` before another write. | Callback reports local transfer outcome, not peer commit. Known prefix and uncertain effects are retained; no hidden replay. Partial-write and callback behavior have host controls; signed TCP echo is narrower. |
 | `data`, `pause`, `resume`, EOF/`end` | `streams.read`, owned chunk, `chunk-bytes`, original borrow acknowledgement, chunk disposal, copied Buffer. | EOF is an absent chunk, never an empty/failed transfer. Paused graceful end retains at most one received window until the consumer resumes; accepted close still waits for actual EOF and close. If unread data is never consumed or destroyed, the activation can reach its original deadline. Each socket iterator processes its requests in order. An activation can queue up to 16 iterator calls. Socket `Readable` inheritance, `pipe` and object mode remain outside this profile. |
+| `setEncoding`, `readableEncoding`, text events and async iteration | A socket decodes the bytes received on its granted TCP connection. It carries an unfinished character or base64 group across reads and flushes once at EOF. | Stock Node comparisons cover UTF-8, UTF-16LE, Latin-1, ASCII, hex, base64 and base64url. Both UTF-8 consumption paths ran in a signed component. |
 | Readiness | Internal writable wake hint through `streams.ready`; finite `connect`/`ready` Socket events. | The public `ready` event follows connect; it is not a reusable native poll handle. Readiness does not promise bytes, successful transfer or retirement. No libuv, OS descriptor or cross-activation polling API. |
 | `end`, send half-close, `finish` | TCP send shutdown after queued writes. Accepted terminal intent can join actual peer EOF/borrow release/close before root completion. | End initiation is not consuming close. Receive-only shutdown, host-TLS send half-close, listeners and servers are not silently emulated. |
 | `destroy`, errors, `close` | Cancel pending originals, join their acknowledgements and callback tails, consume connection close. | Logical `destroyed`/`closed` flags are not physical-retirement evidence. Failed close or acknowledgement cannot certify an empty registry. Open sockets without accepted terminal intent fail root completion. |
@@ -66,6 +67,21 @@ are fully bounded. This change modifies no native admission policy, limit, provi
 AbortSignal implementation, cleanup owner or capability declaration. The idle
 clock is now admitted before a connect reserves its socket, rather than being
 silently deferred until connection success.
+
+### Receiving text
+
+Call `socket.setEncoding('utf8')` before consuming a text protocol. Both
+`socket.on('data', handler)` and `for await (const chunk of socket)` then
+deliver strings. Changing the encoding on a paused socket also converts its
+buffered bytes. In text mode, `readableLength` counts UTF-16 code units and
+`bytesRead` counts the original bytes. For example, a four-byte UTF-8 emoji
+contributes two code units. An incomplete UTF-8 sequence at EOF delivers the
+replacement character before the `end` event.
+
+Two signed TCP exchanges exercised the event and iterator paths through a
+multibyte character split across reads. Each peer observed the acknowledgement
+and each activation released its stream owners.
+[Signed outcomes and stock Node comparisons](../testing/evidence/typescript-socket-text-reads-2026-12-06.json)
 
 ### Error translation is deliberately coarse
 

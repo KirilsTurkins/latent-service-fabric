@@ -56,9 +56,9 @@ def configure(settings, capsule):
     require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,
             'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')
     # Nine original pre-hold provider calls can offer 18 optional observations.
-    # Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.
+    # Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.
     # This is a finite test-environment envelope, not a durable/lossless guarantee.
-    settings['audit']['queuedOperations'] = (9 * 2 * 16384 + 4096) // 4096
+    settings['audit']['queuedOperations'] = ((9 * 2 + 1) * 16384 + 4096) // 4096
     settings.setdefault('engine', {})['threadingProfile'] = PROFILE
     providers = settings['providers']
     providers['activationRuntime'] = {'identity': {'id': 'c-activation', 'tenant': 'examples',
@@ -71,25 +71,28 @@ def configure(settings, capsule):
     return settings
 
 
-def install(client, node, target):
+def install(client, node, target, *, tenant='examples', provider_service='c-runtime-host', subject='workflow-operator'):
     grants = []
     for capability, (identity, profile, operations, resource) in PROVIDERS.items():
-        rows = [row for row in node.startup_record['providers'] if row['capability'] == capability]
-        require(len(rows) == 1 and rows[0]['tenant'] == 'examples'
-                and rows[0]['service'] == 'c-runtime-host' and rows[0]['profile'] == profile
+        rows = [row for row in node.startup_record['providers'] if row['capability'] == capability
+                and row['tenant'] == tenant and row['service'] == provider_service]
+        require(len(rows) == 1 and rows[0]['profile'] == profile
                 and rows[0]['configurationEpoch'] == '1', 'c-thread-exact-installed-provider')
         descriptor = rows[0]
+        if tenant != 'examples':
+            require(descriptor['id'] == identity + '-' + tenant, 'c-thread-exact-independent-alias')
+        identity = identity if tenant == 'examples' else identity + '-' + tenant
         binding = client.directory / (identity + '-binding.json')
-        write_json(binding, {'formatVersion': 1, 'tenant': 'examples', 'capability': capability,
+        write_json(binding, {'formatVersion': 1, 'tenant': tenant, 'capability': capability,
             'providerProfile': profile, 'configurationDigest': descriptor['configurationDigest'],
             'configurationEpoch': 1, 'restriction': {'operations': operations}})
         result = client.call('policy', '--kind', 'provider-binding', 'apply', '--id', identity + '-installed',
             '--file', binding, '--operation-id', 'install-' + identity, '--expected-generation', '0')
         require(result['outcomeKnown'] is True, 'c-thread-known-binding')
         policy = client.directory / (identity + '-policy.json')
-        write_json(policy, {'formatVersion': 1, 'tenant': 'examples', 'rules': [{
+        write_json(policy, {'formatVersion': 1, 'tenant': tenant, 'rules': [{
             'id': 'ordinary-c', 'effect': 'allow',
-            'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+            'principals': [{'kind': 'administrator', 'subject': subject}],
             'services': [target['service']], 'publications': [target['publication']],
             'capability': capability, 'operations': operations, 'resources': {'kind': resource},
             'ceiling': {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768, 'wallTimeMillis': 5000}}]})

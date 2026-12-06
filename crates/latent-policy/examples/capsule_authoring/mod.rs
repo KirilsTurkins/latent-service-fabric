@@ -110,7 +110,14 @@ pub(super) fn sign_stateful_reference(
     {
         return Err("duplicate demo package name".into());
     }
-    sign_checked_scoped(output, builds, false, None, false, false, Some(web))
+    sign_checked_scoped(
+        output,
+        builds,
+        false,
+        None,
+        FixtureTenants::Examples,
+        Some(web),
+    )
 }
 
 pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
@@ -119,12 +126,66 @@ pub(super) fn sign_demo(output: &Path, paths: &[OsString]) -> Result<()> {
 
 pub(super) fn sign_shared_server(output: &Path, input: &Path) -> Result<()> {
     let build = inputs::load_shared_server(input)?;
-    sign_checked_scoped(output, vec![build], false, None, true, false, None)
+    sign_checked_scoped(
+        output,
+        vec![build],
+        false,
+        None,
+        FixtureTenants::SharedServer,
+        None,
+    )
 }
 
 pub(super) fn sign_neutral_resources(output: &Path, input: &Path) -> Result<()> {
     let build = resource_neutral::load(input)?;
-    sign_checked_scoped(output, vec![build], false, None, false, true, None)
+    sign_checked_scoped(
+        output,
+        vec![build],
+        false,
+        None,
+        FixtureTenants::NeutralResources,
+        None,
+    )
+}
+
+/// The first package keeps its original tenant. Only the resource package is
+/// packaged for use by a second tenant in this isolated same-node fixture.
+pub(super) fn sign_client_and_recovery(
+    output: &Path,
+    client: &Path,
+    resource: &Path,
+) -> Result<()> {
+    let client = inputs::load(client)?;
+    let resource = resource_neutral::load(resource)?;
+    if client.observation.component_digest == resource.observation.component_digest {
+        return Err("recovery requires two independently built components".into());
+    }
+    sign_checked_scoped(
+        output,
+        vec![client, resource],
+        false,
+        None,
+        FixtureTenants::ClientAndRecovery,
+        None,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FixtureTenants {
+    Examples,
+    SharedServer,
+    NeutralResources,
+    ClientAndRecovery,
+}
+
+impl FixtureTenants {
+    fn verifies_foreign(self, ordinal: usize) -> bool {
+        match self {
+            Self::Examples => false,
+            Self::SharedServer | Self::NeutralResources => true,
+            Self::ClientAndRecovery => ordinal == 1,
+        }
+    }
 }
 
 pub(super) fn sign_demo_separated(output: &Path, paths: &[OsString]) -> Result<()> {
@@ -171,8 +232,7 @@ fn sign_checked(
         builds,
         separate_builders,
         compiler_source,
-        false,
-        false,
+        FixtureTenants::Examples,
         None,
     )
 }
@@ -182,8 +242,7 @@ fn sign_checked_scoped(
     builds: Vec<inputs::Build>,
     separate_builders: bool,
     compiler_source: Option<&str>,
-    shared_server: bool,
-    neutral_resources: bool,
+    tenants: FixtureTenants,
     web: Option<reference::WebBuild>,
 ) -> Result<()> {
     if !output.is_absolute() || output.exists() || builds.is_empty() || builds.len() > 16 {
@@ -240,7 +299,7 @@ fn sign_checked_scoped(
     }
     let (mut policy, mut policy_document) =
         policy::create_for_builders(now, &publisher_public, &assignments)?;
-    if shared_server || neutral_resources {
+    if tenants != FixtureTenants::Examples {
         let mut value: serde_json::Value = serde_json::from_slice(&policy_document)?;
         value["tenants"]
             .as_array_mut()
@@ -291,7 +350,7 @@ fn sign_checked_scoped(
             },
         )
         .map_err(|error| error.message)?;
-        if shared_server || neutral_resources {
+        if tenants.verifies_foreign(ordinal) {
             verify_package_once(
                 &policy,
                 PackageVerificationRequest {
@@ -304,7 +363,13 @@ fn sign_checked_scoped(
             .map_err(|error| error.message)?;
         }
         let name = &build.bundle.layout().config().name;
-        let destination = output.join(name);
+        let destination = if tenants == FixtureTenants::ClientAndRecovery && ordinal == 1 {
+            let directory_path = output.join("foreign");
+            directory(&directory_path)?;
+            directory_path.join(name)
+        } else {
+            output.join(name)
+        };
         directory(&destination)?;
         write_package_directory(&build.bundle, &destination.join("package"))
             .map_err(|error| error.message)?;
@@ -342,12 +407,12 @@ fn sign_checked_scoped(
     if let Some(frontend) = frontend {
         record["frontend"] = frontend;
     }
-    if shared_server {
+    if tenants == FixtureTenants::SharedServer {
         record["tenant"] = serde_json::Value::Null;
         record["tenants"] = json!([TENANT, "foreign"]);
         record["trust"] = json!("isolated-neutral-server-two-tenant-test-only");
     }
-    if neutral_resources {
+    if tenants == FixtureTenants::NeutralResources {
         record["tenant"] = serde_json::Value::Null;
         record["tenants"] = json!([TENANT, "foreign"]);
         record["trust"] = json!("isolated-neutral-resource-two-tenant-test-only");
@@ -355,6 +420,13 @@ fn sign_checked_scoped(
         record["componentCompilationPerformed"] = json!(false);
         record["inheritedCompilerObservationAsset"] =
             json!("resource-original-build-observation.json");
+    }
+    if tenants == FixtureTenants::ClientAndRecovery {
+        record["tenant"] = serde_json::Value::Null;
+        record["tenants"] = json!([TENANT, "foreign"]);
+        record["trust"] = json!("isolated-client-and-foreign-recovery-test-only");
+        record["releases"][0]["verifiedTenants"] = json!([TENANT]);
+        record["releases"][1]["verifiedTenants"] = json!([TENANT, "foreign"]);
     }
     if let Some(source) = compiler_source {
         record["schemaVersion"] = json!("latent.component.signing-fixture.v1");

@@ -18,7 +18,7 @@ pub struct Timer {
     slot: Option<Slot>,
 }
 impl Timer {
-    pub fn new(nanos: u64) -> Rc<Self> {
+    pub fn new(delay: impl FnOnce() -> u64 + 'static) -> Rc<Self> {
         let slot = Slot::new();
         let owner = Owner::new(runtime::OwnerKind::Wait)
             .expect("activation timer authority or capacity unavailable");
@@ -27,7 +27,9 @@ impl Timer {
         // retain the admitted Wait owner as the continuation until actual drop.
         let continuation = Some(owner.token());
         let timer = Rc::new(Self {
-            work: RefCell::new(Some(Box::pin(runtime::wait_for(nanos, continuation)))),
+            work: RefCell::new(Some(Box::pin(async move {
+                runtime::wait_for(delay(), continuation).await
+            }))),
             elapsed: Cell::new(false),
             started: Cell::new(false),
             failure: Cell::new(None),

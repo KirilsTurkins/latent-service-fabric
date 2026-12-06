@@ -19,10 +19,10 @@ GUEST = "tools/angular-renderer-adapter"
 # lint; this does not grant another host loader or handwritten memory operation.
 STANDARD_STDIO = "sdk/rust-standard-stdio"
 STANDARD_STDIO_SHA256 = "e62d4a4f666199e96d10908125c7a8181657ead199942b2cc5049476a1ba0731"
-# Five same-compiler exports share the owned connection and its nonblocking mode.
-# All network transfers use generated typed bindings.
+# Seven same-compiler exports share the connection and its nonblocking mode.
+# Scalar and vectored transfers use the same generated typed bindings.
 STANDARD_NETWORK = "sdk/rust-standard-network"
-STANDARD_NETWORK_SHA256 = "2e5fefb4c5a5e63478a51bfb202fd3e79dab0f6d57f5333dd5e1cf3dce4b1de2"
+STANDARD_NETWORK_SHA256 = "f3b5081d770a22943be097a483f4215c887d70c269de26aaae4bc63b5c6d85c9"
 STANDARD_NETWORK_WORLD_SHA256 = "29e6a7c8bc1cf758024d6ffe1146ec979e5f4843d9dd0eac268983028478de89"
 # Fixed protected factory ioctl only: reviewed OwnedFd adoption, no generic
 # syscall interface. Deny remains mandatory outside its one pinned FFI module.

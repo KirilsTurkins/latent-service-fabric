@@ -604,6 +604,61 @@ consuming its connection handle. An interrupted write can leave a prefix at
 the peer. Angus Mail exercises this path through its own scheduled write timeout.
 [Stock JDK and signed socket results](../testing/evidence/java-angus-pending-socket-close-2026-12-06.json)
 
+## Use the default TCP socket factory
+
+Libraries can call `javax.net.SocketFactory.getDefault()` under the Java TCP
+socket profile. All five `createSocket` overloads use the projectâ€™s outbound
+stream capability. With the no-argument overload, call `connect` when the
+remote endpoint is known. When an overload takes a local endpoint, use port
+zero and a null or wildcard address so that the provider can select it.
+
+A host string uses the selected profileâ€™s endpoint rules. An `InetAddress`
+created from caller-supplied bytes uses the numeric grant for those bytes.
+An optional label survives `InetSocketAddress.getHostString()`. To use a
+hostname grant, pass the actual hostname to the hostname-enabled profile.
+
+The provider owns the local endpoint and kernel buffers. An explicit bind or
+positive send/receive buffer-size request raises `SocketException`, and an
+invalid size raises `IllegalArgumentException`. Libraries may inspect the
+default `ServerSocketFactory`. Creating a listening socket raises
+`SocketException` before the provider opens a connection.
+
+On both stock JDK 25 and the signed numeric component, each overload sent
+byte 42, closed the output side, and read byte 43 followed by EOF. Each signed
+exchange charged one outbound request. The hostname-only grant denied the
+same caller-supplied address before peer contact.
+[Signed and stock factory results](../testing/evidence/java-default-socket-factory-2026-12-06.json)
+
+A signed Angus Mail client and an independently signed JAR resource service
+also ran on a node with one execution cell. After the peer read the request and
+closed before replying, the other tenant could read its own UTF-8 resource.
+The same service ran after a sibling closed a pending read and after Angus
+timed out a pending write. Fresh mail exchanges succeeded after the resource
+service trapped. Each service needed its own grants. The resource service
+used only its two clock grants and made zero network contacts in seven calls.
+[Java single-cell recovery results](../testing/evidence/java-angus-foreign-resource-recovery-2026-12-06.json)
+
+### A direct read and a scheduled read on the same cell
+
+The signed Java workload retains a 32 KiB array while it waits on an ordinary
+socket, either on its calling thread or in a task submitted through
+`Executors.newSingleThreadScheduledExecutor()`. The peer releases the read
+after the node observes one pending read and one live connection. Both calls
+returned the stock JDK checksum of 4,177,920. Two local calls measured the
+same computation without opening a connection.
+
+The direct read used 22,834,493 fuel and the scheduled read used 23,629,837.
+Both reported a guest peak of 15,131,114 bytes. The process samples cover the
+entire single-cell node before the call, while the read was pending, and after
+completion. The timing and memory values describe this run.
+[Per-call measurements and inputs](../testing/evidence/java-scheduler-socket-cost-2026-12-06.json)
+
+The Java socket check reads each retained audit record from a fixed journal
+snapshot. A scheduled Angus Mail call returned the same eight stream events
+with 128-record and single-record pages. Both scans covered all 332 retained
+records. The single-record query took 89 pages.
+[Signed audit comparison](../testing/evidence/java-socket-audit-retention-2026-12-06.json)
+
 ## Completed logical threads
 
 After a healthy worker finishes on the TeaVM activation profile, the runtime releases

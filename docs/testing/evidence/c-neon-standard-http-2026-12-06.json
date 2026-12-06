@@ -1,0 +1,637 @@
+{
+  "implementation": "4ff3fcc00624e1cdf8eb8f74d5bb67585b62065c",
+  "sources": {
+    ".github/workflows/c-stream-authority.yml": "sha256:968fa9409b1fab716410e634ef2e5c50522d5ba168c8191530e8272b263b2801",
+    "tools/c_hiredis_node.py": "sha256:4750bdfe967c977d8d7e320d9d25ec74924c5f591b53b0a94f33877a116ed425",
+    "tools/c_hiredis_peer.py": "sha256:04c9ee96a42ea707c6c1dac6d6566718d272159bde9affe6b7925d01bd153940",
+    "tools/c_neon_fixture.py": "sha256:77e0dd7c3af01cc700a6f3032fcc64449acaa9f41f76c42acf72539317a97c4b",
+    "tools/c_neon_peer.py": "sha256:cb7e5b9ba3630850376241c7bd7c817c858d62d02db4fb56c8bdc9d2b0052c35",
+    "tools/c_standard_client_node.py": "sha256:0ea3e4d6feb37e51209f28c0ccd25576975f5bd64bce54eeb4ed4ab03bc45c76",
+    "tools/ci/contracts/workflows/c-stream-authority.yml/jobs/signed-authority.json": "sha256:5716e7ed0761a78b135dc286dc739d5251996b51db83b8611ccb5ce91725ce84",
+    "tools/ci/contracts/workflows/c-stream-authority.yml/workflow.json": "sha256:6fb08cffc3c22d323858d3c5fd8c7aeeca8fe57b7a7b508f003bc8045022d5da",
+    "tools/fixtures/c-neon/capsule.c": "sha256:b51ba5d66eeece03a8ca1be56e1afd72a0ab648260d7cddea80a0a36981c3194",
+    "tools/fixtures/c-neon/request.c": "sha256:05c5df26ad1681824cbcbcf8618ba83186f9e750db382009f5583fa6385e1fda",
+    "tools/fixtures/c-neon/request.h": "sha256:c45d1249a7092ed2c7d5f3d64378d41b6aa1130a1563636129d5b80bd302d5d2",
+    "tools/fixtures/c-neon/stock.c": "sha256:4867a96115a72c5a3437316f2cdf5c7219f1ea0560b64c9c984436660a367956",
+    "tools/qualify_c_neon.py": "sha256:943ecb1b8cfdc8fa07fb1f3aebe8a1dafb54342d79c09753ad7f11320da2ae7e"
+  },
+  "release": {
+    "release": "neon-0.37.1",
+    "archive": "sha256:a99b7262525a454d1065cf76dd17240fd808dfc4ef15636990ff83a5d0d9e740",
+    "configureOptions": [
+      "--disable-webdav",
+      "--disable-shared",
+      "--enable-static",
+      "--disable-nls",
+      "--without-ssl",
+      "--without-zlib",
+      "--without-pakchois",
+      "--without-gssapi",
+      "--without-libntlm",
+      "--without-libproxy"
+    ],
+    "sourceMakefile": "sha256:210941814c0bf050d775018f9f27c0e7cf7fbd0692cb073da9e916a28e999ebb",
+    "featureReceipt": "sha256:f18ae8bc6e3e565c408ded0539271854b72359baf3df27a2454ad3d7970636e7",
+    "targetConfig": "sha256:5a04f03546fac4dec77ec84b9d4fd69482e7e71a7be4fcb54a0339d613130ccb",
+    "sources": {
+      "ne_request.c": "sha256:8d59f3630cc79c0f220abd258c6f674133431e927a01bdcdfaa30eeaa2ee9b91",
+      "ne_session.c": "sha256:7de8e5b3649723b20fdf9fa9aa76d3983f12edc3302cb3709e840a0ac22e9d66",
+      "ne_basic.c": "sha256:ebe642cb9d412cd763848257bc285037a6546edbda296b0daa0fefd0d8ddcd8a",
+      "ne_string.c": "sha256:3b2751958132661cdc82b42fae3f6d4efacb2d4cd3d66b0ffef76fde04828991",
+      "ne_uri.c": "sha256:7706699d83e1bcbf123cd2f69545f9ca81f3a92be7837c988ad1e81fb6782d20",
+      "ne_dates.c": "sha256:41231f804e8a9200dfa1d13db09ea84250ee5bd0342b643f6318fe578ed89e2b",
+      "ne_alloc.c": "sha256:9ce2a271fa2583872448a3d1b7577bd5c6a5b0bd4ee384a251a331a2505fe26d",
+      "ne_md5.c": "sha256:5dd6e8c2592c264a522c2f6d0c13bb12c403bf7ad70cba51c2ff2782818ba85c",
+      "ne_utils.c": "sha256:75f6b54d0a8e72dbcc47fd90fa632cc98d2f210a16e2cfc72fabcca3ea3480cc",
+      "ne_socket.c": "sha256:6d099e94cfc560e848a4b7a7a62d49898563e844616d17e3061e84fef2018401",
+      "ne_auth.c": "sha256:c728ec43b9bfe1bd16cdde61685192754f86fc7ea3548fdd36502f922beb16d8",
+      "ne_redirect.c": "sha256:e8a396851de4d019a895fc8d38a8deabec0aeb3f25c03ff1506c15e6f0809846",
+      "ne_compress.c": "sha256:b71c3dc59cfdc54fd8be737f7e9e7d4ce0d2009d4547241e64628a59ca5fedf4",
+      "ne_i18n.c": "sha256:176e41facf7cc5faedb26bb02bacb0db1629c34d4288602845601f0086be16f4",
+      "ne_pkcs11.c": "sha256:ed32053aa100d04bcc79dbdd9c216066673d735c593cc435555b706023be8bdd",
+      "ne_socks.c": "sha256:17098e55cf784ba68857b78f7b33af9da1cd85e0e475d6d57674d20e6aed429b",
+      "ne_ssl.c": "sha256:9b613bcc5806fb8f754abfc27bd0929ca3507a3b40d87d8cd44b6ff444c6c853",
+      "ne_stubssl.c": "sha256:57d80a4a07d19173e48efa3e6baab35d9407e82e3f6161b92ac3a9f5d66b5126"
+    },
+    "archiveBytes": 979090
+  },
+  "nativeBinaries": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_contracts": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+    "package": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "applications": [
+    {
+      "captured": {
+        "coordinate": "outside/http-8f459284571f8d/1",
+        "messageTag": 80,
+        "lockDigest": "sha256:bb1e98cf54340abeb9e7bfe86bedee3fbd7c29219d0579561fcd2bb31b2c2811",
+        "source": "sha256:05c5df26ad1681824cbcbcf8618ba83186f9e750db382009f5583fa6385e1fda",
+        "message": "sha256:3a9ab32b6493182247ce20951a8a3cc401924f94c87a6c6fba66b7b326ce7143"
+      },
+      "stockBinary": {
+        "sha256": "sha256:2ff6404267fcca631efc962937223fded5596f33b98b2a15acd9a77844117382",
+        "bytes": 295536
+      },
+      "component": {
+        "sha256": "sha256:fdd9bf61a31d108eaac7619cc156a9d0500a95bfe18bf6d5bd0d908ed72fa660",
+        "bytes": 199621
+      },
+      "buildSource": "sha256:521e23868c6d39e2d827b80e51ca4d9b668d1a9b8f091cc67f40d1b7f03a4a6c",
+      "sdkBindings": "sha256:e45314736a5292b2368f9a13bba92d7faed3724f2076ee44ac39b726b2922f79",
+      "runtimeSelection": "sha256:efb08510d43eb9b3013f5fae6d8a1ede731923f22dbaf70957fdd38c826fb6ce",
+      "runtimeInputs": "sha256:d716cdde4a371c8e055d609de2fe4a331d55f266be5e3a3acb7467e108354f1e",
+      "compatibilityAnalysis": {
+        "status": "incomplete",
+        "identity": "sha256:9bc3daaf52196050777f453420a138e018cdafe42d384cbd7c1a728fd88505ad"
+      },
+      "publication": "publication:sha256:d14aba3e7a6383942dc404701704c0c98becc028521c5b811114ab0f73c94dca",
+      "preparation": "sha256:22cceb61351cb56a280cf1318558a614dfe4902f0c46d9e915066ae941d24de0",
+      "oneRequestInvocationBudget": 1,
+      "outcomes": [
+        {
+          "case": "missing",
+          "signed": null,
+          "activationError": "permission-denied",
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 0,
+          "peakGuestBytes": 0,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "http-only",
+          "signed": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 214869,
+          "peakGuestBytes": 2750017,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "alternate",
+          "signed": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 214869,
+          "peakGuestBytes": 2750007,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "get",
+          "signed": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/200/1/00ff41805a",
+          "outboundRequests": 1,
+          "cpuFuel": 248335,
+          "peakGuestBytes": 3109268,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "not-found",
+          "signed": [
+            {
+              "ok": "0/404/1/616273656e74"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/404/1/616273656e74",
+          "outboundRequests": 1,
+          "cpuFuel": 243867,
+          "peakGuestBytes": 3109272,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "post",
+          "signed": [
+            {
+              "ok": "0/201/1/0050ff0d"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/201/1/0050ff0d",
+          "outboundRequests": 1,
+          "cpuFuel": 248700,
+          "peakGuestBytes": 3109264,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "empty",
+          "signed": [
+            {
+              "ok": "0/204/1/"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/204/1/",
+          "outboundRequests": 1,
+          "cpuFuel": 241650,
+          "peakGuestBytes": 3109248,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "lost",
+          "signed": [
+            {
+              "err": "1/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": "1/0/0/",
+          "outboundRequests": 1,
+          "cpuFuel": 230061,
+          "peakGuestBytes": 3043712,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0,
+          "peer": {
+            "method": "POST",
+            "path": "/l",
+            "requestBodyHex": "0050ff0d",
+            "acceptedMutation": true,
+            "reply": false
+          },
+          "committedOperations": [
+            "connect",
+            "write",
+            "write",
+            "ready",
+            "read",
+            "close"
+          ]
+        },
+        {
+          "case": "fresh",
+          "signed": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/200/1/00ff41805a",
+          "outboundRequests": 1,
+          "cpuFuel": 248335,
+          "peakGuestBytes": 3109268,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "revoked",
+          "signed": null,
+          "activationError": "permission-denied",
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 0,
+          "peakGuestBytes": 0,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        }
+      ],
+      "heldGetProcessTree": {
+        "before": {
+          "rssBytes": 116256768,
+          "highWaterRssBytes": 116256768,
+          "threads": 8,
+          "handles": 26,
+          "tcpConnections": 0,
+          "processes": 1
+        },
+        "pendingRead": {
+          "rssBytes": 117055488,
+          "highWaterRssBytes": 117055488,
+          "threads": 8,
+          "handles": 29,
+          "tcpConnections": 2,
+          "processes": 1
+        },
+        "after": {
+          "rssBytes": 116981760,
+          "highWaterRssBytes": 116981760,
+          "threads": 8,
+          "handles": 27,
+          "tcpConnections": 0,
+          "processes": 1
+        },
+        "requestReceived": true,
+        "pendingOperations": 1,
+        "connections": 1,
+        "waitingReads": "0"
+      },
+      "compilerInputs": "sha256:adc14f722f77b7960e728d4059dacd88760848d615cfe6e90d93b87e8315240c"
+    },
+    {
+      "captured": {
+        "coordinate": "outside/http-4e4aff95027b0c/1",
+        "messageTag": 81,
+        "lockDigest": "sha256:7240f3a2ef6fa60cfb054679daa363ddc56eff2fc97451c839f3facbb5fa8a95",
+        "source": "sha256:05c5df26ad1681824cbcbcf8618ba83186f9e750db382009f5583fa6385e1fda",
+        "message": "sha256:1dfec25dec9a090883af35d2b0a86d6bd7cee25286bd1e16596d77e887454b49"
+      },
+      "stockBinary": {
+        "sha256": "sha256:e7bf24c4446aa7b7887c3cfe6cbf5f756e6d0c0b0054263a073ac6a3628d60fb",
+        "bytes": 295536
+      },
+      "component": {
+        "sha256": "sha256:426af3f8921032a03699be8e5cf557ecffe061f7a033808d2a6b6e9e21852d6b",
+        "bytes": 199621
+      },
+      "buildSource": "sha256:cb7cda27c5b7c6dac8419c656d08016fae26d78e051996706d65869abdfb0ef7",
+      "sdkBindings": "sha256:e45314736a5292b2368f9a13bba92d7faed3724f2076ee44ac39b726b2922f79",
+      "runtimeSelection": "sha256:efc5d1d90fb067b9967baf46ed24782d696a88271dab8f70461c74c010c4d9b0",
+      "runtimeInputs": "sha256:d716cdde4a371c8e055d609de2fe4a331d55f266be5e3a3acb7467e108354f1e",
+      "compatibilityAnalysis": {
+        "status": "incomplete",
+        "identity": "sha256:e9b5c1aef00e101cd84a8923eb7540fd4e558a15e6e886247e4c37b1d2b54a2d"
+      },
+      "publication": "publication:sha256:93696b44402c088bf8e7c9cfcca5a317fc3df7b97a571269319bb04972c6e0fa",
+      "preparation": "sha256:aa0abfb98755e384ab8a03295694248c9e1fb041393880c730fa427ec9c918b1",
+      "oneRequestInvocationBudget": 1,
+      "outcomes": [
+        {
+          "case": "missing",
+          "signed": null,
+          "activationError": "permission-denied",
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 0,
+          "peakGuestBytes": 0,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "http-only",
+          "signed": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 214869,
+          "peakGuestBytes": 2750017,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "alternate",
+          "signed": [
+            {
+              "err": "5/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 214869,
+          "peakGuestBytes": 2750007,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "get",
+          "signed": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/200/1/00ff41805a",
+          "outboundRequests": 1,
+          "cpuFuel": 248335,
+          "peakGuestBytes": 3109268,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "not-found",
+          "signed": [
+            {
+              "ok": "0/404/1/616273656e74"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/404/1/616273656e74",
+          "outboundRequests": 1,
+          "cpuFuel": 243867,
+          "peakGuestBytes": 3109272,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "post",
+          "signed": [
+            {
+              "ok": "0/201/1/0051ff0d"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/201/1/0051ff0d",
+          "outboundRequests": 1,
+          "cpuFuel": 248700,
+          "peakGuestBytes": 3109264,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "empty",
+          "signed": [
+            {
+              "ok": "0/204/1/"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/204/1/",
+          "outboundRequests": 1,
+          "cpuFuel": 241650,
+          "peakGuestBytes": 3109248,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "lost",
+          "signed": [
+            {
+              "err": "1/0/0/"
+            }
+          ],
+          "activationError": null,
+          "stock": "1/0/0/",
+          "outboundRequests": 1,
+          "cpuFuel": 230061,
+          "peakGuestBytes": 3043712,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0,
+          "peer": {
+            "method": "POST",
+            "path": "/l",
+            "requestBodyHex": "0051ff0d",
+            "acceptedMutation": true,
+            "reply": false
+          },
+          "committedOperations": [
+            "connect",
+            "write",
+            "write",
+            "ready",
+            "read",
+            "close"
+          ]
+        },
+        {
+          "case": "fresh",
+          "signed": [
+            {
+              "ok": "0/200/1/00ff41805a"
+            }
+          ],
+          "activationError": null,
+          "stock": "0/200/1/00ff41805a",
+          "outboundRequests": 1,
+          "cpuFuel": 248335,
+          "peakGuestBytes": 3109268,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        },
+        {
+          "case": "revoked",
+          "signed": null,
+          "activationError": "permission-denied",
+          "stock": null,
+          "outboundRequests": 0,
+          "cpuFuel": 0,
+          "peakGuestBytes": 0,
+          "streamOwnersAfter": 0,
+          "quarantinedAfter": 0
+        }
+      ],
+      "heldGetProcessTree": {
+        "before": {
+          "rssBytes": 115433472,
+          "highWaterRssBytes": 115433472,
+          "threads": 8,
+          "handles": 26,
+          "tcpConnections": 0,
+          "processes": 1
+        },
+        "pendingRead": {
+          "rssBytes": 116510720,
+          "highWaterRssBytes": 116510720,
+          "threads": 8,
+          "handles": 29,
+          "tcpConnections": 2,
+          "processes": 1
+        },
+        "after": {
+          "rssBytes": 116338688,
+          "highWaterRssBytes": 116338688,
+          "threads": 8,
+          "handles": 27,
+          "tcpConnections": 0,
+          "processes": 1
+        },
+        "requestReceived": true,
+        "pendingOperations": 1,
+        "connections": 1,
+        "waitingReads": "0"
+      },
+      "compilerInputs": "sha256:0c7fda3a92114fa1aec5387e8d9106d0005e1bd477f83c8d7f05bd01b32a093a"
+    }
+  ],
+  "profile": "c-stream-nonblocking-stdio-v2",
+  "target": {
+    "compiler": "zig-cc",
+    "fixture": "application",
+    "target": "wasm32-wasi",
+    "optimization": "O2"
+  },
+  "toolchain": {
+    "zig": {
+      "name": "zig",
+      "digest": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
+      "size": 172641672
+    },
+    "wit-bindgen": {
+      "name": "wit-bindgen",
+      "digest": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72",
+      "size": 19856344
+    },
+    "wasm-tools": {
+      "name": "wasm-tools",
+      "digest": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623",
+      "size": 20266752
+    },
+    "c-threading-transformer": {
+      "name": "c-threading-transformer",
+      "digest": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "size": 18358128
+    }
+  },
+  "originalProjectLimits": {
+    "blobReadBytes": 0,
+    "blobWriteBytes": 0,
+    "childCalls": 0,
+    "cpuFuel": 1000000000,
+    "effectCount": 0,
+    "logBytes": 4096,
+    "memoryBytes": 33554432,
+    "outboundRequests": 2,
+    "stateReadBytes": 0,
+    "stateWriteBytes": 0,
+    "wallTimeLimitMillis": 5000
+  },
+  "hiredisRegression": {
+    "release": "v1.5.1",
+    "archive": "sha256:1b8076f2a942b3e3e2ef68ce3d46a92f7d31cea10e6e61fece170ed367b1db3f",
+    "applications": [
+      {
+        "component": {
+          "sha256": "sha256:13d37bd48bbf37e52f1bd9e22eaf081eee35c2a0aa2d0f7dcfea39170a75879c",
+          "bytes": 243833
+        },
+        "stockCases": 7,
+        "signedCalls": 11,
+        "heldEchoProcessTree": {
+          "before": {
+            "rssBytes": 118247424,
+            "highWaterRssBytes": 118247424,
+            "threads": 8,
+            "handles": 26,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "pendingRead": {
+            "rssBytes": 119013376,
+            "highWaterRssBytes": 119013376,
+            "threads": 8,
+            "handles": 29,
+            "tcpConnections": 2,
+            "processes": 1
+          },
+          "after": {
+            "rssBytes": 118874112,
+            "highWaterRssBytes": 118874112,
+            "threads": 8,
+            "handles": 27,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "requestReceived": true,
+          "pendingOperations": 1,
+          "connections": 1,
+          "waitingReads": "0"
+        },
+        "alternateContacts": 0,
+        "cleanShutdown": true
+      },
+      {
+        "component": {
+          "sha256": "sha256:a650a416193fa9eef49b0d8622277a7c7da89401b1d7875f37afae3bf86a823c",
+          "bytes": 243833
+        },
+        "stockCases": 7,
+        "signedCalls": 11,
+        "heldEchoProcessTree": {
+          "before": {
+            "rssBytes": 118579200,
+            "highWaterRssBytes": 118579200,
+            "threads": 8,
+            "handles": 26,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "pendingRead": {
+            "rssBytes": 119545856,
+            "highWaterRssBytes": 119545856,
+            "threads": 8,
+            "handles": 29,
+            "tcpConnections": 2,
+            "processes": 1
+          },
+          "after": {
+            "rssBytes": 119418880,
+            "highWaterRssBytes": 119418880,
+            "threads": 8,
+            "handles": 27,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "requestReceived": true,
+          "pendingOperations": 1,
+          "connections": 1,
+          "waitingReads": "0"
+        },
+        "alternateContacts": 0,
+        "cleanShutdown": true
+      }
+    ]
+  },
+  "compilerDistribution": {
+    "zig-compiler-and-sysroot": {
+      "files": 19546,
+      "inventorySha256": "sha256:152bb40e66e6797262cef5b06318d782afe942a2c8aba7e1df0ae13f4efe95db"
+    }
+  }
+}

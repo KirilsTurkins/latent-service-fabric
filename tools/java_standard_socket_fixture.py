@@ -13,7 +13,11 @@ from tools.phase2_operator_process import read_json, require
 from tools.rust_capsule_project import ROOT, canonical, digest
 
 PROFILE = 'java-net-socket-tcp-v1'
+FACTORY_EXCHANGES = ('factory-staged', 'factory-address', 'factory-host', 'factory-host-only', 'factory-wildcard')
 APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
+COST_VALUE = '32768/4177920'
+COST_WIRE = ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof']
+COST_CASES = {'cost-local-first': [], 'cost-local-repeat': [], 'cost-direct': COST_WIRE, 'cost-scheduled': COST_WIRE}
 
 
 def project(directory: Path, *, named=False, published_mail=False) -> Path:
@@ -22,9 +26,10 @@ def project(directory: Path, *, named=False, published_mail=False) -> Path:
     source = ((mail / 'Capsule.java') if published_mail else APPLICATION).read_bytes()
     target = app / 'src/dev/latent/app'
     if published_mail:
-        shutil.copyfile(mail / 'PublishedMailSocket.java', target / 'PublishedMailSocket.java')
+        for name in ('PublishedMailSocket.java', 'SocketSchedulerCost.java'):
+            shutil.copyfile(mail / name, target / name)
     else:
-        for name in ('AddressValues.java', 'HostnameClient.java'):
+        for name in ('AddressValues.java', 'HostnameClient.java', 'DefaultSocketClient.java'):
             shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
     world = app / 'wit/world.wit'
@@ -53,6 +58,22 @@ def project(directory: Path, *, named=False, published_mail=False) -> Path:
     settings['limits']['outboundRequests'] = 2 if named else 1
     capsule.write_bytes(canonical(settings) + b'\n')
     return app
+
+
+def stock_factories():
+    source = APPLICATION.with_name('DefaultSocketClient.java')
+    with tempfile.TemporaryDirectory(prefix='lsf-stock-java-factory-') as name, Peer() as peer:
+        directory = Path(name)
+        subprocess.run(['javac', '-proc:none', '-d', directory, source], check=True, capture_output=True, timeout=30)
+        results = {}
+        for mode in FACTORY_EXCHANGES:
+            value = subprocess.check_output(['java', '-cp', directory, 'dev.latent.app.DefaultSocketClient',
+                                             mode, str(peer.port)], text=True, timeout=8).strip()
+            require(value == 'socket reply 43', 'java-stock-socket-factory-' + mode)
+            results[mode] = value
+        require(peer.events == ['connected', 'request-42-fin', 'response-43-fin'] * len(FACTORY_EXCHANGES),
+                'java-stock-socket-factory-wire')
+    return {'source': digest(source.read_bytes()), 'results': results, 'peerEvents': peer.events}
 
 
 def stock_hostnames():

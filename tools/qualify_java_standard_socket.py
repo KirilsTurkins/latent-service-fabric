@@ -14,6 +14,7 @@ import time
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools import java_socket_tenant_recovery as recovery
 from tools import java_standard_socket_fixture as fixture
 from tools import outbound_stream_operator as stream
 from tools import resource_tenant_node as tenants
@@ -27,6 +28,8 @@ from tools.java_http_release_preparation import prepare
 from tools.java_resource_runtime_node import OPERATIONS, _grant
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
+from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
 from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
 from tools.stream_reachability_drain import node_usage
@@ -52,6 +55,8 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
     configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]})
+    if service != 'my-greeting':
+        recovery.scope_primary_bindings(settings, service)
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
@@ -115,18 +120,26 @@ def pending_close(events, direction):
             'java-mail-pending-operation-retired-before-consuming-close-' + direction)
 
 
-def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes):
+def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes, probe, record_limit):
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
-    tagged = (case.startswith(('named', 'address-', 'mail-')) or case in
+    tagged = (case.startswith(('named', 'address-', 'mail-', 'factory-')) or case in
               ('duplex', 'timeout', 'unopened', 'values', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
     entry = 'mail-write-deadline' if case == 'mail-write-budget' else case
     argument = (entry + '/' if tagged else '') + str(port)
     overlap = None
-    if case in ('duplex', 'mail-read-close'):
+    cost_case = case.startswith('mail-cost-')
+    held_cost = case in ('mail-cost-direct', 'mail-cost-scheduled')
+    duplex_gate = case == 'duplex' or held_cost
+    if held_cost:
+        allowed.duplex_written.clear()
+        allowed.duplex_release.clear()
+    cost_before = recovery.process_metrics(probe) if cost_case and probe is not None else None
+    started = time.monotonic_ns() if cost_case else None
+    if duplex_gate or case == 'mail-read-close':
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
-        gate = allowed.duplex_written if case == 'duplex' else allowed.held_read
+        gate = allowed.duplex_written if duplex_gate else allowed.held_read
         try:
             while not process.owner.exited() and time.monotonic() < client.deadline:
                 if not gate.wait(0.01):
@@ -135,18 +148,21 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 if (not usage['unavailable'] and usage.get('streamWaitingReads') == '1'
                         and int(usage['counters']['stream_connections']) == 1):
                     overlap = {'waitingReads': 1, 'connections': 1}
+                    if probe is not None:
+                        overlap['nodeProcessTree'] = recovery.process_metrics(probe)
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46
                     break
-            if case == 'duplex':
+            if duplex_gate:
                 allowed.duplex_release.set()
             row = finish_call(client, process)
         finally:
-            if case == 'duplex':
+            if duplex_gate:
                 allowed.duplex_release.set()
             process.close()
     else:
         row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+    elapsed = time.monotonic_ns() - started if cost_case else None
     if case == 'mail-write-deadline':
         allowed.drain_write.set()
     response = row['response']
@@ -166,7 +182,8 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
+                                                 time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
+                                                 page_size=128, record_limit=record_limit)
             write_json(output / (case + '-failed-journal.json'), journal)
         require(matches, 'java-socket-outcome-' + case)
         if case in ('duplex', 'mail-read-close'):
@@ -187,9 +204,16 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
                    'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
+    if cost_case:
+        require(cost_before is not None and elapsed > 0 and
+                (not held_cost or overlap is not None and 'nodeProcessTree' in overlap),
+                'java-scheduler-cost-real-observation-' + case)
+        observation['cost'] = {'retainedApplicationBytes': 32768, 'clientElapsedNanos': elapsed,
+                               'before': cost_before, 'after': recovery.process_metrics(probe)}
     if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
-                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
+                                             time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
+                                             page_size=128, record_limit=record_limit)
         committed = [event['operation'] for event in journal['events']
                      if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
         if resolved:
@@ -213,7 +237,11 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
             observation['originalStreamEvents'] = journal['events']
         if case in ('mail-missing', 'mail-revoked'):
             require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
+        if cost_case:
+            expected_operations = ['connect', 'write', 'read', 'close'] if held_cost else []
+            require(committed == expected_operations, 'java-scheduler-cost-original-operations-' + case)
         observation['committedStreamOperations'] = committed
+        observation['streamAuditCoverage'] = journal['coverage']
     if overlap is not None:
         observation['duplex' if case == 'duplex' else 'pendingRead'] = overlap
     if case == 'mail-write-deadline':
@@ -222,12 +250,13 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     return observation
 
 
-def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False):
+def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False, recovery_artifact=None):
     output = fresh(output)
     require(not write_pressure or published_mail and not hostname, 'java-socket-mail-pressure-profile')
     # The general workload retains its original lifetime transfer limit. The
     # separately installed peer can fill the Linux send queue before expiry.
     transfer_bytes = 65536 if write_pressure else 16384
+    require(recovery_artifact is None or published_mail, 'java-socket-mail-recovery-profile')
     component = identity(artifact / 'component.wasm')
     profile = read_json(artifact / 'java-socket-profile.json')
     require(profile['profile'] == fixture.PROFILE and profile['implicitGrant'] is False
@@ -242,9 +271,18 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
     with tempfile.TemporaryDirectory(prefix='lsf-standard-java-socket-') as name, owned_cancellation() as cancellation, ExitStack() as owners:
         work = Path(name)
         signed = work / 'signed'
-        subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True, capture_output=True, timeout=90)
-        package = signed / 'my-greeting'
-        deployment = tenants.scoped_deployment(read_json(package / 'deployment.json'), 'examples')
+        if recovery_artifact is None:
+            signing = ['demo-sign-neutral-resources', signed, artifact]
+        else:
+            signing = ['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact]
+        subprocess.run([signer, *signing], check=True, capture_output=True, timeout=90)
+        if recovery_artifact is None:
+            package = signed / 'my-greeting'
+            deployment = tenants.scoped_deployment(read_json(package / 'deployment.json'), 'examples')
+        else:
+            package = signed / read_json(artifact / 'deployment.json')['metadata']['name']
+            deployment = read_json(package / 'deployment.json')
+            require(deployment == read_json(artifact / 'deployment.json'), 'java-mail-exact-primary-manifest')
         service = deployment['spec']['service']
         require(deployment['spec']['resources']['outboundRequests'] == (2 if hostname else 1),
                 'java-socket-original-outbound-budget')
@@ -266,7 +304,16 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         publication = released['data']['operation']['publication']['id']
         prepare(client, publication, 'examples', component, output)
         target = deploy(client, manifest, publication)
-        target = tenants.install_grants(client, node, manifest, publication, target, list(CLOCKS), 'java', 'examples')
+        foreign = probe = None
+        observations = {}
+        if recovery_artifact is None:
+            target = tenants.install_grants(client, node, manifest, publication, target, list(CLOCKS), 'java', 'examples')
+        else:
+            target = recovery.primary_clocks(client, node, manifest, publication, target)
+            foreign = recovery.JavaResourceService(client, node, work, output, signed, recovery_artifact,
+                                                   {'component': component, 'publication': publication})
+            probe = Probe(node, file_identity(binary))
+            observations['idleBeforeCalls'] = recovery.process_metrics(probe)
         target = _grant(client, node, manifest, publication, target, 'examples', capability=ACTIVATION,
                         name='activation', profile='activation-owned-v1', kind='clock', operations=OPERATIONS,
                         service='activation-host')
@@ -275,11 +322,13 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
 
         unknown_outcomes = 0
 
+        record_limit = read_json(config)['audit']['records']
+
         def observe(case, port, expected=None, events=(), *, unknown=0):
             nonlocal unknown_outcomes
             unknown_outcomes += unknown
             rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events),
-                               output, unknown_outcomes))
+                               output, unknown_outcomes, probe, record_limit))
 
         scope = 'mail-' if published_mail else 'named-' if hostname else ''
         observe(scope + 'missing', allowed.port)
@@ -289,23 +338,35 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         if write_pressure:
             observe('mail-write-deadline', allowed.port, [{'ok': 'Angus closed pending write'}],
                     ['connected', 'mail-write-prefix', 'mail-write-closed'], unknown=1)
+            if foreign:
+                foreign.resource_case((allowed, alternate), 'after-angus-write-deadline', 'independent')
+                foreign.resource_case((allowed, alternate), 'trap-before-fresh-write', 'trap')
             observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif published_mail:
+            if foreign:
+                for mode, wire in fixture.COST_CASES.items():
+                    observe('mail-' + mode, allowed.port, [{'ok': fixture.COST_VALUE}], wire)
             observe('mail-echo', allowed.port, [{'ok': 'echoed'}], echo)
             observe('mail-denied', alternate.port,
                     [{'err': 'java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('mail-lost', allowed.port, [{'err': 'java.io.EOFException/missing reply'}],
                     ['connected', 'mail-request-0150ff0d', 'mail-reply-lost'])
+            if foreign:
+                foreign.resource_case((allowed, alternate), 'after-peer-reply-loss', 'text')
             observe('mail-write-budget', allowed.port,
                     [{'err': 'java.net.SocketException/write: Exhausted, confirmed bytes 0, possible effects false'}],
                     ['connected', 'mail-write-budget-eof'])
             observe('mail-read-close', allowed.port, [{'ok': 'sibling closed pending read'}],
                     ['connected', 'mail-read-held', 'mail-read-closed'], unknown=1)
+            if foreign:
+                foreign.resource_case((allowed, alternate), 'after-pending-read-close', 'independent')
+                foreign.resource_case((allowed, alternate), 'trap-before-fresh-read', 'trap')
             observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif hostname:
             denied = [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}]
             observe('named', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('numeric-alias', allowed.port, denied)
+            observe('factory-denied', allowed.port, denied)
             observe('named-alias', allowed.port, denied)
             observe('address-untimed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('address-timed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
@@ -317,6 +378,11 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
             observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
+            for case in fixture.FACTORY_EXCHANGES:
+                observe(case, allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('factory-local-address', allowed.port, [{'err': 'socket The provider selects the local TCP endpoint'}])
+            observe('factory-listener', allowed.port, [{'err': 'socket Listening sockets are unavailable in the TCP client profile'}])
+            observe('factory-options', allowed.port, [{'ok': 'provider owns local endpoint and buffers'}])
             observe('values', allowed.port, [{'ok': 'numeric addresses and factory permission'}])
             observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
@@ -327,6 +393,10 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
             observe('fresh', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
         operator('revoke', arguments)
         observe(scope + 'revoked', allowed.port)
+        if foreign:
+            foreign.resource_case((allowed, alternate), 'after-primary-revocation', 'binary')
+            observations['foreignRecovery'] = foreign.finish()
+            observations['idleAfterForeignRemoval'] = recovery.process_metrics(probe)
         delete_all(client, [target['name']])
         stop(client, node)
         shutdown = stopped_record(node)
@@ -334,7 +404,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
     record = {'status': 'passed', 'component': component, 'componentBytes': (artifact / 'component.wasm').stat().st_size,
               'profile': profile, 'native': {path.name: identity(path) for path in (cli, binary, signer)},
               'cases': rows, 'permittedContacts': allowed.events.count('connected'), 'alternateContacts': len(alternate.events),
-              'maximumTransferBytes': transfer_bytes, 'cleanShutdown': True}
+              'maximumTransferBytes': transfer_bytes, 'cleanShutdown': True, **observations}
     write_json(output / 'result.json', record)
     return record
 
@@ -368,8 +438,10 @@ def main():
     mail = build(mail_project, output / 'mail-authoring', args.native / 'capsule_contracts', args.native / 'package',
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
                  read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
-    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True)
-    pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True, write_pressure=True)
+    resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
+    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource)
+    pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True,
+                       write_pressure=True, recovery_artifact=resource)
     for case, stock in reference['cases'].items():
         check = {'values': result, 'write-deadline': pressure}.get(case, mail_result)
         label = 'values' if case == 'values' else 'mail-' + case
@@ -379,6 +451,14 @@ def main():
     write_json(output / 'node/published-mail-reference.json', reference)
     write_json(output / 'node/hostname.json', named)
     write_json(output / 'node/stock-hostnames.json', fixture.stock_hostnames())
+    factories = fixture.stock_factories()
+    factory_rows = {row['case']: row for row in result['cases'] if row['case'] in fixture.FACTORY_EXCHANGES}
+    wire = []
+    for case, stock_value in factories['results'].items():
+        require(factory_rows[case]['result'] == [{'ok': stock_value}], 'java-factory-stock-and-signed-' + case)
+        wire.extend(factory_rows[case]['peerEvents'])
+    require(wire == factories['peerEvents'], 'java-factory-stock-and-signed-wire')
+    write_json(output / 'node/stock-factories.json', factories)
     print(result['status'])
 
 
