@@ -7,10 +7,11 @@ from tools import guest_compatibility as compatibility
 from tools.dev_workflow.common import DevError, decode, encode, digest, require, validate_link_diagnostic
 from tools.rust_capsule_project import ROOT, inventory, read_file, read_json, write_json
 
+RETENTION_SOURCE = "wit/platform/payload-retention/package.wit"
 RECIPE = ("tools/guest_compatibility.py", "tools/guest_compatibility_build.py",
           "tools/dev_workflow/common.py", "tools/dev_workflow/transaction_binding.py",
           "wit/host-abi-phase3-v4.json", "wit/host-abi-phase4-v1.json",
-          "sdk/profile/transaction-requirements-v1.json")
+          "sdk/profile/transaction-requirements-v1.json", RETENTION_SOURCE)
 
 DEFAULT_PROFILE = "lsf-host-abi-phase3-v4"
 HOST_MANIFESTS = {
@@ -27,28 +28,42 @@ V5_INTERFACES = frozenset({
 TRANSACTION_INTERFACES = frozenset({"latent:state/key-value@0.2.0", "latent:intents/staging@0.1.0"})
 TRANSACTION_STATE = "latent:state/key-value@0.2.0"
 TRANSACTION_DESCRIPTIVE_HTTP = "latent:http/client@0.2.0"
+TRANSACTION_LOCAL_BLOB = "latent:blob/blob@0.2.0"
+TRANSACTION_RESULT_RETENTION = "latent:payloads/retention@0.1.0"
 
 
 def preparation_host(host: dict, declared: dict) -> tuple[dict, list[str]]:
-    """Mirror the native Phase 4 descriptive HTTP exception without granting it.
+    """Mirror the native Phase 4 preparation companions without granting them.
 
-    The original ABI manifest and its digest remain unchanged. The selected
-    native validator recognizes this one existing signature only for a state
-    transaction and separately requires a zero outbound-request budget.
+    The frozen ABI and its digest remain unchanged. The native validator
+    separately checks the transaction budget and installed provider authority.
     """
     imports = declared.get("imports")
     require(isinstance(imports, (list, dict)), "compatibility-declared-imports")
-    if (host.get("id") != "lsf-host-abi-phase4-v1" or TRANSACTION_STATE not in imports
-            or TRANSACTION_DESCRIPTIVE_HTTP not in imports):
+    if host.get("id") != "lsf-host-abi-phase4-v1" or TRANSACTION_STATE not in imports:
         return host, []
-    previous = host_manifest(DEFAULT_PROFILE)
-    rows = [row for row in previous["interfaces"] if row["interface"] == TRANSACTION_DESCRIPTIVE_HTTP]
-    require(len(rows) == 1 and not any(row["interface"] == TRANSACTION_DESCRIPTIVE_HTTP
-                                     for row in host["interfaces"]), "compatibility-transaction-http-signature")
-    row = rows[0]
-    require(digest(read_file(ROOT / row["source"])) == row["sourceSha256"],
-            "compatibility-transaction-http-source-drift")
-    return {**host, "interfaces": [*host["interfaces"], row]}, [TRANSACTION_DESCRIPTIVE_HTTP]
+    supplemental = [name for name in (TRANSACTION_DESCRIPTIVE_HTTP, TRANSACTION_LOCAL_BLOB)
+                    if name in imports]
+    rows = []
+    if supplemental:
+        previous = host_manifest(DEFAULT_PROFILE)
+        for name in supplemental:
+            matches = [row for row in previous["interfaces"] if row["interface"] == name]
+            kind = "http" if name == TRANSACTION_DESCRIPTIVE_HTTP else "local-blob"
+            require(len(matches) == 1 and not any(row["interface"] == name for row in host["interfaces"]),
+                    f"compatibility-transaction-{kind}-signature")
+            row = matches[0]
+            require(digest(read_file(ROOT / row["source"])) == row["sourceSha256"],
+                    f"compatibility-transaction-{kind}-source-drift")
+            rows.append(row)
+    if TRANSACTION_RESULT_RETENTION in imports:
+        require(TRANSACTION_LOCAL_BLOB in imports, "compatibility-transaction-local-blob-import-required")
+        require(digest(read_file(ROOT / RETENTION_SOURCE)) ==
+                "sha256:c7c71f5272f76ec4ac76244d6d8c691cf356d7dbd033bdaedfd99484e1b30ceb",
+                "compatibility-transaction-result-retention-source-drift")
+        supplemental.append(TRANSACTION_RESULT_RETENTION)
+        rows.append({"interface": TRANSACTION_RESULT_RETENTION})
+    return ({**host, "interfaces": [*host["interfaces"], *rows]}, supplemental) if rows else (host, [])
 
 
 def host_abi(files: dict[str, bytes] | None = None) -> dict:

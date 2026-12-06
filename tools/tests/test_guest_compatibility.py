@@ -152,6 +152,31 @@ class CompatibilityReport(unittest.TestCase):
 
 
 class FinalComponentInspection(unittest.TestCase):
+    def test_transaction_retention_requires_the_exact_local_blob_companion(self):
+        profile = 'lsf-host-abi-phase4-v1'
+        host = build.host_manifest(profile)
+        state = build.TRANSACTION_STATE
+        blob = build.TRANSACTION_LOCAL_BLOB
+        retention = build.TRANSACTION_RESULT_RETENTION
+        declared = {'imports': [state, blob, retention], 'exports': ['examples:hello/service@1.0.0']}
+
+        class Commands:
+            def run(self, *args):
+                return encode(graph(imports=(state, blob, retention)))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            (output / 'component.wasm').write_bytes(b'component')
+            result = build.inspect(Commands(), Path('wasm-tools'), output, declared, host_abi_profile=profile)
+            self.assertEqual(result['hostAbiDigest'], digest(encode(host)))
+            self.assertEqual(result['descriptivePreparationImports'], [blob, retention])
+            self.assertEqual([item['classification'] for item in result['findings']], ['unresolved-behavior'])
+
+        with self.assertRaisesRegex(DevError, 'local-blob-import-required'):
+            build.preparation_host(host, {'imports': [state, retention]})
+        self.assertEqual(build.preparation_host(host, {'imports': [state, blob]})[1], [blob])
+        self.assertEqual(build.preparation_host(host, {'imports': [blob, retention]}), (host, []))
+
     def test_transaction_http_preparation_is_descriptive_and_exact(self):
         host = build.host_manifest('lsf-host-abi-phase4-v1')
         original = copy.deepcopy(host)

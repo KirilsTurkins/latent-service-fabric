@@ -333,14 +333,21 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
         raise ValueError("dependency patches and replacements cannot override the pinned SDK")
     expected = {"wit-bindgen": "=" + pins["toolchain"]["rust"]["dependencies"]["wit-bindgen"],
                 "latent-guest": {"path": "vendor/lsf/sdk/rust-guest"}}
+    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
+    if not isinstance(maintained, dict):
+        raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     if pins["template"]["name"] == "transactional-aggregate":
-        expected["latent-guest"]["features"] = ["transaction"]
+        sdk = maintained.get("latent-guest")
+        selected = sdk.get("features") if isinstance(sdk, dict) else None
+        features = ["transaction"]
+        if isinstance(selected, list) and "result-payload" in selected:
+            features.append("result-payload")
+        expected["latent-guest"]["features"] = features
     if standard.has_logging(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append('standard-logging')
     if standard.has_tcp(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append(standard.tcp_feature(runtime_profile))
-    maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
-    if (not isinstance(maintained, dict) or any(maintained.get(name) != value for name, value in expected.items())
+    if (any(maintained.get(name) != value for name, value in expected.items())
             or not captured and maintained != expected):
         raise ValueError("guest SDK and binding generator dependencies must match the pinned authoring recipe")
     # Other registry dependencies are allowed with exact direct versions and a
