@@ -14,6 +14,38 @@
 #include "socket-select.h"
 #endif
 
+#ifdef LSF_C_GUEST_TLS
+#include "tls-transfer.h"
+
+static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_t *error) {
+    const unsigned char *data = input->ptr;
+    unsigned port = 0;
+    size_t i = 2;
+    if (input->len < 3 || input->len > 4096 || (data[1] != '2' && data[1] != '3'))
+        goto invalid;
+    while (i < input->len && i < 7 && data[i] >= '0' && data[i] <= '9')
+        port = port * 10 + data[i++] - '0';
+    if (!port || port > 65535 || i == input->len || data[i++] != '\n') goto invalid;
+    size_t start = i;
+    while (i < input->len && data[i] != '\n') ++i;
+    char pin[64];
+    if (i - start != 52 || i == input->len || memcmp(data + start, "sha256//", 8))
+        goto invalid;
+    memcpy(pin, data + start, i - start);
+    pin[i - start] = '\0';
+    if (++i == input->len) goto invalid;
+    struct tls_response response = tls_fetch(port, data[1] == '3', pin, data + i, input->len - i, NULL);
+    char summary[64];
+    snprintf(summary, sizeof(summary), "curl-%d/http-%ld/%.*s", (int)response.code,
+             response.status, (int)response.body_size, response.body);
+    probe_string_dup(response.code == CURLE_OK ? value : error, summary);
+    return response.code == CURLE_OK;
+invalid:
+    probe_string_dup(error, "invalid-tls-input");
+    return false;
+}
+#endif
+
 struct body {
     char bytes[32];
     size_t length;
@@ -59,6 +91,13 @@ static CURLcode multi_transfer(CURL *easy) {
 
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value,
                                         probe_string_t *error) {
+#ifdef LSF_C_GUEST_TLS
+    if (input->len && input->ptr[0] == '!') {
+        bool ok = tls_case(input, value, error);
+        probe_string_free(input);
+        return ok;
+    }
+#endif
     unsigned port = 0;
     char mode = input->len ? (char)input->ptr[0] : 0;
     size_t start = 1;

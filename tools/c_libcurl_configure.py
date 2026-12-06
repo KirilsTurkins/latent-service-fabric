@@ -16,27 +16,28 @@ from tools.phase2_operator_process import require
 from tools.rust_capsule_project import ROOT, digest, read_file
 
 
-def extract(archive: Path, output: Path) -> Path:
-    raw = read_file(archive, 4 * 1024 * 1024)
-    if digest(raw) != fixture.ARCHIVE:
+def extract(archive: Path, output: Path, *, release=fixture.RELEASE, archive_digest=fixture.ARCHIVE,
+            archive_bytes=4 * 1024 * 1024, source_bytes=32 * 1024 * 1024) -> Path:
+    raw = read_file(archive, archive_bytes)
+    if digest(raw) != archive_digest:
         raise ValueError('c-libcurl-release-changed')
     output.mkdir(mode=0o700)
-    with tarfile.open(fileobj=io.BytesIO(raw), mode='r:xz') as source:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode='r:*') as source:
         members = source.getmembers()
-        if len(members) > 5000 or sum(member.size for member in members) > 32 * 1024 * 1024:
+        if len(members) > 5000 or sum(member.size for member in members) > source_bytes:
             raise ValueError('c-libcurl-release-extraction-limit')
         seen = set()
         for member in members:
             path = PurePosixPath(member.name)
-            if (not path.parts or path.parts[0] != fixture.RELEASE or '..' in path.parts
+            if (not path.parts or path.parts[0] != release or '..' in path.parts
                     or path in seen or not (member.isfile() or member.isdir())):
                 raise ValueError('c-libcurl-unexpected-release-entry')
             seen.add(path)
         source.extractall(output, members=members, filter='data')
-    return output / fixture.RELEASE
+    return output / release
 
 
-def configure(archive: Path, project: Path, work: Path, installed: dict[str, Path], *, smtp=False) -> Path:
+def configure(archive: Path, project: Path, work: Path, installed: dict[str, Path], *, smtp=False, tls_prefix: Path | None = None) -> Path:
     source = extract(archive, work / 'release')
     kit = feature_detection.prepare(project, work / 'feature-kit', installed=installed)
     expected = digest(read_file(kit / 'feature-probes.json', 65536))
@@ -60,6 +61,8 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
     for system in ('/bin', '/lib', '/lib64'):
         if Path(system).exists():
             command.extend(('--ro-bind', str(Path(system).resolve()), system))
+    if tls_prefix is not None:
+        command.extend(('--ro-bind', str(tls_prefix.resolve(strict=True)), '/mbedtls'))
     command += [*mounts, '--ro-bind', str(source), '/curl', '--ro-bind', str(ROOT), '/repo',
                 '--ro-bind', str(project), '/project', '--ro-bind', str(kit), '/kit',
                 '--ro-bind', str(zig.parent), '/zig', '--ro-bind', str(validator), '/wasm-tools',
@@ -75,9 +78,16 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
                 '-DLSF_C_FEATURE_EXPECT=' + expected, '-DLSF_C_FEATURE_PYTHON=' + interpreter,
                 '-DBUILD_STATIC_LIBS=ON']
     disabled = ('BUILD_SHARED_LIBS', 'BUILD_CURL_EXE', 'BUILD_TESTING', 'BUILD_EXAMPLES',
-                'BUILD_LIBCURL_DOCS', 'BUILD_MISC_DOCS', 'CURL_ENABLE_SSL', 'CURL_USE_LIBPSL',
+                'BUILD_LIBCURL_DOCS', 'BUILD_MISC_DOCS', 'CURL_USE_LIBPSL',
                 'CURL_USE_LIBSSH2', 'CURL_ZLIB', 'CURL_BROTLI', 'CURL_ZSTD',
                 'ENABLE_THREADED_RESOLVER', 'ENABLE_ARES')
+    if tls_prefix is None:
+        disabled += ('CURL_ENABLE_SSL',)
+    else:
+        # The stream profile has no filesystem for canonicalizing a TLS session
+        # cache's path. libcurl accepts in-memory CA data without realpath.
+        disabled += ('HAVE_REALPATH',)
+        command += mbedtls_options(Path('/mbedtls'))
     command.extend('-D' + option + '=OFF' for option in disabled)
     # The named-address qualification also uses upstream's SMTP upload path.
     omitted = ('ALTSVC', 'COOKIES', 'DICT', 'FILE', 'FORM_API', 'FTP', 'GOPHER', 'HSTS',
@@ -94,7 +104,16 @@ def configure(archive: Path, project: Path, work: Path, installed: dict[str, Pat
     return build
 
 
-def build_reference(source, work, program):
+def mbedtls_options(prefix):
+    return ['-DCURL_ENABLE_SSL=ON', '-DCURL_USE_MBEDTLS=ON', '-DCURL_USE_OPENSSL=OFF',
+            '-DMBEDTLS_INCLUDE_DIR=' + str(prefix / 'include'),
+            '-DMBEDTLS_LIBRARY=' + str(prefix / 'lib/libmbedtls.a'),
+            '-DMBEDX509_LIBRARY=' + str(prefix / 'lib/libmbedx509.a'),
+            '-DMBEDCRYPTO_LIBRARY=' + str(prefix / 'lib/libmbedcrypto.a'),
+            '-DCURL_CA_BUNDLE=none', '-DCURL_CA_PATH=none', '-DCURL_CA_FALLBACK=OFF']
+
+
+def build_reference(source, work, program, *, tls_prefix=None):
     """Link one ordinary client against the native build of the captured libcurl release."""
     work.mkdir(mode=0o700)
     build = work / 'build'
@@ -111,12 +130,18 @@ def build_reference(source, work, program):
         require(result.returncode == 0, 'libcurl-stock-' + label)
         return result.stdout
 
+    tls_options, tls_link = [], []
+    if tls_prefix is not None:
+        disabled = tuple(option for option in disabled if option != 'CURL_ENABLE_SSL')
+        tls_options = mbedtls_options(tls_prefix)
+        tls_link = ['-I', tls_prefix / 'include', ROOT / 'sdk/c-guest/ports/mbedtls/platform.c',
+                    '-L', tls_prefix / 'lib', '-lmbedtls', '-lmbedx509', '-lmbedcrypto', '-leverest', '-lp256m']
     invoke('configure', ['cmake', '-G', 'Ninja', '-S', source, '-B', build, '-DBUILD_STATIC_LIBS=ON',
                          '-DCMAKE_BUILD_TYPE=Release', *['-D' + option + '=OFF' for option in disabled],
-                         '-DCURL_DISABLE_LDAP=ON', '-DCURL_DISABLE_LDAPS=ON'], 240)
+                         '-DCURL_DISABLE_LDAP=ON', '-DCURL_DISABLE_LDAPS=ON', *tls_options], 240)
     invoke('build', ['cmake', '--build', build, '--parallel', '3', '--target', 'libcurl_static'], 600)
     library = build / 'lib/libcurl.a'
     reference = work / program
-    invoke('link', ['cc', '-I', source / 'include', fixture / (program + '.c'), library,
+    invoke('link', ['cc', '-I', source / 'include', fixture / (program + '.c'), library, *tls_link,
                     '-lpthread', '-o', reference], 60)
     return reference, library, invoke

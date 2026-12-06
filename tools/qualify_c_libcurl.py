@@ -221,16 +221,48 @@ def main():
     for name in ('archive', 'native', 'zig', 'wit-bindgen', 'wasm-tools', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--named-ipv4', action='store_true', help='Qualify the optional address ABI and host resolver')
+    parser.add_argument('--guest-tls', type=Path, metavar='MBEDTLS_ARCHIVE',
+                        help='Build and qualify the named IPv4 client with the released guest TLS backend')
     args = parser.parse_args()
     output = fresh(args.output)
     installed = {'zig': args.zig, 'wit-bindgen': args.wit_bindgen, 'wasm-tools': args.wasm_tools}
-    project = c_libcurl_fixture.create(output / 'project', named_ipv4=args.named_ipv4)
-    configured = c_libcurl_configure.configure(args.archive, project, output, installed, smtp=args.named_ipv4)
-    selected = c_libcurl_fixture.capture(project, args.archive, configured)
+    tls_prefix = tls_dependencies = tls_receipt = None
+    named = args.named_ipv4 or args.guest_tls is not None
+    if args.guest_tls is not None:
+        from tools import c_libcurl_mbedtls
+        crypto_source = c_libcurl_mbedtls.extract(args.guest_tls, output / 'crypto-source')
+        crypto_work = output / 'wasm-crypto'
+        tls_prefix = c_libcurl_mbedtls.build(crypto_source, crypto_work, args.zig)
+        tls_dependencies, tls_receipt = c_libcurl_mbedtls.dependencies(args.guest_tls, crypto_work, output)
+    project = c_libcurl_fixture.create(output / 'project', named_ipv4=named, guest_tls=tls_prefix is not None)
+    configured = c_libcurl_configure.configure(args.archive, project, output, installed, smtp=named, tls_prefix=tls_prefix)
+    selected = c_libcurl_fixture.capture(project, args.archive, configured, tls_dependencies=tls_dependencies)
+    if tls_receipt is not None:
+        selected['guestTls'] = tls_receipt
     write_json(output / 'release-selection.json', selected)
     artifact = c_capsule_build.build(project, output / 'authoring', args.native / 'capsule_contracts',
                                      args.native / 'package', SOURCE, installed=installed)
-    if args.named_ipv4:
+    if args.guest_tls is not None:
+        from tools import c_libcurl_https
+        from tools.c_libcurl_named_ipv4 import execute_named
+        stock_crypto = c_libcurl_mbedtls.build(crypto_source, output / 'native-crypto')
+        require(file_identity(stock_crypto / 'include/mbedtls/mbedtls_config.h')['sha256'] ==
+                tls_receipt['generatedConfiguration'], 'c-libcurl-same-native-and-guest-tls-configuration')
+        binary, library, _ = c_libcurl_configure.build_reference(output / 'release' / c_libcurl_fixture.RELEASE,
+            output / 'stock-https', 'tls-reference', tls_prefix=stock_crypto)
+        with tempfile.TemporaryDirectory(prefix='lsf-curl-https-peer-') as private:
+            materials = c_libcurl_https.materials(Path(private))
+            stock = c_libcurl_https.stock_cases(binary, materials)
+            result = execute_named(artifact, args.native, output, tls_materials=materials)
+        observed = {row['case']: row for row in result['cases']}
+        for row in stock:
+            guest = observed[row['case']]
+            require(row['value'] == next(iter(guest['value'][0].values()))
+                    and row['peer']['authenticatedRequest'] == guest['peer']['authenticatedRequest'],
+                    'c-libcurl-https-stock-guest-agreement')
+        result['nativeHttpsReference'] = {'binary': file_identity(binary), 'libcurl': file_identity(library),
+                                          'cases': stock}
+    elif args.named_ipv4:
         from tools.c_libcurl_named_ipv4 import execute_named
         from tools.c_libcurl_smtp import native_reference
         result = execute_named(artifact, args.native, output)

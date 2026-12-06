@@ -20,6 +20,7 @@ SDK = ROOT / "sdk/c-guest"
 CAPABILITIES = ("blob", "callee", "events", "http", "metrics", "random", "secrets", "service", "streaming")
 
 MAX_LINK_RESPONSE_BYTES = 1024 * 1024
+MAX_DEPENDENCY_SOURCE_BYTES = 512 * 1024
 
 
 def _link_response_bytes(paths: list[Path]) -> bytes:
@@ -409,13 +410,16 @@ class Compiler:
             raise ValueError('c-embed-directories-require-bounded-c23-selection')
         if not sources or len(sources) > MAX_SOURCE_UNITS:
             raise ValueError(f"C source count must be between 1 and {MAX_SOURCE_UNITS}")
-        if any(path.is_symlink() or not path.is_file() or path.stat().st_size > 262144 for path in sources):
-            raise ValueError("invalid or oversized C source")
         if (not isinstance(dependency_sources, tuple) or len(set(dependency_sources)) != len(dependency_sources)
                 or any(path not in sources or path.resolve().is_relative_to(self.sdk.resolve())
                        for path in dependency_sources)
                 or (dependency_sources and self.isolation is None)):
             raise ValueError('C dependency sources require a distinct captured non-SDK source selection')
+        captured = set(dependency_sources)
+        for path in sources:
+            limit = MAX_DEPENDENCY_SOURCE_BYTES if path in captured else 256 * 1024
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+                raise ValueError("invalid or oversized C source")
         if isinstance(memory_bytes, bool) or memory_bytes < 2 * 1024 * 1024 or memory_bytes > 64 * 1024 * 1024 or memory_bytes % 65536:
             raise ValueError("C memory ceiling must be page-aligned and between 2 and 64 MiB")
         generated, lock = generate(self.run, wit_source, world, destination, self.platform,
@@ -471,6 +475,10 @@ class Compiler:
             # The cooperative verifier still checks the full code and data
             # within its existing 1 MiB preimage envelope.
             command.append('-Wl,--strip-debug')
+        if runtime_profile == standard_facilities.NAMED_IPV4_PROFILE:
+            # Keep loops in the emitted client under the cooperative verifier's
+            # instruction bound. Preserve the ordinary optimizer and inlining.
+            command.append('-fno-unroll-loops')
         thread_flags = []
         if threaded:
             # The post-link template-copy body is deliberately opaque to its
@@ -526,7 +534,7 @@ class Compiler:
         if dependency_sources:
             # Captured third-party source keeps visible warnings, without
             # imposing the SDK/application's warning-as-error policy on it.
-            # Fresh objects use the same target, O2, headers and thread ABI;
+            # Fresh objects use the same target, optimization, headers and thread ABI;
             # this does not admit opaque archives or caller-provided flags.
             link_inputs = [*([header_object] if header_object else []), *sources, *static_libraries, generated / 'probe.c', generated / 'probe_component_type.o']
             if trap:
@@ -534,6 +542,7 @@ class Compiler:
             options = self.translation_options(command, link_inputs)
             options.remove('-Werror')
             rows, replacements, total = [], {}, 0
+            object_budget = (8 if len(dependency_sources) > 256 else 4) * 1024 * 1024
             for ordinal, source in enumerate(dependency_sources):
                 target = destination / f'dependency-{ordinal:04}.o'
                 if target.exists() or target.is_symlink():
@@ -541,9 +550,9 @@ class Compiler:
                 self.run('zig', *options, '-c', str(source), '-o', str(target))
                 identity = file_identity(target, target.name, 4 * 1024 * 1024)
                 total += identity['size']
-                if total > 4 * 1024 * 1024:
+                if total > object_budget:
                     raise ValueError('C dependency object byte limit exceeded')
-                rows.append({'source': file_identity(source, source.name, 262144), 'object': identity})
+                rows.append({'source': file_identity(source, source.name, MAX_DEPENDENCY_SOURCE_BYTES), 'object': identity})
                 replacements[str(source)] = str(target)
                 dependency_objects.append(target)
             command = [replacements.get(value, value) for value in command]

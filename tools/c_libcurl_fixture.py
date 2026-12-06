@@ -11,7 +11,7 @@ RELEASE = 'curl-8.23.0'
 ARCHIVE = 'sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5'
 
 
-def compile_inputs(configured, *, named_ipv4=False):
+def compile_inputs(configured, *, named_ipv4=False, guest_tls=False):
     commands = read_json(configured / 'compile_commands.json')
     sources = []
     flags = {'-DBUILDING_LIBCURL', '-DCURL_HIDDEN_SYMBOLS', '-DHAVE_CONFIG_H',
@@ -26,6 +26,9 @@ def compile_inputs(configured, *, named_ipv4=False):
         if command[:3] != ['/zig/zig', 'cc', '--target=wasm32-wasi'] or {
                 flag for flag in command if flag.startswith(('-D', '-I'))} != flags:
             raise ValueError('c-libcurl-upstream-compile-selection')
+        systems = [command[i + 1] for i, flag in enumerate(command[:-1]) if flag == '-isystem']
+        if systems != (['/mbedtls/include'] if guest_tls else []):
+            raise ValueError('c-libcurl-upstream-system-headers')
         forced = [command[i + 1] for i, flag in enumerate(command[:-1]) if flag == '-include']
         expected = ['/project/vendor/lsf/sdk/c-guest/' + standard_facilities.NAMED_IPV4_HEADER] if named_ipv4 else []
         if forced != expected:
@@ -36,9 +39,10 @@ def compile_inputs(configured, *, named_ipv4=False):
     return sources
 
 
-def create(project: Path, *, named_ipv4=False) -> Path:
+def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
     runtime = (standard_facilities.NAMED_IPV4_PROFILE if named_ipv4 else standard_facilities.NONBLOCKING_STDIO_PROFILE)
-    project = c_capsule_project.create(project, 'greeting', threading_profile=threading.PROFILE,
+    project = c_capsule_project.create(project, 'greeting', threading_profile=(
+        threading.LARGE_LIBRARY_PROFILE if guest_tls else threading.PROFILE),
                                        header_profile=closed_headers.PROFILE, runtime_profile=runtime)
     cfg = read_json(project / 'capsule-project.json')
     cfg['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000,
@@ -46,12 +50,14 @@ def create(project: Path, *, named_ipv4=False) -> Path:
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
     headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'socket-select.h')
+    if guest_tls:
+        headers += ('tls-transfer.h',)
     for header in headers:
         (project / 'src' / header).write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl' / header))
     return project
 
 
-def capture(project: Path, archive: Path, configured: Path) -> dict:
+def capture(project: Path, archive: Path, configured: Path, *, tls_dependencies=None) -> dict:
     header = configured / 'lib/curl_config.h'
     configuration = read_file(header, 256 * 1024)
     for symbol in ('HAVE_SOCKET', 'HAVE_FCNTL_O_NONBLOCK', 'HAVE_GETADDRINFO', 'HAVE_POLL', 'HAVE_THREADS_POSIX'):
@@ -64,7 +70,11 @@ def capture(project: Path, archive: Path, configured: Path) -> dict:
     runtime = standard_facilities.selected_profile(read_json(project / 'capsule-project.json'))
     if runtime not in (standard_facilities.NAMED_IPV4_PROFILE, standard_facilities.NONBLOCKING_STDIO_PROFILE):
         raise ValueError('c-libcurl-stream-profile')
-    sources = compile_inputs(configured, named_ipv4=runtime == standard_facilities.NAMED_IPV4_PROFILE)
+    with_tls = tls_dependencies is not None
+    if with_tls != (b'#define USE_MBEDTLS 1' in configuration.splitlines()):
+        raise ValueError('c-libcurl-guest-tls-configuration')
+    sources = compile_inputs(configured, named_ipv4=runtime == standard_facilities.NAMED_IPV4_PROFILE,
+                             guest_tls=with_tls)
     declarations = [
         {'id': 'curl/libcurl/8.23.0', 'role': 'application', 'format': 'tar', 'mount': 'dependencies/curl',
          'source': {'path': str(archive)}, 'dependencies': ['curl/config/8.23.0'],
@@ -75,6 +85,9 @@ def capture(project: Path, archive: Path, configured: Path) -> dict:
         {'id': 'curl/config/8.23.0', 'role': 'resource', 'format': 'file',
          'mount': 'dependencies/config/curl_config.h', 'source': {'path': str(header)}, 'dependencies': [],
          'metadata': {'includeDirectories': ['.'], 'license': 'curl'}}]
+    if with_tls:
+        declarations[0]['dependencies'].append(tls_dependencies[0]['id'])
+        declarations += tls_dependencies
     (project / application_dependencies.MANIFEST).write_bytes(canonical({
         'formatVersion': 1, 'language': 'c', 'selection': {'target': 'wasm32-wasi', 'runtimeProfile': runtime},
         'nativeLocks': [], 'artifacts': declarations, 'transformations': []}) + b'\n')
