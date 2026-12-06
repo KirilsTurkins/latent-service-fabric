@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from threading import Event
 import time
 
 if __package__ in ('', None):
@@ -27,7 +28,7 @@ from tools.phase2_operator_process import require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.resource_tenant_node import require_denied_before_guest
-from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
+from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, finish_call, selected_revision, start_call
 from tools.rust_capsule_project import fresh, read_json
 
 BODY = b'qualified-body'
@@ -37,7 +38,7 @@ SOURCE = 'https://github.com/KirilsTurkins/latent-service-fabric'
 def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: bytes = BODY,
                   declared_length: int | None = None, await_timeout: bool = False,
                   listener=None, path='/status', location=None, authorization=False, hostname='127.0.0.1',
-                  callback_refusal=False) -> dict:
+                  callback_refusal=False, request_gate=None) -> dict:
     listener = peers[0] if listener is None else listener
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == [listener], 'c-libcurl-expected-peer')
@@ -51,6 +52,10 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
         auth = [line.partition(b':')[2].strip() for line in lines[1:]
                 if line.partition(b':')[0].lower() == b'authorization']
         require(auth == ([b'SDK-Fixture'] if authorization else []), 'c-libcurl-authorization-scope')
+        if request_gate is not None:
+            received, release = request_gate
+            received.set()
+            require(release.wait(5), 'c-libcurl-root-peer-release')
         received_at = time.monotonic()
         length = len(payload) if declared_length is None else declared_length
         if not await_timeout:
@@ -81,6 +86,36 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
 
+def root_result(*, joined):
+    admission = 'A/child-1' if joined else 'R/child-0'
+    return 'curl-000/http-200/bytes-04/body-1/owner-1/spawn-' + admission
+
+
+def held_root_call(client, invocation, argument, activation, pool, peers):
+    received, release = Event(), Event()
+    incoming = pool.submit(http_exchange, peers, path='/drain', payload=b'done', request_gate=(received, release))
+    process = start_call(client, invocation, 'greeting', 'greet', [argument], activation)
+    held = None
+    try:
+        until = min(client.deadline, time.monotonic() + 4)
+        while not received.wait(.01) and not process.owner.exited() and not incoming.done() and time.monotonic() < until:
+            pass
+        if received.is_set():
+            node = c_thread_runtime_node.usage(client, invocation, idle=False)['nodeUsage']
+            held = {'connections': int(node['counters']['stream_connections']),
+                    'owners': int(node['counters']['stream_owners']), 'invocationPending': not process.owner.exited()}
+        release.set()
+        row = finish_call(client, process)
+        wire = incoming.result(timeout=12)
+        write_json(client.evidence / (activation + '-peer.json'), {'whilePending': held, 'wire': wire})
+        require(held is not None and held['connections'] == 1 and held['owners'] >= 1 and held['invocationPending'],
+                'c-libcurl-accepted-worker-before-peer-reply')
+        return row, {**wire, 'whilePending': held}
+    finally:
+        release.set()
+        process.close()
+
+
 def stock_joined_root(binary, cases):
     from tools.build_process import run_bounded_result
     import os
@@ -93,7 +128,7 @@ def stock_joined_root(binary, cases):
         wire = incoming.result(timeout=12)
     value = process.stdout.decode('ascii').strip()
     signed = next(row for row in cases if row['case'] == 'joined-client-root')
-    require(process.returncode == 0 and value == 'drain-1' and signed['value'] == [{'ok': value}]
+    require(process.returncode == 0 and value == root_result(joined=True) and signed['value'] == [{'ok': value}]
             and signed['contacts'] == 1 and signed['peer']['responseBody'] == wire['responseBody'] == 'done',
             'c-libcurl-joined-pthread-root-reference')
     return {'value': value, 'peer': wire, 'executable': file_identity(binary)}
@@ -170,10 +205,15 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
                 client, node, work, output, signed, recovery_artifact,
                 {'component': component['sha256'], 'publication': publication})
 
-        def observe(label, mode, port, expected, peer=None, *, requests=1, memory_exhaustion=False):
+        def observe(label, mode, port, expected, peer=None, *, requests=1, memory_exhaustion=False, root_pool=None):
             require(1 <= requests <= target['budget']['outboundRequests'], 'c-libcurl-invocation-budget')
             invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': requests}}
-            row = call(client, invocation, 'greeting', 'greet', [mode + str(port)], 'curl-' + label)
+            argument, activation = mode + str(port), 'curl-' + label
+            if root_pool is None:
+                row = call(client, invocation, 'greeting', 'greet', [argument], activation)
+                seen = peer.result(timeout=12) if peer else None
+            else:
+                row, seen = held_root_call(client, invocation, argument, activation, root_pool, peers)
             response = row['response']
             use = response['data']['consumption']
             require(row['processReaped'] and response['outcomeKnown'], 'c-libcurl-original-result-' + label)
@@ -192,7 +232,6 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256']
                         and 0 < int(use['cpuFuel']) <= 1_000_000_000 and 0 < int(use['peakMemoryBytes']) <= 32*1024*1024,
                         'c-libcurl-original-client-result-' + label)
-            seen = peer.result(timeout=12) if peer else None
             if label == 'requested-timeout':
                 require(seen['requestLine'] == 'GET /status HTTP/1.1' and seen['status'] is None
                         and 1200000 <= int(use['wallTimeMicros']) < 5000000, 'c-libcurl-caller-timeout-after-request')
@@ -283,8 +322,7 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
                         peer.submit(c_libcurl_multi_http.exchange, peers, mode), requests=2)
             for label, mode, kind in (('joined-client-root', 'O', 'ok'), ('pending-client-root', 'N', 'ok'),
                                       ('pending-client-error-root', 'G', 'err')):
-                observe(label, mode, allowed, {kind: 'drain-1'},
-                        peer.submit(http_exchange, peers, path='/drain', payload=b'done'))
+                observe(label, mode, allowed, {kind: root_result(joined=mode == 'O')}, root_pool=peer)
             if recovery is not None:
                 recovery.observe(peers, 'foreign-after-pending-error-root', 'fresh', 'fresh:1')
             observe('fresh-easy', 'e', allowed, {'ok': 'easy-qualified-body'}, peer.submit(http_exchange, peers))

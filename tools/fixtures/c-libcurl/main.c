@@ -195,8 +195,8 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         char url[64];
         snprintf(url, sizeof(url), "http://127.0.0.1:%u/drain", port);
         probe_string_t *result = mode == 'G' ? error : value;
-        probe_string_dup(result, "drain-0");
-        if (!start_root_request(url, mode == 'O', &result->ptr[6])) {
+        probe_string_dup(result, ROOT_RESULT_TEMPLATE);
+        if (!start_root_request(url, mode == 'O', result->ptr)) {
             probe_string_free(result);
             probe_string_dup(error, "root-worker-refused");
             return false;
