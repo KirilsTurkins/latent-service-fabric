@@ -1,0 +1,384 @@
+{
+  "schemaVersion": "latent.c.libcurl-foreign-pthread-recovery.v1",
+  "observedOn": "2026-12-06",
+  "sourceCommit": "fb74bedba339d1413933913ecd95f91572c5ab19",
+  "qualification": "tools/qualify_c_libcurl.py",
+  "source": {
+    ".github/workflows/c-stream-authority.yml": {
+      "sha256": "sha256:fa790dce4db2547f78b834a5287663de3a24d515155e6d12155ecdb86dc53bfd",
+      "bytes": 18320
+    },
+    "apps/latentd/src/config/providers/http_streaming.rs": {
+      "sha256": "sha256:59c8dd416f9c5ca2312bded2de591374898c32eda6633299369f529cac272287",
+      "bytes": 5720
+    },
+    "apps/latentd/src/config/providers/scalar_aliases.rs": {
+      "sha256": "sha256:59f9b29c3e2cae2965c7450dbcea859892d4a3607cd8747d89e4a01cdb3dcb23",
+      "bytes": 7091
+    },
+    "apps/latentd/src/config/tests/providers/scalar_aliases.rs": {
+      "sha256": "sha256:5960b2e6e5e185822321c536675db4dd0fbe688ac59e5839c0443ecdbd23db0d",
+      "bytes": 11677
+    },
+    "apps/latentd/src/standalone/providers/runtime.rs": {
+      "sha256": "sha256:164a00e61c89fe5636b0ee7863b407995fe027efc4f1281fdaa9c79d608113aa",
+      "bytes": 31889
+    },
+    "crates/latent-policy/examples/capsule_authoring.rs": {
+      "sha256": "sha256:83fb20a10e52abe475a0b02a98ea67f8f83c8d4a6a94eebc44df0411bb7b999d",
+      "bytes": 9778
+    },
+    "crates/latent-policy/examples/capsule_authoring/mod.rs": {
+      "sha256": "sha256:ffb1f1c215cbf5473ef5e4bf791b1692e7fa80db7bd84049a48ee4364a958e7e",
+      "bytes": 16347
+    },
+    "docs/reference/standalone-providers.md": {
+      "sha256": "sha256:5965fe0bd4d3386e1c59917a9f51ee268940f0e5cf99abada2922fa4c4fda1e3",
+      "bytes": 24034
+    },
+    "schemas/node-providers.schema.json": {
+      "sha256": "sha256:47d08e4fa42b24d365f3dc5a7de78c5264fb1484bdb3766595ad548fd6fbe2b4",
+      "bytes": 18119
+    },
+    "tools/c_libcurl_tenant_recovery.py": {
+      "sha256": "sha256:0ba8d981d9040dd3874b0f471bd69e2f9370b6c5f1dfa50f0e50a8f281477bb4",
+      "bytes": 8824
+    },
+    "tools/c_thread_runtime_node.py": {
+      "sha256": "sha256:56d018b2c2187161703e862869a961fec7036d81f8c3fa10cad19d6bd7844e50",
+      "bytes": 59079
+    },
+    "tools/ci/contracts/workflows/c-stream-authority.yml/workflow.json": {
+      "sha256": "sha256:965eb180a5dd72e306e87f9f2eea2e8a6fb8d96ff3d0e5c5e18a50d7444b0f32",
+      "bytes": 5254
+    },
+    "tools/fixtures/c-libcurl/tenant-recovery.h": {
+      "sha256": "sha256:bb04d084dce6b2646f0809494a8ff058c4797a4c9b190e0abd7d6e8511423eb4",
+      "bytes": 643
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:db9a8df60b28fb54f9b20f22667a61fcc131451e05c0c01259a48332c70f8495",
+      "bytes": 23789
+    },
+    "tools/qualify_c_stream_authority.py": {
+      "sha256": "sha256:76572f1e6a051886a89b88a1c763c5e7a28027ba7edc57446d1a1b71e7c4614d",
+      "bytes": 18738
+    }
+  },
+  "nativeProducts": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    }
+  },
+  "release": {
+    "name": "libcurl",
+    "version": "8.23.0",
+    "source": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "compiledTranslationUnits": 195,
+    "lock": "sha256:124533974c598aab8867bb462fd662d270a246ff0393c3948f4f3075dc0fbc69"
+  },
+  "stockReferenceCases": [
+    "upload-fixed",
+    "upload-chunked",
+    "upload-abort",
+    "multi-two-completions",
+    "multi-callback-refusal",
+    "multi-remove-pending",
+    "multi-fresh-pair",
+    "pthread-two-blocking-easy",
+    "pthread-callback-refusal",
+    "pthread-partial-body",
+    "pthread-fresh-pair",
+    "two-socket-select"
+  ],
+  "nodeLibrary": {
+    "passed": 541,
+    "failed": 0,
+    "ignored": 31
+  },
+  "runs": [
+    {
+      "entry": "standard-ci-entry",
+      "qualificationReceipt": "sha256:e455025a3dc89d2801812292f7842ba75254c42179c9e2e38e77be2b86758cfd",
+      "libcurlComponent": {
+        "sha256": "sha256:e5344bad41695c5d6155073618fccd492dc5d6fdcc0c1a4d1c771f25cd857634",
+        "bytes": 820143
+      },
+      "libcurlPublication": "publication:sha256:12c94157eb1c316b1bcdd9417af6198eea624d8bd6f88a709aa0067ddd921616",
+      "resourceComponent": "sha256:1fbbc6fae5b1225bc5ae59baa40723f3130569d09699eea7da416c6d26c74255",
+      "resourcePublication": "publication:sha256:b03229b3a3876b10cfebcd977067c0fca7ccfb5bd8470cf559d942e188351fd3",
+      "resourceSource": "sha256:245a3b0578977851a94b679a69247c76980fc5d479ce274960d09f7d5b177bd9",
+      "resourceTransformer": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "libcurlCases": 36,
+      "allowedContacts": 43,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "cellCapacity": 1,
+      "foreignGrants": [
+        "latent:runtime/activation@0.1.0",
+        "latent:runtime-native/threads@0.1.0"
+      ],
+      "withoutNativeStart": {
+        "error": "permission-denied",
+        "fuel": 0,
+        "peakMemoryBytes": 0,
+        "outboundRequests": 0
+      },
+      "cancelledWhileQueued": {
+        "observedQueueDepth": 1,
+        "peerContacts": 0,
+        "outboundRequests": 0
+      },
+      "cancelledAfterPeerCommit": {
+        "committedBytes": 4,
+        "responseStatus": null,
+        "peerObservedClientClose": true,
+        "outboundRequests": 1,
+        "committedAuditWrites": 1
+      },
+      "primaryAfterForeignTrap": {
+        "value": [
+          {
+            "ok": "easy-qualified-body"
+          }
+        ],
+        "status": 200,
+        "outboundRequests": 1
+      },
+      "primaryAfterRevocation": {
+        "error": "permission-denied",
+        "peerContacts": 0
+      },
+      "foreignCases": [
+        {
+          "case": "foreign-after-cancelled-post",
+          "value": [
+            {
+              "ok": "fresh:1"
+            }
+          ],
+          "exitCode": 0,
+          "category": "success",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "95474",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5628384",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "14149"
+          }
+        },
+        {
+          "case": "foreign-resource-trap",
+          "value": null,
+          "exitCode": 4,
+          "category": "platform-failure",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "terminalState": "guest_trap",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "80946",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5562560",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "10410"
+          }
+        },
+        {
+          "case": "foreign-after-stream-revocation",
+          "value": [
+            {
+              "ok": "binary:00ff4180"
+            }
+          ],
+          "exitCode": 0,
+          "category": "success",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "95595",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5562862",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "12233"
+          }
+        }
+      ]
+    },
+    {
+      "entry": "retained-compiler-products",
+      "qualificationReceipt": "sha256:f388ae1f00a0639fd8a338a0f3d2a5891465f96ba7c4ce1ee61478fb3517eb17",
+      "libcurlComponent": {
+        "sha256": "sha256:e5344bad41695c5d6155073618fccd492dc5d6fdcc0c1a4d1c771f25cd857634",
+        "bytes": 820143
+      },
+      "libcurlPublication": "publication:sha256:57a949004b037c8bb69f4379590e102e1bfc089772f04d582479c8985b57a351",
+      "resourceComponent": "sha256:832f5cb09cee970999f80d1c6079417c78223237c1f61a3716c81d644289c130",
+      "resourcePublication": "publication:sha256:1395966b6b77877c4dc0ee3c97f526274f42b57d03adbdd08f17750c8607da5c",
+      "resourceSource": "sha256:245a3b0578977851a94b679a69247c76980fc5d479ce274960d09f7d5b177bd9",
+      "resourceTransformer": "sha256:b5680bb2a65e23e6eba786be5d40d3f0b47a088a2eb83ef029e9f88112e153dc",
+      "libcurlCases": 36,
+      "allowedContacts": 43,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "cellCapacity": 1,
+      "foreignGrants": [
+        "latent:runtime/activation@0.1.0",
+        "latent:runtime-native/threads@0.1.0"
+      ],
+      "withoutNativeStart": {
+        "error": "permission-denied",
+        "fuel": 0,
+        "peakMemoryBytes": 0,
+        "outboundRequests": 0
+      },
+      "cancelledWhileQueued": {
+        "observedQueueDepth": 1,
+        "peerContacts": 0,
+        "outboundRequests": 0
+      },
+      "cancelledAfterPeerCommit": {
+        "committedBytes": 4,
+        "responseStatus": null,
+        "peerObservedClientClose": true,
+        "outboundRequests": 1,
+        "committedAuditWrites": 1
+      },
+      "primaryAfterForeignTrap": {
+        "value": [
+          {
+            "ok": "easy-qualified-body"
+          }
+        ],
+        "status": 200,
+        "outboundRequests": 1
+      },
+      "primaryAfterRevocation": {
+        "error": "permission-denied",
+        "peerContacts": 0
+      },
+      "foreignCases": [
+        {
+          "case": "foreign-after-cancelled-post",
+          "value": [
+            {
+              "ok": "fresh:1"
+            }
+          ],
+          "exitCode": 0,
+          "category": "success",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "95474",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5628384",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "12296"
+          }
+        },
+        {
+          "case": "foreign-resource-trap",
+          "value": null,
+          "exitCode": 4,
+          "category": "platform-failure",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "terminalState": "guest_trap",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "80946",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5562560",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "10012"
+          }
+        },
+        {
+          "case": "foreign-after-stream-revocation",
+          "value": [
+            {
+              "ok": "binary:00ff4180"
+            }
+          ],
+          "exitCode": 0,
+          "category": "success",
+          "activeCells": 0,
+          "queuedCalls": 0,
+          "streamOwners": 0,
+          "quarantinedConnections": 0,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "95595",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "5562862",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "15643"
+          }
+        }
+      ]
+    }
+  ]
+}
