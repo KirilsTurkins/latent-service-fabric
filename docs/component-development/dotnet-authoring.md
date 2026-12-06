@@ -143,6 +143,19 @@ callback. The direct MailKit host-and-port overload still requires CLR
 asynchronous socket readiness. The public stream overload works with this
 profile. [Signed socket and timer results](../testing/evidence/dotnet-managed-socket-cancellation-2026-12-06.json)
 
+An `AsyncLocal<T>` value flows into each queued `Task.Run` and into a
+cancellation callback when it is registered. Code that calls
+`ExecutionContext.SuppressFlow()` before queuing a task gives that task an
+empty context. In both stock .NET and signed NativeAOT, two callbacks ran in
+reverse registration order, observed their own values and released the waiting
+TCP peer. The caller retained its original value.
+
+A second signed .NET service ran on the same single-cell node. It read two
+embedded resources concurrently, trapped on a separate call and then ran
+again after the first service's stream grant was revoked. Its resource reads
+charged zero outbound requests.
+[Stock, signed and cross-tenant results](../testing/evidence/dotnet-managed-context-tenant-recovery-2026-12-06.json)
+
 ### Configure the public name seen by a socket guest
 
 Pass `--guest-host-name client.capsule.test` with `--runtime-profile dotnet-standard-tcp-v1` when creating a project, or set `"guestHostName": "client.capsule.test"` in its `capsule-project.json`. Use a lower-case ASCII DNS name with at least one letter, up to 253 characters in total and 63 characters per label. Both single-label and fully qualified names are accepted.
