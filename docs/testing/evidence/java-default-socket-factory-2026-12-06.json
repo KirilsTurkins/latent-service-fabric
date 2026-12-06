@@ -1,0 +1,304 @@
+{
+  "schemaVersion": "latent.java.default-socket-factory.v1",
+  "observedOn": "2026-12-06",
+  "qualification": "tools/qualify_java_standard_socket.py",
+  "sourceCommit": "1ec6e26b823fc73eb712eae0a6fe868ce8e79010",
+  "source": {
+    "sdk/java-guest/socket/dev/latent/guest/client/net/InetSocketAddress.java": {
+      "sha256": "sha256:027e3ee76ef90fcee708b5fca6736640ba6609d3364d668ccdb6b0e6097ca9bf",
+      "bytes": 3168
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/TcpStream.java": {
+      "sha256": "sha256:df5515a21bf0aca4d1bd7422854928f8103375a415c3a0ef136472af983ce154",
+      "bytes": 12942
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/compiler/SocketSubstitution.java": {
+      "sha256": "sha256:a7b252b69a0e9a0b2a87f0591479a3cfe805a8fad485d61233ee20f7c199da71",
+      "bytes": 962
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/net/Socket.java": {
+      "sha256": "sha256:7a4234a4bba93a5c2b80e39e48d2109403974c0133917486e747df5d6512705b",
+      "bytes": 4087
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/factory/SocketFactory.java": {
+      "sha256": "sha256:edb3f92a59387b12aff9371c26c264ac2a7f03f79c3d0296b295180236b2d75f",
+      "bytes": 2431
+    },
+    "sdk/java-guest/socket/dev/latent/guest/socket/factory/ServerSocketFactory.java": {
+      "sha256": "sha256:a93110eda8c840b0eb67a09a6e05b4129b923a2c6091ea3abf7685d2fe614e2f",
+      "bytes": 1679
+    },
+    "tools/fixtures/java-standard-socket/Capsule.java": {
+      "sha256": "sha256:4647a512b6a18bb5186d52f1a080dcb36de4619bb965740bafaa0050cfbb3c6c",
+      "bytes": 8289
+    },
+    "tools/fixtures/java-standard-socket/DefaultSocketClient.java": {
+      "sha256": "sha256:6aa3c61a7e6b461aaf84912e432d6d8c7ffcd037e87a1351c60c8cb66814f66a",
+      "bytes": 3822
+    },
+    "tools/java_standard_socket_fixture.py": {
+      "sha256": "sha256:72ab52a8dccde9311a7d92054369d6b23b74e6134d2ed30afff9387918f77233",
+      "bytes": 10338
+    },
+    "tools/qualify_java_standard_socket.py": {
+      "sha256": "sha256:9ce32d0906b87df4936a2d18e555f625d4fb7a3fba4380c56a38816970910070",
+      "bytes": 26795
+    }
+  },
+  "referenceJdk": "openjdk 25.0.5.1 2026-11-17 LTS",
+  "sdkProfile": "java-net-socket-tcp-v1",
+  "runtimeProfile": "teavm-activation-fibers-io-v1",
+  "nativeTools": {
+    "latent": "sha256:4a46e1329b0d74a78b32673065a1b57169dc8fc02e1fb0cab5316b66cdd5cbf2",
+    "latentd": "sha256:f03a444ceabf314bb5b14354fc38b983395b47d8faec4cd141a9f689bea55f08",
+    "capsule_authoring": "sha256:737e1c14adeba64a6a575a147d4ac98359d6ed2dbdf39cbee67cb663721bbbb7"
+  },
+  "groups": {
+    "numeric": {
+      "component": "sha256:1e7d6f31b217b50daf7ce91452b6433285d64198cf28d771bd2f5121174c6add",
+      "componentBytes": 9193237,
+      "cases": 20,
+      "permittedContacts": 11,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "buildSource": "sha256:130bd1f9a39f924fb7dd997c5d34e8705c2054105d7b09d60cbc6ff1b1dcdb4e",
+      "buildSeconds": 360.177322,
+      "selectedSocketSources": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+      "substitutionSelection": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d",
+      "qualificationReceipt": "sha256:b1fc38aa4ab8f27765fe457450c31e50071d510aed49e8ed366801e42e490547"
+    },
+    "hostname": {
+      "component": "sha256:737781aeea46224f982552a7e2a71a82be92b08a32bbd820690fddc4d92f4800",
+      "componentBytes": 11092045,
+      "cases": 12,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "buildSource": "sha256:a7f3da991c0a0d7bdd8289767ad5fed3044fc7b5457423be7034c997b4d71438",
+      "buildSeconds": 244.958756,
+      "selectedSocketSources": "sha256:f37f26d746657da1a6c26c28df16f22f3477b9b03dd8e00b354678906af20963",
+      "substitutionSelection": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d",
+      "qualificationReceipt": "sha256:bdc50befaf8de7b39a0b8911d1d584a59e33d4c59e2847cc621eb5463e55620a"
+    },
+    "angus": {
+      "component": "sha256:8c69c16f47de82b8ac34b1b7b761c1c955808df1445f6175c4ba82a38cf1a4ff",
+      "componentBytes": 15102466,
+      "cases": 8,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "buildSource": "sha256:6152b6c7cdb3b559d33ba59c50bc014e648ee64943814ff2339cd831717372cc",
+      "buildSeconds": 313.610237,
+      "selectedSocketSources": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+      "substitutionSelection": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d",
+      "qualificationReceipt": "sha256:736c3d0cd1d833304d2543b67c195d1ca318565a63a5bb145fa0780dd11511eb"
+    },
+    "angusPressure": {
+      "component": "sha256:8c69c16f47de82b8ac34b1b7b761c1c955808df1445f6175c4ba82a38cf1a4ff",
+      "componentBytes": 15102466,
+      "cases": 4,
+      "permittedContacts": 2,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "buildSource": "sha256:6152b6c7cdb3b559d33ba59c50bc014e648ee64943814ff2339cd831717372cc",
+      "buildSeconds": 313.610237,
+      "selectedSocketSources": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+      "substitutionSelection": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d",
+      "qualificationReceipt": "sha256:924380c2297e699dd3eaa5d08d0d6835edd01ab75f20700750c267598bb66d07"
+    }
+  },
+  "factorySource": "sha256:6aa3c61a7e6b461aaf84912e432d6d8c7ffcd037e87a1351c60c8cb66814f66a",
+  "stockAndSigned": [
+    {
+      "case": "factory-staged",
+      "result": "socket reply 43",
+      "socketRequests": 1,
+      "wire": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "peakMemoryBytes": 15800862,
+      "cpuFuel": 5969531
+    },
+    {
+      "case": "factory-address",
+      "result": "socket reply 43",
+      "socketRequests": 1,
+      "wire": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "peakMemoryBytes": 15800862,
+      "cpuFuel": 5966845
+    },
+    {
+      "case": "factory-host",
+      "result": "socket reply 43",
+      "socketRequests": 1,
+      "wire": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "peakMemoryBytes": 15800862,
+      "cpuFuel": 5957837
+    },
+    {
+      "case": "factory-host-only",
+      "result": "socket reply 43",
+      "socketRequests": 1,
+      "wire": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "peakMemoryBytes": 15800862,
+      "cpuFuel": 5959480
+    },
+    {
+      "case": "factory-wildcard",
+      "result": "socket reply 43",
+      "socketRequests": 1,
+      "wire": [
+        "connected",
+        "request-42-fin",
+        "response-43-fin"
+      ],
+      "peakMemoryBytes": 15800862,
+      "cpuFuel": 5968059
+    }
+  ],
+  "restrictions": [
+    {
+      "case": "factory-options",
+      "result": [
+        {
+          "ok": "provider owns local endpoint and buffers"
+        }
+      ],
+      "socketRequests": 0,
+      "physicalContacts": 0
+    },
+    {
+      "case": "factory-local-address",
+      "result": [
+        {
+          "err": "socket The provider selects the local TCP endpoint"
+        }
+      ],
+      "socketRequests": 0,
+      "physicalContacts": 0
+    },
+    {
+      "case": "factory-listener",
+      "result": [
+        {
+          "err": "socket Listening sockets are unavailable in the TCP client profile"
+        }
+      ],
+      "socketRequests": 0,
+      "physicalContacts": 0
+    },
+    {
+      "case": "factory-denied",
+      "result": [
+        {
+          "err": "socket connect: Denied, confirmed bytes 0, possible effects false"
+        }
+      ],
+      "socketRequests": 0,
+      "physicalContacts": 0
+    }
+  ],
+  "publishedMail": {
+    "jars": {
+      "jakarta.activation:jakarta.activation-api:2.1.4": {
+        "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+        "size": 67380
+      },
+      "jakarta.mail:jakarta.mail-api:2.1.5": {
+        "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+        "size": 237267
+      },
+      "org.eclipse.angus:angus-activation:2.0.3": {
+        "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+        "size": 26729
+      },
+      "org.eclipse.angus:angus-mail:2.0.5": {
+        "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+        "size": 501288
+      }
+    },
+    "cases": {
+      "values": {
+        "value": "numeric addresses and factory permission",
+        "events": []
+      },
+      "echo": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "lost": {
+        "value": "java.io.EOFException/missing reply",
+        "events": [
+          "connected",
+          "mail-request-0150ff0d",
+          "mail-reply-lost"
+        ]
+      },
+      "read-close": {
+        "value": "sibling closed pending read",
+        "events": [
+          "connected",
+          "mail-read-held",
+          "mail-read-closed"
+        ]
+      },
+      "write-deadline": {
+        "value": "Angus closed pending write",
+        "events": [
+          "connected",
+          "mail-write-prefix",
+          "mail-write-closed"
+        ],
+        "peerPrefixBytes": 1792000
+      },
+      "fresh": {
+        "value": "echoed",
+        "events": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      }
+    }
+  },
+  "idleCountersChecked": [
+    "broker_buffer_bytes",
+    "broker_calls",
+    "broker_handles",
+    "broker_results",
+    "broker_sessions",
+    "io_buffers",
+    "io_calls",
+    "io_occupied_running_slots",
+    "io_queued_calls",
+    "io_result_bytes",
+    "io_staged_bytes",
+    "io_streams",
+    "pool_active_connections",
+    "pool_cleanup_jobs",
+    "pool_connecting_connections",
+    "pool_pending_requests",
+    "pool_running_requests",
+    "pool_workers"
+  ],
+  "totalSignedCases": 44,
+  "totalPermittedContacts": 23
+}
