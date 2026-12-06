@@ -54,10 +54,12 @@ for the protected store and startup boundary, then
 [transaction recovery](../operations/transaction-recovery.md) for lost responses.
 Shared [transaction HTTP](../development/transaction-http-v1.md) uses those
 owners for commands, fresh queries, original results and scoped effect status.
-A signed operation can select [deferred HTTP](../development/deferred-http-installation.md)
-or [deferred JetStream](../development/deferred-jetstream.md). Each requires its
-own staging and dispatch bindings. Transactional incoming triggers require a
+A signed operation can install deferred HTTP, deferred JetStream or both. Each
+uses its own staging and dispatch bindings. JetStream requires an explicit
+signed-service dispatch authority. Transactional incoming triggers require a
 matching retained source and external checkpoint before startup.
+[Deferred HTTP installation](../development/deferred-http-installation.md) ?
+[Deferred JetStream installation](../development/deferred-jetstream.md)
 [Trigger configuration](../runtime/nats-triggers.md#transactional-inbox-status)
 
 Missing namespace installation exposes authenticated management
