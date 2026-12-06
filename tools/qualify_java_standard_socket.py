@@ -119,7 +119,7 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
-    tagged = (case.startswith(('named', 'address-', 'mail-')) or case in
+    tagged = (case.startswith(('named', 'address-', 'mail-', 'factory-')) or case in
               ('duplex', 'timeout', 'unopened', 'values', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
     entry = 'mail-write-deadline' if case == 'mail-write-budget' else case
     argument = (entry + '/' if tagged else '') + str(port)
@@ -306,6 +306,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
             denied = [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}]
             observe('named', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('numeric-alias', allowed.port, denied)
+            observe('factory-denied', allowed.port, denied)
             observe('named-alias', allowed.port, denied)
             observe('address-untimed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('address-timed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
@@ -317,6 +318,11 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
             observe('allowed', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('alternate', alternate.port, [{'err': 'socket connect: Denied, confirmed bytes 0, possible effects false'}])
             observe('unopened', allowed.port, [{'ok': 'unopened socket states'}])
+            for case in fixture.FACTORY_EXCHANGES:
+                observe(case, allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
+            observe('factory-local-address', allowed.port, [{'err': 'socket The provider selects the local TCP endpoint'}])
+            observe('factory-listener', allowed.port, [{'err': 'socket Listening sockets are unavailable in the TCP client profile'}])
+            observe('factory-options', allowed.port, [{'ok': 'provider owns local endpoint and buffers'}])
             observe('values', allowed.port, [{'ok': 'numeric addresses and factory permission'}])
             observe('timed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
             observe('untimed-connect', allowed.port, [{'ok': 'socket reply 43'}], EXCHANGE)
@@ -379,6 +385,14 @@ def main():
     write_json(output / 'node/published-mail-reference.json', reference)
     write_json(output / 'node/hostname.json', named)
     write_json(output / 'node/stock-hostnames.json', fixture.stock_hostnames())
+    factories = fixture.stock_factories()
+    factory_rows = {row['case']: row for row in result['cases'] if row['case'] in fixture.FACTORY_EXCHANGES}
+    wire = []
+    for case, stock_value in factories['results'].items():
+        require(factory_rows[case]['result'] == [{'ok': stock_value}], 'java-factory-stock-and-signed-' + case)
+        wire.extend(factory_rows[case]['peerEvents'])
+    require(wire == factories['peerEvents'], 'java-factory-stock-and-signed-wire')
+    write_json(output / 'node/stock-factories.json', factories)
     print(result['status'])
 
 

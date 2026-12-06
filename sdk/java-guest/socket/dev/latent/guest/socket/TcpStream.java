@@ -41,6 +41,7 @@ public final class TcpStream {
     /** Implemented by the selected InetSocketAddress substitution. */
     public interface Address {
         Peer namedPeer();
+        String connectHost();
     }
 
     public TcpStream() { }
