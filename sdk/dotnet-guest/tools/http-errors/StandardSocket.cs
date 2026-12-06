@@ -228,6 +228,37 @@ internal static class StandardSocket
         Add(il.Create(OpCodes.Ret));
     }
 
+    private static void SelectStreamTimeouts(ModuleDefinition module, Action<MethodDefinition> record)
+    {
+        // Several public properties share one framework path. Retain the original
+        // validation, disposal, socket option mapping and per-stream timeout cache.
+        foreach (var (typeName, properties) in new[] {
+            ("Socket", new[] { "ReceiveTimeout", "SendTimeout" }),
+            ("NetworkStream", new[] { "ReadTimeout", "WriteTimeout" })
+        })
+        {
+            var type = module.GetType("System.Net.Sockets." + typeName);
+            var accessors = properties.SelectMany(name => {
+                var property = type.Properties.Single(p => p.Name == name);
+                return new[] { property.GetMethod, property.SetMethod };
+            }).ToList();
+            if (typeName == "NetworkStream")
+                accessors.Add(type.Methods.Single(m => m.Name == "SetSocketTimeoutOption"));
+            foreach (var method in accessors)
+            {
+                var body = method.Body.Instructions;
+                Require(body.Count >= 5 && body[0].OpCode == OpCodes.Call &&
+                    body[0].Operand is MethodReference check && check.FullName == "System.Boolean System.OperatingSystem::IsWasi()" &&
+                    body[1].OpCode == OpCodes.Brfalse_S && body[1].Operand == body[4] &&
+                    body[2].OpCode == OpCodes.Newobj && body[2].Operand is MethodReference error &&
+                    error.FullName == "System.Void System.PlatformNotSupportedException::.ctor()" && body[3].OpCode == OpCodes.Throw);
+                record(method);
+                body[0].OpCode = OpCodes.Ldc_I4_0;
+                body[0].Operand = null;
+            }
+        }
+    }
+
     private static void SelectLogicalBlocking(Instruction platformCheck)
     {
         Require(platformCheck.OpCode == OpCodes.Call && platformCheck.Operand is MethodReference check &&
@@ -297,8 +328,9 @@ internal static class StandardSocket
             m.Parameters.Count == 9 && m.Parameters[1].ParameterType.FullName == "System.Span`1<System.Byte>");
         selected.Add(receive.FullName, before[receive.FullName]);
         SelectConnectedReceive(receive);
+        SelectStreamTimeouts(module, method => selected.Add(method.FullName, before[method.FullName]));
         var after = Bodies(module);
-        Require(selected.Count == Names.Length + 3 && before.All(row =>
+        Require(selected.Count == Names.Length + 3 + 9 && before.All(row =>
             selected.ContainsKey(row.Key) == (after[row.Key] != row.Value)));
         module.Write(output, new WriterParameters { WriteSymbols = false, DeterministicMvid = true });
         using var written = ModuleDefinition.ReadModule(output);
