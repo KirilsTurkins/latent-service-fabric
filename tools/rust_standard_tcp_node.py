@@ -35,6 +35,9 @@ def peer_reply(listeners, mode, finished):
                 break
             body.extend(chunk)
         require(body == expected, 'rust-tcp-complete-request-and-send-eof')
+        if mode == 'nonblocking-eof':
+            conn.shutdown(socket.SHUT_WR)
+            return {'request': body.hex(), 'sendEof': True, 'reply': ''}
         if mode == 'last-drop':
             return {'request': body.hex(), 'sendEof': True, 'reply': ''}
         if mode == 'windows':
@@ -45,14 +48,17 @@ def peer_reply(listeners, mode, finished):
         if mode == 'timeout':
             require(finished.wait(7), 'rust-tcp-withhold-until-guest-terminal')
         else:
-            conn.sendall(b'po')
-            conn.sendall(b'ng')
+            if mode == 'nonblocking':
+                conn.sendall(b'pong')
+            else:
+                conn.sendall(b'po')
+                conn.sendall(b'ng')
             conn.shutdown(socket.SHUT_WR)
             reply = b'pong'
         return {'request': body.hex(), 'sendEof': True, 'reply': reply.hex()}
 
 
-def reference(work, rust_bin, library):
+def reference(work, rust_bin, library, *, nonblocking=False):
     source = work / 'captured-library/src/lib.rs'
     require(digest(read_file(source)) == library['source'], 'rust-tcp-native-original-source')
     lib = work / 'libapplication_dependency.rlib'
@@ -64,7 +70,10 @@ def reference(work, rust_bin, library):
                    check=True, timeout=60, capture_output=True)
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        for mode in ('echo', 'timeout', 'windows', 'clones', 'last-drop'):
+        modes = ['echo', 'timeout', 'windows', 'clones', 'last-drop']
+        if nonblocking:
+            modes.extend(['nonblocking', 'nonblocking-eof'])
+        for mode in modes:
             finished = Event()
             observed = peer.submit(peer_reply, [listener], mode, finished)
             try:
@@ -73,7 +82,8 @@ def reference(work, rust_bin, library):
             finally:
                 finished.set()
             expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
-                        'clones': ('shared pong',), 'last-drop': ('last handle closed',)}
+                        'clones': ('shared pong',), 'last-drop': ('last handle closed',),
+                        'nonblocking': ('nonblocking pong',), 'nonblocking-eof': ('nonblocking EOF',)}
             require(result in expected[mode],
                     'rust-tcp-stock-result')
             results.append({'mode': mode, 'value': result, 'peer': observed.result(timeout=8)})
@@ -125,7 +135,7 @@ def stream_operator(work, client, node, native, service, publication, endpoint, 
         ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
 
 
-def run(artifact, native, output):
+def run(artifact, native, output, *, nonblocking=False):
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
@@ -137,7 +147,7 @@ def run(artifact, native, output):
                        check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service)
+        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=nonblocking)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
                                  time.monotonic() + 180, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -148,7 +158,8 @@ def run(artifact, native, output):
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'rust-tcp-signed-original')
-        operator = stream_operator(work, client, node, native, service, publication, endpoints[0], 'rust-tcp-destination')
+        operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
+                                   'rust-tcp-destination', nonblocking=nonblocking)
         target = deploy(client, artifact / 'deployment.json', publication, grants=[])
 
         def observe(label, mode, endpoint, expected, executor=None):
@@ -202,6 +213,16 @@ def run(artifact, native, output):
                         and committed.count('write') == 2 and committed[-1] == 'close'
                         and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-shared-owner-' + mode)
                 cases[-1]['committedStreamOperations'] = committed
+            if nonblocking:
+                for mode, value in (('nonblocking', 'nonblocking pong'), ('nonblocking-eof', 'nonblocking EOF')):
+                    observe(mode, mode, endpoints[0], {'ok': value}, executor)
+                    audit = original_stream_operations(client, 'rust-tcp-' + mode)
+                    committed = [event['operation'] for event in audit['events']
+                                 if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                    require(committed.count('connect') == 1 and committed.count('write') == 2
+                            and committed.count('close') == 1 and audit['scopeUnknownOutcomes'] == 0,
+                            'rust-tcp-nonblocking-one-connection-and-physical-close')
+                    cases[-1]['committedStreamOperations'] = committed
             observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
             journal = original_stream_operations(client, 'rust-tcp-read-timeout')
             write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)

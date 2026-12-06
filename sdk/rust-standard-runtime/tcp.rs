@@ -22,6 +22,7 @@ unsafe extern "Rust" {
         bytes: &[u8],
         timeout: Option<u32>,
     ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_set_nonblocking_v1(owner: &Owner, nonblocking: bool) -> io::Result<()>;
     safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
 }
 
@@ -157,7 +158,7 @@ impl TcpStream {
     }
 
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        if nonblocking { unsupported() } else { Ok(()) }
+        __lsf_std_tcp_set_nonblocking_v1(&*self.shared.owner, nonblocking)
     }
 
     pub fn socket_addr(&self) -> io::Result<SocketAddr> {
