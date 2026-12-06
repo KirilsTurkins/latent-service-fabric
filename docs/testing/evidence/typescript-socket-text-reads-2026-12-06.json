@@ -1,7 +1,7 @@
 {
-  "implementation": "8f64fd5bb7992179b260b780afc34623a2da9e62",
+  "implementation": "24c5451ffa02286d4ed65767920690a9caea960d",
   "sources": {
-    "crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs": "sha256:3b2b53a9af3d2f6f2d1a3634008035bcaf952ab4ec969e590f9cf6eb736791ff",
+    "crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs": "sha256:56ce4d51a7cd6393a224b1172c3020c46facfca9a501d962b4487f680f2fa322",
     "sdk/typescript-guest/probes/node-net/main.ts": "sha256:8b93b6997b71d7df7d1318c36a56b32bc247d1e5fd69f49dabd068fda554acce",
     "sdk/typescript-guest/runtime/net.d.ts": "sha256:db1fd22e96547e847e751138066c4c4ff3bfae09746a0023b26e453cb43ba003",
     "tools/tests/test_typescript_network_boundary.py": "sha256:65570046226ca415670a81033d5aee71e25b75a0639b7bcdb7f0fe8c5c06f37a",
@@ -9,17 +9,16 @@
     "tools/typescript_guest/borrow_signed_controls.py": "sha256:531b29aab248f67ffb09ed85c73954e2bde48de1635a5d02355bc40f2b780f43",
     "tools/typescript_guest/componentize.mjs": "sha256:52b77121a040a2e416fbf8b1e4fc13f78d3ad7476ff6c9156e9acb2d8dc80d7d",
     "tools/typescript_guest/net_profile.py": "sha256:c7b97dc106be68a2a9af73ad5cd2478ff5a738e95c63e11367a19225f761db52",
-    "tools/typescript_guest/node_buffer.mjs": "sha256:2b35f42d0bd14ba387a92cc3d3bd2812958f3994c6fba7f589a9038fefed0f05",
-    "tools/typescript_guest/node_net.mjs": "sha256:408a38cd5320ab0fcee0c141c334ca1a113cf886f7136082403c4d87c9ea2047",
+    "tools/typescript_guest/node_net.mjs": "sha256:173c82c14e36ded9c10e44dca8eb463974969db9413774066dfb8cff2099ef74",
     "tools/typescript_guest/node_net_transport.mjs": "sha256:249228af5fcea45dec31c3f2939282562024dc465fef9b95415c5d5e8d3802f5"
   },
-  "component": "sha256:9d578b239db6714348d9a23de3c8e3246348d644a4170ee80b7c4719ef4aa6ab",
-  "componentBytes": 12587299,
+  "component": "sha256:3b156ed0f73beb37003ad83d0679038ffc0ad62d84e194e352e9ad4141e09c53",
+  "componentBytes": 12586990,
   "wasmtimeVersion": "48.0.11",
   "engineConfiguration": "blake3:e8da0386a9a08ed263c4901205c32648c19078b52fe394b1ddc44e74209a6f36",
   "javascriptEngine": "sha256:2840798b8968e172d49157ec4ad5b77a092067bb735e6dc4b389973108e764de",
   "runtimeSelection": "sha256:3cfb6b31e78d7e87de0a014a73c8601f156028d0bfa2101d1974e1e2927296a2",
-  "socketSelection": "sha256:b769d77ad1b5c54e61dbfc92bb532698d80d8d3b40f7abad4863201aeffecffb",
+  "socketSelection": "sha256:f91528fb7a0d1501f8617c8b722447f216655a993615af1a48f84e7c5eea412c",
   "publishedClient": {
     "package": "is-port-reachable",
     "version": "4.0.0",
@@ -28,7 +27,7 @@
       "size": 2025
     },
     "resolvedGraph": "sha256:ddf9d6374449029d36b49477e001ad92324a69fcdc4a3cf7d39150a84119befa",
-    "inputIdentity": "sha256:bf49acdef463d47c9d66017c54e531e0b16274b2a8f906a64d03b41f00ca624d",
+    "inputIdentity": "sha256:f8dabd0ca43c789ccf8b1f4400f4fbdf7e0be5d77659d4ff960452bc62ebd114",
     "conditions": [],
     "transformations": []
   },
@@ -57,7 +56,7 @@
       "case": "node-net-echo",
       "outcome": "succeeded",
       "outboundRequests": 1,
-      "cpuFuel": 617703277,
+      "cpuFuel": 617804633,
       "peakMemoryBytes": 9955707,
       "afterRoot": {
         "stores": 0,
@@ -73,7 +72,7 @@
       "case": "node-net-sibling",
       "outcome": "succeeded",
       "outboundRequests": 2,
-      "cpuFuel": 810534956,
+      "cpuFuel": 810549263,
       "peakMemoryBytes": 12171591,
       "afterRoot": {
         "stores": 0,
@@ -89,7 +88,7 @@
       "case": "node-net-denied",
       "outcome": "succeeded",
       "outboundRequests": 0,
-      "cpuFuel": 88363190,
+      "cpuFuel": 88365511,
       "peakMemoryBytes": 9804237,
       "afterRoot": {
         "stores": 0,
@@ -105,7 +104,7 @@
       "case": "node-net-destroy",
       "outcome": "succeeded",
       "outboundRequests": 2,
-      "cpuFuel": 717615069,
+      "cpuFuel": 717628771,
       "peakMemoryBytes": 12163104,
       "afterRoot": {
         "stores": 0,
@@ -121,7 +120,7 @@
       "case": "node-net-unclosed",
       "outcome": "failed-with-unclosed-stream-owners",
       "outboundRequests": 2,
-      "cpuFuel": 621580920,
+      "cpuFuel": 621587625,
       "peakMemoryBytes": 12045654,
       "afterRoot": {
         "stores": 0,
@@ -137,7 +136,7 @@
       "case": "node-net-fresh",
       "outcome": "succeeded",
       "outboundRequests": 1,
-      "cpuFuel": 617703277,
+      "cpuFuel": 617804633,
       "peakMemoryBytes": 9955713,
       "afterRoot": {
         "stores": 0,
@@ -153,7 +152,7 @@
       "case": "node-net-published-granted",
       "outcome": "succeeded",
       "outboundRequests": 1,
-      "cpuFuel": 479587599,
+      "cpuFuel": 479596621,
       "peakMemoryBytes": 9962772,
       "afterRoot": {
         "stores": 0,
@@ -169,7 +168,7 @@
       "case": "node-net-published-denied",
       "outcome": "succeeded",
       "outboundRequests": 0,
-      "cpuFuel": 125766417,
+      "cpuFuel": 125767024,
       "peakMemoryBytes": 9821469,
       "afterRoot": {
         "stores": 0,
@@ -185,7 +184,7 @@
       "case": "node-net-paused-payload",
       "outcome": "node-net:paused-payload:pass",
       "outboundRequests": 2,
-      "cpuFuel": 989245703,
+      "cpuFuel": 989572563,
       "peakMemoryBytes": 12156318,
       "afterRoot": {
         "stores": 0,
@@ -201,7 +200,7 @@
       "case": "node-net-shared-write-budget",
       "outcome": "node-net:shared-write-budget:pass",
       "outboundRequests": 2,
-      "cpuFuel": 869094847,
+      "cpuFuel": 869102662,
       "peakMemoryBytes": 10065261,
       "afterRoot": {
         "stores": 0,
@@ -217,7 +216,7 @@
       "case": "node-net-address-literals",
       "outcome": "node-net:address-literals:12",
       "outboundRequests": 0,
-      "cpuFuel": 21641882,
+      "cpuFuel": 21644093,
       "peakMemoryBytes": 9795161,
       "afterRoot": {
         "stores": 0,
@@ -233,7 +232,7 @@
       "case": "node-net-terminal-write-budget",
       "outcome": "node-net:terminal-write-budget:pass",
       "outboundRequests": 1,
-      "cpuFuel": 184183626,
+      "cpuFuel": 184185771,
       "peakMemoryBytes": 9938315,
       "afterRoot": {
         "stores": 0,
@@ -249,7 +248,7 @@
       "case": "node-net-iterator-break",
       "outcome": "node-net:async-iteration:break",
       "outboundRequests": 1,
-      "cpuFuel": 410871540,
+      "cpuFuel": 410998245,
       "peakMemoryBytes": 9947686,
       "afterRoot": {
         "stores": 0,
@@ -265,7 +264,7 @@
       "case": "node-net-iterator-eof",
       "outcome": "node-net:async-iteration:eof",
       "outboundRequests": 1,
-      "cpuFuel": 929721505,
+      "cpuFuel": 929958168,
       "peakMemoryBytes": 9947674,
       "afterRoot": {
         "stores": 0,
@@ -281,7 +280,7 @@
       "case": "node-net-text-events",
       "outcome": "node-net:text:events",
       "outboundRequests": 1,
-      "cpuFuel": 857571223,
+      "cpuFuel": 857572253,
       "peakMemoryBytes": 9947668,
       "afterRoot": {
         "stores": 0,
@@ -299,7 +298,7 @@
       "case": "node-net-text-iterator",
       "outcome": "node-net:text:iterator",
       "outboundRequests": 1,
-      "cpuFuel": 953401896,
+      "cpuFuel": 953405171,
       "peakMemoryBytes": 9947680,
       "afterRoot": {
         "stores": 0,
@@ -328,6 +327,9 @@
       "hex",
       "base64",
       "base64url"
-    ]
+    ],
+    "standaloneBufferControls": 8,
+    "totalControls": 75,
+    "unchangedBufferSourceBlob": "2722f1105dbc67d1785c522cc69cb0fac066d692"
   }
 }
