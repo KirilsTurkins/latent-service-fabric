@@ -134,7 +134,7 @@ enum Value {
     PlatformCode,
 }
 
-pub(super) fn public_platform_error(
+pub(crate) fn public_platform_error(
     error: PlatformError,
     limits: &InvocationLimits,
 ) -> PlatformError {

@@ -6,6 +6,10 @@ owner and protected store. `InvokeCommand` and `Query` use the normal activation
 lifecycle. `LookupCommand` and `LookupCommit` read original durable records on
 the reserved recovery lane without starting an activation or guest.
 
+The node rejects a mismatched Phase 4 profile before admitting work. A typed
+**incompatible-contract** refusal calls for a client and node with matching
+host ABI and preparation profile identities.
+
 Use the version-2 `state` member described by
 [the configuration schema](../../schemas/node-state.schema.json). Phase 4
 accounting, enforced supply-chain, audit and capability-policy owners are
