@@ -12,6 +12,7 @@
 #else
 #include "http-upload.h"
 #include "http-receive.h"
+#include "http-allocation.h"
 #include "socket-select.h"
 #include "multi-http.h"
 #include "threaded-http.h"
@@ -202,6 +203,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         const char *reason = socket_selection(url);
         probe_string_dup(reason ? error : value, reason ? reason : "fast-then-held-and-eof");
         return reason == NULL;
+    }
+    if (port && port <= 65535 && mode && strchr("YHQR", mode)) {
+        char url[64], result[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/submit", port);
+        bool ok = http_copy_under_limit(url, mode, result, sizeof(result));
+        probe_string_dup(ok ? value : error, ok ? result : "copy-under-limit-failed");
+        return ok;
     }
     if (port && port <= 65535 && (mode == 'D' || mode == 'F')) {
         char url[64], result[96];
