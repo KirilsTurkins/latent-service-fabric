@@ -24,6 +24,7 @@ from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.c_thread_runtime_node import usage
 from tools.dotnet_application_dependencies import resolve
+from tools.dotnet_mailkit_message_peer import MESSAGES, message_exchange
 from tools.dotnet_guest.build import build
 from tools.dotnet_guest.compiler import Compiler
 from tools.dotnet_guest.project import create
@@ -63,7 +64,7 @@ def acquire(feed, packages):
 
 def prepare(work, tools, packages):
     app = create(work / 'project', 'greeting', runtime_profile=SOCKET_PROFILE, guest_host_name=NAME)
-    for name in ('Main.cs', 'Delivery.cs', 'Deadlines.cs'):
+    for name in ('Main.cs', 'Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs'):
         (app / 'src' / name).write_bytes(read_file(FIXTURE / name))
     descriptor = read_json(app / 'capsule-project.json')
     descriptor['limits']['outboundRequests'] = 2
@@ -75,13 +76,13 @@ def prepare(work, tools, packages):
     compiler = Compiler(tools, cmds, app / 'vendor/lsf', offline=True, captured=True)
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
-    for name in ('Delivery.cs', 'Deadlines.cs'):
+    for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs'):
         (stock / name).write_bytes(read_file(FIXTURE / name))
     (stock / 'Program.cs').write_text(
         'int port = int.Parse(args[0]); string name = args[1];\n'
         'System.Console.WriteLine(args[2] switch { "buffered" => OrdinaryMail.Delivery.ConnectStream(port, name), '
         '"plain" => OrdinaryMail.Delivery.ConnectStream(port, name, false), "deadline" => OrdinaryMail.Deadlines.Read(port), '
-        '"write" => OrdinaryMail.Deadlines.Write(port, true), '
+        '"write" => OrdinaryMail.Deadlines.Write(port, true), "message" => OrdinaryMail.MessageDelivery.Send(port, name), '
         '"direct" => OrdinaryMail.Delivery.Connect(port, name), _ => throw new System.ArgumentException() });\n')
     (stock / 'Reference.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
         '<TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost><Nullable>enable</Nullable>'
@@ -164,20 +165,22 @@ def stalled_write(listener, drain):
 
 def stock_exchange(dotnet, binary):
     results = {}
-    for mode in ('direct', 'buffered', 'plain', 'deadline', 'write'):
+    for mode in ('direct', 'buffered', 'plain', 'deadline', 'write', *MESSAGES):
         with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
             drain = Event()
-            exchange_result = (peer.submit(stalled_write, listener, drain) if mode == 'write' else
+            exchange_result = (peer.submit(message_exchange, listener, mode, NAME) if mode in MESSAGES else
+                               peer.submit(stalled_write, listener, drain) if mode == 'write' else
                                peer.submit(deadline_exchange if mode == 'deadline' else exchange, listener))
             try:
-                value = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), NAME, mode],
+                value = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), NAME,
+                                                 'message' if mode in MESSAGES else mode],
                                                 text=True, timeout=20).strip()
             finally:
                 drain.set()
-            expected = {'deadline': 'finite read timed out and recovered', 'write': 'finite write timed out'}.get(mode, 'accepted NOOP and QUIT')
+            expected = {'deadline': 'finite read timed out and recovered', 'write': 'finite write timed out', **MESSAGES}.get(mode, 'accepted NOOP and QUIT')
             require(value == expected, 'mailkit-stock-result-' + mode)
-            results[mode] = {'result': value, 'observation' if mode in ('deadline', 'write') else 'commands': exchange_result.result(timeout=12)}
+            results[mode] = {'result': value, 'observation' if mode in ('deadline', 'write') or mode in MESSAGES else 'commands': exchange_result.result(timeout=12)}
     require(results['direct'] == results['buffered'] == results['plain'], 'mailkit-stock-stream-commands')
     return dict(results['buffered'], entryPoints=results)
 
@@ -227,12 +230,15 @@ def run(artifact, native, output, stock):
                                           ('unbuffered', 'plain:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']),
                                           ('deadline', 'deadline:' + str(endpoints[0]['port']), NAME + ' ' + stock['entryPoints']['deadline']['result']),
                                           ('write-deadline', 'write:' + str(endpoints[0]['port']), NAME + ' ' + stock['entryPoints']['write']['result']),
-                                          ('alternate', 'stream:' + str(endpoints[1]['port']), None),
+                                          *((case, 'message:' + str(endpoints[0]['port']), NAME + ' ' + answer) for case, answer in MESSAGES.items()),
+                                          ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result'])):
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
-                if label == 'write-deadline':
+                if label in MESSAGES:
+                    future = worker.submit(message_exchange, peers[0], label, NAME)
+                elif label == 'write-deadline':
                     future = worker.submit(stalled_write, peers[0], drain)
                 elif label == 'deadline':
                     future = worker.submit(deadline_exchange, peers[0])
@@ -254,6 +260,8 @@ def run(artifact, native, output, stock):
                     require(row['exitCode'] == 3 and len(row['decoded']) == 1 and 'err' in row['decoded'][0], 'mailkit-denied-alternate')
                 peer_result = future.result(timeout=12) if future else None
             commands = peer_result if isinstance(peer_result, list) else []
+            if label in MESSAGES:
+                require(peer_result == stock['entryPoints'][label]['observation'], 'mailkit-stock-signed-message-' + label)
             if label == 'deadline':
                 reference = stock['entryPoints']['deadline']['observation']
                 require(all(peer_result[k] == reference[k] for k in ('request', 'reply')), 'networkstream-reference-exchange')
@@ -265,7 +273,7 @@ def run(artifact, native, output, stock):
             require(int(consumption['outboundRequests']) == int(peer_result is not None), 'mailkit-original-outbound-' + label)
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
-            if label in ('deadline', 'write-deadline'):
+            if label in ('deadline', 'write-deadline') or label in MESSAGES:
                 rows[-1]['peer'] = peer_result
         operator.revoke()
         revoked = call(client, target, 'greeting', 'greet', [str(endpoints[0]['port'])], 'mailkit-revoked')

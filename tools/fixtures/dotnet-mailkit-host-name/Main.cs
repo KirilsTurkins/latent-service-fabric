@@ -13,7 +13,9 @@ public class ApiExportsImpl : IApiExports
             if (argument == "identity") return Result<string, string>.Ok(name);
             if (argument == "construct") return Result<string, string>.Ok(Delivery.Construct());
             string value;
-            if (argument.StartsWith("write:", StringComparison.Ordinal))
+            if (argument.StartsWith("message:", StringComparison.Ordinal))
+                value = MessageDelivery.Send(int.Parse(argument.Substring(8)));
+            else if (argument.StartsWith("write:", StringComparison.Ordinal))
                 value = Deadlines.Write(int.Parse(argument.Substring(6)));
             else if (argument.StartsWith("deadline:", StringComparison.Ordinal))
                 value = Deadlines.Read(int.Parse(argument.Substring(9)));
