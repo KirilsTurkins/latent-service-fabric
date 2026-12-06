@@ -27,7 +27,7 @@ pub use cleanup::{
     ActivationCleanupHandle, ActivationCleanupOwner, ActivationCleanupReservation,
     ActivationCleanupSnapshot, RetainedActivation,
 };
-pub(crate) use conversion::sanitize_platform_error;
+pub(crate) use conversion::{public_platform_error, sanitize_platform_error};
 pub use conversion::{
     activation_status_from_proto, activation_status_to_proto, budget_from_proto, budget_to_proto,
     cancel_disposition_from_proto, cancel_disposition_to_proto, consumption_from_proto,
