@@ -75,7 +75,10 @@ def prepare(work, tools, packages):
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
     (stock / 'Delivery.cs').write_bytes(read_file(FIXTURE / 'Delivery.cs'))
-    (stock / 'Program.cs').write_text('System.Console.WriteLine(OrdinaryMail.Delivery.Connect(int.Parse(args[0]), args[1]));\n')
+    (stock / 'Program.cs').write_text(
+        'int port = int.Parse(args[0]); string name = args[1];\n'
+        'System.Console.WriteLine(args[2] == "buffered" ? OrdinaryMail.Delivery.ConnectStream(port, name) : '
+        'OrdinaryMail.Delivery.Connect(port, name));\n')
     (stock / 'Reference.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
         '<TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost><Nullable>enable</Nullable>'
         '<UseSharedCompilation>false</UseSharedCompilation><NuGetAudit>false</NuGetAudit></PropertyGroup>'
@@ -113,12 +116,16 @@ def exchange(listener):
 
 
 def stock_exchange(dotnet, binary):
-    with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
-        exchange_result = peer.submit(exchange, listener)
-        value = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), NAME],
-                                        text=True, timeout=20).strip()
-        require(value == 'accepted NOOP and QUIT', 'mailkit-stock-result')
-        return {'result': value, 'commands': exchange_result.result(timeout=12)}
+    results = {}
+    for mode in ('direct', 'buffered'):
+        with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
+            exchange_result = peer.submit(exchange, listener)
+            value = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), NAME, mode],
+                                            text=True, timeout=20).strip()
+            require(value == 'accepted NOOP and QUIT', 'mailkit-stock-result-' + mode)
+            results[mode] = {'result': value, 'commands': exchange_result.result(timeout=12)}
+    require(results['direct'] == results['buffered'], 'mailkit-stock-stream-commands')
+    return dict(results['buffered'], entryPoints=results)
 
 
 def run(artifact, native, output, stock):
@@ -160,15 +167,19 @@ def run(artifact, native, output, stock):
         target = deploy(client, artifact / 'deployment.json', publication, generation=target['generation'],
                         grants=[clock, seed, operator.grant()])
         revision = selected_revision(client, target)
-        for label, argument, expected in (('identity', 'identity', NAME), ('allowed', str(endpoints[0]['port']), NAME + ' ' + stock['result']),
-                                          ('alternate', str(endpoints[1]['port']), None),
-                                          ('fresh', str(endpoints[0]['port']), NAME + ' ' + stock['result'])):
+        for label, argument, expected in (('identity', 'identity', NAME), ('construct', 'construct', NAME),
+                                          ('allowed', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']),
+                                          ('alternate', 'stream:' + str(endpoints[1]['port']), None),
+                                          ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result'])):
             with ThreadPoolExecutor(1) as worker:
                 future = worker.submit(exchange, peers[0]) if label in ('allowed', 'fresh') else None
                 row = call(client, target, 'greeting', 'greet', [argument], 'mailkit-' + label)
                 write_json(output / (label + '-invocation.json'), row)
                 require(row['processReaped'] and row['response']['outcomeKnown'] and row['response']['data']['resolvedRevision'] == revision,
                         'mailkit-terminal-' + label)
+                if row['exitCode'] == 4:
+                    from tools.capsule_invocation_diagnostics import capture
+                    capture(client, row, destination=output / (label + '-diagnostic.json'))
                 if expected is not None:
                     require(row['exitCode'] == 0 and row['decoded'] == [{'ok': expected}], 'mailkit-result-' + label)
                 else:

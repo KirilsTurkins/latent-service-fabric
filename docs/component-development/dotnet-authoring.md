@@ -130,7 +130,9 @@ and a fresh connection succeeded.
 
 Pass `--guest-host-name client.capsule.test` with `--runtime-profile dotnet-standard-tcp-v1` when creating a project, or set `"guestHostName": "client.capsule.test"` in its `capsule-project.json`. Use a lower-case ASCII DNS name with at least one letter, up to 253 characters in total and 63 characters per label. Both single-label and fully qualified names are accepted.
 
-For that build, `Dns.GetHostName()` and `IPGlobalProperties.GetIPGlobalProperties().HostName` return the configured name verbatim. Ordinary libraries can transmit it to peers. MailKit uses it in its default SMTP EHLO. The setting is public, is embedded in the capsule, and grants no network or DNS lookup access. Other network properties continue to report the framework's platform-unsupported exception. Omitting the setting selects the existing WASI framework behavior.
+For that build, `Dns.GetHostName()` and `IPGlobalProperties.GetIPGlobalProperties().HostName` return the configured name verbatim. Ordinary libraries can transmit it to peers. MailKit uses it in its default SMTP EHLO. The compiler embeds this public setting in the capsule. Connections and lookups still require their own grants. Reading another abstract network property raises the framework's platform-unsupported exception. Omitting the setting selects the original WASI assembly.
+
+The released MailKit 5.0.0 client completed SMTP EHLO, NOOP and QUIT over a `BufferedStream` wrapping `TcpClient.GetStream()`. Each permitted invocation opened one physical connection. The direct host-and-port overload trapped before connecting, and the unbuffered stream overload raised a platform exception after connecting. [Stock and signed SMTP results](../testing/evidence/dotnet-mailkit-public-host-name-2026-12-06.json)
 
 ## 2. Build and package the project
 

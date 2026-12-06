@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using System.Net.Sockets;
 using System.Net.NetworkInformation;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -20,6 +21,26 @@ public static class Delivery
             return name;
         }
         throw new InvalidOperationException("Unexpected network-domain support");
+    }
+
+    public static string Construct()
+    {
+        using var client = new SmtpClient();
+        client.Timeout = 5000;
+        return GuestName();
+    }
+
+    public static string ConnectStream(int port, string? stockLocalDomain = null)
+    {
+        using var tcp = new TcpClient();
+        tcp.Connect(IPAddress.Loopback, port);
+        using var stream = new System.IO.BufferedStream(tcp.GetStream());
+        using var client = new SmtpClient();
+        if (stockLocalDomain != null) client.LocalDomain = stockLocalDomain;
+        client.Connect(stream, "127.0.0.1", port, SecureSocketOptions.None);
+        client.NoOp();
+        client.Disconnect(true);
+        return "accepted NOOP and QUIT";
     }
 
     public static string Connect(int port, string? stockLocalDomain = null)
