@@ -94,7 +94,7 @@
           "tools/harbor_registry/dns.py",
           "tools/c_libcurl_post.py",
           "tools/c_libcurl_upload.py",
-          "tools/c_libcurl_select.py","tools/c_libcurl_multi_http.py",
+          "tools/c_libcurl_select.py","tools/c_libcurl_receive.py","tools/c_libcurl_multi_http.py",
           "tools/c_libcurl_tenant_recovery.py",
           "tools/c_thread_runtime_node.py",
           "tools/c_compiled_resource_fixture.py",

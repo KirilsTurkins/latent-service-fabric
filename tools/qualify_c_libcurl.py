@@ -62,7 +62,8 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             connection.shutdown(socket.SHUT_WR)
         require(connection.recv(1) == b'', 'c-libcurl-client-closed')
     return {'requestLine': lines[0].decode('ascii'), 'authorizationPresent': bool(auth), 'status': None if await_timeout else status,
-            'responseBody': None if await_timeout else payload.decode('ascii'),
+            **({'responseBodyHex': payload.hex()} if not await_timeout and not payload.isascii() else
+               {'responseBody': None if await_timeout else payload.decode('ascii')}),
             'declaredLength': None if await_timeout else length,
             'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
@@ -214,9 +215,14 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
             ):
                 response = peer.submit(post_exchange, peers, work / label, body, reply)
                 observe(label, mode, allowed, expected, response, requests=2)
-            from tools import c_libcurl_multi_http, c_libcurl_select, c_libcurl_upload
+            from tools import c_libcurl_multi_http, c_libcurl_receive, c_libcurl_select, c_libcurl_upload
             for label, mode, expected in c_libcurl_upload.CASES:
                 observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
+            for label, mode, expected in c_libcurl_receive.CASES:
+                observe(label, mode, allowed, expected,
+                        peer.submit(http_exchange, peers, path='/receive', payload=c_libcurl_receive.BODY))
+            if recovery is not None:
+                recovery.observe(peers, 'foreign-after-receive-refusal', 'fresh', 'fresh:1')
             observe(c_libcurl_select.CASE, 'S', allowed, {'ok': c_libcurl_select.VALUE},
                     peer.submit(c_libcurl_select.exchange, peers), requests=2)
             for label, mode, expected in c_libcurl_multi_http.CASES:
@@ -335,6 +341,9 @@ def main():
             output / 'stock-upload/upload-reference', result['cases'])
         result['nativeThreadReference'] = c_libcurl_multi_http.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'], threaded=True)
+        from tools import c_libcurl_receive
+        result['nativeReceiveReference'] = c_libcurl_receive.stock_reference(
+            output / 'stock-upload/upload-reference', result['cases'], http_exchange)
         result['nativeSelectReference'] = c_libcurl_select.stock_reference(
             output / 'stock-upload/upload-reference', result['cases'])
     write_json(output / 'qualification.json', {**result, 'selection': selected})
