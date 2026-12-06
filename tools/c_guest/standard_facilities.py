@@ -90,6 +90,7 @@ def compiler_defines(profile, defines, *, numeric_resolver=False):
                       ('fd_write', 'fd_fdstat_get', 'fd_seek', 'fd_close')),
                     *('__lsf_c_net_' + name for name in STREAM_SYMBOLS)}
         if profile == NAMED_IPV4_PROFILE:
+            reserved.update(('rename', 'unlink', '__lsf_c_closed_rename', '__lsf_c_closed_unlink'))
             reserved.update('__imported_wasi_snapshot_preview1_' + name
                             for name in ('environ_sizes_get', 'environ_get', 'proc_exit'))
         if profile in NONBLOCKING_PROFILES:
