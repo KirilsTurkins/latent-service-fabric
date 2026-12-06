@@ -12,28 +12,15 @@ import time
 
 from tools import c_thread_runtime_node
 from tools.build_process_signals import owned_cancellation
-from tools.dotnet_guest import entropy_grants
 from tools.dotnet_guest.runtime import CLOCK, NONBLOCKING, RANDOM, STREAM
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
-from tools.guest_runtime_profiles import profiles
 from tools.phase2_operator_process import read_json, require, stopped_record
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
-from tools.qualify_c_stream_authority import install_policy
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, finish_call, selected_revision, start_call
-from tools.rust_standard_tcp_node import installed, peer_reply, stream_operator
-
-
-def clock_grant(client, node, publication, service):
-    name = 'clockMonotonic'
-    capability, profile, operation, kind = profiles('dotnet')[name]
-    descriptor = next(row for row in node.startup_record['providers'] if row['id'] == name)
-    require(descriptor['capability'] == capability and descriptor['profile'] == profile, 'dotnet-tcp-clock-identity')
-    return install_policy(client, descriptor, name + '-installed', 'dotnet-tcp-clock', publication,
-        {'kind': kind}, [operation], {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768,
-                                     'wallTimeMillis': 5000}, service=service)
+from tools.rust_standard_tcp_node import clock_and_seed_grants, installed, peer_reply, stream_operator
 
 
 def limited_request(peers, expected_bytes):
@@ -138,13 +125,7 @@ def run(artifact, native, output):
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'],
                 'dotnet-tcp-original-signed-publication')
-        clock = clock_grant(client, node, publication, service)
-        descriptor = next(p for p in node.startup_record['providers'] if p['id'] == entropy_grants.PROVIDER)
-        require(descriptor['capability'] == RANDOM and descriptor['profile'] == entropy_grants.PROFILE,
-                'dotnet-tcp-noncrypto-hash-seed-provider')
-        entropy = install_policy(client, descriptor, entropy_grants.BINDING, entropy_grants.POLICY, publication,
-            {'kind': 'random'}, ['bytes'], {'operations': 16, 'inputBytes': 8, 'outputBytes': 512,
-                                           'wallTimeMillis': 5000}, service=service)
+        clock, entropy = clock_and_seed_grants(client, node, publication, service, clock_policy='dotnet-tcp-clock')
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'dotnet-tcp-destination', nonblocking=True, byte_ceiling=65536)
         target = deploy(client, artifact / 'deployment.json', publication, grants=[clock, entropy])

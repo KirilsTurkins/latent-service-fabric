@@ -392,7 +392,7 @@ def vendor_inventory(directory: Path, checksum: str | None) -> tuple[dict, dict]
 
 
 def analyze(metadata: dict, root: Path, vendor: Path, pins: dict, *,
-            vendor_preimages: dict | None = None) -> tuple[list[dict], dict]:
+            vendor_preimages: dict | None = None, target=COMPONENT_TARGET) -> tuple[list[dict], dict]:
     if (not isinstance(metadata, dict) or metadata.get('version') != 1 or not isinstance(metadata.get('packages'), list)
             or not isinstance(metadata.get('resolve'), dict) or len(metadata['packages']) > 1024):
         raise DependencyError('cargo-native-graph-invalid')
@@ -466,7 +466,7 @@ def analyze(metadata: dict, root: Path, vendor: Path, pins: dict, *,
     for row in artifacts:
         row['dependencies'] = sorted({by_native[edge['pkg']] for edge in nodes[by_digest[row['metadata']['nativeIdDigest']]].get('deps', [])
                                       if edge['pkg'] in by_native})
-    return artifacts, {'formatVersion': 1, 'target': COMPONENT_TARGET, 'nodes': graph,
+    return artifacts, {'formatVersion': 1, 'target': target, 'nodes': graph,
                        'root': metadata['resolve'].get('root'), 'resolver': pins}
 
 
@@ -591,8 +591,9 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     runtime_profile = runtime_selection(project_config)
     if set(selected) - {'features', 'allFeatures', 'noDefaultFeatures', 'runtimeProfile', 'target'}:
         raise DependencyError('cargo-selection-fields-invalid')
-    if (project_config.get('target', COMPONENT_TARGET) != COMPONENT_TARGET
-            or selected.get('target', COMPONENT_TARGET) != COMPONENT_TARGET):
+    from tools.rust_standard_logging_inputs import component_target
+    target = component_target(runtime_profile)
+    if project_config.get('target', COMPONENT_TARGET) != target or selected.get('target', target) != target:
         raise DependencyError('cargo-target-profile-not-maintained')
     if selected.get('runtimeProfile', runtime_profile) != runtime_profile:
         raise DependencyError('cargo-runtime-profile-differs-from-project')
@@ -601,7 +602,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./+-]{0,127}', value) for value in features)
             or any(type(selected.get(name, False)) is not bool for name in ('allFeatures', 'noDefaultFeatures'))):
         raise DependencyError('cargo-feature-selection-invalid')
-    selected.update(target=COMPONENT_TARGET, features=sorted(set(features)),
+    selected.update(target=target, features=sorted(set(features)),
                     runtimeProfile=runtime_profile)
     cargo = resolver_path(cargo, project, pins['toolchain']['channel'])
     registries, registry_bytes, trust_name, trust_raw = registry_policy(owner, project, registry_config)
@@ -640,7 +641,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
             resolver['tlsTrust'] = {'profile': 'cargo-explicit-registry-ca-v1', 'caFile': trust_name,
                                     'digest': digest(trust_raw), 'size': len(trust_raw), 'verification': 'required'}
         vendor_preimages = {}
-        artifacts, graph = analyze(metadata, project, vendor, resolver, vendor_preimages=vendor_preimages)
+        artifacts, graph = analyze(metadata, project, vendor, resolver, vendor_preimages=vendor_preimages, target=target)
         graph['selectedResolve'] = selected_resolve
         mappings = {Path(package['manifest_path']).parent.resolve(): Path(row['mount'])
                     for package in metadata['packages'] for row in artifacts if row['metadata']['nativeIdDigest'] == digest(package['id'].encode())}

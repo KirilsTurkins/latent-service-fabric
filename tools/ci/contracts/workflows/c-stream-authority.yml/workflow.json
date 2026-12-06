@@ -30,6 +30,21 @@
           "Cargo.toml",
           "sdk/rust-guest/**",
           "sdk/rust-standard-network/**",
+          "sdk/rust-wasi-socket/**",
+          "sdk/dotnet-guest/runtime/socket/**",
+          "sdk/dotnet-guest/runtime/closed_support.rs",
+          "sdk/dotnet-guest/runtime/http/quota.rs",
+          "sdk/dotnet-guest/runtime/wit/deps/**",
+          "tools/rust_wasi_socket*.py",
+          "tools/rust_wasi_smtp_*.py",
+          "tools/qualify_rust_wasi_smtp.py",
+          "tools/fixtures/rust-lettre/**",
+          "tools/rust_application_dependencies.py",
+          "tools/dotnet_guest/internal_io.py",
+          "tools/dotnet_guest/composer.py",
+          "crates/latent-signing/src/provenance/**",
+          "crates/latent-signing/src/provenance.rs",
+          "crates/latent-policy/examples/capsule_authoring/inputs.rs",
           "sdk/rust-standard-runtime/**",
           "tools/rust_capsule.lock",
           "tools/rust_capsule_build.py",
@@ -84,7 +99,7 @@
   "requiredJobs": [
     "signed-authority"
   ],
-  "reviewReason": "Run the shared native stream suite for the reviewed C library, compiler, socket, TLS and authority source selections.",
+  "reviewReason": "Run the shared native stream suite for its C and Rust library, compiler, socket, TLS, and authorization sources.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-stream-authority.yml"
 }

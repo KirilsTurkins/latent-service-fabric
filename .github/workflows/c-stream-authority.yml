@@ -22,6 +22,21 @@ on:
       - 'Cargo.toml'
       - 'sdk/rust-guest/**'
       - 'sdk/rust-standard-network/**'
+      - 'sdk/rust-wasi-socket/**'
+      - 'sdk/dotnet-guest/runtime/socket/**'
+      - 'sdk/dotnet-guest/runtime/closed_support.rs'
+      - 'sdk/dotnet-guest/runtime/http/quota.rs'
+      - 'sdk/dotnet-guest/runtime/wit/deps/**'
+      - 'tools/rust_wasi_socket*.py'
+      - 'tools/rust_wasi_smtp_*.py'
+      - 'tools/qualify_rust_wasi_smtp.py'
+      - 'tools/fixtures/rust-lettre/**'
+      - 'tools/rust_application_dependencies.py'
+      - 'tools/dotnet_guest/internal_io.py'
+      - 'tools/dotnet_guest/composer.py'
+      - 'crates/latent-signing/src/provenance/**'
+      - 'crates/latent-signing/src/provenance.rs'
+      - 'crates/latent-policy/examples/capsule_authoring/inputs.rs'
       - 'sdk/rust-standard-runtime/**'
       - 'tools/rust_capsule.lock'
       - 'tools/rust_capsule_build.py'
@@ -169,14 +184,17 @@ jobs:
           python3 -B tools/qualify_c_stream_authority.py --nonblocking --native "$RUNNER_TEMP/c-stream-native" \
             --zig "$(command -v zig)" --wit-bindgen "$(command -v wit-bindgen)" --wasm-tools "$(command -v wasm-tools)" \
             --output "$RUNNER_TEMP/c-nonblocking-stream-authority"
-      - name: Qualify ordinary Rust TCP through the same installed stream node
+      - name: Qualify ordinary Rust TCP and released lettre on the same installed stream node
         shell: bash
         run: |
           set -euo pipefail
-          rustup target add wasm32-unknown-unknown
+          rustup target add wasm32-unknown-unknown wasm32-wasip2
           cargo fetch --locked --manifest-path sdk/rust-guest/Cargo.toml
           python3 -B tools/qualify_rust_standard_tcp.py --include-nonblocking --native "$RUNNER_TEMP/c-stream-native" \
             --rust-bin "$(dirname "$(rustup which rustc)")" --output "$RUNNER_TEMP/rust-standard-tcp"
+          python3 -B tools/qualify_rust_wasi_smtp.py --native "$RUNNER_TEMP/c-stream-native" \
+            --rust-bin "$(dirname "$(rustup which rustc)")" --wasm-tools "$(command -v wasm-tools)" \
+            --output "$RUNNER_TEMP/rust-wasi-smtp"
       - name: Retain the stream packages and signed policy observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -186,6 +204,11 @@ jobs:
           if-no-files-found: warn
           path: |
             ${{ runner.temp }}/rust-standard-tcp/qualified.json
+            ${{ runner.temp }}/rust-wasi-smtp/receipt.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/result.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/authoring/BUILD-*.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/authoring/rust-wasi-socket-composition.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/signed/controls/rust-smtp-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/qualified.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/controls/rust-tcp-*.json

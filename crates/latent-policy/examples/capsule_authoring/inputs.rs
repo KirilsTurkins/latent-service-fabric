@@ -9,7 +9,7 @@ use latent_packaging::{
 use latent_signing::{
     decode_build_observation, BuildObservation, BuildRecipe, ProvenanceLimits, C_GUEST_BUILD_TYPE,
     DOTNET_CAPSULE_BUILD_TYPE, GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE,
-    RUST_CAPSULE_BUILD_TYPE, TYPESCRIPT_CAPSULE_BUILD_TYPE,
+    RUST_CAPSULE_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, TYPESCRIPT_CAPSULE_BUILD_TYPE,
 };
 use serde_json::{json, Value};
 
@@ -113,6 +113,7 @@ fn load_tenant(root: &Path, tenant: Option<&str>) -> Result<Build> {
     if !matches!(
         observation.build_type.as_str(),
         RUST_CAPSULE_BUILD_TYPE
+            | RUST_WASI_SOCKET_BUILD_TYPE
             | C_GUEST_BUILD_TYPE
             | GO_CAPSULE_BUILD_TYPE
             | TYPESCRIPT_CAPSULE_BUILD_TYPE

@@ -22,7 +22,7 @@ def overlay(original, inputs):
     return {ORIGINAL: raw[:first] + b'include!("lsf_tcp.rs");\n\n' + raw[last:],
             'std/src/sys/net/connection/lsf_tcp.rs': inputs[PAL]}
 
-def declare(files, *, nonblocking=False):
+def declare(files, *, nonblocking=False, wasi=False):
     from tools.rust_capsule_project import ROOT, read_file
     marker = b'world service {'
     current = files['wit/world.wit']
@@ -33,6 +33,9 @@ def declare(files, *, nonblocking=False):
     packages = [('network', CAPABILITY, 'streams')]
     if nonblocking:
         packages.append(('network-nonblocking', NONBLOCKING, 'nonblocking'))
+    if wasi:
+        packages.extend([('clock', 'latent:clock/monotonic@0.1.0', 'monotonic'),
+                         ('random', 'latent:random/random@0.1.0', 'random')])
     imports = ''.join('\n    import ' + interface + ';' for _, interface, _ in packages)
     files['wit/world.wit'] = current.replace(b': func(', b': async func(').replace(marker, marker + imports.encode(), 1)
     for name, _, _ in packages:

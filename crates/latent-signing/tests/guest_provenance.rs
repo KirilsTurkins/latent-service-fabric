@@ -369,6 +369,86 @@ fn standalone() -> BuildObservation {
     value
 }
 
+#[test]
+fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
+    let mut value = standalone();
+    value.build_type = RUST_WASI_SOCKET_BUILD_TYPE.into();
+    let BuildRecipe::RustCapsule(recipe) = &mut value.parameters else {
+        unreachable!()
+    };
+    recipe.target = "wasm32-wasip2".into();
+    for (name, digest, size) in [
+        (
+            "rust-wasi-socket-provider",
+            "sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05",
+            150_597,
+        ),
+        (
+            "rust-wasi-socket-composer",
+            "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+            21_726_840,
+        ),
+        (
+            "rust-wasi-socket-composition",
+            &value.source.snapshot_digest,
+            1,
+        ),
+        (
+            "standard-runtime-selection",
+            &value.source.snapshot_digest,
+            1,
+        ),
+    ] {
+        value.materials.push(BuildMaterial {
+            name: name.into(),
+            digest: digest.into(),
+            size,
+        });
+    }
+    let (signer, public, _) = signer(BUILDER);
+    let evidence = signed(&signer, &value);
+    let mut policy = policy_value(&public);
+    policy["requirements"][0]["buildType"] = RUST_CAPSULE_BUILD_TYPE.into();
+    assert_eq!(
+        verifier(&policy)
+            .verify_package(&subject(), evidence.as_ref(), NOW)
+            .unwrap_err()
+            .reason(),
+        SignatureFailure::PredicateDisallowed
+    );
+    policy["requirements"][0]["buildType"] = RUST_WASI_SOCKET_BUILD_TYPE.into();
+    verifier(&policy)
+        .verify_package(&subject(), evidence.as_ref(), NOW)
+        .unwrap();
+
+    let mut invalid = value.clone();
+    invalid.build_type = RUST_CAPSULE_BUILD_TYPE.into();
+    assert!(
+        decode_build_observation(&serde_json::to_vec(&invalid).unwrap(), Default::default())
+            .is_err()
+    );
+    let mut invalid = value.clone();
+    invalid
+        .materials
+        .retain(|row| row.name != "rust-wasi-socket-composer");
+    assert!(
+        decode_build_observation(&serde_json::to_vec(&invalid).unwrap(), Default::default())
+            .is_err()
+    );
+    let provider = value
+        .materials
+        .iter_mut()
+        .find(|row| row.name == "rust-wasi-socket-provider")
+        .unwrap();
+    provider.size += 1;
+    assert_eq!(
+        decode_build_observation(&serde_json::to_vec(&value).unwrap(), Default::default())
+            .unwrap_err()
+            .reason(),
+        SignatureFailure::IntegrityMismatch
+    );
+}
+
 fn standalone_go() -> BuildObservation {
     let mut value = standalone();
     value.build_type = GO_CAPSULE_BUILD_TYPE.into();

@@ -1,0 +1,488 @@
+{
+  "schemaVersion": "latent.rust.lettre-standard-smtp.v1",
+  "observedOn": "2026-12-06",
+  "sourceBase": "bcea855d4cf9411ea662e337d1e79f6dd6b4ddfe",
+  "recipeFiles": {
+    "tools/qualify_rust_wasi_smtp.py": {
+      "sha256": "sha256:ac678486f1a72091810eab8dc70d73caa3541368c710d6a2606a51e1caecf676",
+      "bytes": 9504
+    },
+    "tools/rust_wasi_smtp_peer.py": {
+      "sha256": "sha256:1dab3363375c616a82392457eb9e32d7ea7bee2182fbb94bf6640b0299ef653c",
+      "bytes": 4717
+    },
+    "tools/rust_wasi_smtp_node.py": {
+      "sha256": "sha256:f628c8feacf569cc6129053d6923fa3e2a90f2e88b8ac74f13084641c4fff22f",
+      "bytes": 8896
+    },
+    "tools/fixtures/rust-lettre/lib.rs": {
+      "sha256": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+      "bytes": 662
+    },
+    "tools/fixtures/rust-lettre/Cargo.lock.in": {
+      "sha256": "sha256:028efedb8fc711dd392d9227582b0361d135aa6e73671afd86bf479cc4e5a0b3",
+      "bytes": 43173
+    },
+    "tools/rust_wasi_socket.py": {
+      "sha256": "sha256:af24604a544de6b4e8cce146fb848e444f00fd229badd175a872b4dfa5973210",
+      "bytes": 7206
+    },
+    "tools/rust_wasi_socket_compose.py": {
+      "sha256": "sha256:0bfab1ebcf1319ae8e8fbacdbd01059d98cdefcdba55ddfcaeda393c3535e8be",
+      "bytes": 4597
+    }
+  },
+  "compilerTools": {
+    "cargo": {
+      "bytes": 42839824,
+      "sha256": "sha256:828980723df339d62434390e9fb8ef8831036583343ae2316b7ab5646b5c1953"
+    },
+    "rustc": {
+      "bytes": 645000,
+      "sha256": "sha256:d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea"
+    },
+    "rust-compiler-inputs": {
+      "bytes": 3871506,
+      "sha256": "sha256:35e73ed93547651cb620b1256aa618ec65a57f32289f31897760e49de48b2ecd"
+    },
+    "wasm-tools": {
+      "bytes": 20266752,
+      "sha256": "sha256:73492226bd668e7f1c2763a258e5fbad7e8875c0e40d76a1bb9c8887b3368623"
+    },
+    "wit-bindgen": {
+      "bytes": 19856344,
+      "sha256": "sha256:aefa50fcbbced25862d2b7c65c3b44b63e63302d8e2533f1aeeab6e8cff4ff72"
+    }
+  },
+  "preparedRuntime": {
+    "formatVersion": 1,
+    "profile": "rust-wasi-p2-tcp-v1",
+    "target": "wasm32-wasip2",
+    "recipeDigest": "sha256:974365955a718f8fe2032de47275ece2d7fd6044888827df28b678b34ecdb138",
+    "component": {
+      "name": "socket-runtime",
+      "digest": "sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05",
+      "size": 150597
+    },
+    "composer": {
+      "name": "component-composer",
+      "digest": "sha256:250c11762916ba733c7d22b62487580f21270ec9dde4f13460ea69d300e25406",
+      "size": 21726840
+    }
+  },
+  "finalImports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:network-nonblocking/streams@0.2.0",
+    "latent:network/streams@0.1.0",
+    "latent:random/random@0.1.0"
+  ],
+  "workload": "lettre smtp-transport with default features disabled, numeric IPv4, plaintext SMTP",
+  "builds": [
+    {
+      "library": {
+        "package": "external-mail-f13d19d9ca2670",
+        "originalSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+        "artifact": "external-mail-f13d19d9ca2670/1.0.0/b049df08e096575e",
+        "candidateDigest": "sha256:01f40df5073f09e6d49776b48fb7477dc56b0614b835a2ab6a3adae142aa23b4",
+        "artifactCount": 169,
+        "registry": {
+          "lettre": [
+            "0.11.23",
+            "f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae"
+          ],
+          "socket2": [
+            "0.6.5",
+            "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+          ]
+        }
+      },
+      "component": {
+        "sha256": "sha256:d891e96e83ab86c6e3cc2f63a78b47472d2fa24573007d302d3f8dcf33a454b0",
+        "bytes": 586848
+      },
+      "stockBinary": {
+        "sha256": "sha256:7884f09be63e13dedf89e7d6fa4d262423459a9382a224a738792cc0b06c9a17",
+        "bytes": 632128
+      },
+      "cargoLock": {
+        "sha256": "sha256:97c0d19081f07fda762a3f09311d422a56e8e6c15814cdc9ecbf34743101d1c7",
+        "bytes": 43195
+      },
+      "stockSource": {
+        "sha256": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+        "bytes": 662
+      },
+      "buildObservation": {
+        "sha256": "sha256:05aca3b12487be93fef4970513c892d85816d6bb27afb1b35f32dfb01f8570d3",
+        "bytes": 4353
+      },
+      "compositionObservation": {
+        "sha256": "sha256:daf0a11c97c9f2979db27b3c528fdb0ee1760e21fcae90e371b153ff9d365105",
+        "bytes": 16103
+      },
+      "rawComponent": {
+        "name": "stock-compiler-output",
+        "digest": "sha256:572be842bea97dd3a9f742a467f600431e989a8434c650e39a1b78fb0abd5037",
+        "size": 426053
+      },
+      "shippedSysrootInputs": 62,
+      "privateImports": 23,
+      "originalCoreModules": 3,
+      "projectedFunctions": 9,
+      "stockCases": 4,
+      "signedCases": [
+        {
+          "case": "no-stream-grant",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-seed-grant",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "alternate-port",
+          "error": null,
+          "value": [
+            {
+              "err": "Connection error: Permission denied (os error 2)"
+            }
+          ],
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "accepted",
+          "error": null,
+          "value": [
+            {
+              "ok": "250"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": true,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            ".",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "recipient-refused",
+          "error": null,
+          "value": [
+            {
+              "err": "permanent error (550): recipient refused"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 0,
+          "serverReplied": false,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "lost-final-reply",
+          "error": null,
+          "value": [
+            {
+              "err": "response error: incomplete response"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": false,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            "."
+          ],
+          "journal": {
+            "pairedOperations": 18,
+            "committed": {
+              "connect": 1,
+              "ready": 3,
+              "read": 6,
+              "write": 7,
+              "shutdown": 1
+            },
+            "uncertainOperations": [],
+            "unknownOutcomes": 0
+          }
+        },
+        {
+          "case": "fresh-delivery",
+          "error": null,
+          "value": [
+            {
+              "ok": "250"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": true,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            ".",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "revoked",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        }
+      ],
+      "allowedContacts": 4,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    {
+      "library": {
+        "package": "external-mail-fda67325c96b20",
+        "originalSource": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+        "artifact": "external-mail-fda67325c96b20/1.0.0/edfb677005081384",
+        "candidateDigest": "sha256:036fb02267b6d788d61d55147e433f0b6b1db08baf8c08c33832a74bfa11e5da",
+        "artifactCount": 169,
+        "registry": {
+          "lettre": [
+            "0.11.23",
+            "f2c646bd5cc763b1087b15493e29a64be6147ba8f19342004fa52048ee596eae"
+          ],
+          "socket2": [
+            "0.6.5",
+            "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+          ]
+        }
+      },
+      "component": {
+        "sha256": "sha256:66cfbcc69041b23b5e2f92dc19b5758d2e755750ffb659f8ba04bc80ca30a514",
+        "bytes": 586851
+      },
+      "stockBinary": {
+        "sha256": "sha256:1ea080e190b1940b15f8700ef132960263535bd1abcd07a420f494b24e7ebf9b",
+        "bytes": 632160
+      },
+      "cargoLock": {
+        "sha256": "sha256:e28ee24c6459ed859a4bb596c2480cb46849fc6e68698c952c3ebfde28a695e4",
+        "bytes": 43195
+      },
+      "stockSource": {
+        "sha256": "sha256:14ebc29a989c39269803af14b09dba4304a9c252e700ad0aa1b5ea28e7706764",
+        "bytes": 662
+      },
+      "buildObservation": {
+        "sha256": "sha256:6b1fa593f4c5a073ee7dfd2d3d68c31671fa095284160c1f36fc155bf5add612",
+        "bytes": 4353
+      },
+      "compositionObservation": {
+        "sha256": "sha256:c25dfd295811e7dc7f2e870c55eed0882c57eb42e3a2dea1dbb24c1075230699",
+        "bytes": 16103
+      },
+      "rawComponent": {
+        "name": "stock-compiler-output",
+        "digest": "sha256:1c5420efdfd76b8442ce73a7bb339f22966416c3af97b48c2a808c62eead57de",
+        "size": 426056
+      },
+      "shippedSysrootInputs": 62,
+      "privateImports": 23,
+      "originalCoreModules": 3,
+      "projectedFunctions": 9,
+      "stockCases": 4,
+      "signedCases": [
+        {
+          "case": "no-stream-grant",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "no-seed-grant",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "alternate-port",
+          "error": null,
+          "value": [
+            {
+              "err": "Connection error: Permission denied (os error 2)"
+            }
+          ],
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        },
+        {
+          "case": "accepted",
+          "error": null,
+          "value": [
+            {
+              "ok": "250"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": true,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            ".",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "recipient-refused",
+          "error": null,
+          "value": [
+            {
+              "err": "permanent error (550): recipient refused"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 0,
+          "serverReplied": false,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "lost-final-reply",
+          "error": null,
+          "value": [
+            {
+              "err": "response error: incomplete response"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": false,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            "."
+          ],
+          "journal": {
+            "pairedOperations": 18,
+            "committed": {
+              "connect": 1,
+              "ready": 3,
+              "read": 6,
+              "write": 7,
+              "shutdown": 1
+            },
+            "uncertainOperations": [],
+            "unknownOutcomes": 0
+          }
+        },
+        {
+          "case": "fresh-delivery",
+          "error": null,
+          "value": [
+            {
+              "ok": "250"
+            }
+          ],
+          "outboundRequests": 1,
+          "finalOwners": 0,
+          "quarantined": 0,
+          "deliveries": 1,
+          "serverReplied": true,
+          "commands": [
+            "EHLO [127.0.0.1]",
+            "MAIL FROM:<sender@example.test>",
+            "RCPT TO:<recipient@example.test>",
+            "DATA",
+            "Subject: ordinary client",
+            "",
+            "...message",
+            "",
+            ".",
+            "QUIT"
+          ]
+        },
+        {
+          "case": "revoked",
+          "error": "permission-denied",
+          "value": null,
+          "outboundRequests": 0,
+          "finalOwners": 0,
+          "quarantined": 0
+        }
+      ],
+      "allowedContacts": 4,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  ]
+}
