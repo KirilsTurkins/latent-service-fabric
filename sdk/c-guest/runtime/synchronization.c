@@ -644,6 +644,15 @@ static int sync_sem_take(sem_t *object) {
 int sem_trywait(sem_t *object) {
     int error=sync_sem_take(object);return error?sync_sem_error(error):0;
 }
+static int sync_sem_queue(sem_t *object,struct sync_wait *node) {
+    struct sync_sem value=sync_sem_read(object);
+    require(sync_sem_valid(value) && value.tagged_value==SYNC_SEM_INITIALIZED);
+    if (value.waiters>=RECORD_LIMIT+1u) return EAGAIN;
+    node->next=NULL;node->linked=1;
+    if (value.tail) value.tail->next=node;else value.head=node;
+    value.tail=node;++value.waiters;sync_sem_write(object,value);
+    return 0;
+}
 int sem_wait(sem_t *object) {
     int saved=errno,error=sync_sem_take(object);
     if (!error) { errno=saved;return 0; }
@@ -653,14 +662,10 @@ int sem_wait(sem_t *object) {
     /* Owner admission can suspend; consume a newly posted permit first. */
     error=sync_sem_take(object);
     if (error==EAGAIN) {
-        struct sync_sem value=sync_sem_read(object);
-        if (value.waiters>=RECORD_LIMIT+1u) error=EAGAIN;
-        else {
-            node.next=NULL;node.linked=1;node.notified=0;
-            if (value.tail) value.tail->next=&node;else value.head=&node;
-            value.tail=&node;++value.waiters;sync_sem_write(object,value);
+        error=sync_sem_queue(object,&node);
+        if (!error) {
             sync_await(&node);require(!node.linked && node.notified);
-            __atomic_signal_fence(__ATOMIC_ACQUIRE);error=0;
+            __atomic_signal_fence(__ATOMIC_ACQUIRE);
         }
     }
     sync_end(&node);
@@ -684,13 +689,20 @@ int sem_post(sem_t *object) {
     }
     errno=saved;return 0;
 }
+#if LSF_C_TIMED_CLOCK
+static int sync_sem_timed(sem_t *object,const struct timespec *deadline);
+#endif
 int sem_timedwait(sem_t *restrict object,const struct timespec *restrict deadline) {
-    /* A permit immediately available does not require a clock or Wait owner.
-     * The blocking timed path remains unsupported by this source profile. */
     int saved=errno,error=sync_sem_take(object);
-    if (!error) { errno=saved;return 0; }
-    if (error!=EAGAIN) return sync_sem_error(error);
-    (void)deadline;return sync_sem_error(ENOTSUP);
+    if (error==EAGAIN) {
+#if LSF_C_TIMED_CLOCK
+        error=sync_sem_timed(object,deadline);
+#else
+        (void)deadline;error=ENOTSUP;
+#endif
+    }
+    if (error) return sync_sem_error(error);
+    errno=saved;return 0;
 }
 #endif
 
@@ -889,6 +901,49 @@ static void sync_remove(struct sync_wait **head,struct sync_wait **tail,uint32_t
     if (*tail==node) *tail=previous;
     --*count;node->linked=0;node->next=NULL;
 }
+#if defined(LSF_C_SEMAPHORES) && LSF_C_SEMAPHORES
+static int sync_sem_timed(sem_t *object,const struct timespec *deadline) {
+    if (!deadline) return EINVAL;
+    /* Copy the absolute deadline before the first potentially suspending call. */
+    struct timespec limit=*deadline;
+    uint64_t nanos;
+    int error=sync_remaining(0,&limit,&nanos);
+    if (error || !nanos) return error?error:ETIMEDOUT;
+
+    struct sync_wait node;
+    error=sync_begin(&node);
+    if (error) return error;
+    error=sync_sem_take(object);
+    if (error!=EAGAIN) goto done;
+    error=sync_remaining(0,&limit,&nanos);
+    if (error) goto done;
+    if (!nanos) { error=ETIMEDOUT;goto done; }
+    error=sync_timer_start(&node,nanos);
+    if (error) goto done;
+    /* A post during Wait or Timer admission is still an available permit. */
+    error=sync_sem_take(object);
+    if (error!=EAGAIN) goto done;
+    error=sync_sem_queue(object,&node);
+    if (error) goto done;
+
+    int parked;
+    error=sync_timer_outcome(&node,&parked);
+    if (error) {
+        require(error==ETIMEDOUT || error==EAGAIN);
+        struct sync_sem value=sync_sem_read(object);
+        require(sync_sem_valid(value));
+        /* Unlink before waking the task can suspend and admit another post. */
+        sync_remove(&value.head,&value.tail,&value.waiters,&node);
+        sync_sem_write(object,value);
+    } else {
+        require(node.notified && !node.linked);
+        __atomic_signal_fence(__ATOMIC_ACQUIRE);
+    }
+    if (parked) wake(node.thread->task);
+done:
+    sync_end(&node);return error;
+}
+#endif
 static int sync_mutex_timed(void *object,const struct timespec *deadline) {
     int error=sync_try(object,1);if (error!=EBUSY) return error;
     uint64_t nanos;error=sync_remaining(0,deadline,&nanos);

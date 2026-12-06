@@ -64,6 +64,13 @@ def before_deadline_sampling(text):
 
 def before_truncated_response(text):
     current = hashlib.sha256(text.encode()).hexdigest()
+    if current == '47a9f7d703b50d5c966101a9904b053bf89556e216f3f6de3e259a8380d32ad6':
+        # Reconstruct the original observer envelope before checking the earlier node.
+        text = text.replace('Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.', 'Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.', 1)
+        text = text.replace('((9 * 2 + 1) * 16384 + 4096) // 4096', '(9 * 2 * 16384 + 4096) // 4096', 1)
+        current = hashlib.sha256(text.encode()).hexdigest()
+        if current != '56d018b2c2187161703e862869a961fec7036d81f8c3fa10cad19d6bd7844e50':
+            raise AssertionError('c-thread-before-critical-slot-source')
     if current == '56d018b2c2187161703e862869a961fec7036d81f8c3fa10cad19d6bd7844e50':
         # The second tenant changes only grant installation. Obtain the old
         # installer from the same immutable revision as the seventeen-case proof.

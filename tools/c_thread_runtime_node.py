@@ -56,9 +56,9 @@ def configure(settings, capsule):
     require(settings['audit'] == {'mode': 'durable', 'records': 1024, 'diskBytes': 16 * 1024 * 1024,
             'queuedOperations': 8, 'queryOwners': 2}, 'c-thread-original-diagnostic-audit-envelope')
     # Nine original pre-hold provider calls can offer 18 optional observations.
-    # Each holds 16 KiB through journal completion; one serialized query needs 4 KiB.
+    # Each holds 16 KiB. The journal keeps one critical slot and the query needs 4 KiB.
     # This is a finite test-environment envelope, not a durable/lossless guarantee.
-    settings['audit']['queuedOperations'] = (9 * 2 * 16384 + 4096) // 4096
+    settings['audit']['queuedOperations'] = ((9 * 2 + 1) * 16384 + 4096) // 4096
     settings.setdefault('engine', {})['threadingProfile'] = PROFILE
     providers = settings['providers']
     providers['activationRuntime'] = {'identity': {'id': 'c-activation', 'tenant': 'examples',

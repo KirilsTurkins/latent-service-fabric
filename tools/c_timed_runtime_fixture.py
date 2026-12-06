@@ -16,6 +16,7 @@ MODES = tuple('timed-' + name + suffix for name in (
     for suffix in ('', '-c11'))
 SELECT_MODE = 'timed-select'
 READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
+SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
 
 
 def prepare(directory: Path) -> Path:
@@ -29,7 +30,7 @@ def prepare(directory: Path) -> Path:
 
 
 def observation(value, mode):
-    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS) or type(value) is not str or len(value) > 160:
+    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
     if mode in READY_JOINS:
         limit = original.LIMITS['waits']
@@ -51,6 +52,12 @@ def observation(value, mode):
     if not (minimum <= timers <= original.LIMITS['timers'] and 2 <= waits <= original.LIMITS['waits']
             and 2 <= parked <= 3 and 0 < memory <= 32 * 1024 * 1024):
         raise ValueError('c-timed-real-owner-witness')
+    if mode in SEMAPHORES:
+        if timers != 1:
+            raise ValueError('c-timed-semaphore-exact-timer')
+        return {'timers': timers, 'waits': waits, 'parkedTasks': parked, 'nativeMemoryBytes': memory,
+                'semaphoreOutcome': 'posted' if mode == SEMAPHORES[0] else 'expired',
+                'permitCountAfterJoin': 0, 'waitForPollPendingClaimed': False}
     assertions = ('descriptor-free select: exactly one live timer and original Waits while the selecting child is in phase 1; sibling sets phase 2 before select returns; monotonic deadline passed'
         if mode == SELECT_MODE else
         'two ordinary children with TLS/errno/destructors; real timer and sibling progress; original mutex ownership/reacquisition; lazy zero/invalid sleep')
