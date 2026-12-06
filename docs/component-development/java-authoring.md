@@ -653,6 +653,12 @@ entire single-cell node before the call, while the read was pending, and after
 completion. The timing and memory values describe this run.
 [Per-call measurements and inputs](../testing/evidence/java-scheduler-socket-cost-2026-12-06.json)
 
+The Java socket check reads each retained audit record from a fixed journal
+snapshot. A scheduled Angus Mail call returned the same eight stream events
+with 128-record and single-record pages. Both scans covered all 332 retained
+records. The single-record query took 89 pages.
+[Signed audit comparison](../testing/evidence/java-socket-audit-retention-2026-12-06.json)
+
 ## Completed logical threads
 
 After a healthy worker finishes on the TeaVM activation profile, the runtime releases

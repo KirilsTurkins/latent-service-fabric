@@ -1,0 +1,75 @@
+{
+  "sourceCommit": "6ea07396b84d7a2bfe1d7b96332b8d90e8634e40",
+  "sources": {
+    "tools/installed_smtp_rotation.py": "sha256:940cbd81ee27ff299ba0ed742f8b8d1d5abc2822ebdbb663180a008c0159747a",
+    "tools/qualify_java_standard_socket.py": "sha256:ff89c91f875b3825c877f1ad7133e16721f0eb4034431980cd5db71a736bd153",
+    "tools/tests/test_installed_smtp_rotation.py": "sha256:3a257c80137dde9a7ff507e46962ca499f340f4bf436487a48f4af497751755b"
+  },
+  "priorHostedFailure": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47692814460/job/146218951951",
+  "priorPageLimit": 24,
+  "normalQueryPageSize": 128,
+  "programmes": {
+    "numeric": {
+      "component": "sha256:1e7d6f31b217b50daf7ce91452b6433285d64198cf28d771bd2f5121174c6add",
+      "primaryCalls": 20,
+      "independentServiceCalls": 0,
+      "permittedContacts": 11,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "named": {
+      "component": "sha256:737781aeea46224f982552a7e2a71a82be92b08a32bbd820690fddc4d92f4800",
+      "primaryCalls": 12,
+      "independentServiceCalls": 0,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "auditedCalls": 5,
+      "maximumPages": 4,
+      "maximumScanned": 229
+    },
+    "mail": {
+      "component": "sha256:b4d9cdc40624feb8f0fb6c56848336ae8092cbdf1a70028bf69897c28ed40ca5",
+      "primaryCalls": 12,
+      "independentServiceCalls": 4,
+      "permittedContacts": 7,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "auditedCalls": 12,
+      "maximumPages": 7,
+      "maximumScanned": 488
+    },
+    "mailPressure": {
+      "component": "sha256:b4d9cdc40624feb8f0fb6c56848336ae8092cbdf1a70028bf69897c28ed40ca5",
+      "primaryCalls": 4,
+      "independentServiceCalls": 3,
+      "permittedContacts": 2,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "auditedCalls": 4,
+      "maximumPages": 5,
+      "maximumScanned": 112
+    }
+  },
+  "sameScheduledCall": {
+    "component": "sha256:b4d9cdc40624feb8f0fb6c56848336ae8092cbdf1a70028bf69897c28ed40ca5",
+    "primaryCallsInRun": 12,
+    "normalPageSize": 128,
+    "comparisonPageSize": 1,
+    "normal": {
+      "pages": 8,
+      "scanned": 332,
+      "retainedFloor": 1,
+      "highWatermark": 332,
+      "recordLimit": 4096
+    },
+    "comparison": {
+      "pages": 89,
+      "scanned": 332,
+      "retainedFloor": 1,
+      "highWatermark": 332,
+      "recordLimit": 4096
+    },
+    "identicalOriginalStreamEvents": 8
+  }
+}
