@@ -7,24 +7,34 @@ shift 2
 packages=$(mktemp -d)
 trap 'rm -rf "$packages"' EXIT
 chmod 0755 "$packages"
+preferred=azure
 while read -r sha path; do
     file="$packages/${path##*/}"
     downloaded=false
-    # Live pools can remove superseded packages. Keep both immutable archive
-    # routes: a snapshot outage must not make the pinned image unrebuildable.
-    for url in \
-        "https://archive.ubuntu.com/ubuntu/$path" \
-        "https://security.ubuntu.com/ubuntu/$path" \
-        "https://snapshot.ubuntu.com/ubuntu/$snapshot/$path" \
-        "https://launchpad.net/ubuntu/+archive/primary/+files/${path##*/}"; do
+    tried=" "
+    # Keep the last working origin first for the remaining locked packages.
+    # An unresponsive origin must leave time for the rest of the image build.
+    for origin in "$preferred" azure archive security snapshot launchpad; do
+        case "$tried" in
+            *" $origin "*) continue ;;
+        esac
+        tried="$tried$origin "
+        case "$origin" in
+            azure) url="https://azure.archive.ubuntu.com/ubuntu/$path" ;;
+            archive) url="https://archive.ubuntu.com/ubuntu/$path" ;;
+            security) url="https://security.ubuntu.com/ubuntu/$path" ;;
+            snapshot) url="https://snapshot.ubuntu.com/ubuntu/$snapshot/$path" ;;
+            launchpad) url="https://launchpad.net/ubuntu/+archive/primary/+files/${path##*/}" ;;
+        esac
         # Never resume a partial response from a different origin.
         rm -f "$file"
-        if /usr/lib/apt/apt-helper -o Acquire::https::Timeout=15 -o Acquire::Retries=3 \
+        if timeout -k 2s 25s /usr/lib/apt/apt-helper -o Acquire::https::Timeout=10 -o Acquire::Retries=1 \
                 download-file "$url" "$file" "SHA256:$sha"; then
-            if ! printf '%s  %s\n' "$sha" "$file" | sha256sum --check --status; then
+            if ! printf '%s  %s\n' "$sha" "$file" | sha256sum -c >/dev/null; then
                 printf 'Pinned Ubuntu package checksum failed: %s\n' "$path" >&2
                 exit 1
             fi
+            preferred=$origin
             downloaded=true
             break
         fi
