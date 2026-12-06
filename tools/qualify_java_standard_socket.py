@@ -129,9 +129,17 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
     entry = 'mail-write-deadline' if case == 'mail-write-budget' else case
     argument = (entry + '/' if tagged else '') + str(port)
     overlap = None
-    if case in ('duplex', 'mail-read-close'):
+    cost_case = case.startswith('mail-cost-')
+    held_cost = case in ('mail-cost-direct', 'mail-cost-scheduled')
+    duplex_gate = case == 'duplex' or held_cost
+    if held_cost:
+        allowed.duplex_written.clear()
+        allowed.duplex_release.clear()
+    cost_before = recovery.process_metrics(probe) if cost_case and probe is not None else None
+    started = time.monotonic_ns() if cost_case else None
+    if duplex_gate or case == 'mail-read-close':
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
-        gate = allowed.duplex_written if case == 'duplex' else allowed.held_read
+        gate = allowed.duplex_written if duplex_gate else allowed.held_read
         try:
             while not process.owner.exited() and time.monotonic() < client.deadline:
                 if not gate.wait(0.01):
@@ -145,15 +153,16 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46
                     break
-            if case == 'duplex':
+            if duplex_gate:
                 allowed.duplex_release.set()
             row = finish_call(client, process)
         finally:
-            if case == 'duplex':
+            if duplex_gate:
                 allowed.duplex_release.set()
             process.close()
     else:
         row = call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
+    elapsed = time.monotonic_ns() - started if cost_case else None
     if case == 'mail-write-deadline':
         allowed.drain_write.set()
     response = row['response']
@@ -194,6 +203,12 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                    'idleCounters': {key: usage['counters'][key] for key in ACTIVE_COUNTERS},
                    'streamQuarantinedConnections': usage['streamQuarantinedConnections'],
                    'unknownAuditOutcomes': audit['audit_unknown_outcomes']}
+    if cost_case:
+        require(cost_before is not None and elapsed > 0 and
+                (not held_cost or overlap is not None and 'nodeProcessTree' in overlap),
+                'java-scheduler-cost-real-observation-' + case)
+        observation['cost'] = {'retainedApplicationBytes': 32768, 'clientElapsedNanos': elapsed,
+                               'before': cost_before, 'after': recovery.process_metrics(probe)}
     if case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS, page_size=128)
@@ -220,6 +235,9 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
             observation['originalStreamEvents'] = journal['events']
         if case in ('mail-missing', 'mail-revoked'):
             require(not journal['events'], 'java-mail-admission-refused-before-stream-' + case)
+        if cost_case:
+            expected_operations = ['connect', 'write', 'read', 'close'] if held_cost else []
+            require(committed == expected_operations, 'java-scheduler-cost-original-operations-' + case)
         observation['committedStreamOperations'] = committed
     if overlap is not None:
         observation['duplex' if case == 'duplex' else 'pendingRead'] = overlap
@@ -320,6 +338,9 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
                 foreign.resource_case((allowed, alternate), 'trap-before-fresh-write', 'trap')
             observe('mail-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif published_mail:
+            if foreign:
+                for mode, wire in fixture.COST_CASES.items():
+                    observe('mail-' + mode, allowed.port, [{'ok': fixture.COST_VALUE}], wire)
             observe('mail-echo', allowed.port, [{'ok': 'echoed'}], echo)
             observe('mail-denied', alternate.port,
                     [{'err': 'java.net.SocketException/connect: Denied, confirmed bytes 0, possible effects false'}])

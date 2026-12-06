@@ -15,6 +15,9 @@ from tools.rust_capsule_project import ROOT, canonical, digest
 PROFILE = 'java-net-socket-tcp-v1'
 FACTORY_EXCHANGES = ('factory-staged', 'factory-address', 'factory-host', 'factory-host-only', 'factory-wildcard')
 APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
+COST_VALUE = '32768/4177920'
+COST_WIRE = ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof']
+COST_CASES = {'cost-local-first': [], 'cost-local-repeat': [], 'cost-direct': COST_WIRE, 'cost-scheduled': COST_WIRE}
 
 
 def project(directory: Path, *, named=False, published_mail=False) -> Path:
@@ -23,7 +26,8 @@ def project(directory: Path, *, named=False, published_mail=False) -> Path:
     source = ((mail / 'Capsule.java') if published_mail else APPLICATION).read_bytes()
     target = app / 'src/dev/latent/app'
     if published_mail:
-        shutil.copyfile(mail / 'PublishedMailSocket.java', target / 'PublishedMailSocket.java')
+        for name in ('PublishedMailSocket.java', 'SocketSchedulerCost.java'):
+            shutil.copyfile(mail / name, target / name)
     else:
         for name in ('AddressValues.java', 'HostnameClient.java', 'DefaultSocketClient.java'):
             shutil.copyfile(APPLICATION.with_name(name), target / name)
