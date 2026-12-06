@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "latent.dotnet.managed-socket-periodic-waits.v1",
+  "observedOn": "2026-12-06",
+  "sourceCommit": "303d55ce9b8c5c8289ee81962f4cc40b2d71abef",
+  "profile": "dotnet-managed-tcp-v1",
+  "entryPoint": "tools/qualify_dotnet_mailkit_host.py --managed",
+  "component": {
+    "sha256": "sha256:5058d11814853befa9f66679dcfd5a1ea1397027b3db9e0cf495ba4821802152",
+    "bytes": 5402905
+  },
+  "buildObservation": {
+    "sha256": "sha256:4c4b2062808ec8ae3f64ca63d328917520e417db0d0b54e3dfa5f0a4de37aa17",
+    "bytes": 9126
+  },
+  "foreignComponent": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+  "frameworks": {
+    "network-properties": {
+      "name": "latent.dotnet.wasi-network-properties.v1",
+      "profile": "dotnet-standard-tcp-v1",
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:015bd083cd416be157b544210a3a03d891fc819debd1cc81fdf4ed54becf6df7",
+        "size": 32256
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:210c159e48f64d5413eeb848fbed27dfa6a037ce24c06c047e07cbfaebd9df92",
+        "size": 31232
+      },
+      "selection": {
+        "sourceCaptureDigest": "sha256:098dbf3e7f39aa7558e39c0cb5f9a04217071a9078ee80faa1bbde35e3531db8",
+        "targetsDigest": "sha256:5f6646b40fcf587c8fac1ba1c2cb37ad18bbeed5c67071ff6b23bb2cf795cd00",
+        "methods": {
+          "System.Net.NetworkInformation.IPGlobalProperties System.Net.NetworkInformation.IPGlobalProperties::GetIPGlobalProperties()": {
+            "before": "0951d57b505c3a15f171457e3e00098b49d85f658fd8fcabd17f77229e70ebb0",
+            "after": "d5d71f56338f20f5762f75c52f9c0a540b296ac2135f95bd3ba7d96ee6c03b2f"
+          }
+        },
+        "unchangedMethods": 321,
+        "nativeAotResponse": "sha256:e63f569ac953b99601e565497230f492cd62aebf646dfe99c388e49e64354c6e",
+        "guestHostName": "client.capsule.test",
+        "addedMethods": {
+          "System.Void System.Net.NetworkInformation.IPGlobalProperties::.ctor(System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties)": "026204ebe43daaf3879187608c91cfafc26712ce9adaf523e60ca037dcbb3165",
+          "System.Void System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::.ctor()": "599cb2920c5bbe8975e752bdef644c3961951df9aba70c91846da3e2db7e73a2",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_DhcpScopeName()": "bdcaf4cb4e9d5d8c57bb7ba6bb7e203b5afd6120fbab9f494513ad0e0c4822f9",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_DomainName()": "e624b6791ba24203f79cc5c85eaa9d38d86d8dccaebd4419ee2b98749d662513",
+          "System.String System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_HostName()": "302aafa2c7f952baf4df13433e398097541ec8b15aff04b4fb41b24b0dc25133",
+          "System.Boolean System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_IsWinsProxy()": "d89ea47846a42abed8f92987f1f402089e0144a163a96d0fc30d936ec0441574",
+          "System.Net.NetworkInformation.NetBiosNodeType System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::get_NodeType()": "fb1894dfdfb313b39fdc61c1301f6c0b031b10a496c99d138667dcce8ca4ae88",
+          "System.Net.NetworkInformation.TcpConnectionInformation[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveTcpConnections()": "1746dc496d876db9c34ffeab914602f639aefeaba8ec64dd2663210ea841cdd8",
+          "System.Net.IPEndPoint[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveTcpListeners()": "11a98c3c3caebc4867a4a9d1c642a6365d243944e5e98c261810ab718a2710e6",
+          "System.Net.IPEndPoint[] System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetActiveUdpListeners()": "a3a64d021fc938e8d5e3db924568392e3f4a67ec8073f775a1ed81ef56406ee2",
+          "System.Net.NetworkInformation.IcmpV4Statistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIcmpV4Statistics()": "71950c2401324437c17f43643d9a90c5f35810a2236d342ba18ce66ae79b18d9",
+          "System.Net.NetworkInformation.IcmpV6Statistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIcmpV6Statistics()": "c7f54087cba75bb172c7d60226c53c1e44c6f1c295596c043472ed6fc578dc22",
+          "System.Net.NetworkInformation.IPGlobalStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIPv4GlobalStatistics()": "d24f1f8012c52a56db97e70e6b840df3abd13ff79b929f25928ae5f086c88835",
+          "System.Net.NetworkInformation.IPGlobalStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetIPv6GlobalStatistics()": "d3c0c6877695f5937a31c141d21127c6da608662a7edf77bbb9a1b82d2daf8b0",
+          "System.Net.NetworkInformation.TcpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetTcpIPv4Statistics()": "8846a89358fc949517d634cdf14ef3cd67aeb1274cf9974aeae3d6f0594a5ba2",
+          "System.Net.NetworkInformation.TcpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetTcpIPv6Statistics()": "f994fbc1e97795d6b6ec26f47cb97ef96e48766b0fb23d2721ef85fbcf2b1718",
+          "System.Net.NetworkInformation.UdpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetUdpIPv4Statistics()": "1850d0e5fb24792497ca54e5472cf254b82187277577a964a642ad5963a41e6a",
+          "System.Net.NetworkInformation.UdpStatistics System.Net.NetworkInformation.IPGlobalProperties/ConfiguredGuestProperties::GetUdpIPv6Statistics()": "7549f3932a29f378fbe1adf5797e1b899f961b4fb02c361f819c455c0346b4b6"
+        }
+      }
+    },
+    "dns-host-name": {
+      "name": "latent.dotnet.wasi-dns-host-name.v1",
+      "profile": "dotnet-standard-tcp-v1",
+      "original": {
+        "name": "dotnet-wasi-socket-framework",
+        "digest": "sha256:f22a81156e6d1388c15d43f6248422f56a810082341e8a5f6adb67c7d7dede1e",
+        "size": 42496
+      },
+      "selected": {
+        "name": "dotnet-standard-socket-derived",
+        "digest": "sha256:5bfc0ae603e442dd4014086617cae3f50030a463dce8d87eadf2ffa97e40645b",
+        "size": 41984
+      },
+      "selection": {
+        "sourceCaptureDigest": "sha256:098dbf3e7f39aa7558e39c0cb5f9a04217071a9078ee80faa1bbde35e3531db8",
+        "targetsDigest": "sha256:71e1a8d441b36b153ba666b45b1019f8c7e0e3863a1eb9e0cec2100c97fa3c56",
+        "methods": {
+          "System.String System.Net.NameResolutionPal::GetHostName()": {
+            "before": "7ec404e60906efb2ea040e20865adf15eac6ce00eb65c97a5c2a451ace40c92e",
+            "after": "fe63561aab077dba9e3c09a99d8213de11ca8148935f3ca244782ed72a9d06d1"
+          }
+        },
+        "unchangedMethods": 156,
+        "nativeAotResponse": "sha256:e63f569ac953b99601e565497230f492cd62aebf646dfe99c388e49e64354c6e",
+        "guestHostName": "client.capsule.test",
+        "addedMethods": {}
+      }
+    }
+  },
+  "packages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "stock": {
+    "periodic-cancel": {
+      "result": "cancelled one waiter, resumed and disposed",
+      "observation": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.3785028320053243
+      }
+    },
+    "periodic-coalesce": {
+      "result": "coalesced ticks and disposed pending waiter",
+      "observation": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.3581439240006148
+      }
+    }
+  },
+  "signed": [
+    {
+      "cases": 8,
+      "periodic": [
+        {
+          "case": "periodic-cancel",
+          "value": [
+            {
+              "ok": "cancelled one waiter, resumed and disposed"
+            }
+          ],
+          "outboundRequests": 1,
+          "cpuFuel": 59170080,
+          "peakGuestBytes": 61897236,
+          "streamOwnersAfter": "0",
+          "quarantinedAfter": "0",
+          "peer": {
+            "request": "OTF",
+            "reply": "GPA",
+            "elapsedSeconds": 0.5214864559966372
+          }
+        },
+        {
+          "case": "periodic-coalesce",
+          "value": [
+            {
+              "ok": "coalesced ticks and disposed pending waiter"
+            }
+          ],
+          "outboundRequests": 1,
+          "cpuFuel": 52297438,
+          "peakGuestBytes": 61897238,
+          "streamOwnersAfter": "0",
+          "quarantinedAfter": "0",
+          "peer": {
+            "request": "OTF",
+            "reply": "GPA",
+            "elapsedSeconds": 0.4622683799971128
+          }
+        }
+      ],
+      "otherTenantCases": [
+        "secure-random-before-grant",
+        "after-original-callback",
+        "trap-before-fresh-mail",
+        "after-original-revocation",
+        "fresh-after-disposed-timer"
+      ],
+      "otherTenantContacts": 0,
+      "otherTenantStreamOwnersAfter": 0,
+      "cellCapacity": 1,
+      "cleanShutdown": true
+    },
+    {
+      "cases": 8,
+      "periodic": [
+        {
+          "case": "periodic-cancel",
+          "value": [
+            {
+              "ok": "cancelled one waiter, resumed and disposed"
+            }
+          ],
+          "outboundRequests": 1,
+          "cpuFuel": 59135026,
+          "peakGuestBytes": 61897236,
+          "streamOwnersAfter": "0",
+          "quarantinedAfter": "0",
+          "peer": {
+            "request": "OTF",
+            "reply": "GPA",
+            "elapsedSeconds": 0.5242954190034652
+          }
+        },
+        {
+          "case": "periodic-coalesce",
+          "value": [
+            {
+              "ok": "coalesced ticks and disposed pending waiter"
+            }
+          ],
+          "outboundRequests": 1,
+          "cpuFuel": 52329850,
+          "peakGuestBytes": 61897238,
+          "streamOwnersAfter": "0",
+          "quarantinedAfter": "0",
+          "peer": {
+            "request": "OTF",
+            "reply": "GPA",
+            "elapsedSeconds": 0.46188165599596687
+          }
+        }
+      ],
+      "otherTenantCases": [
+        "secure-random-before-grant",
+        "after-original-callback",
+        "trap-before-fresh-mail",
+        "after-original-revocation",
+        "fresh-after-disposed-timer"
+      ],
+      "otherTenantContacts": 0,
+      "otherTenantStreamOwnersAfter": 0,
+      "cellCapacity": 1,
+      "cleanShutdown": true
+    }
+  ]
+}
