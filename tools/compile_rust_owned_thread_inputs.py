@@ -33,6 +33,8 @@ REQUIRED_SOURCE_CONTROLS = {
     b'rust_component::tests::rust_normal_component_recomputes_original_graph_and_rejects_envelope_or_main_changes',
 }
 NATIVE_TLS_TEST = 'sdk/rust-standard-runtime/tests/thread_tls_native.rs'
+NATIVE_TIMER_TEST = 'sdk/rust-standard-runtime/tests/timer_registry_native.rs'
+NATIVE_OWNER_TEST = 'sdk/rust-standard-runtime/tests/runtime_owner_native.rs'
 NATIVE_WAIT_TEST = 'sdk/rust-standard-runtime/tests/thread_wait_driver_native.rs'
 NATIVE_SYNC_TEST = 'sdk/rust-standard-runtime/tests/thread_sync_native.rs'
 NATIVE_ROOT_TEST = 'sdk/rust-standard-runtime/tests/executor_root_native.rs'
@@ -62,7 +64,10 @@ RECIPE = tuple(dict.fromkeys((
     'tools/rust_standard_logging_inputs.py', 'tools/rust_application_dependencies.py',
     'tools/rust_standard_thread_capture.py', 'tools/rust_owned_thread_component.py',
     *result_controls.RECIPE, *CRATE_SOURCES, *std.recipe(threads=True),
-    NATIVE_TLS_TEST, NATIVE_WAIT_TEST, NATIVE_SYNC_TEST, NATIVE_ROOT_TEST)))
+    NATIVE_TLS_TEST, NATIVE_WAIT_TEST, NATIVE_SYNC_TEST, NATIVE_ROOT_TEST,
+    NATIVE_TIMER_TEST, NATIVE_OWNER_TEST, 'sdk/rust-standard-runtime/timer_registry.rs',
+    'sdk/rust-standard-runtime/timer_waker.rs', 'sdk/rust-standard-runtime/timer_driver.rs',
+    'sdk/rust-standard-runtime/tests/timer_driver_native.rs.inc')))
 
 
 def executed_source_controls(listing, execution):
@@ -216,6 +221,21 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
         require(sum(line.endswith(b': test') for line in listed.splitlines()) == 14,
                 'rust-thread-inputs-native-wait-case-closure')
         commands.run('native-wait-run', native_wait, '--test-threads=1')
+        for suite, source, expected, marker in (
+                ('native-timer-registry', NATIVE_TIMER_TEST, 4,
+                 b'callback_can_rearm_and_cancellation_keeps_slot_until_callback_returns: test'),
+                ('native-timer-owner', NATIVE_OWNER_TEST, 11,
+                 b'captured_timer_waker_retains_its_native_owner_through_wake_and_drop: test')):
+            binary = build_output / suite
+            commands.run(suite + '-build', tools['rustc'], '--edition=2024', '--test',
+                         ROOT / source, '-o', binary)
+            listed = commands.run(suite + '-list', binary, '--list')
+            cases = [line for line in listed.splitlines() if line.endswith(b': test')]
+            require(len(cases) == expected and marker in cases, 'rust-thread-inputs-' + suite + '-coverage')
+            commands.run(suite + '-run', binary, '--test-threads=1')
+            binary.unlink()
+        summary['nativeTimerRegistryControls'] = 4
+        summary['nativeTimerOwnerControls'] = 11
         native_sync = build_output / 'thread-sync-native'
         commands.run('native-sync-build', tools['rustc'], '--edition=2024', '--test',
                      ROOT / NATIVE_SYNC_TEST, '-o', native_sync)

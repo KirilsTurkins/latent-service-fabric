@@ -94,9 +94,11 @@ class Prepared:
         self.profile = profile
         self.raw = read_file(self.path / 'std-sysroot-build.json', 1024 * 1024)
         value = read_json(self.path / 'std-sysroot-build.json', 1024 * 1024)
+        timers = isinstance(value, dict) and value.get('profile') == built.THREAD_TIMER_PROFILE
+        thread_build = built.THREAD_TIMER_PROFILE if timers else built.THREAD_PROFILE
         require(isinstance(value, dict) and value.get('schemaVersion') == 'latent.rust.std-built-source.v1'
                 and value.get('profile') == (built.SINGLE_ROOT_PROFILE if profile == SINGLE_ROOT else
-                    built.TCP_PROFILE if has_tcp(profile) else built.THREAD_PROFILE if has_threads(profile) else
+                    built.TCP_PROFILE if has_tcp(profile) else thread_build if has_threads(profile) else
                     ((built.LOGGING_ENTROPY_PROFILE if has_logging(profile) else built.ENTROPY_PROFILE)
                     if has_entropy(profile) else (built.LOGGING_PROFILE if has_logging(profile) else built.PROFILE)))
                 and value.get('standardStdio') == ('typed-log-v1' if has_logging(profile) else 'explicit-unsupported-v1')
@@ -114,6 +116,11 @@ class Prepared:
                     and value.get('standardThreadSourceSelected') is True
                     and value.get('standardThreadRuntimeQualified') is False,
                     'rust-standard-thread-source-profile')
+            if timers:
+                from tools.rust_standard_timer_profile import PROFILE as TIMER_SOURCE
+                require(value.get('standardTimerSource') == TIMER_SOURCE, 'rust-standard-timer-source-profile')
+            else:
+                require('standardTimerSource' not in value, 'rust-standard-timer-source-profile')
         if has_tcp(profile):
             from tools.rust_standard_tcp import CAPABILITY
             require(value.get('standardTcp') == CAPABILITY, 'rust-standard-tcp-prepared-profile')
@@ -121,7 +128,7 @@ class Prepared:
             from tools.rust_single_root_std import MARKER
             require(value.get('unsupportedWorkerImports') == MARKER, 'rust-single-root-guard-identity')
         require(value.get('recipeDigest') == digest(inventory({n: read_file(ROOT / n)
-                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT, tcp=has_tcp(profile)))})),
+                for n in dict.fromkeys(built.recipe(threads=has_threads(profile), single_root=profile == SINGLE_ROOT, tcp=has_tcp(profile), timers=timers))})),
                 'rust-standard-runtime-recipe-drift')
         require(isinstance(value.get('tools'), dict)
                 and value['tools'].get('rustc') == file_identity(self.rustc, 'rustc'),

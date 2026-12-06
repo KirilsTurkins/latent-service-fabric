@@ -68,6 +68,34 @@ def runtime_package(row: dict) -> bool:
             and metadata.get('vendorChecksum', {}).get('package') is not None)
 
 
+def sysroot_overlay(ordinary: dict[str, bytes], inputs: dict[str, bytes]) -> dict[str, bytes]:
+    """Build the optional timer PAL on the same captured std and thread sources."""
+    base = 'std/src/sys/thread/lsf/runtime'
+    runtime = base + '.rs'
+    root = base + '/executor_root.rs'
+    modules = {base + '/' + name.rsplit('/', 1)[-1]: inputs[name] for name in PAL_SOURCES}
+    require(all(type(data) is bytes and 0 < len(data) <= MAX_PORT_BYTES for data in modules.values()),
+            'rust-timer-sysroot-source-bound')
+    declarations = b'pub(crate) mod timer_bridge;\npub(crate) mod timer_driver;\n' \
+        b'mod timer_platform;\nmod timer_registry;\nmod timer_waker;\n'
+    anchor = b'pub(crate) mod owner;\n'
+    require(ordinary[runtime].count(anchor) == 1, 'rust-timer-sysroot-module-preimage')
+    modules[runtime] = ordinary[runtime].replace(anchor, anchor + declarations)
+    executor = ordinary[root]
+    # The release callback exclusively owns the old allocation. Its serial and
+    # owners stay registered while the allocator can already have reused the address.
+    patches = (
+        (b'struct Releasing {\n    pointer: NonNull<()>,\n', b'struct Releasing {\n'),
+        (b'Self::Releasing { value, .. } => Some(value.pointer),', b'Self::Releasing { .. } => None,'),
+        (b'value: Releasing {\n                pointer,\n', b'value: Releasing {\n'),
+    )
+    for before, after in patches:
+        require(executor.count(before) == 1, 'rust-timer-sysroot-release-preimage')
+        executor = executor.replace(before, after)
+    modules[root] = executor
+    return modules
+
+
 def recipe() -> dict[str, bytes]:
     return {name: read_file(ROOT / name) for name in RECIPE}
 
@@ -97,7 +125,10 @@ def checked_files(files: dict[str, bytes]) -> dict:
         checksum = json.loads(files['.cargo-checksum.json'], object_pairs_hook=_members)
     except (UnicodeError, json.JSONDecodeError) as error:
         raise ValueError('rust-timer-vendor-checksum-json') from error
-    require(type(checksum) is dict and set(checksum) == {'package', 'files'},
+    # Cargo 1.97 writes an informational comment alongside the two integrity fields.
+    require(type(checksum) is dict and set(checksum) in (
+                {'package', 'files'}, {'package', 'files', '$comment'})
+            and isinstance(checksum.get('$comment', ''), str),
             'rust-timer-vendor-checksum-shape')
     require(checksum['package'] == ARCHIVE_SHA256
             and checksum['files'] == {name: hashlib.sha256(raw).hexdigest()

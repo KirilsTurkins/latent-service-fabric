@@ -15,7 +15,10 @@ from tools.build_snapshot import canonical, digest
 from tools.dev_workflow.common import require
 from tools.rust_capsule_project import ROOT, inventory, read_file
 
-RECIPE = tuple(dict.fromkeys(('tools/rust_standard_thread_capture.py', *profile.RECIPE, *timers.RECIPE)))
+EXECUTOR_RECIPE = ('tools/rust_standard_thread_capture.py', *profile.RECIPE)
+RECIPE = tuple(dict.fromkeys((*EXECUTOR_RECIPE, *timers.RECIPE)))
+# Last published executor-only capture before the optional timer source was added.
+PRE_TIMER_EXECUTOR_RECIPE = 'sha256:f35199eb3c5d3a2ae25889b44db06e0ecd84c3e0c6132fd4e76908e5a7227723'
 APPLICATION_PROFILE = 'rust-standard-owned-thread-v1'
 
 
@@ -29,7 +32,7 @@ def runtime_package(row):
 
 
 def recipe():
-    return {name: read_file(ROOT / name) for name in RECIPE}
+    return {name: read_file(ROOT / name) for name in EXECUTOR_RECIPE}
 
 
 def module_replacement(original, inputs):
@@ -110,8 +113,14 @@ def verify_capture(verified, selected_profile):
             changes['.cargo-checksum.json'] = canonical(checksum) + b'\n'
         ports = [transform for transform in transforms if transform['artifact'] == row['id']
                  and 'runtimeThreadPort' in transform['selection']]
-        require(len(ports) == 1 and ports[0]['selection']['runtimeThreadPort'] == expected,
-                'rust-thread-captured-runtime-recipe-drift')
+        require(len(ports) == 1, 'rust-thread-captured-runtime-recipe-drift')
+        recorded = ports[0]['selection']['runtimeThreadPort']
+        if (row['metadata'].get('package') == profile.EXECUTOR and isinstance(recorded, dict)
+                and recorded.get('recipeDigest') == PRE_TIMER_EXECUTOR_RECIPE):
+            # The original recipe produced the same executor bytes. Re-derive the full
+            # patch and verify the rest of the selection, change set and CAS outputs below.
+            expected = {**expected, 'recipeDigest': PRE_TIMER_EXECUTOR_RECIPE}
+        require(recorded == expected, 'rust-thread-captured-runtime-recipe-drift')
         require(all(name in actual and actual[name]['digest'] == digest(raw)
                     and actual[name]['size'] == len(raw) for name, raw in changes.items()),
                 'rust-thread-captured-runtime-output-drift')

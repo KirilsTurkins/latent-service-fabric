@@ -33,6 +33,31 @@ class StandardThreadCapture(unittest.TestCase):
                 'dependencies': [], 'metadata': {'ecosystem': 'cargo', 'package': 'futures-executor',
                     'version': '0.3.31', 'vendorChecksum': {'package': capture.profile.EXECUTOR_ARCHIVE_SHA256}}}
 
+    def test_timer_capture_preserves_optional_cargo_comment_and_rechecks_every_file(self):
+        from tools import rust_standard_timer_profile as timer
+
+        src = project.ROOT / 'sdk/rust-standard-runtime/upstream/futures-timer-3.0.4/src/lib.rs'
+        contents = {'src/lib.rs': src.read_bytes(), 'README.md': b'original package readme\n'}
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in contents.items()}
+        row = self.artifact()
+        row['metadata'].update(package=timer.PACKAGE, version=timer.VERSION,
+                               vendorChecksum={'package': timer.ARCHIVE_SHA256})
+        for extra in ({}, {'$comment': 'Cargo vendor informational field'}):
+            checksum = {'package': timer.ARCHIVE_SHA256, 'files': hashes, **extra}
+            files = {**contents, '.cargo-checksum.json': canonical(checksum)}
+            changes, material = capture.captured_changes(row, files, standard.THREAD)
+            recorded = json.loads(changes['.cargo-checksum.json'])
+            self.assertEqual(recorded.get('$comment'), extra.get('$comment'))
+            self.assertEqual(recorded['files']['README.md'], hashes['README.md'])
+            self.assertEqual(recorded['files']['src/lib.rs'], hashlib.sha256(changes['src/lib.rs']).hexdigest())
+            self.assertEqual(material['archiveSha256'], timer.ARCHIVE_SHA256)
+            with self.assertRaisesRegex(DevError, 'rust-timer-captured-vendor-checksum'):
+                capture.captured_changes(row, {**files, 'README.md': b'changed'}, standard.THREAD)
+        for extra in ({'$comment': False}, {'different': 'field'}):
+            invalid = canonical({'package': timer.ARCHIVE_SHA256, 'files': hashes, **extra})
+            with self.assertRaisesRegex(DevError, 'rust-timer-vendor-checksum-shape'):
+                timer.checked_files({**contents, '.cargo-checksum.json': invalid})
+
     def test_real_generic_replacement_capture_materializes_and_rechecks_inline_runtime_from_original_cas(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); files = self.package(); row = self.artifact()
@@ -60,6 +85,15 @@ class StandardThreadCapture(unittest.TestCase):
             (root / dependencies.LOCK).write_bytes(canonical(locked))
             verified = dependencies.verify_inputs(root, 'rust')
             capture.verify_capture(verified, standard.THREAD)
+            recorded = verified.lock['transformations'][0]['selection']['runtimeThreadPort']
+            current = recorded['recipeDigest']
+            recorded['recipeDigest'] = capture.PRE_TIMER_EXECUTOR_RECIPE
+            capture.verify_capture(verified, standard.THREAD)
+            recorded['version'] = '0.0.0'
+            with self.assertRaisesRegex(DevError, 'rust-thread-captured-runtime-recipe-drift'):
+                capture.verify_capture(verified, standard.THREAD)
+            recorded['version'] = capture.profile.EXECUTOR_VERSION
+            recorded['recipeDigest'] = current
             work, output = root / 'work', root / 'output'; work.mkdir(); output.mkdir()
             closure = dependencies.prepare(root, work, output, 'rust')
             closure.check_unchanged()

@@ -43,6 +43,27 @@ def thread_prepared(root):
 
 
 class StandardThreadDistribution(unittest.TestCase):
+    def test_optional_timer_sysroot_requires_the_declared_source_and_complete_recipe(self):
+        from tools import rust_standard_timer_profile as timer
+
+        with tempfile.TemporaryDirectory() as temporary:
+            prepared, compiler, value, fixture, _ = thread_prepared(Path(temporary))
+            value['standardTimerSource'] = timer.PROFILE
+            fixture.publish(prepared, value)
+            with self.assertRaisesRegex(DevError, 'rust-standard-timer-source-profile'):
+                standard.Prepared(prepared, compiler, standard.THREAD)
+            value['profile'] = std.THREAD_TIMER_PROFILE
+            fixture.publish(prepared, value)
+            with self.assertRaisesRegex(DevError, 'rust-standard-runtime-recipe-drift'):
+                standard.Prepared(prepared, compiler, standard.THREAD)
+            value['recipeDigest'] = digest(inventory({name: (standard.ROOT / name).read_bytes()
+                for name in std.recipe(threads=True, timers=True)}))
+            fixture.publish(prepared, value)
+            selected = standard.Prepared(prepared, compiler, standard.THREAD)
+            self.assertEqual(selected.value['standardTimerSource'], timer.PROFILE)
+            with self.assertRaisesRegex(DevError, 'rust-timer-requires-owned-threads'):
+                std.recipe(timers=True)
+
     def test_changed_compiler_companions_or_target_are_refused_with_identical_rustc(self):
         for relative in ('bin/cargo', 'lib/rustlib/wasm32-unknown-unknown/lib/libcore.rlib'):
             with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temporary:

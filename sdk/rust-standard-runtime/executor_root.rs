@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Root drain registrations for the selected captured executor port.
 //!
-//! Each live pointer is one retained pool Arc or maintained PAL allocation.
-//! No callback polls user futures on the root. Progress may publish real pool
-//! Close messages or inspect the maintained timer driver's affine state.
-//! Release consumes the actual backing on this NORMAL root Rust frame, so
-//! user captures never first Drop in the stackless System postlude.
+//! Each pointer is one real retained pool Arc supplied by that closed port.
+//! No callback polls user futures on the root. Progress may only publish the
+//! real generation Close messages and inspect the actual PAL frame state.
+//! The pool consumes its retained Arc during release on this NORMAL root
+//! frame, so user captures never first Drop in the stackless System postlude.
 use super::executor_control::Control;
 use super::owner::{Kind, Owner, SystemOwned, Token};
 use super::{allocation_error, completed_queue, current_task, ensure_runtime, existing};
@@ -77,6 +77,7 @@ struct Live {
     executor: Owner,
 }
 struct Releasing {
+    pointer: NonNull<()>,
     control: Option<SystemOwned<Control>>,
     executor: Option<Owner>,
 }
@@ -112,13 +113,7 @@ impl Entry {
             Self::Reserved { pointer, .. } => *pointer,
             Self::Prepared { .. } => None,
             Self::Live { value, .. } => Some(value.pointer),
-            // The one release callback now exclusively owns destruction. Its
-            // backing may already have been physically freed when a subsequent
-            // original-owner settlement suspends. A new allocation may reuse
-            // that address, but cannot reuse this entry's serial/owners. Keep
-            // the Releasing record pending without reserving a dead address or
-            // authorizing another callback on the old payload.
-            Self::Releasing { .. } => None,
+            Self::Releasing { value, .. } => Some(value.pointer),
         }
     }
 }
@@ -228,6 +223,7 @@ impl Registry {
         *slot = Some(Entry::Releasing {
             serial,
             value: Releasing {
+                pointer,
                 control: value.control,
                 executor: Some(value.executor),
             },
@@ -261,15 +257,12 @@ impl Drop for Reservation {
 }
 
 /// The caller retains ownership of pointer on Err; on Ok this registry owns
-/// its ONE retained Arc (captured pool) or SystemOwned allocation (maintained
-/// timer PAL) until the matching release callback consumes it.
+/// its ONE retained Arc until the matching release callback consumes it.
 ///
 /// # Safety
 /// The selected complete graph must authenticate these callback bodies and
 /// pointer construction from the captured executor port. This private source
 /// API alone does not prohibit an arbitrary callback or cross-Store pointer.
-/// The maintained timer PAL uses only its fixed progress/release bodies and
-/// an original-ledger SystemOwned pointer, never application-selected callbacks.
 pub(crate) unsafe fn register(pointer: NonNull<()>, callbacks: Callbacks) -> io::Result<Handle> {
     ensure_runtime()?;
     let handle = state(|registry| registry.reserve(Some(pointer)))?;

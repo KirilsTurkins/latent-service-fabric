@@ -32,6 +32,7 @@ ENTROPY_PROFILE = 'lsf-rust-std-clock-entropy-built-source-v1'
 LOGGING_ENTROPY_PROFILE = 'lsf-rust-std-clock-logging-entropy-built-source-v1'
 TCP_PROFILE = 'lsf-rust-std-tcp-built-source-v1'
 THREAD_PROFILE = 'lsf-rust-std-owned-thread-built-source-v1'
+THREAD_TIMER_PROFILE = 'lsf-rust-std-owned-thread-timer-built-source-v1'
 SINGLE_ROOT_PROFILE = 'lsf-rust-std-single-root-async-built-source-v1'
 FLAGS = '-Cpanic=abort -Cembed-bitcode=yes -Zforce-unstable-if-unmarked'
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
@@ -41,7 +42,8 @@ RECIPE = ('tools/rust_standard_sysroot_build.py', *source.RECIPE,
           'tools/captured_compiler_isolation.py')
 
 
-def recipe(*, threads=False, single_root=False, tcp=False):
+def recipe(*, threads=False, single_root=False, tcp=False, timers=False):
+    require(type(timers) is bool and (not timers or threads is True), 'rust-timer-requires-owned-threads')
     require(type(threads) is bool and type(single_root) is bool and not (threads and single_root),
             'rust-thread-selection-invalid')
     if tcp:
@@ -53,7 +55,11 @@ def recipe(*, threads=False, single_root=False, tcp=False):
         return RECIPE
     # Existing isolated standard-profile recipes do not carry thread sources.
     from tools import rust_standard_thread_profile as thread_profile
-    return tuple(dict.fromkeys((*RECIPE, 'tools/rust_thread_path_remap.py', *thread_profile.RECIPE)))
+    runtime = (*RECIPE, 'tools/rust_thread_path_remap.py', *thread_profile.RECIPE)
+    if timers:
+        from tools import rust_standard_timer_profile as timer
+        runtime += ('tools/rust_standard_timer_profile.py', *timer.PAL_SOURCES)
+    return tuple(dict.fromkeys(runtime))
 
 
 def emitted_libraries(data: bytes, target: Path) -> dict[str, dict]:
@@ -102,7 +108,8 @@ def emitted_libraries(data: bytes, target: Path) -> dict[str, dict]:
 
 
 def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy=False, threads=False,
-          single_root=False, tcp=False):
+          single_root=False, tcp=False, timers=False):
+    require(type(timers) is bool and (not timers or threads is True), 'rust-timer-requires-owned-threads')
     require(type(single_root) is bool and not (single_root and (logging or entropy or threads)),
             'rust-single-root-standard-selection')
     require(type(logging) is bool, 'rust-stdio-selection-invalid')
@@ -112,13 +119,15 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
     require(type(tcp) is bool and not (tcp and (threads or single_root or logging or entropy)),
             'rust-standard-tcp-selection')
     profile = THREAD_PROFILE if threads else ((LOGGING_ENTROPY_PROFILE if logging else ENTROPY_PROFILE) if entropy else (LOGGING_PROFILE if logging else PROFILE))
+    if timers:
+        profile = THREAD_TIMER_PROFILE
     if tcp:
         profile = TCP_PROFILE
     if single_root:
         profile = SINGLE_ROOT_PROFILE
     archive, rust_bin = checked_path(archive), checked_path(rust_bin)
     original, modes = source.library(archive)
-    inputs = {n: read_file(ROOT / n) for n in dict.fromkeys(recipe(threads=threads, single_root=single_root, tcp=tcp))}
+    inputs = {n: read_file(ROOT / n) for n in dict.fromkeys(recipe(threads=threads, single_root=single_root, tcp=tcp, timers=timers))}
     selected = dict(original)
     selected.update(clock.overlay({n: original[n] for n in clock.ORIGINALS},
                                   inputs['sdk/rust-standard-runtime/clock.rs']))
@@ -132,6 +141,9 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
         from tools import rust_standard_thread_profile as thread_profile
         source.tls.tool_pins(inputs)
         selected.update(thread_profile.complete_overlay(original, inputs))
+        if timers:
+            from tools import rust_standard_timer_profile as timer
+            selected.update(timer.sysroot_overlay(selected, inputs))
     if single_root:
         from tools import rust_single_root_std
         selected.update(rust_single_root_std.overlay(original))
@@ -202,6 +214,8 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
                 value['standardThreads'] = thread_profile.PROFILE
                 value['standardThreadSourceSelected'] = True
                 value['standardThreadRuntimeQualified'] = False
+                if timers:
+                    value['standardTimerSource'] = timer.PROFILE
             if tcp:
                 value['standardTcp'] = rust_standard_tcp.CAPABILITY
             if single_root:
@@ -226,10 +240,11 @@ def main(argv=None):
     parser.add_argument('--logging', action='store_true', help='Explicit typed LOG PAL; no provider or grant is installed')
     parser.add_argument('--entropy', action='store_true', help='Explicit typed RANDOM PAL; no provider or grant is installed')
     parser.add_argument('--threads', action='store_true', help='Explicit owned cooperative std thread/TLS/sync source; signed runtime remains unqualified')
+    parser.add_argument('--timers', action='store_true', help='Include the captured futures-timer PAL in an explicit --threads sysroot')
     parser.add_argument('--tcp', action='store_true', help='Build the numeric outbound TCP standard-library profile')
     args = parser.parse_args(argv)
     try:
-        value = build(args.source_archive, args.output, args.rust_bin, logging=args.logging, entropy=args.entropy, threads=args.threads, tcp=args.tcp)
+        value = build(args.source_archive, args.output, args.rust_bin, logging=args.logging, entropy=args.entropy, threads=args.threads, tcp=args.tcp, timers=args.timers)
         print(json.dumps({'profile': value['profile'], 'identity': value['identity'],
                           'libraries': len(value['libraries']), 'qualification': value['qualification']}))
         return 0
