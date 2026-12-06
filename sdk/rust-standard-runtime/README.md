@@ -119,6 +119,24 @@ on the final drop. Each exchange used one connection, two writes and one close
 in the signed provider journal.
 [Stock and signed cloned-handle results](../../docs/testing/evidence/rust-tcp-cloned-handles-2026-12-05.json)
 
+## Nonblocking TCP
+
+Select `rust-standard-tcp-nonblocking-v2` at project creation to use
+`TcpStream::set_nonblocking(true)` on an established IPv4 connection. Install
+the optional nonblocking stream companion and grant access to the exact TCP
+destination. The socket shares its mode with all handles from `try_clone()`.
+A pending read or write returns `ErrorKind::WouldBlock`. Reading after the peer
+finishes returns zero. Calling `set_nonblocking(false)` restores blocking I/O
+and the configured socket timeouts. Connection establishment uses the ordinary
+blocking connect path in both profiles.
+
+Pass `--include-nonblocking` to the Rust TCP qualifier to run both profiles
+from one prepared standard library. The stock and signed clients both observed
+a pending read before a peer replied. They then switched modes through cloned
+handles, transferred the reply and observed EOF. The signed journal recorded
+one connection and one close for each exchange.
+[Stock and signed socket results](../../docs/testing/evidence/rust-tcp-nonblocking-2026-12-06.json)
+
 ## Owned std build and ordinary clock control
 
 `tools/rust_standard_sysroot_build.py` now executes the clock-only overlay's

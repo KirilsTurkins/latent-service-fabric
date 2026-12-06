@@ -328,8 +328,8 @@ def validate_project(files: dict[str, bytes]) -> tuple[dict, dict]:
         expected["latent-guest"]["features"] = ["transaction"]
     if standard.has_logging(runtime_profile):
         expected['latent-guest'].setdefault('features', []).append('standard-logging')
-    if runtime_profile == standard.TCP:
-        expected['latent-guest'].setdefault('features', []).append('standard-tcp')
+    if standard.has_tcp(runtime_profile):
+        expected['latent-guest'].setdefault('features', []).append(standard.tcp_feature(runtime_profile))
     maintained = cargo.get("target", {}).get('cfg(target_arch = "wasm32")', {}).get("dependencies", {})
     if (not isinstance(maintained, dict) or any(maintained.get(name) != value for name, value in expected.items())
             or not captured and maintained != expected):
@@ -733,8 +733,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 (output / name).write_bytes(read_file(packaged_surface / name))
             if standard.has_entropy(runtime_profile) and 'latent:random/random@0.1.0' not in surface['imports']:
                 raise ValueError('standard entropy requires explicit original-world RANDOM declaration')
-            if runtime_profile == standard.TCP:
-                from tools.rust_standard_tcp import CAPABILITY
+            if standard.has_tcp(runtime_profile):
+                from tools.rust_standard_tcp import CAPABILITY, NONBLOCKING
+                if runtime_profile == standard.TCP_NONBLOCKING and NONBLOCKING not in surface['imports']:
+                    raise ValueError('standard nonblocking TCP requires the explicit companion declaration')
                 if CAPABILITY not in surface['imports']:
                     raise ValueError('standard TCP requires an explicit network streams declaration')
             if standard.has_logging(runtime_profile) and standard.LOG not in surface['imports']:

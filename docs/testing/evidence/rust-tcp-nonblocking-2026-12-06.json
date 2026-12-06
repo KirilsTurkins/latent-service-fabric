@@ -1,0 +1,211 @@
+{
+  "schemaVersion": "latent.rust.tcp-nonblocking.v1",
+  "observedOn": "2026-12-06",
+  "rust": "1.97.1",
+  "nativeSource": "fa568c6bb16d31b10d284504697d660776b3f859",
+  "node": {
+    "sha256": "sha256:95463580bc6565115c2f5eae41a40d9c5cdb68c0e71240545c849a4ba4457e6a",
+    "bytes": 219309520
+  },
+  "sources": {
+    "sdk/rust-standard-runtime/tcp.rs": "sha256:169682b0d37582789d6f4a70e89f55d9dbbfb7e67f02e7287a6c786dcc2e70e3",
+    "sdk/rust-standard-network/src/lib.rs": "sha256:2e5fefb4c5a5e63478a51bfb202fd3e79dab0f6d57f5333dd5e1cf3dce4b1de2",
+    "sdk/rust-standard-network/wit/world.wit": "sha256:29e6a7c8bc1cf758024d6ffe1146ec979e5f4843d9dd0eac268983028478de89",
+    "tools/fixtures/rust-standard-tcp/lib.rs": "sha256:77ae8302ecca155b83b79cb11435e637f5e8ef13fa4a3ad2f411dfcd5072ff9b",
+    "tools/rust_standard_tcp_node.py": "sha256:f9019b1b2dea4473c615a643ff7b608f3ae5a341f28d7329d9985bbdb63549c1",
+    "tools/qualify_rust_standard_tcp.py": "sha256:fd7ad846605c6d5af82818b1248a69cef95a028ae7baed1e963152c8a8bfd4b3"
+  },
+  "profiles": [
+    {
+      "profile": "rust-standard-tcp-v1",
+      "sysroot": "sha256:c7ad5a0b2035e313e0616ef61f0c94719bd79f7fc11be0239ed614adf2ef6e82",
+      "externalLibrary": {
+        "package": "outside-tcp-026ad15c0a70b47b",
+        "artifact": "outside-tcp-026ad15c0a70b47b/1.0.0/f400baa65616382b",
+        "source": "sha256:77ae8302ecca155b83b79cb11435e637f5e8ef13fa4a3ad2f411dfcd5072ff9b",
+        "candidate": "sha256:04431077ac6c57babe9979455edd61cb9df28bda55bc54166807c872b8fab040",
+        "original": {
+          "digest": "sha256:9d495a89e4cd975cc086af77e850cbb89a34cbd25f027edcaab8a81b2d96eb1c",
+          "size": 233
+        }
+      },
+      "component": {
+        "sha256": "sha256:49da025b9b07d5d737aa4ffc952983dc45c558618f77741f14d96eac39eebd82",
+        "bytes": 84793
+      },
+      "imports": [
+        "latent:network/streams@0.1.0"
+      ],
+      "source": "sha256:df08d8390c52dab34123fc66165fb38ed79f4e1a3b581260edd8b304b8b3011e",
+      "nativeCases": [
+        "echo",
+        "timeout",
+        "windows",
+        "clones",
+        "last-drop"
+      ],
+      "signedCases": [
+        "missing",
+        "alternate",
+        "echo",
+        "multi-window",
+        "clones",
+        "last-drop",
+        "read-timeout",
+        "fresh-echo",
+        "revoked"
+      ],
+      "permittedPeerContacts": 6,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "nativeModeTransitions": [],
+      "signedModeTransitions": []
+    },
+    {
+      "profile": "rust-standard-tcp-nonblocking-v2",
+      "sysroot": "sha256:c7ad5a0b2035e313e0616ef61f0c94719bd79f7fc11be0239ed614adf2ef6e82",
+      "externalLibrary": {
+        "package": "outside-tcp-6dd619da8776605e",
+        "artifact": "outside-tcp-6dd619da8776605e/1.0.0/29069243695c7a3d",
+        "source": "sha256:77ae8302ecca155b83b79cb11435e637f5e8ef13fa4a3ad2f411dfcd5072ff9b",
+        "candidate": "sha256:edc269b73c410b4f34b968d61a2ff63d38081529f31200dbe765b0e70fde8339",
+        "original": {
+          "digest": "sha256:7d442bb4015b4b49d6b33f89686c47c741e2584211570577e9ce997ecc44346e",
+          "size": 233
+        }
+      },
+      "component": {
+        "sha256": "sha256:a117be3d60f9f7d3529c84dd7af8b62ecbef489c0b40649929845f3567acc5a4",
+        "bytes": 89331
+      },
+      "imports": [
+        "latent:network-nonblocking/streams@0.2.0",
+        "latent:network/streams@0.1.0"
+      ],
+      "source": "sha256:96ad5841b634c0326cad95706d16bd7bde62986985b3c79adbb0e1fffffa7852",
+      "nativeCases": [
+        "echo",
+        "timeout",
+        "windows",
+        "clones",
+        "last-drop",
+        "nonblocking",
+        "nonblocking-eof"
+      ],
+      "signedCases": [
+        "missing",
+        "alternate",
+        "echo",
+        "multi-window",
+        "clones",
+        "last-drop",
+        "nonblocking",
+        "nonblocking-eof",
+        "read-timeout",
+        "fresh-echo",
+        "revoked"
+      ],
+      "permittedPeerContacts": 8,
+      "alternateContacts": 0,
+      "cleanShutdown": true,
+      "nativeModeTransitions": [
+        {
+          "mode": "nonblocking",
+          "value": "nonblocking pong",
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": "706f6e67"
+          }
+        },
+        {
+          "mode": "nonblocking-eof",
+          "value": "nonblocking EOF",
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": ""
+          }
+        }
+      ],
+      "signedModeTransitions": [
+        {
+          "case": "nonblocking",
+          "value": [
+            {
+              "ok": "nonblocking pong"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "7679",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "1361295",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "326002"
+          },
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": "706f6e67"
+          },
+          "committedStreamOperations": [
+            "connect",
+            "read",
+            "write",
+            "write",
+            "shutdown",
+            "read",
+            "read",
+            "read",
+            "read",
+            "close"
+          ]
+        },
+        {
+          "case": "nonblocking-eof",
+          "value": [
+            {
+              "ok": "nonblocking EOF"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "6675",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "1361363",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "266248"
+          },
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": ""
+          },
+          "committedStreamOperations": [
+            "connect",
+            "read",
+            "write",
+            "write",
+            "shutdown",
+            "read",
+            "read",
+            "close"
+          ]
+        }
+      ]
+    }
+  ]
+}

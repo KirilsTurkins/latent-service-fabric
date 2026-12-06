@@ -7,6 +7,9 @@ license.workspace = true
 authors.workspace = true
 description = "Typed bridge for the Rust standard-library outbound TCP profile."
 
+[features]
+nonblocking = []
+
 [lints.rust]
 unsafe_code = "deny"
 
