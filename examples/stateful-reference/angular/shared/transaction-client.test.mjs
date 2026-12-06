@@ -24,6 +24,50 @@ function response(disposition, {error, revision = '1', units = 3, token = namesp
 }
 function client(fetcher) { return new DraftClient(routes, {origin: 'https://node.example', fetcher}); }
 
+test('reload recovers only the original command key, never resubmits its request', async () => {
+  const values = new Map(), requests = [];
+  const storage = {
+    getItem: slot => values.get(slot) ?? null,
+    setItem: (slot, key) => values.set(slot, key),
+    removeItem: slot => values.delete(slot),
+  };
+  const options = {origin: 'https://node.example', recovery: {draftId: 'demo', storage}};
+  const first = new DraftClient(routes, {...options, fetcher: async (url, init) => {
+    requests.push({url, init});
+    throw new Error('response lost');
+  }});
+  const key = first.prepare('demo', '0', 3, false, '"absent"');
+  assert.equal(values.size, 0);
+  await assert.rejects(first.submit(), /response lost/);
+  assert.deepEqual([...values.values()], [key]);
+
+  const reload = new DraftClient(routes, {...options, fetcher: async (url, init) => {
+    requests.push({url, init});
+    return response('aborted');
+  }});
+  assert.equal(reload.status, 'uncertain');
+  assert.deepEqual(reload.pending, {key, draftId: 'demo'});
+  assert.throws(() => reload.prepare('demo', '0', 4), /original-command-still-retained/);
+  assert.equal((await reload.recover()).disposition, 'aborted');
+  assert.equal(reload.canRetryAborted(), false);
+  await assert.rejects(reload.retryAborted(), /original-request-bytes-required/);
+  assert.equal(reload.canFinishOriginal(), true);
+  assert.deepEqual(requests.map(({init}) => [init.method, init.headers.get('idempotency-key')]),
+    [['POST', key], ['GET', key]]);
+  assert.equal(requests[1].init.body, undefined);
+  assert.equal(requests[1].init.headers.has('if-match'), false);
+
+  const other = new DraftClient({...routes, result: '/other/result'}, options);
+  assert.equal(other.pending, undefined);
+  const denied = new DraftClient(routes, {...options, fetcher: async () => new Response(null, {status: 403})});
+  await assert.rejects(denied.recover(), /permission-denied/);
+  assert.equal(denied.view, undefined);
+  assert.deepEqual([...values.values()], [key]);
+  reload.finishOriginal();
+  assert.equal(values.size, 0);
+  assert.equal(new DraftClient(routes, options).pending, undefined);
+});
+
 test('the default fetch transport retains its browser receiver', async (context) => {
   context.mock.method(globalThis, 'fetch', function (url) {
     assert.equal(this, globalThis);

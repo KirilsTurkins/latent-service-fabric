@@ -282,6 +282,11 @@ try {
     await b.page.locator('#reject-edit').check();
     const lostRejection = await responseLoss(b.page, 'rejected');
     await submit(b.page, 4); await status(b.page, 'uncertain'); await lostRejection.close();
+    // Rehydrate from the real SSR page before looking up the lost rejection.
+    const reloaded = await b.page.reload({waitUntil: 'domcontentloaded', timeout: 15000});
+    assert.equal(reloaded?.status(), 200);
+    await status(b.page, 'uncertain');
+    assert.equal(await b.page.locator('#submit-draft').isDisabled(), true);
     await a.page.locator('#finish-original-draft').click();
     await submit(a.page, 5); await status(a.page, 'committed');
     assert.equal(await revision(a.page), a.original + 2n);
@@ -326,7 +331,7 @@ try {
         effectIds: lostCommit.observed.effectIds},
       lostRejection: {commandId: lostRejection.observed.commandId, clientKey: lostRejection.observed.key,
         bodyDigest: lostRejection.observed.bodyDigest, resultDigest: lostRejection.observed.resultDigest,
-        effectIds: lostRejection.observed.effectIds},
+        effectIds: lostRejection.observed.effectIds, reloadedBeforeLookup: true},
       staleCommand: {commandId: staleReceipt['command-id'], status: stale.status(), effectCount: 0},
       originalEffectDispositions, bobSsrDigest: own.ssrDigest, sameTenantForeignResultStatus: denied.status(),
       sameTenantForeignEffectStatus: deniedEffect.status(), tokenRotationSameCommand: true});

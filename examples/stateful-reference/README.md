@@ -93,7 +93,11 @@ the user explicitly finishes that command. After a proven technical abort,
 the user may explicitly retry the original command or finish it without retry;
 missing or invalid abort proof permits neither action. The client preserves all u64 bits,
 limits response bytes and request time, refuses foreign origins and clears
-private observations when current authority refuses access.
+private observations when current authority refuses access. If the tab reloads,
+the browser can recover the original command from its stored opaque key for
+that draft and result route. Request bytes and preconditions stay in memory.
+After reload the browser can recover and finish the command, and retry requires
+the original request to still be in memory.
 
 For effects returned with the original command, **Check effect status** performs
 an explicit read through the result route. Current `inspect-effect` permission
