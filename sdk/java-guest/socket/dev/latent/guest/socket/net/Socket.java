@@ -17,6 +17,10 @@ public class Socket implements Closeable {
     public Socket(String host, int port) throws IOException {
         stream.connect(host, port, 0);
     }
+    public Socket(java.net.InetAddress address, int port) throws IOException {
+        if (address == null) throw new NullPointerException();
+        connect(new InetSocketAddress(address, port));
+    }
     public void connect(SocketAddress endpoint) throws IOException { connect(endpoint, 0); }
     public void connect(SocketAddress endpoint, int timeout) throws IOException {
         if (endpoint == null) throw new IllegalArgumentException("connect: The address can't be null");
@@ -27,13 +31,35 @@ public class Socket implements Closeable {
             stream.close();
             throw new UnknownHostException(address.getHostString());
         }
-        var peer = (Object) address instanceof TcpStream.Address retained ? retained.namedPeer() : null;
-        stream.connect(address.getHostString(), address.getPort(), timeout, peer);
+        if ((Object) address instanceof TcpStream.Address retained) {
+            stream.connect(retained.connectHost(), address.getPort(), timeout, retained.namedPeer());
+        } else {
+            stream.connect(address.getHostString(), address.getPort(), timeout);
+        }
+    }
+    public void bind(SocketAddress endpoint) throws IOException {
+        if (isClosed()) throw new java.net.SocketException("Socket is closed");
+        if (isBound()) throw new java.net.SocketException("Already bound");
+        if (endpoint != null && !(endpoint instanceof InetSocketAddress))
+            throw new IllegalArgumentException("Unsupported address type");
+        if (endpoint instanceof InetSocketAddress address && address.isUnresolved())
+            throw new java.net.SocketException("Unresolved address");
+        throw new java.net.SocketException("Explicit local binding is unavailable in the TCP client profile");
     }
     public InputStream getInputStream() throws IOException { return stream.input(); }
     public OutputStream getOutputStream() throws IOException { return stream.output(); }
     public void setSoTimeout(int millis) throws java.net.SocketException { stream.setTimeout(millis); }
     public int getSoTimeout() throws java.net.SocketException { return stream.timeout(); }
+    public void setReceiveBufferSize(int bytes) throws java.net.SocketException {
+        if (bytes <= 0) throw new IllegalArgumentException("invalid receive size");
+        if (isClosed()) throw new java.net.SocketException("Socket is closed");
+        throw new java.net.SocketException("The provider fixes the TCP receive buffer size");
+    }
+    public void setSendBufferSize(int bytes) throws java.net.SocketException {
+        if (bytes <= 0) throw new IllegalArgumentException("negative send size");
+        if (isClosed()) throw new java.net.SocketException("Socket is closed");
+        throw new java.net.SocketException("The provider fixes the TCP send buffer size");
+    }
     public boolean isClosed() { return stream.isClosed(); }
     public boolean isConnected() { return stream.isConnected(); }
     public boolean isBound() { return stream.isConnected(); }

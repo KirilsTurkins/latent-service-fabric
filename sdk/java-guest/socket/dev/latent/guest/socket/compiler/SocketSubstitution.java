@@ -10,5 +10,8 @@ public final class SocketSubstitution implements SubstitutionPolicy {
                 || name.equals("java.net.InetAddress") || name.equals("java.net.UnknownHostException"))
             .replacePackage("java.net", "dev.latent.guest.socket.net")
             .dontFallbackWhenNoSubstitution();
+        sink.selectClasses(name -> name.equals("javax.net.SocketFactory") || name.equals("javax.net.ServerSocketFactory"))
+            .replacePackage("javax.net", "dev.latent.guest.socket.factory")
+            .dontFallbackWhenNoSubstitution();
     }
 }
