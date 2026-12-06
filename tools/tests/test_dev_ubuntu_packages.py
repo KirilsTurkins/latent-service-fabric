@@ -24,13 +24,23 @@ ORIGINS = [
     "https://launchpad.net/ubuntu/+archive/primary/+files/example_1_all.deb",
 ]
 
-HELPER = '''import json, os, pathlib, sys
+HELPER = '''import json, os, pathlib, sys, time
 url, destination, digest = sys.argv[-3:]
 path = pathlib.Path(destination)
 with open(os.environ["DOWNLOAD_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps({"url": url, "digest": digest,
         "preexisting": path.exists(), "options": sys.argv[1:-3]}) + "\\n")
 mode = os.environ["DOWNLOAD_MODE"]
+if mode == "concurrent":
+    barrier = pathlib.Path(os.environ["BARRIER"])
+    (barrier / (path.name + ".started")).touch()
+    deadline = time.monotonic() + 2
+    while len(list(barrier.glob("*.started"))) < 2:
+        if time.monotonic() >= deadline:
+            sys.exit(1)
+        time.sleep(0.01)
+    path.write_bytes(b"exact locked package\\n")
+    sys.exit(0)
 if url == os.environ["SUCCESS_URL"]:
     path.write_bytes(b"corrupt" if mode == "corrupt" else b"exact locked package\\n")
     sys.exit(0)
@@ -55,7 +65,7 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
             self.assertIsNotNone(shutil.which(command), f"required test command unavailable: {command}")
 
     def run_installer(self, success_url: str, *, corrupt: bool = False,
-                      second_package: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:
+                      second_package: bool = False, concurrent: bool = False) -> tuple[subprocess.CompletedProcess, list[dict], dict | None]:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             bin_dir = root / "bin"
@@ -82,7 +92,8 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
             install = root / "install.json"
             env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
                        TMPDIR=str(scratch), DOWNLOAD_LOG=str(downloads), INSTALL_LOG=str(install),
-                       SUCCESS_URL=success_url, DOWNLOAD_MODE="corrupt" if corrupt else "normal")
+                       SUCCESS_URL=success_url, BARRIER=str(root),
+                       DOWNLOAD_MODE="concurrent" if concurrent else "corrupt" if corrupt else "normal")
             result = subprocess.run(["sh", str(script), SNAPSHOT, str(lock)], env=env,
                                     capture_output=True, text=True, timeout=10, check=False)
             calls = [json.loads(line) for line in downloads.read_text(encoding="utf-8").splitlines()]
@@ -91,7 +102,7 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
             for call in calls:
                 self.assertEqual(call["digest"], "SHA256:" + DIGEST)
                 self.assertFalse(call["preexisting"], "partial bytes crossed origin boundaries")
-                self.assertIn("Acquire::Retries=3", call["options"])
+                self.assertIn("Acquire::Retries=1", call["options"])
             return result, calls, installed
 
     def test_first_available_origin_installs_only_the_locked_bytes(self):
@@ -120,6 +131,12 @@ class PinnedUbuntuPackageTests(unittest.TestCase):
                 self.assertIn("checksum failed", result.stderr)
                 self.assertEqual(calls[-1]["url"], url)
                 self.assertIsNone(installed)
+
+    def test_independent_downloads_overlap_and_only_the_complete_set_is_installed(self):
+        result, calls, installed = self.run_installer("", second_package=True, concurrent=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(installed["packages"], [PAYLOAD.decode(), PAYLOAD.decode()])
 
     def test_one_missing_package_prevents_installing_the_partial_set(self):
         result, calls, installed = self.run_installer(ORIGINS[0], second_package=True)
