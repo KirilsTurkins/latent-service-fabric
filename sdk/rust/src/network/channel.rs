@@ -143,6 +143,7 @@ impl Service<http::Request<GrpcBody>> for CallChannel {
 
     fn call(&mut self, request: http::Request<GrpcBody>) -> Self::Future {
         let lease = Arc::clone(&self.lease);
+        lease.dispatched.store(true, Ordering::Release);
         let request = request.map(|inner| {
             GrpcBody::new(OwnedBody {
                 inner,

@@ -17,7 +17,10 @@ pub use ownership::ClientUsage;
 use channel::CallChannel;
 use ownership::Resources;
 use prost::Message;
-use std::{future::Future, sync::Arc};
+use std::{
+    future::{pending, Future},
+    sync::{atomic::Ordering, Arc},
+};
 use tokio::{
     sync::Mutex,
     time::{timeout_at, Instant},
@@ -135,7 +138,7 @@ impl RpcClient {
         Call: FnOnce(CallChannel, Request<Input>) -> Reply + Send,
         Reply: Future<Output = Result<Response<Output>, Status>> + Send,
     {
-        self.unary_with_reservation(input, deadline, recovery, 0, call)
+        self.unary_with_reservation(input, deadline, recovery, 0, pending(), call)
             .await
     }
 
@@ -145,6 +148,7 @@ impl RpcClient {
         deadline: Instant,
         recovery: RecoveryIdentity,
         additional_bytes: usize,
+        cancellation: impl Future<Output = ()> + Send,
         call: Call,
     ) -> Result<RpcResponse<Output>, RpcFailure>
     where
@@ -165,10 +169,12 @@ impl RpcClient {
                 .begin_with_reservation(input.encoded_len(), additional_bytes)
         }
         .map_err(|error| error.context(&recovery, false))?;
+        tokio::pin!(cancellation);
         let mut closed = self.inner.resources.closed.subscribe();
         let channel = tokio::select! {
             biased;
             _ = closed.changed() => Err(RpcFailure::local(FailureKind::Closed)),
+            () = &mut cancellation => Err(RpcFailure::local(FailureKind::Closed)),
             result = self.connection(deadline) => result,
         }
         .map_err(|error| error.context(&recovery, false))?;
@@ -181,10 +187,17 @@ impl RpcClient {
             .filter(|remaining| !remaining.is_zero())
             .ok_or_else(|| RpcFailure::local(FailureKind::Deadline).context(&recovery, false))?;
         request.set_timeout(remaining);
-        let future = call(CallChannel { channel, lease }, request);
+        let future = call(
+            CallChannel {
+                channel,
+                lease: Arc::clone(&lease),
+            },
+            request,
+        );
         let response = tokio::select! {
             biased;
             _ = closed.changed() => Err(RpcFailure::local(FailureKind::Closed)),
+            () = &mut cancellation => Err(RpcFailure::local(FailureKind::Closed)),
             result = timeout_at(deadline, future) => match result {
                 Ok(Ok(response)) => Ok(response),
                 Ok(Err(_)) if Instant::now() >= deadline => Err(RpcFailure::local(FailureKind::Deadline)),
@@ -192,7 +205,7 @@ impl RpcClient {
                 Err(_) => Err(RpcFailure::local(FailureKind::Deadline)),
             },
         }
-        .map_err(|error| error.context(&recovery, true))?;
+        .map_err(|error| error.context(&recovery, lease.dispatched.load(Ordering::Acquire)))?;
         if response.get_ref().encoded_len() > self.limits().maximum_response_bytes {
             return Err(RpcFailure::local(FailureKind::InvalidResponse).context(&recovery, true));
         }

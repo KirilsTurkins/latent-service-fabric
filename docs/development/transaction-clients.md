@@ -80,7 +80,14 @@ business precondition. [Transaction recovery](../operations/transaction-recovery
 ## Transport and recovery APIs
 
 Rust exposes `latent_sdk::transaction::TransactionClient` on the existing
-`network::RpcClient`. TypeScript exposes the same sixteen current operations on
+`network::RpcClient`. Use `RpcClient::invoke_command_cancellable` with a
+cancellation future when the caller needs a typed result from stopping its wait.
+A cancellation before channel dispatch reports `NOT_DISPATCHED` for that
+submission. After dispatch, it reports `UNKNOWN` and preserves the original
+command selector and preconditions for lookup. The server may still commit.
+Use a live lookup of the original key after cancellation.
+
+TypeScript exposes the same sixteen current operations on
 `RpcClient` from `@latent/sdk/node`, with types under the pure `transaction` and
 `transactionClient` exports. .NET exposes `Latent.Sdk.Transactions.ITransactionClient`
 on the maintained `Latent.Sdk.Transport.BoundedClient`, returning owned
