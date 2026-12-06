@@ -66,7 +66,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
-    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs'] if managed else
+    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -303,6 +303,7 @@ def run(artifact, native, output, stock, *, managed=False):
                     'mailkit-original-owners-retired')
             require(int(consumption['outboundRequests']) == int(peer_result is not None), 'mailkit-original-outbound-' + label)
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
+                         'cpuFuel': int(consumption['cpuFuel']), 'peakGuestBytes': int(consumption['peakMemoryBytes']),
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result

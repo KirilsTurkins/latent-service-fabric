@@ -10,8 +10,9 @@ from tools.dotnet_task_runtime_probe import OPERATIONS
 from tools.phase2_operator_process import require
 from tools.qualify_c_stream_authority import install_policy
 
-MODES = ('constructor', 'rearm')
+MODES = ('constructor', 'rearm', 'context')
 COMPLETED = 'one cancellation callback on the original connection'
+CONTEXT = 'tasks=A/B/empty, callbacks=B/A, caller=root'
 
 
 def timed_peer(listener):
@@ -39,7 +40,8 @@ def reference(dotnet, binary, name, exchange):
             observed = peer.submit(exchange if mode == 'smtp' else timed_peer, listener)
             result = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), name, mode],
                                              text=True, timeout=16).strip()
-            require(result == ('accepted NOOP and QUIT' if mode == 'smtp' else COMPLETED),
+            expected = {'smtp': 'accepted NOOP and QUIT', 'context': CONTEXT}.get(mode, COMPLETED)
+            require(result == expected,
                     'managed-socket-stock-' + mode)
             cases[mode] = {'result': result, 'commands' if mode == 'smtp' else 'observation': observed.result(timeout=12)}
     return dict(cases['smtp'], entryPoints=cases)
