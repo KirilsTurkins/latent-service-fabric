@@ -17,13 +17,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_process_signals import owned_cancellation
-from tools.build_snapshot import canonical, digest
 from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
-from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy
+from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
 from tools.typescript_net_client_fixture import SOURCE_FILES
@@ -45,18 +44,8 @@ STREAM_OPERATIONS = ["connect", "read", "shutdown", "close"]
 PRINCIPAL = {"kind": "administrator", "subject": "workflow-operator"}
 
 
-class ReachabilityClient(RecordingClient):
-    def _record_control_result(self, arguments, value):
-        if arguments[:4] == ("audit", "query", "--scope", "tenant") and value["category"] == "success":
-            # The reader receives and checks the full page. Its receipt binds
-            # those bytes without retaining unrelated tenant history twice.
-            page = value["data"]
-            value = {
-                "schemaVersion": "latent.stream-reachability.audit-page.v1", "responseDigest": digest(canonical(value)),
-                "coverage": page["coverage"], "returnedRecords": len(page["records"]),
-                "hasNextPage": page["page"]["nextPageToken"] is not None,
-            }
-        super()._record_control_result(arguments, value)
+class ReachabilityClient(AuditPageRecordingClient):
+    audit_page_schema = "latent.stream-reachability.audit-page.v1"
 
 
 def identity(path):

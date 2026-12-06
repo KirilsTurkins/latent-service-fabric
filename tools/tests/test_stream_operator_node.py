@@ -26,36 +26,43 @@ class DrainAuditCursor(unittest.TestCase):
         identity = {'rootActivation': 'original', 'operation': 'read', 'publication': 'sha256:' + 'a' * 64}
         records = [{'sequence': str(i + 1), 'data': {'attempt': {'identities': {'capability': identity}}}}
                    for i in range(128)]
-        coverage = {'epoch': 'tenant-epoch', 'highWatermark': '256', 'retainedFloor': '1', 'scanned': '128',
-                    'stop': 'AUDIT_PAGE_STOP_RECORD_LIMIT'}
-        reply = {'category': 'success', 'data': {'records': records, 'coverage': coverage,
-                                                'page': {'nextPageToken': 'next'}}}
-        full_size = len(json.dumps(reply).encode())
-        calls = 4 * 1024 * 1024 // full_size + 1
-        self.assertLess(calls, MAX_CALLS - 2)
+        from tools.qualify_java_standard_socket import AuditPageRecordingClient
 
-        def respond(client, *args, **kwargs):
-            client.calls += 1
-            return reply
+        for client_type, schema in (
+            (ReachabilityClient, 'latent.stream-reachability.audit-page.v1'),
+            (AuditPageRecordingClient, 'latent.authoring-control.audit-page.v1'),
+        ):
+            with self.subTest(schema=schema):
+                coverage = {'epoch': 'tenant-epoch', 'highWatermark': '256', 'retainedFloor': '1', 'scanned': '128',
+                            'stop': 'AUDIT_PAGE_STOP_RECORD_LIMIT'}
+                reply = {'category': 'success', 'data': {'records': records, 'coverage': coverage,
+                                                        'page': {'nextPageToken': 'next'}}}
+                full_size = len(json.dumps(reply).encode())
+                calls = 4 * 1024 * 1024 // full_size + 1
+                self.assertLess(calls, MAX_CALLS - 2)
 
-        with TemporaryDirectory() as tmp, patch.object(Client, 'call', respond):
-            root = Path(tmp)
-            client = ReachabilityClient('unused', root, None, float('inf'), evidence=root / 'evidence')
-            for _ in range(calls):
-                self.assertIs(client.call('audit', 'query', '--scope', 'tenant', '--page-size', '128'), reply)
-            self.assertGreater(calls * full_size, 4 * 1024 * 1024)
-            self.assertLess(client.retained, 256 * 1024)
-            retained = json.loads((client.evidence / f'{calls:03}.json').read_bytes())
-            self.assertEqual(retained, {'schemaVersion': 'latent.stream-reachability.audit-page.v1',
-                'responseDigest': digest(canonical(reply)), 'coverage': coverage,
-                'returnedRecords': len(records), 'hasNextPage': True})
-            self.assertEqual(client.calls, client.control_attempts)
+                def respond(client, *args, **kwargs):
+                    client.calls += 1
+                    return reply
 
-            for args, category, codes in ((('capability', 'list'), 'success', (0,)),
-                                          (('audit', 'query', '--scope', 'tenant'), 'platform-failure', (4,))):
-                reply = {'category': category, 'data': {}}
-                self.assertIs(client.call(*args, codes=codes), reply)
-                self.assertEqual(json.loads((client.evidence / f'{client.calls:03}.json').read_bytes()), reply)
+                with TemporaryDirectory() as tmp, patch.object(Client, 'call', respond):
+                    root = Path(tmp)
+                    client = client_type('unused', root, None, float('inf'), evidence=root / 'evidence')
+                    for _ in range(calls):
+                        self.assertIs(client.call('audit', 'query', '--scope', 'tenant', '--page-size', '128'), reply)
+                    self.assertGreater(calls * full_size, 4 * 1024 * 1024)
+                    self.assertLess(client.retained, 256 * 1024)
+                    retained = json.loads((client.evidence / f'{calls:03}.json').read_bytes())
+                    self.assertEqual(retained, {'schemaVersion': schema,
+                        'responseDigest': digest(canonical(reply)), 'coverage': coverage,
+                        'returnedRecords': len(records), 'hasNextPage': True})
+                    self.assertEqual(client.calls, client.control_attempts)
+
+                    for args, category, codes in ((('capability', 'list'), 'success', (0,)),
+                                                  (('audit', 'query', '--scope', 'tenant'), 'platform-failure', (4,))):
+                        reply = {'category': category, 'data': {}}
+                        self.assertIs(client.call(*args, codes=codes), reply)
+                        self.assertEqual(json.loads((client.evidence / f'{client.calls:03}.json').read_bytes()), reply)
 
     def test_freezes_the_held_call_before_following_its_original_audit_cursor(self):
         from tools import stream_reachability_drain as drain

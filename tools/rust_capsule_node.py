@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import time
 
+from tools.build_snapshot import canonical, digest
 from tools.phase2_operator_process import Client, Process, require, write_json, read_json
 from tools.phase2_operator_scenario import NODE_ID
 from tools.phase3_management_scenario import configure_provider_node
@@ -114,6 +115,25 @@ class RecordingClient(Client):
             write_json(self.evidence / "unexpected-control-diagnostics.json", diagnostics)
         require(code in expected, f"authoring-control-{original_call}-{code}")
         return value
+
+
+class AuditPageRecordingClient(RecordingClient):
+    """Keep a digest and cursor coverage as the receipt for each complete tenant audit response."""
+
+    audit_page_schema = "latent.authoring-control.audit-page.v1"
+
+
+    def _record_control_result(self, arguments, value):
+        if arguments[:4] == ("audit", "query", "--scope", "tenant") and value["category"] == "success":
+            # The reader receives and checks the full page. Its receipt binds
+            # those bytes without retaining unrelated tenant history twice.
+            page = value["data"]
+            value = {
+                "schemaVersion": self.audit_page_schema, "responseDigest": digest(canonical(value)),
+                "coverage": page["coverage"], "returnedRecords": len(page["records"]),
+                "hasNextPage": page["page"]["nextPageToken"] is not None,
+            }
+        super()._record_control_result(arguments, value)
 
 
 def configure(directory, fixture, port, *, runtime_grants=False, language="rust", noncrypto_entropy=False):

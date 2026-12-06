@@ -31,7 +31,7 @@ from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
-from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
+from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
 from tools.stream_reachability_drain import node_usage
 from tools.rust_capsule_project import ROOT, fresh
 
@@ -294,7 +294,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         directory = work / 'node'
         config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'),
                                      service, hostname=hostname, transfer_bytes=transfer_bytes)
-        client = RecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
+        client = AuditPageRecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
         owners.callback(node.close)
