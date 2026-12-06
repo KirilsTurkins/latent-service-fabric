@@ -70,6 +70,10 @@ class ComponentTargetTests(unittest.TestCase):
                 socket_runtime.stage(source, profile=profile)
                 self.assertEqual(wall in (source / 'wit/world.wit').read_bytes(), profile == runtime.WASI_WALL_ENTROPY)
                 self.assertEqual((source / 'src/granted_time_random.rs').exists(), profile == runtime.WASI_WALL_ENTROPY)
+                poll = socket_runtime.SDK + '/poll.rs'
+                self.assertIn(poll, socket_runtime.recipe_files(profile))
+                self.assertEqual((source / 'src/poll.rs').read_bytes(), (project.ROOT / poll).read_bytes())
+                self.assertNotIn(socket_runtime.SHARED + '/socket/poll.rs', socket_runtime.recipe_files(profile))
 
     def test_original_numeric_kit_requires_its_original_provider_composer_and_profile(self):
         current = {'profile': runtime.WASI_TCP, 'recipeDigest': 'current', 'component': 'numeric', 'composer': 'wac'}
@@ -83,9 +87,11 @@ class ComponentTargetTests(unittest.TestCase):
         previous = {
             runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
                 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
-                'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8'},
+                'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8',
+                'sha256:0d4d78ce28017f1337e966e886883e407e4e7df10feed7a69bd9e29d0457cca8'},
             runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
-                'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228'},
+                'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228',
+                'sha256:8f8cd1e74ad86b268f2f4c00f39ec8fb5c5f7d028a517657007b615f3a6b1c36'},
         }
         for profile, recipes in previous.items():
             selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
