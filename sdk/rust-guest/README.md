@@ -4,6 +4,14 @@ Typed Rust capability and ownership helpers inside a WebAssembly component. Publ
 
 The `transaction` feature selects the separately admitted transaction guest ABI. Application WIT imports, exact profile selection and deployment policy must all match the host.
 
+The optional `result-payload` feature exposes `Command::retain_local_result`.
+Import `latent:payloads/retention@0.1.0` and map it to
+`latent_guest::bindings::retention` in the application's bindings. Pass the
+reference to an existing local immutable object containing the exact encoded
+terminal result. The host checks custody under the original command's authority
+and verifies the result before committing. See the
+[standalone provider guide](../../docs/reference/standalone-providers.md#existing-scalar-and-storage-profiles).
+
 The `standard-logging` feature links the compiler-owned [standard stdio bridge](../rust-standard-stdio/README.md) for an explicitly selected rebuilt Rust logging sysroot. It does not install LOG, create a provider or grant console authority.
 
 ## Responsibilities and architecture
@@ -46,6 +54,7 @@ Cargo features (the manifest owns their exact expansion):
 | --- | --- |
 | `default` | No additional feature dependency. |
 | `transaction` | `latent-component-bindings/guest-transaction` |
+| `result-payload` | `transaction`, `latent-component-bindings/guest-result-payload` |
 | `standard-logging` | `dep:latent-standard-stdio` |
 
 Use [Cargo.toml](Cargo.toml) for external dependencies, target gates and test/build edges; [the workspace manifest](../../Cargo.toml) and [the toolchain guide](../../docs/development/toolchain.md) own current pins. Dependency presence does not install a runtime service.

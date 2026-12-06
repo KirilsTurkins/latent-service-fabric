@@ -17,6 +17,8 @@ pub use latent_standard_network::nonblocking;
 #[cfg(feature = "standard-tcp")]
 pub use latent_standard_network::streams;
 
+#[cfg(feature = "result-payload")]
+pub use latent_component_bindings::result_payload_guest::latent::payloads::retention;
 #[cfg(feature = "transaction")]
 pub use latent_component_bindings::transaction_guest::latent::intents::staging as intents;
 /// Opt-in Phase 4 bindings. Recognition is separate from installed authority.
