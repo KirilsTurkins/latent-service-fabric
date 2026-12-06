@@ -75,13 +75,17 @@
         "run": "python3 -B tools/qualify_dotnet_standard_socket.py --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" --output \"$RUNNER_TEMP/dotnet-standard-socket\""
       },
       {
+        "name": "Run released MailKit with the configured guest host name",
+        "run": "python3 -B tools/qualify_dotnet_mailkit_host.py --native \"$RUNNER_TEMP/dotnet-socket-native\" --tools \"$RUNNER_TEMP/dotnet-socket-tools\" --output \"$RUNNER_TEMP/dotnet-mailkit-host\""
+      },
+      {
         "if": "always()",
         "name": "Retain the component identity, compiler selection and signed outcomes",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "dotnet-standard-socket-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/dotnet-standard-socket/authoring/BUILD-*.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/package-inputs.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n${{ runner.temp }}/dotnet-standard-socket/qualified.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/runtime-profile.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/internal-io-port.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n",
+          "path": "${{ runner.temp }}/dotnet-standard-socket/authoring/BUILD-*.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/package-inputs.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n${{ runner.temp }}/dotnet-standard-socket/qualified.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/runtime-profile.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/internal-io-port.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json\n${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json\n${{ runner.temp }}/dotnet-mailkit-host/qualification.json\n${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json\n${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json\n",
           "retention-days": 7
         }
       }
@@ -90,7 +94,7 @@
   },
   "jobId": "signed-socket",
   "kind": "job",
-  "reviewReason": "Compile this checkout and exercise an offline NuGet TCP client against the signed, publication-scoped node.",
+  "reviewReason": "Use the same installed compiler and signed TCP node for the ordinary NuGet client and released MailKit host-name and SMTP controls.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-standard-socket.yml"
 }

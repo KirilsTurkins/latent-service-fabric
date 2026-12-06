@@ -17,6 +17,8 @@ on:
       - 'tools/dotnet_standard_socket_node.py'
       - 'tools/qualify_dotnet_standard_socket.py'
       - 'tools/fixtures/dotnet-standard-socket/**'
+      - 'tools/fixtures/dotnet-mailkit-host-name/**'
+      - 'tools/qualify_dotnet_mailkit_host.py'
       - 'wit/platform/network/**'
       - 'wit/platform/network-nonblocking/**'
       - '.github/workflows/dotnet-standard-socket.yml'
@@ -36,6 +38,8 @@ on:
       - 'tools/dotnet_standard_socket_node.py'
       - 'tools/qualify_dotnet_standard_socket.py'
       - 'tools/fixtures/dotnet-standard-socket/**'
+      - 'tools/fixtures/dotnet-mailkit-host-name/**'
+      - 'tools/qualify_dotnet_mailkit_host.py'
       - 'wit/platform/network/**'
       - 'wit/platform/network-nonblocking/**'
       - '.github/workflows/dotnet-standard-socket.yml'
@@ -119,6 +123,11 @@ jobs:
           python3 -B tools/qualify_dotnet_standard_socket.py
           --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools"
           --output "$RUNNER_TEMP/dotnet-standard-socket"
+      - name: Run released MailKit with the configured guest host name
+        run: >-
+          python3 -B tools/qualify_dotnet_mailkit_host.py
+          --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools"
+          --output "$RUNNER_TEMP/dotnet-mailkit-host"
       - name: Retain the component identity, compiler selection and signed outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -136,3 +145,6 @@ jobs:
             ${{ runner.temp }}/dotnet-standard-socket/authoring/internal-io-port.json
             ${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json
             ${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json
+            ${{ runner.temp }}/dotnet-mailkit-host/qualification.json
+            ${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json
+            ${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json
