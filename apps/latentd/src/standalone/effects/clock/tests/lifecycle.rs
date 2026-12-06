@@ -77,6 +77,39 @@ fn policy() -> SupplyChainPolicy {
 }
 
 #[test]
+fn a_state_checkpoint_reports_an_older_admission_catalog_epoch() {
+    use latent_state::store_identity::StoreIdentity;
+
+    let (_root, original, authority, _admitted) = fixture();
+    let epoch = authority.covered_clock().unwrap().authority_epoch;
+    let checkpoint = |epoch| {
+        ExternalCheckpoint::initial(
+            StoreIdentity::new("clock-checkpoint-test".into()).unwrap(),
+            epoch,
+            1,
+            START_MILLIS,
+        )
+        .unwrap()
+    };
+    let failure = ProtectedEffectClock::admit(
+        original.clone(),
+        authority.clone(),
+        Some(&checkpoint(epoch + 1)),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(failure.code, PlatformErrorCode::Unavailable);
+    assert_eq!(
+        failure.message,
+        "admission-clock-epoch-before-state-checkpoint"
+    );
+    assert!(failure.details.is_empty());
+    let accepted =
+        ProtectedEffectClock::admit(original, authority, Some(&checkpoint(epoch))).unwrap();
+    assert!(accepted.observe().continuity_proven);
+}
+
+#[test]
 fn actual_authority_retirement_rejects_a_previously_admitted_effect_clock() {
     let (_root, original, authority, admitted) = fixture();
     assert!(admitted.observe().continuity_proven);
