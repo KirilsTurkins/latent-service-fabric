@@ -12,6 +12,8 @@ on:
       - 'wit/platform/network-named-ipv4/**'
       - 'wit/platform/runtime-phase3-named-ipv4/**'
       - 'wit/host-abi-phase3-v9.json'
+      - 'crates/latent-audit/src/durable/worker.rs'
+      - 'crates/latent-audit/src/durable/worker/**'
       - 'crates/latent-capabilities/src/broker/network/**'
       - 'crates/latent-streams/src/connection/**'
       - 'crates/latent-streams/src/lifecycle.rs'
