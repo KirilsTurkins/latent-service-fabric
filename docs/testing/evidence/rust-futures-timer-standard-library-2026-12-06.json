@@ -1,0 +1,172 @@
+{
+  "sourceCommit": "d77dffec19ec3ce937837c818382738de4548317",
+  "rustSourceArchive": "sha256:e9a1e616d04c6845895c827a178b9227f7c7199f3f4a80af81ab3aff7b80156b",
+  "profile": "rust-standard-owned-thread-v1",
+  "timerPreparation": "--threads --timers",
+  "ordinaryApplications": [
+    {
+      "outsideCrate": "wake-delivery-c9540f66",
+      "outsideSource": "sha256:e7f802d21730f2aa298b73fa0066d1ec05c0dc34dca5c98f654b4eec0dd4892e",
+      "stockToolchain": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+      "stockApplicationBody": "sha256:f3a36f31de722e60d2e57b6f38e83d9f5c02fc771427d3b8c159fc5762401949",
+      "stockLock": "sha256:2768a535f34bb06baaa2d72cdff7fe54d2759b7fd3913c7eac96cc0798cd5a64",
+      "stockResult": "outside-wake-delivery:42 9ms",
+      "sourceCapture": "sha256:715493ca90c40b224c9340469354448ca7cb88f5f953a40294d3e1f4c600ef3a",
+      "originalCore": "sha256:3c9e5c326d92ab7a658aac2c5c66340beae212b1acdfa934e11cc9eef975780f",
+      "originalCoreBytes": 299779
+    },
+    {
+      "outsideCrate": "queue-reminder-a649269d",
+      "outsideSource": "sha256:e7f802d21730f2aa298b73fa0066d1ec05c0dc34dca5c98f654b4eec0dd4892e",
+      "stockToolchain": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+      "stockApplicationBody": "sha256:0caf2df89e15a32ef7bfdf3a6fcaf60622eced39355a3df9d8464f39aa34d85f",
+      "stockLock": "sha256:c5aaf278377839057f14152605f7e1f59a57d869af07077a55b150cd3a4866d5",
+      "stockResult": "ordinary-reminder:42 9ms",
+      "sourceCapture": "sha256:03a4eaf43ece8ca7cd2f61a89503941d73127813b39f99c146863fac0b2096c2",
+      "originalCore": "sha256:b946438110e418ff8da2299e8e6187f5077124910cf547573ca8c8fd6ea53846",
+      "originalCoreBytes": 300087
+    }
+  ],
+  "sharedOriginalObjects": {
+    "compilerArtifacts": [
+      {
+        "package": "futures-executor",
+        "capture": "futures-executor/0.3.31/3282d16dc1969518",
+        "capturedTree": "sha256:e6f6b09cb06d1894cbec0469f4723f88c1b278d2083b7e76b1393c692f4944db",
+        "archive": "sha256:8e9370ddeb42806e3020200b03f89d8a3939b3ba9287c4379fe9dca4b1dbf831",
+        "bytes": 298736,
+        "packageId": "sha256:3282d16dc1969518235f4bf695acef732206b7c9d4324aa906420e936fa238f1",
+        "features": [
+          "default",
+          "num_cpus",
+          "std",
+          "thread-pool"
+        ]
+      },
+      {
+        "package": "futures-timer",
+        "capture": "futures-timer/3.0.4/20cb569d7577fc54",
+        "capturedTree": "sha256:9f313552b3245516eda4d4216deb6827adaaf6bf9fbee542beea9adaa663fc9b",
+        "archive": "sha256:76485769d98d121c333703cb459abf38653e131922927370c4b0b9ad615dcf68",
+        "bytes": 23502,
+        "packageId": "sha256:20cb569d7577fc54f2ae8220c6a46e4b51b5ff5aa44287bdc3b7c3fda0e4f39c",
+        "features": []
+      }
+    ],
+    "preparedStandardLibrary": "sha256:9fcd555058056624177627c36936c12f91594dedafa47643e948633861f938ad",
+    "originalBodyImage": "sha256:880f176a0081054d6c295e64e99016e13a395a484d27c50ce0d6e409581c3f9f",
+    "originalBodyBytes": 207978,
+    "matchedFunctions": 516,
+    "matchedData": 931,
+    "roots": 19,
+    "nodes": 1447,
+    "relocatedReferences": 6492,
+    "incomingPrivateUses": 11,
+    "incomingMatched": 11,
+    "callbackRegistrationOffsets": {
+      "progress": 1213,
+      "release": 1219
+    }
+  },
+  "nativeControls": [
+    "callback_can_rearm_and_cancellation_keeps_slot_until_callback_returns",
+    "failed_worker_drains_each_timer_and_a_new_generation_can_start",
+    "reset_history_stays_bounded_at_full_capacity_and_preserves_deadline_order",
+    "rollback_and_regressed_clocks_leave_no_spurious_elapsed_result",
+    "actual_timer_driver_rechecks_wait_admission_and_retains_owners_through_reentrant_wake",
+    "captured_timer_waker_retains_its_native_owner_through_wake_and_drop",
+    "failed_actual_system_allocation_rolls_back_admission_without_publishing_backing",
+    "full_u64_token_and_parent_are_preserved_with_no_zero_parent_alias",
+    "intrusive_header_preserves_large_alignment_and_frees_the_original_complete_allocation",
+    "intrusive_transfer_retains_real_backing_and_owner_until_unique_recovery_and_drop",
+    "malformed_register_tags_tokens_and_error_discriminants_never_become_success",
+    "moving_value_frees_only_infrastructure_backing_then_transfers_ordinary_value",
+    "original_error_variants_refuse_before_any_system_allocation",
+    "park_and_wake_preserve_exact_errors_without_settling_live_work",
+    "real_system_backing_and_value_destructor_precede_exactly_once_settlement"
+  ],
+  "threadOnly": {
+    "preparedStandardLibrary": "sha256:9404dc10200ef7d4a9fa3b505dd89607623b9b5dabbbf68718dbe46a917ecf9c",
+    "hostImplementation": "27423395f3754dab45f040966fd9d6f4d633956d",
+    "nativeTools": {
+      "latent": {
+        "sha256": "sha256:0fafae99b2e7d8834035511521e6868545f4705ee327865a2723ba9e67645ccb",
+        "bytes": 74160488
+      },
+      "latentd": {
+        "sha256": "sha256:fdf91686e3843ce79a8719fd009e36475d3f586cc03def91bcf23989fa30cca1",
+        "bytes": 211327640
+      },
+      "package": {
+        "sha256": "sha256:ffc76a7f0fb4763cd8e0eb4ce1c89207dda15b894404c163ce8c5a92514af27f",
+        "bytes": 16873376
+      },
+      "capsule_contracts": {
+        "sha256": "sha256:110ce77870004201f192b73a0152439e738503d4aae9a7fe72afc075371e56df",
+        "bytes": 13534712
+      },
+      "capsule_authoring": {
+        "sha256": "sha256:157629039f0613415c8c0985fa965e3655299b0970331819c9d71fa24e8ae87b",
+        "bytes": 24075728
+      }
+    },
+    "component": {
+      "sha256": "sha256:6cb0269ec170343e05c85f39cd919c78991cfc12d062e60716fc650c050e0123",
+      "bytes": 585820
+    },
+    "activations": [
+      {
+        "activation": "pools-cold",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "pools-hot",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "declared-error",
+        "argument": "  ",
+        "typedResult": [
+          {
+            "err": "Please enter a name."
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "after-error",
+        "argument": "  Ada  ",
+        "typedResult": [
+          {
+            "ok": "Hello, Ada!"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "pools-after-error",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      }
+    ]
+  },
+  "signedTimerExecution": false,
+  "nativeRefusal": "rust-thread-private-executor-and-canonical-graph-unqualified"
+}
