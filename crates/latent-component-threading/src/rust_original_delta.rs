@@ -171,11 +171,13 @@ pub(crate) fn split_unverified(input: &[u8]) -> Result<(&[u8], &[u8]), &'static 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "rust-http-combined-preview-diagnostic")]
     use sha2::Digest;
     const BASE: &[u8] =
         include_bytes!("rust_catalogue/combined-corrected-v1/combined-final-component.wasm");
     const ORIGINAL: &[u8] =
         include_bytes!("rust_catalogue/combined-corrected-v1/combined-original-core.wasm");
+    #[cfg(feature = "rust-http-combined-preview-diagnostic")]
     const PREVIEW: &[u8] =
         include_bytes!("rust_catalogue/combined-corrected-v1/combined-preview-component.wasm");
     const DELTA: &[u8] =
@@ -194,13 +196,19 @@ mod tests {
         let original = reconstruct(BASE, DELTA).unwrap();
         assert_eq!(original.as_slice(), ORIGINAL);
         assert!(BASE.len() + DELTA.len() + 128 <= MAX_BASE);
-        let proof =
-            crate::rust_component::verify_combined_composition(&original, PREVIEW, BASE).unwrap();
-        assert!(proof.final_composition_authenticated);
-        assert!(!proof.runtime_qualified);
-        let mut wrong = original;
-        wrong[0] ^= 1;
-        assert!(crate::rust_component::verify_combined_composition(&wrong, PREVIEW, BASE).is_err());
+        #[cfg(feature = "rust-http-combined-preview-diagnostic")]
+        {
+            let proof =
+                crate::rust_component::verify_combined_composition(&original, PREVIEW, BASE)
+                    .unwrap();
+            assert!(proof.final_composition_authenticated);
+            assert!(!proof.runtime_qualified);
+            let mut wrong = original;
+            wrong[0] ^= 1;
+            assert!(
+                crate::rust_component::verify_combined_composition(&wrong, PREVIEW, BASE).is_err()
+            );
+        }
     }
 
     #[test]
@@ -212,15 +220,20 @@ mod tests {
         assert_eq!(delta, DELTA);
         let original = reconstruct(base, delta).unwrap();
         assert_eq!(original.as_slice(), ORIGINAL);
-        assert!(
-            crate::rust_component::verify_combined_composition(&original, PREVIEW, base).is_ok()
-        );
-        let proof = crate::rust_component::verify_embedded_combined_diagnostic(&wrapped).unwrap();
-        assert!(proof.final_graph_authenticated && !proof.runtime_qualified);
-        assert_eq!(
-            proof.original_digest,
-            <[u8; 32]>::from(sha2::Sha256::digest(ORIGINAL))
-        );
+        #[cfg(feature = "rust-http-combined-preview-diagnostic")]
+        {
+            assert!(
+                crate::rust_component::verify_combined_composition(&original, PREVIEW, base)
+                    .is_ok()
+            );
+            let proof =
+                crate::rust_component::verify_embedded_combined_diagnostic(&wrapped).unwrap();
+            assert!(proof.final_graph_authenticated && !proof.runtime_qualified);
+            assert_eq!(
+                proof.original_digest,
+                <[u8; 32]>::from(sha2::Sha256::digest(ORIGINAL))
+            );
+        }
 
         assert!(attach_unverified(&wrapped, DELTA).is_err());
         assert!(split_unverified(BASE).is_err());
@@ -228,17 +241,21 @@ mod tests {
         let mut nonfinal = wrapped;
         nonfinal.extend_from_slice(&[0, 1, 0]);
         assert!(split_unverified(&nonfinal).is_err());
-        let mut forged = DELTA.to_vec();
-        forged[21] ^= 1; // fixed first literal byte, not a command or size
-        let forged_wrapped = attach_unverified(BASE, &forged).unwrap();
-        assert!(
-            crate::rust_component::verify_embedded_combined_diagnostic(&forged_wrapped).is_err()
-        );
-        let forged_original = reconstruct(BASE, &forged).unwrap();
-        assert!(
-            crate::rust_component::verify_combined_composition(&forged_original, PREVIEW, BASE)
-                .is_err()
-        );
+        #[cfg(feature = "rust-http-combined-preview-diagnostic")]
+        {
+            let mut forged = DELTA.to_vec();
+            forged[21] ^= 1; // fixed first literal byte, not a command or size
+            let forged_wrapped = attach_unverified(BASE, &forged).unwrap();
+            assert!(
+                crate::rust_component::verify_embedded_combined_diagnostic(&forged_wrapped)
+                    .is_err()
+            );
+            let forged_original = reconstruct(BASE, &forged).unwrap();
+            assert!(
+                crate::rust_component::verify_combined_composition(&forged_original, PREVIEW, BASE)
+                    .is_err()
+            );
+        }
     }
 
     #[test]

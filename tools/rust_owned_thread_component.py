@@ -226,6 +226,9 @@ def select_linked(prepared_std, rustc: Path, module: Path, output: Path,
         raise UnqualifiedProfile() from failure
     if commands is None or contracts is None:
         raise UnqualifiedLinkedProfile(prepared_std.profile, inputs)
+    if 'standardTimerSource' in prepared_std.value:
+        from tools import rust_timer_object_origin
+        rust_timer_object_origin.inspect_native(commands, contracts, output / 'raw-core.wasm', output)
     staging = commands.root.parent / 'rust-thread-component'
     staging.mkdir()
     return Route(output, staging, contracts, source_digest, original_digest, inputs, prepared_std.profile, worker_http)

@@ -7,7 +7,7 @@ import re
 from tools import rust_cargo_runtime_objects as cargo, rust_standard_thread_profile as threads
 from tools import rust_standard_timer_profile as timer, rust_thread_host_catalogue as host
 from tools import rust_thread_object_graph as graph
-from tools.rust_capsule_project import digest, read_file, write_json
+from tools.rust_capsule_project import decode_json, digest, read_file, write_json
 
 TIMER_EXPORTS = tuple('__lsf_rust_timer_' + operation for operation in ('create', 'reset', 'poll', 'cancel'))
 EXECUTOR_CALLERS = ('_10ThreadPool3new', '_10ThreadPool14spawn_admitted', '_4Pool12admit_future')
@@ -102,3 +102,25 @@ def record(output: Path, module: Path, prepared, capture, raw: bytes, work: Path
             reason = 'rust-timer-original-object-unavailable'
         receipt.update(status='original-objects-incomplete', reason=reason)
     write_json(output / 'rust-timer-object-origin.json', receipt)
+
+
+def inspect_native(commands, contracts: Path, module: Path, output: Path) -> None:
+    """Save the host's independent source result when this compiler provides it."""
+    stage = 'rust-timer-native-original'
+    name = 'rust-timer-native-source.json'
+    candidate = commands.root.parent / name
+    try:
+        commands.run(stage, contracts, '--rust-thread-inspect-timer-original-v1',
+                     module, candidate, max_output_bytes=8192)
+    except ValueError:
+        # Older contract tools and other host catalogues retain their own refusal.
+        # The existing component derivation still makes the execution decision.
+        if (not commands.records or commands.records[-1].get('stage') != stage
+                or commands.records[-1].get('exitCode') not in (1, 3)):
+            raise
+        return
+    receipt = decode_json(read_file(candidate, 4096))
+    graph.require(isinstance(receipt, dict) and receipt.get('schemaVersion') == 'latent.rust.timer-original-source.v1'
+                  and receipt.get('originalCore') == digest(read_file(module, graph.MAX_CORE_BYTES))
+                  and receipt.get('runtimeQualified') is False, 'rust-timer-native-original-receipt')
+    write_json(output / name, receipt)
