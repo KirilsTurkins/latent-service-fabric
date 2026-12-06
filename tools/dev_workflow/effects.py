@@ -6,7 +6,7 @@ from .common import require
 
 
 def settle(root: Path, operation: dict, result: dict) -> None:
-    if operation["kind"] == "invoke" or result["category"] != "success":
+    if operation["kind"] in {"invoke", "transaction-command"} or result["category"] != "success":
         return
     if operation["kind"] == "policy":
         from .policy_operations import settle as settle_policy

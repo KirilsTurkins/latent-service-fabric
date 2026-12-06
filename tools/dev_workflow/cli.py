@@ -100,6 +100,8 @@ def parser() -> argparse.ArgumentParser:
         if name == "test":
             command.add_argument("--environment", choices=("node", "portable"), required=True)
             command.add_argument("--select", action="append", default=[])
+            command.add_argument("--allow-transaction-commands", action="store_true",
+                                 help="allow explicit command scenarios in a disposable node workspace")
             command.add_argument("--project", type=Path)
             command.add_argument("--artifacts", type=Path)
             command.add_argument("--portable-bundle")
@@ -233,6 +235,9 @@ def dispatch(args) -> dict:
         return wsl.recover(root, args.confirm_distribution)
     if args.command == "wsl-purge":
         return wsl.purge(root, args.confirm_distribution)
+    if args.command == "test" and args.allow_transaction_commands:
+        require(args.environment == "node", "transaction-command-scenario-requires-node")
+        require(args.workspace.startswith("test-") and args.select, "explicit-transaction-command-scenario-selection-required")
     if args.command == "test" and args.environment == "portable":
         from . import portable
         return portable.run(root, args)
@@ -349,7 +354,10 @@ def dispatch(args) -> dict:
             return connection.call("invoke", {"service": args.service, "contract": args.contract, "function": args.function,
                 "mediaType": args.media_type, "input": base64.b64encode(paths.read(args.input.absolute().parent, args.input.name, 1048576)).decode()})
         if args.command == "test":
-            return connection.call("test", {"environment": args.environment, "selection": args.select}, timeout=315)
+            inputs = {"environment": args.environment, "selection": args.select}
+            if args.allow_transaction_commands:
+                inputs["allowTransactionCommands"] = True
+            return connection.call("test", inputs, timeout=315)
         if args.command == "deploy":
             return connection.call("deploy", {}, timeout=MAX_DEPLOY_SECONDS + 15)
         if args.command == "prepare-test":

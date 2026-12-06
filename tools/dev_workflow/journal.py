@@ -34,7 +34,7 @@ class Journal:
         return value
 
     def begin(self, kind: str, intent: dict) -> dict:
-        require(kind in {"release", "deployment", "invoke", "policy"}, "operation-kind")
+        require(kind in {"release", "deployment", "invoke", "policy", "transaction-command"}, "operation-kind")
         value = self.read()
         if value["pending"] is not None:
             raise DevError("recover-original-operation-before-new-mutation", uncertain=True)

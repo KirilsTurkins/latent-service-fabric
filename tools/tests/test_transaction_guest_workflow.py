@@ -114,10 +114,16 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
                 self.assertEqual(selected["hostAbi"], common.TRANSACTION_HOST_ABI)
                 self.assertEqual(selected["artifacts"]["transactionBinding"], "output/transaction-binding.json")
                 cases = json.loads((captured / "tests/scenarios.json").read_bytes())["scenarios"]
-                self.assertEqual(len(cases), 1)
+                self.assertEqual(len(cases), 2)
                 self.assertIn("transactional-state", cases[0]["requires"])
                 self.assertEqual(cases[0]["transactionQuery"]["namespace"], "transactional-aggregate")
                 self.assertEqual(cases[0]["transactionQuery"]["incarnation"], "1")
+                command = cases[1]
+                self.assertEqual(command["id"], "transactional-aggregate-update")
+                self.assertFalse(command["required"])
+                self.assertIn("transactional-command", command["requires"])
+                self.assertEqual(command["transactionCommand"]["expectedEffectCount"], 1)
+                self.assertEqual(json.loads((captured / command["input"]).read_bytes()), [{"delta": 1, "reject": False}])
                 self.assertNotIn("execution", cases[0])
                 if language == "rust":
                     other = payload / "default"
@@ -200,6 +206,141 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
             with self.subTest(coercion=coercion), self.assertRaises(common.DevError):
                 scenarios.validate(invalid, "node")
 
+    def test_transaction_command_opt_in_is_forwarded_only_for_explicit_node_cases(self):
+        from tools.dev_workflow import cli
+        from unittest.mock import Mock
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            connection = Mock()
+            connection.call.return_value = {"passed": True}
+            default = ["--state-root", str(root), "dev", "test", "--workspace", "test-command", "--environment"]
+            with patch.object(cli, "_backend", return_value=(root, connection)) as backend:
+                for invocation in (["portable", "--allow-transaction-commands", "--select", "commit-change"],
+                                   ["node", "--allow-transaction-commands"]):
+                    with self.assertRaises(common.DevError):
+                        cli.dispatch(cli.parser().parse_args(default + invocation))
+                backend.assert_not_called()
+                connection.call.assert_not_called()
+                args = cli.parser().parse_args(default + ["node", "--select", "commit-change", "--allow-transaction-commands"])
+                self.assertEqual(cli.dispatch(args), {"passed": True})
+            connection.call.assert_called_once_with("test", {"environment": "node", "selection": ["commit-change"],
+                                                           "allowTransactionCommands": True}, timeout=315)
+
+    def test_command_scenario_is_opt_in_and_counts_durable_effects(self):
+        from tools.dev_workflow import effects, node_transaction_command as tx, paths
+        from tools.dev_workflow.journal import Journal
+        from unittest.mock import Mock
+
+        case = transaction_command_case()
+        plan = {"schemaVersion": "latent.dev.scenarios.v1", "scenarios": [case]}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / "test-command"
+            paths.new_directory(root)
+            (root / "invoke.json").write_bytes(b"[]")
+            journal = Journal(root, "node", "examples", settle=lambda operation, result: effects.settle(root, operation, result))
+            cli = Mock()
+
+            def invoke(*args, **kwargs):
+                pending = journal.read()["pending"]
+                self.assertEqual(pending["kind"], "transaction-command")
+                self.assertEqual(args[args.index("--client-key") + 1], pending["id"])
+                self.assertEqual(args[:3], ("--phase4", "transaction", "invoke"))
+                self.assertEqual(args[args.index("--entity") + 1], "alice")
+                self.assertEqual(pending["intent"]["inputSha256"], common.digest(b"[]"))
+                self.assertEqual(kwargs["stdin"], b"[]")
+                version_file = Path(args[args.index("--expected-versions") + 1])
+                self.assertEqual(json.loads(version_file.read_bytes()), case["transactionCommand"]["expectedVersions"])
+                return synthetic_transaction(pending)
+
+            cli.call.side_effect = invoke
+            def submit(selected, raw):
+                return tx.execute(root, cli, journal, selected, raw, {}, {"publicationId": "original-publication"})
+
+            for environment, supported in (("node", {"transactional-state"}), ("portable", set())):
+                excluded = scenarios.run(plan, root, environment, [], submit, {}, supported=supported)
+                self.assertEqual(excluded["results"][0]["status"], "unsupported")
+            cli.call.assert_not_called()
+            report = scenarios.run(plan, root, "node", [case["id"]], submit, {}, supported=set(case["requires"]))
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["results"][0]["transactionCommand"]["effectIds"], ["effect-1"])
+            self.assertIsNone(journal.read()["pending"])
+            self.assertEqual(len(journal.read()["history"]), 1)
+
+    def test_transaction_recovery_uses_the_original_key_without_resubmitting(self):
+        from tools.dev_workflow import effects, node_transaction_command as tx, paths
+        from tools.dev_workflow.journal import Journal
+        from unittest.mock import Mock
+
+        case = transaction_command_case()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve() / "test-command"
+            paths.new_directory(root)
+            journal = Journal(root, "node", "examples", settle=lambda operation, result: effects.settle(root, operation, result))
+            cli = Mock()
+            cli.call.return_value = {"outcomeKnown": False, "requestDispatched": True,
+                                     "category": "transport-failure", "data": {}}
+            revision = {"publicationId": "original-publication"}
+            with self.assertRaisesRegex(common.DevError, "operation-outcome-uncertain-use-recover"):
+                tx.execute(root, cli, journal, case, b"[]", {}, revision)
+            pending = journal.read()["pending"]
+            with self.assertRaisesRegex(common.DevError, "recover-original-operation-before-new-mutation"):
+                tx.execute(root, cli, journal, case, b"[]", {}, revision)
+            cli.call.assert_called_once()
+            with self.assertRaisesRegex(common.DevError, "original-transaction-receipt-unavailable"):
+                tx.recover(cli, journal, pending)
+            self.assertEqual(journal.read()["pending"], pending)
+            terminal = synthetic_transaction(pending)
+            del terminal["data"]["invocation"]
+            mismatched = copy.deepcopy(terminal)
+            mismatched["data"]["command"]["key"]["entity"] = "bob"
+            cli.call.return_value = mismatched
+            with self.assertRaisesRegex(common.DevError, "original-transaction-selector-mismatch"):
+                tx.recover(cli, journal, pending)
+            self.assertEqual(journal.read()["pending"], pending)
+            cli.call.return_value = terminal
+            recovered = tx.recover(cli, journal, pending)
+            self.assertEqual(recovered["data"]["command"]["commandId"], "command-1")
+            self.assertEqual(cli.call.call_args.args, ("--phase4", "transaction", "lookup", "--namespace", "orders",
+                "--incarnation", "2", "--operation", "update", "--authorization-publication", "original-publication",
+                "--client-key", pending["id"], "--entity", "alice"))
+            self.assertIsNone(journal.read()["pending"])
+
+    def test_command_scenario_requires_the_installed_original_signed_operation(self):
+        from tools.dev_workflow import node_transaction_command as tx
+
+        raw = declaration()
+        selected = json.loads(raw)
+        case = transaction_command_case()
+        case["transactionCommand"].update(namespace=selected["namespace"], route="aggregate")
+        deployment = {"deployment": "aggregate", "publication": "original-publication", "componentDigest": "original-component"}
+        installed = {**deployment, "tenant": "examples", "contract": case["contract"], "function": "update",
+                     "companionDigest": common.digest(raw), "binding": selected["binding"],
+                     "incarnation": 2, "entity": "alice", "route": "aggregate"}
+        tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+        for field in ("entity", "route", "publication", "companionDigest"):
+            with self.subTest(field=field), self.assertRaisesRegex(common.DevError, "installation-mismatch"):
+                tx.require_installation(case, "examples", deployment, {"operations": [{**installed, field: "other"}]}, raw)
+        case["function"] = "query"
+        with self.assertRaisesRegex(common.DevError, "outside-signed-companion"):
+            tx.require_installation(case, "examples", deployment, {"operations": [installed]}, raw)
+
+    def test_command_preconditions_must_be_exact_and_cannot_use_query_controls(self):
+        case = transaction_command_case()
+        invalid = ([{"key": "YQ", "absent": True}], [{"key": "YQ==", "absent": 1}],
+                   [{"key": "YQ==", "absent": True, "version": "Mg=="}],
+                   [{"key": "YQ==", "absent": True}, {"key": "YQ==", "version": "Mg=="}])
+        plan = {"schemaVersion": "latent.dev.scenarios.v1", "scenarios": [case]}
+        scenarios.validate(plan, "node")
+        for rows in invalid:
+            with self.subTest(rows=rows), self.assertRaises(common.DevError):
+                changed = copy.deepcopy(plan)
+                changed["scenarios"][0]["transactionCommand"]["expectedVersions"] = rows
+                scenarios.validate(changed, "node")
+        case["transactionQuery"] = {"namespace": "orders", "incarnation": "2"}
+        with self.assertRaisesRegex(common.DevError, "transaction-scenario-mode"):
+            scenarios.validate(plan, "node")
+
     def test_phase4_bundle_cannot_claim_a_portable_or_non_guest_profile(self):
         entries = [{"path": name, "size": 1, "sha256": common.digest(name.encode()), "executable": False}
                    for name in ("licenses/terms", "sbom.spdx.json", "guest-tools.json", "templates.json")]
@@ -211,6 +352,27 @@ class TransactionGuestWorkflowTests(unittest.TestCase):
         for target, files in (("windows-x86_64", entries), ("linux-x86_64", entries[:2])):
             with self.subTest(target=target), self.assertRaises(common.DevError):
                 bundle.manifest({**value, "target": target, "files": files}, target=target, version="candidate", commit="a" * 40)
+
+
+def transaction_command_case():
+    return {"id": "commit-change", "service": "examples/aggregate", "contract": "examples:aggregate/api@1.0.0",
+            "function": "update", "mediaType": node_transaction_query.MEDIA_TYPE, "input": "invoke.json",
+            "requires": ["transactional-state", "transactional-command"], "fixtures": [],
+            "timeoutMillis": 5000, "required": True, "expect": {"category": "success"},
+            "transactionCommand": {"namespace": "orders", "incarnation": "2", "entity": "alice",
+                                   "expectedVersions": [{"key": "YQ==", "absent": True}], "expectedEffectCount": 1}}
+
+
+def synthetic_transaction(operation):
+    command = {"key": {"namespace": {"tenant": "examples", "namespace": "orders", "incarnation": "2"},
+                       "operation": "update", "entity": "alice", "clientKey": operation["id"]},
+               "commandId": "command-1", "attemptId": "attempt-1", "outcome": "COMMAND_OUTCOME_COMMITTED",
+               "metadataDurable": True, "commit": {"receiptId": "receipt-1", "effectIds": ["effect-1"]}}
+    invocation = {"activationId": "activation-1", "consumption": None, "publicationId": "original-publication",
+                  "revisionId": "revision-1", "componentDigest": "component", "routeGeneration": "1",
+                  "result": {"kind": "success", "value": {"mediaType": node_transaction_query.MEDIA_TYPE,
+                             "payload": {"data": "W10=", "encoding": "base64"}}}}
+    return {"category": "success", "outcomeKnown": True, "data": {"command": command, "invocation": invocation}}
 
 
 if __name__ == "__main__":

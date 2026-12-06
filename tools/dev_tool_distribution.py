@@ -236,6 +236,14 @@ def templates(payload: Path, commit: str, language: str, *, host_abi: str = HOST
                 entries[-1]["execution"] = {"grants": clocks}
                 if language == "go":
                     entries[-1]["requires"].append("random")
+        if host_abi == TRANSACTION_HOST_ABI:
+            (directory / "tests/update-input.json").write_bytes(b'[{"delta":1,"reject":false}]')
+            entries.append({**entries[0], "id": name + "-update", "function": "update", "required": False,
+                            "input": "tests/update-input.json", "requires": ["transactional-state", "transactional-command"],
+                            "transactionCommand": {**entries[0]["transactionQuery"],
+                                "expectedVersions": [{"key": "YWdncmVnYXRlL2NvdW50", "absent": True}],
+                                "expectedEffectCount": 1}})
+            del entries[-1]["transactionQuery"]
         if host_abi != TRANSACTION_HOST_ABI and language in {"java", "dotnet", "go"}:
             grants = entries[0]["execution"]["grants"]
             # The maintained runtimes cannot initialize when their required

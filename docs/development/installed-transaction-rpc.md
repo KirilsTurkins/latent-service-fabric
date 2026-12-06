@@ -131,6 +131,45 @@ chosen retry. The file contains `requestId` and `expectedAbort`, with `commandId
 input and expectations and use a new request ID for the expressly approved
 retry. An ambiguous timeout or an unconfirmed cancellation supplies no fence.
 
+## Test a deployed command from the developer toolkit
+
+Select a `test-` workspace with the exact installed Phase 4 operation. In the
+project's scenario file, add `transactional-state` and `transactional-command`
+to the case's `requires` list and include its scope in `transactionCommand`.
+The following scope selects the `alice` entity, supplies the original absence
+precondition for `aggregate/count`, and expects one durable effect ID.
+
+```json
+{
+  "namespace": "transactional-aggregate",
+  "incarnation": "1",
+  "route": "transaction-rust-aggregate",
+  "entity": "alice",
+  "expectedVersions": [{"key": "YWdncmVnYXRlL2NvdW50", "absent": true}],
+  "expectedEffectCount": 1
+}
+```
+
+Use the case's actual installed namespace, route, entity and operation. The
+optional `expectedEffectCount` checks the durable commit receipt. Provider
+acknowledgement can be checked separately. Run the named case explicitly.
+
+```bash
+latent-dev dev test --workspace test-stateful --environment node \
+  --allow-transaction-commands --select commit-change
+```
+
+The six packaged `transactional-aggregate` templates include the optional
+`transactional-aggregate-update` case for a fresh namespace with the exact
+signed JetStream staging and dispatch configuration. After it commits, run
+`transactional-aggregate-0` to query the retained aggregate.
+
+The toolkit records a fresh client key, original target and request digests
+before submission. If a response is lost, the operation stays in the workspace
+journal. Run `latent-dev dev recover --workspace test-stateful` to look up that
+original client key. Recovery issues a read against the retained command and
+keeps the operation pending when its disposition is still unknown.
+
 For the operational lookup sequence, use [transaction recovery](../operations/transaction-recovery.md).
 The [installed native recovery helper](../testing/installed-transaction-recovery.md)
 now composes authenticated snapshot, restore, migration and effect-close actions

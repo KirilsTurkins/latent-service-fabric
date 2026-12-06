@@ -305,7 +305,8 @@ def dispatch(request: dict) -> dict:
         if operation == "recover":
             members(arguments, set())
             cli, journal = client(root)
-            if journal.read()["pending"] is None:
+            pending = journal.read()["pending"]
+            if pending is None:
                 from . import local_service_fixture
                 dependency = root / local_service_fixture.CHILD
                 if (root / "local-service-build.json").exists() and (dependency / "operations.json").exists():
@@ -315,6 +316,9 @@ def dispatch(request: dict) -> dict:
                         return {"dependency": "localService", "result": child_journal.recover(child_cli.lookup)}
                 from .workflow_status import observe
                 return {"state": "no-pending-operation", "workflow": observe(root)}
+            if pending["kind"] == "transaction-command":
+                from . import node_transaction_command
+                return node_transaction_command.recover(cli, journal, pending)
             return journal.recover(cli.lookup)
         if operation == "purge":
             from .cleanup import purge
