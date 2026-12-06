@@ -88,7 +88,10 @@ indices beyond the ordinary per-group limit of 256. Each function above
 the standard count has 80 prepaid graph slots.
 An individual body still has an 8,192-operator limit, and the graph scanner
 still allows at most 65,536 actual direct edges. The original source envelope
-is capped at 1 MiB. The ordinary C selection keeps the limits below.
+is capped at 1 MiB. The signed two-entry libcurl fixture explicitly sets
+`cache.sourceBytes` to 112 MiB for one verification and two maximum-size
+components. AOT installations must independently fund the compiler input
+reservation. The ordinary C selection keeps the limits below.
 
 ## Prepaid verification work
 
