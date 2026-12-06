@@ -19,9 +19,11 @@ GUEST = "tools/angular-renderer-adapter"
 # lint; this does not grant another host loader or handwritten memory operation.
 STANDARD_STDIO = "sdk/rust-standard-stdio"
 STANDARD_STDIO_SHA256 = "e62d4a4f666199e96d10908125c7a8181657ead199942b2cc5049476a1ba0731"
-# Only four same-compiler symbol exports. All socket calls use generated typed bindings.
+# Five same-compiler exports share the owned connection and its nonblocking mode.
+# All network transfers use generated typed bindings.
 STANDARD_NETWORK = "sdk/rust-standard-network"
-STANDARD_NETWORK_SHA256 = "11e7341fd1a401111a9514c115bb925bc7504f5fd06948ea4cf6f8399233cb78"
+STANDARD_NETWORK_SHA256 = "2e5fefb4c5a5e63478a51bfb202fd3e79dab0f6d57f5333dd5e1cf3dce4b1de2"
+STANDARD_NETWORK_WORLD_SHA256 = "29e6a7c8bc1cf758024d6ffe1146ec979e5f4843d9dd0eac268983028478de89"
 # Fixed protected factory ioctl only: reviewed OwnedFd adoption, no generic
 # syscall interface. Deny remains mandatory outside its one pinned FFI module.
 STREAM_FACTORY = "crates/latent-stream-factory-native"
@@ -432,6 +434,11 @@ def validate_standard_bridge(root: Path, clippy: dict, member: str) -> list[str]
     source = (crate / "src/lib.rs").read_text(encoding="utf-8")
     if sources != ["src/lib.rs"] or hashlib.sha256(source.encode("utf-8")).hexdigest() != digests[member]:
         errors.append(f"{member} changed its audited Rust-ABI bridge or source inventory")
+    if member == STANDARD_NETWORK:
+        world = crate / "wit/world.wit"
+        if (not world.is_file() or
+                hashlib.sha256(world.read_text(encoding="utf-8").encode()).hexdigest() != STANDARD_NETWORK_WORLD_SHA256):
+            errors.append(f"{member} changed its audited nonblocking WIT world")
     return errors
 
 
