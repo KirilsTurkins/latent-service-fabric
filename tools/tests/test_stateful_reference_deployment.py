@@ -136,6 +136,30 @@ class StatefulReferenceDeployment(unittest.TestCase):
         with self.assertRaises(ValueError):
             deployment.renderer_triggers(dict(selection, deploymentGeneration=True), "alice")
 
+    def test_renderer_access_keeps_read_origins_publication_and_provider_epoch_scoped(self):
+        owner = {"id": "http", "tenant": "examples", "service": "runtime-host",
+                 "capability": "latent:http/client@0.2.0", "profile": "bounded-http-v1",
+                 "configurationDigest": "sha256:" + "a" * 64, "configurationEpoch": str(deployment.MAX_U64)}
+        publication = self.published["publication"]
+        access = deployment.renderer_access(owner, publication)
+        binding = access["providerBinding"]["document"]
+        self.assertEqual(binding["configurationDigest"], owner["configurationDigest"])
+        self.assertEqual(binding["configurationEpoch"], deployment.MAX_U64)
+        self.assertEqual(access["grant"]["policy"], access["policy"]["id"])
+        rules = access["policy"]["document"]["rules"]
+        self.assertEqual(len(rules), 2)
+        for rule, entity in zip(rules, deployment.ENTITIES, strict=True):
+            self.assertEqual(rule["principals"], [{"kind": "user", "subject": entity}])
+            self.assertEqual(rule["publications"], [publication])
+            self.assertEqual(rule["resources"], {"kind": "http", "methods": ["GET"], "pathPrefixes": [],
+                "origins": [{"scheme": "http", "host": entity + "-read.test", "port": 19092}],
+                "paths": [f"/drafts/{entity}/query"]})
+        for wrong in (dict(owner, tenant="other"), dict(owner, profile="streaming-http-v1"),
+                      dict(owner, configurationEpoch="0"), dict(owner, configurationEpoch=1),
+                      dict(owner, configurationEpoch=str(deployment.MAX_U64 + 1)), dict(owner, extra=True)):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                deployment.renderer_access(wrong, publication)
+
     def test_inbox_source_uses_the_same_fixed_edit_target_and_rejects_an_override(self):
         source = {
             "id": "alice-order-input", "principalSubject": "alice-order-producer",
