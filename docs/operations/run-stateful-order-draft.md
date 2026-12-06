@@ -120,6 +120,10 @@ latent --phase4 --rpc-timeout-ms 120000 web prepare \
   --maximum-wait-ms 120000
 ```
 
+After a node restart, prepare both draft publications and the renderer again
+in the running node before opening the application. The browser conductor
+prepares the selected pair and the frontend before beginning each browser phase.
+
 ## Create the namespace and submit a draft
 
 Start the node with the signed operation installed. Set `Publication` to its
