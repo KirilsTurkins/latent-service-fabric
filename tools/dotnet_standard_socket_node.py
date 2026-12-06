@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+import hashlib
 import select
 import socket
 import subprocess
@@ -33,6 +34,38 @@ def clock_grant(client, node, publication, service):
     return install_policy(client, descriptor, name + '-installed', 'dotnet-tcp-clock', publication,
         {'kind': kind}, [operation], {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768,
                                      'wallTimeMillis': 5000}, service=service)
+
+
+def limited_request(peers, expected_bytes):
+    require(select.select(peers, [], [], 12)[0] == [peers[0]], 'dotnet-transfer-limit-original-peer')
+    connection, _ = peers[0].accept()
+    with connection, connection.makefile('rb') as request:
+        connection.settimeout(8)
+        received = request.read(expected_bytes + 1)
+        expected = bytes((i * 17 + 31) & 255 for i in range(expected_bytes))
+        require(received == expected, 'dotnet-transfer-limit-exact-prefix-and-eof')
+    return {'requestBytes': len(received), 'sendEof': True, 'requestDigest': hashlib.sha256(received).hexdigest()}
+
+
+def transfer_reply(peers, mode):
+    require(select.select(peers, [], [], 12)[0] == [peers[0]], 'dotnet-transfer-original-peer')
+    size = 3 * 16384 + 37
+    expected = b'short' if mode == 'short' else bytes((i * 17 + 31) & 255 for i in range(size))
+    reply = bytes((1, 0, 255)) if mode == 'short' else bytes(value ^ 0xa5 for value in expected)
+    connection, _ = peers[0].accept()
+    with connection:
+        connection.settimeout(8)
+        with connection.makefile('rb') as request:
+            require(request.read(len(expected) + 1) == expected, 'dotnet-transfer-original-bytes-and-send-eof')
+        # Split the prefix, two complete windows, and the final suffix at the peer.
+        cursor = 0
+        for end in (1, 16387, 32774, len(reply)):
+            if cursor < min(end, len(reply)):
+                connection.sendall(reply[cursor:end])
+                cursor = min(end, len(reply))
+        connection.shutdown(socket.SHUT_WR)
+    return {'requestBytes': len(expected), 'replyBytes': len(reply), 'sendEof': True,
+            'requestDigest': hashlib.sha256(expected).hexdigest(), 'replyDigest': hashlib.sha256(reply).hexdigest()}
 
 
 def split_reply(peers, first, release):
@@ -93,7 +126,8 @@ def run(artifact, native, output):
                        check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service, language='dotnet', nonblocking=True)
+        config = installed(work / 'node', signed, native, endpoints, service, language='dotnet', nonblocking=True,
+                           maximum_transfer_bytes=65536)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 240, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -112,7 +146,7 @@ def run(artifact, native, output):
             {'kind': 'random'}, ['bytes'], {'operations': 16, 'inputBytes': 8, 'outputBytes': 512,
                                            'wallTimeMillis': 5000}, service=service)
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
-                                   'dotnet-tcp-destination', nonblocking=True)
+                                   'dotnet-tcp-destination', nonblocking=True, byte_ceiling=65536)
         target = deploy(client, artifact / 'deployment.json', publication, grants=[clock, entropy])
 
         def observe(label, endpoint, expected=None, peer=None):
@@ -120,7 +154,14 @@ def run(artifact, native, output):
             first, release = Event(), Event()
             activation = 'dotnet-tcp-' + label
             held = None
-            if label == 'held-read':
+            argument = str(endpoint['port'])
+            if label == 'limit':
+                argument = 'limit:' + argument
+                exchange = peer.submit(limited_request, peers, 65536)
+            elif label in ('bulk', 'short'):
+                argument = label + ':' + argument
+                exchange = peer.submit(transfer_reply, peers, label)
+            elif label == 'held-read':
                 exchange = peer.submit(split_reply, peers, first, release)
             else:
                 exchange = peer.submit(peer_reply, peers, 'echo', finished) if peer else None
@@ -128,7 +169,7 @@ def run(artifact, native, output):
                 if label == 'held-read':
                     row, held = held_call(client, target, endpoint, activation, first, release)
                 else:
-                    row = call(client, target, 'greeting', 'greet', [str(endpoint['port'])], activation)
+                    row = call(client, target, 'greeting', 'greet', [argument], activation)
             finally:
                 finished.set()
             result = row['response']
@@ -172,6 +213,9 @@ def run(artifact, native, output):
                      and e.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
             require(len(reads) >= 2 and journal['scopeUnknownOutcomes'] == 0, 'dotnet-tcp-distinct-physical-reads')
             cases[-1]['committedReads'] = len(reads)
+            for mode, value in (('bulk', 'copied 49189'), ('short', 'short frame: 3')):
+                observe(mode, endpoints[0], {'ok': value}, peer)
+            observe('limit', endpoints[0], {'err': 'stream SocketError'}, peer)
             observe('fresh-echo', endpoints[0], {'ok': 'pong'}, peer)
         operator.revoke()
         observe('revoked', endpoints[0])

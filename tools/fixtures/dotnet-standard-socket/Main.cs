@@ -10,7 +10,17 @@ public class ApiExportsImpl : IApiExports
     {
         try
         {
-            return Result<string, string>.Ok(StandardNetworking.Client.Exchange(int.Parse(name)));
+            string[] parts = name.Split(':', 2);
+            int port = int.Parse(parts[^1]);
+            string result = parts.Length == 1 ? StandardNetworking.Client.Exchange(port)
+                : parts[0] switch
+                {
+                    "bulk" => StandardNetworking.Client.Transfer(port, false),
+                    "short" => StandardNetworking.Client.Transfer(port, true),
+                    "limit" => StandardNetworking.Client.SendPastLimit(port),
+                    _ => throw new ArgumentException("unexpected transfer"),
+                };
+            return Result<string, string>.Ok(result);
         }
         catch (SocketException error)
         {

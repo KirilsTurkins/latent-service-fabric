@@ -90,7 +90,8 @@ def reference(work, rust_bin, library, *, nonblocking=False):
     return results
 
 
-def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False):
+def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
+              maximum_transfer_bytes=24576):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
     if language == 'dotnet':
@@ -113,7 +114,7 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
                 'destinations': [{'endpoint': endpoint,
                     'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                     'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
-                'limits': {'maximumTransferBytes': 24576, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': maximum_transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': language + '-tcp', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
@@ -121,7 +122,8 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
     return prepared
 
 
-def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False):
+def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False,
+                    byte_ceiling=32768):
     descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
     provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
                                            'configurationDigest', 'configurationEpoch')}
@@ -132,7 +134,7 @@ def stream_operator(work, client, node, native, service, publication, endpoint, 
         publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoint,
         binding_id='stream-installed', policy_id=policy_id,
         operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else []),
-        ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+        ceiling={'operations': 64, 'inputBytes': byte_ceiling, 'outputBytes': byte_ceiling, 'wallTimeMillis': 5000})
 
 
 def run(artifact, native, output, *, nonblocking=False):

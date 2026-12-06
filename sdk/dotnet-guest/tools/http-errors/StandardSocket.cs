@@ -16,6 +16,8 @@ internal static class StandardSocket
         "System.Net.Sockets.Socket::Connect(System.Net.EndPoint)",
         "System.Net.Sockets.SocketAsyncContext::Connect(System.Memory`1<System.Byte>)",
         "System.Net.Sockets.SocketAsyncContext::PerformSyncOperation(System.Net.Sockets.SocketAsyncContext/OperationQueue`1<TOperation>&,TOperation,System.Int32,System.Int32)",
+        "System.Net.Sockets.NetworkStream::Read(System.Byte[],System.Int32,System.Int32)",
+        "System.Net.Sockets.NetworkStream::Write(System.Byte[],System.Int32,System.Int32)",
         "System.Net.Sockets.NetworkStream::Read(System.Span`1<System.Byte>)",
         "System.Net.Sockets.NetworkStream::ReadByte()",
         "System.Net.Sockets.NetworkStream::Write(System.ReadOnlySpan`1<System.Byte>)",
@@ -26,6 +28,33 @@ internal static class StandardSocket
         "System.Net.Sockets.SocketAsyncContext::ReceiveFrom(System.Span`1<System.Byte>,System.Net.Sockets.SocketFlags&,System.Memory`1<System.Byte>,System.Int32&,System.Int32,System.Int32&)",
         "System.Net.Sockets.SocketAsyncContext::SendTo(System.ReadOnlySpan`1<System.Byte>,System.Net.Sockets.SocketFlags,System.Memory`1<System.Byte>,System.Int32,System.Int32&)",
     ];
+
+    // Keep the framework's argument, disposal, access and exception handling.
+    // Only the socket call inside its existing try block needs the WASI span path.
+    private static void SelectArrayTransfer(MethodDefinition method)
+    {
+        bool sending = method.Name == "Write";
+        string transfer = sending ? "Send" : "Receive";
+        string span = "System." + (sending ? "ReadOnlySpan" : "Span") + "`1<System.Byte>";
+        var socket = method.Module.GetType("System.Net.Sockets.Socket");
+        var target = socket.Methods.Single(m => m.Name == transfer && m.Parameters.Count == 2 &&
+            m.Parameters[0].ParameterType.FullName == span &&
+            m.Parameters[1].ParameterType.FullName == "System.Net.Sockets.SocketFlags");
+        var constructor = method.Module.GetMemberReferences().OfType<MethodReference>().Single(m =>
+            m.FullName == "System.Void " + span + "::.ctor(!0[],System.Int32,System.Int32)");
+        var call = method.Body.Instructions.Single(i => i.OpCode == OpCodes.Callvirt &&
+            i.Operand is MethodReference m && m.FullName == "System.Int32 System.Net.Sockets.Socket::" +
+                transfer + "(System.Byte[],System.Int32,System.Int32,System.Net.Sockets.SocketFlags)");
+        var flags = call.Previous;
+        Require(flags.OpCode == OpCodes.Ldc_I4_0 && flags.Previous.OpCode == OpCodes.Ldarg_3 &&
+            flags.Previous.Previous.OpCode == OpCodes.Ldarg_2 &&
+            flags.Previous.Previous.Previous.OpCode == OpCodes.Ldarg_1 &&
+            method.Body.Instructions.Any(i => i.Operand is MethodReference m &&
+                m.FullName == "System.Void System.IO.Stream::ValidateBufferArguments(System.Byte[],System.Int32,System.Int32)"));
+        var il = method.Body.GetILProcessor();
+        il.InsertBefore(flags, il.Create(OpCodes.Newobj, constructor));
+        call.Operand = target;
+    }
 
     private static void Require(bool condition)
     {
@@ -233,6 +262,9 @@ internal static class StandardSocket
             {
                 body[0].OpCode = OpCodes.Ldc_I4_1;
                 body[0].Operand = null;
+                if (method.DeclaringType.Name == "NetworkStream" && method.Parameters.Count == 3 &&
+                    method.Parameters[0].ParameterType.FullName == "System.Byte[]")
+                    SelectArrayTransfer(method);
             }
         }
         // Shutdown restores _willBlockInternal onto the SafeSocketHandle. A
