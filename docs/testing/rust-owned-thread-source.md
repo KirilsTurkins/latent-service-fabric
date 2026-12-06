@@ -26,18 +26,18 @@ calls retired its measured runtime owners. [Signed observations](evidence/rust-n
 
 Prepare the owned Rust standard library with `--threads --timers` to compile the captured
 `futures-timer` 3.0.4 backend. The ordinary `--threads` preparation keeps the ThreadPool
-runtime used by existing applications. Two independently named dependencies used
-`Delay::new`, `reset`, `drop` and `await` on stock Rust. Both returned 42. The SDK
-compiled both as Wasm using their captured Cargo graphs and the optional standard library.
+runtime used by existing applications. Two independently named dependencies exercised the
+same create, reset, drop and await sequence. A third polled two delays, dropped the pending
+one, then reset and awaited the completed one. Each returned 42 on stock Rust.
 
-The normal build writes `rust-timer-object-origin.json` in its authoring output. It binds
-the executor and timer archives to Cargo's emitted artifacts. Both applications matched
-the same 516 function bodies and 931 data definitions. The timer constructor supplied
-the progress and release callbacks at distinct relocations. Fifteen native controls
-covered the registry, allocation ownership and a wake callback that cancelled its own
-timer. The existing thread-only workload passed all five signed activations. Signed
-timer execution still requires the native verifier to authenticate callback dispatch
-and wake ownership. [Compiler, stock, native and signed results](evidence/rust-futures-timer-standard-library-2026-12-06.json)
+Normal authoring writes `rust-timer-object-origin.json` for the Cargo archives and
+`rust-timer-native-source.json` when the installed worker host verifies the linked core.
+Across all three applications, the host matched 516 functions, 931 data definitions and
+6,492 relocated references. It found both typed callback addresses in the original timer
+constructor. The existing thread-only component retained its digest and passed all five
+signed activations with the same contracts tool. Signed timer execution still requires
+verification of callback dispatch and wake ownership.
+[Compiler, stock, native and signed results](evidence/rust-futures-timer-standard-library-2026-12-06.json)
 
 ## Two default ThreadPools with WASI HTTP
 

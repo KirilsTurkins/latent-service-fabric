@@ -25,6 +25,17 @@
       "sourceCapture": "sha256:03a4eaf43ece8ca7cd2f61a89503941d73127813b39f99c146863fac0b2096c2",
       "originalCore": "sha256:b946438110e418ff8da2299e8e6187f5077124910cf547573ca8c8fd6ea53846",
       "originalCoreBytes": 300087
+    },
+    {
+      "outsideCrate": "deadline-race-7c259610",
+      "outsideSource": "sha256:437faaa89269e35a34b83e687fbe53e964265a75dd3b9d9a8e56888d00688319",
+      "stockToolchain": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+      "stockApplicationBody": "sha256:480c3d52097ed8646bad5dd9355d820752babceb10a7d0b4702d82a072e641b8",
+      "stockLock": "sha256:c5fddef543c247738d99549cfa8dc0968080c28680b704d62587f2eba9927742",
+      "stockResult": "ordinary-concurrent-deadlines:42 14ms",
+      "sourceCapture": "sha256:3cd0d4d48f6215cc26f4d9334f3e0feef87f5899791180bb5966499e45925e09",
+      "originalCore": "sha256:16295ada4c67e273275cc96521df1a3fc5e0887c3f7bd578f7cc8c8232d40705",
+      "originalCoreBytes": 300645
     }
   ],
   "sharedOriginalObjects": {
@@ -168,5 +179,114 @@
     ]
   },
   "signedTimerExecution": false,
-  "nativeRefusal": "rust-thread-private-executor-and-canonical-graph-unqualified"
+  "nativeRefusal": "rust-thread-private-executor-and-canonical-graph-unqualified",
+  "nativeOriginalSource": {
+    "sourceCommit": "7b6285bcfd29691830a73b8b9651127b7b35d463",
+    "contractTool": "sha256:ca352f35b8fe0dca704915b7949053db8e1dfad8163f759f62f6d8b37e8c21d7",
+    "graphDescriptor": "sha256:88b885969cc4da7115b4261e13e67a86867051d205c95b03976636cb558e8862",
+    "nativeFeatureTests": {
+      "normal": 98,
+      "worker": 103,
+      "preview": 103,
+      "legacy-unified": 99
+    },
+    "normalAuthoring": [
+      {
+        "application": "wake-delivery-c9540f66",
+        "originalCore": "sha256:3c9e5c326d92ab7a658aac2c5c66340beae212b1acdfa934e11cc9eef975780f",
+        "receiptDigest": "sha256:0a41cafce1453f5819050156496341c8a16d7fad532157bf749fba39a2bd0d51",
+        "progress": {
+          "tableSlot": 57,
+          "originalOffset": 1213
+        },
+        "release": {
+          "tableSlot": 58,
+          "originalOffset": 1219
+        }
+      },
+      {
+        "application": "queue-reminder-a649269d",
+        "originalCore": "sha256:b946438110e418ff8da2299e8e6187f5077124910cf547573ca8c8fd6ea53846",
+        "receiptDigest": "sha256:5bdbdb0117432ea349d6d4936524be400b47b455f6e5d993a9db05fc916a4321",
+        "progress": {
+          "tableSlot": 57,
+          "originalOffset": 1213
+        },
+        "release": {
+          "tableSlot": 58,
+          "originalOffset": 1219
+        }
+      },
+      {
+        "application": "deadline-race-7c259610",
+        "originalCore": "sha256:16295ada4c67e273275cc96521df1a3fc5e0887c3f7bd578f7cc8c8232d40705",
+        "receiptDigest": "sha256:a8f1acab3fb7cd09f65ef97b30da25a2dbdb5d25a7a187c95e1cbaf2adbe2413",
+        "progress": {
+          "tableSlot": 57,
+          "originalOffset": 1213
+        },
+        "release": {
+          "tableSlot": 58,
+          "originalOffset": 1219
+        }
+      }
+    ],
+    "signedThreadOnlyComponent": {
+      "sha256": "sha256:6cb0269ec170343e05c85f39cd919c78991cfc12d062e60716fc650c050e0123",
+      "bytes": 585820
+    },
+    "signedThreadOnlyActivations": [
+      {
+        "activation": "pools-cold",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "pools-hot",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "declared-error",
+        "argument": "  ",
+        "typedResult": [
+          {
+            "err": "Please enter a name."
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "after-error",
+        "argument": "  Ada  ",
+        "typedResult": [
+          {
+            "ok": "Hello, Ada!"
+          }
+        ],
+        "physicalRetirementObserved": true
+      },
+      {
+        "activation": "pools-after-error",
+        "argument": "pools",
+        "typedResult": [
+          {
+            "ok": "outside-timed-workers:88"
+          }
+        ],
+        "physicalRetirementObserved": true
+      }
+    ],
+    "signedTimerExecution": false
+  }
 }
