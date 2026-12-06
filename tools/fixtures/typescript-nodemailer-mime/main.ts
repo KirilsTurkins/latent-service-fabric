@@ -1,7 +1,9 @@
 import { Encoder as Base64 } from 'nodemailer/lib/base64';
 import { Encoder as QuotedPrintable } from 'nodemailer/lib/qp';
 import EventEmitter, { once } from 'node:events';
-import { finished, PassThrough, pipeline, Transform } from 'node:stream';
+import { finished, PassThrough, pipeline, promises, Transform } from 'node:stream';
+import streamPromises, {finished as finishStream} from 'node:stream/promises';
+import {pipeline as runPipeline} from 'stream/promises';
 import { detectMimeType, encodeWord } from 'nodemailer/lib/mime-funcs';
 import path from 'node:path';
 import {posix} from 'path/posix';
@@ -101,6 +103,66 @@ async function frameMessage(layout: number) {
           returnedDestination, finishedCount, cleanups};
 }
 
+async function promisedMail(layout: number) {
+  const source = new PassThrough({highWaterMark: 4});
+  const data = new DataStream();
+  const destination = new PassThrough({highWaterMark: 4});
+  const chunks: Buffer[] = [];
+  destination.on('data', (chunk: Uint8Array) => chunks.push(Buffer.from(chunk)));
+  const ended = finishStream(destination, {cleanup: true});
+  const routed = layout === 0 ? runPipeline(source, data, destination) : runPipeline([source, data, destination]);
+  source.write(Buffer.from('.part\r')); source.end(Buffer.from('\nnext'));
+  const values = await Promise.all([ended, routed]);
+  return {wire: Buffer.concat(chunks).toString('latin1'), input: data.inByteCount, output: data.outByteCount,
+          fulfilled: values.every(value => value === undefined),
+          aliases: promises === streamPromises && promises.pipeline === runPipeline && promises.finished === finishStream};
+}
+
+async function promisedAbort(layout: number) {
+  const source = new PassThrough(), destination = new PassThrough();
+  const cancelled = new AbortController();
+  if (layout === 0) cancelled.abort();
+  const ended = finishStream(destination, {signal: cancelled.signal, cleanup: true}).then(
+    () => 'finished', (error: Error) => error.name);
+  const routed = runPipeline(source, destination, {signal: cancelled.signal}).then(
+    () => 'completed', (error: Error) => error.name);
+  if (layout === 1) cancelled.abort();
+  const values = await Promise.all([ended, routed]);
+  return {values, sourceClosed: source.destroyed, destinationClosed: destination.destroyed};
+}
+
+async function promisedOpenDestination() {
+  const source = new PassThrough(), destination = new PassThrough();
+  const chunks: Buffer[] = [];
+  destination.on('data', (chunk: Uint8Array) => chunks.push(Buffer.from(chunk)));
+  const routed = runPipeline(source, destination, {end: false});
+  source.end(Buffer.from('first'));
+  await routed;
+  const open = !destination.writableEnded;
+  const ended = finishStream(destination, {cleanup: true});
+  destination.end(Buffer.from(' second'));
+  await ended;
+  return {value: Buffer.concat(chunks).toString(), open, ended: destination.writableEnded};
+}
+
+async function promisedFailure() {
+  const source = new PassThrough(), destination = new PassThrough();
+  const failed = new Transform({transform(_chunk, _encoding, done) { done(new Error('mail bytes failed')); }});
+  destination.resume();
+  const routed = runPipeline(source, failed, destination).then(() => 'completed', (error: Error) => error.message);
+  source.end(Buffer.from('payload'));
+  return {message: await routed, closed: [source.destroyed, failed.destroyed, destination.destroyed]};
+}
+
+async function sharedObserverLimit() {
+  const stream = new PassThrough();
+  for (let i = 0; i < 64; ++i) finished(stream, () => {})();
+  const observed = finishStream(stream, {cleanup: true}).then(() => 'accepted',
+    (error: Error & {code?: string}) => error.code || error.name);
+  stream.resume(); stream.end();
+  return {result: await observed};
+}
+
 async function failedPipeline() {
   const source = new PassThrough(), destination = new PassThrough();
   const part = new Transform({transform(_chunk, _encoding, done) { done(new Error('mail part unavailable')); }});
@@ -135,6 +197,11 @@ async function observerCapacity() {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 11) return JSON.stringify(await promisedMail(layout));
+    if (mode === 12) return JSON.stringify(await promisedAbort(layout));
+    if (mode === 13) return JSON.stringify(await promisedOpenDestination());
+    if (mode === 14) return JSON.stringify(await promisedFailure());
+    if (mode === 15) return JSON.stringify(await sharedObserverLimit());
     if (mode === 10) {
       const paths = ['/mail/Invoice.PDF', 'notes/archive.tar.gz', 'photos/picture.PNG?download',
                      'drafts/.hidden', '/nested//a/../b/', '', '/'];

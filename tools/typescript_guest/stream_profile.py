@@ -7,26 +7,30 @@ from tools.rust_capsule_project import digest, read_file, write_json
 PROFILE = 'lsf-node-byte-transforms-v1'
 ROOT = 'tools/typescript_guest/'
 PINS = ROOT + 'stream-sources.json'
-DECLARATIONS = {name: 'sdk/typescript-guest/runtime/' + name + '.d.ts' for name in ('events', 'stream')}
+DECLARATIONS = {name: 'sdk/typescript-guest/runtime/' + name.replace('/', '-') + '.d.ts'
+                for name in ('events', 'stream', 'stream/promises')}
 RECIPE = (ROOT + 'stream_profile.py', ROOT + 'stream_builtin.mjs', ROOT + 'stream_ticks.mjs',
           ROOT + 'byte_transforms.mjs',
           PINS, *DECLARATIONS.values())
 NOTICES = 'sdk/typescript-guest/runtime/node-stream-notices.txt'
 RECIPE += (NOTICES,)
 RECEIPT = 'typescript-streams-selection.json'
+MODULES = tuple('node:' + name for name in DECLARATIONS)
 
 
 def declarations(generated_dirs, paths, root):
     for name, file in DECLARATIONS.items():
         raw = read_file(root / file)
+        filename = name.replace('/', '-') + '-runtime.d.ts'
         for directory in generated_dirs:
-            (directory / (name + '-runtime.d.ts')).write_bytes(raw)
-        paths[name] = paths['node:' + name] = ['./generated/' + name + '-runtime.d.ts']
+            (directory / filename).write_bytes(raw)
+        paths[name] = paths['node:' + name] = ['./generated/' + filename]
 
 
 def selection(observed, root):
     modules = observed.get('standardStreamsModules', [])
-    if modules not in ([], ['node:events'], ['node:stream'], ['node:events', 'node:stream']):
+    if (not isinstance(modules, list) or not all(item in MODULES for item in modules)
+            or modules != sorted(set(modules))):
         raise ValueError('typescript-streams-module-set')
     fields = {key for key in observed if key.startswith('standardStreams')}
     if not modules:
@@ -34,7 +38,7 @@ def selection(observed, root):
             raise ValueError('typescript-unused-streams-profile')
         return None
     pins = json.loads(read_file(root / PINS))
-    expected = pins if 'node:stream' in modules else {'events/events.js': pins['events/events.js']}
+    expected = {'events/events.js': pins['events/events.js']} if modules == ['node:events'] else pins
     if (fields != {'standardStreamsModules', 'standardStreamsProfile', 'standardStreamsSources'} or
             observed['standardStreamsProfile'] != PROFILE or observed['standardStreamsSources'] != expected):
         raise ValueError('typescript-streams-selected-source-drift')
@@ -50,7 +54,7 @@ def save(observed, root, work, output):
     receipt = selection(observed, root)
     if receipt is None:
         return
-    names = ('stream', 'events') if 'node:stream' in receipt['modules'] else ('events',)
+    names = ('events',) if receipt['modules'] == ['node:events'] else DECLARATIONS
     for name in names:
         file = DECLARATIONS[name]
         if read_file(work / 'vendor/lsf' / file) != read_file(root / file):

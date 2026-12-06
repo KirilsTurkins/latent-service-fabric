@@ -75,13 +75,7 @@ export function finished(stream, options, callback) {
   return typeof options === 'function' ? Stream.finished(stream, options) : Stream.finished(stream, options, callback);
 }
 
-export function pipeline(...args) {
-  const callback = args[args.length - 1];
-  if (typeof callback !== 'function') throw new TypeError('Node pipeline requires a callback');
-  const arrayForm = Array.isArray(args[0]);
-  if (arrayForm && args.length !== 2) throw new TypeError('Node pipeline requires one array and a callback');
-  const stages = arrayForm ? args[0] : args;
-  const count = arrayForm ? stages.length : stages.length - 1;
+function admittedPipeline(stages, count) {
   if (count < 2) throw new TypeError('Node pipeline requires a source and a destination');
   if (count > maximumRecords) exhausted('Node stream pipeline stage limit exceeded');
   const chain = [];
@@ -91,5 +85,46 @@ export function pipeline(...args) {
     chain.push(stage);
   }
   reserveLifecycle(count);
+  return chain;
+}
+
+export function pipeline(...args) {
+  const callback = args[args.length - 1];
+  if (typeof callback !== 'function') throw new TypeError('Node pipeline requires a callback');
+  const arrayForm = Array.isArray(args[0]);
+  if (arrayForm && args.length !== 2) throw new TypeError('Node pipeline requires one array and a callback');
+  const chain = arrayForm ? admittedPipeline(args[0], args[0].length) : admittedPipeline(args, args.length - 1);
   return Stream.pipeline(chain, callback);
 }
+
+async function promiseFinished(stream, options) {
+  requireByteStream(stream);
+  reserveLifecycle(1);
+  return Stream.promises.finished(stream, options);
+}
+
+async function promisePipeline(...args) {
+  const last = args[args.length - 1];
+  const hasOptions = last !== null && typeof last === 'object' && !Array.isArray(last) && !byteStreams.has(last);
+  let options;
+  if (hasOptions) {
+    const prototype = Object.getPrototypeOf(last);
+    if ((prototype !== Object.prototype && prototype !== null) || Symbol.iterator in last ||
+        Symbol.asyncIterator in last || 'pipe' in last || 'getReader' in last)
+      throw new TypeError('Node promise pipeline requires maintained byte streams and plain options');
+    for (const key in last) {
+      if (key !== 'signal' && key !== 'end') throw new TypeError('Unsupported Node promise pipeline option');
+    }
+    options = {signal: last.signal, end: last.end};
+  }
+  const count = args.length - Number(hasOptions);
+  const arrayForm = Array.isArray(args[0]);
+  if (arrayForm && count !== 1) throw new TypeError('Node promise pipeline requires one array and optional options');
+  const chain = arrayForm ? admittedPipeline(args[0], args[0].length) : admittedPipeline(args, count);
+  if (!hasOptions) return Stream.promises.pipeline(chain);
+  // Only the two upstream options are forwarded. A caller-owned object cannot
+  // become a stage after the genuine byte streams have been admitted.
+  return Stream.promises.pipeline(chain, options);
+}
+
+export const promises = {finished: promiseFinished, pipeline: promisePipeline};
