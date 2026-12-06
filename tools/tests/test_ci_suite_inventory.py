@@ -3,6 +3,7 @@ import copy
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -21,6 +22,15 @@ class InventoryTests(unittest.TestCase):
                                   'latent-wasmtime.test.aot-supervisor',
                                   'latent-wasmtime.test.runtime-owner-storage-witness'})
         self.assertEqual(len({s['id'] for s in data['suites']}), len(data['suites']))
+
+    def test_toolchain_smoke_examples_have_registered_sources(self):
+        manifest = 'tools/toolchain-smoke/Cargo.toml'
+        with (registry.ROOT / manifest).open('rb') as source:
+            examples = tomllib.load(source)['example']
+        declared = {example['name']: example['path'] for example in examples}
+        registered = {suite['target']: suite['source'] for suite in registry.load()['suites']
+                      if suite.get('manifest') == manifest and suite.get('kind') == 'example'}
+        self.assertEqual(registered, declared)
 
     def test_invalid_registrations_are_rejected(self):
         data = registry.load()
