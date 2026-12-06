@@ -86,6 +86,28 @@ cover the installed provider's bounded response body, header copies and
 response framing. Keep two execution cells available for a renderer and its
 upstream query on the shared listener.
 
+On a new reference node, include the renderer's host binding alongside any
+event bindings before the first start. Use `stateful-reference` for its consumer
+service and route, `latent:http/client@0.2.0` for the contract and
+`reference-render-installed` for the provider binding identity. Set the provider
+service to the installed HTTP service name. Startup checks that the configured
+host bindings agree with the durable definitions.
+
+Save the exact installed buffered HTTP provider descriptor from the node's
+startup `providers` array as `renderer-provider.json`. After publishing the
+frontend, generate its two scoped GET rules and the exact installed binding.
+
+```bash
+python tools/stateful_reference_deployment.py \
+  --renderer-provider renderer-provider.json --renderer-publication "$FrontendPublication" \
+  --output renderer-access.json
+```
+
+Apply `providerBinding.document` and `policy.document` under their respective
+IDs using `latent policy`, and add `grant` to the frontend deployment. Each rule
+ties one signed frontend publication and browser user to that user's query
+origin and path. The provider credentials stay in their protected files.
+
 Pass the frontend's current publication, revision and deployment generation
 to `--renderer-selection` in the reference deployment helper and apply the
 emitted GET and HEAD triggers. Prepare the approved publication on the
@@ -97,6 +119,10 @@ latent --phase4 --rpc-timeout-ms 120000 web prepare \
   --publication "$FrontendPublication" --lifecycle-generation "$FrontendGeneration" \
   --maximum-wait-ms 120000
 ```
+
+After a node restart, prepare both draft publications and the renderer again
+in the running node before opening the application. The browser conductor
+prepares the selected pair and the frontend before beginning each browser phase.
 
 ## Create the namespace and submit a draft
 

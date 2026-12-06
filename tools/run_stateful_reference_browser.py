@@ -18,7 +18,7 @@ from tools.build_process_signals import owned_cancellation
 from tools.java_transaction_qualification.evidence import Evidence, RecordingClient
 from tools.phase2_operator_process import Process, require, write_json
 from tools.rust_capsule_project import fresh
-from tools.stateful_reference_conductor import Backend, attest_originals, decode, regular, select
+from tools.stateful_reference_conductor import Backend, attest_originals, decode, prepare_frontend, regular, select
 from tools.stateful_reference_deployment import HOST
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +118,9 @@ def run(source: Path, output: Path) -> dict:
                     selected = plan["entities"][entity]
                     selections.append(select(operator, pair[entity], result_policy=selected["resultPolicy"],
                                              state_policies=selected["statePolicies"], grants=selected["grants"]))
+                # The node's prepared images are process-local. Warm the exact
+                # frontend and selected pair before opening each bounded journey.
+                frontend = prepare_frontend(operator, inputs["browser"]["frontend"])
                 require(time.monotonic() < browser_deadline and not browser.owner.exited(),
                         "original-live-browser-leader")
                 os.kill(browser.owner.process.pid, signal.SIGUSR1)
@@ -126,6 +129,7 @@ def run(source: Path, output: Path) -> dict:
                 require(complete.get("event") == "complete" and complete.get("phase") == "backend-browser"
                         and complete.get("language") == language, "actual-browser-backend-completion")
                 report["selections"].append({"language": language, "selected": selections,
+                                             "preparedFrontend": frontend,
                                              "browserOriginalCommandIds": complete["originalCommandIds"]})
             observed = browser.line(browser_deadline)
             evidence.record("browser-receipt", observed)

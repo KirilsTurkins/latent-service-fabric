@@ -158,8 +158,8 @@ class StatefulReferenceConductor(unittest.TestCase):
                                         grants=grants, install_triggers=False)
             self.assertEqual(selected["published"]["deploymentGeneration"], 9)
             self.assertEqual(selected["triggerReceipts"], [])
-            self.assertEqual(client.calls, 5)
-            self.assertTrue(any(args[2:4] == ("release", "prepare") for args in client.arguments))
+            self.assertEqual(client.calls, 3)
+            self.assertFalse(any(args[2:4] == ("release", "prepare") for args in client.arguments))
             self.assertFalse(any("apply" in arguments for arguments in client.arguments))
 
             operation_ids = []
@@ -168,7 +168,9 @@ class StatefulReferenceConductor(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "mutation-uncertain"):
                     conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
                                      grants=grants)
-                self.assertEqual(client.calls, 5)
+                self.assertEqual(client.calls, 7)
+                self.assertLess(next(index for index, args in enumerate(client.arguments) if args[2:4] == ("release", "prepare")),
+                                next(index for index, args in enumerate(client.arguments) if args[:2] == ("trigger", "apply")))
                 [apply] = [args for args in client.arguments if args[:2] == ("trigger", "apply")]
                 operation_ids.append(apply[apply.index("--operation-id") + 1])
             self.assertNotEqual(*operation_ids)
@@ -179,6 +181,34 @@ class StatefulReferenceConductor(unittest.TestCase):
                 conductor.select(client, backend, result_policy="draft-result", state_policies=["draft-state"],
                                  grants=grants)
             self.assertEqual(client.calls, 2)
+
+    def test_browser_frontend_preparation_checks_exact_current_publication_and_component(self):
+        identity = {"id": PUBLICATION, "tenant": "examples"}
+        component = "sha256:" + "2" * 64
+
+        class Client:
+            def __init__(self):
+                self.arguments = []
+                self.component = component
+
+            def call(self, *arguments, **kwargs):
+                self.arguments.append(arguments)
+                if arguments[:2] == ("web", "get"):
+                    return {"outcomeKnown": True, "data": {"record": {"publication": identity, "generation": "7",
+                        "state": "RELEASE_LIFECYCLE_STATE_ADMITTED"}, "eligibility": "RELEASE_LIVE_ELIGIBILITY_ELIGIBLE",
+                        "renderer": {"componentDigest": component, "profile": "WEB_RENDERER_PROFILE_ANGULAR_SSR_COMPONENT_V1"}}}
+                return {"outcomeKnown": True, "data": {"publication": identity, "lifecycleGeneration": "7",
+                    "componentDigest": self.component, "prepared": True, "executionAuthorized": False}}
+
+        client = Client()
+        frontend = {"publication": PUBLICATION}
+        self.assertEqual(conductor.prepare_frontend(client, frontend)["componentDigest"], component)
+        self.assertEqual(client.arguments[0], ("web", "get", "--publication", PUBLICATION))
+        self.assertIn("--lifecycle-generation", client.arguments[1])
+        self.assertEqual(client.arguments[1][client.arguments[1].index("--lifecycle-generation") + 1], "7")
+        client.component = "sha256:" + "3" * 64
+        with self.assertRaisesRegex(RuntimeError, "prepared-app-frontend-identity"):
+            conductor.prepare_frontend(client, frontend)
 
     def test_original_attestation_refuses_cross_publication_and_requires_explicit_entity(self):
         with tempfile.TemporaryDirectory() as temporary:
