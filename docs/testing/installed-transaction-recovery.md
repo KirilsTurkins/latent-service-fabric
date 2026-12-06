@@ -556,3 +556,19 @@ remain in the current tree, including the [default tuple](evidence/recovery970-d
 They retain their exact sources and limits; later code needs new evidence.
 Full signed recovery and packaged acceptance cannot be inferred from those
 separate compiler, synthetic-peer or controlled-owner observations.
+
+## Withhold a single client reply
+
+Use the signed standalone test node and the maintained external client's
+lost-response probe. Set its original namespace, service, route and expected
+key version, then run it through the bounded loopback fixture.
+
+```bash
+python3 tools/run_phase4_client_reply_loss.py --node "$NodeEndpoint" -- "$ClientProbe"
+```
+
+The fixture gives the probe a temporary loopback endpoint and checks for an
+actual response body and the probe's `LOST_RESPONSE_UNKNOWN` result. Restart
+the node and recover on its current direct endpoint using the original
+command key. Check that the command, attempt, fingerprint, commit and effect
+match the original records and that a fresh query sees one state transition.
