@@ -194,8 +194,8 @@ The stock client uses the same source, and both verify an elapsed wait, two
 ready bits on one socket and EOF after the peer half-closes.
 [Stock and signed socket selection](../testing/evidence/c-libcurl-select-2026-12-05.json)
 
-With libcurl 8.23.0, one multi handle can drive two HTTP transfers to separately
-granted sockets. Both peers received their requests before either sent a reply.
+With libcurl 8.23.0, one multi handle can drive two HTTP transfers on separate
+sockets to one granted endpoint. The peer received both requests before replying.
 The fast transfer completed while its sibling waited. Refusing the fast write
 callback produced `CURLE_WRITE_ERROR` for that handle and the other transfer
 finished normally. Removing the pending handle closed its socket without a

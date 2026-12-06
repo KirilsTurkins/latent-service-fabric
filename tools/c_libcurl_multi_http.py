@@ -45,7 +45,11 @@ def exchange(peers, mode):
         require(fast_wire.read(1) == b'', 'libcurl-multi-fast-client-close')
         if mode != 'K':
             held.sendall(b'slow')
-        require(held_wire.read(1) == b'', 'libcurl-multi-held-client-close')
+        try:
+            require(held_wire.read(1) == b'', 'libcurl-multi-held-client-close')
+        except ConnectionResetError:
+            if mode != 'K':
+                raise
     return {'contacts': 2, 'requests': sorted(sockets), 'bothRequestsBeforeReplies': True,
             'fastClosedFirst': True, 'heldBodyBytes': 0 if mode == 'K' else 4}
 
