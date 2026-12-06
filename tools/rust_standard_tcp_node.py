@@ -91,7 +91,9 @@ def reference(work, rust_bin, library, *, nonblocking=False):
 
 
 def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
-              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False):
+              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False, managed_tasks=False):
+    if managed_tasks and (language != 'dotnet' or not nonblocking):
+        raise ValueError('managed CLR socket qualification requires the nonblocking .NET profile')
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
     if wall_entropy:
@@ -104,6 +106,9 @@ def installed(directory, signed, native, endpoints, service, *, language='rust',
         from tools.dotnet_guest.entropy_grants import configure as configure_entropy
         configure_runtime(settings, ['greeting'], language)
         configure_entropy(settings, service=service)
+        if managed_tasks:
+            from tools.dotnet_task_runtime_probe import configure_managed
+            configure_managed(settings, service)
         for binding in settings['providers']['bindings']:
             if binding['name'] == 'clockMonotonic-greeting':
                 binding['consumerService'] = service

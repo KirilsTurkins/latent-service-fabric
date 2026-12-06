@@ -35,7 +35,7 @@ impl Pollable {
         } else {
             nanos
         };
-        Self::new(Timer::new(delay))
+        Self::new(Timer::new(move || delay))
     }
     pub fn poll(inputs: Vec<io::poll::PollableBorrow<'_>>) -> Vec<u32> {
         assert!(

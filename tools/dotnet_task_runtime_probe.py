@@ -11,17 +11,21 @@ OPERATIONS = ['register', 'park', 'wake', 'settle', 'close', 'observe', 'wait-fo
 
 def configure(settings):
     entropy_grants.configure(settings)
+    configure_managed(settings, 'examples/my-greeting')
+
+
+def configure_managed(settings, service):
     settings['providers']['clockWall'] = {'identity': {
         'id': 'wall-tasks', 'tenant': 'examples', 'service': 'task-clock-host', 'epoch': 1}}
     settings['providers']['bindings'].append({'name': 'wall-managed-tasks', 'tenant': 'examples',
-        'consumerService': 'examples/my-greeting', 'providerService': 'task-clock-host',
+        'consumerService': service, 'providerService': 'task-clock-host',
         'contract': WALL, 'providerBinding': 'wall-tasks-installed'})
     settings['providers']['activationRuntime'] = {
         'identity': {'id': 'activation-tasks', 'tenant': 'examples', 'service': 'activation-host', 'epoch': 1},
         'limits': {'tasks': 8, 'executors': 2, 'queuedWork': 8, 'waits': 16,
                    'timers': 8, 'results': 8, 'nativeOwners': 8}}
     settings['providers']['bindings'].append({'name': 'activation-managed-tasks', 'tenant': 'examples',
-        'consumerService': 'examples/my-greeting', 'providerService': 'activation-host',
+        'consumerService': service, 'providerService': 'activation-host',
         'contract': ACTIVATION, 'providerBinding': 'activation-tasks-installed'})
     require(len(settings['providers']['bindings']) <= 16, 'dotnet-tasks-binding-bound')
 
