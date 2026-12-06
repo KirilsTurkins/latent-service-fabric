@@ -45,6 +45,11 @@ async fn configured_socket(
     assert_eq!(selected["pausedEndRead"], "one-window-until-resume");
     assert_eq!(selected["maximumTransferWindowBytes"], 16 * 1024);
     assert_eq!(selected["maximumPendingIteratorRequests"], 16);
+    assert_eq!(selected["maximumDecoderCarryBytes"], 3);
+    assert_eq!(
+        selected["readEncodings"],
+        json!(["ascii", "base64", "base64url", "hex", "latin1", "utf16le", "utf8"])
+    );
     let callee = packages::callee(42);
     let signers = package::Signers::typescript_with_echo_fixture();
     let tenant = TenantId("tenant-a".into());
@@ -480,12 +485,19 @@ pub(super) async fn run() {
     let terminal = terminal_write_budget(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 12);
     println!("TYPESCRIPT_NODE_NET_TERMINAL_WRITE {terminal}");
-    let read = async_iteration(&f, &listener, &budget, false).await;
-    let early = async_iteration(&f, &listener, &budget, true).await;
+    let read = read_exchange(&f, &listener, &budget, 11).await;
+    let early = read_exchange(&f, &listener, &budget, 12).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 14);
     println!(
         "TYPESCRIPT_NODE_NET_ASYNC_ITERATION {}",
         json!({"readToEnd":read,"earlyReturn":early})
+    );
+    let events = read_exchange(&f, &listener, &budget, 13).await;
+    let strings = read_exchange(&f, &listener, &budget, 14).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 16);
+    println!(
+        "TYPESCRIPT_NODE_NET_ENCODED_READ {}",
+        json!({"events":events,"iterator":strings})
     );
     drop(observer);
     f.streams.take().unwrap().shutdown().await;
@@ -679,20 +691,18 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
     json!({"code":code,"kind":kind.wire_name(),"phase":phase,"message":error.message})
 }
 
-async fn async_iteration(
+async fn read_exchange(
     f: &Fixture,
     listener: &TcpListener,
     budget: &latent_core::ResourceBudget,
-    early_return: bool,
+    mode: u32,
 ) -> Value {
-    let (mode, name, expected) = if early_return {
-        (
-            12,
-            "node-net-iterator-break",
-            "node-net:async-iteration:break",
-        )
-    } else {
-        (11, "node-net-iterator-eof", "node-net:async-iteration:eof")
+    let (name, expected) = match mode {
+        11 => ("node-net-iterator-eof", "node-net:async-iteration:eof"),
+        12 => ("node-net-iterator-break", "node-net:async-iteration:break"),
+        13 => ("node-net-text-events", "node-net:text:events"),
+        14 => ("node-net-text-iterator", "node-net:text:iterator"),
+        _ => unreachable!("unknown read exchange"),
     };
     let mut request = f.request(name, mode);
     request.target.contract = ContractId(CONTRACT.into());
@@ -709,16 +719,21 @@ async fn async_iteration(
     };
     let peer = async {
         let (mut socket, _) = listener.accept().await.unwrap();
-        if early_return {
+        if mode == 12 {
             socket.write_all(b"x").await.unwrap();
             eof(&mut socket).await;
             None
         } else {
-            socket.write_all(b"a").await.unwrap();
+            let (first, last): (&[u8], &[u8]) = if mode == 11 {
+                (b"a", b"b")
+            } else {
+                (b"A\xe2", b"\x82\xac\xf0\x9f\x98\x80\xe2\x82")
+            };
+            socket.write_all(first).await.unwrap();
             let mut acknowledgement = [0];
             socket.read_exact(&mut acknowledgement).await.unwrap();
             assert_eq!(&acknowledgement, b"n");
-            socket.write_all(b"b").await.unwrap();
+            socket.write_all(last).await.unwrap();
             socket.shutdown().await.unwrap();
             eof(&mut socket).await;
             Some(acknowledgement[0])

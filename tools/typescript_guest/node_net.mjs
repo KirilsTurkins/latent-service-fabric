@@ -52,6 +52,62 @@ function isIP(value) {
   return isIPv6(value) ? 6 : 0;
 }
 
+// Adopted read buffers belong to the guest. Keep only the unfinished bytes
+// between callbacks so a three-byte UTF-8 suffix cannot retain a whole window.
+function socketDecoder(Buffer, requested) {
+  const name = requested == null || requested === '' ? 'utf8' : requested;
+  if (!Buffer.isEncoding(name))
+    throw Object.assign(new TypeError('Unknown socket encoding'), {code: 'ERR_UNKNOWN_ENCODING'});
+  const aliases = {'utf-8': 'utf8', 'utf-16le': 'utf16le', ucs2: 'utf16le', 'ucs-2': 'utf16le', binary: 'latin1'};
+  const lower = name.toLowerCase(), encoding = aliases[lower] ?? lower;
+  let tail, utf16Missing = 0;
+  function utf8End(bytes) {
+    const end = bytes.length;
+    let at = end - 1;
+    while (at >= 0 && end - at <= 4 && (bytes[at] & 0xc0) === 0x80) --at;
+    if (at < 0 || end - at > 3) return end;
+    const byte = bytes[at];
+    const width = byte >= 0xf0 && byte < 0xf8 ? 4 : byte >= 0xe0 && byte < 0xf0 ? 3 :
+      byte >= 0xc0 && byte < 0xe0 ? 2 : 0;
+    return end - at < width ? at : end;
+  }
+  return {
+    encoding, ended: false,
+    write(bytes) {
+      let prefix = '';
+      if (tail !== undefined) {
+        // Node finishes a previously started UTF-16 code unit or surrogate
+        // pair before looking for a new boundary in the rest of this chunk.
+        if (utf16Missing) {
+          const take = Math.min(utf16Missing, bytes.length);
+          tail = Buffer.concat([tail, bytes.subarray(0, take)]);
+          utf16Missing -= take;
+          if (utf16Missing) return '';
+          prefix = tail.toString(encoding);
+          bytes = bytes.subarray(take);
+        } else {
+          bytes = Buffer.concat([tail, bytes]);
+        }
+        tail = undefined;
+      }
+      let end = bytes.length;
+      if (encoding === 'utf8') end = utf8End(bytes);
+      else if (encoding === 'base64' || encoding === 'base64url') end -= end % 3;
+      else if (encoding === 'utf16le') {
+        if (end % 2) { --end; utf16Missing = 1; }
+        else if (end && (bytes[end - 1] & 0xfc) === 0xd8) { end -= 2; utf16Missing = 2; }
+      }
+      if (end < bytes.length) tail = Buffer.from(bytes.subarray(end));
+      return prefix + bytes.toString(encoding, 0, end);
+    },
+    end() {
+      const remaining = tail;
+      tail = undefined; utf16Missing = 0;
+      return remaining === undefined ? '' : remaining.toString(encoding);
+    },
+  };
+}
+
 export function createNodeNetModule(transport, Buffer, snapshotActive, target = globalThis) {
   const queue = target.queueMicrotask.bind(target);
   const sameValue = Object.is;
@@ -127,7 +183,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #invalidEndCallbacks; #nextInvalidEndCallback = 0; #invalidEndError;
     #invalidEndQueued = false; #invalidEndAdmitted = false;
     #readBusy = false; #writeBusy = false; #connectBusy = false; #chunk;
-    #readWaiters; #observesIteratorErrors = false;
+    #readWaiters; #observesIteratorErrors = false; #decoder;
     #progressing = false; #stopReady = false; #stopUncertain = false; #closeStarted = false; #nativeClosed = false;
     #cleanupFailed = false; #notificationQueued = false; #notificationDone = false;
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
@@ -341,7 +397,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         throw error('ERR_SOCKET_CLOSED', 'connect');
       const [request, listener] = destination(args);
       this.#connecting = true;
-      try { this.#token = transport.reserve(this.#afterTail, this, this.#prepareConnect, listener); }
+      try { this.#token = transport.reserve(this.#afterTail, this, this.#prepareConnect, listener, true); }
       catch (cause) { this.#connecting = false; throw cause; }
       this.#connectBusy = true; this.#remotePort = request.port;
       let failed = false, cause;
@@ -393,6 +449,17 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       }
       return this;
     }
+    setEncoding(encoding) {
+      const decoder = socketDecoder(Buffer, encoding);
+      const buffered = this.#buffered;
+      const text = buffered === undefined || typeof buffered === 'string' ? buffered : decoder.write(buffered);
+      decoder.ended = this.#decoder?.ended === true;
+      this.#decoder = decoder;
+      this.#buffered = text || undefined;
+      if (buffered !== undefined && this.#buffered === undefined) this.#progress();
+      return this;
+    }
+    get readableEncoding() { return this.#decoder?.encoding ?? null; }
     isPaused() { return this.#flowing === false; }
     pause() { this.#flowing = false; return this; }
     resume() {
@@ -426,6 +493,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         this.#buffered = undefined;
         this.#emit('data', bytes);
         resolve(bytes);
+        if (this.#decoder?.ended) this.#finishReadEnd();
         return;
       }
       if (this.#eof) { resolve(undefined); return; }
@@ -523,6 +591,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       // Keep at most one completed window while paused. Even if resume has
       // already been requested, its queued delivery must precede another read.
       if (this.#buffered !== undefined) return;
+      if (this.#decoder?.ended) { this.#finishReadEnd(); return; }
       if (!this.#flowing && !this.#readWaiters?.length && !(this.#ending && this.#finished)) return;
       this.#readBusy = true;
       let failed = false, cause;
@@ -541,9 +610,14 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (chunk === undefined) {
         this.#readBusy = false;
         if (this.#destroyed) return;
-        this.#eof = true; this.#finishReads(undefined); this.#emit('end');
-        if (!this.#halfOpen && !this.#ending && !this.#destroyed) this.end();
-        this.#maybeClose(); return;
+        if (this.#decoder) {
+          this.#decoder.ended = true;
+          const final = this.#decoder.end();
+          if (final) this.#deliverRead(final);
+          if (this.#buffered !== undefined) return;
+        }
+        this.#finishReadEnd();
+        return;
       }
       this.#chunk = chunk;
       if (this.#destroyed) {
@@ -577,14 +651,29 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       }
       if (this.#destroyed) return;
       if (copy.length === 0) { this.destroy(error('ERR_LSF_ZERO_READ', 'read')); return; }
-      this.#bytesRead += copy.length; this.#touch();
+      this.#bytesRead += copy.length;
+      if (this.#timeout) this.#touch();
+      if (this.#decoder) {
+        copy = this.#decoder.write(copy);
+        if (!copy.length) return;
+      }
+      this.#deliverRead(copy);
+      // The completed transport tail starts the next read, even when a chunk
+      // held only the prefix of a character and the original pull is pending.
+    }
+    #finishReadEnd() {
+      if (this.#eof || this.#destroyed) return;
+      this.#eof = true; this.#finishReads(undefined); this.#emit('end');
+      if (!this.#halfOpen && !this.#ending && !this.#destroyed) this.end();
+      this.#maybeClose();
+    }
+    #deliverRead(value) {
       const reader = this.#readWaiters?.shift();
       if (reader) {
         if (!this.#readWaiters.length) this.#readWaiters = undefined;
-        reader.resolve(copy);
+        reader.resolve(value);
       }
-      if (this.#flowing || reader) this.#emit('data', copy); else this.#buffered = copy;
-      // The after-tail hook, not a worker await/loop, starts the next read.
+      if (this.#flowing || reader) this.#emit('data', value); else this.#buffered = value;
     }
     write(data, encoding, callback) {
       if (typeof encoding === 'function') { callback = encoding; encoding = undefined; }
@@ -858,7 +947,9 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
           if (this.#nativeClosed || this.#cleanupFailed) this.#notifyClose();
           return;
         }
-        this.#pumpWrites(); this.#pumpReads();
+        if (!this.#writeBusy && (this.#writes.length || this.#needDrain || this.#ending && !this.#finished))
+          this.#pumpWrites();
+        if (!this.#readBusy) this.#pumpReads();
       } finally { this.#progressing = false; }
     }
     #flushWrites() {
@@ -955,7 +1046,6 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     get readyState() { return this.#connecting ? 'opening' : this.readable ?
       (this.writable ? 'open' : 'readOnly') : (this.writable ? 'writeOnly' : 'closed'); }
     address() { throw unsupported('address'); }
-    setEncoding() { throw unsupported('setEncoding'); }
     setNoDelay() { throw unsupported('setNoDelay'); }
     setKeepAlive() { throw unsupported('setKeepAlive'); }
     ref() { throw unsupported('ref'); }

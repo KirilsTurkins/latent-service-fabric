@@ -44,6 +44,8 @@ def selected(observation, identities):
             'maximumSocketStates': 2, 'maximumPendingOperationsPerSocket': 3,
             'maximumQueuedWriteBytes': 65536, 'maximumQueuedWriteRecords': 16,
             'maximumTransferWindowBytes': 16384, 'maximumPendingIteratorRequests': 16,
+            'readEncodings': ['ascii', 'base64', 'base64url', 'hex', 'latin1', 'utf16le', 'utf8'],
+            'maximumDecoderCarryBytes': 3,
             'transport': 'tcp', 'tlsApi': False, 'dnsApi': False,
             'listeners': False, 'descriptorNamespace': False,
             'rootRequiresCompletedClose': True, 'automaticCloseDrain': True,

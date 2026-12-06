@@ -322,7 +322,7 @@ def verify_node_net_project(source):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':43,'skipped':0,'failures':0,'errors':0}
+    require(type(controls) is dict and controls=={'testsRun':45,'skipped':0,'failures':0,'errors':0}
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
@@ -571,6 +571,14 @@ def qualify_node_net(tools, material_directory, output, prepared_native):
                     and 'acknowledgement' in observation and observation['acknowledgement'] == acknowledgement,
                     'node-net-signed-async-iteration-' + field)
         record['asyncIteration'] = iterations[0]
+        text_reads = [json.loads(line.removeprefix('TYPESCRIPT_NODE_NET_ENCODED_READ '))
+                      for line in raw.decode().splitlines() if line.startswith('TYPESCRIPT_NODE_NET_ENCODED_READ ')]
+        require(len(text_reads) == 1 and set(text_reads[0]) == {'events', 'iterator'}, 'node-net-signed-text-read-record')
+        for mode, observation in text_reads[0].items():
+            require(observation.get('guestResult') == 'node-net:text:' + mode
+                    and observation.get('outboundRequests') == observation.get('peerConnections') == 1
+                    and observation.get('acknowledgement') == ord('n'), 'node-net-signed-text-read-' + mode)
+        record['encodedReads'] = text_reads[0]
         record['referenceProfile']=record['actualCases'][0]['referenceProfile']
         require(record['referenceProfile']['preparation']['componentDigest']==record['component']['sha256'],
                 'node-net-prepared-component-matches-normal-build')
