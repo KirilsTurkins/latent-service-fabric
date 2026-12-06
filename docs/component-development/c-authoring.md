@@ -341,7 +341,10 @@ A fresh activation then sent the four-byte body successfully.
 On stock Linux with a 32 MiB data limit, the 8 MiB copy succeeded. The 18 MiB
 copy returned `CURLE_OUT_OF_MEMORY`, and the same handle then sent a small POST.
 On the signed node the 18 MiB case reached the activation memory limit before
-dispatch. [Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
+dispatch. After each of the 8 MiB and 18 MiB copy failures, an independently
+signed pthread application acquired the same single cell and returned its
+initial counter. Both calls left zero queued activations and stream owners.
+[Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
 
 ## 2. Build and package the project
 
