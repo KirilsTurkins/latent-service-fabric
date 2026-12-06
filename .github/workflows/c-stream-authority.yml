@@ -49,6 +49,7 @@ on:
       - 'tools/c_libcurl_fixture.py'
       - 'tools/c_libcurl_named_ipv4.py'
       - 'tools/c_libcurl_smtp.py'
+      - 'tools/c_libcurl_starttls.py'
       - 'tools/harbor_registry/dns.py'
       - 'tools/c_libcurl_post.py'
       - 'tools/c_libcurl_upload.py'

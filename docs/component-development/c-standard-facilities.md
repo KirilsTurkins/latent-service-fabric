@@ -304,6 +304,23 @@ pin rejection paths, and recovery on the next invocation.
 [Preparation profile](../development/c-thread-preparation.md) ·
 [Stock and signed HTTPS measurements](../testing/evidence/c-libcurl-guest-https-2026-12-06.json)
 
+### SMTP with required STARTTLS
+
+On the same named TCP profile, ordinary libcurl can require an in-place SMTP
+upgrade with `CURLOPT_USE_SSL` set to `CURLUSESSL_ALL`. The client sends its
+initial EHLO in plaintext. It verifies the configured server trust and public-key
+pin, then sends a second EHLO inside the TLS channel before the envelope or
+message. A peer that omits or refuses STARTTLS receives no envelope. The normal
+SMTP upload callback also runs over this channel.
+
+If the peer accepts the complete message and closes before returning the final
+reply, the client reports a receive error. The peer may already have delivered
+that message. The qualification records the accepted bytes and the number of
+connections alongside the ordinary libcurl result. In the signed run, the
+journal paired all 69 original stream operations. It recorded one uncertain
+final write and a committed close. The peer had already accepted all 42 bytes.
+[Stock and signed STARTTLS measurements](../testing/evidence/c-libcurl-smtp-starttls-2026-12-06.json)
+
 ## Derived WIT source handling
 
 The maintained C standard-profile derivation identifies the selected world and

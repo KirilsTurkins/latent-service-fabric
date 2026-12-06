@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #ifndef LSF_LIBCURL_TLS_TRANSFER_H
 #define LSF_LIBCURL_TLS_TRANSFER_H
-#include <curl/curl.h>
+#include "tls-peer.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -22,13 +22,10 @@ static size_t tls_body(char *data, size_t size, size_t count, void *owner) {
     return bytes;
 }
 
-static struct tls_response tls_fetch(unsigned port, int tls13, const char *pin,
-                                     const void *trust, size_t trust_size,
-                                     struct curl_slist *resolve) {
+static struct tls_response tls_fetch(unsigned port, const struct tls_peer *peer) {
     struct tls_response response = {0};
     char url[96];
     snprintf(url, sizeof(url), "https://second.test:%u/tls", port);
-    struct curl_blob ca = {(void *)trust, trust_size, CURL_BLOB_COPY};
     response.code = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (response.code != CURLE_OK) return response;
     CURL *easy = curl_easy_init();
@@ -42,18 +39,12 @@ static struct tls_response tls_fetch(unsigned port, int tls13, const char *pin,
     if (response.code != CURLE_OK) goto finish; \
 } while (0)
     LSF_TLS_OPTION(CURLOPT_URL, url);
-    LSF_TLS_OPTION(CURLOPT_SSL_VERIFYPEER, 1L);
-    LSF_TLS_OPTION(CURLOPT_SSL_VERIFYHOST, 2L);
-    LSF_TLS_OPTION(CURLOPT_SSLVERSION, tls13 ?
-        (long)(CURL_SSLVERSION_TLSv1_3 | CURL_SSLVERSION_MAX_TLSv1_3) :
-        (long)(CURL_SSLVERSION_TLSv1_2 | CURL_SSLVERSION_MAX_TLSv1_2));
-    LSF_TLS_OPTION(CURLOPT_CAINFO_BLOB, &ca);
-    LSF_TLS_OPTION(CURLOPT_PINNEDPUBLICKEY, pin);
+    response.code = verify_tls_peer(easy, peer);
+    if (response.code != CURLE_OK) goto finish;
     LSF_TLS_OPTION(CURLOPT_TIMEOUT_MS, 4000L);
     LSF_TLS_OPTION(CURLOPT_NOSIGNAL, 1L);
     LSF_TLS_OPTION(CURLOPT_WRITEFUNCTION, tls_body);
     LSF_TLS_OPTION(CURLOPT_WRITEDATA, &response);
-    if (resolve) LSF_TLS_OPTION(CURLOPT_RESOLVE, resolve);
     response.code = curl_easy_perform(easy);
     curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &response.status);
 finish:

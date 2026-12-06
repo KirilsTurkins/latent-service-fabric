@@ -34,12 +34,22 @@ static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_
     memcpy(pin, data + start, i - start);
     pin[i - start] = '\0';
     if (++i == input->len) goto invalid;
-    struct tls_response response = tls_fetch(port, data[1] == '3', pin, data + i, input->len - i, NULL);
+    struct tls_peer peer = {data[1] == '3', pin, data + i, input->len - i, NULL};
     char summary[64];
-    snprintf(summary, sizeof(summary), "curl-%d/http-%ld/%.*s", (int)response.code,
-             response.status, (int)response.body_size, response.body);
-    probe_string_dup(response.code == CURLE_OK ? value : error, summary);
-    return response.code == CURLE_OK;
+    CURLcode code;
+    if (data[0] == '~') {
+        struct smtp_result result = smtp_starttls(port, &peer);
+        code = result.code;
+        snprintf(summary, sizeof(summary), "curl-%d/smtp-%ld/upload-%zu",
+                 (int)code, result.status, result.bytes);
+    } else {
+        struct tls_response result = tls_fetch(port, &peer);
+        code = result.code;
+        snprintf(summary, sizeof(summary), "curl-%d/http-%ld/%.*s", (int)code,
+                 result.status, (int)result.body_size, result.body);
+    }
+    probe_string_dup(code == CURLE_OK ? value : error, summary);
+    return code == CURLE_OK;
 invalid:
     probe_string_dup(error, "invalid-tls-input");
     return false;
@@ -92,7 +102,7 @@ static CURLcode multi_transfer(CURL *easy) {
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value,
                                         probe_string_t *error) {
 #ifdef LSF_C_GUEST_TLS
-    if (input->len && input->ptr[0] == '!') {
+    if (input->len && (input->ptr[0] == '!' || input->ptr[0] == '~')) {
         bool ok = tls_case(input, value, error);
         probe_string_free(input);
         return ok;

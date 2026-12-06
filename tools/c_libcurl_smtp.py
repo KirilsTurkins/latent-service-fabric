@@ -12,6 +12,36 @@ from tools.phase2_operator_process import require
 MESSAGE = b'Subject: standard socket\r\n\r\n.first\r\nlast\r\n'
 
 
+def command(wire, expected):
+    require(wire.readline(192) == expected + b'\r\n', 'libcurl-smtp-wire-command')
+
+
+def deliver(connection, wire, disposition):
+    command(wire, b'MAIL FROM:<sender@example.test>')
+    connection.sendall(b'250 sender accepted\r\n')
+    command(wire, b'RCPT TO:<recipient@example.test>')
+    committed = False
+    if disposition == 'rejected':
+        connection.sendall(b'550 recipient refused\r\n')
+    else:
+        connection.sendall(b'250 recipient accepted\r\n')
+        command(wire, b'DATA')
+        connection.sendall(b'354 Send content\r\n')
+        for line in (b'Subject: standard socket', b'', b'..first', b'last', b'.'):
+            command(wire, line)
+        committed = True
+        if disposition == 'accepted':
+            connection.sendall(b'250 enqueued\r\n')
+    if disposition != 'response-lost':
+        remaining = wire.readline(192)
+        require(remaining in (b'QUIT\r\n', b''), 'libcurl-smtp-end-of-session')
+        if remaining:
+            connection.sendall(b'221 closing\r\n')
+    return {'case': disposition, 'contacts': 1, 'recipientAccepted': disposition != 'rejected',
+            'dataCommitted': committed, 'messageBytes': len(MESSAGE) if committed else 0,
+            'replyAfterCommit': disposition == 'accepted'}
+
+
 def exchange(peers, disposition):
     require(disposition in ('accepted', 'rejected', 'response-lost'), 'libcurl-smtp-peer-mode')
     require(select.select(peers, [], [], 8)[0] == [peers[0]], 'libcurl-smtp-permitted-contact')
@@ -19,35 +49,10 @@ def exchange(peers, disposition):
     with connection:
         connection.settimeout(4)
         with connection.makefile('rb') as wire:
-            def command(expected):
-                require(wire.readline(192) == expected + b'\r\n', 'libcurl-smtp-wire-command')
-
             connection.sendall(b'220 peer.example.test ESMTP\r\n')
-            command(b'EHLO client.example.test')
+            command(wire, b'EHLO client.example.test')
             connection.sendall(b'250 peer.example.test\r\n')
-            command(b'MAIL FROM:<sender@example.test>')
-            connection.sendall(b'250 sender accepted\r\n')
-            command(b'RCPT TO:<recipient@example.test>')
-            committed = False
-            if disposition == 'rejected':
-                connection.sendall(b'550 recipient refused\r\n')
-            else:
-                connection.sendall(b'250 recipient accepted\r\n')
-                command(b'DATA')
-                connection.sendall(b'354 Send content\r\n')
-                for line in (b'Subject: standard socket', b'', b'..first', b'last', b'.'):
-                    command(line)
-                committed = True
-                if disposition == 'accepted':
-                    connection.sendall(b'250 enqueued\r\n')
-            if disposition != 'response-lost':
-                remaining = wire.readline(192)
-                require(remaining in (b'QUIT\r\n', b''), 'libcurl-smtp-end-of-session')
-                if remaining:
-                    connection.sendall(b'221 closing\r\n')
-            return {'case': disposition, 'contacts': 1, 'recipientAccepted': disposition != 'rejected',
-                    'dataCommitted': committed, 'messageBytes': len(MESSAGE) if committed else 0,
-                    'replyAfterCommit': disposition == 'accepted'}
+            return deliver(connection, wire, disposition)
 
 
 def native_reference(source, work, cases):
