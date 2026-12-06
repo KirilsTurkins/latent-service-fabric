@@ -77,6 +77,11 @@ wall/monotonic anchor, the last accepted pair, the nondecreasing authority epoch
 and the current finite lease. Authority contention grants no positive sample;
 actual rollback, lost coverage or uncertainty irreversibly rejects that clock.
 Renewing the authority's lease cannot revive a clock that already lost coverage.
+
+The protected recovery report returns `admission-clock-epoch-before-state-checkpoint`
+when the admission catalog is older than the state checkpoint. During restore,
+complete native staging before copying the stopped source catalogs. Keep both
+roots stopped while correcting the handoff.
 These observations perform no filesystem operation or lease renewal.
 The covered-clock source reads coherent accepted metadata from the original
 authority, including inside its actual admission fence. It never recursively

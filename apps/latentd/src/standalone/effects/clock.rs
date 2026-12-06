@@ -39,11 +39,14 @@ impl ProtectedEffectClock {
         let covered = coverage.sample()?;
         let floor = checkpoint.map_or(0, ExternalCheckpoint::clock_floor_millis);
         let epoch = checkpoint.map_or(0, ExternalCheckpoint::protected_clock_epoch);
-        if sample.unix_millis() < floor
-            || covered.authority_epoch < epoch
-            || !covered_sample(sample, covered)
-        {
+        if sample.unix_millis() < floor || !covered_sample(sample, covered) {
             return Err(unavailable());
+        }
+        if covered.authority_epoch < epoch {
+            return Err(error(
+                PlatformErrorCode::Unavailable,
+                "admission-clock-epoch-before-state-checkpoint",
+            ));
         }
         Ok(Arc::new(Self {
             original,
