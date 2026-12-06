@@ -306,9 +306,7 @@ class SupervisorCompilerInventory(unittest.TestCase):
                 archive.writestr("__main__.py",
                     "import json,sys\nprint(json.dumps([sys.flags.isolated,sys.dont_write_bytecode,sys.argv[1:]]))\n")
             ready = {"state": "ready"}
-            with patch.object(service, "node_identity", return_value=(1000, 1000)), \
-                    patch.object(service.lifecycle, "require_local_start"), \
-                    patch.object(service.checks, "preflight"), \
+            with patch.object(service.checks, "preflight"), \
                     patch.object(service, "request", side_effect=[FileNotFoundError(), ready]), \
                     patch.object(service, "disconnected"), \
                     patch.object(service, "wait_for_restart_lease"), \
@@ -327,6 +325,20 @@ class SupervisorCompilerInventory(unittest.TestCase):
                      "PYTHONPYCACHEPREFIX": str(cache)})
             self.assertEqual(json.loads(completed.stdout), [1, True, ["supervise", str(root)]])
             self.assertFalse(cache.exists())
+
+    def test_interrupted_install_blocks_ordinary_startup_before_runtime_preflight(self):
+        from tools.dev_workflow import service
+        from tools.native_runtime.layout import Layout
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            layout = Layout.local(root / "runtime")
+            layout.prefix.mkdir()
+            layout.transaction.write_bytes(b"{}")
+            with patch.object(service.checks, "preflight") as preflight:
+                with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                    service.start(root, root / "helper.pyz")
+                preflight.assert_not_called()
 
     def test_explicit_recovery_validates_the_predecessor_and_selects_the_owned_supervisor(self):
         from tools.dev_workflow import service

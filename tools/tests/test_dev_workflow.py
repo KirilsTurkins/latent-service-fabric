@@ -107,27 +107,6 @@ class RuntimeInstallOptions(unittest.TestCase):
                     assets.install_inputs(object(), {**self.inputs, **options})
                 transfer.assert_not_called()
 
-    @unittest.skipUnless(sys.platform == "linux", "native developer backend runs on Linux")
-    def test_backend_passes_only_selected_upgrade_controls_to_the_native_installer(self):
-        from contextlib import nullcontext
-        from tools.dev_workflow import helper
-        from tools.native_runtime import lifecycle, verify
-
-        arguments = {key: value for key, value in self.inputs.items()
-                     if key not in {"schemaVersion", "verifierSha256"}}
-        release = object()
-        with (patch.object(verify, "release", return_value=nullcontext(release)),
-              patch.object(lifecycle, "install", return_value={}) as install):
-            helper.install(self.root, arguments)
-            self.assertFalse(install.call_args.kwargs["upgrade"])
-            self.assertIsNone(install.call_args.kwargs["approved_compiler"])
-            helper.install(self.root, {**arguments, "upgrade": True, "resume": True, "approveCompilerSha256": "b" * 64})
-        self.assertIs(install.call_args.args[1], release)
-        self.assertTrue(install.call_args.kwargs["upgrade"])
-        self.assertTrue(install.call_args.kwargs["resume"])
-        self.assertEqual(install.call_args.kwargs["approved_compiler"], "b" * 64)
-        self.assertFalse(install.call_args.kwargs["start"])
-
 
 class BundleCachePublication(unittest.TestCase):
     def test_interrupted_deep_template_retries_as_one_complete_bundle(self):

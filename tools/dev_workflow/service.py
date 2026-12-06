@@ -94,13 +94,21 @@ def request(root: Path, operation: str, *, timeout: float = 30) -> dict:
         return decode(bytes(data), MAX_LOG * 2)
 
 
+def require_start(layout: Layout, original_after_refused_upgrade: bool) -> None:
+    if original_after_refused_upgrade:
+        lifecycle.require_local_start(layout, node_identity(layout), original_after_refused_upgrade=True)
+    else:
+        # The contributor source probe stages its own verified bytes without
+        # claiming a native installation. Ordinary startup still checks preflight.
+        lifecycle.require_settled_installation(layout)
+
+
 def start(root: Path, helper: Path, *, original_after_refused_upgrade: bool = False) -> dict:
     from .common import MAX_START_SECONDS
     deadline = time.monotonic() + MAX_START_SECONDS
     layout = Layout.local(root / "runtime")
     try:
-        lifecycle.require_local_start(layout, node_identity(layout),
-                                      original_after_refused_upgrade=original_after_refused_upgrade)
+        require_start(layout, original_after_refused_upgrade)
     except InstallError as error:
         raise DevError("workspace-start-installation-state-refused") from error
     checks.preflight(layout)
@@ -162,8 +170,7 @@ def supervise(root: Path, *, original_after_refused_upgrade: bool = False) -> in
     event_peer_owner = None
     selected_socket = socket_path(root)
     with state.lock(root, "supervisor.lock"), state.lock(layout.prefix, "run.lock"):
-        lifecycle.require_local_start(layout, node_identity(layout),
-                                      original_after_refused_upgrade=original_after_refused_upgrade)
+        require_start(layout, original_after_refused_upgrade)
         node_config = decode(paths.read(layout.node.parent, layout.node.name))
         profile = node_config["securityProfile"]
         current = {"state": "starting", "profile": profile, "node": node_config["nodeId"], "guestInstance": guest_instance()}
