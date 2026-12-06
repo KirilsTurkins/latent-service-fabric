@@ -169,6 +169,9 @@ pub(super) async fn execute(
             .await
         }
         Action::InspectResultMaintenance {} => retention::inspect_scope(store, &codecs).await,
+        Action::InspectMigration { operation_id } => {
+            inspect_migration(store, &codecs, operation_id.clone()).await
+        }
         Action::ExpireResultBody {
             command_id,
             expected_view,
@@ -534,6 +537,47 @@ async fn resume_migration(
         serde_json::json!({"action":"resume-migration", "receipt":receipt.receipt().encode().map_err(storage)?,
         "view":receipt.receipt().view_token().map_err(storage)?, "resourcePhysicallyRetired":retired}),
     )
+}
+
+async fn inspect_migration(
+    store: &ProtectedStoreOwner,
+    codecs: &Arc<Codecs>,
+    operation_id: String,
+) -> Result<serde_json::Value, PlatformError> {
+    let worker = Arc::clone(codecs);
+    let job = store
+        .with_store_retaining(
+            StoreIoKind::RecoveryRead,
+            64 * 1024,
+            Arc::clone(codecs) as Arc<dyn std::any::Any + Send + Sync>,
+            move |engine| {
+                let view = engine.snapshot()?;
+                let selected = worker.selected_view(&view)?;
+                let progress = latent_state::recovery::migration::inspect_progress(
+                    &view,
+                    &selected.scope(),
+                    &worker.authority.actor,
+                    &operation_id,
+                )?;
+                let migration = progress.map(|record| {
+                    serde_json::json!({
+                        "status": if record.completed() { "completed" } else { "staged" },
+                        "checkpointDigest": digest(record.checkpoint_digest()),
+                        "checkpointManifestDigest": digest(record.checkpoint_manifest_digest()),
+                        "packageDigest": digest(record.package_digest()),
+                    })
+                });
+                worker.check()?;
+                Ok(serde_json::json!({
+                    "action": "inspect-migration",
+                    "operationId": operation_id,
+                    "migration": migration,
+                    "view": selected.view_token()?,
+                }))
+            },
+        )
+        .map_err(protected)?;
+    awaited(job, codecs).await?.map_err(protected)
 }
 
 async fn migration(

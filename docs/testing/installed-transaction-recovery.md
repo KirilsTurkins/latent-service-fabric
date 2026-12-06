@@ -53,6 +53,7 @@ Current action fields are:
 | `review` | exact `expectedView`, `snapshotDigest` and `windowAcknowledgement` |
 | `resume` | `operationId`, exact `expectedView` byte array |
 | `stage-migration`, `complete-migration` | `operationId`, `file`, `expectedView`, `checkpointDigest`, `checkpointManifestDigest` |
+| `inspect-migration` | original `operationId` |
 | `resume-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `migrationExpectedView`, `checkpointDigest`, `checkpointManifestDigest` |
 | `resume-restored-migration` | `operationId`, `migrationOperationId`, `file`, `expectedView`, `snapshotDigest`, `manifestDigest`, `windowAcknowledgement` |
 
@@ -159,6 +160,14 @@ window digest. Review requires the same paused namespace and current authority
 after all required work is reconciled. Resending the identical review after a
 lost response recovers its original approval while that exact view remains
 current. Start a separate explicit resume after reviewing the receipt.
+
+Use `inspect-migration` after an interrupted or lost migration response. This
+read checks current `namespace-inspect` permission and uses the original
+operator subject, operation ID and selected namespace incarnation. The
+`migration` object reports `staged` or `completed` and the original checkpoint,
+manifest and package digests. A null result means no current-format receipt
+was found for this exact selector. The separate `view` is the current view.
+Keep the original request's `expectedView` for recovering stage or completion.
 
 Migration resume returns action `resume-migration`,
 encoded current `receipt`, current `view`, and `resourcePhysicallyRetired`.

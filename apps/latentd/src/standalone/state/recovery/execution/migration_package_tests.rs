@@ -280,7 +280,33 @@ async fn actual_installed_current_snapshot_stages_migration_under_original_owner
         assert_eq!(value["completed"], false);
         assert_eq!(value["resourcePhysicallyRetired"], true);
     }
+    let checkpoint = snapshot.get()["snapshotDigest"].clone();
+    let manifest = snapshot.get()["manifestDigest"].clone();
     drop((stage, snapshot));
+    if succeeded {
+        fixture.idle().await;
+        fixture.reseal(Action::InspectMigration {
+            operation_id: "installed-migration".into(),
+        });
+        let observed = super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+            .await
+            .unwrap();
+        assert_eq!(observed["action"], "inspect-migration");
+        assert_eq!(observed["operationId"], "installed-migration");
+        assert_eq!(observed["migration"]["status"], "staged");
+        assert_eq!(observed["migration"]["checkpointDigest"], checkpoint);
+        assert_eq!(observed["migration"]["checkpointManifestDigest"], manifest);
+
+        fixture.idle().await;
+        fixture.reseal(Action::InspectMigration {
+            operation_id: "different-migration".into(),
+        });
+        let missing = super::execute(&fixture.store, fixture.codecs.clone(), &fixture.settings)
+            .await
+            .unwrap();
+        assert!(missing["migration"].is_null());
+        assert_eq!(missing["view"], observed["view"]);
+    }
     let retired = fixture.finish().await;
     eprintln!(
         "baseline-migration-package: {}",
