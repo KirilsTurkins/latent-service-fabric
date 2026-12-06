@@ -337,7 +337,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     addListener(name, listener) { return this.on(name, listener); }
     once(name, listener) { return this.#add(name, listener, true); }
     prependListener(name, listener) { return this.#add(name, listener, false, true); }
-    #add(name, listener, once, prepend = false) {
+    #add(name, listener, once, prepend = false, autoResume = true) {
       if (!['connect', 'ready', 'data', 'drain', 'end', 'finish', 'error', 'close', 'timeout', 'pipe', 'unpipe'].includes(name) ||
           typeof listener !== 'function') throw error('ERR_INVALID_ARG_VALUE', 'listener');
       let group = this.#listeners.get(name);
@@ -351,7 +351,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       const rows = this.#writableListeners(group);
       if (prepend) rows.unshift(row);
       else rows.push(row);
-      if (name === 'data' && this.#flowing !== false) {
+      if (name === 'data' && autoResume && this.#flowing !== false) {
         const previous = this.#dataAdmission;
         this.#dataAdmission = row;
         try { this.resume(); }
@@ -1055,6 +1055,17 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     setKeepAlive() { throw unsupported('setKeepAlive'); }
     ref() { throw unsupported('ref'); }
     unref() { throw unsupported('unref'); }
+    #resumePipe() {
+      if (this.#destroyed || this.#eof || this.#pipes.some(route => route.blocked)) return;
+      if (this.#buffered !== undefined) {
+        this.resume();
+      } else {
+        // With no buffered chunk, starting the next native read cannot call a
+        // data listener inline. Avoid an empty guest job on each writable drain.
+        this.#flowing = true;
+        this.#progress();
+      }
+    }
     pipe(destination, options = {}) {
       object(options, ['end']);
       if (options.end !== undefined && typeof options.end !== 'boolean')
@@ -1071,7 +1082,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       const onDrain = () => {
         if (!route.active || !route.blocked) return;
         route.blocked = false;
-        if (!this.#pipes.some(other => other.blocked)) this.resume();
+        this.#resumePipe();
       };
       const waitForDrain = () => {
         if (!route.active) return;
@@ -1113,11 +1124,11 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         destination.on('finish', detach);
         if (this.#eof) this.#queuedUser(onEnd, []);
         else this.once('end', onEnd);
-        this.on('data', onData);
+        this.#add('data', onData, false, false, false);
         destination.emit('pipe', this);
         if (route.active) {
           if (destination.writableNeedDrain === true) waitForDrain();
-          else if (!this.#flowing && !this.#pipes.some(other => other.blocked)) this.resume();
+          else if (!this.#flowing) this.#resumePipe();
         }
       } catch (cause) {
         this.#detachPipe(route, false);
@@ -1133,8 +1144,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       if (!remaining) { this.#pipes = undefined; this.pause(); }
       route.cleanup();
       if (notify) route.destination.emit('unpipe', this, {hasUnpiped: true});
-      if (remaining && route.blocked && this.#pipes?.length && !this.#pipes.some(other => other.blocked))
-        this.resume();
+      if (remaining && route.blocked && this.#pipes?.length) this.#resumePipe();
     }
     unpipe(destination) {
       const routes = this.#pipes;

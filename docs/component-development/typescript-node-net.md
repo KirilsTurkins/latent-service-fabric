@@ -57,6 +57,23 @@ on the rebuilt component covered the published client, paused delivery,
 cancellation and post-root cleanup.
 [Socket results and per-invocation resource use](../testing/evidence/typescript-socket-connect-admission-2026-11-24.json)
 
+A socket can pipe incoming bytes into a writable stream. `socket.pipe(target)`
+returns the target and ends it at socket EOF. With `{end: false}` the caller
+ends the target. A write that returns false pauses the socket until every
+backpressured target drains. `socket.unpipe(target)` detaches one registration,
+and `socket.unpipe()` detaches all current targets. Each activation can accept
+16 pipe registrations, including registrations that a user-supplied writable
+has already removed.
+
+The signed pipe fixture sent two bytes through a Transform with a one-byte
+high-water mark. The peer received one acknowledgement after the socket paused.
+A second case detached a PassThrough after its first byte and kept the primary
+target open after EOF. The two cases used about 1.44 and 1.45 billion fuel
+under a two-billion request. The same signed component exhausted a one-billion
+request and released its owners before both successful calls. The original
+sixteen socket cases retain their one-billion limit.
+[Stock and signed pipe results](../testing/evidence/typescript-socket-pipes-2026-12-06.json)
+
 The source implementation supports `Socket`, `connect`/`createConnection`,
 connection and data events, copied Buffer chunks, pause/resume, serialized
 writes, backpressure, writable readiness after zero progress, timeout events,
