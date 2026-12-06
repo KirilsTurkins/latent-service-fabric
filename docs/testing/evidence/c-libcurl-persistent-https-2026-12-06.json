@@ -1,0 +1,478 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceBase": "bd774e8e4388b6de37e88728a07b31564cc3f567",
+  "sourceFiles": {
+    "tools/fixtures/c-libcurl/tls-pair.h": "sha256:a9841265cdb06f675b5a8cd956c04d08fbff8d498162f6fec7945cd1acf276c3",
+    "tools/fixtures/c-libcurl/tls-reference.c": "sha256:d5c7c91eba60e6e4357ae6dcb6f3ce7e2dac341aa350b2c43f4d9d9555048361",
+    "tools/fixtures/c-libcurl/main.c": "sha256:7991f275ee537674037799a4c1a6e524773d4c761c425eeca265667f6d59a0d0",
+    "tools/fixtures/c-libcurl/tls-peer.h": "sha256:1a32a5008c6f5588a673d5de6237d6a4dd0a6e17bfda82b237a8381c736f0b70",
+    "tools/fixtures/c-libcurl/tls-transfer.h": "sha256:906eb5d2399602d41be80d52989a85285a0b2ac6d2fef2357df57a2c777ef980",
+    "tools/c_libcurl_https_pool.py": "sha256:e0e35b896d2ebebcd34f5662c60a71d9ba2c39f69831b243966e7842b69b776c",
+    "tools/c_libcurl_named_ipv4.py": "sha256:349a7b00fbac22f894faa61c06a89c46fd7fb1ee146ce62e273bc117fb55bfc9",
+    "tools/c_libcurl_fixture.py": "sha256:98cac256538d5299e5b9cd1105f3a0bdd2aaafecf7543c622c9f747fef819dd2",
+    "tools/qualify_c_libcurl.py": "sha256:916d17c11e87572ec4fe1ec7512ef089d07e1e6ca06d724e2da7030a865768a5",
+    "tools/c_libcurl_configure.py": "sha256:4ab50951ebbf9eed93619e334ec4b5af509e088a4d18c1c4931474c519f573a2"
+  },
+  "node": {
+    "source": "615c91cb40a27fb6bca2a923d46aa2805129393b",
+    "base": "cf98e3ac3a4e59e5bd03ba47b5d803cd77df8556",
+    "binaries": {
+      "latent": "59b25b858f061df7bd77c60d870f41f64c1e193395c867f5bf9117dddc0a42c2",
+      "latentd": "687accdac7c70b6d4942453d55a626773c6e138f81ffe1339c960f34e1d5f98c",
+      "capsule_authoring": "5e70effd1dab430de5faebd66129bae113346d258794f7b5e3b00f9f6f946112",
+      "capsule_contracts": "947586ce1aba9d7784dc93f98998a8aa0d5aeb817081eddbd2480935d65eed8d",
+      "package": "d5d7fafb65cedb5d190355e3d2123936cbbf2c070d76861f4b201fbcd2cfe47b"
+    }
+  },
+  "selection": {
+    "libcurl": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "configuration": "sha256:8d83217a35c2dcb720d579672752c4de26cf925e98c1d876c753ec7a10f5d300"
+  },
+  "component": {
+    "sha256": "sha256:9829ce9956e65591e00fb59dab347ada2292a129abcb985a8ae756100ee7aafd",
+    "bytes": 1327185
+  },
+  "compilerObservation": {
+    "sha256": "sha256:ecfb0c80f8ee561c1cc573f3e6824b91f17cf42cf7446cb5b680a959d0dc7441",
+    "bytes": 10845
+  },
+  "stockBinary": {
+    "sha256": "sha256:d133440f098b192ef76797bfc9082ba2140eda2e5385009f12dc807cf555cbdf",
+    "bytes": 1356736
+  },
+  "stockLibrary": {
+    "sha256": "sha256:b0ba08381642d616dc063dd3b0c205bff2a03af003226e42f8384b0ca7867b2f",
+    "bytes": 1930178
+  },
+  "suite": {
+    "allSignedCases": 45,
+    "cleanShutdown": true,
+    "journal": {
+      "maximumRecords": 4096,
+      "audit_retained_records": 2135,
+      "audit_unknown_outcomes": 0,
+      "audit_reserved_records": 0,
+      "audit_node_metadata_maximum_bytes": 8388608
+    }
+  },
+  "cases": [
+    {
+      "case": "https-reuse",
+      "stock": {
+        "case": "https-reuse",
+        "value": "curl-0/200-one-1/201-two-0",
+        "peer": {
+          "contacts": 1,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-reuse",
+        "value": [
+          {
+            "ok": "curl-0/200-one-1/201-two-0"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "97767773",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "3291049",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "410241"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 1,
+        "peer": {
+          "contacts": 1,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    },
+    {
+      "case": "https-peer-closes",
+      "stock": {
+        "case": "https-peer-closes",
+        "value": "curl-0/200-one-1/201-two-1",
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-peer-closes",
+        "value": [
+          {
+            "ok": "curl-0/200-one-1/201-two-1"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "194326338",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 3,
+          "peakMemoryBytes": "3296777",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "512955"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 2,
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    },
+    {
+      "case": "https-force-fresh",
+      "stock": {
+        "case": "https-force-fresh",
+        "value": "curl-0/200-one-1/201-two-1",
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-force-fresh",
+        "value": [
+          {
+            "ok": "curl-0/200-one-1/201-two-1"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "194354822",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 3,
+          "peakMemoryBytes": "3467581",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "462451"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 2,
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    },
+    {
+      "case": "https-switch-origin",
+      "stock": {
+        "case": "https-switch-origin",
+        "value": "curl-0/200-one-1/201-two-1",
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "redirect.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-switch-origin",
+        "value": [
+          {
+            "ok": "curl-0/200-one-1/201-two-1"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "194336752",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 4,
+          "peakMemoryBytes": "3467909",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "476969"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 2,
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "redirect.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    },
+    {
+      "case": "https-denied-second",
+      "stock": {
+        "case": "https-denied-second",
+        "value": "curl-0/200-one-1/201-two-1",
+        "peer": {
+          "contacts": 2,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "denied.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-denied-second",
+        "value": [
+          {
+            "err": "curl-6/200-one-1/0--0"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "97456103",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "3309048",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "281265"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 1,
+        "peer": {
+          "contacts": 1,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    },
+    {
+      "case": "https-reuse-after-denial",
+      "stock": {
+        "case": "https-reuse-after-denial",
+        "value": "curl-0/200-one-1/201-two-0",
+        "peer": {
+          "contacts": 1,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        }
+      },
+      "signed": {
+        "case": "https-reuse-after-denial",
+        "value": [
+          {
+            "ok": "curl-0/200-one-1/201-two-0"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "97721636",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 2,
+          "peakMemoryBytes": "3288442",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "281240"
+        },
+        "outboundRequestBudget": 4,
+        "dnsQueries": 0,
+        "contacts": 1,
+        "peer": {
+          "contacts": 1,
+          "requests": [
+            {
+              "path": "/pool/1",
+              "host": "second.test"
+            },
+            {
+              "path": "/pool/2",
+              "host": "second.test"
+            }
+          ],
+          "tlsVersion": "TLSv1.3"
+        },
+        "streamOwnersAfter": 0,
+        "quarantinedConnectionsAfter": 0
+      }
+    }
+  ],
+  "grantControls": [
+    {
+      "case": "https-pool-missing-grant",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "954"
+      },
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "peer": null,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-pool-revoked",
+      "value": null,
+      "error": "permission-denied",
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "0",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "0",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "904"
+      },
+      "outboundRequestBudget": 4,
+      "dnsQueries": 0,
+      "contacts": 0,
+      "peer": null,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    }
+  ]
+}

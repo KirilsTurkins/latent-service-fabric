@@ -573,6 +573,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             prepared_runtime = (standard.Prepared(standard_runtime, paths['rustc'], runtime_profile)
                                 if runtime_profile in standard.PREPARED else None)
             thread_component = None
+            uses_timers = False
             prepared_http = http_inputs.Prepared(http_runtime, paths['rustc'], paths['wasm-tools']) if http_runtime is not None else None
             bindgen_path = shutil.which("wit-bindgen", path=environment.get("PATH"))
             if bindgen_path is None:
@@ -664,6 +665,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if standard.has_threads(runtime_profile):
                     from tools.rust_standard_thread_capture import verify_capture as verify_thread_capture
                     verify_thread_capture(verified, runtime_profile)
+                    from tools import rust_standard_timer_profile as timer
+                    uses_timers = any(timer.runtime_package(row) for row in verified.lock['artifacts'])
+                    if uses_timers and prepared_runtime.value.get('standardTimerSource') != timer.PROFILE:
+                        raise ValueError('captured futures-timer requires a standard runtime prepared with --threads --timers')
                 closure = prepare(observed.dependency_root, work, output, "rust", execution_approval=approval)
                 adapted_manifest, cargo_inputs = configure_application(closure, work, Path(environment["CARGO_HOME"]))
                 isolation.protect_inputs(work)
@@ -674,7 +679,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 raise ValueError("wit-bindgen CLI does not match the project pin")
             binding_digest = binding_check(work, pins, commands, paths["wit-bindgen"])
             stage = "compile"
-            diagnostics = ["--message-format=json"] if packager is None else []
+            diagnostics = ["--message-format=json"] if packager is None or uses_timers else []
             compile_arguments = ["rustc", "--locked", "--release", "--lib", "--target", target, *diagnostics]
             mir_output = temporary / 'compiler-edge.mir'
             if prepared_runtime is not None:
@@ -692,7 +697,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 if selection.get("noDefaultFeatures"):
                     compile_arguments.append("--no-default-features")
                 compile_arguments.extend(['--', '--emit=mir=' + str(mir_output) + ',link'])
-                environment_guard.compile(commands, paths["cargo"], compile_arguments, work)
+                cargo_output = environment_guard.compile(commands, paths["cargo"], compile_arguments, work)
                 if approval is not None:
                     output_guard = RustExecutableOutputs(temporary / 'target', output, approval.identity, target)
             else:
@@ -708,6 +713,10 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if prepared_runtime is not None:
                 prepared_runtime.check()
             module = temporary / "target" / target / "release" / (project["name"].replace("-", "_") + ".wasm")
+            if uses_timers:
+                from tools import rust_timer_object_origin
+                rust_timer_object_origin.record(output, module, prepared_runtime, verified, cargo_output,
+                                              work, temporary / 'target')
             stage = "component"
             if direct_exports is not None:
                 try:

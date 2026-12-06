@@ -47,6 +47,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Some(mode) = args.first().and_then(|value| value.to_str()) {
         match (mode, args.as_slice()) {
+            ("--rust-thread-inspect-timer-original-v1", [_, original, output]) => {
+                let raw = bounded_read(
+                    Path::new(original),
+                    latent_component_threading::rust_component::MAX_ORIGINAL_BYTES,
+                    "Rust original exceeds the source byte bound",
+                )?;
+                let receipt =
+                    latent_component_threading::rust_objects::inspect_timer_original(&raw)
+                        .map_err(UnsupportedRustComponent)?;
+                return write_new(Path::new(output), receipt.as_bytes());
+            }
             ("--rust-thread-derive-v1" | "--rust-thread-http-derive-v1", [_, original, output]) => {
                 return rust_derive(
                     Path::new(original),

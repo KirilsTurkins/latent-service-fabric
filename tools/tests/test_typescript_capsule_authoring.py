@@ -155,7 +155,11 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                     sorted(path for path in files if path.startswith("vendor/lsf/sdk/typescript-guest/runtime/")),
                     ["vendor/lsf/sdk/typescript-guest/runtime/buffer-globals.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/buffer.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/events.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/net.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/node-stream-notices.txt",
+                     "vendor/lsf/sdk/typescript-guest/runtime/path.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/stream.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/text.ts"])
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/buffer.d.ts"],
                                  (project.ROOT / "sdk/typescript-guest/runtime/buffer.d.ts").read_bytes())
@@ -163,6 +167,9 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                                  (project.ROOT / "sdk/typescript-guest/runtime/buffer-globals.d.ts").read_bytes())
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/net.d.ts"],
                                  (project.ROOT / "sdk/typescript-guest/runtime/net.d.ts").read_bytes())
+                for name in ("stream.d.ts", "events.d.ts", "node-stream-notices.txt", "path.d.ts"):
+                    path = "sdk/typescript-guest/runtime/" + name
+                    self.assertEqual(files["vendor/lsf/" + path], (project.ROOT / path).read_bytes())
                 self.assertFalse(any("tests/model" in path for path in files))
                 files["src/main.ts"] += b"\n// application edit\n"
                 files["wit/world.wit"] += b"\n// contract edit\n"

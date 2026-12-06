@@ -145,6 +145,7 @@ class Compiler:
         self.task_wait_port = None
         self.filesystem_port = None
         self.socket_port = None
+        self.guest_host_ports = []
         self.roots.update(packages(json.loads(read_file(self.sdk / "probes/smoke/packages.lock.json")), tools / "packages",
             lambda archive: commands.run("nuget-content-hash", self.dotnet, tools / "package-hash/PackageHash.dll", archive).decode().strip()))
         self.wasi_sdk = Path(json.loads(read_file(tools / "wasi-sdk.json"))["path"]).resolve(strict=True)
@@ -214,7 +215,7 @@ class Compiler:
             capture(output / 'generator-outputs', self.commands.output, self.executable_approval,
                     compiler_command_succeeded=True)
 
-    def compile(self, work: Path, world: str, output: Path):
+    def compile(self, work: Path, world: str, output: Path, *, guest_host_name: str | None = None):
         if self.isolation is not None and not output.resolve().is_relative_to(self.isolation.workspace):
             raise ValueError('NativeAOT-output-outside-captured-build-workspace')
         output.mkdir()
@@ -297,9 +298,14 @@ class Compiler:
         if managed != (self.task_wait_port is not None and 'managedAcceptedWork' in self.task_wait_port.evidence):
             raise ValueError('dotnet-managed-work-binding-CoreLib-selection-drift')
         self.socket_port = None
+        self.guest_host_ports = []
         if {runtime.STREAM, runtime.NONBLOCKING} <= set(declared):
-            from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket
+            from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket, prepare_guest_host
             self.socket_port = prepare_standard_socket(self, project, output)
+            if guest_host_name is not None:
+                self.guest_host_ports = prepare_guest_host(self, project, output, guest_host_name)
+        elif guest_host_name is not None:
+            raise ValueError('guestHostName requires the standard socket runtime profile')
         self.filesystem_port = closed_filesystem.prepare(self.sdk, self.http_error_tools, self.package_cache, self.dotnet,
             project, output, command.output, self.run, task_wait_port=self.task_wait_port,
             protect_inputs=self.isolation.protect_inputs if self.isolation else None)
@@ -416,6 +422,8 @@ class Compiler:
             actual = [name for name in actual if name != managed_work.IDENTITY]
         if self.socket_port is not None:
             self.compiler_patches.append(self.socket_port.finish(project, command.output))
+        for host_port in self.guest_host_ports:
+            self.compiler_patches.append(host_port.finish(project, command.output))
         http_error_port = None
         if self.http_error_port is not None:
             http_error_port = self.http_error_port.finish(project, command.output, corelib_port=self.filesystem_port)
@@ -544,6 +552,8 @@ class Compiler:
     def check_unchanged(self):
         if getattr(self, 'socket_port', None) is not None:
             self.socket_port.recheck()
+        for host_port in getattr(self, "guest_host_ports", ()):
+            host_port.recheck()
         if getattr(self, "filesystem_port", None) is not None:
             self.filesystem_port.recheck()
         if getattr(self, "managed_entropy_port", None) is not None:

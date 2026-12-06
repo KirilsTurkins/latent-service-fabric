@@ -25,6 +25,8 @@
           "tools/dotnet_standard_socket_node.py",
           "tools/qualify_dotnet_standard_socket.py",
           "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/qualify_dotnet_mailkit_host.py",
           "wit/platform/network/**",
           "wit/platform/network-nonblocking/**",
           ".github/workflows/dotnet-standard-socket.yml"
@@ -54,6 +56,8 @@
           "tools/dotnet_standard_socket_node.py",
           "tools/qualify_dotnet_standard_socket.py",
           "tools/fixtures/dotnet-standard-socket/**",
+          "tools/fixtures/dotnet-mailkit-host-name/**",
+          "tools/qualify_dotnet_mailkit_host.py",
           "wit/platform/network/**",
           "wit/platform/network-nonblocking/**",
           ".github/workflows/dotnet-standard-socket.yml"
@@ -68,7 +72,7 @@
   "requiredJobs": [
     "signed-socket"
   ],
-  "reviewReason": "Compile this checkout and exercise an offline NuGet TCP client against the signed, publication-scoped node.",
+  "reviewReason": "Keep the signed standard socket workflow on its existing triggers and include the published MailKit workload and host-name source.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/dotnet-standard-socket.yml"
 }

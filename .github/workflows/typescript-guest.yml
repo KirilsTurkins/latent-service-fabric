@@ -15,6 +15,8 @@ on:
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe.rs'
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe/**'
       - 'tools/typescript_guest/**'
+      - 'tools/qualify_typescript_nodemailer_streams.py'
+      - 'tools/fixtures/typescript-nodemailer-mime/**'
       - 'tools/typescript_capsule.py'
       - 'tools/typescript*dependencies.py'
       - 'tools/typescript_dependency_authoring.py'
@@ -157,6 +159,8 @@ on:
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe.rs'
       - 'crates/latent-wasmtime/examples/typescript_runtime_probe/**'
       - 'tools/typescript_guest/**'
+      - 'tools/qualify_typescript_nodemailer_streams.py'
+      - 'tools/fixtures/typescript-nodemailer-mime/**'
       - 'tools/typescript_capsule.py'
       - 'tools/typescript*dependencies.py'
       - 'tools/typescript_dependency_authoring.py'
@@ -1161,6 +1165,14 @@ jobs:
           path: ${{ runner.temp }}/typescript-signed-fetch-engine
       - name: Build, sign and invoke actual default Fetch through the typed HTTP provider
         run: python3 tools/qualify_typescript_fetch_runtime.py --tools "$RUNNER_TEMP/typescript-signed-fetch-tools" --engine "$RUNNER_TEMP/typescript-signed-fetch-engine" --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" --output "$RUNNER_TEMP/typescript-signed-fetch"
+      - name: Compare original Nodemailer byte streams on stock Node and the signed scheduler
+        run: |
+          python3 tools/qualify_typescript_nodemailer_streams.py \
+            --tools "$RUNNER_TEMP/typescript-signed-fetch-tools" \
+            --engine "$RUNNER_TEMP/typescript-signed-fetch-engine" \
+            --splicer "$RUNNER_TEMP/typescript-signed-fetch-splicer" \
+            --prepared-qualification "$RUNNER_TEMP/typescript-signed-fetch-native" \
+            --output "$RUNNER_TEMP/typescript-signed-mime"
       - name: Retain finite signed Fetch attempts and exact input identities
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1173,6 +1185,9 @@ jobs:
             ${{ runner.temp }}/typescript-signed-fetch/build/component.wasm
             ${{ runner.temp }}/typescript-signed-fetch/node/*.json
             ${{ runner.temp }}/typescript-signed-fetch/node/controls/*.json
+            ${{ runner.temp }}/typescript-signed-mime/*.json
+            ${{ runner.temp }}/typescript-signed-mime/build/BUILD-*.json
+            ${{ runner.temp }}/typescript-signed-mime/build/typescript-streams-selection.json
           if-no-files-found: warn
           retention-days: 7
   fetch-failure-frames:

@@ -72,7 +72,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
         return primary
     # Each complete conversation has its own installed grant and bounded journal.
     # Preserve the order of the lost SMTP reply and the fresh delivery on their original node.
-    for suite, key in (('starttls', 'starttlsNode'), ('https-responses', 'httpsResponseNode')):
+    for suite, key in (('starttls', 'starttlsNode'), ('https-responses', 'httpsResponseNode'),
+                       ('https-pool', 'httpsPoolNode')):
         destination = output / suite
         destination.mkdir(mode=0o700)
         selected = named_node(artifact, native, destination, tls_materials=tls_materials, suite=suite)
@@ -94,7 +95,7 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
 
 
 def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, suite: str) -> dict:
-    require(suite in ('baseline', 'starttls', 'https-responses') and (suite == 'baseline' or tls_materials),
+    require(suite in ('baseline', 'starttls', 'https-responses', 'https-pool') and (suite == 'baseline' or tls_materials),
             'named-curl-installed-suite')
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
@@ -128,7 +129,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
         port = peers[0].getsockname()[1]
         endpoints = [{'host': name, 'port': port, 'transport': 'tcp'}
                      for name in ('harbor.test', 'second.test', 'denied.test', '127.0.0.1', 'mail.test')]
-        if suite == 'https-responses':
+        if suite in ('https-responses', 'https-pool'):
             endpoints.append({'host': 'redirect.test', 'port': port, 'transport': 'tcp'})
         dns = DnsFixture()
         owners.callback(dns.close)
@@ -208,7 +209,7 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
 
         label_prefix = '' if suite == 'baseline' else suite + '-'
         observe(label_prefix + 'missing-grant', 'n', None, 0, dns_count=0)
-        destinations = [endpoints[1], endpoints[5]] if suite == 'https-responses' else [*endpoints[:2], endpoints[4]]
+        destinations = [endpoints[1], endpoints[5]] if suite in ('https-responses', 'https-pool') else [*endpoints[:2], endpoints[4]]
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
                                    publication, destinations, named_ipv4=True, service=service,
                                    wall_time_millis=10000 if tls_materials else 5000)
@@ -220,6 +221,11 @@ def named_node(artifact: Path, native: Path, output: Path, *, tls_materials, sui
             with ThreadPoolExecutor(max_workers=1) as worker:
                 c_libcurl_https_responses.signed_cases(observe, worker, peers, tls_materials['endpoint'])
             require(dns.count + mail_dns.count == 0, 'https-redirect-static-grants-and-denied-name')
+        elif suite == 'https-pool':
+            from tools import c_libcurl_https_pool
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                c_libcurl_https_pool.signed_cases(observe, worker, peers, tls_materials['endpoint'])
+            require(dns.count + mail_dns.count == 0, 'c-libcurl-pool-static-destinations')
         elif suite == 'starttls':
             from tools import c_libcurl_starttls
             with ThreadPoolExecutor(max_workers=1) as worker:

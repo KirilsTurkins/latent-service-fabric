@@ -2,7 +2,7 @@
 //! This proves source ordering and layouts, not a selected sysroot or host run.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-pub use std::{mem, ptr};
+pub use std::{mem, ptr, task};
 #[derive(Default)]
 struct Ports {
     next: u64,
@@ -21,6 +21,17 @@ fn event(value: &'static str) {
 fn live() -> usize {
     PORTS.with(|p| p.borrow().live.len())
 }
+fn single_native_allocation_owner() -> bool {
+    PORTS.with(|ports| {
+        let ports = ports.borrow();
+        let mut owners = ports
+            .live
+            .values()
+            .copied()
+            .filter(|kind| *kind != Kind::Task as u32);
+        owners.next() == Some(Kind::Native as u32) && owners.next().is_none()
+    })
+}
 fn events() -> Vec<&'static str> {
     PORTS.with(|p| p.borrow().events.clone())
 }
@@ -37,7 +48,10 @@ pub mod alloc {
     pub struct System;
     unsafe impl GlobalAlloc for System {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            assert_eq!(super::live(), 1, "real admission before allocation");
+            assert!(
+                super::single_native_allocation_owner(),
+                "real admission before allocation"
+            );
             if super::PORTS.with(|p| p.borrow().allocation_fail) {
                 super::event("allocation-refused");
                 return std::ptr::null_mut();
@@ -56,7 +70,10 @@ pub mod alloc {
             pointer
         }
         unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-            assert_eq!(super::live(), 1, "owner cannot settle before actual free");
+            assert!(
+                super::single_native_allocation_owner(),
+                "owner cannot settle before actual free"
+            );
             super::PORTS.with(|p| {
                 assert_eq!(
                     p.borrow_mut().allocations.remove(&(pointer as usize)),
@@ -320,3 +337,48 @@ fn malformed_register_tags_tokens_and_error_discriminants_never_become_success()
     assert!(std::panic::catch_unwind(|| Owner::admit(Kind::Native, None)).is_err());
     assert_eq!(live(), 0);
 }
+
+#[path = "../timer_waker.rs"]
+mod timer_waker;
+
+struct ObservedTimerWake;
+impl std::task::Wake for ObservedTimerWake {
+    fn wake(self: std::sync::Arc<Self>) {
+        assert_eq!(live(), 2);
+        event("captured-waker-called");
+    }
+}
+impl Drop for ObservedTimerWake {
+    fn drop(&mut self) {
+        assert_eq!(live(), 2);
+        event("captured-waker-dropped");
+    }
+}
+
+#[test]
+fn captured_timer_waker_retains_its_native_owner_through_wake_and_drop() {
+    for wake in [false, true] {
+        reset();
+        let task = Owner::admit(Kind::Task, None).unwrap();
+        let original = task::Waker::from(std::sync::Arc::new(ObservedTimerWake));
+        let registration = timer_waker::OwnedWaker::new(&original, task.token()).unwrap();
+        assert!(registration.will_wake(&original));
+        drop(original);
+        if wake {
+            registration.wake();
+        } else {
+            drop(registration);
+        }
+        assert_eq!(live(), 1);
+        let calls = events();
+        assert_eq!(calls.contains(&"captured-waker-called"), wake);
+        assert_eq!(
+            &calls[calls.len() - 2..],
+            &["captured-waker-dropped", "settled"]
+        );
+        drop(task);
+        assert_eq!(live(), 0);
+    }
+}
+
+include!("timer_driver_native.rs.inc");

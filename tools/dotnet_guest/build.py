@@ -28,7 +28,7 @@ RECIPE = ("tools/dotnet_capsule.py", "tools/dotnet_guest/project.py", "tools/dot
     "tools/dotnet_guest/http_errors.py", "tools/dotnet_guest/task_wait.py", "tools/dotnet_guest/aggregate_task_wait.py", "tools/dotnet_guest/closed_filesystem.py", "tools/dotnet_guest/resources.py", "tools/dotnet_guest/sdk.py", "tools/dotnet_guest_bindings.py",
     "tools/dotnet_guest/async_exports.py",
     "tools/dotnet_guest/internal_io.py",
-    "tools/dotnet_guest/closed_io.py",
+    "tools/dotnet_guest/closed_io.py", "tools/dotnet_guest/standard_socket.py",
     "tools/dotnet_guest/retirement.py",
     "tools/dotnet_guest/managed_work.py",
     "tools/rust_capsule_project.py", "tools/rust_capsule_build.py", "tools/build_observation.py",
@@ -143,7 +143,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 "capturedSource": str(temporary / "compiled/project/src"),
                 "requestedSource": str(project_path / "src")})
             try:
-                component_path, generated = compiler.compile(work, project["world"], temporary / "compiled")
+                component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
+                    guest_host_name=project.get("guestHostName"))
             except BaseException:
                 if _root_return_capture is not None:
                     try:

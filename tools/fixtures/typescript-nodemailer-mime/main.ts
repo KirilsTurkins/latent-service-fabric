@@ -1,0 +1,168 @@
+import { Encoder as Base64 } from 'nodemailer/lib/base64';
+import { Encoder as QuotedPrintable } from 'nodemailer/lib/qp';
+import EventEmitter, { once } from 'node:events';
+import { finished, PassThrough, pipeline, Transform } from 'node:stream';
+import { detectMimeType, encodeWord } from 'nodemailer/lib/mime-funcs';
+import path from 'node:path';
+import {posix} from 'path/posix';
+import DataStream from 'nodemailer/lib/smtp-connection/data-stream.js';
+
+type Done = (error?: Error | null, data?: Uint8Array | string) => void;
+
+function eventOrder() {
+  const emitter = new EventEmitter(), key = Symbol('delivery'), order: string[] = [];
+  let nested = false;
+  emitter.on(key, () => {
+    order.push('first');
+    if (!nested) { nested = true; emitter.emit(key); }
+  });
+  emitter.once(key, () => order.push('once'));
+  emitter.on(key, () => order.push('last'));
+  emitter.emit(key);
+  return {order, remaining: emitter.listenerCount(key)};
+}
+
+async function passThrough() {
+  const stream = new PassThrough({highWaterMark: 4});
+  const chunks: number[] = [];
+  const closed = once(stream, 'close');
+  stream.on('data', (data: Uint8Array) => chunks.push(...data));
+  stream.write(Buffer.from([1, 2]));
+  stream.end(Buffer.from([3, 4]));
+  await closed;
+  return {chunks, ended: stream.readableEnded && stream.writableEnded};
+}
+
+async function boundedWrites(bytes: boolean) {
+  let release: Done | undefined, first = true, seen = 0, callbacks = 0;
+  const stream = new Transform({transform(chunk, _encoding, done) {
+    ++seen;
+    if (first) { first = false; release = done; }
+    else done();
+  }});
+  stream.resume();
+  const closed = once(stream, 'close');
+  const unit = Buffer.alloc(bytes ? 65536 : 1);
+  const attempts = bytes ? 1 : 64;
+  for (let i = 0; i < attempts; ++i) stream.write(unit, () => { ++callbacks; });
+  let overflow = 'accepted';
+  try { stream.write(Buffer.from([17]), () => { ++callbacks; }); }
+  catch (cause) { overflow = (cause as {code: string}).code; }
+  if (!release) throw Error('missing transform callback');
+  release();
+  stream.end();
+  await closed;
+  return {overflow, seen, callbacks};
+}
+
+async function boundedOutput() {
+  const stream = new PassThrough();
+  for (let i = 0; i < 64; ++i) stream.push(Buffer.from([i]));
+  let overflow = 'accepted';
+  try { stream.push(Buffer.from([64])); }
+  catch (cause) { overflow = (cause as {code: string}).code; }
+  const bytes = stream.read();
+  const closed = once(stream, 'close');
+  stream.resume();
+  stream.end();
+  await closed;
+  return {overflow, size: bytes?.length, last: bytes?.[bytes.length - 1]};
+}
+
+async function frameMessage(layout: number) {
+  const subject = encodeWord('Rīga ✓', 'Q', 52);
+  const fragments = ['Subject: ' + subject + '\r', '\n\r', '\n', '.agenda\n', 'Tuesday\r', '\nEnd'];
+  const source = new PassThrough({highWaterMark: 4});
+  const framing = new DataStream();
+  const destination = new PassThrough({highWaterMark: 4});
+  const output: Buffer[] = [];
+  let cleanups = 0, finishedCount = 0, returnedDestination = false;
+  destination.on('data', (chunk: Uint8Array) => output.push(Buffer.from(chunk)));
+  const cancel = finished(destination, () => { ++cleanups; });
+  cancel();
+  const completed = new Promise<void>((resolve, reject) => {
+    const cleanup = finished(destination, error => {
+      cleanup();
+      ++finishedCount;
+      if (error) reject(error); else resolve();
+    });
+  });
+  const routed = new Promise<void>((resolve, reject) => {
+    const done = (error?: Error | null) => { if (error) reject(error); else resolve(); };
+    const last = layout === 1 ? pipeline([source, framing, destination], done) :
+                               pipeline(source, framing, destination, done);
+    returnedDestination = last === destination;
+  });
+  const chunks = layout === 0 ? fragments : layout === 1 ? [fragments.join('')] : [];
+  for (const chunk of chunks) source.write(Buffer.from(chunk));
+  source.end();
+  await Promise.all([routed, completed]);
+  return {wire: Buffer.concat(output).toString('latin1'), input: framing.inByteCount, output: framing.outByteCount,
+          returnedDestination, finishedCount, cleanups};
+}
+
+async function failedPipeline() {
+  const source = new PassThrough(), destination = new PassThrough();
+  const part = new Transform({transform(_chunk, _encoding, done) { done(new Error('mail part unavailable')); }});
+  destination.resume();
+  let callbacks = 0;
+  const result = new Promise<string>(resolve => pipeline(source, part, destination, error => {
+    ++callbacks; resolve(error ? error.message : 'complete');
+  }));
+  source.end(Buffer.from('document'));
+  const message = await result;
+  return {message, callbacks, closed: [source.destroyed, part.destroyed, destination.destroyed]};
+}
+
+async function observerCapacity() {
+  const stream = new PassThrough();
+  const initial = stream.listenerCount('finish');
+  let callbacks = 0;
+  for (let i = 0; i < 64; ++i) {
+    const cleanup = finished(stream, {readable: false}, () => { ++callbacks; });
+    cleanup();
+  }
+  let overflow = 'accepted';
+  try { finished(stream, () => { ++callbacks; })(); }
+  catch (cause) { overflow = (cause as {code: string}).code; }
+  const listenersRestored = stream.listenerCount('finish') === initial;
+  const closed = once(stream, 'close');
+  stream.resume();
+  stream.end();
+  await closed;
+  return {overflow, callbacks, listenersRestored};
+}
+
+export const api = {
+  async run(mode: number, layout: number): Promise<string> {
+    if (mode === 10) {
+      const paths = ['/mail/Invoice.PDF', 'notes/archive.tar.gz', 'photos/picture.PNG?download',
+                     'drafts/.hidden', '/nested//a/../b/', '', '/'];
+      return JSON.stringify({mime: paths.map(value => detectMimeType(value)),
+        parts: paths.map(value => [posix.parse(value), path.dirname(value), path.basename(value),
+          path.extname(value), path.isAbsolute(value), path.normalize(value)]),
+        joined: posix.join('mail', 'tmp', '..', 'Invoice.PDF'), suffix: path.basename('Invoice.PDF', '.PDF'),
+        identity: posix === path.posix, sep: path.sep, delimiter: path.delimiter});
+    }
+    if (mode === 7) return JSON.stringify(await frameMessage(layout));
+    if (mode === 8) return JSON.stringify(await failedPipeline());
+    if (mode === 9) return JSON.stringify(await observerCapacity());
+    if (mode === 2) return JSON.stringify(eventOrder());
+    if (mode === 3) return JSON.stringify(await passThrough());
+    if (mode === 4 || mode === 5) return JSON.stringify(await boundedWrites(mode === 4));
+    if (mode === 6) return JSON.stringify(await boundedOutput());
+    const encoder = mode === 0 ? new Base64({lineLength: 12}) : new QuotedPrintable({lineLength: 12});
+    const chunks = [[], [0, 1], [2, 3, 7, 9, 13], [10, 32, 46, 61, 126, 127, 254, 255]];
+    const inputs = layout === 0 ? chunks : layout === 1 ? [chunks.flat()] : [];
+    const output: Buffer[] = [];
+    const callbacks: (number | string)[] = [], events: string[] = [];
+    const closed = once(encoder, 'close');
+    encoder.on('data', (value: Uint8Array) => output.push(Buffer.from(value)));
+    encoder.once('end', () => events.push('end'));
+    inputs.forEach((value, i) => encoder.write(Buffer.from(value), () => callbacks.push(i)));
+    encoder.end(() => callbacks.push('end'));
+    encoder.once('finish', () => events.push('finish'));
+    await closed;
+    return JSON.stringify({text: Buffer.concat(output).toString('latin1'),callbacks,events});
+  }
+};

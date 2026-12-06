@@ -9,6 +9,8 @@ from tools.rust_capsule_project import digest, read_file, write_json
 RECIPE = ('tools/rust_owned_thread_component.py', 'tools/rust_owned_direct_async.py',
           'tools/rust_single_root_std.py',
           'tools/rust_thread_object_graph.py', 'tools/rust_thread_callback_paths.py',
+          'tools/rust_timer_object_origin.py', 'tools/rust_cargo_runtime_objects.py',
+          'tools/rust_thread_host_catalogue.py',
           'crates/latent-component-threading/src/rust_catalogue/original-wit-metadata.bin',
           'crates/latent-component-threading/src/rust_catalogue/adapted-wit-metadata.bin')
 
@@ -224,6 +226,9 @@ def select_linked(prepared_std, rustc: Path, module: Path, output: Path,
         raise UnqualifiedProfile() from failure
     if commands is None or contracts is None:
         raise UnqualifiedLinkedProfile(prepared_std.profile, inputs)
+    if 'standardTimerSource' in prepared_std.value:
+        from tools import rust_timer_object_origin
+        rust_timer_object_origin.inspect_native(commands, contracts, output / 'raw-core.wasm', output)
     staging = commands.root.parent / 'rust-thread-component'
     staging.mkdir()
     return Route(output, staging, contracts, source_digest, original_digest, inputs, prepared_std.profile, worker_http)

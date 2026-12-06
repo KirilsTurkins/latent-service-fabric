@@ -11,6 +11,17 @@ from tools.dotnet_guest.runtime import EXAMPLES, NONBLOCKING, RANDOM, SOCKET_PRO
 CLOCK = "latent:clock/monotonic@0.1.0"
 
 
+def public_host_name(value: str) -> str:
+    # The configured DNS spelling is public capsule metadata. It is embedded in the
+    # guest assembly and may be sent by ordinary protocols such as SMTP EHLO.
+    label = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if (not isinstance(value, str) or not 1 <= len(value) <= 253 or
+            re.fullmatch(label + r'(?:\.' + label + r')*', value, re.ASCII) is None or
+            not any('a' <= ch <= 'z' for ch in value)):
+        raise ValueError('guestHostName requires a canonical lower-case public DNS name')
+    return value
+
+
 def project_xml(template: bytes) -> bytes:
     value = template.decode().replace('World="probe"', 'World="service"')
     value = value.replace("<TargetFramework>net10.0</TargetFramework>",
@@ -37,7 +48,11 @@ def declare_runtime(world: str, runtime_profile: str | None = None) -> str:
 
 
 def create(directory: Path, template: str, name: str | None = None, *, event_profile: str | None = None,
-           runtime_profile: str | None = None) -> Path:
+           runtime_profile: str | None = None, guest_host_name: str | None = None) -> Path:
+    if guest_host_name is not None:
+        public_host_name(guest_host_name)
+        if runtime_profile != SOCKET_PROFILE:
+            raise ValueError('guestHostName requires the standard socket runtime profile')
     if runtime_profile is not None and (runtime_profile != SOCKET_PROFILE or template == "transactional-aggregate"):
         raise ValueError("unsupported C# runtime profile for this template")
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
@@ -82,6 +97,8 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if guest_host_name is not None:
+        project['guestHostName'] = guest_host_name
     lock = {"formatVersion": 1, "language": "dotnet", "sdk": json.loads(inventory(vendor)),
             "template": {"name": template, "sourceDigest": digest(files["src/Main.cs"]),
                          "witDigest": digest(files["wit/world.wit"])}}
@@ -132,9 +149,11 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
     if not {"capsule-project.json", "sdk-lock.json", "src/Main.cs", "wit/world.wit"} <= files.keys():
         raise ValueError("incomplete C# capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
-    if (not isinstance(project, dict) or set(project) != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
+    if (not isinstance(project, dict) or set(project) - {"guestHostName"} != {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported capsule project format")
+    if "guestHostName" in project:
+        public_host_name(project["guestHostName"])
     if not isinstance(project["name"], str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", project["name"]) or len(project["name"]) > 64:
         raise ValueError("invalid C# capsule name")
     if not all(isinstance(project[key], str) and 0 < len(project[key]) <= 512 for key in ("version", "service", "world")):

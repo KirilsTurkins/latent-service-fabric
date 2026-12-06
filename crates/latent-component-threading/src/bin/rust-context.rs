@@ -210,6 +210,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).take(12).collect();
     if args
         .first()
+        .is_some_and(|value| value == "--inspect-timer-original")
+    {
+        if args.len() != 3 {
+            return Err(
+                "usage: rust-context --inspect-timer-original ORIGINAL_CORE FRESH_RECEIPT".into(),
+            );
+        }
+        let receipt =
+            latent_component_threading::rust_objects::inspect_timer_original(&read(&args[1])?)?;
+        return write(Path::new(&args[2]), receipt.as_bytes());
+    }
+    if args
+        .first()
         .is_some_and(|value| value == "--emit-private-dispatch-controls")
     {
         if args.len() != 2 {

@@ -15,29 +15,41 @@
 #endif
 
 #ifdef LSF_C_GUEST_TLS
-#include "tls-transfer.h"
+#include "tls-pair.h"
 
 static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_t *error) {
     const unsigned char *data = input->ptr;
+    size_t length = input->len;
+    char pair = 0;
+    if (length && data[0] == '^') {
+        if (length < 4 || data[1] == 0 || !strchr("rcfad", data[1])) goto invalid;
+        pair = data[1];
+        ++data;
+        --length;
+    }
     unsigned port = 0;
     size_t i = 2;
-    if (input->len < 3 || input->len > 4096 || (data[1] != '2' && data[1] != '3'))
+    if (length < 3 || length > 4096 || (data[1] != '2' && data[1] != '3'))
         goto invalid;
-    while (i < input->len && i < 7 && data[i] >= '0' && data[i] <= '9')
+    while (i < length && i < 7 && data[i] >= '0' && data[i] <= '9')
         port = port * 10 + data[i++] - '0';
-    if (!port || port > 65535 || i == input->len || data[i++] != '\n') goto invalid;
+    if (!port || port > 65535 || i == length || data[i++] != '\n') goto invalid;
     size_t start = i;
-    while (i < input->len && data[i] != '\n') ++i;
+    while (i < length && data[i] != '\n') ++i;
     char pin[64];
-    if (i - start != 52 || i == input->len || memcmp(data + start, "sha256//", 8))
+    if (i - start != 52 || i == length || memcmp(data + start, "sha256//", 8))
         goto invalid;
     memcpy(pin, data + start, i - start);
     pin[i - start] = '\0';
-    if (++i == input->len) goto invalid;
-    struct tls_peer peer = {data[1] == '3', pin, data + i, input->len - i, NULL};
+    if (++i == length) goto invalid;
+    struct tls_peer peer = {data[1] == '3', pin, data + i, length - i, NULL};
     char summary[64];
     CURLcode code;
-    if (data[0] == '~') {
+    if (pair) {
+        struct tls_pair result = tls_pair_fetch(port, &peer, pair);
+        code = result.outcome;
+        tls_pair_summary(summary, sizeof(summary), &result);
+    } else if (data[0] == '~') {
         struct smtp_result result = smtp_starttls(port, &peer);
         code = result.code;
         snprintf(summary, sizeof(summary), "curl-%d/smtp-%ld/upload-%zu",
@@ -102,7 +114,7 @@ static CURLcode multi_transfer(CURL *easy) {
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value,
                                         probe_string_t *error) {
 #ifdef LSF_C_GUEST_TLS
-    if (input->len && (input->ptr[0] == '!' || input->ptr[0] == '~' || input->ptr[0] == '>')) {
+    if (input->len && (input->ptr[0] == '!' || input->ptr[0] == '~' || input->ptr[0] == '>' || input->ptr[0] == '^')) {
         bool ok = tls_case(input, value, error);
         probe_string_free(input);
         return ok;

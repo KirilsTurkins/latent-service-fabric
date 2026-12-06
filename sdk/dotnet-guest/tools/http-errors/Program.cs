@@ -31,6 +31,8 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length == 5 && args[0] == "--guest-host-name")
+            return GuestHostName.Run(args[1..]);
         if (args.Length == 4 && args[0] == "--standard-socket")
             return StandardSocket.Run(args[1..]);
         if (args.Length == 4 && args[0] == "--task-wait")

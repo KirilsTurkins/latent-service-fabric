@@ -19,6 +19,28 @@ from tools.rust_capsule_project import TEMPLATES, snapshot
 from tools.tests.test_build_process import _alive
 
 
+
+class GuestHostNameProject(unittest.TestCase):
+    def test_explicit_name_is_captured_only_by_opted_in_socket_projects(self):
+        from tools.dotnet_guest.project import create, public_host_name, validate
+        from tools.dotnet_guest.runtime import SOCKET_PROFILE
+        from tools.rust_capsule_project import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for label, name in (('default', None), ('single', 'mailer'), ('qualified', 'mailer.capsule.test')):
+                path = create(root / label, 'greeting', runtime_profile=SOCKET_PROFILE, guest_host_name=name)
+                project, _, _ = validate(snapshot(path))
+                self.assertEqual(project.get('guestHostName'), name)
+                self.assertEqual('guestHostName' in project, name is not None)
+            with self.assertRaisesRegex(ValueError, 'requires the standard socket'):
+                create(root / 'clock', 'greeting', guest_host_name='mailer')
+            for invalid in (None, '', '127.0.0.1', 'A.example', '-mail', 'mail-', 'a..b', 'mail.',
+                            'https://mail', 'a' * 64, '.'.join(['a' * 63] * 4)):
+                with self.subTest(value=invalid), self.assertRaisesRegex(ValueError, 'canonical lower-case'):
+                    public_host_name(invalid)
+            self.assertEqual(public_host_name('a' * 63), 'a' * 63)
+
+
 class DotnetAuthoringTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="lsf-dotnet-authoring-test-")
