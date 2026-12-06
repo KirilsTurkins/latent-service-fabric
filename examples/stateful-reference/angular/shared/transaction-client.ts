@@ -69,8 +69,11 @@ function revision(value: unknown): string {
     throw new Error('invalid-business-revision');
   return value;
 }
+function hasObservationHeader(bytes: ArrayLike<number>, kind: 'NV' | 'SV'): boolean {
+  return bytes.length === 67 && bytes[0] === kind.charCodeAt(0) && bytes[1] === 86 && bytes[2] === 2;
+}
 function binary(bytes: unknown, kind: 'NV' | 'SV'): string {
-  if (!Array.isArray(bytes) || bytes.length !== 67 || bytes[0] !== kind.charCodeAt(0) || bytes[1] !== 86 || bytes[2] !== 2 || bytes.some(value => !Number.isInteger(value) || value < 0 || value > 255))
+  if (!Array.isArray(bytes) || !hasObservationHeader(bytes, kind) || bytes.some(value => !Number.isInteger(value) || value < 0 || value > 255))
     throw new Error('invalid-state-observation');
   return btoa(String.fromCharCode(...bytes));
 }
@@ -80,6 +83,10 @@ function unbase64(value: unknown): Uint8Array {
   const raw = atob(value);
   if (btoa(raw) !== value || raw.length > MAX_RESPONSE) throw new Error('invalid-response-base64');
   return Uint8Array.from(raw, byte => byte.charCodeAt(0));
+}
+function isObservation(value: unknown, kind: 'NV' | 'SV'): boolean {
+  if (typeof value !== 'string' || value.length !== 92) return false;
+  try { return hasObservationHeader(unbase64(value), kind); } catch { return false; }
 }
 function lossless(text: string): unknown {
   if (encoder.encode(text).length > MAX_RESPONSE) throw new Error('response-byte-limit');
@@ -174,8 +181,9 @@ function envelope(value: unknown): Envelope {
     throw new Error('invalid-attempt-identity');
   const effects = value['effect-ids'];
   if (effects != null && (!Array.isArray(effects) || effects.length > 2 || new Set(effects).size !== effects.length ||
-      effects.some(id => typeof id !== 'string' || !id || id.length > 256))) throw new Error('invalid-effect-identities');
-  if (value['state-view'] != null && (typeof value['state-view'] !== 'string' || unbase64(value['state-view']).length !== 67))
+      (value['disposition'] !== 'committed' && effects.length > 0) ||
+      effects.some(id => typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)))) throw new Error('invalid-effect-identities');
+  if (value['state-view'] != null && !isObservation(value['state-view'], 'NV'))
     throw new Error('invalid-minimum-view');
   return value as unknown as Envelope;
 }
@@ -244,7 +252,9 @@ export class DraftClient {
     if (this.pending) throw new Error('original-command-still-retained');
     boundedId(draftId); revision(expectedRevision);
     if (!Number.isInteger(units) || units < 0 || units > 10000 || typeof reject !== 'boolean') throw new Error('invalid-draft-edit');
-    if (ifMatch !== undefined && ifMatch !== '"absent"' && !/^"[A-Za-z0-9+/]+={0,2}"$/.test(ifMatch)) throw new Error('invalid-original-precondition');
+    if (ifMatch !== undefined && ifMatch !== '"absent"' &&
+        (ifMatch.length !== 94 || !ifMatch.startsWith('"') || !ifMatch.endsWith('"') ||
+         !isObservation(ifMatch.slice(1, -1), 'SV'))) throw new Error('invalid-original-precondition');
     const body = JSON.stringify([{'draft-id': draftId, 'expected-revision': expectedRevision, units, reject}]);
     const key = globalThis.crypto.randomUUID();
     this.pending = Object.freeze({key, body, draftId, ifMatch}); this.status = 'prepared';
