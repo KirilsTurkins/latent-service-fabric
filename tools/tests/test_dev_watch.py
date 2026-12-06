@@ -103,6 +103,29 @@ class WatchTransitions(unittest.TestCase):
             self.assertEqual(calls, ["up", "down"])
             self.assertTrue(events[0]["cleanup"]["reaped"])
 
+    def test_refused_original_recovery_does_not_stop_a_running_workspace(self):
+        from tools.dev_workflow import cli
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            calls = []
+
+            class Connection:
+                config = {"kind": "linux"}
+
+                def call(self, operation, arguments, **options):
+                    calls.append((operation, arguments))
+                    raise common.DevError("workspace-start-installation-state-refused")
+
+            args = cli.parser().parse_args(["dev", "up", "--workspace", "test-recovery", "--original-after-refused-upgrade"])
+            with self.assertRaisesRegex(common.DevError, "workspace-start-installation-state-refused"):
+                cli.foreground_up(args, root, Connection())
+            self.assertEqual(calls, [("up", {"originalAfterRefusedUpgrade": True})])
+            args.watch = True
+            with self.assertRaisesRegex(common.DevError, "original-runtime-recovery-requires-startup-only"):
+                cli.foreground_up(args, root, Connection())
+            self.assertEqual(len(calls), 1)
+
     def test_untrusted_build_is_actionable_before_tools_or_backend_are_used(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

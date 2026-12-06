@@ -89,6 +89,8 @@ def parser() -> argparse.ArgumentParser:
             option(command)
         if name == "up":
             command.add_argument("--watch", action="store_true")
+            command.add_argument("--original-after-refused-upgrade", action="store_true",
+                                 help="start the verified original runtime for recovery")
             command.add_argument("--test-select", action="append", default=[], help="focused post-deploy cases in a test- workspace")
         if name == "purge":
             command.add_argument("--confirm-workspace", required=True)
@@ -147,6 +149,10 @@ def foreground_up(args, workspace: Path, connection) -> dict:
     from .foreground import lease
     require(not (workspace / "purged.json").exists(), "workspace-purged-create-new-workspace")
     approval = getattr(args, 'executable_approval', None)
+    original = getattr(args, "original_after_refused_upgrade", False)
+    if original:
+        require(not args.watch and args.project is None and args.tool_root is None and approval is None,
+                "original-runtime-recovery-requires-startup-only")
     if approval is not None:
         from .executable_approval import selection
         require(args.watch and args.project is not None, 'executable-approval-requires-watch-project')
@@ -164,7 +170,13 @@ def foreground_up(args, workspace: Path, connection) -> dict:
         try:
             with state.lock(workspace):
                 start_dispatched = True
-                ready = connection.call("up", {}, timeout=MAX_START_SECONDS + 15)
+                try:
+                    ready = connection.call("up", {"originalAfterRefusedUpgrade": True} if original else {},
+                                            timeout=MAX_START_SECONDS + 15)
+                except DevError as error:
+                    if error.code == "workspace-start-installation-state-refused" and not error.uncertain:
+                        start_dispatched = False
+                    raise
             emit({"event": "ready", "workspace": args.workspace, "result": ready})
             if args.watch:
                 return watch(workspace, connection, args.project, args.tool_root,

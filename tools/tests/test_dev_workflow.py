@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.dev_workflow import common, paths, process, protocol, snapshot, state
+from tools.dev_workflow import assets, common, paths, process, protocol, snapshot, state
 
 
 class Documents(unittest.TestCase):
@@ -75,6 +75,37 @@ class Documents(unittest.TestCase):
         with self.assertRaises(common.DevError) as result:
             protocol.result(protocol.response(request, {}, code="transport-lost", uncertain=True), request)
         self.assertTrue(result.exception.uncertain)
+
+
+class RuntimeInstallOptions(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+        self.verifier_digest = "sha256:" + "a" * 64
+        self.inputs = {
+            "schemaVersion": "latent.dev.install-inputs.v1", "version": "0.1.0-test.2",
+            "releaseDirectory": str(self.root / "release"), "publisherPolicy": str(self.root / "policy.json"),
+            "trustedRoot": str(self.root / "roots.jsonl"), "verifier": str(self.root / "gh"),
+            "verifierSha256": self.verifier_digest, "port": 18080, "profile": "local-experimental-v1",
+            "allowCandidate": False, "consent": True,
+        }
+
+    def test_explicit_upgrade_and_resume_survive_the_offline_transfer(self):
+        options = {"upgrade": True, "resume": True, "approveCompilerSha256": "b" * 64}
+        with (patch.object(assets, "transfer", return_value={"directory": "/workspace/bundle"}),
+              patch.object(paths, "digest_file", return_value=(self.verifier_digest, 1))):
+            ordinary = assets.install_inputs(object(), self.inputs)
+            upgraded = assets.install_inputs(object(), {**self.inputs, **options})
+        self.assertEqual(upgraded, {**ordinary, **options})
+
+    def test_invalid_upgrade_controls_are_rejected_before_backend_transfer(self):
+        for options in ({"upgrade": "true"}, {"resume": 1}, {"approveCompilerSha256": "a" * 64},
+                        {"upgrade": True, "approveCompilerSha256": "invalid"}):
+            with self.subTest(options=options), patch.object(assets, "transfer") as transfer:
+                with self.assertRaises(common.DevError):
+                    assets.install_inputs(object(), {**self.inputs, **options})
+                transfer.assert_not_called()
 
 
 class BundleCachePublication(unittest.TestCase):

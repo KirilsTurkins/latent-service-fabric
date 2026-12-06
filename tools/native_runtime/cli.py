@@ -93,12 +93,8 @@ def dispatch(arguments: argparse.Namespace) -> dict:
         with ExitStack() as stack:
             stack.enter_context(files.lock(layout.prefix / "install.lock"))
             running = stack.enter_context(files.lock(layout.prefix / "run.lock", timeout=0))
-            if not arguments.original_after_refused_upgrade:
-                require(not os.path.lexists(layout.transaction), "finish-interrupted-installation-before-running")
-            state = lifecycle.read_state(layout)
-            require(state is not None and state["status"] == "installed", "installed-runtime-required")
-            if arguments.original_after_refused_upgrade:
-                lifecycle.require_refused_upgrade_predecessor(layout, state, identity)
+            lifecycle.require_local_start(layout, identity,
+                                          original_after_refused_upgrade=arguments.original_after_refused_upgrade)
             checks.preflight(layout)
             executable = str(checks.current(layout) / "bin" / "latentd")
             os.set_inheritable(running, True)

@@ -46,19 +46,22 @@ def client(root: Path, *, deadline: float | None = None, runtime_root: Path | No
 def install(root: Path, arguments: dict) -> dict:
     from tools.native_runtime import lifecycle, verify
     from tools.native_runtime.layout import Layout
+    from .assets import INSTALL_OPTIONS, install_options
+
     members(arguments, {"releaseDirectory", "version", "publisherPolicy", "trustedRoot", "verifier",
-                        "profile", "allowCandidate", "consent", "port"}, {"trustPolicy", "resume"})
+                        "profile", "allowCandidate", "consent", "port"}, {"trustPolicy"} | INSTALL_OPTIONS)
     require(arguments["consent"] is True, "explicit-runtime-install-consent-required")
     require(arguments["profile"] in {"local-experimental-v1", "external-capsule-v1"}, "explicit-node-profile-required")
-    require(type(arguments.get("resume", False)) is bool, "explicit-installer-resume-required")
+    options = install_options(arguments)
     require(Path("/usr/bin/python3").is_file(), "native-installer-system-python-required")
     trust = verify.PublisherTrust(Path(arguments["publisherPolicy"]), Path(arguments["trustedRoot"]),
                                   Path(arguments["verifier"]), arguments["allowCandidate"])
     with verify.release(Path(arguments["releaseDirectory"]), arguments["version"], trust) as release:
         return lifecycle.install(Layout.local(root / "runtime"), release, profile=arguments["profile"],
             policy=Path(arguments["trustPolicy"]) if arguments.get("trustPolicy") else None,
-            port=arguments["port"], start=False, enable=False, upgrade=False, resume=arguments.get("resume", False),
-            acknowledge=arguments["profile"] == "local-experimental-v1", approved_compiler=None)
+            port=arguments["port"], start=False, enable=False, upgrade=options.get("upgrade", False),
+            resume=options.get("resume", False), acknowledge=arguments["profile"] == "local-experimental-v1",
+            approved_compiler=options.get("approveCompilerSha256"))
 
 
 def sync(root: Path, arguments: dict) -> dict:
@@ -228,10 +231,13 @@ def dispatch(request: dict) -> dict:
         return result
     if operation in {"status", "logs", "down", "up"}:
         from . import service
-        members(arguments, set())
         if operation == "up":
+            members(arguments, set(), {"originalAfterRefusedUpgrade"})
+            original = arguments.get("originalAfterRefusedUpgrade", False)
+            require(type(original) is bool, "explicit-original-runtime-recovery-required")
             with state.lock(root):
-                return service.start(root, Path(sys.argv[0]).absolute())
+                return service.start(root, Path(sys.argv[0]).absolute(), original_after_refused_upgrade=original)
+        members(arguments, set())
         if operation == "down":
             build_control.stop(root)
             from .local_service_fixture import CHILD
@@ -352,7 +358,9 @@ def main() -> int:
     from tools.native_runtime.common import InstallError
     if len(sys.argv) >= 2 and sys.argv[1] == "supervise":
         from .service import supervise
-        return supervise(Path(sys.argv[2]))
+        options = sys.argv[3:]
+        require(len(sys.argv) >= 3 and options in ([], ["--original-after-refused-upgrade"]), "supervisor-arguments-invalid")
+        return supervise(Path(sys.argv[2]), original_after_refused_upgrade=bool(options))
     if len(sys.argv) == 2 and sys.argv[1] in {"create-user", "user-status", "remove-user"}:
         from .guest_users import main as users
         return users(sys.argv[1])
