@@ -23,6 +23,10 @@ on:
       - 'tools/fixtures/dotnet-mailkit-host-name/**'
       - 'tools/fixtures/dotnet-managed-socket/**'
       - 'tools/dotnet_managed_socket_workload.py'
+      - 'tools/dotnet_socket_tenant_recovery.py'
+      - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/dotnet_resource_runtime_fixture.py'
+      - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
       - 'tools/qualify_dotnet_mailkit_host.py'
       - 'tools/dotnet_mailkit_message_peer.py'
@@ -51,6 +55,10 @@ on:
       - 'tools/fixtures/dotnet-mailkit-host-name/**'
       - 'tools/fixtures/dotnet-managed-socket/**'
       - 'tools/dotnet_managed_socket_workload.py'
+      - 'tools/dotnet_socket_tenant_recovery.py'
+      - 'tools/socket_client_tenant_recovery.py'
+      - 'tools/dotnet_resource_runtime_fixture.py'
+      - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
       - 'tools/qualify_dotnet_mailkit_host.py'
       - 'tools/dotnet_mailkit_message_peer.py'
@@ -168,6 +176,9 @@ jobs:
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json
             ${{ runner.temp }}/dotnet-managed-socket/qualification.json
+            ${{ runner.temp }}/dotnet-managed-socket/foreign-resource/capture.json
+            ${{ runner.temp }}/dotnet-managed-socket/foreign-resource/authoring/BUILD-*.json
+            ${{ runner.temp }}/dotnet-managed-socket/foreign-preparation/*.json
             ${{ runner.temp }}/dotnet-managed-socket/authoring/BUILD-*.json
             ${{ runner.temp }}/dotnet-managed-socket/authoring/runtime-profile.json
             ${{ runner.temp }}/dotnet-managed-socket/authoring/surface.json

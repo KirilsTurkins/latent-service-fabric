@@ -20,6 +20,7 @@ if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import dotnet_dependency_authoring, dotnet_managed_socket_workload as managed_socket
+from tools import dotnet_socket_tenant_recovery as recovery
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.c_thread_runtime_node import usage
@@ -193,7 +194,9 @@ def stock_exchange(dotnet, binary):
     return dict(results['buffered'], entryPoints=results)
 
 
-def run(artifact, native, output, stock, *, managed=False):
+def run(artifact, native, output, stock, *, managed=False, recovery_artifact=None):
+    if recovery_artifact is not None and not managed:
+        raise ValueError('The resource recovery workload requires the managed TCP profile')
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
@@ -209,13 +212,15 @@ def run(artifact, native, output, stock, *, managed=False):
     with ExitStack() as owners:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='mailkit-signed-')))
         signed = work / 'signed'
-        subprocess.run([native / 'capsule_authoring', 'demo-sign', signed, artifact], check=True,
-                       capture_output=True, timeout=90)
+        signing = (['fixture-sign-client-and-recovery', signed, artifact, recovery_artifact] if recovery_artifact
+                   else ['demo-sign', signed, artifact])
+        subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=90)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         peers[0].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
-                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed)
+                           nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed,
+                           configure_secondary=recovery.configure if recovery_artifact else None)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -226,6 +231,10 @@ def run(artifact, native, output, stock, *, managed=False):
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'], 'mailkit-signed-source')
         prepare_release(client, publication, 'examples', component['sha256'], output)
+        secondary = None
+        if recovery_artifact is not None:
+            secondary = recovery.ManagedResource(client, node, work, output, signed, recovery_artifact,
+                                                 {'component': component['sha256'], 'publication': publication})
         clock, seed = clock_and_seed_grants(client, node, publication, service, clock_policy='mailkit-clock')
         operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
                                    'mailkit-destination', nonblocking=True, byte_ceiling=65536)
@@ -307,16 +316,26 @@ def run(artifact, native, output, stock, *, managed=False):
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
+            if secondary is not None and label == 'context':
+                secondary.run(peers, 'after-original-callback', 'parallel')
+                secondary.run(peers, 'trap-before-fresh-mail', 'trap')
         operator.revoke()
         revoked = call(client, target, 'greeting', 'greet', [str(endpoints[0]['port'])], 'mailkit-revoked')
         require_denied_before_guest(revoked)
         require(not select.select(peers, [], [], 0)[0], 'mailkit-no-revoked-contact')
+        foreign = None
+        if secondary is not None:
+            secondary.run(peers, 'after-original-revocation', 'clear')
+            secondary.run(peers, 'fresh-after-disposed-timer', 'fresh')
+            foreign = secondary.finish()
         audit_cleanup_ready(client)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
     result = {'component': component['sha256'], 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
               'revokedGrant': 'permission-denied', 'cleanShutdown': True}
+    if foreign is not None:
+        result['foreignRecovery'] = foreign
     if managed:
         result.update(missingActivationGrant='permission-denied', runtimeProfile=MANAGED_SOCKET_PROFILE,
                       surface=sorted(declarations))
@@ -338,7 +357,8 @@ def main():
                  stock_exchange(dotnet, binary))
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                          'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools, offline=True)
-        result = run(artifact, args.native, output, stock, managed=args.managed)
+        secondary = recovery.build_resource(output / 'foreign-resource', args.tools, args.native) if args.managed else None
+        result = run(artifact, args.native, output, stock, managed=args.managed, recovery_artifact=secondary)
     write_json(output / 'qualification.json', dict(result, packages=packages, stock=stock))
     print(f'Passed {profile} stock and signed workload, grant lifecycle and physical owner cleanup.')
 
