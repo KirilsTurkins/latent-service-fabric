@@ -89,17 +89,46 @@ def inputs(language="rust"):
     return selected
 
 
+def guide_steps(article: str) -> list[str]:
+    """Collect one executable Bash block from each numbered tutorial step."""
+    steps = []
+    section = None
+    language = None
+    body = []
+    for line in article.splitlines(keepends=True):
+        marker = line.rstrip("\r\n")
+        if language is not None:
+            if marker == "```":
+                if language == "bash" and section is not None:
+                    section.append("".join(body))
+                language = None
+            else:
+                body.append(line)
+        elif marker.startswith("```"):
+            language = marker[3:]
+            body = []
+        elif marker.startswith("## "):
+            numbered = re.fullmatch(r"## ([0-9]+)\. .+", marker)
+            section = None
+            if numbered:
+                if int(numbered[1]) != len(steps) + 1:
+                    raise ValueError("review the authoring guide step order")
+                section = []
+                steps.append(section)
+    if language is not None or len(steps) != 6 or any(len(step) != 1 for step in steps):
+        raise ValueError("review the authoring guide execution steps")
+    return [step[0] for step in steps]
+
+
 def guide(output: Path, environment: dict[str, str], language="rust"):
-    """Execute only the reviewed guide's six printed Bash steps with built tools."""
+    """Execute the six printed tutorial steps with the built tools."""
     output = fresh(output)
     source = ROOT / f"docs/component-development/{language}-authoring.md"
     before = source.read_bytes()
     # The Java guide also documents the bounded activation compiler profiles.
     if len(before) > (65536 if language == "java" else 32768):
         raise ValueError("authoring guide byte limit")
-    blocks = re.findall(r"^```bash\n(.*?)^```$", before.decode().replace("\r\n", "\n"), re.M | re.S)
-    if len(blocks) != 6:
-        raise ValueError("review the authoring guide execution steps")
+    blocks = guide_steps(before.decode().replace("\r\n", "\n"))
     script = output / "guide.sh"
     script.write_text("\n".join(blocks), encoding="utf-8")
     projects = output / "projects"
