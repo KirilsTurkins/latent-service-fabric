@@ -5,6 +5,7 @@ This produces a source-bound library candidate, never a qualified JS runtime.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import platform
 import shlex
 from pathlib import Path, PurePosixPath
@@ -12,6 +13,7 @@ import shutil
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.request
 
 from tools.build_observation import build_environment
@@ -33,24 +35,49 @@ MAX_EXTRACTED = 8*1024**3
 MAX_MEMBERS = 750000
 
 
+def transient_source_error(error):
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in {408, 429, 500, 502, 503, 504}
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    return isinstance(error, (TimeoutError, ConnectionError, http.client.IncompleteRead))
+
+
 def acquire(target: Path, source: dict, deadline: float) -> dict:
-    """Retain original bytes, enforcing the pin while streaming, before use."""
-    remaining = min(600, deadline-time.monotonic())
-    if remaining <= 0:
+    """Authenticate one complete response within the shared acquisition deadline."""
+    expires = min(deadline, time.monotonic() + 600)
+    if time.monotonic() >= expires:
         raise ValueError('promise-library-acquisition-deadline')
-    digest, count, expires = hashlib.sha256(), 0, time.monotonic()+remaining
-    with urllib.request.urlopen(source['url'], timeout=min(60, remaining)) as response, target.open('xb') as output:
-        if not response.geturl().startswith('https://'):
-            raise ValueError('promise-library-source-requires-https')
-        while chunk := response.read(1024*1024):
-            count += len(chunk)
-            if count > source['bytes'] or time.monotonic() >= expires:
-                raise ValueError('promise-library-acquisition-bound')
-            digest.update(chunk); output.write(chunk)
-    actual = {'bytes': count, 'sha256': digest.hexdigest()}
-    if actual != {key: source[key] for key in actual}:
-        raise ValueError('promise-library-upstream-pin-differs')
-    return actual
+    with target.open('xb') as output:
+        for attempt in range(3):
+            remaining = expires - time.monotonic()
+            if remaining <= 0:
+                raise ValueError('promise-library-acquisition-deadline')
+            digest = hashlib.sha256()
+            count = 0
+            output.seek(0)
+            output.truncate()
+            try:
+                with urllib.request.urlopen(source['url'], timeout=min(60, remaining)) as response:
+                    if not response.geturl().startswith('https://'):
+                        raise ValueError('promise-library-source-requires-https')
+                    while chunk := response.read(1024 * 1024):
+                        count += len(chunk)
+                        if count > source['bytes'] or time.monotonic() >= expires:
+                            raise ValueError('promise-library-acquisition-bound')
+                        digest.update(chunk)
+                        output.write(chunk)
+            except (OSError, http.client.IncompleteRead) as error:
+                if attempt == 2 or not transient_source_error(error):
+                    raise
+                print(f'{target.name}: retrying after {type(error).__name__} at {count} bytes',
+                      file=sys.stderr, flush=True)
+                time.sleep(min(2 ** attempt, max(0, expires - time.monotonic())))
+                continue
+            actual = {'bytes': count, 'sha256': digest.hexdigest()}
+            if actual != {key: source[key] for key in actual}:
+                raise ValueError('promise-library-upstream-pin-differs')
+            return actual
 
 
 def extract(archive: Path, target: Path, prefix: str, *, deadline: float) -> Path:
