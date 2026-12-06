@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "http-upload.h"
+#include "socket-select.h"
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    if (argc != 3 || !strchr("SVWZ", argv[1][0]) || argv[1][1]) return 2;
+    if (argv[1][0] == 'S') {
+        const char *reason = socket_selection(argv[2]);
+        puts(reason ? reason : "fast-then-held-and-eof");
+        return reason ? 1 : 0;
+    }
+    struct upload_result result = http_upload(argv[2], argv[1][0] != 'W', argv[1][0] == 'Z');
+    printf("curl-%d/http-%ld/supplied-%zu/resumed-%d\n",
+           (int)result.code, result.status, result.supplied, result.resumed);
+    return 0;
+}

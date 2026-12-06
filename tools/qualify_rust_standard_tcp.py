@@ -20,14 +20,15 @@ from tools.rust_capsule_project import ROOT, create, digest, fresh, read_file, r
 FIXTURE = ROOT / 'tools/fixtures/rust-standard-tcp'
 
 
-def build_project(work, output, native, rust_bin, std):
+def build_project(work, output, native, rust_bin, std, *, nonblocking=False):
     package = 'outside-tcp-' + secrets.token_hex(8)
     outside = work / 'network-library'
     (outside / 'src').mkdir(parents=True)
     (outside / 'Cargo.toml').write_text(f'[package]\nname = "{package}"\nversion = "1.0.0"\nedition = "2021"\n')
     source = read_file(FIXTURE / 'lib.rs')
     (outside / 'src/lib.rs').write_bytes(source)
-    app = create(work / 'project', 'greeting', name='rust-tcp-client', runtime_profile=rust_standard_logging_inputs.TCP)
+    profile = rust_standard_logging_inputs.TCP_NONBLOCKING if nonblocking else rust_standard_logging_inputs.TCP
+    app = create(work / 'project', 'greeting', name='rust-tcp-client', runtime_profile=profile)
     entry = app / 'src/lib.rs'
     raw = entry.read_text()
     marker = '    let name = name.trim();'
@@ -62,8 +63,22 @@ def build_project(work, output, native, rust_bin, std):
                       'candidate': candidate_digest, 'original': selection[0]['original']}
 
 
+def qualify(output, native, rust_bin, std, identity, *, nonblocking=False):
+    from tools.rust_standard_tcp_node import reference, run
+    with tempfile.TemporaryDirectory(prefix='lsf-rust-tcp-app-') as tmp:
+        work = Path(tmp)
+        artifact, library = build_project(work, output, native, rust_bin, std, nonblocking=nonblocking)
+        comparison = reference(work, rust_bin, library, nonblocking=nonblocking)
+        result = run(artifact, native, output, nonblocking=nonblocking)
+    write_json(output / 'qualified.json', {**result, 'library': library, 'nativeReference': comparison,
+                                           'sysroot': identity})
+    print(f"Passed {len(result['cases'])} signed Rust TCP cases.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--include-nonblocking', action='store_true',
+                        help='Also exercise the explicitly granted companion with the same standard library')
     parser.add_argument('--source-archive', type=Path, help='Use a local copy of the pinned Rust source archive')
     for name in ('rust-bin', 'native', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
@@ -75,15 +90,10 @@ def main():
         archive = output / 'rust-src-1.97.1.tar.xz'
         source_archive(archive)
     prepared = rust_standard_sysroot_build.build(archive, output / 'std', args.rust_bin, tcp=True)
-    from tools.rust_standard_tcp_node import reference, run
-    with tempfile.TemporaryDirectory(prefix='lsf-rust-tcp-app-') as tmp:
-        work = Path(tmp)
-        artifact, library = build_project(work, output, args.native, args.rust_bin, output / 'std')
-        comparison = reference(work, args.rust_bin, library)
-        result = run(artifact, args.native, output)
-    write_json(output / 'qualified.json', {**result, 'library': library, 'nativeReference': comparison,
-                                           'sysroot': prepared['identity']})
-    print(f"Passed {len(result['cases'])} signed Rust TCP cases.")
+    qualify(output, args.native, args.rust_bin, output / 'std', prepared['identity'])
+    if args.include_nonblocking:
+        extra = fresh(output / 'nonblocking')
+        qualify(extra, args.native, args.rust_bin, output / 'std', prepared['identity'], nonblocking=True)
 
 
 if __name__ == '__main__':

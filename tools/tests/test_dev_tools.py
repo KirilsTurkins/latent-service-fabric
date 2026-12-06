@@ -555,7 +555,7 @@ class DotnetRuntimeDistribution(unittest.TestCase):
             (source / name).write_bytes(name.encode())
         return source
 
-    def test_all_three_adapters_survive_actual_distribution_pack_and_private_unpack(self):
+    def test_runtime_adapters_survive_actual_distribution_pack_and_private_unpack(self):
         from tools.dev_managed_distribution import pack, retain_dotnet_support
         from tools.dev_managed_tools import unpack
         from tools.dotnet_guest.runtime import ADAPTERS
@@ -576,6 +576,7 @@ class DotnetRuntimeDistribution(unittest.TestCase):
             self.assertIn("tools/component-composer/input", {row["path"] for row in record["files"]})
             self.assertEqual((target / "tools/component-composer/input").read_bytes(), b"component-composer")
             self.assertEqual(ADAPTERS, {
+                "socket": ("dotnet-socket-runtime", "socket-runtime.wasm"),
                 "closed": ("dotnet-closed-runtime", "runtime.wasm"),
                 "runtime": ("dotnet-activation-runtime", "activation-runtime.wasm"),
                 "http": ("dotnet-http-runtime", "http-runtime.wasm"),

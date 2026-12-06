@@ -33,6 +33,42 @@ class PromiseLibraryInputs(unittest.TestCase):
                             owner.acquire(path, pin, time.monotonic()+10)
                         self.assertTrue(path.exists())
 
+    def test_partial_timeout_restarts_with_an_empty_file_and_a_new_digest(self):
+        class Interrupted(Response):
+            def read(self, size):
+                if self.tell():
+                    raise TimeoutError('stalled during response')
+                return super().read(3)
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'source.archive'
+            source = {'url': 'https://fixture.invalid/source', 'bytes': 8,
+                      'sha256': hashlib.sha256(b'original').hexdigest()}
+            with patch.object(owner.urllib.request, 'urlopen', side_effect=[
+                    Interrupted(b'bad'), Response(b'original')]) as network, patch.object(owner.time, 'sleep'):
+                self.assertEqual(owner.acquire(target, source, time.monotonic() + 60)['sha256'], source['sha256'])
+            self.assertEqual(network.call_count, 2)
+            self.assertEqual(target.read_bytes(), b'original')
+
+    def test_retries_are_bounded_and_permanent_failures_stop_after_one_response(self):
+        from urllib.error import HTTPError
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = {'url': 'https://fixture.invalid/source', 'bytes': 8,
+                      'sha256': hashlib.sha256(b'original').hexdigest()}
+            for code, attempts in ((404, 1), (503, 3)):
+                failure = HTTPError(source['url'], code, 'unavailable', {}, None)
+                with self.subTest(code=code), patch.object(owner.urllib.request, 'urlopen',
+                        side_effect=failure) as network, patch.object(owner.time, 'sleep'):
+                    with self.assertRaises(HTTPError):
+                        owner.acquire(root / str(code), source, time.monotonic() + 60)
+                    self.assertEqual(network.call_count, attempts)
+            with patch.object(owner.urllib.request, 'urlopen', return_value=Response(b'corrupt!')) as network:
+                with self.assertRaisesRegex(ValueError, 'upstream-pin-differs'):
+                    owner.acquire(root / 'corrupt', source, time.monotonic() + 60)
+                self.assertEqual(network.call_count, 1)
+
     def test_acquisition_expired_deadline_precedes_network_or_output(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(owner.urllib.request, 'urlopen') as network:
             target = Path(directory)/'source.archive'

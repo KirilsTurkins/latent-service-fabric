@@ -56,6 +56,15 @@ def original_compiler_parent(test, parent, *, historical_security=True):
     parent['timeout-minutes'] = 55
     test.assertEqual(parent.pop('permissions'), {'contents': 'read', 'actions': 'read'})
     steps = parent['steps']
+    # Verify both recovery steps and their failure conditions before rebuilding
+    # the original single pinned Rust setup for the historical comparison.
+    setup = [i for i, step in enumerate(steps) if step.get('id') == 'java_compiler_rustup']
+    test.assertEqual(len(setup), 1)
+    first, = setup
+    recovery = steps[first:first + 3]
+    test.assertEqual(signature(recovery),
+                     '592f46b88a3c6e18fe9998f4b020ca4658b7e773336fb29ec6614f3d0b1a6347')
+    steps[first:first + 3] = [{'uses': recovery[0]['uses']}]
     # Project the reviewed bounded replacement back to the historical action
     # only after authenticating its complete current command and authority.
     wasm = [step for step in steps if step.get('name') == 'Install the verified wasm-tools release asset']
@@ -205,12 +214,14 @@ class JavaScratchWiring(unittest.TestCase):
     def test_current_wasm_and_final_import_projection_rejects_changed_inputs(self):
         parent = model()['jobs']['compiler-component']
         for name in ('Install the verified wasm-tools release asset',
+                     'Isolate Rustup after setup failure',
+                     'Retry the pinned Rust toolchain in the isolated home',
                      'Prepare the Java final-import admission control',
                      'Refuse a test-signed unknown import and run the fresh valid tenant'):
             with self.subTest(name=name):
                 changed = copy.deepcopy(parent)
                 step = next(step for step in changed['steps'] if step.get('name') == name)
-                step['run'] += '\nchanged\n'
+                step['run'] = step.get('run', '') + '\nchanged\n'
                 with self.assertRaises(AssertionError):
                     original_compiler_parent(self, changed)
         changed = copy.deepcopy(parent)

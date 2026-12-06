@@ -1,5 +1,6 @@
 //! Host-selected compatibility checks. A profile supplies no execution grant.
 
+use latent_core::transaction_contract::RESULT_PAYLOAD_RETENTION;
 use latent_core::{BudgetProfile, HostAbiProfile, PHASE4_HOST_ABI_V1};
 
 use crate::{
@@ -58,6 +59,7 @@ impl ManifestValidationProfile {
         let transaction_import = capsule.imports.iter().any(|import| {
             import.contract.0.starts_with("latent:state/")
                 || import.contract.0.starts_with("latent:intents/")
+                || import.contract.0 == RESULT_PAYLOAD_RETENTION
         });
         if !self.transactional || (!state_requested && !transaction_import) {
             return Phase1ManifestValidator.validate_capsule(capsule);
@@ -70,11 +72,27 @@ impl ManifestValidationProfile {
         if !required_state {
             violations.push(violation("$.imports", "transaction-state-import-required"));
         }
+        if capsule
+            .imports
+            .iter()
+            .any(|import| import.contract.0 == RESULT_PAYLOAD_RETENTION)
+            && !capsule
+                .imports
+                .iter()
+                .any(|import| import.contract.0 == "latent:blob/blob@0.2.0" && !import.optional)
+        {
+            violations.push(violation("$.imports", "local-blob-import-required"));
+        }
         for (index, import) in capsule.imports.iter().enumerate() {
             // This supported HTTP ABI remains available for signature and value
             // preparation. Its presence never authorizes an immediate send.
             let recognized = PHASE4_HOST_ABI_V1.interface(&import.contract.0).is_some()
-                || import.contract.0 == "latent:http/client@0.2.0";
+                || matches!(
+                    import.contract.0.as_str(),
+                    "latent:http/client@0.2.0"
+                        | "latent:blob/blob@0.2.0"
+                        | RESULT_PAYLOAD_RETENTION
+                );
             if import.optional || !recognized {
                 violations.push(violation(
                     &format!("$.imports[{index}]"),

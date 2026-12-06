@@ -20,8 +20,9 @@ from tools import c_thread_runtime_fixture, c_thread_runtime_node, guest_runtime
 from tools import outbound_stream_operator as stream
 from tools.build_process_signals import owned_cancellation
 from tools.c_guest import standard_facilities
-from tools.c_guest.threading import PROFILE as THREADING
+from tools.c_guest.threading import LARGE_LIBRARY_PROFILE, PROFILE as THREADING
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.java_http_release_preparation import prepare
 from tools.guest_runtime_profiles import profiles
 from tools.dev_workflow.client import Client as ProtectedClient
 from tools.phase2_operator_process import require, stopped_record, write_json
@@ -38,7 +39,7 @@ SERVICE = 'examples/my-greeting'
 
 
 def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
-                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=()):
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=(), threading_profile=THREADING):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -48,7 +49,12 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
     guest_runtime_grants.configure(settings, ['greeting'], 'c')
     c_standard_logging_probe.configure(settings)
     settings['audit']['queuedOperations'] = 64
-    settings.setdefault('engine', {})['threadingProfile'] = THREADING
+    settings.setdefault('engine', {})['threadingProfile'] = threading_profile
+    if threading_profile == LARGE_LIBRARY_PROFILE:
+        # Fund one 96 MiB verification and both bounded 8 MiB inputs in
+        # this two-entry fixture. The engine still reserves the real bytes.
+        settings['cache']['sourceBytes'] = (96 + 2 * 8) * 1024 * 1024
+        settings['execution']['maximumWallTimeMillis'] = 15000
     providers['activationRuntime'] = {
         'identity': {'id': 'c-activation', 'service': 'c-runtime-host', 'tenant': 'examples', 'epoch': 1},
         'limits': dict(c_thread_runtime_fixture.LIMITS), 'nativeThreads': True}
@@ -70,7 +76,8 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
                 'resolution': (named_resolvers or {}).get(destination['host'],
                     {'kind': 'static', 'addresses': ['127.0.0.1']})}
                 for destination in (endpoint, *additional_endpoints)],
-                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+                'limits': {'maximumTransferBytes': 16384, 'idleTimeoutMillis': 2000,
+                           'absoluteTimeoutMillis': 10000 if threading_profile == LARGE_LIBRARY_PROFILE else 5000}}},
         'bindings': [{'name': 'c-tcp', 'tenant': 'examples', 'consumerService': consumer_service,
             'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     stream.prepare_configuration(base, record, prepared, binary, development_profile=True)
@@ -189,6 +196,7 @@ def execute(artifact, native, output, *, nonblocking=False):
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'c-stream-signed-publication')
+        preparation = prepare(client, publication, 'examples', component['sha256'], output)
         descriptors = {d['capability']: d for d in node.startup_record['providers']}
         grants = runtime_grants(client, node, descriptors, publication)
         target = deploy(client, artifact / 'deployment.json', publication, grants=grants)
@@ -257,7 +265,8 @@ def execute(artifact, native, output, *, nonblocking=False):
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'c-stream-clean-stop')
-    return {'status': 'passed', 'component': component, 'publication': publication, 'httpPolicy': decisions,
+    return {'status': 'passed', 'component': component, 'publication': publication, 'preparation': preparation,
+            'httpPolicy': decisions,
             'cases': cases, 'allowedContacts': sum(case['contacts'] for case in cases), 'alternateContacts': 0, 'cleanShutdown': True}
 
 

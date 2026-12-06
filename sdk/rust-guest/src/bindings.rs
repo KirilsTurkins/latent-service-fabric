@@ -12,6 +12,8 @@ pub use latent::secrets::reader as secrets;
 pub use latent::service::invoke as service;
 pub use latent::telemetry::custom as metrics;
 use latent_component_bindings::blob_guest::latent;
+#[cfg(feature = "standard-tcp-nonblocking")]
+pub use latent_standard_network::nonblocking;
 #[cfg(feature = "standard-tcp")]
 pub use latent_standard_network::streams;
 

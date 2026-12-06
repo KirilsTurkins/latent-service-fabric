@@ -1,0 +1,6 @@
+package latent:rust-standard-network@0.1.0;
+
+world nonblocking-client {
+    import latent:network/streams@0.1.0;
+    import latent:network-nonblocking/streams@0.2.0;
+}

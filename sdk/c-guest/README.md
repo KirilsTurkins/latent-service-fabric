@@ -187,9 +187,17 @@ descriptor wait timeouts, including zero-time polling, are refused because the
 provider's timeout result does not distinguish observation expiry from expiry
 of the original connection or activation. Concurrent use or close of a busy
 descriptor is refused. Exceptional descriptor sets, descriptor `poll`, nonblocking mode,
-socket option changes, local bind, IPv6 and unsupported message flags are refused;
+local bind, IPv6 and unsupported message flags are refused;
 `SO_TYPE` is observable, with output truncated to the supplied buffer length,
 and TLS is not supplied by this profile.
+The installed TCP provider enables `TCP_NODELAY` before exposing a connection.
+The C adapter reports the enabled value, accepts requests to enable it and returns
+`ENOTSUP` for requests to disable it. The nonblocking headers declare
+`SO_REUSEADDR` and `SO_SNDTIMEO` for portable clients. Requests for either
+return `ENOTSUP`. C sources can compile a local-address alternative using
+`sockaddr_un.sun_path` within the pinned target's existing structure size.
+Opening an `AF_UNIX` socket fails before any host operation.
+
 `SO_RCVTIMEO` can be named by selected source, but `setsockopt` returns
 `ENOTSUP` for it, including a zero value. Libraries that ignore this error do
 not receive their requested socket deadline; use only their untimed mode with
@@ -256,6 +264,21 @@ stream error indicator and returns zero items with `EBADF`. Socket reads use
 the same partial-transfer, readiness and descriptor limits as `readv`.
 The signed controls exercise a closed standard input and two fresh TCP
 exchanges, including a read through wasi-libc's own vector ABI.
+
+### Published hiredis client
+
+Two independently captured application libraries use hiredis 1.5.1 through
+its ordinary synchronous API. Both call `redisConnectWithTimeout` and
+`redisCommand` over numeric IPv4 TCP. A binary ECHO, successful SET, server
+error, lost reply, empty reply, truncated frame and fresh connection produced
+the same outcomes in a native executable and a signed capsule. When the peer
+accepted SET and closed before replying, it received one SET and hiredis returned
+`REDIS_ERR_EOF`. Applications need a protocol-specific way to determine
+whether a write took effect before deciding to retry.
+
+Run `tools/qualify_c_hiredis.py --help` for the archive, pinned compiler tools
+and installed node binaries used by the shared C qualification.
+[Captured source, outcomes and signed measurements](../../docs/testing/evidence/c-hiredis-standard-client-2026-12-06.json).
 
 ## Optional closed signal and jump declarations
 

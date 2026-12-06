@@ -1,0 +1,141 @@
+"""Observe the unmodified SMTP client on native and signed sockets with one local peer."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os
+import select
+import shutil
+import socket
+import subprocess
+
+from tools.build_observation import build_environment
+from tools.phase2_operator_process import require
+from tools.phase3_resource_identity import file_identity
+from tools.rust_capsule_project import fresh
+
+CASES = (('accepted', 'accepted'), ('recipient-refused', 'rejected'),
+         ('lost-final-reply', 'lost'), ('fresh-delivery', 'accepted'))
+TLS_MESSAGE = b'Subject: ordinary client\r\n\r\nmessage\r\n'
+TLS_CASES = (
+    ('tls12', 'accepted', '2', 'valid'), ('tls13', 'accepted', '3', 'valid'),
+    ('not-offered', 'not-offered', '3', 'valid'), ('refused', 'refused', '3', 'valid'),
+    ('wrong-name', 'trust-refused', '3', 'wrong'), ('lost-after-data', 'response-lost', '3', 'valid'),
+    ('fresh', 'accepted', '3', 'valid'),
+)
+
+EXPECTED = {'accepted': {'ok': '250'}, 'rejected': {'err': 'permanent error (550): recipient refused'},
+            'lost': {'err': 'response error: incomplete response'}}
+
+
+def exchange(peers, disposition):
+    require(disposition in EXPECTED and select.select(peers, [], [], 10)[0] == [peers[0]],
+            'rust-smtp-authorized-peer')
+    connection, _ = peers[0].accept()
+    commands = []
+    with connection, connection.makefile('rb') as wire:
+        connection.settimeout(4)
+
+        def expect(text):
+            require(wire.readline(512) == text.encode('ascii') + b'\r\n', 'rust-smtp-command-' + text[:20])
+            commands.append(text)
+
+        connection.sendall(b'220 mx.example.test ESMTP\r\n')
+        expect('EHLO [127.0.0.1]')
+        connection.sendall(b'250 mx.example.test\r\n')
+        expect('MAIL FROM:<sender@example.test>')
+        connection.sendall(b'250 accepted\r\n')
+        expect('RCPT TO:<recipient@example.test>')
+        if disposition == 'rejected':
+            connection.sendall(b'550 recipient refused\r\n')
+        else:
+            connection.sendall(b'250 accepted\r\n')
+            expect('DATA')
+            connection.sendall(b'354 send DATA\r\n')
+            for line in ('Subject: ordinary client', '', '...message', '.'):
+                expect(line)
+            if disposition == 'accepted':
+                connection.sendall(b'250 enqueued\r\n')
+        if disposition != 'lost':
+            expect('QUIT')
+            connection.sendall(b'221 closing\r\n')
+    return {'commands': commands, 'deliveries': int(disposition != 'rejected'),
+            'confirmed': disposition == 'accepted'}
+
+
+def stock_tls_cases(binary, materials):
+    from tools.c_libcurl_starttls import session
+    rows = []
+    with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(max_workers=1) as pool:
+        for label, mode, version, material in TLS_CASES:
+            pending = pool.submit(session, [listener], mode, version, materials[material],
+                                  greeting=b'EHLO [127.0.0.1]', message=TLS_MESSAGE)
+            result = subprocess.run([binary, str(listener.getsockname()[1])], capture_output=True, timeout=16, check=True)
+            kind, _, value = result.stdout.decode('utf-8').strip().partition(':')
+            peer = pending.result(timeout=12)
+            require(kind == ('ok' if mode == 'accepted' else 'err') and (value == '250' if kind == 'ok' else bool(value))
+                    and peer['dataCommitted'] == (mode in ('accepted', 'response-lost'))
+                    and peer['replyAfterCommit'] == (mode == 'accepted')
+                    and not select.select([listener], [], [], 0.1)[0], 'rust-starttls-stock-result-' + label)
+            if mode == 'trust-refused':
+                require('not valid for name "mail.sdk.test"' in value, 'rust-starttls-certificate-identity')
+            rows.append({'case': label, 'value': {kind: value}, 'peer': peer})
+    return rows
+
+
+def tls_materials(directory):
+    from tools.run_oci_registry_tests import tls_certificates
+    valid, wrong = directory / 'valid', directory / 'wrong'
+    valid.mkdir(mode=0o700)
+    wrong.mkdir(mode=0o700)
+    tls_certificates(valid, dns_names=('mail.sdk.test',))
+    tls_certificates(wrong, dns_names=('wrong.sdk.test',), authority=valid)
+    return {'valid': valid, 'wrong': wrong}
+
+
+def stock(work: Path, application: Path, outside: Path, package: str, cargo: Path, *,
+          cache: Path, target: Path, tls=None, diagnostics: Path | None = None):
+    from tools.rust_capsule_build import Commands
+
+    work.mkdir(mode=0o700)
+    project = work / 'source'
+    project.mkdir()
+    for name in ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'):
+        shutil.copyfile(application / name, project / name)
+    for name in ('src', 'wit', 'vendor'):
+        shutil.copytree(application / name, project / name)
+    shutil.copytree(outside, work / 'outside-developer-library')
+    binary_source = project / 'src/bin/smtp-reference.rs'
+    binary_source.parent.mkdir()
+    binary_source.write_text(
+        'fn main() {\n    let port = std::env::args().nth(1).unwrap().parse::<u16>().unwrap();\n'
+        '    match ' + package.replace('-', '_') + '::submit(port) {\n'
+        '        Ok(code) => println!("ok:{code}"),\n'
+        '        Err(reason) => println!("err:{reason}"),\n    }\n}\n', encoding='utf-8')
+    toolchain = cargo.parent.resolve(strict=True)
+    env = build_environment(work)
+    # Cargo invokes rustc from PATH by default. A rustup proxy can try to install
+    # guest components while native dependency build scripts run concurrently.
+    env.update(CARGO_HOME=str(cache), CARGO_INCREMENTAL='0', CARGO_TARGET_DIR=str(target),
+               RUSTC=str(toolchain / 'rustc'), RUSTDOC=str(toolchain / 'rustdoc'), RUSTUP_AUTO_INSTALL='0',
+               PATH=os.pathsep.join((str(toolchain), env['PATH'])))
+    commands = Commands(project, fresh(diagnostics) if diagnostics is not None else work, env)
+    commands.run('stock-fetch', cargo, 'fetch', '--locked', '--target', 'x86_64-unknown-linux-gnu')
+    commands.run('stock-build', cargo, 'build', '--locked', '--offline', '--release', '--bin', 'smtp-reference')
+    require((application / 'Cargo.lock').read_bytes() == (project / 'Cargo.lock').read_bytes()
+            and (outside / 'src/lib.rs').read_bytes() == (work / 'outside-developer-library/src/lib.rs').read_bytes(),
+            'rust-smtp-stock-original-inputs')
+    binary = target / 'release/smtp-reference'
+    if tls is not None:
+        rows = stock_tls_cases(binary, tls)
+    else:
+        rows = []
+        with socket.create_server(('127.0.0.1', 0), backlog=3) as sock, ThreadPoolExecutor(max_workers=1) as pool:
+            for label, disposition in CASES:
+                pending = pool.submit(exchange, [sock], disposition)
+                result = subprocess.run([binary, str(sock.getsockname()[1])], capture_output=True, timeout=12, check=True)
+                kind, _, message = result.stdout.decode('utf-8').strip().partition(':')
+                require({kind: message} == EXPECTED[disposition], 'rust-smtp-stock-result-' + label)
+                peer = pending.result(timeout=8)
+                require(not select.select([sock], [], [], 0.1)[0], 'rust-smtp-stock-no-reconnect')
+                rows.append({'case': label, 'value': {kind: message}, 'peer': peer})
+    return {'lock': file_identity(project / 'Cargo.lock'), 'source': file_identity(outside / 'src/lib.rs'),
+            'binary': file_identity(binary), 'cases': rows}

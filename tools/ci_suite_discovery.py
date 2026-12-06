@@ -157,7 +157,13 @@ def discover(repo: Path, inventory: Path, data: dict, packages: list[str] | None
             key = (str(Path(item["manifest_path"]).resolve()), target["name"], tuple(target["kind"]))
             registry.require(len(key[2]) == 1, "ambiguous-target-kind")
             actual.add((key[0], key[1], key[2][0]))
-    registry.require(actual == expected, "unregistered-or-missing-cargo-target")
+    if actual != expected:
+        def target_names(keys):
+            return sorted(f"{Path(manifest).relative_to(repo.resolve())}[{kind}:{target}]"
+                          for manifest, target, kind in keys)
+
+        raise registry.InventoryError(f"unregistered-or-missing-cargo-target: "
+                         f"unregistered={target_names(actual - expected)} missing={target_names(expected - actual)}")
     dependencies = sorted({item["package_id"] for item in records})
     if execute:
         registry.require(packages and set(packages) <= set(data["fastPackages"]), "not-a-fast-selection")

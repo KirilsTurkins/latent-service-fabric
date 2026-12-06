@@ -1,0 +1,510 @@
+{
+  "schemaVersion": "latent.dotnet.standard-tcp-observation.v1",
+  "observedOn": "2026-12-05",
+  "sourceBase": "83b4521ed8157bd09a5a8b1cd7e92635c61d08d1",
+  "environment": "Linux x86_64, .NET SDK 10.0.100, pinned WASI NativeAOT 10.0.0, local signed one-cell development stream provider",
+  "profile": "dotnet-standard-tcp-v1",
+  "component": {
+    "sha256": "sha256:a321a8eae5a632e105b23c958628df5826c1d422c21f6864a52de9d48351204f",
+    "bytes": 3557672
+  },
+  "library": {
+    "identity": "Outside.Standard.Tcp.337abdf38071fff0",
+    "assembly": "sha256:d0cc5aad550b84d4a873f9896030d5a6baf32153aa5a7c1b404158b7a1991700",
+    "package": "sha256:4b1fd50f308c00a5712a84152e9de0db415aa043818664ddad7b7c525de12f98",
+    "source": "sha256:16f9df741078b0593b42ee7d727dd371536ed23aac2f6a6d38402f98e71e4d77",
+    "reviewedLock": "sha256:5c92327834a8da568bc70bee8ae2ee5ffa4139f942f52c4e07b1a34d5d256a1c"
+  },
+  "nativeReference": [
+    {
+      "result": "pong",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": "706f6e67"
+      }
+    },
+    {
+      "result": "pong",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": "706f6e67"
+      }
+    },
+    {
+      "result": "pong",
+      "peer": {
+        "request": "70696e67",
+        "sendEof": true,
+        "reply": "706f6e67"
+      }
+    }
+  ],
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:network-nonblocking/streams@0.2.0",
+    "latent:network/streams@0.1.0",
+    "latent:random/random@0.1.0"
+  ],
+  "managedFramework": {
+    "original": {
+      "name": "dotnet-wasi-socket-framework",
+      "digest": "sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8",
+      "size": 226304
+    },
+    "derived": {
+      "name": "dotnet-standard-socket-derived",
+      "digest": "sha256:b3fb789fc67b4ab3eb31126b3ebbcdce1103d260594ae3b92eba20c85b44113b",
+      "size": 225792
+    },
+    "selectedMethods": 17,
+    "unchangedMethods": 1256,
+    "nativeAotResponse": "sha256:dd34ab5e2ce9f1e91029d0b861b7750b9d14f6a3c12c0bf495bfc0c1d70d453d"
+  },
+  "buildMaterials": {
+    "runtime-profile.json": {
+      "sha256": "sha256:11886443ad59b4d204ad7ca5bd10ad9f1baee8e67b2e78c90a1ca529eacd8d74",
+      "bytes": 3093
+    },
+    "standard-socket-framework.json": {
+      "sha256": "sha256:194f780b4017260b2f99da61ee6b7bbf2121686ea2b85deb5ea3c615aa444c4c",
+      "bytes": 4409
+    },
+    "compiler-patches.json": {
+      "sha256": "sha256:f71aa0554af6f271c5a9f9a6d7314ff92ed4bc6ee209671895adfc3cdb455351",
+      "bytes": 14160
+    },
+    "application-dependencies.json": {
+      "sha256": "sha256:53a3c88942557b309cdaf1cfb723015406511f250dc093cb13b59e764bfec7ea",
+      "bytes": 2688
+    },
+    "nuget-build-inputs.json": {
+      "sha256": "sha256:617fcac25243a5460d77df01214ffac1a166c111047d4a9808207876514cf1fb",
+      "bytes": 1955
+    },
+    "surface.json": {
+      "sha256": "sha256:e8f9be308ff0733805e2e5982a044325e001786e78922d3c08f84afe4965a7eb",
+      "bytes": 275
+    },
+    "wit-lock.json": {
+      "sha256": "sha256:35a6e8b59456173e0c7c2e89bbda3e339d884feab856335f4e5a80a402421c67",
+      "bytes": 1169
+    },
+    "package-inputs.json": {
+      "sha256": "sha256:e2e119c6ea859051f995d6e3c9aafe1bccef4c5626759c0100511586843ad779",
+      "bytes": 1331
+    }
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:d2bd05de111195494a1fff7818f7cf3694479834d73f1bdccbd76dff73d22bea",
+      "bytes": 79255856
+    },
+    "latentd": {
+      "sha256": "sha256:8bdd1d8a4eff7d09a725f18bb7923ba65466b01bfc0645f15d7f757b0f151c55",
+      "bytes": 218736488
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:873ec3e8faf8d77aec261fb7cc9ffa981cae2739d96d29136a14d0c4d1a22215",
+      "bytes": 29293136
+    }
+  },
+  "signed": {
+    "status": "passed",
+    "cases": [
+      {
+        "case": "missing",
+        "value": null,
+        "error": "permission-denied",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "0",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "0",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "11847290"
+        },
+        "peer": null
+      },
+      {
+        "case": "missing-runtime-entropy",
+        "value": null,
+        "error": "permission-denied",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "0",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "0",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "2287"
+        },
+        "peer": null
+      },
+      {
+        "case": "alternate",
+        "value": [
+          {
+            "err": "AccessDenied"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51666420",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "58972560",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "65024"
+        },
+        "peer": null
+      },
+      {
+        "case": "echo",
+        "value": [
+          {
+            "ok": "pong"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51122425",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "56611120",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "572351"
+        },
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        }
+      },
+      {
+        "case": "held-read",
+        "value": [
+          {
+            "ok": "pong"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51131147",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "56068204",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "817351"
+        },
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67",
+          "replyChunks": [
+            2,
+            2
+          ]
+        },
+        "heldOperation": {
+          "sequence": "86",
+          "operation": "ready",
+          "kind": "attempt"
+        },
+        "committedReads": 4
+      },
+      {
+        "case": "fresh-echo",
+        "value": [
+          {
+            "ok": "pong"
+          }
+        ],
+        "error": null,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "51122425",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "56611120",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "537320"
+        },
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        }
+      },
+      {
+        "case": "revoked",
+        "value": null,
+        "error": "permission-denied",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "0",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "0",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1248"
+        },
+        "peer": null
+      }
+    ],
+    "allowedContacts": 3,
+    "alternateContacts": 0,
+    "cleanShutdown": true
+  },
+  "independentRun": {
+    "component": {
+      "sha256": "sha256:bcf5415c4d9ab6d2f8791ddb7948ba5b8c485ba8f6c1b449ccf23cc4bdd67e54",
+      "bytes": 3557672
+    },
+    "library": {
+      "identity": "Outside.Standard.Tcp.33b0a4a851c8e3f8",
+      "assembly": "sha256:1cb8e769250f977845e5ec3259093ba04b4eb3c02354743ba14c087d0c0b712c",
+      "package": "sha256:cb805e62e5baaa158908395bae98e2ce46c49435a7b23261ede67bf8f710cf45",
+      "source": "sha256:16f9df741078b0593b42ee7d727dd371536ed23aac2f6a6d38402f98e71e4d77",
+      "reviewedLock": "sha256:33b6622cb092aff02777afe5093b0cdd40c9c59cb0a3f670468cafd9a2738424"
+    },
+    "nativeReference": [
+      {
+        "result": "pong",
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        }
+      },
+      {
+        "result": "pong",
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        }
+      },
+      {
+        "result": "pong",
+        "peer": {
+          "request": "70696e67",
+          "sendEof": true,
+          "reply": "706f6e67"
+        }
+      }
+    ],
+    "signed": {
+      "status": "passed",
+      "cases": [
+        {
+          "case": "missing",
+          "value": null,
+          "error": "permission-denied",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "0",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "0",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "11230371"
+          },
+          "peer": null
+        },
+        {
+          "case": "missing-runtime-entropy",
+          "value": null,
+          "error": "permission-denied",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "0",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "0",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "1542"
+          },
+          "peer": null
+        },
+        {
+          "case": "alternate",
+          "value": [
+            {
+              "err": "AccessDenied"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "51666420",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "58552704",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "56381"
+          },
+          "peer": null
+        },
+        {
+          "case": "echo",
+          "value": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "51122425",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "56611120",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "473159"
+          },
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": "706f6e67"
+          }
+        },
+        {
+          "case": "held-read",
+          "value": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "51131147",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "56068204",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "752807"
+          },
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": "706f6e67",
+            "replyChunks": [
+              2,
+              2
+            ]
+          },
+          "heldOperation": {
+            "sequence": "86",
+            "operation": "ready",
+            "kind": "attempt"
+          },
+          "committedReads": 4
+        },
+        {
+          "case": "fresh-echo",
+          "value": [
+            {
+              "ok": "pong"
+            }
+          ],
+          "error": null,
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "51122425",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 1,
+            "peakMemoryBytes": "56611120",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "479485"
+          },
+          "peer": {
+            "request": "70696e67",
+            "sendEof": true,
+            "reply": "706f6e67"
+          }
+        },
+        {
+          "case": "revoked",
+          "value": null,
+          "error": "permission-denied",
+          "consumption": {
+            "blobReadBytes": "0",
+            "blobWriteBytes": "0",
+            "childCalls": 0,
+            "cpuFuel": "0",
+            "effectCount": 0,
+            "logBytes": "0",
+            "outboundRequests": 0,
+            "peakMemoryBytes": "0",
+            "stateReadBytes": "0",
+            "stateWriteBytes": "0",
+            "wallTimeMicros": "1287"
+          },
+          "peer": null
+        }
+      ],
+      "allowedContacts": 3,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  }
+}

@@ -22,6 +22,10 @@ from tools.transaction_guest_project import (
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = "examples:order-draft/api@1.0.0"
 HOST = "stateful.localhost:19092"
+RENDERER_SERVICE = "stateful-reference"
+RENDERER_HTTP = "latent:http/client@0.2.0"
+RENDERER_PROVIDER_BINDING = "reference-render-installed"
+RENDERER_POLICY = "reference-render-read"
 MAX_U64 = (1 << 64) - 1
 ENTITIES = ("alice", "bob")
 INBOX_FIELDS = {"id", "principalSubject", "stream", "consumer", "filterSubject",
@@ -52,8 +56,8 @@ def renderer_triggers(published: dict, entity: str) -> list[dict]:
     require(isinstance(published, dict) and set(published) == {
         "publication", "revision", "deploymentGeneration"}, "published renderer inputs must be closed")
     target = {
-        "service": "stateful-reference", "contract": "latent:web/application@0.1.0",
-        "function": "handle", "route": "stateful-reference",
+        "service": RENDERER_SERVICE, "contract": "latent:web/application@0.1.0",
+        "function": "handle", "route": RENDERER_SERVICE,
         "publication": pinned(published["publication"], "publication:sha256:"),
         "revision": pinned(published["revision"], "revision-v1:sha256:"),
         "deploymentGeneration": published["deploymentGeneration"],
@@ -67,6 +71,39 @@ def renderer_triggers(published: dict, entity: str) -> list[dict]:
             "profile": "buffered-v1", "scheme": "http", "host": HOST,
             "path": "/drafts/" + entity, "pathMatch": "exact", "method": method}},
     } for method in ("GET", "HEAD")]
+
+
+def renderer_access(provider: dict, publication: str) -> dict:
+    """Derive the two finite read permissions from the installed HTTP owner."""
+    publication = pinned(publication, "publication:sha256:")
+    require(isinstance(provider, dict) and set(provider) == {
+        "id", "tenant", "service", "capability", "profile", "configurationDigest", "configurationEpoch",
+    }, "closed installed HTTP provider descriptor required")
+    require(provider["tenant"] == "examples" and provider["capability"] == RENDERER_HTTP
+            and provider["profile"] == "bounded-http-v1", "installed renderer HTTP provider mismatch")
+    for field in ("id", "service"):
+        require(isinstance(provider[field], str) and re.fullmatch(r"[a-z][a-z0-9-]{0,127}", provider[field]),
+                "bounded installed renderer HTTP identity required")
+    configuration = pinned(provider["configurationDigest"], "sha256:")
+    epoch = provider["configurationEpoch"]
+    require(isinstance(epoch, str) and re.fullmatch(r"[1-9][0-9]{0,19}", epoch)
+            and int(epoch) <= MAX_U64, "bounded installed renderer HTTP epoch required")
+    rules = [{
+        "id": "read-" + entity, "effect": "allow", "principals": [{"kind": "user", "subject": entity}],
+        "services": [RENDERER_SERVICE], "publications": [publication], "capability": RENDERER_HTTP,
+        "operations": ["send"], "resources": {"kind": "http",
+            "origins": [{"scheme": "http", "host": entity + "-read.test", "port": 19092}],
+            "methods": ["GET"], "paths": [f"/drafts/{entity}/query"], "pathPrefixes": []},
+        "ceiling": {"operations": 1, "inputBytes": 8192, "outputBytes": 65536, "wallTimeMillis": 5000},
+    } for entity in ENTITIES]
+    return {
+        "providerBinding": {"id": RENDERER_PROVIDER_BINDING, "document": {
+            "formatVersion": 1, "tenant": "examples", "capability": RENDERER_HTTP,
+            "providerProfile": provider["profile"], "configurationDigest": configuration,
+            "configurationEpoch": int(epoch), "restriction": {"operations": ["send"]}}},
+        "policy": {"id": RENDERER_POLICY, "document": {"formatVersion": 1, "tenant": "examples", "rules": rules}},
+        "grant": {"capability": RENDERER_HTTP, "policy": RENDERER_POLICY, "operations": ["send"]},
+    }
 
 
 def positive_u64(value: object) -> bool:
@@ -266,19 +303,33 @@ def read_effect_input(path: Path, maximum: int) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--companion", type=Path, required=True)
-    parser.add_argument("--published", type=Path, required=True)
-    parser.add_argument("--entity", choices=ENTITIES, required=True)
-    parser.add_argument("--incarnation", required=True)
-    parser.add_argument("--result-policy", required=True)
-    parser.add_argument("--state-policy", action="append", required=True)
+    parser.add_argument("--companion", type=Path)
+    parser.add_argument("--published", type=Path)
+    parser.add_argument("--entity", choices=ENTITIES)
+    parser.add_argument("--incarnation")
+    parser.add_argument("--result-policy")
+    parser.add_argument("--state-policy", action="append")
     parser.add_argument("--inbox-binding", type=Path)
     parser.add_argument("--effect-bindings", type=Path, help="protected HTTP and JetStream installation selections")
     parser.add_argument("--http-provider-inspection", type=Path, help="latentd inspect-configured-http-effects output")
     parser.add_argument("--event-provider-inspection", type=Path, help="latentd inspect-configured-event-effects output")
     parser.add_argument("--renderer-selection", type=Path)
+    parser.add_argument("--renderer-provider", type=Path, help="exact installed HTTP provider descriptor")
+    parser.add_argument("--renderer-publication", help="admitted frontend publication for the read grant")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    backend_args = (args.companion, args.published, args.entity, args.incarnation, args.result_policy, args.state_policy)
+    if args.renderer_provider is not None or args.renderer_publication is not None:
+        if (args.renderer_provider is None or args.renderer_publication is None
+                or any(backend_args + (args.effect_bindings, args.inbox_binding, args.renderer_selection))):
+            parser.error("renderer access requires --renderer-provider and --renderer-publication alone")
+        provider = decode(read_effect_input(args.renderer_provider, 4096), 4096)
+        access = renderer_access(provider, args.renderer_publication)
+        with args.output.open("x", encoding="utf8", newline="\n") as stream:
+            stream.write(json.dumps(access, indent=2) + "\n")
+        return 0
+    if not all(item is not None for item in backend_args):
+        parser.error("draft routes require --companion, --published, --entity, --incarnation, --result-policy and --state-policy")
     require(args.companion.is_file() and not args.companion.is_symlink()
             and args.companion.stat().st_size <= 128 * 1024, "companion must be a bounded regular file")
     require(args.published.is_file() and not args.published.is_symlink()

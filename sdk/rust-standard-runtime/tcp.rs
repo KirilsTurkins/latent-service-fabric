@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Rust 1.97.1 std platform implementation for the explicit numeric TCP profile.
 use crate::any::Any;
+use crate::sync::Arc;
 use crate::sync::atomic::{AtomicU32, Ordering};
 
 // The pinned SDK bridge and this sysroot use the same Rust compiler and ABI.
@@ -21,10 +22,17 @@ unsafe extern "Rust" {
         bytes: &[u8],
         timeout: Option<u32>,
     ) -> io::Result<usize>;
+    safe fn __lsf_std_tcp_set_nonblocking_v1(owner: &Owner, nonblocking: bool) -> io::Result<()>;
     safe fn __lsf_std_tcp_shutdown_send_v1(owner: &Owner) -> io::Result<()>;
 }
 
 pub struct TcpStream {
+    shared: Arc<SharedSocket>,
+}
+
+// Duplicated std handles refer to the same connection and socket options.
+// Dropping the final handle releases the bridge owner and closes the stream.
+struct SharedSocket {
     owner: Box<Owner>,
     remote: SocketAddr,
     read_millis: AtomicU32,
@@ -56,10 +64,12 @@ impl TcpStream {
         }
         let owner = __lsf_std_tcp_connect_v1(*remote, timeout)?;
         Ok(Self {
-            owner,
-            remote: *remote,
-            read_millis: AtomicU32::new(0),
-            write_millis: AtomicU32::new(0),
+            shared: Arc::new(SharedSocket {
+                owner,
+                remote: *remote,
+                read_millis: AtomicU32::new(0),
+                write_millis: AtomicU32::new(0),
+            }),
         })
     }
 
@@ -72,7 +82,7 @@ impl TcpStream {
     }
 
     pub fn set_read_timeout(&self, value: Option<Duration>) -> io::Result<()> {
-        self.read_millis.store(
+        self.shared.read_millis.store(
             value.map(millis).transpose()?.unwrap_or(0),
             Ordering::Relaxed,
         );
@@ -80,7 +90,7 @@ impl TcpStream {
     }
 
     pub fn set_write_timeout(&self, value: Option<Duration>) -> io::Result<()> {
-        self.write_millis.store(
+        self.shared.write_millis.store(
             value.map(millis).transpose()?.unwrap_or(0),
             Ordering::Relaxed,
         );
@@ -88,18 +98,22 @@ impl TcpStream {
     }
 
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
-        Ok(timeout_value(&self.read_millis).map(|ms| Duration::from_millis(u64::from(ms))))
+        Ok(timeout_value(&self.shared.read_millis).map(|ms| Duration::from_millis(u64::from(ms))))
     }
 
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
-        Ok(timeout_value(&self.write_millis).map(|ms| Duration::from_millis(u64::from(ms))))
+        Ok(timeout_value(&self.shared.write_millis).map(|ms| Duration::from_millis(u64::from(ms))))
     }
 
     pub fn read(&self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() {
             return Ok(0);
         }
-        __lsf_std_tcp_read_v1(&*self.owner, buf, timeout_value(&self.read_millis))
+        __lsf_std_tcp_read_v1(
+            &*self.shared.owner,
+            buf,
+            timeout_value(&self.shared.read_millis),
+        )
     }
 
     pub fn read_buf(&self, buf: BorrowedCursor<'_>) -> io::Result<()> {
@@ -118,7 +132,11 @@ impl TcpStream {
         if buf.is_empty() {
             return Ok(0);
         }
-        __lsf_std_tcp_write_v1(&*self.owner, buf, timeout_value(&self.write_millis))
+        __lsf_std_tcp_write_v1(
+            &*self.shared.owner,
+            buf,
+            timeout_value(&self.shared.write_millis),
+        )
     }
 
     pub fn write_vectored(&self, bufs: &[IoSlice<'_>]) -> io::Result<usize> {
@@ -129,18 +147,18 @@ impl TcpStream {
         false
     }
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
-        Ok(self.remote)
+        Ok(self.shared.remote)
     }
 
     pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
         match how {
-            Shutdown::Write => __lsf_std_tcp_shutdown_send_v1(&*self.owner),
+            Shutdown::Write => __lsf_std_tcp_shutdown_send_v1(&*self.shared.owner),
             _ => unsupported(),
         }
     }
 
     pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
-        if nonblocking { unsupported() } else { Ok(()) }
+        __lsf_std_tcp_set_nonblocking_v1(&*self.shared.owner, nonblocking)
     }
 
     pub fn socket_addr(&self) -> io::Result<SocketAddr> {
@@ -150,7 +168,9 @@ impl TcpStream {
         unsupported()
     }
     pub fn duplicate(&self) -> io::Result<Self> {
-        unsupported()
+        Ok(Self {
+            shared: Arc::clone(&self.shared),
+        })
     }
     pub fn set_linger(&self, _: Option<Duration>) -> io::Result<()> {
         unsupported()
@@ -184,7 +204,7 @@ impl TcpStream {
 impl fmt::Debug for TcpStream {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TcpStream")
-            .field("peer", &self.remote)
+            .field("peer", &self.shared.remote)
             .finish_non_exhaustive()
     }
 }

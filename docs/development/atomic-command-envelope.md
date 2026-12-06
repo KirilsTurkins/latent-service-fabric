@@ -71,6 +71,13 @@ all previous attempt/result rows. Concurrent requests have one writer; repeating
 the same request returns the linked attempt. A stale completion cannot replace
 the new attempt. There is no automatic guest retry.
 
+The trusted execution owner can transfer its original capability session to
+command completion after ending guest access. Durable local payload
+attachments keep the original pins and recheck the captured blob read against
+current provider and policy authority. An ordinarily closed or cancelled
+session refuses the transfer. Publication retains the pins through the
+physical commit and installs the reference rows in the same envelope.
+
 ## Retention and startup
 
 Full replay retains the exact bounded Value. Receipt-only replay has an explicit

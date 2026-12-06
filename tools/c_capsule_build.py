@@ -208,7 +208,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                                           runtime_profile=runtime_profile, language_standard=language_standard,
                                                           embed_directories=resources.directories if language_standard == 'c23' else (),
                                                           **({'dependency_sources': application.sources} if application.sources else {}),
-                                                          **({'threading_profile': threading.PROFILE} if threaded else {}),
+                                                          **({'threading_profile': project['threadingProfile']} if threaded else {}),
                                                           **({'header_profile': closed_headers.PROFILE} if use_closed_headers else {}))
             if closure is not None or threaded:
                 write_json(output / "compiler-inputs.json", isolated_inputs)

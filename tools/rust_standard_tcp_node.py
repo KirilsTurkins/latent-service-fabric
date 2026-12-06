@@ -35,6 +35,11 @@ def peer_reply(listeners, mode, finished):
                 break
             body.extend(chunk)
         require(body == expected, 'rust-tcp-complete-request-and-send-eof')
+        if mode == 'nonblocking-eof':
+            conn.shutdown(socket.SHUT_WR)
+            return {'request': body.hex(), 'sendEof': True, 'reply': ''}
+        if mode == 'last-drop':
+            return {'request': body.hex(), 'sendEof': True, 'reply': ''}
         if mode == 'windows':
             conn.sendall(body)
             conn.shutdown(socket.SHUT_WR)
@@ -43,14 +48,17 @@ def peer_reply(listeners, mode, finished):
         if mode == 'timeout':
             require(finished.wait(7), 'rust-tcp-withhold-until-guest-terminal')
         else:
-            conn.sendall(b'po')
-            conn.sendall(b'ng')
+            if mode == 'nonblocking':
+                conn.sendall(b'pong')
+            else:
+                conn.sendall(b'po')
+                conn.sendall(b'ng')
             conn.shutdown(socket.SHUT_WR)
             reply = b'pong'
         return {'request': body.hex(), 'sendEof': True, 'reply': reply.hex()}
 
 
-def reference(work, rust_bin, library):
+def reference(work, rust_bin, library, *, nonblocking=False):
     source = work / 'captured-library/src/lib.rs'
     require(digest(read_file(source)) == library['source'], 'rust-tcp-native-original-source')
     lib = work / 'libapplication_dependency.rlib'
@@ -62,7 +70,10 @@ def reference(work, rust_bin, library):
                    check=True, timeout=60, capture_output=True)
     results = []
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
-        for mode in ('echo', 'timeout', 'windows'):
+        modes = ['echo', 'timeout', 'windows', 'clones', 'last-drop']
+        if nonblocking:
+            modes.extend(['nonblocking', 'nonblocking-eof'])
+        for mode in modes:
             finished = Event()
             observed = peer.submit(peer_reply, [listener], mode, finished)
             try:
@@ -70,36 +81,89 @@ def reference(work, rust_bin, library):
                                                  text=True, timeout=6).strip()
             finally:
                 finished.set()
-            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',)}
+            expected = {'echo': ('pong',), 'timeout': ('WouldBlock', 'TimedOut'), 'windows': ('echoed 16403',),
+                        'clones': ('shared pong',), 'last-drop': ('last handle closed',),
+                        'nonblocking': ('nonblocking pong',), 'nonblocking-eof': ('nonblocking EOF',)}
             require(result in expected[mode],
                     'rust-tcp-stock-result')
             results.append({'mode': mode, 'value': result, 'peer': observed.result(timeout=8)})
     return results
 
 
-def installed(directory, signed, native, endpoints, service):
+def installed(directory, signed, native, endpoints, service, *, language='rust', nonblocking=False,
+              maximum_transfer_bytes=24576, clock_and_seed=False, wall_entropy=False):
     directory.mkdir(mode=0o700)
-    _, settings = configure(directory, signed, endpoints[0]['port'], language='rust')
+    _, settings = configure(directory, signed, endpoints[0]['port'], language=language)
+    if wall_entropy:
+        from tools.guest_runtime_grants import configure as configure_runtime
+        require(language == 'rust' and nonblocking and not clock_and_seed, 'rust-wall-entropy-profile')
+        configure_runtime(settings, ['greeting'], language, facilities=('clockMonotonic', 'clockWall', 'random'),
+                          service=service)
+    elif language == 'dotnet' or clock_and_seed:
+        from tools.guest_runtime_grants import configure as configure_runtime
+        from tools.dotnet_guest.entropy_grants import configure as configure_entropy
+        configure_runtime(settings, ['greeting'], language)
+        configure_entropy(settings, service=service)
+        for binding in settings['providers']['bindings']:
+            if binding['name'] == 'clockMonotonic-greeting':
+                binding['consumerService'] = service
     settings['audit']['queuedOperations'] = 64
     base = directory / 'base.json'
     write_json(base, settings)
     installation = directory / 'stream-installation.json'
     write_json(installation, {
         'installation': {
+            **({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
             'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
                 'destinations': [{'endpoint': endpoint,
                     'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                     'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}} for endpoint in endpoints],
-                'limits': {'maximumTransferBytes': 24576, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
-        'bindings': [{'name': 'rust-tcp', 'tenant': 'examples', 'consumerService': service,
+                'limits': {'maximumTransferBytes': maximum_transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
+        'bindings': [{'name': language + '-tcp', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
     prepared = directory / 'prepared.json'
     stream.prepare_configuration(base, installation, prepared, native / 'latentd', development_profile=True)
     return prepared
 
 
-def run(artifact, native, output):
+def clock_and_seed_grants(client, node, publication, service, *, clock_policy):
+    from tools.dotnet_guest import entropy_grants
+    from tools.guest_runtime_profiles import RUNTIME
+    from tools.qualify_c_stream_authority import install_policy
+
+    name = 'clockMonotonic'
+    capability, profile, operation, kind = RUNTIME[name]
+    clock = next(row for row in node.startup_record['providers'] if row['id'] == name)
+    require(clock['capability'] == capability and clock['profile'] == profile, 'socket-clock-provider-identity')
+    clock_grant = install_policy(client, clock, name + '-installed', clock_policy, publication,
+        {'kind': kind}, [operation], {'operations': 4096, 'inputBytes': 0, 'outputBytes': 32768,
+                                     'wallTimeMillis': 5000}, service=service)
+    provider = next(row for row in node.startup_record['providers'] if row['id'] == entropy_grants.PROVIDER)
+    require(provider['capability'] == 'latent:random/random@0.1.0' and provider['profile'] == entropy_grants.PROFILE,
+            'socket-hash-seed-provider-identity')
+    seed = install_policy(client, provider, entropy_grants.BINDING, entropy_grants.POLICY, publication,
+        {'kind': 'random'}, ['bytes'], {'operations': 16, 'inputBytes': 8, 'outputBytes': 512,
+                                       'wallTimeMillis': 5000}, service=service)
+    return clock_grant, seed
+
+
+def stream_operator(work, client, node, native, service, publication, endpoint, policy_id, *, nonblocking=False,
+                    byte_ceiling=32768):
+    descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
+    provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
+                                           'configurationDigest', 'configurationEpoch')}
+    state = work / 'stream-state'
+    state.mkdir(mode=0o700)
+    return stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state,
+        deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
+        publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoint,
+        binding_id='stream-installed', policy_id=policy_id,
+        operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'] + (['ready'] if nonblocking else []),
+        ceiling={'operations': 64, 'inputBytes': byte_ceiling, 'outputBytes': byte_ceiling, 'wallTimeMillis': 5000})
+
+
+def run(artifact, native, output, *, nonblocking=False):
     component = file_identity(artifact / 'component.wasm')
     manifest = read_json(artifact / 'deployment.json')
     service = manifest['spec']['service']
@@ -111,7 +175,7 @@ def run(artifact, native, output):
                        check=True, capture_output=True, timeout=60)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
         endpoints = [{'host': '127.0.0.1', 'port': p.getsockname()[1], 'transport': 'tcp'} for p in peers]
-        config = installed(work / 'node', signed, native, endpoints, service)
+        config = installed(work / 'node', signed, native, endpoints, service, nonblocking=nonblocking)
         client = RecordingClient(native / 'latent', work, owners.enter_context(owned_cancellation()),
                                  time.monotonic() + 180, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
@@ -122,17 +186,8 @@ def run(artifact, native, output):
         publication = published['data']['operation']['publication']['id']
         require(published['outcomeKnown'] and published['data']['release']['digest'] == component['sha256'],
                 'rust-tcp-signed-original')
-        descriptor = next(p for p in node.startup_record['providers'] if p['capability'] == stream.CAPABILITY)
-        provider = {k: descriptor[k] for k in ('id', 'tenant', 'service', 'capability', 'profile',
-                                               'configurationDigest', 'configurationEpoch')}
-        state = work / 'stream-state'
-        state.mkdir(mode=0o700)
-        operator = stream.StreamOperator(state, ProtectedClient(native / 'latent', client.config, state,
-            deadline=client.deadline), node=NODE_ID, tenant='examples', consumer=service, provider=provider,
-            publication=publication, principal={'kind': 'administrator', 'subject': 'workflow-operator'}, destination=endpoints[0],
-            binding_id='stream-installed', policy_id='rust-tcp-destination',
-            operations=['connect', 'read', 'write', 'shutdown', 'chunk-bytes', 'close'],
-            ceiling={'operations': 64, 'inputBytes': 32768, 'outputBytes': 32768, 'wallTimeMillis': 5000})
+        operator = stream_operator(work, client, node, native, service, publication, endpoints[0],
+                                   'rust-tcp-destination', nonblocking=nonblocking)
         target = deploy(client, artifact / 'deployment.json', publication, grants=[])
 
         def observe(label, mode, endpoint, expected, executor=None):
@@ -177,6 +232,25 @@ def run(artifact, native, output):
                     and transfer['scopeUnknownOutcomes'] == 0, 'rust-tcp-physical-transfer-windows')
             cases[-1]['committedReads'] = committed.count('read')
             cases[-1]['committedWrites'] = committed.count('write')
+            for mode, value in (('clones', 'shared pong'), ('last-drop', 'last handle closed')):
+                observe(mode, mode, endpoints[0], {'ok': value}, executor)
+                journal = original_stream_operations(client, 'rust-tcp-' + mode)
+                committed = [event['operation'] for event in journal['events']
+                             if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                require(committed.count('connect') == 1 and committed.count('close') == 1
+                        and committed.count('write') == 2 and committed[-1] == 'close'
+                        and journal['scopeUnknownOutcomes'] == 0, 'rust-tcp-shared-owner-' + mode)
+                cases[-1]['committedStreamOperations'] = committed
+            if nonblocking:
+                for mode, value in (('nonblocking', 'nonblocking pong'), ('nonblocking-eof', 'nonblocking EOF')):
+                    observe(mode, mode, endpoints[0], {'ok': value}, executor)
+                    audit = original_stream_operations(client, 'rust-tcp-' + mode)
+                    committed = [event['operation'] for event in audit['events']
+                                 if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
+                    require(committed.count('connect') == 1 and committed.count('write') == 2
+                            and committed.count('close') == 1 and audit['scopeUnknownOutcomes'] == 0,
+                            'rust-tcp-nonblocking-one-connection-and-physical-close')
+                    cases[-1]['committedStreamOperations'] = committed
             observe('read-timeout', 'timeout', endpoints[0], {'err': 'TimedOut'}, executor)
             journal = original_stream_operations(client, 'rust-tcp-read-timeout')
             write_json(client.evidence / 'rust-tcp-timeout-audit.json', journal)

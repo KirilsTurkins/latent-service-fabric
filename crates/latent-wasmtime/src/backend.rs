@@ -901,6 +901,11 @@ impl WasmtimeBackend {
         );
         if let Some(transaction) = transaction.take_host() {
             host_state.transaction = crate::host::transaction::Access::attach(transaction);
+            host_state.transaction.blob_provider = self
+                .shared
+                .capabilities
+                .as_ref()
+                .and_then(|runtime| runtime.blobs().ok());
         }
         host_state.currentness_read_wait = self.shared.currentness_read_wait.clone();
         host_state.runtime_stop = Some(Arc::clone(stop));

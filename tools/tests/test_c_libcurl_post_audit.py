@@ -1,7 +1,8 @@
-"""Only the original read after a committed upload may have an uncertain outcome."""
+"""Attribute uncertain stream outcomes to the original HTTP or SMTP transfer."""
 import unittest
 
 from tools.c_libcurl_post import settled_post_audit
+from tools.c_libcurl_starttls import lost_reply_disposition
 from tools.phase2_operator_process import WorkflowError
 
 
@@ -42,3 +43,74 @@ class CancelledPostAudit(unittest.TestCase):
             with self.subTest(events=events, count=count), self.assertRaises(WorkflowError):
                 settled_post_audit({'events': events, 'scopeUnknownOutcomes': count})
         self.assertIsNone(settled_post_audit({'events': self.written + [self.read], 'scopeUnknownOutcomes': 0}))
+
+class SmtpLostReplyAudit(unittest.TestCase):
+    def setUp(self):
+        self.peer = {'contacts': 1, 'dataCommitted': True, 'messageBytes': 42, 'replyAfterCommit': False}
+        self.connect = attempt(1, 'connect')
+        self.data = attempt(3, 'write')
+        self.last = attempt(5, 'write')
+        self.close = attempt(7, 'close')
+
+    def journal(self, result, reason, count):
+        events = [self.connect, terminal(2, self.connect), self.data, terminal(4, self.data),
+                  self.last, terminal(6, self.last, result, reason), self.close, terminal(8, self.close)]
+        return {'events': events, 'scopeUnknownOutcomes': count}
+
+    def test_committed_or_uncertain_final_write_with_one_accepted_message(self):
+        for result, reason, count in [('COMMITTED', 'completed', 0), ('UNKNOWN', 'mutation-uncertain', 1)]:
+            with self.subTest(result=result):
+                seen = lost_reply_disposition(self.journal(result, reason, count), self.peer)
+                self.assertEqual(seen['pairedStreamOperations'], 4)
+                self.assertEqual(seen['committedWrites'], 2 - count)
+                self.assertEqual(seen['unknownOutcomes'], count)
+
+    def test_refuses_unrelated_or_incomplete_evidence(self):
+        for which in ('scope', 'earlier-write', 'missing', 'duplicate', 'mispair', 'later-write', 'second-contact', 'uncommitted'):
+            with self.subTest(which=which), self.assertRaises(WorkflowError):
+                journal = self.journal('UNKNOWN', 'mutation-uncertain', 1)
+                peer = self.peer.copy()
+                events = journal['events']
+                if which == 'scope':
+                    journal['scopeUnknownOutcomes'] = 2
+                elif which == 'earlier-write':
+                    events[3] = terminal(4, self.data, 'UNKNOWN', 'mutation-uncertain')
+                    events[5] = terminal(6, self.last)
+                elif which == 'missing':
+                    events.pop()
+                elif which == 'duplicate':
+                    events.append(events[-1])
+                elif which == 'mispair':
+                    events[5] = dict(events[5], attemptSequence=self.data['sequence'])
+                elif which == 'later-write':
+                    later = attempt(9, 'write')
+                    events.extend([later, terminal(10, later, 'NOT_STARTED', 'not-started')])
+                elif which == 'second-contact':
+                    peer['contacts'] = 2
+                else:
+                    peer['dataCommitted'] = False
+                lost_reply_disposition(journal, peer)
+
+    def test_failed_upgrade_keeps_the_original_peer_and_journal_diagnostics(self):
+        from concurrent.futures import Future
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        from tools.c_libcurl_named_ipv4 import record_tls_failure
+        from tools.phase2_operator_process import read_json
+
+        row = {'activation': 'named-curl-starttls-fresh', 'startedAtUnixMillis': 7}
+        failure = Future()
+        failure.set_exception(WorkflowError('libcurl-smtp-wire-recipient'))
+        occupancy = {'maximumRecords': 4096, 'audit_retained_records': 4096}
+        journal = self.journal('UNKNOWN', 'mutation-uncertain', 1)
+        with tempfile.TemporaryDirectory() as name:
+            output = Path(name)
+            (output / 'controls').mkdir()
+            with patch('tools.c_libcurl_named_ipv4.audit_usage', return_value=occupancy), patch(
+                    'tools.installed_smtp_rotation.original_stream_operations', return_value=journal) as original:
+                record_tls_failure(None, row, failure, output)
+            self.assertEqual(original.call_args.args[1:3], (row['activation'], 7))
+            report = read_json(output / 'controls/named-curl-starttls-fresh-diagnostics.json')
+        self.assertEqual(report, {'peer': {'error': 'libcurl-smtp-wire-recipient'}, 'audit': occupancy,
+                                  'stream': journal})

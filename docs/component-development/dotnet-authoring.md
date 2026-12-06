@@ -86,6 +86,46 @@ no network access.
 
 Select `transactional-aggregate` for the explicit Phase 4 transaction, fresh-query and deferred-intent recipe. Its [shared authoring guide](transactional-authoring.md) covers nullable options, `ulong`, disposable view/page owners and the captured profile, schema and binding companion. The host owns commitment, and signed transaction execution has its own qualification matrix. The tutorial below retains its existing stateless profile.
 
+### Use a standard IPv4 TCP client
+
+Add `--runtime-profile dotnet-standard-tcp-v1` to the project creation command in step 1.
+
+An external NuGet assembly can use `TcpClient(AddressFamily.InterNetwork)`,
+`Connect(IPAddress, port)`, `GetStream()`, and synchronous span or byte-array reads and writes.
+The application can send a TCP half-close and continue reading until EOF. Set
+`limits.outboundRequests` in `capsule-project.json` for the expected number of
+connections. The operator binds the publication to its exact TCP destination
+and grants the monotonic clock and noncryptographic entropy used by the runtime.
+The latter supplies the framework hash seed, including during error formatting.
+
+The profile accepts IPv4 addresses through the ordinary `TcpClient.Connect(string, port)`,
+`TcpClient.Connect(IPAddress[], port)` and socket overloads. A numeric port still needs its
+destination grant. The socket adapter parses dotted IPv4 locally. A name such as
+`localhost` returns the WASI access-denied error without a DNS query. The .NET 10
+name-resolution API exposes that refusal as `SocketError`. TLS and UDP need additional
+runtime support. The build records the selected framework methods and the
+public and private assembly inputs in `standard-socket-framework.json`.
+The signed qualification includes a split reply held until the original read
+waits for more data, a subsequent fresh connection and grant revocation.
+[Two NuGet assemblies, compiler identities and seven signed cases per component](../testing/evidence/dotnet-standard-tcp-2026-12-05.json)
+
+Two independently named NuGet packages each passed 17 signed cases and 11 stock .NET
+controls. An allowed numeric string and a one-element address list each connected once.
+Both overloads rejected the alternate port before contact. The published MailKit 5.0.0
+SMTP client passes its stock NOOP and QUIT exchange. Its signed build composes, then its
+static initializer requests local machine information that the guest does not expose.
+[Framework selection, socket cases and MailKit results](../testing/evidence/dotnet-numeric-name-connect-2026-12-06.json)
+
+The array overloads preserve the framework's offset/count validation and use
+the same reviewed socket operations as spans. An ordinary NuGet client copied
+49,189 binary bytes in each direction with `NetworkStream.Write` and
+`Stream.CopyTo`. When the peer closed a six-byte frame after three bytes,
+`ReadExactly` raised `EndOfStreamException` and preserved the untouched buffer
+positions. With a 65,536-byte stream allowance, the peer received exactly that
+prefix. The next byte produced an `IOException` wrapping `SocketException`,
+and a fresh connection succeeded.
+[Stock and signed byte-array and limit measurements](../testing/evidence/dotnet-networkstream-arrays-2026-12-06.json)
+
 ## 2. Build and package the project
 
 ```bash

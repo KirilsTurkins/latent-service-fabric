@@ -8,9 +8,11 @@ packages=$(mktemp -d)
 trap 'rm -rf "$packages"' EXIT
 chmod 0755 "$packages"
 preferred=azure
-while read -r sha path; do
+download_package() {
+    sha=$1
+    path=$2
+    preferred=$3
     file="$packages/${path##*/}"
-    downloaded=false
     tried=" "
     # Keep the last working origin first for the remaining locked packages.
     # An unresponsive origin must leave time for the rest of the image build.
@@ -32,17 +34,44 @@ while read -r sha path; do
                 download-file "$url" "$file" "SHA256:$sha"; then
             if ! printf '%s  %s\n' "$sha" "$file" | sha256sum -c >/dev/null; then
                 printf 'Pinned Ubuntu package checksum failed: %s\n' "$path" >&2
-                exit 1
+                return 1
             fi
-            preferred=$origin
-            downloaded=true
-            break
+            printf '%s\n' "$origin" > "$file.origin"
+            mv -f "$file.origin" "$packages/working-origin"
+            return 0
         fi
     done
-    if [ "$downloaded" != true ]; then
-        printf 'Pinned Ubuntu package unavailable from all origins: %s\n' "$path" >&2
-        exit 1
+    printf 'Pinned Ubuntu package unavailable from all origins: %s\n' "$path" >&2
+    return 1
+}
+
+wait_for_batch() {
+    failed=0
+    for pid in $pids; do
+        wait "$pid" || failed=1
+    done
+    return "$failed"
+}
+
+# Each locked basename owns a separate output. Validate the entire list before
+# starting workers, then reap every worker before installation or cleanup.
+if ! awk -F/ 'seen[$NF]++ { exit 1 }' "$lock"; then
+    printf 'Duplicate pinned Ubuntu package filename\n' >&2
+    exit 1
+fi
+pids=
+count=0
+while read -r sha path; do
+    download_package "$sha" "$path" "$preferred" &
+    pids="$pids $!"
+    count=$((count + 1))
+    if [ "$count" -eq 4 ]; then
+        wait_for_batch || exit 1
+        IFS= read -r preferred < "$packages/working-origin"
+        pids=
+        count=0
     fi
 done < "$lock"
+wait_for_batch || exit 1
 apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
     install -y --no-install-recommends "$@" "$packages"/*.deb

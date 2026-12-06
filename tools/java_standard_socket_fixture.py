@@ -4,6 +4,8 @@ from pathlib import Path
 import select
 import shutil
 import socket
+import subprocess
+import tempfile
 import threading
 
 from tools.java_capsule_project import create
@@ -14,9 +16,16 @@ PROFILE = 'java-net-socket-tcp-v1'
 APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
 
 
-def project(directory: Path) -> Path:
+def project(directory: Path, *, named=False, published_mail=False) -> Path:
     app = create(directory, 'greeting')
-    source = APPLICATION.read_bytes()
+    mail = APPLICATION.parent.with_name('java-angus-socket')
+    source = ((mail / 'Capsule.java') if published_mail else APPLICATION).read_bytes()
+    target = app / 'src/dev/latent/app'
+    if published_mail:
+        shutil.copyfile(mail / 'PublishedMailSocket.java', target / 'PublishedMailSocket.java')
+    else:
+        for name in ('AddressValues.java', 'HostnameClient.java'):
+            shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
     world = app / 'wit/world.wit'
     original = world.read_text(encoding='utf-8')
@@ -24,8 +33,13 @@ def project(directory: Path) -> Path:
             'java-socket-ordinary-template')
     imports = ('world service {\n    import latent:runtime/activation@0.1.0;'
                '\n    import latent:network/streams@0.1.0;')
+    packages = ['activation-runtime', 'network']
+    if named:
+        imports += ('\n    import latent:network-nonblocking/streams@0.2.0;'
+                    '\n    import latent:network-named-ipv4/addresses@0.1.0;')
+        packages.extend(('network-nonblocking', 'network-named-ipv4'))
     world.write_bytes(original.replace('world service {', imports).replace('greet: func(', 'greet: async func(').encode())
-    for name in ('activation-runtime', 'network'):
+    for name in packages:
         target = app / 'wit/deps' / name / 'package.wit'
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(app / 'vendor/lsf/wit/platform' / name / 'package.wit', target)
@@ -36,19 +50,47 @@ def project(directory: Path) -> Path:
     lock.write_bytes(canonical(selection) + b'\n')
     capsule = app / 'capsule-project.json'
     settings = read_json(capsule)
-    settings['limits']['outboundRequests'] = 1
+    settings['limits']['outboundRequests'] = 2 if named else 1
     capsule.write_bytes(canonical(settings) + b'\n')
     return app
 
 
+def stock_hostnames():
+    source = APPLICATION.with_name('HostnameClient.java')
+    with tempfile.TemporaryDirectory(prefix='lsf-stock-java-hostname-') as temporary:
+        work = Path(temporary)
+        hosts = work / 'hosts'
+        hosts.write_text('127.0.0.1 peer.sdk.test alias.sdk.test\n')
+        subprocess.run(['javac', '-proc:none', '-d', work, source], check=True, capture_output=True, timeout=30)
+        outcomes = []
+        with Peer() as peer:
+            for host, arguments, expected in (
+                    ('peer.sdk.test', [], 43), ('alias.sdk.test', [], 43), ('peer.sdk.test', ['0'], 43),
+                    ('peer.sdk.test', ['750'], 43), ('alias.sdk.test', ['750'], 43),
+                    ('peer.sdk.test', ['0', 'unresolved'], -1)):
+                reply = subprocess.check_output(['java', '-Djdk.net.hosts.file=' + str(hosts), '-cp', work,
+                    'dev.latent.app.HostnameClient', host, str(peer.port), *arguments], text=True, timeout=8).strip()
+                require(int(reply) == expected, 'java-socket-stock-named-reply')
+                outcomes.append({'host': host, 'arguments': arguments, 'reply': int(reply)})
+        require(peer.events == ['connected', 'request-42-fin', 'response-43-fin'] * 5,
+                'java-socket-stock-named-wire')
+    return {'source': digest(source.read_bytes()), 'outcomes': outcomes, 'peerEvents': peer.events}
+
+
 class Peer(AbstractContextManager):
-    def __init__(self):
+    def __init__(self, *, mail_deadlines=False):
         self.events = []
         self.failure = None
         self.stopping = threading.Event()
         self.duplex_written = threading.Event()
         self.duplex_release = threading.Event()
+        self.held_read = threading.Event()
+        self.drain_write = threading.Event()
+        self.write_prefix_bytes = 0
         self.listener = socket.socket()
+        if mail_deadlines:
+            # Set the window before listen so accepted sockets inherit it.
+            self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         self.listener.bind(('127.0.0.1', 0))
         self.listener.listen(4)
         self.port = self.listener.getsockname()[1]
@@ -61,11 +103,46 @@ class Peer(AbstractContextManager):
                 if not select.select([self.listener], [], [], 0.05)[0]:
                     continue
                 with self.listener.accept()[0] as connection:
-                    require(len(self.events) < 24, 'java-socket-peer-event-bound')
+                    require(len(self.events) < 36, 'java-socket-peer-event-bound')
                     self.events.append('connected')
                     connection.settimeout(4)
                     command = connection.recv(1)
-                    if command == bytes([44]):
+                    if command in (b'\x00', b'\x01'):
+                        with connection.makefile('rb') as wire:
+                            request = command + wire.read(3)
+                            require(request[1:] == bytes((80, 255, 13)), 'java-mail-socket-binary-command')
+                            self.events.append('mail-request-' + request.hex())
+                            if command == b'\x01':
+                                self.events.append('mail-reply-lost')
+                            else:
+                                connection.sendall(request[:1])
+                                connection.sendall(request[1:])
+                                require(wire.read(1) == b'', 'java-mail-socket-eof')
+                                self.events.append('mail-echo-eof')
+                    elif command == bytes([2]):
+                        connection.sendall(command)
+                        first = connection.recv(1)
+                        if not first:
+                            self.events.append('mail-write-budget-eof')
+                            continue
+                        require(first == b'Z', 'java-mail-first-write-byte')
+                        self.events.append('mail-write-prefix')
+                        self.write_prefix_bytes = 1
+                        require(self.drain_write.wait(8), 'java-mail-observe-write-before-drain')
+                        while True:
+                            chunk = connection.recv(16384)
+                            if not chunk:
+                                break
+                            self.write_prefix_bytes += len(chunk)
+                            require(self.write_prefix_bytes < 4 * 1024 * 1024 and chunk == b'Z' * len(chunk),
+                                    'java-mail-bounded-write-prefix')
+                        self.events.append('mail-write-closed')
+                    elif command == bytes([3]):
+                        self.events.append('mail-read-held')
+                        self.held_read.set()
+                        require(connection.recv(1) == b'', 'java-mail-sibling-read-close')
+                        self.events.append('mail-read-closed')
+                    elif command == bytes([44]):
                         self.events.append('held-response')
                         require(connection.recv(1) == b'', 'java-socket-timeout-close')
                         self.events.append('timeout-peer-eof')
@@ -89,6 +166,7 @@ class Peer(AbstractContextManager):
 
     def __exit__(self, failure_type, *_):
         self.stopping.set()
+        self.drain_write.set()
         self.thread.join(6)
         self.listener.close()
         if failure_type is None:

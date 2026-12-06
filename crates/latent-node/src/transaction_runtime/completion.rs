@@ -143,6 +143,24 @@ impl CommandCompletion {
                 return Err((self.host, failure(error)));
             }
         };
+        let claim = self.claim;
+        #[cfg(target_os = "linux")]
+        let (claim, local_payloads) = match handoff.local_payloads {
+            Some(super::local_payloads::CompletedPayloads {
+                original,
+                retired,
+                attachments,
+            }) => {
+                let mut claim = claim;
+                if let Err(error) = claim.bind_retired_payload_session(original, &retired) {
+                    handoff.view.retire().await;
+                    drop(claim);
+                    return Err((self.host, error));
+                }
+                (claim, Some((retired, attachments)))
+            }
+            None => (claim, None),
+        };
         let effects = self.effects.clone();
         let time = self.time.sample();
         let result =
@@ -153,7 +171,7 @@ impl CommandCompletion {
                     // protected engine as though it were native corruption.
                     let result = CompleteEnvelope::success_captured(
                         view,
-                        self.claim,
+                        claim,
                         Some(handoff.plan),
                         handoff.intents,
                         value,
@@ -161,8 +179,12 @@ impl CommandCompletion {
                         time,
                     );
                     #[cfg(target_os = "linux")]
-                    let result = result
-                        .and_then(|envelope| envelope.reconcile_replaced_state_payloads(view));
+                    let result = result.and_then(|envelope| match local_payloads {
+                        Some((retired, attachments)) => {
+                            envelope.attach_retired_payloads(view, retired, attachments)
+                        }
+                        None => envelope.reconcile_replaced_state_payloads(view),
+                    });
                     Ok(result)
                 });
         match result {
@@ -184,12 +206,36 @@ impl CommandCompletion {
     }
 
     async fn prepare_rejection(self, code: String, value: Value) -> Prepared {
+        #[cfg(target_os = "linux")]
+        let local_payloads = match self.host.take_rejected_result() {
+            Ok(local_payloads) => local_payloads,
+            Err(error) => {
+                drop(self.claim);
+                return Err((self.host, failure(error)));
+            }
+        };
         // Discard every staged business mutation/intent before preparing the
         // permitted result/inbox-only envelope. This observes native retirement.
         if let Err(error) = self.host.retire().await {
             drop(self.claim);
             return Err((self.host, failure(error)));
         }
+        let claim = self.claim;
+        #[cfg(target_os = "linux")]
+        let (claim, local_payloads) = match local_payloads {
+            Some(super::local_payloads::CompletedPayloads {
+                original,
+                retired,
+                attachments,
+            }) => {
+                let mut claim = claim;
+                if let Err(error) = claim.bind_retired_payload_session(original, &retired) {
+                    return Err((self.host, error));
+                }
+                (claim, Some((retired, attachments)))
+            }
+            None => (claim, None),
+        };
         let time = self.time.sample();
         let result = self.host.store.with_store_retaining(
             StoreIoKind::Read,
@@ -197,9 +243,15 @@ impl CommandCompletion {
             Arc::clone(&self.host) as Arc<dyn std::any::Any + Send + Sync>,
             move |store| {
                 let view = store.snapshot()?;
-                Ok(CompleteEnvelope::rejection(
-                    &view, self.claim, code, value, time,
-                ))
+                let result = CompleteEnvelope::rejection(&view, claim, code, value, time);
+                #[cfg(target_os = "linux")]
+                let result = result.and_then(|envelope| match local_payloads {
+                    Some((retired, attachments)) => {
+                        envelope.attach_retired_payloads(&view, retired, attachments)
+                    }
+                    None => Ok(envelope),
+                });
+                Ok(result)
             },
         );
         match result {
@@ -309,62 +361,72 @@ fn publish_fenced(
             .collect(),
         mutations: Vec::new(),
     };
-    envelope.publish(store, |authorities| {
-        let role = authorization
-            .role
-            .as_ref()
-            .ok_or(AtomicError::PermissionDenied)?;
-        role.with_current(|sample| {
-            authorization
-                .with_completion_decision(|decision| {
-                    let acceptance = authorization.authority.prepare_commit_io(
-                        authorization.policy(),
-                        decision,
-                        &authorization.namespace,
-                        &namespace_batch,
-                    )?;
-                    acceptance
-                        .accept_with_final(
-                            || {
-                                effects
-                                    .commit_fence(
-                                        authorities,
-                                        EffectTime {
-                                            unix_millis: sample.unix_millis,
-                                            continuity_proven: sample.continuity_proven,
-                                        },
-                                    )
-                                    .map_err(|_| NamespaceError::PermissionDenied)
-                            },
-                            || {
-                                let accept = || {
-                                    control
-                                        .accept(proposed)
-                                        .then_some(())
-                                        .ok_or_else(super::authorization::denied)
-                                };
-                                // Same global owner and original deadline. Keep
-                                // the short Native fence after Policy/Namespace/
-                                // Effects and through the original cancellation
-                                // CAS; never hold it across physical publication.
-                                authorization
-                                    .with_ingress_current(|| {
-                                        if let Some(retained) = &authorization.retention {
-                                            retained
-                                                .with_current(accept)
-                                                .map_err(|_| super::authorization::denied())?
-                                        } else {
-                                            accept()
-                                        }
-                                    })
-                                    .map_err(|_| NamespaceError::PermissionDenied)
-                            },
-                        )
-                        .map_err(|_| super::authorization::denied())
-                })
-                .map_err(|_| AtomicError::PermissionDenied)
-        })
-    })
+    let accept =
+        |authorities: &[latent_effects::authority::DurableEffectAuthority],
+         payload_policy: Option<&latent_capabilities::broker::RetainedBlobPolicy<'_, '_>>| {
+            let role = authorization
+                .role
+                .as_ref()
+                .ok_or(AtomicError::PermissionDenied)?;
+            role.with_current(|sample| {
+                authorization
+                    .with_completion_decision(|decision| {
+                        let acceptance = authorization.authority.prepare_commit_io(
+                            authorization.policy(),
+                            decision,
+                            &authorization.namespace,
+                            &namespace_batch,
+                        )?;
+                        acceptance
+                            .accept_with_payload_policy(
+                                payload_policy,
+                                || {
+                                    effects
+                                        .commit_fence(
+                                            authorities,
+                                            EffectTime {
+                                                unix_millis: sample.unix_millis,
+                                                continuity_proven: sample.continuity_proven,
+                                            },
+                                        )
+                                        .map_err(|_| NamespaceError::PermissionDenied)
+                                },
+                                || {
+                                    let accept = || {
+                                        control
+                                            .accept(proposed)
+                                            .then_some(())
+                                            .ok_or_else(super::authorization::denied)
+                                    };
+                                    // Same global owner and original deadline. Keep
+                                    // the short Native fence after Policy/Namespace/
+                                    // Effects and through the original cancellation
+                                    // CAS; never hold it across physical publication.
+                                    authorization
+                                        .with_ingress_current(|| {
+                                            if let Some(retained) = &authorization.retention {
+                                                retained
+                                                    .with_current(accept)
+                                                    .map_err(|_| super::authorization::denied())?
+                                            } else {
+                                                accept()
+                                            }
+                                        })
+                                        .map_err(|_| NamespaceError::PermissionDenied)
+                                },
+                            )
+                            .map_err(|_| super::authorization::denied())
+                    })
+                    .map_err(|_| AtomicError::PermissionDenied)
+            })
+        };
+    #[cfg(target_os = "linux")]
+    if envelope.has_retired_payloads() {
+        return envelope.publish_with_retired_payloads(store, |authorities, policy| {
+            accept(authorities, Some(policy))
+        });
+    }
+    envelope.publish(store, |authorities| accept(authorities, None))
 }
 
 async fn retired(

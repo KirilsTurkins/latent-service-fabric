@@ -70,6 +70,28 @@
     {
       "boundary": "runtime",
       "expectedIgnored": [],
+      "id": "latent-toolchain-smoke.example.dotnet-socket-runtime",
+      "ignoredLeaves": [],
+      "kind": "example",
+      "manifest": "tools/toolchain-smoke/Cargo.toml",
+      "mode": "compile-only",
+      "package": "latent-toolchain-smoke",
+      "platforms": [
+        "linux-x86_64"
+      ],
+      "prerequisites": [
+        "pinned Rust toolchain",
+        "successful source-matched Cargo artifact inventory"
+      ],
+      "recipe": "workspace-all-features",
+      "resourceClass": "runtime-bounded",
+      "source": "examples/dotnet_socket_runtime.rs",
+      "target": "dotnet-socket-runtime",
+      "timeoutSeconds": 900
+    },
+    {
+      "boundary": "runtime",
+      "expectedIgnored": [],
       "id": "latent-toolchain-smoke.example.dotnet-wall-clock-runtime",
       "ignoredLeaves": [],
       "kind": "example",

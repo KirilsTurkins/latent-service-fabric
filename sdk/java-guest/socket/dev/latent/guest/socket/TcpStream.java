@@ -32,6 +32,17 @@ public final class TcpStream {
     private InputStream input;
     private OutputStream output;
 
+    /** A named peer is resolved under the same activation and publication as its connect. */
+    public interface Peer {
+        int address();
+        Result<LatentNetworkStreamsConnection, LatentNetworkStreamsStreamError> open(int port, int timeout);
+    }
+
+    /** Implemented by the selected InetSocketAddress substitution. */
+    public interface Address {
+        Peer namedPeer();
+    }
+
     public TcpStream() { }
 
     public synchronized void checkConnectable() throws SocketException {
@@ -41,18 +52,22 @@ public final class TcpStream {
     }
 
     public void connect(String host, int port, int timeout) throws IOException {
+        connect(host, port, timeout, null);
+    }
+
+    public void connect(String host, int port, int timeout, Peer namedPeer) throws IOException {
         if (port < 0 || port > 65535) throw new IllegalArgumentException("port out of range");
         if (timeout < 0) throw new IllegalArgumentException("negative connect timeout");
         String destination = host == null ? "127.0.0.1" : host;
-        var request = new LatentNetworkStreamsConnectRequest(destination, port,
-            LatentNetworkStreamsTransport.Tcp, timeout == 0 ? Option.none() : Option.some((long)timeout));
         synchronized (this) {
             checkConnectable();
             connecting = true;
         }
         try {
             var reservation = Activation.owner(LatentRuntimeActivationOwnerKind.Native);
-            var result = LatentNetworkStreams.connect(request);
+            var result = namedPeer != null ? namedPeer.open(port, timeout)
+                : LatentNetworkStreams.connect(new LatentNetworkStreamsConnectRequest(destination, port,
+                    LatentNetworkStreamsTransport.Tcp, timeout == 0 ? Option.none() : Option.some((long)timeout)));
             if (result.isError()) {
                 reservation.close();
                 throw error("connect", result.error(), 0);
@@ -122,7 +137,15 @@ public final class TcpStream {
         activeDirections |= directions;
     }
 
-    private synchronized void leave(int directions) { activeDirections &= ~directions; }
+    private synchronized void leave(int directions) {
+        activeDirections &= ~directions;
+        if (closed && activeDirections == 0) notifyAll();
+    }
+
+    private synchronized void checkWriteOpen(int sent) throws SocketException {
+        if (closed) throw new SocketException("write: socket closed, confirmed bytes " + sent
+            + ", possible effects " + (sent > 0));
+    }
 
     public synchronized void setTimeout(int millis) throws SocketException {
         open();
@@ -177,7 +200,13 @@ public final class TcpStream {
             int timeout = timeoutMillis;
             var result = value("read", LatentNetworkStreams.read(connection, (long)maximum,
                 timeout == 0 ? Option.none() : Option.some((long)timeout)), 0);
-            if (!result.isSome()) { eof = true; return -1; }
+            if (!result.isSome()) {
+                synchronized (this) {
+                    open();
+                    eof = true;
+                }
+                return -1;
+            }
             try (var chunk = result.value()) {
                 var payload = value("chunk", LatentNetworkStreams.chunkBytes(chunk), 0);
                 if (payload.length < 1 || payload.length > maximum)
@@ -195,16 +224,17 @@ public final class TcpStream {
             if (outputShutdown) throw new SocketException("Socket output is shut down");
             int sent = 0;
             while (sent < length) {
+                checkWriteOpen(sent);
                 int count = Math.min(length - sent, WINDOW);
                 byte[] window = Arrays.copyOfRange(bytes, offset + sent, offset + sent + count);
                 long accepted = value("write", LatentNetworkStreams.write(connection, window, Option.none()), sent);
                 if (accepted < 0 || accepted > count) throw new IOException("Unexpected stream write count");
                 sent += (int)accepted;
                 if (accepted == 0) {
-                    while (!value("ready", LatentNetworkStreams.ready(connection,
-                            LatentNetworkStreamsInterest.Writable, Option.none()), sent).writable()) {
-                        // Each wait parks just this fiber under the original operation authority.
-                    }
+                    do {
+                        checkWriteOpen(sent);
+                    } while (!value("ready", LatentNetworkStreams.ready(connection,
+                        LatentNetworkStreamsInterest.Writable, Option.none()), sent).writable());
                 }
             }
         } finally { leave(WRITE); }
@@ -222,14 +252,34 @@ public final class TcpStream {
     }
 
     public void close() throws IOException {
+        boolean pending;
         synchronized (this) {
             if (closed) return;
-            if (!connected) { closed = true; return; }
-            // Consuming the WIT handle requires both outstanding borrows to finish.
-            enter(READ | WRITE);
             closed = true;
+            if (!connected) return;
+            pending = activeDirections != 0;
         }
+        boolean interrupted = false;
+        IOException shutdownFailure = null;
         try {
+            if (pending) {
+                try {
+                    // This call borrows the connection and wakes its original waiting I/O.
+                    value("shutdown", LatentNetworkStreams.shutdown(connection, LatentNetworkStreamsShutdownMode.Both), 0);
+                } catch (IOException failure) {
+                    shutdownFailure = failure;
+                }
+                synchronized (this) {
+                    while (activeDirections != 0) {
+                        try {
+                            wait();
+                        } catch (InterruptedException failure) {
+                            interrupted = true;
+                        }
+                    }
+                }
+            }
+            // The consuming close runs only after every borrowed handle returned.
             value("close", LatentNetworkStreams.close(connection), 0);
             connection = null;
             owner.close();
@@ -237,6 +287,9 @@ public final class TcpStream {
         } catch (IOException | RuntimeException | Error uncertain) {
             Activation.fenceUncertainCompletion();
             throw uncertain;
-        } finally { leave(READ | WRITE); }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+        if (shutdownFailure != null) throw shutdownFailure;
     }
 }

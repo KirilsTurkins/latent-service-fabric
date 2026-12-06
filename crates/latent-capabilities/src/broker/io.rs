@@ -5,7 +5,7 @@
 use super::session::{Shared, SharedWeak};
 use super::{
     capacity, denied, error, invalid, waiting::WaitingCall, CapabilitySession, PlatformError,
-    ProviderCall,
+    ProviderCall, RetainedBlobRead,
 };
 use latent_core::{ActivationBudget, HostMemoryReservation, PlatformErrorCode};
 use std::{
@@ -760,16 +760,21 @@ impl IoCall {
         self.with_running_call(ProviderCall::recheck_authority)
     }
 
+    /// Called by the local blob provider after successful native verification.
+    pub fn retain_completed_blob_read(&self) -> Result<RetainedBlobRead, PlatformError> {
+        self.with_running_call(ProviderCall::retain_completed_blob_read)
+    }
+
     /// Inspect an existing outbound connection for revocation from the idle
     /// maintenance tick. Success grants no permission to touch the transport.
     pub fn observe_idle_stream(&self) -> Result<(), PlatformError> {
         self.with_running_call(ProviderCall::observe_idle_stream)
     }
 
-    fn with_running_call(
+    fn with_running_call<T>(
         &self,
-        check: fn(&mut ProviderCall) -> Result<(), PlatformError>,
-    ) -> Result<(), PlatformError> {
+        check: impl FnOnce(&mut ProviderCall) -> Result<T, PlatformError>,
+    ) -> Result<T, PlatformError> {
         self.checkpoint()?;
         let mut state = self
             .operation

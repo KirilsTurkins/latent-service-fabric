@@ -1,5 +1,6 @@
 use super::{convert, key_value as wit, port, staging, HostState};
 use crate::host::service::{checkpoint, synchronize};
+use latent_capabilities::broker::blob::{BlobError, BlobFuture, BlobReference, DurableBlobOwner};
 use latent_core::transaction_contract as contract;
 use std::{sync::Arc, time::Instant};
 use wasmtime::{
@@ -7,7 +8,9 @@ use wasmtime::{
     AsContextMut,
 };
 
-type StoreAccess = Accessor<HostState, HasSelf<HostState>>;
+pub(super) type StoreAccess = Accessor<HostState, HasSelf<HostState>>;
+
+const LOCAL_BLOB_REFERENCE: &str = "application/vnd.latent.local-blob-reference.v1";
 
 impl wit::HostTransaction for HostState {
     async fn drop(&mut self, resource: Resource<wit::Transaction>) -> wasmtime::Result<()> {
@@ -191,14 +194,28 @@ impl wit::HostWithStore<HostState> for HasSelf<HostState> {
             let host = state
                 .transaction
                 .selected(port::Mode::Command, transaction.rep())?;
-            let value = convert::input_value(value)?;
+            let mut value = convert::input_value(value)?;
             let retained = host
                 .retain_transfer(key.len() + convert::input_size(&value)?)
                 .map_err(convert::state_error)?;
-            Ok((host, value, retained))
+            let capture = prepare_payload_capture(state, &mut value)?;
+            Ok((host, value, retained, capture))
         })?;
         let result = match prepared {
-            Ok((host, value, _retained)) => {
+            Ok((host, value, _retained, Some(capture))) => match capture.await {
+                Ok(owner) => match host
+                    .put_retained(key, value, port::RetainedTransfer::new(owner))
+                    .await
+                {
+                    Ok(()) => with_state(access, |state| {
+                        state.transaction.retained_payloads = true;
+                        Ok(())
+                    })?,
+                    Err(error) => Err(convert::state_error(error)),
+                },
+                Err(error) => Err(payload_error(error)),
+            },
+            Ok((host, value, _retained, None)) => {
                 host.put(key, value).await.map_err(convert::state_error)
             }
             Err(error) => Err(error),
@@ -228,6 +245,116 @@ impl wit::HostWithStore<HostState> for HasSelf<HostState> {
     }
 }
 
+fn prepare_payload_capture(
+    state: &HostState,
+    value: &mut contract::Value,
+) -> Result<Option<BlobFuture<'static, DurableBlobOwner>>, wit::StateError> {
+    let Some(reference) = local_payload_reference(value)? else {
+        return Ok(None);
+    };
+    capture_payload_reference(state, reference).map(Some)
+}
+
+pub(super) fn capture_payload_reference(
+    state: &HostState,
+    reference: BlobReference,
+) -> Result<BlobFuture<'static, DurableBlobOwner>, wit::StateError> {
+    let provider = state
+        .transaction
+        .blob_provider
+        .as_ref()
+        .ok_or(wit::StateError::UnsupportedVersion)?;
+    let session = state
+        .capabilities
+        .session
+        .as_ref()
+        .ok_or(wit::StateError::PermissionDenied)?;
+    provider
+        .capture_durable(session, reference)
+        .map_err(payload_error)?
+        .ok_or(wit::StateError::UnsupportedVersion)
+}
+
+fn local_payload_reference(
+    value: &mut contract::Value,
+) -> Result<Option<BlobReference>, wit::StateError> {
+    if value.media_type != LOCAL_BLOB_REFERENCE {
+        return Ok(None);
+    }
+    let split = value
+        .bytes
+        .iter()
+        .take(contract::MEDIA_TYPE_BYTES + 1)
+        .position(|byte| *byte == 0)
+        .ok_or(wit::StateError::InvalidValue)?;
+    value.media_type = std::str::from_utf8(&value.bytes[..split])
+        .map_err(|_| wit::StateError::InvalidValue)?
+        .to_owned();
+    value.bytes.drain(..=split);
+    value
+        .validate()
+        .map_err(|_| wit::StateError::InvalidValue)?;
+    Ok(Some(BlobReference {
+        digest: latent_artifacts::content_digest(&value.bytes).0,
+        size: value.bytes.len() as u64,
+        media_type: value.media_type.clone(),
+    }))
+}
+
+pub(super) fn payload_error(error: BlobError) -> wit::StateError {
+    match error {
+        BlobError::PermissionDenied => wit::StateError::PermissionDenied,
+        BlobError::InvalidRange | BlobError::InvalidState => wit::StateError::InvalidValue,
+        BlobError::BudgetExhausted => wit::StateError::ReadBudgetExhausted,
+        BlobError::DeadlineExceeded | BlobError::Cancelled => wit::StateError::Cancelled,
+        BlobError::NotFound
+        | BlobError::ChecksumMismatch
+        | BlobError::Unavailable
+        | BlobError::Uncertain => wit::StateError::Unavailable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_attachment_preserves_exact_bounded_state_value() {
+        let body = b"some\0binary\xffbytes";
+        let mut value = contract::Value {
+            bytes: [b"application/octet-stream\0".as_slice(), body].concat(),
+            media_type: LOCAL_BLOB_REFERENCE.into(),
+            metadata: vec![("schema".into(), "v1".into())],
+        };
+        let reference = local_payload_reference(&mut value).unwrap().unwrap();
+        assert_eq!(reference.digest, latent_artifacts::content_digest(body).0);
+        assert_eq!(reference.size, body.len() as u64);
+        assert_eq!(reference.media_type, "application/octet-stream");
+        assert_eq!(value.bytes, body);
+        assert_eq!(value.metadata, [("schema".into(), "v1".into())]);
+        assert!(local_payload_reference(&mut value).unwrap().is_none());
+    }
+
+    #[test]
+    fn local_attachment_rejects_malformed_media_without_using_blob_authority() {
+        for bytes in [
+            vec![0, 1],
+            vec![255, 0],
+            vec![b'a'; contract::MEDIA_TYPE_BYTES + 2],
+        ] {
+            let mut value = contract::Value {
+                bytes,
+                media_type: LOCAL_BLOB_REFERENCE.into(),
+                metadata: Vec::new(),
+            };
+            assert!(matches!(
+                local_payload_reference(&mut value),
+                Err(wit::StateError::InvalidValue)
+            ));
+        }
+    }
+}
+
 impl staging::Host for HostState {}
 impl staging::HostWithStore<HostState> for HasSelf<HostState> {
     async fn stage(
@@ -245,7 +372,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
                 .map_err(|_| staging::IntentError::InvalidBinding)?;
             contract::identity(&intent.operation)
                 .map_err(|_| staging::IntentError::InvalidOperation)?;
-            let payload = convert::input_value(intent.payload)
+            let mut payload = convert::input_value(intent.payload)
                 .map_err(|_| staging::IntentError::InvalidPayload)?;
             let bytes = convert::input_size(&payload)
                 .map_err(|_| staging::IntentError::InvalidPayload)?
@@ -255,6 +382,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
             let retained = host
                 .retain_transfer(bytes)
                 .map_err(|_| staging::IntentError::ByteLimit)?;
+            let capture = prepare_payload_capture(state, &mut payload).map_err(state_to_intent)?;
             Ok((
                 host,
                 port::Intent {
@@ -264,15 +392,29 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
                     expires_at_unix_millis: intent.expires_at_unix_millis,
                 },
                 retained,
+                capture,
             ))
         })?;
+        let uses_retained_payload = prepared
+            .as_ref()
+            .is_ok_and(|(_, _, _, capture)| capture.is_some());
         let result = match prepared {
-            Ok((host, intent, _retained)) => {
+            Ok((host, intent, _retained, Some(capture))) => match capture.await {
+                Ok(owner) => host
+                    .stage_retained(intent, port::RetainedTransfer::new(owner))
+                    .await
+                    .map_err(convert::intent_error),
+                Err(error) => Err(state_to_intent(payload_error(error))),
+            },
+            Ok((host, intent, _retained, None)) => {
                 host.stage(intent).await.map_err(convert::intent_error)
             }
             Err(error) => Err(error),
         };
         with_state(access, |state| {
+            if uses_retained_payload && result.is_ok() {
+                state.transaction.retained_payloads = true;
+            }
             let result = result.and_then(|sequence| {
                 state
                     .transaction
@@ -289,7 +431,7 @@ impl staging::HostWithStore<HostState> for HasSelf<HostState> {
     }
 }
 
-fn with_state<T>(
+pub(super) fn with_state<T>(
     access: &StoreAccess,
     call: impl FnOnce(&mut HostState) -> T,
 ) -> wasmtime::Result<T> {
@@ -418,8 +560,12 @@ fn state_to_intent(error: wit::StateError) -> staging::IntentError {
         wit::StateError::WrongActivation => staging::IntentError::WrongActivation,
         wit::StateError::WrongMode => staging::IntentError::WrongMode,
         wit::StateError::Cancelled => staging::IntentError::Cancelled,
-        wit::StateError::ReadBudgetExhausted => staging::IntentError::ByteLimit,
+        wit::StateError::ReadBudgetExhausted | wit::StateError::WriteBudgetExhausted => {
+            staging::IntentError::ByteLimit
+        }
         wit::StateError::PermissionDenied => staging::IntentError::PermissionDenied,
+        wit::StateError::InvalidValue => staging::IntentError::InvalidPayload,
+        wit::StateError::UnsupportedVersion => staging::IntentError::UnsupportedProfile,
         _ => staging::IntentError::Unavailable,
     }
 }

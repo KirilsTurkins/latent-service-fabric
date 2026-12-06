@@ -11,6 +11,7 @@ use std::sync::OnceLock;
     reason = "wit-bindgen takes ownership of canonical ABI allocations"
 )]
 mod bindings {
+    #[cfg(not(feature = "nonblocking"))]
     wit_bindgen::generate!({
         path: "../../wit/platform/network",
         world: "contract-probe",
@@ -18,9 +19,19 @@ mod bindings {
         sync: true,
         type_section_suffix: "-rust-standard-network",
     });
+    #[cfg(feature = "nonblocking")]
+    wit_bindgen::generate!({
+        path: ["../../wit/platform/network", "../../wit/platform/network-nonblocking", "wit"],
+        world: "latent:rust-standard-network/nonblocking-client@0.1.0",
+        generate_all,
+        sync: true,
+        type_section_suffix: "-rust-standard-network-nonblocking",
+    });
 }
 
 pub use bindings::latent::network::streams;
+#[cfg(feature = "nonblocking")]
+pub use bindings::latent::network_nonblocking::streams as nonblocking;
 use streams::{Connection, ErrorCode, StreamError};
 
 const WINDOW: usize = 16 * 1024;
@@ -29,6 +40,8 @@ type Owner = dyn Any + Send + Sync;
 struct Socket {
     connection: Option<Connection>,
     write_failure: OnceLock<StreamError>,
+    #[cfg(feature = "nonblocking")]
+    nonblocking: std::sync::atomic::AtomicBool,
 }
 
 impl Drop for Socket {
@@ -92,6 +105,8 @@ pub extern "Rust" fn __lsf_std_tcp_connect_v1(
     Ok(Box::new(Socket {
         connection: Some(conn),
         write_failure: OnceLock::new(),
+        #[cfg(feature = "nonblocking")]
+        nonblocking: std::sync::atomic::AtomicBool::new(false),
     }))
 }
 
@@ -103,17 +118,28 @@ pub extern "Rust" fn __lsf_std_tcp_read_v1(
     timeout: Option<u32>,
 ) -> io::Result<usize> {
     let maximum = bytes.len().min(WINDOW);
-    let Some(chunk) = streams::read(
-        connection(owner)?,
-        u32::try_from(maximum).expect("16 KiB transfer bound"),
-        timeout,
-    )
-    .map_err(|failure| error(&failure))?
-    else {
-        return Ok(0);
-    };
-    let data = streams::chunk_bytes(&chunk).map_err(|failure| error(&failure))?;
-    if data.is_empty() || data.len() > maximum {
+    let source = connection(owner)?;
+    let limit = u32::try_from(maximum).expect("16 KiB transfer bound");
+    #[cfg(feature = "nonblocking")]
+    if socket(owner)?
+        .nonblocking
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return match nonblocking::try_read(source, limit).map_err(|e| error(&e))? {
+            nonblocking::ReadResult::WouldBlock => Err(ErrorKind::WouldBlock.into()),
+            nonblocking::ReadResult::Eof => Ok(0),
+            nonblocking::ReadResult::Bytes(chunk) => copy_received(&chunk, &mut bytes[..maximum]),
+        };
+    }
+    match streams::read(source, limit, timeout).map_err(|e| error(&e))? {
+        None => Ok(0),
+        Some(chunk) => copy_received(&chunk, &mut bytes[..maximum]),
+    }
+}
+
+fn copy_received(chunk: &streams::Chunk, bytes: &mut [u8]) -> io::Result<usize> {
+    let data = streams::chunk_bytes(chunk).map_err(|failure| error(&failure))?;
+    if data.is_empty() || data.len() > bytes.len() {
         return Err(io::Error::from(ErrorKind::InvalidData));
     }
     bytes[..data.len()].copy_from_slice(&data);
@@ -132,7 +158,29 @@ pub extern "Rust" fn __lsf_std_tcp_write_v1(
     if let Some(failure) = socket.write_failure.get() {
         return Err(error(failure));
     }
-    let accepted = match streams::write(connection(owner)?, &bytes[..maximum], timeout) {
+    let target = connection(owner)?;
+    let bytes = &bytes[..maximum];
+    #[cfg(feature = "nonblocking")]
+    if socket
+        .nonblocking
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        let written = match nonblocking::try_write(target, bytes) {
+            Ok(nonblocking::WriteResult::WouldBlock) => return Err(ErrorKind::WouldBlock.into()),
+            Ok(nonblocking::WriteResult::Written(count)) => Ok(count),
+            Err(failure) => Err(failure),
+        };
+        return accepted_bytes(socket, written, maximum);
+    }
+    accepted_bytes(socket, streams::write(target, bytes, timeout), maximum)
+}
+
+fn accepted_bytes(
+    socket: &Socket,
+    written: Result<u32, StreamError>,
+    maximum: usize,
+) -> io::Result<usize> {
+    let accepted = match written {
         Ok(count) => count,
         Err(failure) if failure.may_have_applied || failure.accepted_prefix_bytes != 0 => {
             // Report the confirmed short write once. The next write must expose
@@ -150,6 +198,26 @@ pub extern "Rust" fn __lsf_std_tcp_write_v1(
         return Err(io::Error::from(ErrorKind::InvalidData));
     }
     Ok(accepted as usize)
+}
+
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "Rust" fn __lsf_std_tcp_set_nonblocking_v1(
+    owner: &Owner,
+    enabled: bool,
+) -> io::Result<()> {
+    #[cfg(feature = "nonblocking")]
+    socket(owner)?
+        .nonblocking
+        .store(enabled, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(feature = "nonblocking"))]
+    {
+        let _ = socket(owner)?;
+        if enabled {
+            return Err(ErrorKind::Unsupported.into());
+        }
+    }
+    Ok(())
 }
 
 #[allow(unsafe_code)]

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 pub const PROFILE: &str = "lsf-transaction-v1";
+pub const RESULT_PAYLOAD_RETENTION: &str = "latent:payloads/retention@0.1.0";
 pub const KEY_BYTES: usize = 1024;
 pub const VALUE_BYTES: usize = 1024 * 1024;
 pub const IDENTITY_BYTES: usize = 256;

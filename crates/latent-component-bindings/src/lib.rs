@@ -62,6 +62,11 @@ pub mod host {
         include!(concat!(env!("OUT_DIR"), "/transaction_host.rs"));
     }
 
+    /// Optional result custody uses the existing nominal transaction resource.
+    pub mod result_payload {
+        include!(concat!(env!("OUT_DIR"), "/result_payload_host.rs"));
+    }
+
     /// Host bindings for the maintained echo integration fixture.
     pub mod echo {
         include!(concat!(env!("OUT_DIR"), "/echo_host.rs"));

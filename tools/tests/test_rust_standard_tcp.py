@@ -27,6 +27,24 @@ class RustStandardTcp(unittest.TestCase):
                     self.assertIn('async fn ', binding)
                     self.assertIn('latent_guest::bindings::streams', binding)
 
+    def test_companion_imports_and_cargo_feature_are_opt_in(self):
+        with tempfile.TemporaryDirectory() as work:
+            for profile in (profiles.TCP, profiles.TCP_NONBLOCKING):
+                for template in project.AUTHORING_TEMPLATES:
+                    with self.subTest(template=template, profile=profile):
+                        path = project.create(Path(work) / (template + '-' + profile), template, runtime_profile=profile)
+                        enabled = profile == profiles.TCP_NONBLOCKING
+                        world = (path / 'wit/world.wit').read_text()
+                        self.assertEqual(world.count('import ' + tcp.CAPABILITY + ';'), 1)
+                        self.assertEqual(world.count('import ' + tcp.NONBLOCKING + ';'), int(enabled))
+                        companion = path / 'wit/deps/network-nonblocking/package.wit'
+                        self.assertEqual(companion.exists(), enabled)
+                        if enabled:
+                            self.assertEqual(companion.read_bytes(),
+                                             (project.ROOT / 'wit/platform/network-nonblocking/package.wit').read_bytes())
+                        self.assertEqual('latent_guest::bindings::nonblocking' in (path / 'src/lib.rs').read_text(), enabled)
+                        self.assertEqual('"standard-tcp-nonblocking"' in (path / 'Cargo.toml').read_text(), enabled)
+
     def test_changed_upstream_std_network_source_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'upstream-preimage'):
             tcp.overlay({tcp.ORIGINAL: b'unknown upstream fallback'}, {tcp.PAL: b'ignored'})

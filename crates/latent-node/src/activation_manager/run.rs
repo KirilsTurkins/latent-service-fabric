@@ -48,9 +48,11 @@ impl ExecutionCancellation for ExecutionControl {
         })
     }
     fn probe(&self) -> Option<Arc<dyn ExecutionCancellationProbe>> {
-        if self.accounting.profile().supports_descendants() {
+        if self.transaction.is_none() && self.accounting.profile().supports_descendants() {
             Some(Arc::new(self.clone()))
         } else {
+            // Scoped transactions are roots without child authority. Observe
+            // the actual cancellation after spending closes at guest return.
             Some(self.probe.clone())
         }
     }
@@ -82,8 +84,43 @@ impl Inner {
         let outcome = result.unwrap_or_else(|error| {
             failure_for_platform_error(error, BudgetConsumption::default())
         });
-        let Some(scheduled) = lifecycle.scheduled.take() else {
+        if lifecycle.deferred_guest_cleanup {
             return outcome;
+        }
+        match self.dispose_cell(lifecycle).await {
+            Ok(()) => outcome,
+            Err((operation, error)) => {
+                disposition_failure(operation, error, outcome_consumption(&outcome))
+            }
+        }
+    }
+
+    pub(super) async fn finish_deferred_transaction(
+        &self,
+        lifecycle: &mut Lifecycle,
+        outcome: ActivationOutcome,
+    ) -> ActivationOutcome {
+        if !lifecycle.deferred_guest_cleanup {
+            return outcome;
+        }
+        if !lifecycle
+            .transaction_host
+            .as_ref()
+            .is_some_and(|host| host.finish_deferred_cleanup())
+        {
+            lifecycle.quarantine_reason = Some("transaction payload retirement unproven".into());
+        }
+        // Cell disposal is telemetry after an already durable outcome.
+        let _ = self.dispose_cell(lifecycle).await;
+        outcome
+    }
+
+    async fn dispose_cell(
+        &self,
+        lifecycle: &mut Lifecycle,
+    ) -> Result<(), (&'static str, PlatformError)> {
+        let Some(scheduled) = lifecycle.scheduled.take() else {
+            return Ok(());
         };
         let quarantined = lifecycle.quarantine_reason.is_some();
         let quarantine_reason = lifecycle.quarantine_reason.take();
@@ -102,17 +139,13 @@ impl Inner {
                 } else {
                     ActivationCleanupDisposition::Released
                 });
-                return outcome;
+                return Ok(());
             }
             Ok(Err(error)) => error,
             Err(_) => error(PlatformErrorCode::Internal, "cell disposition timed out"),
         };
         lifecycle.observe_cleanup(ActivationCleanupDisposition::Failed);
-        disposition_failure(
-            if quarantined { "quarantine" } else { "release" },
-            failure,
-            outcome_consumption(&outcome),
-        )
+        Err((if quarantined { "quarantine" } else { "release" }, failure))
     }
 
     async fn run(
@@ -374,6 +407,16 @@ impl Inner {
         }
         let disposition = match report.cleanup {
             ExecutionCleanup::Reusable => "released",
+            ExecutionCleanup::AwaitingTransactionCompletion
+                if lifecycle.transaction_admission.is_some() =>
+            {
+                lifecycle.deferred_guest_cleanup = true;
+                "retained-through-transaction-completion"
+            }
+            ExecutionCleanup::AwaitingTransactionCompletion => {
+                lifecycle.quarantine_reason = Some("unowned transaction completion custody".into());
+                "quarantined"
+            }
             ExecutionCleanup::Quarantine { reason } => {
                 let mut end = reason.len().min(256);
                 while !reason.is_char_boundary(end) {
