@@ -22,14 +22,15 @@ class AotProfileBoundaries(unittest.TestCase):
                             inputs.validate(root, manifest)
                         command.assert_not_called()
 
-    def test_missing_go_witness_feature_rejects_every_prepared_role(self):
+    def test_missing_runtime_feature_rejects_every_prepared_role(self):
         # Reuse the maintained inventory fixture without duplicating its tests.
         fixture = fixtures.PreparedInputsTests()
         self.addCleanup(fixture.doCleanups)
         fixture.setUp()
         baseline = json.loads(json.dumps(fixture.records))
         for index, record in enumerate(baseline[:-1]):
-            for feature in ('development-go-network-read-witness', 'development-go-lazy-owner-observer'):
+            for feature in ('development-c-library-verification', 'development-go-network-read-witness',
+                            'development-go-lazy-owner-observer'):
                 with self.subTest(target=record['target']['name'], feature=feature):
                     fixture.records = json.loads(json.dumps(baseline))
                     fixture.records[index]['features'].remove(feature)
