@@ -1,0 +1,350 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "c2e1c5eb55cd3c5b522afd92386b6d9ade3c0edf",
+  "sources": {
+    ".github/workflows/c-stream-authority.yml": {
+      "sha256": "sha256:223a55ffad2a1efaef829957bf959d6fd90da5a4436c17f429fc673b05f55c79",
+      "bytes": 19802
+    },
+    "sdk/c-guest/include/lsf/standard-streams.h": {
+      "sha256": "sha256:de4a9243acd604d54434b0228416f598c523edd91d5ad49544ab5a12026da854",
+      "bytes": 5404
+    },
+    "sdk/c-guest/src/standard-streams.c": {
+      "sha256": "sha256:bc3e6e36451a2b4b1bda20ab89d5b5b6905ca1be78c8acfb4d9204ce08cab2e1",
+      "bytes": 30128
+    },
+    "tools/c_guest/standard_facilities.py": {
+      "sha256": "sha256:7f215d0d6ee28f98173a6ff9c742eb5d5e3fc6ef74953832f7cf0871c9004c31",
+      "bytes": 11662
+    },
+    "tools/c_libcurl_configure.py": {
+      "sha256": "sha256:dfa00a8f84cb683fb3359932afee6335cd39ffc56836699076a16932343e85d4",
+      "bytes": 8644
+    },
+    "tools/c_libcurl_fixture.py": {
+      "sha256": "sha256:279a89b1f3b668a3cd3877ede70b67a57bb807c532a478ad3b3a68e92b2c87f7",
+      "bytes": 7171
+    },
+    "tools/c_libcurl_https_pool.py": {
+      "sha256": "sha256:bdeea5f85435e1bbc0de1e7595d783bebd05c7f1ed5d635c1288f226fa20993a",
+      "bytes": 5997
+    },
+    "tools/c_libcurl_named_ipv4.py": {
+      "sha256": "sha256:7c3f24285ead4c37c7eec541da338c7da00192478f0e0587469e773782594e4e",
+      "bytes": 21372
+    },
+    "tools/fixtures/c-libcurl/main.c": {
+      "sha256": "sha256:ad1650b5a48c5b903d537981140c4eceea0d0416745e706bd32137d6fdf5a869",
+      "bytes": 13604
+    },
+    "tools/fixtures/c-libcurl/tls-pair.h": {
+      "sha256": "sha256:f1ee5bd907231c79b266a62ce723ff6e090ec25996c440bbf4aa4a3e8f52defe",
+      "bytes": 3808
+    },
+    "tools/fixtures/c-libcurl/tls-reference.c": {
+      "sha256": "sha256:b84377fa99b36206f259e4f32703f1f346f140aba94c7cef72710f9f0d43f5ab",
+      "bytes": 2356
+    },
+    "tools/qualify_c_libcurl.py": {
+      "sha256": "sha256:02476657707a8c2b86d611a2e75bc6e86277c207ae38010cf3aeb5ebb88455a8",
+      "bytes": 25422
+    }
+  },
+  "library": "libcurl 8.23.0",
+  "tlsLibrary": "Mbed TLS 3.6.8",
+  "selection": {
+    "releaseDigest": "sha256:8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "generatedConfigurationDigest": "sha256:fd0df451351ae099899da7246957a673665d572a8a7510fd26c7f7f0dc28c5ab",
+    "configurationInputs": {
+      "tools/c_libcurl_configure.py": "sha256:dfa00a8f84cb683fb3359932afee6335cd39ffc56836699076a16932343e85d4",
+      "tools/c_guest/cooperative_toolchain.cmake": "sha256:2ae54c9eed5342c1fbc04329224680db72bc97a6da1ed80b9953683d86cafb96",
+      "tools/c_guest/cooperative_feature_compile.cmake": "sha256:c51f20c8784162dd7bb83384a04b6ed3c7ef442734827e7020b23c9748d1e2d9",
+      "tools/fixtures/c-libcurl/target-socket-checks.cmake": "sha256:f26e3fe1fe10a869790e1d0700a20a149647db187d09ad9528337f1b0a0111ae"
+    },
+    "featureKitDigest": "sha256:90edf59216170891fd8f5193771749aeba791e24c5c330294249a1997278009a",
+    "compileCommandsDigest": "sha256:4d02b8557d2a18752efc174f65921a18908a4a2455908040231bdcfdb171840c",
+    "translationUnits": 195,
+    "lockDigest": "sha256:75883335db7eae5d287018efbd093f3195ced5926e95c36cd5539c23b60dbe8a",
+    "guestTls": {
+      "release": "mbedtls-3.6.8",
+      "releaseDigest": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+      "translationUnits": 113,
+      "platformSource": "sha256:690b154d530cb7a64c860075e6b4e874c5f476ecae41ef939b546a875d8de38e",
+      "configurationRecipe": "sha256:bbe2646e27c3b35b00f0eb3e5cc8fcbcf5d8883cb910688980e6ec92ef4469ad",
+      "generatedConfiguration": "sha256:114e1b7426c3d1fca7caa05d8456e58604d0a72ce5945c023511a640fcd3777c",
+      "publicHeaders": 112,
+      "platformArchive": "sha256:93ce9df3ab80c28e2377b105d23159ac3c314a0ea8ec4b82b76c295f2eeee41b"
+    }
+  },
+  "component": {
+    "sha256": "sha256:de4f1930856a22d65790b9688ce18919a814ac17c74c2a1bb10dacb1f67281d8",
+    "bytes": 1355462
+  },
+  "publication": "publication:sha256:d97e52e87a89bf4a4b05ada6107c82bc8d0d263a1130b2860fc76a056da33b24",
+  "compilerObservation": {
+    "sha256": "sha256:a41904d886060a648914476e38eaeeb4c76447a73be12e39a33283441b45a34b",
+    "bytes": 10845
+  },
+  "packagingObservation": {
+    "sha256": "sha256:edff81e9270e511479a54bb4cbb9daef6d49a85838ad2391eac547d894c75b9a",
+    "bytes": 8901
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "stockBinary": {
+    "sha256": "sha256:82b50dbb1489dc3eea2e9dc11d147bc638cf99058a4e1fac9b14f515244b6596",
+    "bytes": 1356776
+  },
+  "stockLibrary": {
+    "sha256": "sha256:b0ba08381642d616dc063dd3b0c205bff2a03af003226e42f8384b0ca7867b2f",
+    "bytes": 1930178
+  },
+  "cases": [
+    {
+      "case": "https-cookie-accepted",
+      "clientResult": "curl-0/200-one-1/201-two-0",
+      "peer": {
+        "contacts": 1,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "second.test",
+            "receivedSessionCookie": true
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 2,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5536244,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-outside-path",
+      "clientResult": "curl-0/200-one-1/201-two-0",
+      "peer": {
+        "contacts": 1,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/outside/2",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 2,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5536244,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-other-host",
+      "clientResult": "curl-0/200-one-1/201-two-1",
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "redirect.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 4,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5181924,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-fresh-handle",
+      "clientResult": "curl-0/200-one-1/201-two-1",
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 4,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5536244,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-explicit-clear",
+      "clientResult": "curl-0/200-one-1/201-two-0",
+      "peer": {
+        "contacts": 1,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 2,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5536244,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-requires-secure-transport",
+      "clientResult": "curl-0/200-one-1/201-two-1",
+      "peer": {
+        "contacts": 2,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "http"
+      },
+      "signedOutboundRequests": 3,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 3856820,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookie-default-handle",
+      "clientResult": "curl-0/200-one-1/201-two-0",
+      "peer": {
+        "contacts": 1,
+        "requests": [
+          {
+            "path": "/pool/1",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          },
+          {
+            "path": "/pool/2",
+            "host": "second.test",
+            "receivedSessionCookie": false
+          }
+        ],
+        "tlsVersion": "TLSv1.3",
+        "secondScheme": "https"
+      },
+      "signedOutboundRequests": 2,
+      "signedOutboundLimit": 4,
+      "guestPeakMemoryBytes": 5536244,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    }
+  ],
+  "closedPathOperations": {
+    "operations": [
+      "rename",
+      "unlink"
+    ],
+    "errno": "ENOTSUP",
+    "result": -1,
+    "outboundRequests": 0,
+    "contacts": 0
+  },
+  "grantControls": [
+    {
+      "case": "https-cookies-missing-grant",
+      "error": "permission-denied",
+      "contacts": 0,
+      "dnsQueries": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    },
+    {
+      "case": "https-cookies-revoked",
+      "error": "permission-denied",
+      "contacts": 0,
+      "dnsQueries": 0,
+      "streamOwnersAfter": 0,
+      "quarantinedConnectionsAfter": 0
+    }
+  ],
+  "cookieSuite": {
+    "signedCases": 10,
+    "allowedPeerContacts": 10,
+    "alternatePeerContacts": 0,
+    "stockCases": 7,
+    "independentSignedCalls": 10,
+    "independentStockCases": 7,
+    "cleanShutdown": true
+  },
+  "fullProgramme": {
+    "signedCalls": 53,
+    "allowedPeerContacts": 50,
+    "alternatePeerContacts": 0,
+    "cleanShutdown": true
+  }
+}

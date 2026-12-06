@@ -382,5 +382,24 @@ Changing the URL to a denied host returned `CURLE_COULDNT_RESOLVE_HOST` before a
 DNS query or second connection. The first request had already completed with HTTP
 200. A fresh activation then completed both same-origin requests. Each signed
 activation finished with zero observed stream owners and quarantined connections.
-The compiled libcurl profile disables cookie files, cookies and proxies.
+That connection-reuse run used a libcurl build with cookies and proxies disabled.
 [Stock and signed connection reuse](../testing/evidence/c-libcurl-persistent-https-2026-12-06.json)
+
+### In-memory session cookies
+
+On the named IPv4 profile, the HTTPS build includes the released libcurl cookie
+engine. Set `CURLOPT_COOKIEFILE` to an empty string on an easy handle to enable
+an in-memory cookie store. A newly created handle starts empty. Passing
+`"ALL"` to `CURLOPT_COOKIELIST` clears the current handle's store.
+
+The stock Linux and signed guest clients received the same host-only, Secure
+cookie scoped to `/pool`. Only the next HTTPS request to that host and path
+sent it. A different path, a second granted hostname on the same address,
+plain HTTP, clearing the store and creating a fresh handle all omitted it.
+Leaving the ordinary cookie engine disabled also omitted it. The seven cases
+made ten connections. Each signed invocation returned with zero live and
+quarantined stream owners.
+
+This runtime has no cookie-jar filesystem. Its ordinary `rename` and
+`unlink` calls return `-1` with `ENOTSUP`. Proxies remain disabled in the
+qualified build. [Stock and signed cookie exchanges](../testing/evidence/c-libcurl-session-cookies-2026-12-06.json)
