@@ -226,6 +226,8 @@ jobs:
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
             ${{ runner.temp }}/c-libcurl-guest-https/release-selection.json
             ${{ runner.temp }}/c-libcurl-guest-https/qualification.json
+            ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-https-*.json
+            ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-starttls-*.json
             ${{ runner.temp }}/c-libcurl-guest-https/authoring/BUILD-*.json
             ${{ runner.temp }}/c-libcurl-guest-https/authoring/logs/*-c-threading-transformer.stderr.txt
             ${{ runner.temp }}/c-libcurl-named-ipv4/release-selection.json

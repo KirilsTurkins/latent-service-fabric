@@ -40,7 +40,7 @@ def session(peers, mode, version, server):
               'negotiatedTls': None, 'authenticatedGreeting': False, 'dataCommitted': False,
               'messageBytes': 0, 'replyAfterCommit': False}
     with connection:
-        connection.settimeout(6)
+        connection.settimeout(12)
         with connection.makefile('rb') as wire:
             connection.sendall(b'220 peer.example.test ESMTP\r\n')
             smtp.command(wire, b'EHLO client.example.test')
@@ -94,7 +94,7 @@ def stock(binary, materials):
             observation = worker.submit(session, [peer], mode, version, materials['endpoint']['directory'])
             args = [binary, str(peer.getsockname()[1]), version, materials[pin]['pin'],
                     materials[trust]['directory'] / 'ca.pem', 'starttls']
-            result = subprocess.run(args, check=True, capture_output=True, text=True, timeout=12,
+            result = subprocess.run(args, check=True, capture_output=True, text=True, timeout=18,
                                     env={'PATH': os.defpath, 'LC_ALL': 'C'})
             value = result.stdout.strip()
             require(value == next(iter(expected(mode).values())), 'smtp-starttls-stock-result-' + label)

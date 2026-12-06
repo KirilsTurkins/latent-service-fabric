@@ -125,7 +125,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
                 revision = selected_revision(client, target)
                 require(row['exitCode'] == (0 if 'ok' in expected else 3) and row['decoded'] == [expected]
                         and response['data']['resolvedRevision'] == revision and revision['releaseDigest'] == component['sha256'],
-                        'named-ipv4-client-result-' + label)
+                        f"named-ipv4-client-result-{label}: exit={row['exitCode']} "
+                        f"value={str(row['decoded'])[:120]} error={(response.get('error') or {}).get('code')}")
             use = response['data']['consumption']
             require(int(use['outboundRequests']) == charge and charge <= budget, 'named-ipv4-charge-' + label)
             seen = peer.result(timeout=12) if peer else None
@@ -146,7 +147,8 @@ def execute_named(artifact: Path, native: Path, output: Path, *, tls_materials=N
 
         observe('missing-grant', 'n', None, 0, dns_count=0)
         operator = stream_operator(client, native, work, descriptors[stream.CAPABILITY],
-                                   publication, [*endpoints[:2], endpoints[4]], named_ipv4=True, service=service)
+                                   publication, [*endpoints[:2], endpoints[4]], named_ipv4=True, service=service,
+                                   wall_time_millis=10000 if tls_materials else 5000)
         tcp = operator.grant()
         target = deploy(client, manifest_path, publication, generation=str(target['generation']),
                         grants=[*grants, tcp])

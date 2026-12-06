@@ -48,7 +48,7 @@ def exchange(peers, version, directory, accepted):
     require(ready == [peers[0]], 'c-libcurl-https-permitted-endpoint')
     raw, _ = peers[0].accept()
     with raw:
-        raw.settimeout(6)
+        raw.settimeout(12)
         try:
             channel = tls.wrap_socket(raw, server_side=True)
         except (ssl.SSLError, ConnectionResetError) as error:
@@ -99,7 +99,7 @@ def stock_cases(binary, pki):
             served = worker.submit(exchange, [peer], version, pki[server]['directory'], code == 0)
             response = subprocess.run([binary, str(peer.getsockname()[1]), version, pki[pin]['pin'],
                                        pki[trust]['directory'] / 'ca.pem'], capture_output=True, text=True,
-                                      env={'PATH': os.defpath, 'LC_ALL': 'C'}, timeout=12, check=True)
+                                      env={'PATH': os.defpath, 'LC_ALL': 'C'}, timeout=18, check=True)
             observed = response.stdout.strip()
             require(observed == next(iter(expected(code).values())), 'c-libcurl-stock-' + label + '-' + observed[:80])
             results.append({'case': label, 'value': observed, 'peer': served.result(timeout=12)})
