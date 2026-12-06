@@ -20,7 +20,8 @@ def stock_reference(binary, cases, http_exchange):
     with socket.create_server(('127.0.0.1', 0)) as listener, ThreadPoolExecutor(max_workers=1) as peer:
         url = f'http://127.0.0.1:{listener.getsockname()[1]}/receive'
         for label, mode, expected in CASES:
-            incoming = peer.submit(http_exchange, [listener], path='/receive', payload=BODY)
+            incoming = peer.submit(http_exchange, [listener], path='/receive', payload=BODY,
+                                   callback_refusal=mode == 'F')
             result = run_bounded_result([str(binary), mode, url], binary.parent,
                                         {'PATH': os.defpath, 'LC_ALL': 'C', 'TZ': 'UTC'}, 15, 65536)
             value = result.stdout.decode('ascii').strip()
@@ -30,6 +31,8 @@ def stock_reference(binary, cases, http_exchange):
             wire = incoming.result(timeout=10)
             # Close times are measured independently in each process.
             for observation in (wire, signed['peer']):
+                if mode == 'F':
+                    require(observation['callbackRefusalClose'] in ('eof', 'reset'), 'libcurl-receive-refusal-closed')
                 require(observation['requestLine'] == 'GET /receive HTTP/1.1' and observation['status'] == 200 and
                         not observation['authorizationPresent'] and observation['declaredLength'] == len(BODY) and
                         observation['responseBodyHex'] == BODY.hex(), 'libcurl-receive-stock-wire-' + label)

@@ -36,7 +36,8 @@ SOURCE = 'https://github.com/KirilsTurkins/latent-service-fabric'
 
 def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: bytes = BODY,
                   declared_length: int | None = None, await_timeout: bool = False,
-                  listener=None, path='/status', location=None, authorization=False, hostname='127.0.0.1') -> dict:
+                  listener=None, path='/status', location=None, authorization=False, hostname='127.0.0.1',
+                  callback_refusal=False) -> dict:
     listener = peers[0] if listener is None else listener
     ready, _, _ = select.select(peers, [], [], 10)
     require(ready == [listener], 'c-libcurl-expected-peer')
@@ -55,15 +56,27 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
         if not await_timeout:
             status_line = {200: b'200 OK', 302: b'302 Found', 404: b'404 Not Found'}[status]
             redirect = b'Location: ' + location.encode('ascii') + b'\r\n' if location is not None else b''
-            connection.sendall(b'HTTP/1.1 ' + status_line + b'\r\nContent-Length: ' + str(length).encode('ascii')
-                               + b'\r\n' + redirect + b'Connection: close\r\n\r\n' + payload[:4])
-            if payload[4:]:
-                connection.sendall(payload[4:])
-            connection.shutdown(socket.SHUT_WR)
-        require(connection.recv(1) == b'', 'c-libcurl-client-closed')
+            headers = (b'HTTP/1.1 ' + status_line + b'\r\nContent-Length: ' + str(length).encode('ascii')
+                       + b'\r\n' + redirect + b'Connection: close\r\n\r\n')
+            if callback_refusal:
+                # The client may abort as soon as its first body callback refuses.
+                connection.sendall(headers + payload)
+            else:
+                connection.sendall(headers + payload[:4])
+                if payload[4:]:
+                    connection.sendall(payload[4:])
+                connection.shutdown(socket.SHUT_WR)
+        try:
+            require(connection.recv(1) == b'', 'c-libcurl-client-closed')
+            close = 'eof'
+        except ConnectionResetError:
+            if not callback_refusal:
+                raise
+            close = 'reset'
     return {'requestLine': lines[0].decode('ascii'), 'authorizationPresent': bool(auth), 'status': None if await_timeout else status,
             **({'responseBodyHex': payload.hex()} if not await_timeout and not payload.isascii() else
                {'responseBody': None if await_timeout else payload.decode('ascii')}),
+            **({'callbackRefusalClose': close} if callback_refusal else {}),
             'declaredLength': None if await_timeout else length,
             'millisUntilClientClose': round(1000 * (time.monotonic() - received_at))}
 
@@ -220,7 +233,8 @@ def execute(artifact: Path, native: Path, output: Path, *, recovery_artifact: Pa
                 observe(label, mode, allowed, expected, peer.submit(c_libcurl_upload.exchange, peers, mode))
             for label, mode, expected in c_libcurl_receive.CASES:
                 observe(label, mode, allowed, expected,
-                        peer.submit(http_exchange, peers, path='/receive', payload=c_libcurl_receive.BODY))
+                        peer.submit(http_exchange, peers, path='/receive', payload=c_libcurl_receive.BODY,
+                                    callback_refusal=mode == 'F'))
             if recovery is not None:
                 recovery.observe(peers, 'foreign-after-receive-refusal', 'fresh', 'fresh:1')
             observe(c_libcurl_select.CASE, 'S', allowed, {'ok': c_libcurl_select.VALUE},
