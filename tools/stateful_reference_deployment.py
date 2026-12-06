@@ -8,11 +8,16 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.dev_workflow.common import decode, encode
 from tools.dev_workflow.transaction_binding import validate
+from tools.transaction_guest_project import (
+    EVENT_REQUIREMENTS, HTTP_REQUIREMENTS, REFERENCE_WORLD, reference_event_requirements, reference_http_requirements,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = "examples:order-draft/api@1.0.0"
@@ -98,8 +103,49 @@ def inbox_binding(source: dict, command: dict, namespace: str, incarnation: int,
     }
 
 
+def effect_installations(companion: bytes, declaration: dict, selections: dict,
+                         assets: dict[str, bytes]) -> dict:
+    families = {"deferredHttp": (HTTP_REQUIREMENTS, reference_http_requirements),
+                "deferredEvent": (EVENT_REQUIREMENTS, reference_event_requirements)}
+    require(isinstance(selections, dict) and selections.keys() == families.keys()
+            and isinstance(assets, dict) and set(assets) == {name for name, _ in families.values()},
+            "both exact order-draft effect bindings and requirement assets are required")
+    project = {"service": declaration["capsule"], "name": declaration["deployment"], "world": REFERENCE_WORLD}
+    installed = {}
+    identities = ("providerId", "credentialReference", "stagingBinding", "dispatchBinding")
+    policies = ("stagingPolicies", "dispatchPolicies")
+    fields = {*identities, *policies, "providerIncarnation"}
+    authority = {"formatVersion": 1, "mode": "signed-service-integration"}
+
+    def identity(value):
+        return isinstance(value, str) and 0 < len(value.encode("utf-8")) <= 256 and not any(
+            unicodedata.category(char) == "Cc" for char in value)
+
+    for name, (asset, requirements) in families.items():
+        selected = selections[name]
+        required = fields | ({"dispatchAuthority"} if name == "deferredEvent" else set())
+        require(isinstance(selected, dict) and required <= selected.keys() <= fields | {"dispatchAuthority"},
+                "closed order-draft provider installation required")
+        require(all(identity(selected[field]) for field in identities), "invalid provider installation identity")
+        pinned(selected["providerIncarnation"], "")
+        for field in policies:
+            entries = selected[field]
+            require(isinstance(entries, list) and 1 <= len(entries) <= 8 and all(map(identity, entries))
+                    and len(entries) == len(set(entries)), "invalid provider policy identities")
+        if "dispatchAuthority" in selected:
+            require(encode(selected["dispatchAuthority"]) == encode(authority), "invalid effect dispatch authority")
+        raw = assets[asset]
+        actual = decode(raw, 8192)
+        require(isinstance(actual, dict), "closed order-draft requirements required")
+        expected = requirements(project, companion, actual.get("idempotencyProfile"))
+        require(encode(actual) == encode(expected), "order-draft requirements do not match the selected companion")
+        installed[name] = {**selected, "requirementsDigest": digest(raw)}
+    return installed
+
+
 def derive(companion: bytes, published: dict, *, entity: str, incarnation: str,
-           result_policy: str, state_policies: list[str], inbox_source: dict | None = None) -> dict:
+           result_policy: str, state_policies: list[str], inbox_source: dict | None = None,
+           effect_bindings: dict | None = None, effect_assets: dict[str, bytes] | None = None) -> dict:
     """Emit constraints only. Signing, namespace creation and grants stay separate."""
     require(entity in ENTITIES, "only the two finite synthetic draft entities are supported")
     require(isinstance(incarnation, str) and re.fullmatch(r"[1-9][0-9]{0,19}", incarnation) is not None
@@ -159,6 +205,9 @@ def derive(companion: bytes, published: dict, *, entity: str, incarnation: str,
             "route": declaration["deployment"], "binding": declaration["binding"], "companionDigest": companion_digest,
             "incarnation": int(incarnation), "resultPolicy": result_policy, "statePolicies": list(state_policies),
             "entity": entity})
+    require((effect_bindings is None) == (effect_assets is None), "order-draft effect selections require captured assets")
+    if effect_bindings is not None:
+        operations[0].update(effect_installations(companion, declaration, effect_bindings, effect_assets))
     inputs = {"schemaVersion": "latent.stateful-reference.deployment-inputs.v1", "entity": entity,
               "namespace": declaration["namespace"], "triggers": triggers, "stateOperations": operations,
               "createsGrants": False, "signed": False, "nodeQualified": False}
@@ -167,6 +216,14 @@ def derive(companion: bytes, published: dict, *, entity: str, incarnation: str,
             inbox_source, triggers[0], declaration["namespace"], int(incarnation), entity
         )
     return inputs
+
+
+def read_effect_input(path: Path, maximum: int) -> bytes:
+    require(path.is_file() and not path.is_symlink(), "bounded regular order-draft effect input required")
+    with path.open("rb") as stream:
+        raw = stream.read(maximum + 1)
+    require(0 < len(raw) <= maximum, "order-draft effect input exceeds its byte limit")
+    return raw
 
 
 def main() -> int:
@@ -178,6 +235,7 @@ def main() -> int:
     parser.add_argument("--result-policy", required=True)
     parser.add_argument("--state-policy", action="append", required=True)
     parser.add_argument("--inbox-binding", type=Path)
+    parser.add_argument("--effect-bindings", type=Path, help="protected HTTP and JetStream installation selections")
     parser.add_argument("--renderer-selection", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -191,9 +249,16 @@ def main() -> int:
                 and args.inbox_binding.stat().st_size <= 16384, "inbox binding must be a bounded regular file")
         inbox_source = json.loads(args.inbox_binding.read_bytes())
         require(isinstance(inbox_source, dict), "inbox binding must be an object")
+    effects = {}
+    if args.effect_bindings is not None:
+        selections = decode(read_effect_input(args.effect_bindings, 16384), 16384)
+        require(isinstance(selections, dict), "order-draft effect bindings must be an object")
+        assets = {name: read_effect_input(args.companion.parent / name, 8192)
+                  for name in (HTTP_REQUIREMENTS, EVENT_REQUIREMENTS)}
+        effects = {"effect_bindings": selections, "effect_assets": assets}
     value = derive(args.companion.read_bytes(), json.loads(args.published.read_bytes()), entity=args.entity,
                    incarnation=args.incarnation, result_policy=args.result_policy, state_policies=args.state_policy,
-                   inbox_source=inbox_source)
+                   inbox_source=inbox_source, **effects)
     if args.renderer_selection is not None:
         path = args.renderer_selection
         require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 16384,
