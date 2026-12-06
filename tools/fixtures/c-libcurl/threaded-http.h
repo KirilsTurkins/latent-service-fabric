@@ -96,10 +96,11 @@ static bool threaded_http(const char *held_origin, const char *fast_origin, char
     return length >= 0 && (size_t)length < capacity;
 }
 
+#define ROOT_RESULT_TEMPLATE "curl-000/http-000/bytes-00/body-0/owner-0/spawn-?/child-0"
+
 struct root_request {
     struct thread_response transfer;
-    unsigned char *result_digit;
-    bool joined_by_caller;
+    unsigned char *result;
 };
 
 static void *late_child(void *argument) {
@@ -110,24 +111,25 @@ static void *finish_root_request(void *argument) {
     struct root_request *pending = argument;
     struct thread_response *transfer = &pending->transfer;
     easy_worker(transfer);
-    bool ok = transfer->identity_ok && transfer->outcome == CURLE_OK && transfer->status == 200
-        && transfer->received == 4 && memcmp(transfer->body, "done", 4) == 0;
+    bool body_matches = transfer->received == 4 && memcmp(transfer->body, "done", 4) == 0;
     pthread_t child;
     int admission = pthread_create(&child, NULL, late_child, pending);
-    if (admission == 0) {
-        void *returned = NULL;
-        if (pthread_join(child, &returned) != 0) abort();
-        ok = ok && pending->joined_by_caller && returned == pending;
-    } else {
-        ok = ok && !pending->joined_by_caller && admission == EAGAIN;
-    }
+    void *returned = NULL;
+    if (admission == 0 && pthread_join(child, &returned) != 0) abort();
     curl_global_cleanup();
-    if (ok) *pending->result_digit = '1';
+    char summary[sizeof(ROOT_RESULT_TEMPLATE)];
+    int length = snprintf(summary, sizeof(summary),
+        "curl-%03d/http-%03ld/bytes-%02zu/body-%d/owner-%d/spawn-%c/child-%d",
+        (int)transfer->outcome, transfer->status, transfer->received, (int)body_matches,
+        (int)transfer->identity_ok, admission == 0 ? 'A' : admission == EAGAIN ? 'R' : '?',
+        (int)(admission == 0 && returned == pending));
+    if (length != (int)sizeof(summary) - 1) abort();
+    memcpy(pending->result, summary, sizeof(summary) - 1);
     free(pending);
     return NULL;
 }
 
-static bool start_root_request(const char *url, bool join, unsigned char *result_digit) {
+static bool start_root_request(const char *url, bool join, unsigned char *result) {
     struct root_request *pending = calloc(1, sizeof(*pending));
     if (!pending) return false;
     int length = snprintf(pending->transfer.url, sizeof(pending->transfer.url), "%s", url);
@@ -137,8 +139,7 @@ static bool start_root_request(const char *url, bool join, unsigned char *result
         return false;
     }
     pending->transfer.caller = pthread_self();
-    pending->result_digit = result_digit;
-    pending->joined_by_caller = join;
+    pending->result = result;
     pthread_t worker;
     if (pthread_create(&worker, NULL, finish_root_request, pending) != 0) {
         curl_global_cleanup();
