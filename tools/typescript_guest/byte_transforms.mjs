@@ -4,14 +4,16 @@ import {Buffer} from 'node:buffer';
 const byteLength = Buffer.byteLength.bind(Buffer);
 const maximumBytes = 65536;
 const maximumRecords = 64;
+const byteStreams = new WeakSet();
+let lifecycleRecords = 0;
 
 function size(value, encoding) {
   if (typeof value === 'string') return byteLength(value, typeof encoding === 'string' ? encoding : 'utf8');
   return value instanceof Uint8Array ? value.byteLength : 0;
 }
 
-function exhausted() {
-  const error = new RangeError('Node byte transform queue capacity exceeded');
+function exhausted(message = 'Node byte transform queue capacity exceeded') {
+  const error = new RangeError(message);
   error.code = 'ERR_LSF_RESOURCE_EXHAUSTED';
   throw error;
 }
@@ -27,6 +29,7 @@ export class Transform extends Stream.Transform {
     if (options?.objectMode || options?.readableObjectMode || options?.writableObjectMode)
       throw new TypeError('Node transform profile requires byte streams');
     super(options);
+    byteStreams.add(this);
   }
   write(chunk, ...rest) {
     admitWrite(this, chunk, rest[0]);
@@ -50,4 +53,43 @@ export class PassThrough extends Transform {
   _transform(chunk, encoding, done) {
     return Stream.PassThrough.prototype._transform.call(this, chunk, encoding, done);
   }
+}
+
+function reserveLifecycle(count) {
+  // The upstream completion and pipeline APIs can retain listeners after the
+  // callback. Charge registrations for the activation, including partial setup.
+  if (count > maximumRecords - lifecycleRecords) exhausted('Node stream lifecycle registration limit exceeded');
+  lifecycleRecords += count;
+}
+
+function requireByteStream(value) {
+  if (!byteStreams.has(value)) throw new TypeError('Node pipeline requires a maintained byte stream');
+}
+
+export function finished(stream, options, callback) {
+  requireByteStream(stream);
+  const listener = typeof options === 'function' ? options : callback;
+  if (typeof listener !== 'function') throw new TypeError('Node finished requires a callback');
+  reserveLifecycle(1);
+  // The upstream overload is selected by the number of arguments.
+  return typeof options === 'function' ? Stream.finished(stream, options) : Stream.finished(stream, options, callback);
+}
+
+export function pipeline(...args) {
+  const callback = args[args.length - 1];
+  if (typeof callback !== 'function') throw new TypeError('Node pipeline requires a callback');
+  const arrayForm = Array.isArray(args[0]);
+  if (arrayForm && args.length !== 2) throw new TypeError('Node pipeline requires one array and a callback');
+  const stages = arrayForm ? args[0] : args;
+  const count = arrayForm ? stages.length : stages.length - 1;
+  if (count < 2) throw new TypeError('Node pipeline requires a source and a destination');
+  if (count > maximumRecords) exhausted('Node stream pipeline stage limit exceeded');
+  const chain = [];
+  for (let i = 0; i < count; ++i) {
+    const stage = stages[i];
+    requireByteStream(stage);
+    chain.push(stage);
+  }
+  reserveLifecycle(count);
+  return Stream.pipeline(chain, callback);
 }

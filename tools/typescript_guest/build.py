@@ -16,7 +16,7 @@ from tools.rust_capsule_project import (ROOT, checked_path, digest, fresh, inven
     read_file, read_json, snapshot, write_json)
 from tools.typescript_guest.compiler import Compiler
 from tools.typescript_guest.project import validate
-from tools.typescript_guest import buffer_profile, net_profile, stream_profile, standard_global_types, runtime_profile as runtime
+from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile, standard_global_types, runtime_profile as runtime
 from tools.application_dependencies import prepare
 from tools.typescript_application_dependencies import source_snapshot, bundle_configuration
 
@@ -69,7 +69,7 @@ RECIPE += ('tools/typescript_guest/node_buffer.mjs', 'tools/typescript_guest/buf
            'tools/typescript_guest/buffer_profile.py', 'sdk/typescript-guest/runtime/buffer.d.ts')
 RECIPE += ('tools/typescript_guest/standard_global_types.py',)
 RECIPE += tuple(buffer_profile.GLOBAL_RECIPE.values())
-RECIPE += net_profile.RECIPE + stream_profile.RECIPE
+RECIPE += net_profile.RECIPE + stream_profile.RECIPE + path_profile.RECIPE
 
 
 def runtime_package_sources(original: dict[str, bytes], selected: dict,
@@ -234,6 +234,9 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             stream_assets, stream_materials = stream_profile.retain(temporary/'compiled', output, ROOT)
             runtime_assets += stream_assets
             runtime_materials.extend(stream_materials)
+            path_assets, path_materials = path_profile.retain(temporary/'compiled', output, ROOT)
+            runtime_assets += path_assets
+            runtime_materials.extend(path_materials)
             type_assets, type_materials = standard_global_types.retain(
                 temporary/'compiled', output, compiler.standard_global_types_receipt)
             runtime_assets += type_assets

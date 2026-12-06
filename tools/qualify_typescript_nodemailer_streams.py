@@ -24,7 +24,7 @@ from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, s
 from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
 from tools.typescript_application_dependencies import resolve
 from tools.typescript_dependency_authoring import edit, review, status
-from tools.typescript_guest import stream_profile
+from tools.typescript_guest import path_profile, stream_profile
 from tools.typescript_guest.build import build
 from tools.typescript_guest.project import create
 from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
@@ -32,6 +32,10 @@ from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
 FIXTURE = ROOT / 'tools/fixtures/typescript-nodemailer-mime'
 ARCHIVE = 'sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001'
 ENTRIES = {
+    'mime-funcs/index.js': 'sha256:d05613464f8dfb91a544fa61a07a18ba5da3f5c989ae8e311909480ab72e5f79',
+    'mime-funcs/mime-types.js': 'sha256:44f91f610dccc452d10a0b19dcc0a34b9efd564a54ef36b62fa7fc9839c00cac',
+    'shared/objects.js': 'sha256:c9b2591c189c9b37c428eb10fd7176639279f8bb2d6835f86acf4436ba6de145',
+    'smtp-connection/data-stream.js': 'sha256:dd38616960acd6f1e1295b031953033bb3c19dbeaac77523b42c2c8f37ab6ec5',
     'base64/index.js': 'sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5',
     'qp/index.js': 'sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032',
 }
@@ -39,7 +43,9 @@ CASES = (
     ('base64-split', 0, 0), ('base64-single', 0, 1), ('base64-empty', 0, 2),
     ('quoted-split', 1, 0), ('quoted-single', 1, 1), ('quoted-empty', 1, 2),
     ('nested-events', 2, 0), ('passthrough', 3, 0), ('write-byte-limit', 4, 0),
-    ('write-record-limit', 5, 0), ('read-record-limit', 6, 0), ('fresh', 0, 0),
+    ('write-record-limit', 5, 0), ('read-record-limit', 6, 0),
+    ('smtp-data-split', 7, 0), ('smtp-data-joined', 7, 1), ('smtp-data-empty', 7, 2),
+    ('pipeline-error', 8, 0), ('observer-capacity', 9, 0), ('attachment-mime-types', 10, 0), ('fresh', 0, 0),
 )
 
 
@@ -87,12 +93,26 @@ def reference(app, out):
             rows['passthrough'] == {'chunks': [1, 2, 3, 4], 'ended': True}, 'mime-stock-observables')
     require(all(rows[label]['overflow'] == 'accepted' for label, mode, _ in CASES if mode in (4, 5, 6)),
             'mime-stock-original-capacity')
+    wire = rows['smtp-data-split']
+    require(wire == rows['smtp-data-joined'] and wire['returnedDestination'] and wire['finishedCount'] == 1
+            and wire['cleanups'] == 0 and wire['output'] == len(wire['wire'].encode('latin1'))
+            and wire['wire'].startswith('Subject: =?UTF-8?') and wire['wire'].endswith('\r\n..agenda\r\nTuesday\r\nEnd\r\n.\r\n')
+            and rows['smtp-data-empty']['wire'] == '\r\n.\r\n', 'mime-stock-smtp-data')
+    require(rows['pipeline-error'] == {'message': 'mail part unavailable', 'callbacks': 1, 'closed': [True]*3}
+            and rows['observer-capacity'] == {'overflow': 'accepted', 'callbacks': 0, 'listenersRestored': True},
+            'mime-stock-stream-lifecycle')
+    attachment = rows['attachment-mime-types']
+    require(attachment['mime'][0] == 'application/pdf' and attachment['mime'][2] == 'image/png'
+            and attachment['joined'] == 'mail/Invoice.PDF' and attachment['suffix'] == 'Invoice'
+            and attachment['identity'], 'mime-stock-path-and-attachment-types')
     closure.check_unchanged()
     write_json(out / 'stock-results.json', rows)
     return rows
 
 
 def expected_guest(label, mode, stock):
+    if mode == 9:
+        return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'callbacks': 0, 'listenersRestored': True}
     if mode in (4, 5):
         count = 1 if mode == 4 else 64
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'seen': count, 'callbacks': count}
@@ -101,7 +121,7 @@ def expected_guest(label, mode, stock):
     return stock[label]
 
 
-def execute(artifact, native, expected, out):
+def execute(artifact, native, expected, out, cases):
     surface = read_json(artifact / 'surface.json')
     capabilities = {row[0] for row in RUNTIME_PROVIDERS.values()}
     require(set(surface['imports']) == capabilities, 'mime-only-clock-and-scheduler')
@@ -142,7 +162,7 @@ def execute(artifact, native, expected, out):
         target = deploy(client, artifact/'deployment.json', publication, grants=grants, generation=target['generation'])
         revision = selected_revision(client, target)
         rows = []
-        for label, mode, layout in CASES:
+        for label, mode, layout in cases:
             result = call(client, target, 'mime-encoders', 'run', [mode, layout], 'mime-' + label)
             response = result['response']
             actual = result['decoded']
@@ -160,6 +180,7 @@ def execute(artifact, native, expected, out):
         require(stopped_record(node)['record']['clean'], 'mime-clean-close')
     return {'component': component, 'package': 'nodemailer@10.6.3', 'archive': ARCHIVE,
             'linkedSources': linked, 'runtime': read_json(artifact / stream_profile.RECEIPT),
+            'paths': read_json(artifact / path_profile.RECEIPT),
             'surface': surface, 'missingRuntimeGrant': 'permission-denied', 'signed': rows, 'cleanShutdown': True}
 
 
@@ -172,7 +193,14 @@ def qualify(output, tools, engine, splicer, native):
           'https://github.com/KirilsTurkins/latent-service-fabric', tools=tools,
           runtime_engine=engine/'engine.wasm', runtime_engine_receipt=engine/'engine-input.json',
           runtime_splicer=splicer/'splicer', runtime_splicer_receipt=splicer/'splicer-input.json')
-    result = execute(artifact, native, stock, out)
+    # Keep both independently installed nodes within the ordinary bounded audit journal.
+    # Each batch publishes the identical signed component, checks grants, and retires it.
+    first = execute(artifact, native, stock, out, CASES[:11])
+    second = execute(artifact, native, stock, out, CASES[11:])
+    require({k: v for k, v in first.items() if k != 'signed'} ==
+            {k: v for k, v in second.items() if k != 'signed'}, 'mime-independent-node-component')
+    result = dict(first, signed=first['signed'] + second['signed'],
+                  nodeBatches=[[row['case'] for row in node['signed']] for node in (first, second)])
     write_json(out / 'qualification.json', result)
     return result
 

@@ -29,3 +29,11 @@ export class Transform extends EventEmitter {
   readonly writableEnded: boolean;
 }
 export class PassThrough extends Transform {}
+
+
+type CompletionCallback = (error?: Error | null) => void;
+interface FinishedOptions { readable?: boolean; writable?: boolean; error?: boolean; signal?: AbortSignal }
+export function finished(stream: Transform, callback: CompletionCallback): () => void;
+export function finished(stream: Transform, options: FinishedOptions, callback: CompletionCallback): () => void;
+export function pipeline(streams: readonly Transform[], callback: CompletionCallback): Transform;
+export function pipeline<T extends Transform>(first: Transform, ...rest: [...Transform[], T, CompletionCallback]): T;

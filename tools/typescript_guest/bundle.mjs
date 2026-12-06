@@ -38,6 +38,9 @@ const streamBackend = streamBuiltin(resolve(dirname(esbuildPath), '../..'),
   await readFile(new URL('./stream_ticks.mjs', import.meta.url), 'utf8'),
   await readFile(new URL('./byte_transforms.mjs', import.meta.url), 'utf8'),
   configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1');
+if (Object.keys(configuration).some(name => name.startsWith('standardPath')))
+  throw new Error('application-cannot-override-standard-path-backend');
+const pathSource = await readFile(new URL('./node_path.mjs', import.meta.url), 'utf8');
 const captured = !!configuration.moduleRoot;
 const borrowProbe = borrowProbeConfiguration(configuration, imports);
 const phaseFetch = configuration.standardFetchProfile === 'lsf-fetch-phase-buffered-v2';
@@ -132,6 +135,8 @@ const options = {
         return borrowProbe ? {path: args.path, external: true} :
           {errors: [{text: 'compiler-owned-borrow-probe-not-selected'}]};
       }
+      if (['path', 'node:path', 'path/posix', 'node:path/posix'].includes(args.path))
+        return {path: 'node:path', namespace: 'lsf-owned-node-path'};
       const ownedStream = streamBackend.resolve(args);
       if (ownedStream) return ownedStream;
       const ownedNet = netBackend.resolve(args);
@@ -153,6 +158,8 @@ const options = {
       return undefined;
     });
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-stream' }, args => streamBackend.load(args));
+    builder.onLoad({ filter: /^node:path$/, namespace: 'lsf-owned-node-path' },
+      () => ({contents: pathSource, loader: 'js'}));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-net' }, args => netBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-buffer' }, args => bufferBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-buffer-global' }, args => bufferGlobal.load(args));
@@ -201,6 +208,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
     if (!bufferBackend.selection().length) throw new Error('compiler-owned-buffer-input-identity');
     continue;
   }
+  if (name === 'lsf-owned-node-path:node:path') continue;
   if (streamBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;
@@ -286,6 +294,10 @@ for (const file of result.outputFiles) {
 await writeFile(output + '.inputs.json', JSON.stringify({
   ...result.metafile, capturedInputs: inputs, selection: configuration,
   ...streamBackend.observation(),
+  ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {
+    standardPathProfile: 'lsf-node-posix-lexical-v1',
+    standardPathSourceDigest: 'sha256:' + createHash('sha256').update(pathSource).digest('hex'),
+  } : {}),
   standardClockProfile: clockProfile,
   standardClockBackendDigest: 'sha256:' + createHash('sha256').update(clockBackend).digest('hex'),
   snapshotGuardDigest: 'sha256:' + createHash('sha256').update(guard).digest('hex'),

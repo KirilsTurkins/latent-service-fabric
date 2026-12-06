@@ -43,7 +43,7 @@ def selection(observed, root):
             'compilerSources': {name: digest(read_file(root / name)) for name in RECIPE},
             'scheduling': 'activation-microtask', 'maximumPendingNextTicks': 256,
             'maximumNextTicksPerTurn': 64, 'maximumBufferedBytesPerDirection': 65536,
-            'maximumQueueRecordsPerDirection': 64, 'authority': 'none'}
+            'maximumQueueRecordsPerDirection': 64, 'maximumLifecycleRecordsPerActivation': 64, 'authority': 'none'}
 
 
 def save(observed, root, work, output):

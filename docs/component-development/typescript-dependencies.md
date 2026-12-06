@@ -77,6 +77,14 @@ Both tenants then called the private library on the same node. The evidence
 includes the resource and component digests, tenant outcomes and peer counts.
 [Signed private library execution](../testing/evidence/sdk-private-library-invocations-2026-11-23.json)
 
+## Use Node byte streams and POSIX paths
+
+An activation-enabled guest can import `Transform`, `PassThrough`, `pipeline` and `finished` from `node:stream`. The callback forms of `pipeline` accept an array or a sequence of maintained byte streams and return the destination. The cleanup returned by `finished` removes its listeners. Each activation can register up to 64 stream lifecycle records. A pipeline charges one record per stage and a completion observer charges one. The installed stream implementation can retain listeners after completion, so the charge covers the activation lifetime.
+
+The compiler also provides the lexical POSIX operations `basename`, `dirname`, `extname`, `isAbsolute`, `join`, `normalize` and `parse` through `path`, `node:path` and their `/posix` aliases. The module operates on strings up to 65,536 UTF-16 code units. A join accepts up to 256 parts and applies the same length budget to their concatenation. These operations need no filesystem grant or working directory. Builds that select them retain the source and declaration identities in `typescript-path-selection.json`.
+
+The signed Nodemailer workload covers MIME header encoding, attachment type lookup, SMTP DATA framing across split lines and pipeline error cleanup. [Signed mail cases](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
+
 ## What capture and build verify
 
 `add`, `update` and `remove` edit only application declarations and preserve the accepted lock and SDK. Versions are exact; `--section` selects dependencies, development, optional or peer declarations. `lock` explicitly regenerates the native lock in a private fetch attempt with ignored lifecycle scripts, executable links disabled and strict peer resolution. It observes direct and transitive local inputs, mirrors their relative layout, rejects SDK/project overlap and unobserved local selections, and rechecks source, tools and registry policy before atomic native-lock replacement. Native failure leaves the previous lock intact. This step does not accept a captured closure: run `resolve`, inspect its fresh candidate and explicitly `review-lock` afterward.
