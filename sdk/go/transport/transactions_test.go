@@ -126,7 +126,7 @@ func TestTransactionTypedStatusPreservesRecoveryWithoutARetryHint(test *testing.
 	})
 	client := testClient(test, peer)
 	_, err := client.LookupCommand(context.Background(), transactionLookupFixture(nil), profile.CallOptions{})
-	refusal := transactionFailureFixture(test, err, profile.FailureCategoryRPC)
+	refusal := transactionFailureFixture(test, err, profile.FailureCategoryRpc)
 	if refusal.Transport.PlatformError == nil || refusal.Transport.PlatformError.Code != "incompatible-contract" ||
 		refusal.Transport.PlatformError.Retryable || refusal.Transport.Outcome != profile.OutcomeKnowledgeUnknown ||
 		refusal.Observed != nil || refusal.Identity.Command.ClientKey != "business-key-a" {
