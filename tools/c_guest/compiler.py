@@ -602,7 +602,7 @@ class Compiler:
             raise
         if threaded:
             bound = destination / 'c-threading-component.wasm'
-            self.run('c-threading-transformer', '--c-thread-bind-v1', str(core), str(component), public, str(bound))
+            self.run('c-threading-transformer', threading.bind_command(threading_profile), str(core), str(component), public, str(bound))
             component = bound
             self.run('wasm-tools', 'validate', '--features', 'cm-threading,cm-async-stackful', str(component))
         else:

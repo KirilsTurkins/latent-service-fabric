@@ -38,6 +38,8 @@ impl ActivationRuntimeInstallation {
         let native_profile = match config.engine.threading_profile {
             EngineThreadingProfile::CContext144SyncCooperativeV1
             | EngineThreadingProfile::RustContext40SyncCooperativeV1 => true,
+            #[cfg(feature = "development-c-library-verification")]
+            EngineThreadingProfile::CContext144LargeLibraryV1 => true,
             #[cfg(feature = "development-rust-http-combined")]
             EngineThreadingProfile::RustContext40CombinedHttpDiagnosticV1 => true,
             #[cfg(feature = "development-rust-worker-http")]

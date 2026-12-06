@@ -39,7 +39,7 @@ SERVICE = 'examples/my-greeting'
 
 
 def configuration(directory, signed, binary, endpoint, *, nonblocking=False, additional_endpoints=(),
-                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=()):
+                  named_resolvers=None, consumer_service=SERVICE, extra_credentials=(), threading_profile=THREADING):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, endpoint['port'], language='c')
     providers = settings['providers']
@@ -49,7 +49,7 @@ def configuration(directory, signed, binary, endpoint, *, nonblocking=False, add
     guest_runtime_grants.configure(settings, ['greeting'], 'c')
     c_standard_logging_probe.configure(settings)
     settings['audit']['queuedOperations'] = 64
-    settings.setdefault('engine', {})['threadingProfile'] = THREADING
+    settings.setdefault('engine', {})['threadingProfile'] = threading_profile
     providers['activationRuntime'] = {
         'identity': {'id': 'c-activation', 'service': 'c-runtime-host', 'tenant': 'examples', 'epoch': 1},
         'limits': dict(c_thread_runtime_fixture.LIMITS), 'nativeThreads': True}

@@ -139,6 +139,10 @@ fn install_stack_accounting(
         super::model::EngineThreadingProfile::CContext144SyncCooperativeV1 => {
             Some(latent_wasmtime::NativeThreadProfile::CContext144SyncCooperativeV1)
         }
+        #[cfg(feature = "development-c-library-verification")]
+        super::model::EngineThreadingProfile::CContext144LargeLibraryV1 => {
+            Some(latent_wasmtime::NativeThreadProfile::CContext144LargeLibraryV1)
+        }
         super::model::EngineThreadingProfile::RustContext40SyncCooperativeV1 => {
             Some(latent_wasmtime::NativeThreadProfile::RustContext40SyncCooperativeV1)
         }

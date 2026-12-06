@@ -397,6 +397,10 @@ impl PreparationContext {
             Some(crate::NativeThreadProfile::RustContext40WorkerHttpV1) => {
                 manifest.execution.threading == ThreadingModel::Cooperative
             }
+            #[cfg(feature = "development-c-library-verification")]
+            Some(crate::NativeThreadProfile::CContext144LargeLibraryV1) => {
+                manifest.execution.threading == ThreadingModel::Cooperative
+            }
             _ => matches!(
                 manifest.execution.threading,
                 ThreadingModel::SingleThreaded | ThreadingModel::Reentrant
