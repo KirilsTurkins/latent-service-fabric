@@ -5,7 +5,7 @@
 bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *value, probe_string_t *error) {
     char mode = input->len ? (char)input->ptr[0] : 0;
     unsigned port = 0;
-    bool valid = mode && strchr("gpenl", mode) && input->len >= 2 && input->len <= 6;
+    bool valid = mode && strchr("gpenlbtak", mode) && input->len >= 2 && input->len <= 6;
     for (size_t i = 1; valid && i < input->len; ++i) {
         unsigned digit = input->ptr[i];
         valid = digit >= '0' && digit <= '9';
