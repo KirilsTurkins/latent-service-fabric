@@ -871,7 +871,7 @@ public final class Wire {
         result.setWaits(budget.scalar(value.waits()));
         result.setTimers(budget.scalar(value.timers()));
         result.setResults(budget.scalar(value.results()));
-        result.setNative(budget.scalar(value.native()));
+        result.setNative(budget.scalar(value.nativeOwners()));
         return result.build();
     }
 
