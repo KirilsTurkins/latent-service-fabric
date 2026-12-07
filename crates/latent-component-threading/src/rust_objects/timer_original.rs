@@ -213,7 +213,8 @@ fn only_constructor_registers(
     }
     let mut calls = 0;
     for (index, body) in module.bodies.iter().enumerate() {
-        let caller = (module.imports.len() + index) as u32;
+        let caller = u32::try_from(module.imports.len() + index)
+            .map_err(|_| "rust-timer-original-function-count")?;
         let function = FunctionBody::new(BinaryReader::new(body, 0));
         let mut reader = function
             .get_operators_reader()

@@ -182,7 +182,9 @@ python3 -B tools/qualify_rust_normal_thread_build.py --project timers \
 ```
 
 The workflow builds one host and one timer-enabled sysroot for both packages.
-It checks both captured function graphs before signing. See the [original
+It checks both captured function graphs before signing. The [signed call and retirement measurements](evidence/rust-signed-idle-timer-libraries-2026-12-07.json)
+record all 28 invocations, including original-budget refusals and recovery.
+See the [original
 timer catalogue](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)
 for the source of the callback registrations.
 

@@ -27,6 +27,7 @@ mod catalogue {
 mod timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
 #[rustfmt::skip]
+#[allow(clippy::unreadable_literal, reason = "The generated table is byte-pinned by the original compiler receipt.")]
 #[path = "rust_catalogue/timer-idle-v1/catalogue.rs"]
 mod idle_timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
@@ -594,6 +595,10 @@ fn body_matches(
 }
 
 #[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The verifier holds one bounded source witness inline without allocating."
+)]
 enum OriginalBindings {
     Worker([u32; NODE_COUNT]),
     #[cfg(rust_worker_u64_catalogue)]
@@ -619,6 +624,10 @@ impl OriginalBindings {
             #[cfg(rust_worker_u64_catalogue)]
             Self::IdleTimer(_) => idle_timer_catalogue::NODES,
         }
+    }
+
+    fn bound_nodes(&self) -> impl Iterator<Item = (&'static Node, u32)> + '_ {
+        self.nodes().iter().zip(self.iter().copied())
     }
 
     fn origin(&self) -> (&'static str, &'static str, &'static str) {
@@ -677,6 +686,8 @@ fn verify_with_limits(
     } else {
         Original::parse_with_limits(input, limits)?
     };
+    let memory_bytes =
+        u32::try_from(module.memory.len()).map_err(|_| "rust-original-memory-size")?;
     #[cfg(rust_worker_u64_catalogue)]
     if limits == NORMAL_LIMITS
         && module
@@ -689,7 +700,7 @@ fn verify_with_limits(
             bindings: OriginalBindings::IdleTimer(bindings),
             stack_low: module.stack_low,
             stack_high: module.stack_high,
-            memory_bytes: module.memory.len() as u32,
+            memory_bytes,
         });
     }
     let catalogue = SourceCatalogue {
@@ -703,7 +714,7 @@ fn verify_with_limits(
         bindings: OriginalBindings::Worker(bindings),
         stack_low: module.stack_low,
         stack_high: module.stack_high,
-        memory_bytes: module.memory.len() as u32,
+        memory_bytes,
     })
 }
 
@@ -1976,12 +1987,7 @@ fn original_result_guard_with_limits(
         return Err("rust-result-static-area-original-stack-alias");
     }
     let mut data = 0;
-    for (node, begin) in proof
-        .bindings
-        .nodes()
-        .iter()
-        .zip(proof.bindings.iter().copied())
-    {
+    for (node, begin) in proof.bindings.bound_nodes() {
         if node.kind == 1 {
             data += 1;
             let finish = begin
@@ -2231,9 +2237,9 @@ mod tests {
         );
         let module = Original::parse(ORIGINAL).unwrap();
         let selected = source_role(&proof, "runtime13executor_root12progress_all").unwrap();
-        let node = catalogue::NODES
-            .iter()
-            .zip(proof.bindings.iter().copied())
+        let node = proof
+            .bindings
+            .bound_nodes()
             .find(|(node, index)| node.kind == 0 && *index == selected)
             .unwrap()
             .0;
@@ -2281,12 +2287,7 @@ mod tests {
             "rust-original-full-body-or-signature"
         );
         let mut changed = None;
-        for (node, index) in proof
-            .bindings
-            .nodes()
-            .iter()
-            .zip(proof.bindings.iter().copied())
-        {
+        for (node, index) in proof.bindings.bound_nodes() {
             if node.kind != 0 {
                 continue;
             }
