@@ -358,8 +358,14 @@ failed signed attempts must not be described as successful collection support.
 An operator must enable `engine.javaGuest: true`. It installs a separately
 identified bounded engine/cache/AOT profile, rejects pooling and mixed renderer
 profiles, and does not raise operator limits. Other nodes keep exceptions and
-Wasm GC support disabled. Java uses a fixed 4 MiB managed heap inside linear
-memory. Wasm exceptions use a non-moving GC reservation of 4 MiB, initially
+Wasm GC support disabled. The TeaVM managed heap inside linear memory starts at
+1 MiB and can grow to 4 MiB. Under the activation fiber profile, standard
+`Runtime.maxMemory()` reports this ceiling. `Runtime.totalMemory()` and
+`Runtime.freeMemory()` report the collector's current capacity and free space.
+The Angus socket qualification samples all three around a 256 KiB array
+allocation and collects with the array both queued and retired. The signed
+component and stock JDK record their own heap sizes and the same buffer checksum.
+Wasm exceptions use a non-moving GC reservation of 4 MiB, initially
 64 KiB, with no growth reservation or guard. The full reservation is charged
 before Store creation because Wasmtime 47 has no GC-growth limiter callback.
 The activation's memory budget includes that charge plus every linear memory.
