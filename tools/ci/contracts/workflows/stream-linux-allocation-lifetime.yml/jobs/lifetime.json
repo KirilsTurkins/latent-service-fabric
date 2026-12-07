@@ -13,12 +13,17 @@
         "run": "sudo apt-get update\nsudo apt-get install --yes build-essential flex bison bc libelf-dev libssl-dev patch\n"
       },
       {
+        "if": "matrix.machine == 'q35'",
+        "name": "Install QEMU for the Q35 machine",
+        "run": "sudo apt-get install --yes --no-install-recommends qemu-system-x86"
+      },
+      {
         "name": "Fetch the pinned Linux source",
         "run": "curl --fail --location --retry 2 --proto '=https' --max-time 300 \\\n  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.113.tar.xz \\\n  --output \"$RUNNER_TEMP/linux-6.12.113.tar.xz\"\n"
       },
       {
         "name": "Boot the kernel and check final frees",
-        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --jobs \"$(nproc)\"\n"
+        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --machine \"${{ matrix.machine }}\" --jobs \"$(nproc)\"\n"
       },
       {
         "name": "Publish the bootable kernel and corresponding source",
@@ -26,8 +31,8 @@
         "with": {
           "compression-level": 0,
           "if-no-files-found": "error",
-          "name": "stream-lifetime-uml",
-          "path": "${{ runner.temp }}/lifetime/linux-6.12.113-stream-lifetime-uml.tar.gz\n${{ runner.temp }}/linux-6.12.113.tar.xz\n"
+          "name": "stream-lifetime-${{ matrix.machine }}",
+          "path": "${{ runner.temp }}/lifetime/linux-6.12.113-stream-lifetime-${{ matrix.machine }}.tar.gz\n${{ runner.temp }}/linux-6.12.113.tar.xz\n"
         }
       },
       {
@@ -36,16 +41,25 @@
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "ignore",
-          "name": "stream-lifetime-build-log",
+          "name": "stream-lifetime-${{ matrix.machine }}-build-log",
           "path": "${{ runner.temp }}/lifetime/kunit.log\n${{ runner.temp }}/lifetime/build/test.log\n"
         }
       }
     ],
-    "timeout-minutes": 30
+    "strategy": {
+      "fail-fast": false,
+      "matrix": {
+        "machine": [
+          "uml",
+          "q35"
+        ]
+      }
+    },
+    "timeout-minutes": 40
   },
   "jobId": "lifetime",
   "kind": "job",
-  "reviewReason": "Boot pinned User-Mode Linux on ordinary Linux and retain the KUnit kernel, configuration, logs and corresponding sources.",
+  "reviewReason": "Boot pinned Linux on both UML and Q35 with virtio-net and publish each kernel with its matching source and boot log.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
 }
