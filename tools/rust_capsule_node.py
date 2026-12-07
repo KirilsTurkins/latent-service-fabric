@@ -23,6 +23,8 @@ MAX_CALLS = 384
 
 class RecordingClient(Client):
     """Keep bounded results from this public-input experiment, never credentials."""
+    maximum_calls = MAX_CALLS
+
     def __init__(self, *args, evidence: Path, invocation_timeout_millis=5000,
                  control_timeout_millis=15000):
         require(invocation_timeout_millis in (5000, 120000), "authoring-invocation-watchdog")
@@ -38,7 +40,7 @@ class RecordingClient(Client):
         evidence.mkdir(mode=0o700)
 
     def _control_call(self, *args, **kwargs):
-        require(self.calls < MAX_CALLS and self.control_attempts < MAX_CALLS, "authoring-control-count")
+        require(self.calls < self.maximum_calls and self.control_attempts < self.maximum_calls, "authoring-control-count")
         self.control_attempts += 1
         attempt = self.control_attempts
         # Only the explicitly selected TypeScript experiment opts into the
@@ -69,7 +71,7 @@ class RecordingClient(Client):
         write_json(self.evidence / f"{self.calls:03}.json", value)
 
     def call(self, *args, **kwargs):
-        require(self.calls < MAX_CALLS, "authoring-control-count")
+        require(self.calls < self.maximum_calls, "authoring-control-count")
         expected = kwargs.pop("codes", (0,))
         value = self._control_call(*args, codes=(0, 2, 3, 4, 5, 6, 130), **kwargs)
         original_call = self.calls
@@ -86,14 +88,14 @@ class RecordingClient(Client):
                 commands.insert(0, ("operation", ("deployment", "operation", operation)))
             for name, command in commands:
                 try:
-                    require(self.calls < MAX_CALLS, "authoring-diagnostic-count")
+                    require(self.calls < self.maximum_calls, "authoring-diagnostic-count")
                     diagnostics[name] = self._control_call(*command, codes=(0, 2, 3, 4, 5, 6, 130))
                 except Exception as error:
                     diagnostics[name] = {"diagnosticFailure": type(error).__name__}
             token, seen = None, set()
             for _page in range(8):
                 try:
-                    require(self.calls < MAX_CALLS, "authoring-diagnostic-count")
+                    require(self.calls < self.maximum_calls, "authoring-diagnostic-count")
                     command = ("audit", "query", "--scope", "tenant", "--page-size", "64")
                     if token is not None:
                         command += ("--page-token", token)
@@ -134,6 +136,30 @@ class AuditPageRecordingClient(RecordingClient):
                 "hasNextPage": page["page"]["nextPageToken"] is not None,
             }
         super()._record_control_result(arguments, value)
+
+
+class TenantJournalReader(AuditPageRecordingClient):
+    """Page the authenticated tenant journal under its installed retention and the programme deadline."""
+
+    def __init__(self, client, evidence, record_limit):
+        require(type(record_limit) is int and 1 <= record_limit <= 16384, "stream-journal-retained-bound")
+        super().__init__(client.executable, client.directory, client.cancellation, client.deadline,
+                         evidence=evidence, control_timeout_millis=client.control_timeout_millis)
+        self.node = client.node
+        self.config = client.config
+        self.record_limit = record_limit
+        # A continuation must scan at least one original record. Share this
+        # allowance across all snapshots taken during this installation.
+        self.maximum_calls = record_limit + 1
+
+    def _control_call(self, *args, **kwargs):
+        options = args[4::2]
+        require(args[:4] == ("audit", "query", "--scope", "tenant") and len(args) % 2 == 0
+                and options in (("--page-size",), ("--page-size", "--page-token"),
+                                ("--page-size", "--from-unix-millis", "--to-unix-millis"),
+                                ("--page-size", "--from-unix-millis", "--to-unix-millis", "--page-token")),
+                "stream-journal-read-only-query")
+        return super()._control_call(*args, **kwargs)
 
 
 def configure(directory, fixture, port, *, runtime_grants=False, language="rust", noncrypto_entropy=False):

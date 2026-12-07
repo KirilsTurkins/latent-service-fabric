@@ -17,6 +17,45 @@ FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.j
 
 
 class DrainAuditCursor(unittest.TestCase):
+    def test_dense_frozen_journal_has_its_own_shared_read_only_allowance(self):
+        from tools.installed_smtp_rotation import original_stream_operations
+        from tools.phase2_operator_process import Client
+        from tools.rust_capsule_node import MAX_CALLS, RecordingClient, TenantJournalReader
+
+        count = MAX_CALLS + 2
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            client = RecordingClient("unused", root, None, 100, evidence=root / "controls")
+            client.node, client.config = object(), root / "operator.json"
+            reader = TenantJournalReader(client, root / "journal", count)
+            self.assertIs(reader.node, client.node)
+            self.assertEqual((reader.config, reader.deadline), (client.config, client.deadline))
+
+            def respond(owner, *args, **kwargs):
+                owner.calls += 1
+                last = owner.calls == count
+                coverage = {"epoch": "same-install", "unknownOutcomes": "0", "retainedFloor": "1", "highWatermark": str(count),
+                            "scanned": "1", "stop": "AUDIT_PAGE_STOP_END" if last else "AUDIT_PAGE_STOP_BYTE_LIMIT"}
+                return {"category": "success", "data": {"coverage": coverage, "records": [],
+                        "page": {"nextPageToken": None if last else str(owner.calls)}}}
+
+            with patch.object(Client, "call", respond):
+                for args in (("deployment", "delete"), ("audit", "query", "--scope", "node", "--page-size", "1"),
+                             ("audit", "query", "--scope", "tenant", "--page-size", "1", "--scope", "node")):
+                    with self.assertRaisesRegex(WorkflowError, "stream-journal-read-only-query"):
+                        reader.call(*args)
+                journal = original_stream_operations(reader, "guest", 1, 2, record_limit=count)
+                self.assertEqual(journal["coverage"]["pages"], count)
+                self.assertEqual(reader.control_attempts, count)
+                self.assertEqual(client.control_attempts, 0)
+                self.assertEqual(client.maximum_calls, MAX_CALLS)
+                self.assertLess(reader.retained, 4 * 1024 * 1024)
+                query = ("audit", "query", "--scope", "tenant", "--page-size", "1")
+                reader.call(*query)
+                with self.assertRaisesRegex(WorkflowError, "authoring-control-count"):
+                    reader.call(*query)
+                self.assertEqual(reader.control_attempts, count + 1)
+
     def test_large_audit_pages_are_returned_intact_while_only_their_receipts_accumulate(self):
         from tools.build_snapshot import canonical, digest
         from tools.phase2_operator_process import Client

@@ -31,7 +31,7 @@ from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
 from tools.phase3_resource_profile import ACTIVE_COUNTERS
-from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, finish_call, selected_revision, start_call
 from tools.stream_reachability_drain import node_usage
 from tools.rust_capsule_project import ROOT, fresh
 
@@ -120,7 +120,7 @@ def pending_close(events, direction):
             'java-mail-pending-operation-retired-before-consuming-close-' + direction)
 
 
-def invoke(client, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes, probe, record_limit):
+def invoke(client, reader, target, component, allowed, alternate, case, port, expected, events, output, unknown_outcomes, probe):
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
@@ -185,9 +185,9 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
                 'pendingReadObserved': overlap is not None, 'controlCalls': client.calls,
                 'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
-            journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
+            journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                                  time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
-                                                 page_size=128, record_limit=record_limit)
+                                                 page_size=128, record_limit=reader.record_limit)
             write_json(output / (case + '-failed-journal.json'), journal)
         require(matches, 'java-socket-outcome-' + case)
         if case in ('duplex', 'mail-read-close'):
@@ -216,9 +216,9 @@ def invoke(client, target, component, allowed, alternate, case, port, expected, 
         observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
                                'before': cost_before, 'after': recovery.process_metrics(probe)}
     if case.startswith(('address-', 'mail-')):
-        journal = original_stream_operations(client, 'java-socket-' + case, start_millis,
+        journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
-                                             page_size=128, record_limit=record_limit)
+                                             page_size=128, record_limit=reader.record_limit)
         committed = [event['operation'] for event in journal['events']
                      if event.get('result') == 'AUDIT_OPERATION_RESULT_COMMITTED']
         if resolved:
@@ -329,13 +329,13 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
 
         unknown_outcomes = 0
 
-        record_limit = read_json(config)['audit']['records']
+        reader = TenantJournalReader(client, work / 'journal-pages', read_json(config)['audit']['records'])
 
         def observe(case, port, expected=None, events=(), *, unknown=0):
             nonlocal unknown_outcomes
             unknown_outcomes += unknown
-            rows.append(invoke(client, target, component, allowed, alternate, case, port, expected, list(events),
-                               output, unknown_outcomes, probe, record_limit))
+            rows.append(invoke(client, reader, target, component, allowed, alternate, case, port, expected, list(events),
+                               output, unknown_outcomes, probe))
 
         scope = 'mail-' if published_mail else 'named-' if hostname else ''
         observe(scope + 'missing', allowed.port)
@@ -408,6 +408,8 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         delete_all(client, [target['name']])
         stop(client, node)
         shutdown = stopped_record(node)
+        observations['auditObservation'] = {'pages': reader.control_attempts, 'maximumPages': reader.maximum_calls,
+                                           'retainedBytes': reader.retained, 'controlAttempts': client.control_attempts}
         require(shutdown['reaped'] and shutdown['record']['clean'], 'java-socket-clean-node-shutdown')
     record = {'status': 'passed', 'component': component, 'componentBytes': (artifact / 'component.wasm').stat().st_size,
               'profile': profile, 'native': {path.name: identity(path) for path in (cli, binary, signer)},
