@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <threads.h>
 
-enum operation { posix_mutex, c11_mutex, read_lock, write_lock, semaphore };
+enum operation { posix_mutex, c11_mutex, read_lock, write_lock, semaphore, spin_poll, spin_block };
 
 struct handoff {
     enum operation operation;
-    union { pthread_mutex_t posix; mtx_t c11; pthread_rwlock_t rw; sem_t permit; } object;
+    union { pthread_mutex_t posix; mtx_t c11; pthread_rwlock_t rw; sem_t permit; pthread_spinlock_t spin; } object;
     sem_t ready, release;
     unsigned checksum;
 };
@@ -22,6 +22,7 @@ static void initialize(struct handoff *h)
     case c11_mutex: if (mtx_init(&h->object.c11, mtx_plain) != thrd_success) abort(); break;
     case read_lock: case write_lock: if (pthread_rwlock_init(&h->object.rw, NULL)) abort(); break;
     case semaphore: if (sem_init(&h->object.permit, 0, 0)) abort(); break;
+    case spin_poll: case spin_block: if (pthread_spin_init(&h->object.spin, PTHREAD_PROCESS_PRIVATE)) abort(); break;
     }
 }
 
@@ -32,6 +33,7 @@ static void release_object(struct handoff *h)
     case c11_mutex: if (mtx_unlock(&h->object.c11) != thrd_success) abort(); break;
     case read_lock: case write_lock: if (pthread_rwlock_unlock(&h->object.rw)) abort(); break;
     case semaphore: if (sem_post(&h->object.permit)) abort(); break;
+    case spin_poll: case spin_block: if (pthread_spin_unlock(&h->object.spin)) abort(); break;
     }
 }
 
@@ -44,6 +46,7 @@ static void *publish(void *argument)
     case read_lock: if (pthread_rwlock_wrlock(&h->object.rw)) abort(); break;
     case write_lock: if (pthread_rwlock_rdlock(&h->object.rw)) abort(); break;
     case semaphore: break;
+    case spin_poll: case spin_block: if (pthread_spin_lock(&h->object.spin)) abort(); break;
     }
     if (sem_post(&h->ready) || sem_wait(&h->release)) abort();
     for (unsigned step = 0; step < 32; ++step) {
@@ -64,6 +67,7 @@ static int try_once(struct handoff *h)
         return result == thrd_success ? 0 : EINVAL;
     case read_lock: result = pthread_rwlock_tryrdlock(&h->object.rw); break;
     case write_lock: result = pthread_rwlock_trywrlock(&h->object.rw); break;
+    case spin_poll: case spin_block: result = pthread_spin_trylock(&h->object.spin); break;
     case semaphore:
         if (!sem_trywait(&h->object.permit)) return 0;
         return errno == EAGAIN ? EBUSY : errno;
@@ -82,7 +86,7 @@ int polling_handoff(int operation, unsigned seed)
             || pthread_create(&worker, NULL, publish, &h) || sem_wait(&h.ready)) abort();
     errno = ERANGE;
     if (try_once(&h) != EBUSY || sem_post(&h.release)) abort();
-    int result = EBUSY;
+    int result = h.operation == spin_block ? pthread_spin_lock(&h.object.spin) : EBUSY;
     for (unsigned i = 0; i < 65536 && result == EBUSY; ++i) {
         result = try_once(&h);
     }
@@ -93,6 +97,7 @@ int polling_handoff(int operation, unsigned seed)
     case c11_mutex: mtx_destroy(&h.object.c11); break;
     case read_lock: case write_lock: if (pthread_rwlock_destroy(&h.object.rw)) abort(); break;
     case semaphore: if (sem_destroy(&h.object.permit)) abort(); break;
+    case spin_poll: case spin_block: if (pthread_spin_destroy(&h.object.spin)) abort(); break;
     }
     return result ? -1 : (int)h.checksum;
 }

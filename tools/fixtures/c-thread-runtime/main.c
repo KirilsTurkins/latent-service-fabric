@@ -169,7 +169,7 @@ bool exports_examples_c_thread_runtime_api_greet(probe_string_t *input,
 #if defined(QUALIFY_MAILBOX_EXCHANGE)
     static const char *const sessions[] = {
         "scheduling-solo", "scheduling-pthread", "scheduling-c11", "poll-pthread",
-        "poll-c11", "poll-read-lock", "poll-write-lock", "poll-semaphore"
+        "poll-c11", "poll-read-lock", "poll-write-lock", "poll-semaphore", "poll-spin", "block-spin"
     };
     for (unsigned api = 0; api < sizeof(sessions) / sizeof(sessions[0]); ++api) {
         if (!mode(input, sessions[api])) continue;

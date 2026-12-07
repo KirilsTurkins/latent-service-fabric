@@ -37,6 +37,9 @@ RWLOCK_PORT = 'c-cooperative-rwlock-v1'
 SEMAPHORE_SYMBOLS = ('sem_init', 'sem_destroy', 'sem_getvalue', 'sem_trywait',
                      'sem_wait', 'sem_post', 'sem_timedwait')
 SEMAPHORE_PORT = 'c-cooperative-semaphore-v1'
+SPIN_SYMBOLS = ('pthread_spin_init', 'pthread_spin_destroy', 'pthread_spin_lock',
+                'pthread_spin_trylock', 'pthread_spin_unlock')
+SPIN_PORT = 'c-cooperative-private-spinlock-v1'
 BARRIER_SYMBOLS = ('pthread_barrier_init', 'pthread_barrier_destroy', 'pthread_barrier_wait')
 BARRIER_PORT = 'c-cooperative-barrier-v1'
 YIELD_SYMBOLS = ('thrd_yield',)
@@ -158,7 +161,8 @@ def captured_optional_ports(runtime):
         return {}
     if type(ports) is not dict or ports not in (
             {'rwlock': RWLOCK_PORT}, {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT},
-            {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT}):
+            {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT},
+            {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT, 'spinlock': SPIN_PORT}):
         raise ValueError('c-threading-invalid-optional-ports')
     return ports
 
@@ -173,6 +177,13 @@ def captured_semaphore_port(runtime):
 
 def captured_barrier_port(runtime):
     return 'barrier' in captured_optional_ports(runtime)
+
+
+def spin_defines(defines):
+    reserved = {'LSF_C_SPINLOCKS', *SPIN_SYMBOLS, *('__lsf_c_' + name for name in SPIN_SYMBOLS)}
+    if any(value.split('=', 1)[0] in reserved for value in defines):
+        raise ValueError('c-threading-compiler-owned-spinlock-symbol')
+    return (*defines, 'LSF_C_SPINLOCKS=1', *(name + '=__lsf_c_' + name for name in SPIN_SYMBOLS))
 
 
 def rwlock_defines(defines):

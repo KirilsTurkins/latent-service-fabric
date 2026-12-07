@@ -456,6 +456,8 @@ class Compiler:
             if threading.captured_barrier_port(runtime):
                 self.select_threading_barrier_inputs()
                 defines = threading.barrier_defines(defines)
+            if 'spinlock' in threading.captured_optional_ports(runtime):
+                defines = threading.spin_defines(defines)
         numeric_resolver = (runtime_profile in standard_facilities.STREAM_PROFILES and
                             self.sdk / 'src' / standard_facilities.RESOLVER_SOURCE in sources)
         defines = standard_facilities.compiler_defines(runtime_profile, defines, numeric_resolver=numeric_resolver,

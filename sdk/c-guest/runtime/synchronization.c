@@ -248,6 +248,9 @@ static int sync_public_try(int error,int unavailable) {
     if (error==unavailable) sync_scheduling_checkpoint(current(),&sync_contended_probes);
     return error;
 }
+#if defined(LSF_C_SPINLOCKS) && LSF_C_SPINLOCKS
+#include "spinlocks.c"
+#endif
 int pthread_mutex_trylock(pthread_mutex_t *object) {
     int saved=errno,error=sync_public_try(sync_try(object,0),EBUSY);
     errno=saved;return error;
