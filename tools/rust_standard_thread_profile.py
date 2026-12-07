@@ -92,7 +92,7 @@ def complete_overlay(original,inputs,*,guard_progress=True):
  if guard_progress:
   for path,(source,anchor) in GUARD_SOURCES.items():
    require(changes[path].count(anchor)==1,'rust-thread-runtime-guard-anchor')
-   changes[path]=changes[path].replace(anchor,inputs[source]+anchor)
+   changes[path]=changes[path].replace(anchor,inputs[source]+b'\n'+anchor)
  return changes
 
 def overlay(original,runtime,*,tls_reference,target=TARGET,rust=RUST,guard_progress=True):

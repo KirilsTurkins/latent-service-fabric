@@ -44,6 +44,8 @@ CRATE_SOURCES = tuple(CRATE + 'src/' + name for name in (
     'c_preimage.rs', 'c_root.rs', 'c_template.rs', 'bin/c-context.rs', 'bin/rust-context.rs',
     'rust_objects.rs', 'rust_component.rs', 'rust_component/worker_http.rs', 'rust_catalogue.rs',
     'admission/names.rs', 'admission/derived_names.rs', 'admission/tests/names.rs',
+    *('rust_catalogue/guard-progress-v1/' + asset for asset in (
+        'catalogue.rs', 'original-body-image.bin', 'origin.json')),
     *('rust_catalogue/worker-u64-v1/' + asset for asset in (
         'catalogue.rs', 'original-body-image.bin', 'origin.json', 'normal-component-shell.bin',
         'original-core.wasm', 'normal-component.wasm')),

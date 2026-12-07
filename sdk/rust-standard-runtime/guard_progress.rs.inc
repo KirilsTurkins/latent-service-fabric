@@ -11,4 +11,3 @@ pub(crate) fn after_guard_release() {
         yield_eligible();
     }
 }
-

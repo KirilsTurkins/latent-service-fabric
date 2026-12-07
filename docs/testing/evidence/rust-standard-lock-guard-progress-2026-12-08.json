@@ -1,0 +1,164 @@
+{
+  "status": "passed",
+  "project": "outside-timed-workers",
+  "hostFeature": "latent-component-threading/rust-thread-worker-u64-catalogue",
+  "preparedSysroot": "sha256:76cd918f3299ad37b9c4e73152ca0100d99ebed12c37799d8948178a628b9d8e",
+  "outsideCrate": {
+    "package": "timed-workers-929ace6b89389de8",
+    "version": "1.0.0",
+    "artifact": "timed-workers-929ace6b89389de8/1.0.0/6673f1c58af8593b",
+    "original": {
+      "digest": "sha256:25dfa69d3eb30c33f76a629db6a094b79f91aa3d0a565e335a02c5048ba11fde",
+      "size": 234
+    },
+    "source": "sha256:e2eb9f3125f32935a5fd8b02a9165d6e30a6c1213213364380f9eb86d59a7c0e"
+  },
+  "limits": {
+    "cpuFuel": 100000000,
+    "memoryBytes": 33554432,
+    "wallTimeLimitMillis": 5000,
+    "childCalls": 0,
+    "outboundRequests": 0,
+    "stateReadBytes": 0,
+    "stateWriteBytes": 0,
+    "blobReadBytes": 0,
+    "blobWriteBytes": 0,
+    "logBytes": 0,
+    "effectCount": 0
+  },
+  "compiledThreadComponent": {
+    "formatVersion": 1,
+    "profile": "rust-standard-owned-thread-v1",
+    "sourceDigest": "sha256:3beb16cf9d04312d892fc74c5e2c11b3e494e82062ea54226fe27746992c767b",
+    "originalCoreDigest": "sha256:6c81266b56644dde46c482dd9bf334cb7f16721e15016832ea07b0f1b5b9d6ae",
+    "derivedCoreDigest": "sha256:4d81c58b189b6fddfbac9f909ec1e02cc7bc9ec49ea5961719d0eac8f82ff76c",
+    "normalComponentDigest": "sha256:c283ac09ff1755626b25a0c0f77e3e17a0c17248070cf9f159cd067f539d6fff",
+    "componentDigest": "sha256:5ca6ce3d990e0f03b0ed358d121a5083ef0382f61cd3b8cfa913e111f65a8308",
+    "authority": "none"
+  },
+  "component": {
+    "sha256": "sha256:5ca6ce3d990e0f03b0ed358d121a5083ef0382f61cd3b8cfa913e111f65a8308",
+    "bytes": 651489
+  },
+  "reference": {
+    "source": "sha256:e2eb9f3125f32935a5fd8b02a9165d6e30a6c1213213364380f9eb86d59a7c0e",
+    "result": 88,
+    "commands": [
+      {
+        "stage": "ordinary-native-rlib",
+        "exitCode": 0,
+        "seconds": 0.154183
+      },
+      {
+        "stage": "ordinary-native-threads",
+        "exitCode": 0,
+        "seconds": 0.093459
+      },
+      {
+        "stage": "native-worker-result",
+        "exitCode": 0,
+        "seconds": 0.031398
+      },
+      {
+        "stage": "native-scoped-borrowed-workers",
+        "exitCode": 0,
+        "seconds": 0.011142
+      },
+      {
+        "stage": "native-guard-progress",
+        "exitCode": 0,
+        "seconds": 0.012171
+      }
+    ],
+    "scopedWorkerResult": "joined=17, samples=[7, 10, 24], TLS drops=1",
+    "guardProgress": "mutex=32, rwlock=32"
+  },
+  "calls": [
+    {
+      "activation": "pools-cold",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "pools-hot",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "declared-error",
+      "argument": "  ",
+      "typedResult": [
+        {
+          "err": "Please enter a name."
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "after-error",
+      "argument": "  Ada  ",
+      "typedResult": [
+        {
+          "ok": "Hello, Ada!"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "pools-after-error",
+      "argument": "pools",
+      "typedResult": [
+        {
+          "ok": "outside-timed-workers:88"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "guard-release-sibling-progress",
+      "argument": "guard-progress",
+      "typedResult": [
+        {
+          "ok": "mutex=32, rwlock=32"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "scoped-borrowed-workers",
+      "argument": "scoped",
+      "typedResult": [
+        {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        }
+      ],
+      "physicalRetirementObserved": true
+    },
+    {
+      "activation": "scoped-borrowed-workers-fresh",
+      "argument": "scoped",
+      "typedResult": [
+        {
+          "ok": "joined=17, samples=[7, 10, 24], TLS drops=1"
+        }
+      ],
+      "physicalRetirementObserved": true
+    }
+  ],
+  "cliCalls": 33,
+  "dormantDeploymentsAfterDelete": 0,
+  "cleanNodeShutdown": true,
+  "reapedNode": true,
+  "originalBodyImage": "sha256:2a1d1686caec6a21f3b6d875a47eb1be5f93c8076cc98c19668d02411aae2b5f",
+  "originalCompilerGraph": "sha256:26e2ca51918caabdc71a824745050b828ec89ba9d48a9f520add81ee70a503a5"
+}

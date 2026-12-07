@@ -74,7 +74,7 @@ class StandardThreadSource(unittest.TestCase):
             if name in profile.GUARD_SOURCES:
                 addition, anchor = profile.GUARD_SOURCES[name]
                 self.assertEqual(changes[name].count(runtime[addition]), 1)
-                self.assertEqual(changes[name].replace(runtime[addition] + anchor, anchor), runtime[source])
+                self.assertEqual(changes[name].replace(runtime[addition] + b'\n' + anchor, anchor), runtime[source])
             else:
                 self.assertEqual(changes[name], runtime[source])
 
