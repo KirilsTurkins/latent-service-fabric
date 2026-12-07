@@ -1,0 +1,226 @@
+{
+  "sourceCommit": "513e74acaca00f88418215ba89973e367f04aa21",
+  "job": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47761106301/job/146435513383",
+  "completedAt": "2026-12-07T06:24:41Z",
+  "entryPoint": "tools/qualify_dotnet_mailkit_host.py --managed",
+  "artifact": {
+    "id": 16034334335,
+    "name": "dotnet-standard-socket-513e74acaca00f88418215ba89973e367f04aa21",
+    "digest": "sha256:3a01a2bc2c366877b777760d825b646e62ac28cbf77ee07c0718b7b0c89202ab",
+    "size_in_bytes": 29008
+  },
+  "qualificationSha256": "6d0565a7a8451a8ab3f97200c25174778d19e967cf27886dde4102d60b12e41b",
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "component": "sha256:8d73d68f8201470fa9cf986deddd155874f3b3681474aaf80ef185f3fa729705",
+  "signedInvocationCount": 18,
+  "signedEventInvocations": [
+    {
+      "case": "event-timeout",
+      "value": [
+        {
+          "ok": "timed out, same event signalled by peer"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 51854001,
+      "peakGuestBytes": 61057518,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.2619278749998557
+      }
+    },
+    {
+      "case": "event-cancel",
+      "value": [
+        {
+          "ok": "cancelled with original token, same event signalled by peer"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52036117,
+      "peakGuestBytes": 61477414,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.2682277960000192
+      }
+    },
+    {
+      "case": "event-nested",
+      "value": [
+        {
+          "ok": "two waiters on one event, same event signalled by peer"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 51933375,
+      "peakGuestBytes": 61477404,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.2722203990001617
+      }
+    }
+  ],
+  "foreignRecovery": {
+    "component": "sha256:4da36466386f99114d20935dcd82e77e8e2b994d4a3af40d42ea3d54671b2b35",
+    "cellCapacity": 1,
+    "cases": [
+      {
+        "case": "secure-random-before-grant",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-callback",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "trap-before-fresh-mail",
+        "category": "platform-failure",
+        "exitCode": 4,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-wait-timeout",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-wait-cancel",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-cancel-async-reentrant",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-cancel-async-errors",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-cancel-async-linked",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-heap-empty",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-heap-held",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-heap-refusal",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-event-timeout",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-event-cancel",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-event-nested",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "after-original-revocation",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      },
+      {
+        "case": "fresh-after-disposed-timer",
+        "category": "success",
+        "exitCode": 0,
+        "activeCells": 0,
+        "queuedCalls": 0,
+        "streamOwners": 0,
+        "quarantinedConnections": 0
+      }
+    ]
+  },
+  "cleanShutdown": true
+}
