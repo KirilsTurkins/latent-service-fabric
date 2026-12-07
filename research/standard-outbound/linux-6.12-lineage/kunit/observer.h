@@ -7,6 +7,11 @@
 
 /* Internal to the disposable test kernel. Only registered objects enter the
  * lineage table. The post-free callback consumes a copied generation token. */
+/* Linux 6.12 releases up to half of its 64-entry NAPI header cache at once. */
+#define LSF_KUNIT_SKB_BULK_MAX 32
+struct kmem_cache;
+void lsf_kunit_free_skb_bulk(struct kmem_cache *slab, unsigned int count, void **objects);
+unsigned int lsf_kunit_napi_header_count(void);
 struct sock;
 struct sk_buff;
 struct sk_buff *lsf_kunit_tcp_fclone(struct sock *sk, gfp_t gfp);
