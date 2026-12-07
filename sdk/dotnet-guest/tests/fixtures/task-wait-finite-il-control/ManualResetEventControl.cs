@@ -37,10 +37,14 @@ public static class ManualResetEventProjection
     public static void RunDefault(ExecutionContext context, ContextCallback callback, object? state)
         => ExecutionContext.Run(context, callback, state);
     public static long Remaining(long start, long timeout) => Math.Max(0, timeout - (Environment.TickCount64 - start));
-    public static CancellationTokenSource NoLinkedSource(CancellationToken token)
-        => throw new InvalidOperationException("unexpected-linked-source");
-    public static Task NoDelay(int milliseconds, CancellationToken token)
-        => throw new InvalidOperationException("unexpected-timer");
+    public static int WakeTimers;
+    public static CancellationTokenSource LinkedSource(CancellationToken token)
+        => CancellationTokenSource.CreateLinkedTokenSource(token);
+    public static Task WakeTimer(int milliseconds, CancellationToken token)
+    {
+        WakeTimers++;
+        return Task.Delay(milliseconds, token);
+    }
     public static void EnsureReady()
     {
         if (ReadinessFailure is not null) throw ReadinessFailure;
@@ -170,8 +174,8 @@ internal static class ManualResetEventControl
         Bind("System.Threading.TimeoutHelper", "UpdateTimeOut", "Remaining");
         Bind("Lsf.CompilerOwned.ManagedWorkRuntime", "EnsureJoinReady", "EnsureReady");
         Bind("System.Threading.ThreadPoolWorkQueue", "Dispatch", "Dispatch");
-        Bind("System.Threading.CancellationTokenSource", "CreateLinkedTokenSource", "NoLinkedSource");
-        Bind("System.Threading.Tasks.Task", "Delay", "NoDelay");
+        Bind("System.Threading.CancellationTokenSource", "CreateLinkedTokenSource", "LinkedSource");
+        Bind("System.Threading.Tasks.Task", "Delay", "WakeTimer");
         var fields = new Dictionary<string, FieldDefinition>();
         foreach (var (original, replacement) in new[] { ("s_mainTask", "Current"), ("s_lsfTaskWaitDepth", "Depth"),
                      ("s_lsfAggregateTarget", "Target"), ("s_lsfAggregateToken", "Token"), ("s_lsfAggregateStart", "Start"),
@@ -239,15 +243,11 @@ internal static class ManualResetEventControl
         catch (ObjectDisposedException) { }
         try { simple(disposed); throw new InvalidOperationException("simple-disposed-not-thrown"); }
         catch (ObjectDisposedException) { }
-        try { wait(value, 1, CancellationToken.None); throw new InvalidOperationException("positive-timeout-supported"); }
-        catch (PlatformNotSupportedException) { }
         using var cancellable = new CancellationTokenSource();
-        try { wait(value, -1, cancellable.Token); throw new InvalidOperationException("cancellable-infinite-supported"); }
-        catch (PlatformNotSupportedException) { }
         value.Set();
-        Require(wait(value, 0, cancellable.Token), "zero-cancellable-signalled");
-        try { wait(value, 1, CancellationToken.None); throw new InvalidOperationException("signalled-positive-timeout-supported"); }
-        catch (PlatformNotSupportedException) { }
+        Require(wait(value, 0, cancellable.Token) && wait(value, 1, cancellable.Token)
+            && wait(value, -1, cancellable.Token), "signalled-with-token");
+        Require((int)projection.GetField("WakeTimers")!.GetValue(null)! == 0, "immediate-query-created-a-timer");
         value.Reset();
         depth.SetValue(null, 32);
         try { simple(value); throw new InvalidOperationException("depth-limit-not-thrown"); }
@@ -298,6 +298,36 @@ internal static class ManualResetEventControl
         Require(value.IsSet && (int)owners.GetValue(null)! == 0 && (int)settled.GetValue(null)! == 4,
             "refused-event-retry-settlement");
         Restored();
+    }
+
+    private static void CheckTimedProjection(Type projection)
+    {
+        var wait = projection.GetMethod("WaitCore")!.CreateDelegate<Func<ManualResetEventSlim, int, CancellationToken, bool>>();
+        var submit = projection.GetMethod("Submit")!.CreateDelegate<Action<Action>>();
+        var timers = projection.GetField("WakeTimers")!;
+        var depth = projection.GetField("Depth")!;
+        using var signal = new ManualResetEventSlim(false);
+        using var cancel = new CancellationTokenSource();
+        var originalDepth = (int)depth.GetValue(null)!;
+        var originalTimers = (int)timers.GetValue(null)!;
+        submit(() => {
+            submit(() => Thread.Sleep(35));
+            Require(!wait(signal, 20, CancellationToken.None), "same-event-inner-timeout");
+            signal.Set();
+        });
+        Require(wait(signal, 4000, cancel.Token), "same-event-outer-observation");
+        Require((int)depth.GetValue(null)! == originalDepth, "timed-nesting-restored");
+        signal.Reset();
+        submit(cancel.Cancel);
+        try {
+            wait(signal, -1, cancel.Token);
+            throw new InvalidOperationException("pending-cancellation-returned");
+        } catch (OperationCanceledException outcome) {
+            Require(outcome.CancellationToken == cancel.Token && !signal.IsSet, "original-event-cancellation-token");
+        }
+        Require((int)timers.GetValue(null)! == originalTimers + 3 && (int)depth.GetValue(null)! == originalDepth,
+            "three-pending-waits-restored");
+        Require((int)projection.GetField("Owners")!.GetValue(null)! == 0, "timed-event-custody");
     }
 
     private static void CheckClrContext()
@@ -517,6 +547,7 @@ internal static class ManualResetEventControl
         CheckProjection(projection);
         CheckPendingContext(projection);
         CheckCapturedNestedContext(projection);
+        CheckTimedProjection(projection);
         Console.WriteLine("MANUAL_RESET_EVENT_IL_HOST PASS clr;zero;validation;signal;reset;nested;owners;refusal");
     }
 }
