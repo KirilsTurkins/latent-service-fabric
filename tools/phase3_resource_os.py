@@ -18,6 +18,27 @@ def proc_stat(data):
             "startTimeTicks": fields[19], "userTicks": fields[11], "systemTicks": fields[12]}
 
 
+ROLLUP_FIELDS = {
+    "Rss": "rssBytes", "Pss": "pssBytes", "Private_Clean": "privateCleanBytes",
+    "Private_Dirty": "privateDirtyBytes", "Shared_Clean": "sharedCleanBytes",
+    "Shared_Dirty": "sharedDirtyBytes",
+}
+
+
+def resident_rollup(data):
+    values = {}
+    for line in data.splitlines():
+        name, _, raw = line.partition(":")
+        if name in ROLLUP_FIELDS:
+            parts = raw.split()
+            key = ROLLUP_FIELDS[name]
+            require(key not in values and len(parts) == 2 and parts[1] == "kB"
+                    and re.fullmatch(r"[0-9]{1,16}", parts[0]) is not None, "resource-rollup-field")
+            values[key] = int(parts[0]) * 1024
+    require(len(values) == len(ROLLUP_FIELDS), "resource-rollup-incomplete")
+    return values
+
+
 def network_counts(tables, sockets):
     listening, connected, datagrams = set(), set(), set()
     for kind, lines in tables.items():
@@ -52,7 +73,7 @@ class Probe:
         require(len(data) <= 65536, "resource-proc-read-bound")
         return data.decode("ascii")
 
-    def sample(self):
+    def sample(self, *, root_residency=False):
         require(not self.process.closed and not self.process.owner.finished and not self.process.owner.exited(),
                 "resource-process-not-owned")
         began = time.monotonic_ns()
@@ -131,6 +152,13 @@ class Probe:
                    "threads": int(status["Threads"]), "tasks": tasks,
                    "handles": descriptors, "sockets": len(sockets) if sockets is not None else None,
                    "disappearedDescriptors": disappeared, "unavailable": unavailable, **network, **memory}
+            if root_residency and process_id == self.pid:
+                try:
+                    row["residency"] = {"bytes": resident_rollup(read(directory / "smaps_rollup"))}
+                except PermissionError:
+                    row["residency"] = {"unavailable": "permission-denied"}
+                except FileNotFoundError:
+                    row["residency"] = {"unavailable": "smaps-rollup-unavailable"}
             return row, children
 
         while pending:

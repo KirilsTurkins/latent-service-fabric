@@ -22,10 +22,12 @@ from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
-from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy
+from tools.phase3_resource_os import Probe
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_reachability_credentials import ManagementHandoff
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
+from tools.stream_reachability_memory import observe, parked_call
 from tools.typescript_net_client_fixture import SOURCE_FILES
 
 TEMPLATE = "stream-reachability"
@@ -210,6 +212,9 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
 
         grants.append(policy("grant"))
         target = deploy(client, artifact / "deployment.json", publication, grants=grants)
+        if drain_provider:
+            probe = Probe(node, {"sha256": report["nativeBinaries"]["latentd"], "bytes": node_binary.stat().st_size})
+            cold = observe(probe, client, target, "before-first-call", 0)
         peer_worker = owners.enter_context(ThreadPoolExecutor(max_workers=1))
         granted_peer = peer_worker.submit(serve_one_eof, allowed)
         observed = []
@@ -239,12 +244,27 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         require(not usage["unavailable"] and int(usage["counters"]["stream_owners"]) == 0 and
                 int(usage["streamQuarantinedConnections"]) == 0, "stream-example-stream-retirement")
         if drain_provider:
+            warm = observe(probe, client, target, "after-first-calls", 0)
+            original = read_json(output / "granted.json")
+            idle_seconds = read_json(settings)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
+            parked, retired, invocation = parked_call(probe, client, target, TEMPLATE, allowed, idle_seconds,
+                                                      original["resolvedRevision"])
+            no_contact(allowed)
+            no_contact(alternate)
+            report["resourceMeasurements"] = {"checkpoints": [cold, warm, parked, retired],
+                "coldInvocation": {"resolvedRevision": original["resolvedRevision"], "consumption": original["consumption"]},
+                "parkedInvocation": invocation, "scope": "owned node process and installed provider",
+                "unavailable": ["SpiderMonkey allocator and GC heap breakdown", "native allocator retention"]}
+            write_json(output / "resource-measurements.json", report["resourceMeasurements"])
+            reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
             report["managementHandoff"] = handoff.adopt_during_read(
-                client, policy, state, target, TEMPLATE, allowed, usage,
+                client, reader, policy, state, target, TEMPLATE, allowed, usage,
                 read_json(output / "granted.json")["resolvedRevision"])
             no_contact(allowed)
             no_contact(alternate)
-            report["drain"] = drain_pending_read(client, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["auditObservation"] = {"pages": reader.control_attempts, "maximumPages": reader.maximum_calls,
+                                          "retainedBytes": reader.retained, "controlAttempts": client.control_attempts}
             no_contact(allowed)
             no_contact(alternate)
             original_endpoint = node.startup_record["endpoint"]

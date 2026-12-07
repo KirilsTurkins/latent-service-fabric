@@ -487,3 +487,5 @@ records the selected npm source, signed publication and native executable
 digests. The granted peer received one connection. The alternate peer and
 the revoked destination received zero. The node reported zero outstanding
 stream owners and zero quarantined connections before deployment cleanup.
+
+The same drain programme measures the installed node before its first guest call, after warm-up, during a pending socket read and after returning peer EOF. The read stays pending across both authenticated provider samples around the OS measurement. On two installations it held two I/O buffers, 32,768 staged bytes, 6,144 bytes of I/O metadata and 16,512 broker-buffer bytes. Those live charges returned to zero after the same call completed. The guest's invocation peak was 14,541,258 bytes. The separately recorded process RSS, proportional set size and private pages include the entire node. Resolving the SpiderMonkey allocator, garbage collector and individual native allocations still requires engine measurements. [Two installed-node measurements and original build identities](../testing/evidence/typescript-signed-parked-socket-memory-2026-12-07.json)

@@ -156,6 +156,8 @@ class TenantJournalReader(AuditPageRecordingClient):
         options = args[4::2]
         require(args[:4] == ("audit", "query", "--scope", "tenant") and len(args) % 2 == 0
                 and options in (("--page-size",), ("--page-size", "--page-token"),
+                                ("--page-size", "--from-unix-millis"),
+                                ("--page-size", "--from-unix-millis", "--page-token"),
                                 ("--page-size", "--from-unix-millis", "--to-unix-millis"),
                                 ("--page-size", "--from-unix-millis", "--to-unix-millis", "--page-token")),
                 "stream-journal-read-only-query")

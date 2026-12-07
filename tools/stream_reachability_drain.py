@@ -123,7 +123,7 @@ def settled_read(client, process, record_limit, pending, frozen, output):
         })
 
 
-def snapshot_pending_stream(client, target, process, until):
+def snapshot_pending_stream(client, reader, target, process, until):
     while time.monotonic() < until and not process.owner.exited():
         usage = node_usage(client, target)
         counters = usage["counters"]
@@ -131,7 +131,7 @@ def snapshot_pending_stream(client, target, process, until):
                 and all(int(counters["stream_" + key]) == 1 for key in ("owners", "connections", "pending_operations"))):
             # The first page freezes the journal before the signal. Reading its
             # remaining pages must not consume the held socket's idle timeout.
-            first = start_journal(client)
+            first = start_journal(reader)
             require(int(counters["stream_stopped"]) == 0 and int(usage["streamQuarantinedConnections"]) == 0
                     and not process.owner.exited() and time.monotonic() < until, "stream-drain-original-owner")
             return first, usage
@@ -139,7 +139,7 @@ def snapshot_pending_stream(client, target, process, until):
     raise ValueError("stream-drain-pending-read-deadline")
 
 
-def drain_pending_read(client, node, config, provider, target, template, listener, output):
+def drain_pending_read(client, reader, node, config, provider, target, template, listener, output):
     port = listener.getsockname()[1]
     settings = read_json(config)
     record_limit = settings["audit"]["records"]
@@ -151,7 +151,7 @@ def drain_pending_read(client, node, config, provider, target, template, listene
             connection.settimeout(idle)
             require(connection.recv(1) == b"", "stream-drain-original-guest-half-close")
             opened = time.monotonic()
-            first, before = snapshot_pending_stream(client, target, process, min(client.deadline, opened + idle))
+            first, before = snapshot_pending_stream(client, reader, target, process, min(client.deadline, opened + idle))
             require(not node.closed and not node.owner.exited(), "stream-drain-original-node")
             os.kill(node.owner.process.pid, signal.SIGUSR2)
             elapsed = time.monotonic() - opened
@@ -172,10 +172,10 @@ def drain_pending_read(client, node, config, provider, target, template, listene
             and control["failureCode"] is None and stream["configurationEpoch"] == epoch
             and stream["configurationDigest"] == provider["configurationDigest"] and stream["stopped"]
             and stream["currentGenerationRetired"] and stream["usage"]["owners"] == 0, "stream-drain-status")
-    pending, prior_outcomes = read_journal(client, process, record_limit, client.deadline, first_page=first)
+    pending, prior_outcomes = read_journal(reader, process, record_limit, client.deadline, first_page=first)
     require(len(pending) == 1 and not prior_outcomes, "stream-drain-original-read-not-pending")
     sequence, _ = pending[0]
-    _, read_result, read_reason = settled_read(client, process, record_limit, pending[0], first[1]["coverage"], output)
+    _, read_result, read_reason = settled_read(reader, process, record_limit, pending[0], first[1]["coverage"], output)
     charged = held["response"]["data"]["consumption"]
     require(held["processReaped"] and held["response"]["outcomeKnown"] and held["exitCode"] == 4
             and held["decoded"] is None and held["response"]["error"]["code"] == "guest-trap"

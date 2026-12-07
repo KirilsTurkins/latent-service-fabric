@@ -29,7 +29,7 @@ class ManagementHandoff:
         paths.write_new(self.initial_settings, encode({**settings, "credentials": [previous, replacement]}))
         paths.write_new(self.restart_settings, encode({**settings, "credentials": [replacement]}))
 
-    def adopt_during_read(self, client, policy, state, target, template, listener, idle_usage, revision):
+    def adopt_during_read(self, client, reader, policy, state, target, template, listener, idle_usage, revision):
         self.original_client = client.config
         profile = read_json(self.original_client)
         require(len(profile["profiles"]) == 1 and profile["profiles"][0]["token"] == self.original_token,
@@ -51,7 +51,7 @@ class ManagementHandoff:
                 peer.settimeout(idle)
                 require(peer.recv(1) == b"", "stream-handoff-original-half-close")
                 until = min(client.deadline, time.monotonic() + idle)
-                first, held = snapshot_pending_stream(client, target, activation, until)
+                first, held = snapshot_pending_stream(client, reader, target, activation, until)
                 started = time.monotonic_ns()
                 adopted = policy("adopt-client", "--replacement-client-config", self.replacement_client)
                 elapsed = time.monotonic_ns() - started
@@ -59,6 +59,7 @@ class ManagementHandoff:
                                     "outcome": "client-token-adopted-original-grants-retained"}
                         and [path.read_bytes() for path in records] == before, "stream-handoff-preserved-grants")
                 client.config = self.replacement_client
+                reader.config = client.config
                 still_held = node_usage(client, target)
                 require(not still_held["unavailable"] and still_held["streamWaitingReads"] == "1"
                         and not activation.owner.exited()
@@ -69,16 +70,16 @@ class ManagementHandoff:
             result = finish_call(client, activation)
         finally:
             activation.close()
-        pending, earlier = read_journal(client, activation, record_limit, client.deadline, first_page=first)
+        pending, earlier = read_journal(reader, activation, record_limit, client.deadline, first_page=first)
         require(len(pending) == 1 and not earlier, "stream-handoff-original-read-pending")
         audit_cleanup_ready(client, expected_unknown_outcomes=0)
-        final_page = start_journal(client)
+        final_page = start_journal(reader)
         initial_coverage, final_coverage = first[1]["coverage"], final_page[1]["coverage"]
         require(final_coverage["epoch"] == initial_coverage["epoch"]
                 and final_coverage["retainedFloor"] == initial_coverage["retainedFloor"]
                 and int(final_coverage["highWatermark"]) > int(initial_coverage["highWatermark"]),
                 "stream-handoff-original-journal")
-        attempts, outcomes = read_journal(client, activation, record_limit, client.deadline, first_page=final_page)
+        attempts, outcomes = read_journal(reader, activation, record_limit, client.deadline, first_page=final_page)
         require(attempts == pending and len(outcomes) == 1 and outcomes[0][:2] == (
             pending[0][0], "AUDIT_OPERATION_RESULT_COMMITTED"), "stream-handoff-completed-original-read")
         # The installed provider owns its bounded maintenance worker while it
