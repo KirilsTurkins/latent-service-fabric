@@ -9,6 +9,8 @@ workflow, or #694's cross-language aggregate. The
 [kernel accounting contract](../runtime/outbound-stream-kernel-accounting.md)
 retain their original evidence and outstanding gates.
 
+The [six-language socket report](sdk-network-qualification.md) collects the original signed client jobs for a single source revision.
+
 ## Execution boundaries
 
 | Owner | What its execution establishes | What it does not establish |

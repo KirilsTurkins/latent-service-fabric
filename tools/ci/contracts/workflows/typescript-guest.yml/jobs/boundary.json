@@ -1,6 +1,6 @@
 {
   "definition": {
-    "if": "${{ !inputs.observe-failed-fetch && !inputs.observe-fetch-boundaries && !inputs.replay-entropy-policy && !inputs.qualify-standard-clocks && !inputs.qualify-scratch-refusals && !inputs.qualify-runtime-retirement && !inputs.qualify-current-borrow }}",
+    "if": "${{ !inputs.observe-failed-fetch && !inputs.observe-fetch-boundaries && !inputs.replay-entropy-policy && !inputs.qualify-standard-clocks && !inputs.qualify-scratch-refusals && !inputs.qualify-runtime-retirement && !inputs.qualify-current-borrow && !inputs.qualify-stream-reachability }}",
     "name": "TypeScript guest value and ownership boundary",
     "runs-on": "ubuntu-24.04",
     "steps": [
@@ -208,7 +208,7 @@
   },
   "jobId": "boundary",
   "kind": "job",
-  "reviewReason": "Strip debug symbols from the exact current Socket test executable before retaining its digest and transporting it to the signed runtime worker.",
+  "reviewReason": "Share the existing source compiler and engine for source-identical socket pull requests and skip the independent value suite during a socket-only dispatch.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

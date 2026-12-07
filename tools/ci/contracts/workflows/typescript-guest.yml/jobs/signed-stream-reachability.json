@@ -1,6 +1,6 @@
 {
   "definition": {
-    "if": "${{ github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability }}",
+    "if": "${{ (github.event_name == 'workflow_dispatch' && inputs.qualify-stream-reachability) || needs.source-splicer.outputs.qualify-socket == 'true' }}",
     "name": "Published TCP client with an authenticated standalone grant",
     "needs": [
       "source-splicer",
@@ -11,7 +11,8 @@
       {
         "uses": "actions/checkout",
         "with": {
-          "persist-credentials": false
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
         }
       },
       {
@@ -83,7 +84,7 @@
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
-          "name": "signed-stream-reachability-${{ github.sha }}",
+          "name": "signed-stream-reachability-${{ github.event.pull_request.head.sha || github.sha }}",
           "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
           "retention-days": 7
         }
@@ -93,7 +94,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Exercise a protected drain and normal restart on the existing signed npm client. Preserve its original grant, denial, revocation and peer controls.",
+  "reviewReason": "Share the existing source compiler and engine for source-identical socket pull requests and skip the independent value suite during a socket-only dispatch.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
