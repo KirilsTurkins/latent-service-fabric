@@ -17,12 +17,15 @@ public class ApiExportsImpl : IApiExports
                 "context" => ContextExchange.Run(port),
                 "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(parts[0], port),
                 "wait-timeout" or "wait-cancel" => WaitExchange.Run(parts[0], port),
+                "heap-empty" or "heap-held" => HeapExchange.Run(parts[0], port),
+                "cancel-async-reentrant" or "cancel-async-errors" or "cancel-async-linked" => AsyncCancellationExchange.Run(parts[0], port),
                 "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
                 _ => throw new ArgumentException("Unknown operation")
             };
             return Result<string, string>.Ok(result);
         } catch (Exception failure) {
-            return Result<string, string>.Err(failure.GetType().Name);
+            return Result<string, string>.Err(argument.StartsWith("cancel-async-", StringComparison.Ordinal)
+                ? AsyncCancellationExchange.Describe(failure) : failure.GetType().Name);
         }
     }
 }

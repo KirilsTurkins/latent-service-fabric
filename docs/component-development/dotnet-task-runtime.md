@@ -15,6 +15,8 @@ With `dotnet-managed-tcp-v1`, a periodic waiter can share an open `NetworkStream
 
 An ordinary `Task.WaitAsync` can set a shorter deadline on a task or cancel an individual waiter. In the managed TCP profile, a second waiter and the original task both received the real peer reply after the first waiter timed out or reported its cancellation token. Each call used one connection, and a separately signed tenant ran on the same cell after each outcome. [Stock and signed Task.WaitAsync results](../testing/evidence/dotnet-task-wait-socket-replies-2026-12-07.json)
 
+In the managed TCP profile, `CancellationTokenSource.CancelAsync` marks its token cancelled while a registered callback is still pending. A second cancellation completes without repeating the callbacks. The signed library observed registration-time `ExecutionContext` for `Register`, uncaptured state for `UnsafeRegister`, immediate execution of a late registration, and the original exceptions when two callbacks failed. Cancelling one parent of a linked token left the other parent usable. Stock .NET and two signed installations agreed on callback order and the three bytes exchanged in each direction on the original connection. A second tenant ran on the same cell after every case. The callbacks used `Task.WaitAsync` for their bounded rendezvous. The earlier timed `ManualResetEventSlim.Wait(TimeSpan)` run returned a platform operation error. [Stock, signed and earlier timed-event results](../testing/evidence/dotnet-async-cancellation-socket-2026-12-07.json)
+
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
 `Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth
@@ -212,6 +214,17 @@ exercised helper/compiler source files and the full runtime-input digest match
 the integrated source. The identified historical native binaries are reused;
 this does not claim a rebuilt current host. Complete simultaneous reset/dispose
 races, shutdown/tenant fencing and managed CPU scheduling remain separate.
+
+An ordinary `Task.Run` can retain a managed array while a TCP peer holds its
+reply. On two signed NativeAOT installations, the 256 KiB array survived a
+collection while the task was waiting. After the same task finished, its
+checksum was 2080 and a weak reference confirmed collection. The test records
+managed live bytes, cumulative allocations and collection counts before,
+during and after the wait, alongside the node's whole-invocation memory peak.
+With the call budget set to 2 MiB under the 128 MiB deployment limit, the
+node returned `resource-exhausted` before peer contact. A separately signed
+tenant then completed on the same one-cell node.
+[Stock and signed managed-heap observations](../testing/evidence/dotnet-managed-task-heap-2026-12-07.json)
 
 ## Changing a timer while its callback is running
 
