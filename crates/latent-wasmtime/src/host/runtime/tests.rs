@@ -33,16 +33,6 @@ fn limits(timers: u32) -> RuntimeLimits {
     }
 }
 
-fn table_bytes(limits: RuntimeLimits) -> u64 {
-    (std::mem::size_of::<Table>()
-        + if limits.timers == 0 {
-            0
-        } else {
-            std::mem::size_of::<RuntimeTimer>() * limits.timers as usize
-                + BACKING_ALLOCATION_BOOKKEEPING
-        }) as u64
-}
-
 #[test]
 fn runtime_owner_storage_uses_exact_nonzero_array_layout() {
     for capacity in [1, 2, 8192] {
@@ -52,14 +42,14 @@ fn runtime_owner_storage_uses_exact_nonzero_array_layout() {
             backing_bytes::<RuntimeOwner>(capacity).unwrap(),
             (layout.size() + BACKING_ALLOCATION_BOOKKEEPING) as u64
         );
-        let storage = owner_storage::allocate(capacity).unwrap();
+        let storage = owner_storage::allocate::<RuntimeOwner>(capacity).unwrap();
         assert!(storage.is_empty());
         assert_eq!(storage.capacity(), capacity);
         assert_eq!((storage.as_ptr() as usize) % layout.align(), 0);
         drop(storage);
     }
     for capacity in [0, usize::MAX] {
-        assert!(owner_storage::allocate(capacity).is_err());
+        assert!(owner_storage::allocate::<RuntimeOwner>(capacity).is_err());
     }
 }
 
@@ -122,7 +112,11 @@ fn runtime_owner_table_single_task_does_not_require_maximum_vector() {
     assert_eq!(probe.host_memory_bytes(), 0);
     let single_owner = backing_bytes::<RuntimeOwner>(1).unwrap();
     let limit = runtime_bytes + std::mem::size_of::<Table>() as u64 + single_owner + 1024;
-    assert!(limit < table_bytes(limits) + backing_bytes::<RuntimeOwner>(limits.total()).unwrap());
+    assert!(
+        limit
+            < std::mem::size_of::<Table>() as u64
+                + backing_bytes::<RuntimeOwner>(limits.total()).unwrap()
+    );
     let other_bytes = 2 * 1024 * 1024;
     let bounded = budget(other_bytes + limit);
     let mut other = bounded.reserve_host_memory(other_bytes).unwrap();
@@ -433,10 +427,10 @@ fn runtime_owner_preparation_rechecks_a_concurrent_owner_limit() {
 }
 
 #[test]
-fn runtime_table_prepays_each_real_backing_and_no_empty_timer_allocation() {
-    for count in [0, 2] {
+fn runtime_table_reserves_its_header_and_allocates_no_unused_owner_or_timer_slots() {
+    for count in [0, 2, 8191] {
         let limits = limits(count);
-        let expected = table_bytes(limits);
+        let expected = std::mem::size_of::<Table>() as u64;
         let budget = budget(1_000_000);
         let runtime = ActivationRuntime::new(budget.clone(), limits).unwrap();
         let header = budget.host_memory_bytes();
@@ -445,7 +439,7 @@ fn runtime_table_prepays_each_real_backing_and_no_empty_timer_allocation() {
         assert_eq!(budget.host_memory_bytes(), 0);
         let table = Table::new(budget.clone(), limits, None).unwrap();
         assert_eq!(table.owners.capacity(), 0);
-        assert_eq!(table.timers.capacity(), count as usize);
+        assert_eq!(table.timers.capacity(), 0);
         assert_eq!(budget.host_memory_bytes(), expected + header);
         drop(table);
         assert_eq!(budget.host_memory_bytes(), 0);
@@ -456,7 +450,7 @@ fn runtime_table_prepays_each_real_backing_and_no_empty_timer_allocation() {
 #[test]
 fn runtime_table_refusals_release_original_reservation_before_publication() {
     let limits = limits(2);
-    let bytes = table_bytes(limits);
+    let bytes = std::mem::size_of::<Table>() as u64;
     // This fails before either backing allocation.
     let too_small = budget(bytes - 1);
     assert!(matches!(Table::new(too_small.clone(), limits, None),
@@ -465,17 +459,79 @@ fn runtime_table_refusals_release_original_reservation_before_publication() {
     assert_eq!(too_small.outstanding_reservations(), 0);
     assert_eq!(too_small.snapshot_at(Instant::now()).peak_memory_bytes, 0);
 
-    // The table backings fit, but the separately charged runtime header does
-    // not. The constructor must drop both backings and its pending guard.
+    // The pending table header fits. The independent runtime header fails admission.
     let no_header = budget(bytes);
     assert!(matches!(Table::new(no_header.clone(), limits, None),
         Err(error) if error.code == PlatformErrorCode::ResourceExhausted));
     assert_eq!(no_header.host_memory_bytes(), 0);
     assert_eq!(no_header.outstanding_reservations(), 0);
+    assert_eq!(no_header.snapshot_at(Instant::now()).peak_memory_bytes, 0);
+}
+
+#[test]
+fn runtime_timer_slots_grow_with_live_schedules_and_reuse_stopped_slots() {
+    let budget = budget(1_000_000);
+    let mut table = Table::new(budget.clone(), limits(3), None).unwrap();
+    let now = Instant::now();
     assert_eq!(
-        no_header.snapshot_at(Instant::now()).peak_memory_bytes,
-        bytes - std::mem::size_of::<Table>() as u64
+        table.start_timer(now, Some(0), None).unwrap_err().code,
+        PlatformErrorCode::InvalidArgument
     );
+    assert_eq!(table.timers.capacity(), 0);
+    let first = table.start_timer(now, None, None).unwrap();
+    assert_eq!(table.timers.capacity(), 1);
+    let second = table.start_timer(now, Some(1_000_000), None).unwrap();
+    assert_eq!(table.timers.capacity(), 2);
+    let third = table.start_timer(now, None, None).unwrap();
+    assert_eq!(table.timers.capacity(), 3);
+    assert_eq!(table.runtime.snapshot().owners[4], 3);
+    let original_capacity = budget.host_memory_bytes();
+    assert_eq!(
+        table.start_timer(now, None, None).unwrap_err().code,
+        PlatformErrorCode::ResourceExhausted
+    );
+    assert_eq!(budget.host_memory_bytes(), original_capacity);
+    assert_eq!(table.timers[0].token(), first);
+    assert_eq!(table.timers[1].token(), second);
+    let stopped = table.timers.swap_remove(1);
+    stopped.close();
+    drop(stopped);
+    assert_eq!(table.timers[1].token(), third);
+    assert_ne!(table.start_timer(now, None, None).unwrap(), second);
+    assert_eq!(table.timers.capacity(), 3);
+    assert_eq!(budget.host_memory_bytes(), original_capacity);
+    drop(table);
+    assert_eq!(budget.host_memory_bytes(), 0);
+}
+
+#[test]
+fn refused_timer_storage_keeps_prior_schedule_and_retries_under_original_budget() {
+    let bounded = budget(32 * 1024);
+    let mut table = Table::new(bounded.clone(), limits(32), None).unwrap();
+    let first = table.start_timer(Instant::now(), None, None).unwrap();
+    let previous = bounded.host_memory_bytes();
+    let replacement = backing_bytes::<RuntimeTimer>(2).unwrap();
+    let mut held = bounded
+        .reserve_host_memory(32 * 1024 - previous - replacement + 1)
+        .unwrap();
+    held.confirm();
+    let charge = bounded.host_memory_bytes();
+    assert_eq!(
+        table
+            .start_timer(Instant::now(), None, None)
+            .unwrap_err()
+            .code,
+        PlatformErrorCode::ResourceExhausted
+    );
+    assert_eq!(table.runtime.snapshot().owners[4], 1);
+    assert_eq!(table.timers[0].token(), first);
+    assert_eq!(table.timers.capacity(), 1);
+    assert_eq!(bounded.host_memory_bytes(), charge);
+    drop(held);
+    table.start_timer(Instant::now(), None, None).unwrap();
+    assert_eq!(table.timers.capacity(), 2);
+    drop(table);
+    assert_eq!(bounded.host_memory_bytes(), 0);
 }
 
 #[test]

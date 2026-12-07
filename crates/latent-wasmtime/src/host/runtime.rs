@@ -49,12 +49,50 @@ fn backing_bytes<T>(count: usize) -> Option<u64> {
         .and_then(|bytes| u64::try_from(bytes).ok())
 }
 
+/// Keep the current tokens and their backing alive while funding the complete replacement.
+fn prepare_slot<T>(
+    entries: &mut Vec<T>,
+    limit: usize,
+    reservation: &mut HostMemoryReservation,
+    reason: &'static str,
+    allocate: impl FnOnce(usize) -> Result<Vec<T>, ()>,
+) -> Result<(), PlatformError> {
+    let old_capacity = entries.capacity();
+    if entries.len() < old_capacity {
+        return Ok(());
+    }
+    let exhausted = || failure(PlatformErrorCode::ResourceExhausted, reason);
+    if old_capacity >= limit {
+        return Err(exhausted());
+    }
+    let capacity = old_capacity.saturating_mul(2).max(1).min(limit);
+    let old_bytes = backing_bytes::<T>(old_capacity).ok_or_else(exhausted)?;
+    let new_bytes = backing_bytes::<T>(capacity).ok_or_else(exhausted)?;
+    let previous = reservation.bytes();
+    reservation
+        .grow(new_bytes)
+        .map_err(|e| e.to_host_memory_error())?;
+    let mut replacement = match allocate(capacity) {
+        Ok(replacement) => replacement,
+        Err(()) => {
+            reservation.shrink(previous);
+            return Err(exhausted());
+        }
+    };
+    reservation.confirm();
+    replacement.append(entries);
+    drop(std::mem::replace(entries, replacement));
+    reservation.shrink(previous + new_bytes - old_bytes);
+    Ok(())
+}
+
 /// Guards are held with actual Store-owned logical work. Tokens alone cannot
 /// remove an owner, mint another activation, or establish native retirement.
 pub(crate) struct Table {
     owners: Vec<RuntimeOwner>,
     owner_limit: usize,
     timers: Vec<RuntimeTimer>,
+    timer_limit: usize,
     runtime: ActivationRuntime,
     pub(crate) native_stacks: Option<crate::native_stacks::StackContextHandle>,
     timer_observer: Option<TimerObserver>,
@@ -79,47 +117,17 @@ impl Table {
         timer_observer: Option<TimerObserver>,
         clock: Option<Arc<dyn latent_core::ActivationClock>>,
     ) -> Result<Self, PlatformError> {
-        // The owners Vec is lazy; timer storage keeps its existing prepayment.
-        // Validated runtime limits cap total owners at 8192.
-        let owner_count = limits.total();
-        let timer_count = limits.timers as usize;
-        let (backings_bytes, bytes) = (|| {
-            let timer_bytes = backing_bytes::<RuntimeTimer>(timer_count)?;
-            let bytes =
-                timer_bytes.checked_add(u64::try_from(std::mem::size_of::<Self>()).ok()?)?;
-            Some((timer_bytes, bytes))
-        })()
-        .ok_or_else(|| {
-            failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-table-allocation",
-            )
-        })?;
-        let mut allocation = budget
-            .reserve_host_memory(bytes)
+        // A declared owner or timer limit reserves no element storage on its own.
+        limits.validate()?;
+        let allocation = budget
+            .reserve_host_memory(std::mem::size_of::<Self>() as u64)
             .map_err(|e| e.to_host_memory_error())?;
-        let owners = Vec::new();
-        let mut timers = Vec::new();
-        timers.try_reserve_exact(timer_count).map_err(|_| {
-            failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-timer-allocation",
-            )
-        })?;
-        allocation.confirm_bytes(backings_bytes);
-        // Pinned Global RawVec preserves the requested exact capacities.
-        // No owner is published under an unexpected backing-size contract.
-        if timers.capacity() != timer_count {
-            return Err(failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-table-capacity",
-            ));
-        }
         let runtime = ActivationRuntime::with_clock(budget, limits, clock)?;
         let mut table = Self {
-            owners,
-            owner_limit: owner_count,
-            timers,
+            owners: Vec::new(),
+            owner_limit: limits.total(),
+            timers: Vec::new(),
+            timer_limit: limits.timers as usize,
             runtime,
             native_stacks: None,
             timer_observer,
@@ -139,51 +147,53 @@ impl Table {
         &mut self,
         allocate: impl FnOnce(usize) -> Result<Vec<RuntimeOwner>, ()>,
     ) -> Result<(), PlatformError> {
-        if self.owners.len() < self.owners.capacity() {
-            return Ok(());
-        }
-        let old_capacity = self.owners.capacity();
-        if old_capacity >= self.owner_limit {
+        prepare_slot(
+            &mut self.owners,
+            self.owner_limit,
+            &mut self.allocation,
+            "runtime-owner-allocation",
+            allocate,
+        )
+    }
+
+    fn start_timer(
+        &mut self,
+        first: Instant,
+        period_nanos: Option<u64>,
+        parent: Option<RuntimeToken>,
+    ) -> Result<RuntimeToken, PlatformError> {
+        if period_nanos == Some(0) {
             return Err(failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-owner-allocation",
+                PlatformErrorCode::InvalidArgument,
+                "runtime-timer-period",
             ));
         }
-        let capacity = old_capacity.saturating_mul(2).max(1).min(self.owner_limit);
-        let old_bytes = backing_bytes::<RuntimeOwner>(old_capacity).ok_or_else(|| {
-            failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-owner-allocation",
-            )
-        })?;
-        let new_bytes = backing_bytes::<RuntimeOwner>(capacity).ok_or_else(|| {
-            failure(
-                PlatformErrorCode::ResourceExhausted,
-                "runtime-owner-allocation",
-            )
-        })?;
-        let previous = self.allocation.bytes();
-        // Reserve the full replacement while the old backing remains charged.
-        self.allocation
-            .grow(new_bytes)
-            .map_err(|e| e.to_host_memory_error())?;
-        let mut replacement = match allocate(capacity) {
-            Ok(replacement) => replacement,
-            Err(()) => {
-                self.allocation.shrink(previous);
-                return Err(failure(
-                    PlatformErrorCode::ResourceExhausted,
-                    "runtime-owner-allocation",
+        if self.timers.len() == self.timers.capacity() {
+            self.runtime
+                .preflight_registration(OwnerKind::Timer, parent)?;
+            if let Err(error) = prepare_slot(
+                &mut self.timers,
+                self.timer_limit,
+                &mut self.allocation,
+                "runtime-timer-allocation",
+                owner_storage::allocate,
+            ) {
+                return Err(self.runtime.reject_storage_preparation(
+                    OwnerKind::Timer,
+                    parent,
+                    error,
                 ));
             }
-        };
-        self.allocation.confirm();
-        // No owner is dropped or recreated while moving into prepaid storage.
-        replacement.append(&mut self.owners);
-        let old = std::mem::replace(&mut self.owners, replacement);
-        drop(old);
-        self.allocation.shrink(previous + new_bytes - old_bytes);
-        Ok(())
+        }
+        let timer = RuntimeTimer::new(
+            &self.runtime,
+            first,
+            period_nanos.map(Duration::from_nanos),
+            parent,
+        )?;
+        let token = timer.token();
+        self.timers.push(timer);
+        Ok(token)
     }
 
     fn register_owner(
@@ -706,14 +716,7 @@ pub(crate) fn install(linker: &mut Linker<HostState>) -> wasmtime::Result<()> {
                     failure(PlatformErrorCode::InvalidArgument, "runtime-timer-range")
                 })?;
                 let parent = continuation.map(token);
-                let timer = RuntimeTimer::new(
-                    &table.runtime,
-                    first,
-                    period.map(Duration::from_nanos),
-                    parent,
-                )?;
-                let value = timer.token();
-                table.timers.push(timer);
+                let value = table.start_timer(first, period, parent)?;
                 #[cfg(feature = "development-go-timer-overlap")]
                 if let Some(observer) = &table.overlap {
                     observer.timer_start(value, parent, period);

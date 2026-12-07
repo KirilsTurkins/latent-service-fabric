@@ -70,14 +70,12 @@ fn reset() {
     }
 }
 
-fn main() {
-    use latent_core::activation_runtime::RuntimeOwner;
-
+fn exact_backing<T>() {
     for capacity in [1, 2, 8192] {
         reset();
-        let layout = Layout::array::<RuntimeOwner>(capacity).unwrap();
+        let layout = Layout::array::<T>(capacity).unwrap();
         MODE.store(1, Ordering::SeqCst);
-        let storage = owner_storage::allocate(capacity).unwrap();
+        let storage = owner_storage::allocate::<T>(capacity).unwrap();
         let pointer = std::hint::black_box(storage.as_ptr() as usize);
         let actual_capacity = storage.capacity();
         drop(storage);
@@ -96,7 +94,7 @@ fn main() {
 
     reset();
     MODE.store(2, Ordering::SeqCst);
-    let refused = owner_storage::allocate(2).is_err();
+    let refused = owner_storage::allocate::<T>(2).is_err();
     MODE.store(0, Ordering::SeqCst);
     assert!(refused);
     assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), 1);
@@ -105,11 +103,16 @@ fn main() {
     for capacity in [0, usize::MAX] {
         reset();
         MODE.store(1, Ordering::SeqCst);
-        let refused = owner_storage::allocate(capacity).is_err();
+        let refused = owner_storage::allocate::<T>(capacity).is_err();
         MODE.store(0, Ordering::SeqCst);
         assert!(refused);
         assert_eq!(ALLOCATIONS.load(Ordering::SeqCst), 0);
         assert_eq!(DEALLOCATIONS.load(Ordering::SeqCst), 0);
     }
+}
+fn main() {
+    use latent_core::activation_runtime::{RuntimeOwner, RuntimeTimer};
+    exact_backing::<RuntimeOwner>();
+    exact_backing::<RuntimeTimer>();
     println!("runtime owner backing: exact allocation, drop, and refusal passed");
 }
