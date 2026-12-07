@@ -70,7 +70,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
-                managed_fixture / 'EventWaitExchange.cs'] if managed else
+                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -320,7 +320,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
-                                                    *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS):
+                                                    *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS,
+                                                    *managed_socket.SEMAPHORE_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
             if managed and label == 'heap-held':
                 limit = 2 * 1024 * 1024
