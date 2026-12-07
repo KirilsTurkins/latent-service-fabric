@@ -86,6 +86,7 @@ def parser():
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
     from tools.dotnet_guest.runtime import SOCKET_PROFILES
+    new.add_argument('--tls-ca', type=Path, help='Capture one public DER CA for standard client SslStream')
     new.add_argument('--guest-host-name', help='Public guest DNS name for the standard socket runtime')
     new.add_argument('--runtime-profile', choices=SOCKET_PROFILES, help='Declare bounded standard TCP and optionally CLR task and timer support')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
@@ -126,6 +127,7 @@ def parser():
     compile_ = commands.add_parser("build")
     compile_.add_argument("project", type=Path)
     compile_.add_argument("--tools", type=Path, required=True)
+    compile_.add_argument("--guest-tls-source", type=Path, help="Pinned Mbed TLS source archive for an opted-in project")
     compile_.add_argument("--output", type=Path, required=True)
     compile_.add_argument("--repository", required=True)
     compile_.add_argument('--executable-approval')
@@ -184,13 +186,15 @@ def main(argv: list[str] | None = None) -> int:
             result = install(args.directory, args.wasi_sdk)
         elif args.command == "new":
             result = create(args.directory, args.template, args.name,
+                            **({'tls_ca': args.tls_ca} if args.tls_ca is not None else {}),
                             **({'guest_host_name': args.guest_host_name} if args.guest_host_name is not None else {}),
                             **({'event_profile': args.event_profile} if args.event_profile is not None else {}),
                             **({'runtime_profile': args.runtime_profile} if args.runtime_profile is not None else {}))
         else:
             result = build(args.project, args.output, args.contracts_tool, args.packager, args.repository, tools=args.tools,
                 executable_approval=args.executable_approval,
-                **({'compiler_methods': True} if args.compiler_methods else {}))
+                **({'compiler_methods': True} if args.compiler_methods else {}),
+                **({'guest_tls_source': args.guest_tls_source} if args.guest_tls_source is not None else {}))
         print(result)
         return 0
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as error:

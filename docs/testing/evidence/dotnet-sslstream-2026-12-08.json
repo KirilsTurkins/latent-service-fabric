@@ -1,0 +1,53 @@
+{
+  "component": "sha256:ae7a8f74ac641b4b00e51342d544070fd8a398ced732d59d02a91f92e6a747c7",
+  "stockDotnet": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "signedComponent": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "runtimeProfile": "dotnet-standard-tcp-v1",
+  "tls": {
+    "release": "mbedtls-3.6.8",
+    "archive": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+    "engineDigest": "sha256:58b96fb54f3eae970829d990b07976a0080746d3a0221ef4ff35b2e3022f76c2",
+    "trustAnchorDigest": "sha256:55a1f697e1ce4153f5339db44a5c55d11b472fc979503da4791ca58e544f945c",
+    "nativeObject": "sha256:bc43349a33d11fb49560cd52ed524c70fd2210d74284ce9d8610a4db6f0f9f9c",
+    "derivedFramework": "sha256:41ad69189d0f5c8ea6fe2b5e0bf10de9de293f2436b05d6b29c69bfd6819ece4",
+    "originalFramework": "sha256:cc7c586ae911b6955f59066c0232e15d37be642f0989b3a0bd85716e68417dca",
+    "restoredMethods": 73
+  },
+  "calls": [
+    {
+      "mode": "direct",
+      "result": {
+        "ok": "TLSv1.3:pong"
+      },
+      "cpuFuel": 139782607,
+      "peakMemoryBytes": 57338090,
+      "outboundRequests": 1
+    },
+    {
+      "mode": "starttls",
+      "result": {
+        "ok": "TLSv1.2:pong"
+      },
+      "cpuFuel": 137939633,
+      "peakMemoryBytes": 57343215,
+      "outboundRequests": 1
+    },
+    {
+      "mode": "wrong-peer-name",
+      "result": {
+        "ok": "TLS peer rejected"
+      },
+      "cpuFuel": 64855283,
+      "peakMemoryBytes": 60795330,
+      "outboundRequests": 1
+    }
+  ]
+}

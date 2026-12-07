@@ -60,7 +60,7 @@ def peer(pki):
             worker.join(5)
 
 
-def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname):
+def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
@@ -81,7 +81,8 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         write_json(manifest, deployment)
         service = deployment['spec']['service']
         directory = work / 'node'
-        config, endpoint = sockets.installed(directory, signed, binary, port, read_json(artifact / 'capsule.json'),
+        capsule = read_json(artifact / 'capsule.json')
+        config, endpoint = sockets.installed(directory, signed, binary, port, capsule,
                                             service, hostname=hostname, transfer_bytes=16384, tls_peer=HOST, language=language)
         client = AuditPageRecordingClient(cli, work, cancel, time.monotonic() + 400,
             evidence=work / 'controls', invocation_timeout_millis=120000, control_timeout_millis=15000)
@@ -97,14 +98,15 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
             name, profile, kind, operations = tenants.PROFILES[clock]
             target = _grant(client, node, manifest, publication, target, 'examples', capability=clock,
                             name=name, profile=profile, kind=kind, operations=operations, service='runtime-host')
+        # NativeAOT seeds the CLR through bytes and fills its cryptographic buffers through u64-value.
+        random_operations = ('bytes', 'u64-value') if language == 'dotnet' else ('bytes',)
         target = _grant(client, node, manifest, publication, target, 'examples', capability=RANDOM, name='random',
-                        profile='system-random-v1', kind='random', operations=('bytes',), service='runtime-host')
-        target = _grant(client, node, manifest, publication, target, 'examples', capability=ACTIVATION,
-                        name='activation', profile='activation-owned-v1', kind='clock', operations=OPERATIONS,
-                        service='activation-host')
-        # The v1 connect operation accepts a policy-bound DNS name directly.
-        # Java also declares the optional tagged address and readiness interfaces.
-        host = HOST
+                        profile='system-random-v1', kind='random', operations=random_operations, service='runtime-host')
+        if any(row['contract'] == ACTIVATION for row in capsule['imports']):
+            target = _grant(client, node, manifest, publication, target, 'examples', capability=ACTIVATION,
+                            name='activation', profile='activation-owned-v1', kind='clock', operations=OPERATIONS,
+                            service='activation-host')
+        host = connect_host
         grant_args = sockets.operator_arguments(client, work, node, {**endpoint, 'host': host}, publication,
                                                 service, hostname=hostname)
         grant = sockets.operator('grant', grant_args)
