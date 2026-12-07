@@ -1,5 +1,6 @@
 """Compiler-free source-capture regressions, not runtime qualification."""
 import json
+import hashlib
 from pathlib import Path
 import tempfile
 import sys
@@ -60,6 +61,38 @@ class Projects(unittest.TestCase):
                 project["limits"]["cpuFuel"] = bad
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     validate({**files, "capsule-project.json": json.dumps(project).encode()})
+
+    def test_project_profiles_drive_installed_builds_and_keep_legacy_build_selection(self):
+        from tools.java_capsule_project import ACTIVATION_PROFILE, FIBER_IO_PROFILE, selected_runtime_profile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            numeric = snapshot(create(directory / "numeric", "greeting", socket_addresses="numeric-ipv4"))
+            project, lock, _ = validate(numeric)
+            self.assertEqual(selected_runtime_profile(project), FIBER_IO_PROFILE)
+            self.assertEqual(lock["template"]["witDigest"], "sha256:" + hashlib.sha256(numeric["wit/world.wit"]).hexdigest())
+            self.assertIn(b"greet: async func(", numeric["wit/world.wit"])
+            self.assertIn(b"import latent:runtime/activation@0.1.0", numeric["wit/world.wit"])
+            self.assertIn(b"import latent:network/streams@0.1.0", numeric["wit/world.wit"])
+            self.assertNotIn("wit/deps/network-named-ipv4/package.wit", numeric)
+            self.assertEqual(project["limits"]["outboundRequests"], 1)
+
+            named = snapshot(create(directory / "named", "greeting", socket_addresses="publication-scoped-named-ipv4"))
+            selection, _, _ = validate(named)
+            self.assertEqual(selection["limits"]["outboundRequests"], 2)
+            for package in ("network-nonblocking", "network-named-ipv4"):
+                self.assertEqual(named["wit/deps/" + package + "/package.wit"],
+                                 named["vendor/lsf/wit/platform/" + package + "/package.wit"])
+            self.assertEqual(selected_runtime_profile(selection, FIBER_IO_PROFILE), FIBER_IO_PROFILE)
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                selected_runtime_profile(selection, ACTIVATION_PROFILE)
+            with self.assertRaisesRegex(ValueError, "unsupported Java runtime profile"):
+                selected_runtime_profile({"runtimeProfile": None})
+            with self.assertRaisesRegex(ValueError, "require the fiber I/O"):
+                create(directory / "bad", "greeting", runtime_profile=ACTIVATION_PROFILE, socket_addresses="numeric-ipv4")
+
+        self.assertIsNone(selected_runtime_profile({}))
+        self.assertEqual(selected_runtime_profile({}, ACTIVATION_PROFILE), ACTIVATION_PROFILE)
 
     def test_existing_target_and_source_escape_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

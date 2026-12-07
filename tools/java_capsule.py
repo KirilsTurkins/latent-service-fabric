@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 if __package__ in {None, ""}: sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.java_capsule_project import ROOT, AUTHORING_TEMPLATES, create
+from tools.java_capsule_project import ACTIVATION_PROFILES, AUTHORING_TEMPLATES, ROOT, SOCKET_ADDRESSES, create
 from tools.java_capsule_build import build
 
 
@@ -18,6 +18,10 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
+    new.add_argument("--runtime-profile", choices=ACTIVATION_PROFILES,
+                     help="Record the Java activation profile for source and installed builds")
+    new.add_argument("--socket-addresses", choices=SOCKET_ADDRESSES,
+                     help="Declare standard TCP socket imports and select the fiber I/O runtime")
     new.add_argument("--event-profile", help="Exact observed event idempotency profile for the transaction template")
     add = commands.add_parser('add', help='Declare an exact Maven coordinate for explicit resolution and review')
     add.add_argument('project', type=Path)
@@ -97,7 +101,7 @@ def parser() -> argparse.ArgumentParser:
     compile_.add_argument('--compiler-methods', action='store_true',
                           help='Collect bounded compiler method observations; no API execution or support claim')
     compile_.add_argument("--read-only-cache", type=Path, help="Verified immutable Gradle module cache; updates stay in the owned compiler home")
-    compile_.add_argument("--runtime-profile", choices=("teavm-activation-fibers-v1", "teavm-activation-fibers-io-v1"),
+    compile_.add_argument("--runtime-profile", choices=ACTIVATION_PROFILES,
                           help="Explicit SDK activation runtime profile; WIT imports and operator grants remain required")
     compile_.add_argument("--contracts-tool", type=Path, default=ROOT / "target/debug/examples/capsule_contracts")
     compile_.add_argument("--packager", type=Path, default=ROOT / "target/debug/examples/package")
@@ -167,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
             print(canonical({**result, 'receipt': str(receipt)}).decode())
             return 0
         elif args.command == "new":
-            result = create(args.directory, args.template, args.name, event_profile=args.event_profile)
+            result = create(args.directory, args.template, args.name, event_profile=args.event_profile,
+                            runtime_profile=args.runtime_profile, socket_addresses=args.socket_addresses)
         elif args.command == "new-server":
             from tools.java_server_project import create_server
             result = create_server(args.directory, args.name)
