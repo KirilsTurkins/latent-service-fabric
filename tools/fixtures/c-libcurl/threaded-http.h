@@ -10,6 +10,29 @@
 #include <stdlib.h>
 #include <string.h>
 
+struct root_handoff {
+    pthread_mutex_t mutex;
+    pthread_cond_t changed;
+    bool worker_reported;
+    bool root_observed;
+    bool received_prefix;
+};
+
+/* The root may close only after this worker observes response bytes, or reports
+ * an earlier transfer failure. Both parties stop accessing the handshake before
+ * the worker destroys it. No elapsed time establishes either transition. */
+static void report_root_transfer(struct root_handoff *gate, bool received_prefix) {
+    if (pthread_mutex_lock(&gate->mutex) != 0) abort();
+    if (!gate->worker_reported) {
+        gate->received_prefix = received_prefix;
+        gate->worker_reported = true;
+        if (pthread_cond_signal(&gate->changed) != 0) abort();
+        while (!gate->root_observed)
+            if (pthread_cond_wait(&gate->changed, &gate->mutex) != 0) abort();
+    }
+    if (pthread_mutex_unlock(&gate->mutex) != 0) abort();
+}
+
 struct thread_response {
     char url[96];
     char body[8];
@@ -20,6 +43,7 @@ struct thread_response {
     pthread_t self;
     bool reject;
     bool identity_ok;
+    struct root_handoff *root_handoff;
 };
 
 /* A callback sees its own worker, its original user pointer, and the same TLS
@@ -37,6 +61,8 @@ static size_t threaded_receive(char *bytes, size_t size, size_t count, void *own
     size_t length = size * count;
     memcpy(response->body + response->received, bytes, length);
     response->received += length;
+    if (response->root_handoff && length && response->received == length)
+        report_root_transfer(response->root_handoff, response->body[0] == 'd');
     return response->reject && response->received >= 4 ? CURL_WRITEFUNC_ERROR : length;
 }
 
@@ -96,11 +122,12 @@ static bool threaded_http(const char *held_origin, const char *fast_origin, char
     return length >= 0 && (size_t)length < capacity;
 }
 
-#define ROOT_RESULT_TEMPLATE "curl-000/http-000/bytes-00/body-0/owner-0/spawn-?/child-0"
+#define ROOT_RESULT_TEMPLATE "curl-000/http-000/bytes-00/body-0/owner-0/prefix-0/spawn-?/child-0"
 
 struct root_request {
     struct thread_response transfer;
     unsigned char *result;
+    struct root_handoff gate;
 };
 
 static void *late_child(void *argument) {
@@ -111,6 +138,8 @@ static void *finish_root_request(void *argument) {
     struct root_request *pending = argument;
     struct thread_response *transfer = &pending->transfer;
     easy_worker(transfer);
+    // Wake the root even when setup or delivery failed before the first byte.
+    report_root_transfer(&pending->gate, false);
     bool body_matches = transfer->received == 4 && memcmp(transfer->body, "done", 4) == 0;
     pthread_t child;
     int admission = pthread_create(&child, NULL, late_child, pending);
@@ -119,12 +148,14 @@ static void *finish_root_request(void *argument) {
     curl_global_cleanup();
     char summary[sizeof(ROOT_RESULT_TEMPLATE)];
     int length = snprintf(summary, sizeof(summary),
-        "curl-%03d/http-%03ld/bytes-%02zu/body-%d/owner-%d/spawn-%c/child-%d",
+        "curl-%03d/http-%03ld/bytes-%02zu/body-%d/owner-%d/prefix-%d/spawn-%c/child-%d",
         (int)transfer->outcome, transfer->status, transfer->received, (int)body_matches,
-        (int)transfer->identity_ok, admission == 0 ? 'A' : admission == EAGAIN ? 'R' : '?',
+        (int)transfer->identity_ok, (int)pending->gate.received_prefix, admission == 0 ? 'A' : admission == EAGAIN ? 'R' : '?',
         (int)(admission == 0 && returned == pending));
     if (length != (int)sizeof(summary) - 1) abort();
     memcpy(pending->result, summary, sizeof(summary) - 1);
+    if (pthread_cond_destroy(&pending->gate.changed) != 0 ||
+            pthread_mutex_destroy(&pending->gate.mutex) != 0) abort();
     free(pending);
     return NULL;
 }
@@ -140,13 +171,33 @@ static bool start_root_request(const char *url, bool join, unsigned char *result
     }
     pending->transfer.caller = pthread_self();
     pending->result = result;
-    pthread_t worker;
-    if (pthread_create(&worker, NULL, finish_root_request, pending) != 0) {
+    pending->transfer.root_handoff = &pending->gate;
+    if (pthread_mutex_init(&pending->gate.mutex, NULL) != 0) {
         curl_global_cleanup();
         free(pending);
         return false;
     }
-    // A returning root leaves only heap storage with the accepted worker.
+    if (pthread_cond_init(&pending->gate.changed, NULL) != 0) {
+        pthread_mutex_destroy(&pending->gate.mutex);
+        curl_global_cleanup();
+        free(pending);
+        return false;
+    }
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, finish_root_request, pending) != 0) {
+        pthread_cond_destroy(&pending->gate.changed);
+        pthread_mutex_destroy(&pending->gate.mutex);
+        curl_global_cleanup();
+        free(pending);
+        return false;
+    }
+    if (pthread_mutex_lock(&pending->gate.mutex) != 0) abort();
+    while (!pending->gate.worker_reported)
+        if (pthread_cond_wait(&pending->gate.changed, &pending->gate.mutex) != 0) abort();
+    pending->gate.root_observed = true;
+    if (pthread_cond_signal(&pending->gate.changed) != 0 ||
+            pthread_mutex_unlock(&pending->gate.mutex) != 0) abort();
+    // The accepted worker owns all remaining storage after the root acknowledges it.
     if (join && pthread_join(worker, NULL) != 0) abort();
     return true;
 }
