@@ -1,6 +1,7 @@
 """Build the released Mbed TLS client from pinned source with the guest's WASI C compiler."""
 from pathlib import Path
 import re
+import ssl
 
 from tools.rust_capsule_project import ROOT, digest, read_file
 from tools.sdk_source_archive import extract
@@ -12,7 +13,28 @@ BUNDLE_PATH = 'guest-tls/' + RELEASE + '.tar.bz2'
 CONFIG = 'sdk/c-guest/ports/mbedtls/configure.cmake'
 ENGINE = 'sdk/guest-tls/client.c'
 HEADER = 'sdk/guest-tls/client.h'
-RECIPE = ('tools/guest_tls_library.py', 'tools/sdk_source_archive.py', CONFIG, ENGINE, HEADER)
+PLATFORM = 'sdk/guest-tls/platform.c'
+MAX_CA_BYTES = 65536
+RECIPE = ('tools/guest_tls_library.py', 'tools/sdk_source_archive.py', CONFIG, ENGINE, HEADER, PLATFORM)
+
+
+def certificate(data: bytes) -> bytes:
+    if not data or len(data) > MAX_CA_BYTES:
+        raise ValueError('guest TLS requires one bounded public DER CA certificate')
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    try:
+        context.load_verify_locations(cadata=data)
+    except ssl.SSLError as error:
+        raise ValueError('guest TLS requires one public DER CA certificate') from error
+    if context.get_ca_certs(binary_form=True) != [data]:
+        raise ValueError('guest TLS requires exactly one DER certificate with CA authority')
+    return data
+
+
+def write_ca_header(path: Path, ca: bytes) -> None:
+    path.write_text('static const unsigned char ca_der[] = {\n' +
+        ',\n'.join(','.join(str(byte) for byte in ca[pos:pos + 32])
+                    for pos in range(0, len(ca), 32)) + '\n};\n', encoding='ascii')
 
 
 def configuration(source: bytes) -> bytes:

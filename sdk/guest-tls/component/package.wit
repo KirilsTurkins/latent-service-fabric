@@ -1,0 +1,35 @@
+package lsf:guest-tls@0.1.0;
+
+/// The caller owns transport I/O. Each step borrows bytes for a single call.
+interface client {
+    enum protocols { tls12, tls13, tls12-or-tls13 }
+    enum operation { handshake, read, write, close }
+    enum state { done, need-input, need-output, peer-closed }
+    enum failure { invalid-input, capacity, truncated, handshake-failed, protocol-error }
+
+    record progress {
+        consumed: u32,
+        encrypted: list<u8>,
+        plaintext: list<u8>,
+        transferred: u32,
+        status: state,
+    }
+
+    resource session {
+        /// Queue one application record and retain its bytes through retries.
+        queue-write: func(bytes: list<u8>) -> result<_, failure>;
+        advance: func(action: operation, encrypted: list<u8>, eof: bool, max-read: u32) -> result<progress, failure>;
+        protocol-version: func() -> string;
+        cipher-suite: func() -> u32;
+    }
+
+    /// The issuer is captured with the component. The peer name is verified by TLS.
+    open: func(peer: string, versions: protocols) -> result<session, failure>;
+}
+
+world engine {
+    import latent:clock/monotonic@0.1.0;
+    import latent:clock/wall@0.1.0;
+    import latent:random/random@0.1.0;
+    export client;
+}
