@@ -152,3 +152,28 @@
 +	  Observe selected TCP socket and SKB allocator frees on the test kernel.
 +
  endif   # if NET
+--- a/net/ipv4/tcp.c
++++ b/net/ipv4/tcp.c
+@@ -272,6 +272,9 @@
+ #include <net/icmp.h>
+ #include <net/inet_common.h>
+ #include <net/tcp.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <net/mptcp.h>
+ #include <net/proto_memory.h>
+ #include <net/xfrm.h>
+@@ -886,8 +889,12 @@
+ {
+ 	struct sk_buff *skb;
+ 
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	skb = lsf_kunit_tcp_fclone(sk, gfp);
++#else
+ 	skb = alloc_skb_fclone(MAX_TCP_HEADER, gfp);
++#endif
+ 	if (likely(skb)) {
+ 		bool mem_scheduled;
+ 
+ 		skb->truesize = SKB_TRUESIZE(skb_end_offset(skb));
