@@ -215,6 +215,17 @@ the integrated source. The identified historical native binaries are reused;
 this does not claim a rebuilt current host. Complete simultaneous reset/dispose
 races, shutdown/tenant fencing and managed CPU scheduling remain separate.
 
+An ordinary `Task.Run` can retain a managed array while a TCP peer holds its
+reply. On two signed NativeAOT installations, the 256 KiB array survived a
+collection while the task was waiting. After the same task finished, its
+checksum was 2080 and a weak reference confirmed collection. The test records
+managed live bytes, cumulative allocations and collection counts before,
+during and after the wait, alongside the node's whole-invocation memory peak.
+With the call budget set to 2 MiB under the 128 MiB deployment limit, the
+node returned `resource-exhausted` before peer contact. A separately signed
+tenant then completed on the same one-cell node.
+[Stock and signed managed-heap observations](../testing/evidence/dotnet-managed-task-heap-2026-12-07.json)
+
 ## Changing a timer while its callback is running
 
 An outside NuGet library scheduled a worker from a live timer callback. The
