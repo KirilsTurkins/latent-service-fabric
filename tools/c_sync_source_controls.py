@@ -93,7 +93,7 @@ def run(output, zig, node):
     before = {name: identity(ROOT / name, 1024 * 1024) for name in SOURCES}
     tools = {name: identity(path) for name, path in (('zig', zig), ('node', node))}
     report = {'schemaVersion': 'latent.c.serialized-sync-source-controls.v1', 'status': 'failed',
-        'source': before, 'tools': tools, 'commands': [], 'cases': 19,
+        'source': before, 'tools': tools, 'commands': [], 'cases': 20,
         'canonicalAndBrokerPorts': 'explicit-serialized-and-jspi-doubles',
         'actualGuestExecuted': False, 'actualCanonicalWaitExecuted': False,
         'actualOriginalLedgerExecuted': False, 'signedQualification': False}

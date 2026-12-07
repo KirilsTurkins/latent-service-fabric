@@ -68,6 +68,12 @@ facts; default report fields remain absent. The new ordinary-stack source
 controls have their own native producer evidence; the signed C lifecycle result
 below uses the separately authenticated 128-control native tuple.
 
+## Mutex polling in a dependency
+
+The cooperative C profile offers runnable siblings a turn after every 64 completed public mutex releases while children are live. This applies to `pthread_mutex_unlock` and `mtx_unlock`. The runtime completes its release fence, ownership transfer and waiter notification first. A recursive decrement, a failed unlock and the internal condition-wait release do not advance the count. Applications that create no worker use the original mutex fast path without a scheduler call.
+
+Two outside C libraries exchanged 32 updates using only standard mutexes and thread creation. Stock C and both signed installations returned 65,069 with pthreads and 24,574 with C11 threads. Before this change the signed pthread caller reached its polling bound before the other worker ran. Both installations also returned 16,232 in the single-thread control and retired every measured owner after the calls. The selected scheduling opportunity requires reaching a public mutex release. A loop with no such release still has the activation's fuel and deadline bounds. [Stock, signed and baseline measurements](../testing/evidence/c-public-mutex-scheduling-2026-12-07.json)
+
 ## Development verification for larger C libraries
 
 The optional `development-c-library-verification` build supports the operator
