@@ -8,6 +8,14 @@ Application Gradle plugins and arbitrary Maven scripts do not execute. Annotatio
 processors require explicit captured class selection and a separate exact
 execution approval; automatic host service discovery stays disabled.
 
+The activation-aware compiler supports `ClassLoader.getSystemClassLoader().loadClass(name)`
+for ordinary binary names that are linked into the component. Looking up a class
+preserves its identity and defers initialization until active use. An absent
+name raises `ClassNotFoundException`. A null name raises `NullPointerException`.
+The lookup uses the component's immutable class directory and requires no
+stream grant. The socket qualification includes the released Angus Mail JAR
+and an application class with an observable static initializer. [Stock and signed class lookup](../testing/evidence/java-linked-class-loader-2026-12-07.json)
+
 These commands use the source-owned Java tool from an LSF checkout. Keep its
 compiler and immutable SDK inputs pinned as described in
 [Java authoring](java-authoring.md). They apply to a standalone project or the
