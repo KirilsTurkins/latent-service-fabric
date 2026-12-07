@@ -169,7 +169,7 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         record = {'profile': STACK_PROFILE, 'sourceUnchanged': True,
                   'sourceDigest': digest(source['main.go']), 'componentDigest': digest(component),
                   'compilerInputsDigest': digest(inventory(source)), 'dependencyClosure': graph,
-                  'authoringObservationDigest': digest(observation),
+                  'authoringObservationDigest': digest(observation), 'authoringBuildSeconds': completion['buildSeconds'],
                   'authoringPackageAssembled': completion['packageAssembled']}
         (output / 'GO-SMTP-PUBLISHED-COMPILE.json').write_text(json.dumps(record, indent=2) + '\n')
         return record

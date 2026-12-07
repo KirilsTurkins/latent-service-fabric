@@ -80,13 +80,16 @@ class Reports:
             cases.require(row.filename not in self.members, 'duplicate artifact member')
             self.members[row.filename] = row
 
-    def read(self, name):
+    def read(self, name, expected_digest=None):
         row = self.members.get(name)
         cases.require(row is not None and 0 < row.file_size <= MAX_MEMBER, 'missing or excessive member ' + name)
         with self.archive.open(row) as source:
             data = source.read(MAX_MEMBER + 1)
         cases.require(len(data) == row.file_size, 'incomplete artifact member ' + name)
-        self.read_digests[name] = sha(data)
+        identity = sha(data)
+        if expected_digest is not None:
+            cases.require(identity == cases.digest(expected_digest), 'original record digest differs for ' + name)
+        self.read_digests[name] = identity
         return decode_json(data)
 
 
@@ -178,6 +181,12 @@ def collect(commit, run_ids):
         for reader in readers:
             report['languages'][reader.__name__] = {'status': programme['status'], 'workflow': owner,
                                                      'run': run['id'] if run is not None else None}
+    variants = [variant for programme in report['programmes'].values()
+                for entries in programme.get('languages', {}).values() for variant in entries]
+    report['costCoverage'] = {'installedClients': len(variants),
+                              'componentBytes': sum(row['buildCosts']['componentBytes'] is not None for row in variants),
+                              'authoringSeconds': sum(row['buildCosts']['authoringSeconds'] is not None for row in variants),
+                              'releasePreparation': sum(row['releasePreparation'] is not None for row in variants)}
     report['complete'] = all(row['status'] == 'passed' for row in report['languages'].values())
     return report
 

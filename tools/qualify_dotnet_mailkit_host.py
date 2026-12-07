@@ -233,7 +233,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'], 'mailkit-signed-source')
-        prepare_release(client, publication, 'examples', component['sha256'], output)
+        preparation = prepare_release(client, publication, 'examples', component['sha256'], output)
         secondary = None
         if recovery_artifact is not None:
             secondary = recovery.ManagedResource(client, node, work, output, signed, recovery_artifact,
@@ -356,7 +356,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
-    result = {'component': component['sha256'], 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
+    result = {'component': component['sha256'], 'componentBytes': component['bytes'], 'publication': publication,
+              'preparation': preparation, 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
               'revokedGrant': 'permission-denied', 'cleanShutdown': True}
     if foreign is not None:
         result['foreignRecovery'] = foreign

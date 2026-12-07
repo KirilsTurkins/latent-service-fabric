@@ -28,7 +28,7 @@ def by_case(rows):
 def observation(component, rows, granted, denied, cleanup):
     require(granted in rows and denied in rows and cleanup is True, 'incomplete signed socket programme')
     return {'componentDigest': digest(component), 'signedCaseCount': len(rows),
-            'permittedCase': granted, 'deniedCase': denied, 'cleanShutdown': cleanup}
+            'permittedCase': granted, 'deniedCase': denied, 'cleanShutdown': cleanup, 'releasePreparation': None}
 
 
 def counter(value):
@@ -52,11 +52,47 @@ def invocation_costs(rows, granted, denied, fresh, *, memory_field='peakMemoryBy
     return result
 
 
-def build(read, directory, component):
+def build_costs(component_bytes, seconds):
+    if component_bytes is not None:
+        require(type(component_bytes) is int and 0 < component_bytes < 2**64, 'invalid component byte count')
+    if seconds is not None:
+        require(type(seconds) in (int, float) and 0 <= seconds < 2**64, 'invalid measured build duration')
+    return {'componentBytes': component_bytes, 'authoringSeconds': seconds}
+
+
+def build(read, directory, component, component_bytes=None, *, read_observation=False, legacy_size=False):
     finished = read(directory + '/BUILD-COMPLETE.json')
     require(finished['packageAssembled'] is True and finished['componentDigest'] == component,
             'signed component differs from the original assembled build')
-    return digest(finished['observationDigest'])
+    identity = digest(finished['observationDigest'])
+    if read_observation:
+        source = read(directory + '/build-observation.json', identity)
+        require(source['componentDigest'] == component, 'authoring observation describes another component')
+        component_bytes = source['componentSize']
+    require(component_bytes is not None or legacy_size, 'missing component byte count')
+    require(finished['buildSeconds'] is not None, 'missing measured build duration')
+    return {'buildObservation': identity, 'buildCosts': build_costs(component_bytes, finished['buildSeconds'])}
+
+
+def preparation(read, directory, component, *, publication=None, receipt=None):
+    name = 'examples-preparation.json'
+    if receipt is not None:
+        require(receipt['path'] == name, 'unexpected release preparation record')
+    source = read(directory + '/' + name, digest(receipt['sha256']) if receipt is not None else None)
+    prepared = source['response']
+    selected = source['publication']
+    generation = source['lifecycleGeneration']
+    require(source['tenant'] == 'examples' and source['componentDigest'] == component
+            and isinstance(selected, str) and re.fullmatch(r'publication:sha256:[0-9a-f]{64}', selected)
+            and (publication is None or publication == selected) and counter(generation) > 0
+            and prepared['category'] == 'success' and prepared['command'] == 'release prepare'
+            and prepared['outcomeKnown'] is True
+            and prepared['data'] == {'publication': {'id': selected, 'tenant': 'examples'},
+                                     'componentDigest': component, 'lifecycleGeneration': generation,
+                                     'prepared': True, 'executionAuthorized': False}
+            and prepared['data']['prepared'] is True and prepared['data']['executionAuthorized'] is False,
+            'release preparation differs from the signed component, publication or lifecycle generation')
+    return {'publication': selected, 'lifecycleGeneration': generation, 'elapsedNanos': counter(source['elapsedNanos'])}
 
 
 def c(read):
@@ -76,7 +112,9 @@ def c(read):
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'echo', 'alternate', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'echo', 'alternate', 'fresh'),
-                             'buildObservation': build(read, f'c-hiredis/client-{index}/authoring', component),
+                             **build(read, f'c-hiredis/client-{index}/authoring', component, signed['component']['bytes']),
+                             'releasePreparation': preparation(read, f'c-hiredis/client-{index}/node', component,
+                                                               publication=signed['publication'], receipt=signed['preparation']),
                              'coordinate': library['captured']['coordinate'], 'clientVersion': library['release']['version'],
                              'upstreamSource': digest(library['release']['archive']),
                              'captureDigest': digest(library['captured']['lockDigest'])})
@@ -100,7 +138,8 @@ def rust(read):
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
-                             'buildObservation': build(read, base + '/authoring', component),
+                             **build(read, base + '/authoring', component, signed['component']['bytes']),
+                             'releasePreparation': preparation(read, base + '/signed', component, receipt=signed['preparation']),
                              'coordinate': result['library']['package'],
                              'clientVersion': result['library']['registry']['lettre'][0],
                              'captureDigest': digest(result['library']['candidateDigest'])})
@@ -122,11 +161,15 @@ def go(read):
                 and granted['peerContacts'] == [1, 0] and denied['peerContacts'] == [0, 0]
                 and granted['consumption']['outboundRequests'] == 1 and zero(denied['consumption']['outboundRequests'])
                 and rows['delivery-fresh']['peerContacts'] == [1, 0] and signed['deploymentDeleted'] is True
-                and compiler['authoringPackageAssembled'] is True and compiler['componentDigest'] == component,
+                and compiler['authoringPackageAssembled'] is True and compiler['componentDigest'] == component
+                and summary['variants'][name]['component'] == component
+                and signed['componentBytes'] is not None and summary['variants'][name]['componentBytes'] == signed['componentBytes']
+                and summary['variants'][name]['authoringObservationDigest'] == compiler['authoringObservationDigest'],
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
+                             'buildCosts': build_costs(signed['componentBytes'], compiler.get('authoringBuildSeconds')),
                              'coordinate': summary['variants'][name]['library']['module'],
                              'sourceDigest': digest(compiler['sourceDigest'])})
     return observations
@@ -145,7 +188,8 @@ def java(read):
     component = signed['component']
     return [{**observation(component, rows, 'mail-echo', 'mail-denied', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'mail-echo', 'mail-denied', 'mail-fresh'),
-             'buildObservation': build(read, 'mail-authoring', component),
+             **build(read, 'mail-authoring', component, signed['componentBytes']),
+             'releasePreparation': preparation(read, 'node/mail', component, publication=signed['publication']),
              'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
 
 
@@ -159,9 +203,15 @@ def dotnet(read):
             and all(zero(v['streamOwnersAfter']) and zero(v['quarantinedAfter']) for v in rows.values()),
             'MailKit peer, grant or retirement observations differ')
     component = signed['component']
+    original_preparation = None
+    if 'preparation' in signed:
+        original_preparation = preparation(read, 'dotnet-mailkit-host', component, publication=signed['publication'],
+                                           receipt=signed['preparation'])
     return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'message-accepted', 'alternate', 'fresh', memory_field='peakGuestBytes'),
-             'buildObservation': build(read, 'dotnet-mailkit-host/authoring', component),
+             **build(read, 'dotnet-mailkit-host/authoring', component, signed.get('componentBytes'),
+                     legacy_size='componentBytes' not in signed and 'preparation' not in signed),
+             'releasePreparation': original_preparation,
              'packageDigest': digest(signed['packages']['mailkit']['digest'])}]
 
 
@@ -189,4 +239,4 @@ def typescript(read):
         calls[case] = call
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
-             'buildObservation': build(read, 'artifact', component), 'coordinate': signed['sourcePackage']}]
+             **build(read, 'artifact', component, read_observation=True), 'coordinate': signed['sourcePackage']}]

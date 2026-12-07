@@ -173,6 +173,7 @@ jobs:
             ${{ runner.temp }}/dotnet-standard-socket/authoring/standard-socket-framework.json
             ${{ runner.temp }}/dotnet-standard-socket/authoring/surface.json
             ${{ runner.temp }}/dotnet-mailkit-host/qualification.json
+            ${{ runner.temp }}/dotnet-mailkit-host/examples-preparation.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json
             ${{ runner.temp }}/dotnet-managed-socket/qualification.json

@@ -14,6 +14,8 @@ class NetworkQualificationTests(unittest.TestCase):
         empty = qualification.collect(commit, [])
         self.assertFalse(empty['complete'])
         self.assertEqual(len(empty['languages']), 6)
+        self.assertEqual(empty['costCoverage'], {'installedClients': 0, 'componentBytes': 0, 'authoringSeconds': 0,
+                                                 'releasePreparation': 0})
         self.assertEqual({row['status'] for row in empty['languages'].values()}, {'not-run'})
         failed = {'id': 42, 'path': '.github/workflows/c-stream-authority.yml', 'head_sha': commit,
                   'status': 'completed', 'conclusion': 'failure', 'repository': {'full_name': qualification.REPOSITORY},
@@ -101,6 +103,45 @@ class NetworkQualificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'invocation counter'):
                 costs()
 
+    def test_original_preparation_is_bound_to_the_uploaded_bytes_and_selected_publication(self):
+        component = 'sha256:' + '5' * 64
+        publication = 'publication:sha256:' + '4' * 64
+        selection = {'componentDigest': component, 'publication': {'tenant': 'examples', 'id': publication},
+                     'lifecycleGeneration': '3', 'prepared': True, 'executionAuthorized': False}
+        source = {'componentDigest': component, 'publication': publication, 'tenant': 'examples',
+                  'lifecycleGeneration': '3', 'elapsedNanos': '123456789',
+                  'response': {'command': 'release prepare', 'outcomeKnown': True, 'category': 'success', 'data': selection}}
+        name = 'examples-preparation.json'
+        data = json.dumps(source).encode()
+        receipt = {'path': name, 'sha256': qualification.sha(data)}
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            archive.writestr('first/' + name, data)
+        with zipfile.ZipFile(stream) as archive:
+            reports = qualification.Reports(archive)
+            observed = cases.preparation(reports.read, 'first', component, publication=publication, receipt=receipt)
+            self.assertEqual(observed, {'publication': publication, 'lifecycleGeneration': '3', 'elapsedNanos': 123456789})
+            self.assertEqual(reports.read_digests['first/' + name], receipt['sha256'])
+            with self.assertRaisesRegex(ValueError, 'record digest differs'):
+                cases.preparation(reports.read, 'first', component, receipt=dict(receipt, sha256=component))
+            with self.assertRaisesRegex(ValueError, 'publication or lifecycle'):
+                cases.preparation(reports.read, 'first', component, publication='publication:' + component)
+        for key, value in (('lifecycleGeneration', '2'), ('prepared', 1), ('executionAuthorized', 0)):
+            with self.subTest(key=key):
+                changed = dict(source, response=dict(source['response'], data=dict(selection, **{key: value})))
+                with self.assertRaisesRegex(ValueError, 'publication or lifecycle'):
+                    cases.preparation(lambda *args: changed, 'first', component)
+
+    def test_build_costs_preserve_absent_measurements_and_reject_invalid_values(self):
+        self.assertEqual(cases.build_costs(None, 0), {'componentBytes': None, 'authoringSeconds': 0})
+        self.assertEqual(cases.build_costs(131072, None), {'componentBytes': 131072, 'authoringSeconds': None})
+        for size in (0, -1, True, 2**64, '64'):
+            with self.assertRaisesRegex(ValueError, 'component byte count'):
+                cases.build_costs(size, 0.125)
+        for seconds in (-1, float('inf'), float('nan'), False, '0.125'):
+            with self.assertRaisesRegex(ValueError, 'build duration'):
+                cases.build_costs(65536, seconds)
+
     def test_package_identity_and_original_peer_observations_are_required(self):
         component = 'sha256:' + '1' * 64
         result = {'status': 'passed', 'sourcePackage': 'is-port-reachable@4.0.0', 'componentDigest': component,
@@ -109,8 +150,17 @@ class NetworkQualificationTests(unittest.TestCase):
                   'revoked': 'permission-denied', 'streamOwners': 0, 'quarantinedConnections': 0,
                   'deploymentDeleted': True, 'drain': {'restarted': {'reachable': True, 'peerContacts': 1}},
                   'cleanShutdown': True}
-        built = {'packageAssembled': True, 'componentDigest': component, 'observationDigest': 'sha256:' + '2' * 64}
-        files = {'result/result.json': result, 'artifact/BUILD-COMPLETE.json': built}
+        original = {'componentDigest': component, 'componentSize': 12345}
+        built = {'packageAssembled': True, 'componentDigest': component, 'buildSeconds': 1.25,
+                 'observationDigest': qualification.sha(json.dumps(original).encode())}
+        files = {'result/result.json': result, 'artifact/BUILD-COMPLETE.json': built,
+                 'artifact/build-observation.json': original}
+
+        def read(name, expected_digest=None):
+            value = files[name]
+            if expected_digest is not None:
+                self.assertEqual(expected_digest, qualification.sha(json.dumps(value).encode()))
+            return value
         revision = {'releaseDigest': component, 'publicationId': 'one-publication'}
         consumption = {'cpuFuel': '21', 'peakMemoryBytes': '100', 'outboundRequests': 1, 'wallTimeMicros': '48'}
         restarted = result['drain']['restarted']
@@ -119,20 +169,22 @@ class NetworkQualificationTests(unittest.TestCase):
             files['result/' + name + '.json'] = {
                 'outcomeKnown': True, 'exitCode': 0, 'result': [ok], 'resolvedRevision': revision,
                 'consumption': dict(consumption, outboundRequests=int(ok))}
-        observed = cases.typescript(files.__getitem__)[0]
+        observed = cases.typescript(read)[0]
         self.assertEqual(observed['componentDigest'], component)
+        self.assertEqual(observed['buildCosts'], {'componentBytes': 12345, 'authoringSeconds': 1.25})
+        self.assertIsNone(observed['releasePreparation'])
         self.assertEqual(observed['invocationCosts']['after-restart']['peakGuestBytes'], 100)
         files['result/granted.json']['resolvedRevision'] = dict(revision, publicationId='another-publication')
         with self.assertRaisesRegex(ValueError, 'different invocation or revision'):
-            cases.typescript(files.__getitem__)
+            cases.typescript(read)
         files['result/granted.json']['resolvedRevision'] = revision
         built['componentDigest'] = 'sha256:' + '0' * 64
         with self.assertRaisesRegex(ValueError, 'differs from the original assembled build'):
-            cases.typescript(files.__getitem__)
+            cases.typescript(read)
         built['componentDigest'] = component
         result['cases'][1]['peerContacts'] = 1
         with self.assertRaisesRegex(ValueError, 'peer, grant or retirement'):
-            cases.typescript(files.__getitem__)
+            cases.typescript(read)
 
 
 if __name__ == '__main__':
