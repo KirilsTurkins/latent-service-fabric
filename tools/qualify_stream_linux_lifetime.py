@@ -22,6 +22,7 @@ def overlay(source):
     subprocess.run(['patch', '--batch', '--forward', '-p1', '-i', SUITE / 'linux-6.12.113.patch'],
                    cwd=source, check=True, timeout=30)
     for original, relative in ((MATERIALS / 'lineage.h', 'include/net/lsf_stream_lineage_core.h'),
+            (MATERIALS / 'admission.h', 'include/net/lsf_stream_lineage_admission.h'),
             (SUITE / 'observer.h', 'include/net/lsf_stream_lifetime_kunit.h'),
             (SUITE / 'lifetime.c', 'net/core/lsf_stream_lifetime_kunit.c')):
         destination = source / relative
@@ -39,10 +40,11 @@ def run(source, build, log, jobs):
                        stderr=subprocess.STDOUT, env={**os.environ, 'TMPDIR': str(build.parent)})
     serial = (build / 'test.log').read_text(encoding='utf-8', errors='replace')
     cases = ('socket_and_packet_final_frees', 'last_clone_releases_shared_head_and_pair',
-             'timewait_outlives_the_connected_socket')
+             'timewait_outlives_the_connected_socket', 'tcp_send_capacity_precedes_allocation',
+             'loopback_send_uses_prepaid_buffers')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
-        raise ValueError('Linux did not report all three allocation-lifetime cases')
+        raise ValueError('Linux did not report every TCP allocation and lifetime case')
     return build / 'linux'
 
 
@@ -51,6 +53,7 @@ def package(source, build, log, archive):
         for path, name in ((build / 'linux', 'linux'), (build / '.config', 'kernel.config'),
                 (build / 'test.log', 'boot.log'), (log, 'kunit.log'),
                 (source / 'COPYING', 'COPYING'), (source / 'LICENSES', 'LICENSES'),
+                (MATERIALS / 'admission.h', 'overlay/admission.h'),
                 (SUITE, 'overlay/kunit'), (MATERIALS / 'lineage.h', 'overlay/lineage.h'),
                 (MATERIALS / 'maintained-source-6.12.113.json', 'overlay/maintained-source-6.12.113.json')):
             tar.add(path, arcname=name)
