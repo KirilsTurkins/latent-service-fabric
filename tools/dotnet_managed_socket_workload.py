@@ -1,6 +1,7 @@
 """Stock and signed CLR cancellation callbacks using the original connected stream."""
 import select
 import socket
+import struct
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,13 +11,44 @@ from tools.dotnet_task_runtime_probe import OPERATIONS
 from tools.phase2_operator_process import require
 from tools.qualify_c_stream_authority import install_policy
 
+HEAP_CAPTURES = {'heap-empty': 'empty task capture released', 'heap-held': '262144-byte task capture released'}
+
+
+def heap_peer(connection, mode):
+    def observe(phase):
+        # Read exactly one fixed-size frame; a TCP write can arrive in pieces.
+        frame = bytearray()
+        while len(frame) < 25:
+            part = connection.recv(25 - len(frame))
+            require(part, 'managed-heap-short-frame')
+            frame.extend(part)
+        require(frame[0] == ord(phase), 'managed-heap-phase')
+        allocated, live, collections = struct.unpack_from('<qqq', frame, 1)
+        require(allocated > 0 and live > 0 and collections > 0, 'managed-heap-positive-counters')
+        return {'totalAllocatedBytes': allocated, 'managedBytes': live, 'gen0Collections': collections}
+
+    before, held = observe('B'), observe('H')
+    length = 256 * 1024 if mode == 'heap-held' else 0
+    require(held['totalAllocatedBytes'] - before['totalAllocatedBytes'] >= length
+            and held['managedBytes'] >= length and held['gen0Collections'] > before['gen0Collections'],
+            'managed-heap-allocation-and-collection')
+    connection.sendall(b'P')
+    released = observe('F')
+    require(released['totalAllocatedBytes'] >= held['totalAllocatedBytes']
+            and released['gen0Collections'] > held['gen0Collections'], 'managed-heap-release-collection')
+    connection.sendall(b'A')
+    require(connection.recv(1) == b'', 'managed-heap-complete')
+    return {'request': 'BHF', 'reply': 'PA', 'captureBytes': length,
+            'before': before, 'held': held, 'released': released}
+
+
 ASYNC_CANCELLATION = {
     'cancel-async-reentrant': 'reentrant, callbacks=LNUF, caller=caller',
     'cancel-async-errors': 'two original errors, callbacks=LNUF, caller=caller',
     'cancel-async-linked': 'linked, callbacks=LNUF, caller=caller',
 }
 MODES = ('constructor', 'rearm', 'context', 'periodic-cancel', 'periodic-coalesce', 'wait-timeout', 'wait-cancel',
-         *ASYNC_CANCELLATION)
+         *ASYNC_CANCELLATION, *HEAP_CAPTURES)
 COMPLETED = 'one cancellation callback on the original connection'
 CONTEXT = 'tasks=A/B/empty, callbacks=B/A, caller=root'
 
@@ -26,6 +58,8 @@ def observe_peer(listener, mode):
     connection, _ = listener.accept()
     with connection:
         connection.settimeout(8)
+        if mode in HEAP_CAPTURES:
+            return heap_peer(connection, mode)
         require(connection.recv(1) == b'O', 'managed-socket-start')
         started = time.monotonic()
         connection.sendall(b'G')
@@ -54,7 +88,7 @@ def reference(dotnet, binary, name, exchange):
                         'periodic-coalesce': 'coalesced ticks and disposed pending waiter',
                         'wait-timeout': 'one wait timed out, original reply received',
                         'wait-cancel': 'one wait cancelled, original reply received',
-                        **ASYNC_CANCELLATION}.get(mode, COMPLETED)
+                        **ASYNC_CANCELLATION, **HEAP_CAPTURES}.get(mode, COMPLETED)
             require(result == expected,
                     'managed-socket-stock-' + mode)
             cases[mode] = {'result': result, 'commands' if mode == 'smtp' else 'observation': observed.result(timeout=12)}
