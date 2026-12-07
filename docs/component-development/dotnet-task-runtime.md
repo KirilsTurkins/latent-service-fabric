@@ -233,6 +233,8 @@ node returned `resource-exhausted` before peer contact. A separately signed
 tenant then completed on the same one-cell node.
 [Stock and signed managed-heap observations](../testing/evidence/dotnet-managed-task-heap-2026-12-07.json)
 
+The managed socket qualification exercises two pending `SemaphoreSlim.WaitAsync` callers on one instance. A sibling releases two permits when the peer signals, or releases one after the other caller times out or receives cancellation. The workloads check the original cancellation token, the suspended caller’s execution context, immediate acquisition and the maximum count after a rejected release. Each uses one TCP connection. The stock and signed workload entry points use the same C# file. [Semaphore workload](../../tools/fixtures/dotnet-managed-socket/SemaphoreExchange.cs)
+
 ## Changing a timer while its callback is running
 
 An outside NuGet library scheduled a worker from a live timer callback. The
