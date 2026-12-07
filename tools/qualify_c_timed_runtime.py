@@ -223,7 +223,7 @@ def qualify_current(prepared, output, revision):
     require(all(name not in inputs or inputs[name] == identity for name, identity in owner_inputs.items()),
             'c-thread-current-material-overlap')
     current.committed_materials(head, inputs | owner_inputs)
-    current.historical_coverage(inputs)
+    current.verify_coverage(head, inputs)
     producer.qualify(prepared, head)
     return _qualify(prepared, output, current=True)
 
