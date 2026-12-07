@@ -153,6 +153,10 @@ static void observed_result(probe_string_t *result, unsigned children) {
     probe_string_dup(result, output);
 }
 
+#if defined(QUALIFY_MAILBOX_EXCHANGE)
+#include "session.h"
+#endif
+
 #include "synchronization.h"
 #if LSF_C_TIMED_CLOCK
 #include "timing.h"
@@ -162,6 +166,22 @@ bool exports_examples_c_thread_runtime_api_greet(probe_string_t *input,
                                                 probe_string_t *result, probe_string_t *error) {
     volatile unsigned root_frame = 0x744;
     require(local == 7 && entered == 0 && destructed == 0);
+#if defined(QUALIFY_MAILBOX_EXCHANGE)
+    if (mode(input, "scheduling-solo") || mode(input, "scheduling-pthread") || mode(input, "scheduling-c11")) {
+        int api = mode(input, "scheduling-solo") ? 0 : mode(input, "scheduling-pthread") ? 1 : 2;
+        int value = run_session(api);
+        probe_string_free(input);
+        if (value < 0) {
+            probe_string_dup(error, "mailbox did not progress");
+            return false;
+        }
+        char text[16], *cursor = text;
+        number(&cursor, (unsigned)value);
+        *cursor = 0;
+        probe_string_dup(result, text);
+        return true;
+    }
+#endif
     root_id = pthread_self(); root_stack_address = (uintptr_t)&root_frame;
     require(pthread_equal(root_id, pthread_self()) && thrd_equal(thrd_current(), thrd_current()));
     require(pthread_key_create(&key, destructor) == 0);
