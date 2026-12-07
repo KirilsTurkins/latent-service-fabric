@@ -12,6 +12,7 @@ from tools import rust_capsule_project as project
 from tools import rust_standard_logging_inputs as runtime
 from tools import rust_wasi_socket as socket_runtime
 from tools import rust_wasi_socket_compose as compose
+from tools import dev_rust_socket_runtime as installed
 
 
 class ComponentTargetTests(unittest.TestCase):
@@ -21,6 +22,26 @@ class ComponentTargetTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.project = project.create(self.root / 'application', 'greeting')
         self.files = project.snapshot(self.project)
+
+    def test_installed_socket_provider_follows_the_declared_project_profile(self):
+        payload = self.root / 'payload'
+        cache = self.root / 'cache'
+        self.assertEqual(installed.compiler_options(payload, self.project, cache, lambda: None), {})
+        providers = []
+        for profile in (runtime.WASI_TCP, runtime.WASI_WALL_ENTROPY):
+            provider = payload / installed.DIRECTORY / profile
+            provider.mkdir(parents=True)
+            (provider / 'INSTALL-COMPLETE.json').write_text(json.dumps({'profile': profile}))
+            providers.append(provider)
+            owner = project.create(self.root / profile, 'greeting', runtime_profile=profile)
+            self.assertEqual(installed.compiler_options(payload, owner, cache, lambda: None),
+                             {'standard_runtime': provider})
+        self.assertEqual(installed.sources(providers), {path.name: path for path in providers})
+        with self.assertRaisesRegex(ValueError, 'duplicate prepared'):
+            installed.sources([providers[0], providers[0]])
+        providers[-1].rename(self.root / 'moved-provider')
+        with self.assertRaisesRegex(ValueError, 'installed Rust socket provider missing'):
+            installed.compiler_options(payload, owner, cache, lambda: None)
 
     def test_existing_project_and_historical_tool_lock_keep_the_same_target(self):
         config = json.loads(self.files['capsule-project.json'])

@@ -81,7 +81,10 @@ def compile_rust(payload: Path, project: Path, output: Path, check, *, executabl
     # Captured compiler isolation must select this validated private Zig copy.
     os.environ["PATH"] = str(zig.parent) + os.pathsep + os.environ["PATH"]
     selected = {}
-    if os.path.lexists(sdk / 'rust-http-runtime'):
+    if os.path.lexists(sdk / 'rust-socket-runtimes'):
+        from tools.dev_rust_socket_runtime import compiler_options
+        selected = compiler_options(payload, project, cache, check)
+    if not selected and os.path.lexists(sdk / 'rust-http-runtime'):
         from tools.dev_rust_http_runtime import compiler_options
         selected = compiler_options(payload, project, check)
     build(project, output, sdk / "bin/capsule-contracts", None,

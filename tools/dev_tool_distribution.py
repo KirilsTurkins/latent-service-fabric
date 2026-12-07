@@ -116,7 +116,8 @@ def registry(payload: Path, cargo_home: Path) -> None:
             recorded.add(name)
 
 
-def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False) -> None:
+def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rust_socket_profiles=(),
+           rust_socket_target_c: bool = False) -> None:
     require(type(rust_http_runtime) is bool and (not rust_http_runtime or language == 'rust'),
             'rust-http-runtime-requires-rust-builder')
     owner = {"rust": rust_capsule_build, "c": c_capsule_build, "java": java_capsule_build,
@@ -134,6 +135,29 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False) -> 
         from tools.rust_wasi_http_inputs import consumer_files
         names.update(consumer_files(ROOT))
         names.add('tools/dev_rust_http_runtime.py')
+    if rust_socket_profiles:
+        from tools import host_codec_wasmtime
+        from tools.rust_standard_logging_inputs import WASI_SOCKETS, source_build_inputs
+        require(language == 'rust' and set(rust_socket_profiles) <= WASI_SOCKETS,
+                'rust-socket-runtime-requires-rust-builder')
+        names.add('tools/dev_rust_socket_runtime.py')
+        for profile in rust_socket_profiles:
+            names.update(source_build_inputs(profile))
+        # Ship the author's original inputs so the installed "new" command
+        # can generate a project with the same target, bindings and lock.
+        names.update(('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'LICENSE', 'NOTICE', 'tools/guest_bindings.lock.json',
+                      'sdk/profile/transaction-requirements-v1.json',
+                      'examples/rust-capsules/transactional-aggregate/state-schema.json'))
+        directories = (*rust_capsule_project.SDK_DIRECTORIES, host_codec_wasmtime.PROVIDER,
+                       host_codec_wasmtime.CACHE_PROVIDER)
+        for directory in directories:
+            names.update(directory + '/' + name for name in rust_capsule_project.snapshot(ROOT / directory))
+        for template in rust_capsule_project.AUTHORING_TEMPLATES:
+            source = rust_capsule_project.template_source(ROOT, template).relative_to(ROOT)
+            names.update((source / name).as_posix() for name in ('component.rs', 'world.wit'))
+    if rust_socket_target_c:
+        require(rust_socket_profiles, 'rust-target-c-requires-socket-profile')
+        names.update(('tools/rust_wasi_cc.py', 'tools/dev_managed_tools.py'))
     if language == "c":
         from tools.c_guest.threading import RECIPE as C_THREADING_RECIPE
         from tools.c_guest.threading_compatibility import RECIPE as C_THREADING_COMPATIBILITY_RECIPE

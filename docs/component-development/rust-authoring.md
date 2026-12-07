@@ -325,6 +325,27 @@ Declare the dependency and capture its Cargo lock through the ordinary Rust SDK 
 with the same `--standard-runtime "$LSF_RUST_PROJECTS/socket-runtime"` directory. A project with
 captured build scripts or procedural macros also needs its exact executable-input review.
 
+When assembling the Linux Rust developer toolkit with `tools/build_dev_guest_tools.py`,
+add `--rust-socket-runtime "$LSF_RUST_PROJECTS/socket-runtime"`. Repeat the option with the
+wall-clock and entropy provider to ship both profiles. Install the `wasm32-wasip2` target
+in the toolkit's Rust 1.97.1 toolchain before assembly. The installed build reads
+`runtimeProfile` from the application's `capsule-project.json` and uses the matching
+bundled provider. Keep the same profile in the captured dependency lock.
+
+The installed toolkit also carries the Rust project generator. From the extracted
+toolkit root, create a socket-ready application with its own Cargo and WIT inputs.
+
+```bash
+sdk/bin/python -B recipe/tools/rust_capsule.py new "$LSF_RUST_PROJECTS/mail" \
+  --runtime-profile rust-wasi-p2-tcp-v1
+```
+
+For Cargo build scripts that compile target C code, such as the ring backend used by
+rustls, add `--rust-socket-wasi-sdk /path/to/wasi-sdk-29.0-x86_64-linux` at assembly.
+The installed recipe expands the pinned compiler and headers in its private build attempt
+when the socket project has captured executable inputs. Review the normal Cargo
+executable-input request before building that project.
+
 The signed SMTP workload exercises the released lettre 0.11.25 transport with socket2 0.6.5.
 It covers message submission, refusal during the envelope, a missing final SMTP reply and a fresh
 connection after that loss. Hostname resolution, a guest TLS backend and connection pooling have
