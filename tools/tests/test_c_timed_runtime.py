@@ -116,7 +116,7 @@ class CTimedRuntime(unittest.TestCase):
                 patch.object(node, 'invoke_timed', side_effect=invoke), \
                 patch.object(node, 'selected_revision', return_value={'double': True}):
             record = node.programme(None, None, None, None, target, Path(directory))
-        self.assertEqual(len(record['outcomes']), 49)
+        self.assertEqual(len(record['outcomes']), 51)
         self.assertEqual(record['originalThirtySixOutcomePrefix'], 36)
         self.assertEqual(record['originalTwentyOutcomePrefix'], 20)
         self.assertEqual([mode for mode, _ in invoked[:18]], [
@@ -126,7 +126,7 @@ class CTimedRuntime(unittest.TestCase):
         self.assertEqual([mode for mode, _ in invoked[18:30]], list(fixture.MODES))
         self.assertEqual(invoked[30], ('timed-sleep-c11', 'c-thread-fresh-timed'))
         self.assertEqual(invoked[31], (fixture.SELECT_MODE, 'c-thread-timed-select'))
-        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES, *fixture.RWLOCKS, *fixture.mailbox.CASES)])
+        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES, *fixture.RWLOCKS, *fixture.mailbox.CASES, *fixture.CLOCK_SLEEPS)])
         self.assertEqual(len(denied), 5)
         for index, missing in enumerate(original.IMPORTS):
             self.assertEqual(deployments[index], [row for row in grants if row['capability'] != missing])
@@ -134,6 +134,21 @@ class CTimedRuntime(unittest.TestCase):
             self.assertEqual(deployments[index + 3], [row for row in grants if row['capability'] != missing])
         self.assertEqual(deployments[2], grants)
         self.assertEqual(deployments[-1], grants)
+
+    def test_mailbox_and_clock_results_require_their_own_ordered_witnesses(self):
+        stock = {mode: index for index, mode in enumerate(fixture.mailbox.CASES)}
+        mailbox = [{'mode': mode, 'witness': {'checksum': checksum}} for mode, checksum in stock.items()]
+        clocks = [{'mode': mode, 'witness': fixture.observation(f'timed:{mode}:1:2:2:4096', mode)}
+                  for mode in fixture.CLOCK_SLEEPS]
+        qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], stock)
+        for group in (mailbox, [*mailbox, *reversed(clocks)], [*mailbox, *clocks, clocks[0]]):
+            with self.assertRaisesRegex(RuntimeError, 'case-order'):
+                qualification.verify_mailbox_and_clock_sleeps(group, stock)
+        with self.assertRaisesRegex(RuntimeError, 'signed-and-stock-match'):
+            qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], dict.fromkeys(stock, -1))
+        clocks[-1]['witness']['absolute'] = False
+        with self.assertRaisesRegex(RuntimeError, 'signed-wait-and-sibling'):
+            qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], stock)
 
     def test_completed_join_needs_the_entire_original_wait_allocation_and_one_destructor(self):
         for mode in fixture.READY_JOINS:
@@ -259,6 +274,16 @@ class CTimedRuntime(unittest.TestCase):
         self.assertIn('c-timed-all-original-twenty-and-sixteen-timed-outcomes',
                       Path(qualification.__file__).read_text())
 
+
+    def test_clock_sleep_requires_one_timer_and_two_parked_tasks(self):
+        for mode in fixture.CLOCK_SLEEPS:
+            with self.subTest(mode=mode):
+                valid = fixture.observation(f'timed:{mode}:1:3:2:4096', mode)
+                self.assertEqual(valid['absolute'], mode == 'timed-clock-absolute')
+                self.assertTrue(valid['siblingRanBeforeReturn'])
+                for wrong in ('2:3:2:4096', '1:3:3:4096'):
+                    with self.assertRaisesRegex(ValueError, 'clock-sleep-original-owners'):
+                        fixture.observation(f'timed:{mode}:{wrong}', mode)
 
     def test_timed_validation_failure_preserves_error_and_root_tls_cleanup(self):
         # Execute the actual fixture branch and destructor with native pthread

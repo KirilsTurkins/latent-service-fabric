@@ -29,7 +29,7 @@ if (process.argv[3] === '--libc') {
 }
 const cases = ['mutex_fast', 'mutex_expired', 'mutex_invalid', 'condition_expired',
   'condition_invalid', 'future_relative', 'future_overflow', 'clock_failure',
-  'c11_expired', 'duration_boundaries', 'local_zero_invalid_sleeps', 'mutex_next_refused', 'condition_next_refused',
+  'c11_expired', 'duration_boundaries', 'local_zero_invalid_sleeps', 'clock_sleep_intervals', 'clock_sleep_absolute', 'mutex_next_refused', 'condition_next_refused',
   'sleep_next_refused', 'c11_next_refused', 'c11_condition_next_refused',
   'mutex_notification_during_refusal', 'condition_notification_during_refusal',
     'mutex_timeout_before_wake', 'condition_timeout_before_wake',

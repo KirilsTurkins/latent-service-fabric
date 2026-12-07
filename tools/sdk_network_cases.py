@@ -1,6 +1,9 @@
 """Read the installed socket programmes' own build, grant, peer and retirement observations."""
 import re
 
+from tools import sdk_network_residency as residency
+from tools.sdk_resolution_cost import selected_files
+
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
 
 
@@ -50,6 +53,26 @@ def invocation_costs(rows, granted, denied, fresh, *, memory_field='peakMemoryBy
         result[case] = {'cpuFuel': cpu, 'peakGuestBytes': memory, 'outboundRequests': requests,
                         'wallTimeMicros': counter(source['wallTimeMicros']) if 'wallTimeMicros' in source else None}
     return result
+
+
+def source_resolution(read, directory, result, language, component, lock=None):
+    if 'sourceResolution' not in result:
+        return None
+    measured = result['sourceResolution']
+    require(isinstance(measured, dict) and measured['language'] == language and measured['componentDigest'] == component,
+            'resolution belongs to another component or language')
+    identity = digest(measured['lockDigest'])
+    require(lock is None or identity == lock, 'resolution differs from the original reviewed dependency lock')
+    digest(measured['inputIdentity'])
+    original = read(directory + '/application-dependencies.json', digest(measured['captureReceiptDigest']))
+    require(original['language'] == language and original['lockDigest'] == identity
+            and original['inputIdentity'] == measured['inputIdentity'], 'different assembled dependency graph')
+    fields = ('elapsedNanos', 'lockBytes', 'artifacts', 'fileEntries', 'uniqueFiles', 'selectedFileBytes', 'uniqueFileBytes')
+    values = {key: counter(measured[key]) for key in fields}
+    require(values['lockBytes'] > 0 and all(values[k] == v for k, v in selected_files(original['artifacts']).items()),
+            'resolution totals differ from the selected input files')
+    return {**values, 'lockDigest': identity, 'inputIdentity': measured['inputIdentity'],
+            'captureReceiptDigest': measured['captureReceiptDigest']}
 
 
 def build_costs(component_bytes, seconds):
@@ -112,9 +135,12 @@ def c(read):
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'echo', 'alternate', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'echo', 'alternate', 'fresh'),
+                             'nodeResidency': residency.client('echo', granted, signed.get('nodeExecutable')),
                              **build(read, f'c-hiredis/client-{index}/authoring', component, signed['component']['bytes']),
                              'releasePreparation': preparation(read, f'c-hiredis/client-{index}/node', component,
                                                                publication=signed['publication'], receipt=signed['preparation']),
+                             'sourceResolution': source_resolution(read, f'c-hiredis/client-{index}/authoring',
+                                                                   library['captured'], 'c', component, library['captured']['lockDigest']),
                              'coordinate': library['captured']['coordinate'], 'clientVersion': library['release']['version'],
                              'upstreamSource': digest(library['release']['archive']),
                              'captureDigest': digest(library['captured']['lockDigest'])})
@@ -138,8 +164,11 @@ def rust(read):
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
+                             'nodeResidency': residency.client('accepted', granted, signed.get('nodeExecutable')),
                              **build(read, base + '/authoring', component, signed['component']['bytes']),
                              'releasePreparation': preparation(read, base + '/signed', component, receipt=signed['preparation']),
+                             'sourceResolution': source_resolution(read, base + '/authoring', result['library'], 'rust',
+                                                                   component, result['library']['candidateDigest']),
                              'coordinate': result['library']['package'],
                              'clientVersion': result['library']['registry']['lettre'][0],
                              'captureDigest': digest(result['library']['candidateDigest'])})
@@ -168,8 +197,11 @@ def go(read):
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
                              'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
+                             'nodeResidency': residency.client('delivery-accepted', granted, signed.get('nativeBinaries', {}).get('latentd')),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
                              'buildCosts': build_costs(signed['componentBytes'], compiler.get('authoringBuildSeconds')),
+                             'sourceResolution': source_resolution(read, 'outside/' + name + '/authoring', compiler, 'go',
+                                                                   component, compiler['dependencyClosure']['lockDigest']),
                              'coordinate': summary['variants'][name]['library']['module'],
                              'sourceDigest': digest(compiler['sourceDigest'])})
     return observations
@@ -188,8 +220,10 @@ def java(read):
     component = signed['component']
     return [{**observation(component, rows, 'mail-echo', 'mail-denied', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'mail-echo', 'mail-denied', 'mail-fresh'),
+             'nodeResidency': residency.java(rows, signed.get('native', {}).get('latentd')),
              **build(read, 'mail-authoring', component, signed['componentBytes']),
              'releasePreparation': preparation(read, 'node/mail', component, publication=signed['publication']),
+             'sourceResolution': source_resolution(read, 'mail-authoring', signed, 'java', component),
              'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
 
 
@@ -209,9 +243,11 @@ def dotnet(read):
                                            receipt=signed['preparation'])
     return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(rows, 'message-accepted', 'alternate', 'fresh', memory_field='peakGuestBytes'),
+             'nodeResidency': residency.client('message-accepted', granted, signed.get('nodeExecutable')),
              **build(read, 'dotnet-mailkit-host/authoring', component, signed.get('componentBytes'),
                      legacy_size='componentBytes' not in signed and 'preparation' not in signed),
              'releasePreparation': original_preparation,
+             'sourceResolution': source_resolution(read, 'dotnet-mailkit-host/authoring', signed, 'dotnet', component),
              'packageDigest': digest(signed['packages']['mailkit']['digest'])}]
 
 
@@ -239,4 +275,6 @@ def typescript(read):
         calls[case] = call
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
              'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
-             **build(read, 'artifact', component, read_observation=True), 'coordinate': signed['sourcePackage']}]
+             'nodeResidency': residency.typescript(signed.get('resourceMeasurements'), component, signed.get('nativeBinaries', {}).get('latentd')),
+             **build(read, 'artifact', component, read_observation=True),
+             'sourceResolution': source_resolution(read, 'artifact', signed, 'typescript', component), 'coordinate': signed['sourcePackage']}]

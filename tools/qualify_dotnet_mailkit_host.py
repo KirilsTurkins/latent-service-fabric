@@ -21,6 +21,7 @@ if __package__ in ('', None):
 
 from tools import dotnet_dependency_authoring, dotnet_managed_socket_workload as managed_socket
 from tools import dotnet_socket_tenant_recovery as recovery
+from tools.sdk_resolution_cost import candidate_cost, installed_cost, timed_resolve
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.c_thread_runtime_node import usage
@@ -31,10 +32,13 @@ from tools.dotnet_guest.compiler import Compiler
 from tools.dotnet_guest.project import create
 from tools.dotnet_guest.runtime import ACTIVATION, CLOCK, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILE, STREAM, WALL
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.installed_smtp_rotation import original_stream_operations
 from tools.java_http_release_preparation import prepare as prepare_release
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
+from tools.sdk_client_residency import ReplyGate, measured_read
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
@@ -63,14 +67,14 @@ def acquire(feed, packages):
         (feed / name).write_bytes(raw)
 
 
-def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
+def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution_output=None):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
     sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
-                managed_fixture / 'EventWaitExchange.cs'] if managed else
+                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -106,13 +110,15 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     compiler.check_unchanged()
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
     candidate = work / 'mailkit-candidate.json'
-    lock = resolve(app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
+    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
         {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
     require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
                          for name in ('mailkit', 'mimekit.core')} and not lock['transformations'], 'mailkit-immutable-closure')
     dotnet_dependency_authoring.review(app, candidate, digest(read_file(candidate)))
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
+    if resolution_output is not None:
+        write_json(resolution_output, candidate_cost(candidate, elapsed))
     return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
 
 
@@ -138,8 +144,9 @@ def deadline_exchange(listener):
     with connection:
         connection.settimeout(8)
         require(connection.recv(1) == b'R', 'networkstream-read-start')
-        started = time.monotonic()
+        require(not select.select([connection], [], [], 0.075)[0], 'networkstream-long-read-waits-for-peer')
         connection.sendall(b'G')
+        started = time.monotonic()
         require(connection.recv(1) == b'T', 'networkstream-read-expired')
         elapsed = time.monotonic() - started
         require(0.10 <= elapsed < 8, 'networkstream-finite-wait')
@@ -147,6 +154,32 @@ def deadline_exchange(listener):
         require(connection.recv(1) == b'U', 'networkstream-recovered')
         connection.sendall(b'I')
     return {'request': 'RTU', 'reply': 'GPI', 'elapsedSeconds': elapsed}
+
+
+def configure_receiver(listener, *, write_pressure):
+    # Bound queued payload on loopback before the peer can fill the transfer budget.
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024 if write_pressure else 4096)
+    if write_pressure and sys.platform == 'linux':
+        listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, 1024)
+
+
+def verify_write_deadline_audit(journal):
+    writes = [event for event in journal['events'] if event['operation'] == 'write']
+    attempts = [event['sequence'] for event in writes if event['kind'] == 'attempt']
+    outcomes = [event for event in writes if event['kind'] == 'outcome']
+    require(len(attempts) >= 2 and attempts == [event['attemptSequence'] for event in outcomes]
+            and all(int(event['sequence']) > int(event['attemptSequence']) for event in outcomes),
+            'networkstream-original-write-attempts-settled')
+    require(all(event['result'] == 'AUDIT_OPERATION_RESULT_COMMITTED' and event['reason'] == 'committed'
+                for event in outcomes[:-1]), 'networkstream-original-write-prefix-committed')
+    last = outcomes[-1]
+    result = (last['result'], last['reason'])
+    allowed = {('AUDIT_OPERATION_RESULT_COMMITTED', 'committed'): 0,
+               ('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
+               ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
+    require(result in allowed and journal['scopeUnknownOutcomes'] == allowed[result],
+            'networkstream-original-final-write-accounted')
+    return allowed[result]
 
 
 def stalled_write(listener, drain):
@@ -179,7 +212,7 @@ def stock_exchange(dotnet, binary):
     results = {}
     for mode in ('direct', 'buffered', 'plain', 'deadline', 'write', *MESSAGES):
         with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            configure_receiver(listener, write_pressure=True)
             drain = Event()
             exchange_result = (peer.submit(message_exchange, listener, mode, NAME) if mode in MESSAGES else
                                peer.submit(stalled_write, listener, drain) if mode == 'write' else
@@ -212,6 +245,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
     passports = {key: read_json(artifact / (key + '-framework.json')) for key in ('network-properties', 'dns-host-name')}
     require(all(row['selection']['guestHostName'] == NAME for row in passports.values()), 'mailkit-framework-host-name')
     rows = []
+    uncertain_writes = 0
     with ExitStack() as owners:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='mailkit-signed-')))
         signed = work / 'signed'
@@ -219,7 +253,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                    else ['demo-sign', signed, artifact])
         subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=90)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
-        peers[0].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        configure_receiver(peers[0], write_pressure=not managed)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
                            nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed,
@@ -228,6 +262,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
+        probe = Probe(node, file_identity(native / 'latentd')) if not managed else None
         package = signed / manifest['metadata']['name']
         result = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
@@ -271,13 +306,16 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
         for label, argument, expected in scenarios:
+            gate = ReplyGate() if label == 'message-accepted' and probe is not None else None
+            measurement = None
+            started_millis = time.time_ns() // 1_000_000
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
                 if managed and label in managed_socket.MODES:
                     future = worker.submit(managed_socket.observe_peer, peers[0], label)
                 elif label in MESSAGES:
-                    future = worker.submit(message_exchange, peers[0], label, NAME)
+                    future = worker.submit(message_exchange, peers[0], label, NAME, gate=gate)
                 elif label == 'write-deadline':
                     future = worker.submit(stalled_write, peers[0], drain)
                 elif label == 'deadline':
@@ -285,7 +323,11 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 elif label in ('allowed', 'unbuffered', 'fresh'):
                     future = worker.submit(exchange, peers[0])
                 try:
-                    row = call(client, target, 'greeting', 'greet', [argument], 'mailkit-' + label)
+                    key = 'mailkit-' + label
+                    if gate is None:
+                        row = call(client, target, 'greeting', 'greet', [argument], key)
+                    else:
+                        row, measurement = measured_read(client, target, argument, key, probe, gate)
                 finally:
                     drain.set()
                 write_json(output / (label + '-invocation.json'), row)
@@ -317,10 +359,18 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
                          'cpuFuel': int(consumption['cpuFuel']), 'peakGuestBytes': int(consumption['peakMemoryBytes']),
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
+            if measurement is not None:
+                rows[-1]['nodeProcessTree'] = measurement
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
+            if label == 'write-deadline':
+                journal = original_stream_operations(client, 'mailkit-write-deadline', started_millis,
+                                                     time.time_ns() // 1_000_000, operations=('write',), page_size=64)
+                uncertain_writes = verify_write_deadline_audit(journal)
+                rows[-1]['writeAudit'] = journal
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
-                                                    *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS):
+                                                    *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS,
+                                                    *managed_socket.SEMAPHORE_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
             if managed and label == 'heap-held':
                 limit = 2 * 1024 * 1024
@@ -352,13 +402,15 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             secondary.run(peers, 'after-original-revocation', 'clear')
             secondary.run(peers, 'fresh-after-disposed-timer', 'fresh')
             foreign = secondary.finish()
-        audit_cleanup_ready(client)
+        audit_cleanup_ready(client, expected_unknown_outcomes=uncertain_writes)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
     result = {'component': component['sha256'], 'componentBytes': component['bytes'], 'publication': publication,
               'preparation': preparation, 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
               'revokedGrant': 'permission-denied', 'cleanShutdown': True}
+    if probe is not None:
+        result['nodeExecutable'] = probe.identity['executableSha256']
     if foreign is not None:
         result['foreignRecovery'] = foreign
     if managed:
@@ -377,13 +429,16 @@ def main():
     output = fresh(args.output)
     with tempfile.TemporaryDirectory(prefix='lsf-published-mailkit-') as tmp:
         profile = MANAGED_SOCKET_PROFILE if args.managed else SOCKET_PROFILE
-        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages, runtime_profile=profile)
+        resolution = Path(tmp) / 'source-resolution.json'
+        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages, runtime_profile=profile,
+                                               resolution_output=resolution)
         stock = (managed_socket.reference(dotnet, binary, NAME, exchange) if args.managed else
                  stock_exchange(dotnet, binary))
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                          'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools, offline=True)
         secondary = recovery.build_resource(output / 'foreign-resource', args.tools, args.native) if args.managed else None
         result = run(artifact, args.native, output, stock, managed=args.managed, recovery_artifact=secondary)
+        result['sourceResolution'] = installed_cost(artifact, read_json(resolution))
     write_json(output / 'qualification.json', dict(result, packages=packages, stock=stock))
     print(f'Passed {profile} stock and signed workload, grant lifecycle and physical owner cleanup.')
 

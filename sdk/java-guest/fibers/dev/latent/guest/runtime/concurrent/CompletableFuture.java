@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
@@ -37,6 +39,17 @@ public class CompletableFuture<T> implements java.util.concurrent.Future<T>, Com
         // public monitor independently of pool initialization.
         private final Object lock = new Object();
         private Executor pool;
+        private ScheduledExecutorService deadlines;
+
+        ScheduledFuture<?> schedule(Runnable command, long nanos) {
+            ScheduledExecutorService scheduler;
+            synchronized (lock) {
+                if (deadlines == null) deadlines = Executors.newTimeoutScheduler();
+                scheduler = deadlines;
+            }
+            return scheduler.schedule(command, nanos, TimeUnit.NANOSECONDS);
+        }
+
         @Override public void execute(Runnable command) {
             Objects.requireNonNull(command);
             Executor selected;
@@ -53,6 +66,78 @@ public class CompletableFuture<T> implements java.util.concurrent.Future<T>, Com
         return Activation.defaultAsyncExecutor(DefaultExecutor::new);
     }
     public Executor defaultExecutor() { return asyncPool(); }
+
+    // Completion may win before schedule returns its handle or while the timer is running.
+    // The scheduled pool keeps the work and timer owners until physical removal or return.
+    private static final class DeadlineCompletion<V> implements BiConsumer<V, Throwable>, Runnable {
+        private final CompletableFuture<V> target;
+        private final V value;
+        private final boolean exceptional;
+        private ScheduledFuture<?> handle;
+        private boolean cancelled;
+
+        DeadlineCompletion(CompletableFuture<V> target, V value, boolean exceptional) {
+            this.target = target;
+            this.value = value;
+            this.exceptional = exceptional;
+        }
+
+        void install(long nanos) {
+            synchronized (this) { if (cancelled) return; }
+            var scheduled = ((DefaultExecutor) asyncPool()).schedule(this, nanos);
+            synchronized (this) {
+                if (!cancelled) {
+                    handle = scheduled;
+                    return;
+                }
+            }
+            scheduled.cancel(false);
+        }
+
+        @Override public void accept(V ignored, Throwable failure) {
+            ScheduledFuture<?> scheduled;
+            synchronized (this) {
+                cancelled = true;
+                scheduled = handle;
+                handle = null;
+            }
+            if (scheduled != null) scheduled.cancel(false);
+        }
+
+        @Override public void run() {
+            synchronized (this) { if (cancelled) return; }
+            if (!target.isDone()) {
+                if (exceptional) target.completeExceptionally(new TimeoutException());
+                else target.complete(value);
+            }
+        }
+    }
+
+    private CompletableFuture<T> arrangeDeadline(T value, boolean exceptional, long duration, TimeUnit unit) {
+        requireFullFuture();
+        long nanos = Objects.requireNonNull(unit).toNanos(duration);
+        if (completionRecorded()) return this;
+        var deadline = new DeadlineCompletion<>(this, value, exceptional);
+        var cleanup = whenComplete(deadline);
+        try {
+            deadline.install(nanos);
+        } catch (RuntimeException | Error failure) {
+            // A refused registration must not strand its cancellation continuation.
+            deadline.accept(null, null);
+            if (cleanup != null && cleanup != this) cleanup.finish(null, new CancellationException());
+            throw failure;
+        }
+        return this;
+    }
+
+    public CompletableFuture<T> orTimeout(long timeout, TimeUnit unit) {
+        return arrangeDeadline(null, true, timeout, unit);
+    }
+
+    public CompletableFuture<T> completeOnTimeout(T result, long timeout, TimeUnit unit) {
+        return arrangeDeadline(result, false, timeout, unit);
+    }
+
     public <U> CompletableFuture<U> newIncompleteFuture() { return new CompletableFuture<>(restricted); }
 
     private boolean accept(Action action, boolean evenIfCompleted) {

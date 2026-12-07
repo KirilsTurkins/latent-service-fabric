@@ -12,6 +12,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import resource_tenant_node as tenants
+from tools.sdk_resolution_cost import candidate_cost, timed_resolve
 from tools.application_dependency_store import Store
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
@@ -54,17 +55,19 @@ EXPECTED = {
 CLOCKS = ('latent:clock/monotonic@0.1.0', 'latent:clock/wall@0.1.0')
 
 
-def captured_jars(app, output, commands):
+def captured_jars(app, output, commands, *, resolution_output=None):
     select_public_fixture_repository(app)
     edit(app, 'add', coordinate=COORDINATE)
-    candidate = resolve_candidate(commands, app, output / 'candidate.json', coordinate=COORDINATE,
-                                  stage_name='angus-public-maven-resolve')
+    candidate, elapsed = timed_resolve(resolve_candidate, commands, app, output / 'candidate.json',
+                                       coordinate=COORDINATE, stage_name='angus-public-maven-resolve')
     graph = read_json(candidate)
     artifacts = {row['id']: row['original'] for row in graph['artifacts']
                  if row['role'] == 'application' and row['mount'].endswith('.jar')}
     require({k: v['digest'] for k, v in artifacts.items()} == {k: 'sha256:' + h for k, h in JARS.items()},
             'angus-original-published-closure')
     review(app, candidate, digest(read_file(candidate)))
+    if resolution_output is not None:
+        write_json(resolution_output, candidate_cost(candidate, elapsed))
     reference = fresh(output / 'reference')
     store = Store(app / 'dependency-inputs/objects')
     jars = []

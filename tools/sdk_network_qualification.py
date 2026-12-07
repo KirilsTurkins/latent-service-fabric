@@ -15,6 +15,7 @@ import zipfile
 if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.application_dependencies import MAX_LOCK
 from tools import sdk_network_cases as cases
 from tools.build_process import run_bounded_result
 from tools.rust_capsule_project import decode_json
@@ -82,9 +83,10 @@ class Reports:
 
     def read(self, name, expected_digest=None):
         row = self.members.get(name)
-        cases.require(row is not None and 0 < row.file_size <= MAX_MEMBER, 'missing or excessive member ' + name)
+        limit = MAX_LOCK if name.endswith('/application-dependencies.json') else MAX_MEMBER
+        cases.require(row is not None and 0 < row.file_size <= limit, 'missing or excessive member ' + name)
         with self.archive.open(row) as source:
-            data = source.read(MAX_MEMBER + 1)
+            data = source.read(limit + 1)
         cases.require(len(data) == row.file_size, 'incomplete artifact member ' + name)
         identity = sha(data)
         if expected_digest is not None:
@@ -184,6 +186,8 @@ def collect(commit, run_ids):
     variants = [variant for programme in report['programmes'].values()
                 for entries in programme.get('languages', {}).values() for variant in entries]
     report['costCoverage'] = {'installedClients': len(variants),
+                              'sourceResolution': sum(row['sourceResolution'] is not None for row in variants),
+                              'nodeResidency': sum(row['nodeResidency'] is not None for row in variants),
                               'componentBytes': sum(row['buildCosts']['componentBytes'] is not None for row in variants),
                               'authoringSeconds': sum(row['buildCosts']['authoringSeconds'] is not None for row in variants),
                               'releasePreparation': sum(row['releasePreparation'] is not None for row in variants)}

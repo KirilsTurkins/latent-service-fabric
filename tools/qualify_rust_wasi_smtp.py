@@ -10,6 +10,7 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import cargo_native_authoring, rust_application_dependencies, rust_capsule_build, rust_dependency_authoring
+from tools.sdk_resolution_cost import candidate_cost, installed_cost, timed_resolve
 from tools.application_dependency_store import Store
 from tools.embedded_resource_fixture import capture
 from tools.dotnet_guest import composer
@@ -17,6 +18,7 @@ from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, canonical, create, digest, fresh, read_file, read_json, write_json
 from tools.rust_wasi_socket import PROFILE, WASI_WALL_ENTROPY, prepare
+from tools.rust_wasi_socket import build_type as socket_build_type
 from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock, tls_materials
 
@@ -88,7 +90,7 @@ def application(work: Path, cargo: Path, *, trust: Path | None = None):
     require(locked.count(b'LSF_OUTSIDE_CRATE') == 2, 'rust-smtp-locked-outside-coordinate')
     (app / 'Cargo.lock').write_bytes(locked.replace(b'LSF_OUTSIDE_CRATE', name.encode()))
     candidate = work / 'reviewed-dependency-graph.json'
-    graph = rust_application_dependencies.resolve(app, candidate, cargo=cargo)
+    graph, elapsed = timed_resolve(rust_application_dependencies.resolve, app, candidate, cargo=cargo)
     rows = {r['metadata'].get('package'): r for r in graph['artifacts'] if r['metadata'].get('package') in registry}
     require({key: (r['metadata']['version'], r['metadata']['vendorChecksum']['package']) for key, r in rows.items()}
             == registry and graph['selection']['runtimeProfile'] == runtime and graph['selection']['target'] == 'wasm32-wasip2',
@@ -100,7 +102,8 @@ def application(work: Path, cargo: Path, *, trust: Path | None = None):
     original = next(row for row in json.loads(objects.get(**entry['original'])) if row['path'] == 'src/lib.rs')
     require(objects.get(original['digest'], original['size']) == read_file(fixture / 'lib.rs'), 'rust-smtp-outside-source')
     selection = {'package': name, 'originalSource': original['digest'], 'artifact': entry['id'],
-                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': registry}
+                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': registry,
+                 'sourceResolution': candidate_cost(candidate, elapsed)}
     return app, outside, graph, selection
 
 
@@ -162,8 +165,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
         cache.mkdir()
         runtime = tools / 'runtime'
         profile = WASI_WALL_ENTROPY if wasi_sdk is not None else PROFILE
-        build_type = ('https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1' if wasi_sdk is not None
-                      else 'https://latent.dev/build/rust-wasi-socket-capsule/v1')
+        build_type = socket_build_type(profile)
         tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
                            wac=wac, cargo_home=cache, fetch=True, profile=profile)
@@ -180,6 +182,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
                                 diagnostics=destination / 'stock-commands')
                 outside.rename(work / 'retained-library')
                 artifact = build(app, graph, destination, native, rust_bin, runtime, wasi_sdk=wasi_sdk)
+                selection['sourceResolution'] = installed_cost(artifact, selection['sourceResolution'])
                 require(not outside.exists(), 'rust-smtp-captured-outside-directory')
                 proper = read_json(artifact / 'build-observation.json')
                 require(proper['buildType'] == build_type

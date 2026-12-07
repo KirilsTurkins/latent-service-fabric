@@ -443,8 +443,12 @@ class CThreadMinimal(unittest.TestCase):
     'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'bc3e6e36451a2b4b1bda20ab89d5b5b6905ca1be78c8acfb4d9204ce08cab2e1',
     'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '96bb8a5b61677179cc31da9491d17797435416b8b45d1b12f791d1f584fc9814',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf',
-    'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',
+    'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': 'e4ddd9118053743eb7d0d08a4c3103ebe4038d88132d4669052a09cef0a42c2e',
    }
+   timed_response = left['vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp']
+   previous_response = timed_response.removesuffix(b'-Dclock_nanosleep=__lsf_c_clock_nanosleep\n')
+   self.assertEqual(hashlib.sha256(previous_response).hexdigest(),
+                    '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214')
    for path, expected in capture_addendum.items():
     self.assertEqual(left[path], right[path], path)
     self.assertEqual(hashlib.sha256(left[path]).hexdigest(), expected, path)

@@ -12,6 +12,12 @@ public final class Executors {
         pools.add(pool);
         return pool;
     }
+    static synchronized java.util.concurrent.ScheduledExecutorService newTimeoutScheduler() {
+        var pool = new java.util.concurrent.ScheduledThreadPoolExecutor(1);
+        pool.setRemoveOnCancelPolicy(true);
+        pools.add(pool);
+        return pool;
+    }
     static ExecutorService newDefaultAsyncPool() { return newCachedThreadPool(); }
     public static synchronized int pools() { return pools.size(); }
     static boolean isManaged(java.util.concurrent.Executor executor) { return false; }

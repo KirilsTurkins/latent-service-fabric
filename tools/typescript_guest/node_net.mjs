@@ -200,7 +200,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     #connecting = false; #connected = false; #destroyed = false; #closed = false;
     #ending = false; #finished = false; #eof = false; #flowing = null; #buffered;
     #needDrain = false; #error; #bytesRead = 0; #bytesWritten = 0; #queued = 0; #corkDepth = 0;
-    #halfOpen = false; #highWaterMark = windowBytes;
+    #halfOpen = false; #highWaterMark = windowBytes; #localEnd; #localWriteFailed = false;
     #timeout; #timer; #remotePort; #writeAttempted = false;
     constructor(options = {}) {
       object(options, ['allowHalfOpen', 'highWaterMark']);
@@ -413,6 +413,10 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       this.#connecting = true;
       try { this.#token = transport.reserve(this.#afterTail, this, this.#prepareConnect, listener, true); }
       catch (cause) { this.#connecting = false; throw cause; }
+      // A local writable finish and the first real connection have distinct callbacks.
+      if (this.#localEnd) {
+        this.#localEnd = undefined; this.#ending = false; this.#finished = false;
+      }
       this.#connectBusy = true; this.#remotePort = request.port;
       let failed = false, cause;
       try { transport.connect(this.#token, request, this.#onConnect, this); }
@@ -861,12 +865,47 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
       this.#finished = true; this.#deliverEndCallbacks(null);
       this.#emit('finish'); this.#maybeClose();
     }
+    #endBeforeConnect(callback) {
+      // The pending finish and every callback use the same per-activation record
+      // allowance as queued writes. An unconnected end never reserves a stream.
+      const cost = Number(!this.#localEnd) + Number(Boolean(callback));
+      if (queuedRecords + cost > maxQueuedRecords) throw error('ERR_LSF_RESOURCE_EXHAUSTED', 'end');
+      if (this.#localEnd) {
+        if (callback) { ++queuedRecords; this.#localEnd.push(callback); }
+        return this;
+      }
+      const callbacks = callback ? [callback] : [];
+      queuedRecords += cost; this.#localEnd = callbacks;
+      this.#corkDepth = 0; this.#ending = true;
+      this.#queuedUser(() => {
+        if (this.#localEnd === callbacks) this.#finished = true;
+        for (const fn of callbacks) { this.#user(fn, [null]); --queuedRecords; }
+        callbacks.length = 0;
+        this.#emit('finish');
+      }, [], true);
+      return this;
+    }
     end(data, encoding, callback) {
       if (typeof data === 'function') { callback = data; data = undefined; encoding = undefined; }
       else if (typeof encoding === 'function') { callback = encoding; encoding = undefined; }
       if (data === null) data = undefined;
-      if (!this.#token || this.#destroyed) throw error('ERR_SOCKET_CLOSED', 'end');
       if (callback !== undefined && typeof callback !== 'function') throw error('ERR_INVALID_ARG_VALUE', 'listener');
+      if (this.#destroyed) throw error('ERR_SOCKET_CLOSED', 'end');
+      if (!this.#token && this.#localWriteFailed) {
+        if (callback) this.#retainEndCallback(callback, false);
+        return this;
+      }
+      if (!this.#token && data === undefined && !this.#finished) return this.#endBeforeConnect(callback);
+      if (!this.#token && data !== undefined && !this.#ending) {
+        writeSize(data, encoding);
+        this.write(data, encoding, cause => {
+          this.destroy(cause);
+          if (callback) this.#user(callback, [cause]);
+          this.#deliverEndCallbacks(cause);
+        });
+        this.#localWriteFailed = true;
+        return this;
+      }
       if (this.#ending && data !== undefined) {
         const failure = this.#invalidEndError ?? error('ERR_STREAM_WRITE_AFTER_END', 'write');
         if (callback) this.#retainEndCallback(callback, true);
@@ -1068,6 +1107,11 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         }
       });
     }
+    destroySoon() {
+      if (this.writable) this.end();
+      if (this.writableFinished) this.destroy();
+      else this.once('finish', this.destroy);
+    }
     destroy(cause) {
       if (this.#destroyed) return this;
       this.#destroyed = true; this.#connected = false; this.#connecting = false;
@@ -1097,7 +1141,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     get destroyed() { return this.#destroyed; }
     get closed() { return this.#destroyed; }
     get readable() { return !this.#destroyed && !this.#eof; }
-    get writable() { return !this.#destroyed && !this.#ending; }
+    get writable() { return !this.#destroyed && !this.#ending && !this.#localWriteFailed; }
     get readableEnded() { return this.#eof; }
     get readableFlowing() { return this.#flowing; }
     get readableLength() { return this.#buffered?.length ?? 0; }

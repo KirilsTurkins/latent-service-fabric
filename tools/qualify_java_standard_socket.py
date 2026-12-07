@@ -18,6 +18,7 @@ from tools import java_socket_tenant_recovery as recovery
 from tools import java_standard_socket_fixture as fixture
 from tools import outbound_stream_operator as stream
 from tools import resource_tenant_node as tenants
+from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
@@ -38,7 +39,7 @@ from tools.rust_capsule_project import ROOT, fresh
 STREAM_OPERATIONS = ['connect', 'read', 'write', 'shutdown', 'close', 'chunk-bytes', 'ready']
 COMPANIONS = {'latent:network-nonblocking/streams@0.2.0', 'latent:network-named-ipv4/addresses@0.1.0'}
 BUDGET = {'operations': 64, 'inputBytes': 65536, 'outputBytes': 262144, 'wallTimeMillis': 5000}
-EXCHANGE = ['connected', 'request-42-fin', 'response-43-fin']
+EXCHANGE = fixture.EXCHANGE
 
 
 def identity(path):
@@ -124,7 +125,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
     start = len(allowed.events)
     start_millis = time.time_ns() // 1_000_000
     revision = selected_revision(client, target)
-    tagged = (case.startswith(('named', 'address-', 'mail-', 'factory-')) or case in
+    tagged = (case.startswith(('named', 'address-', 'mail-', 'factory-', 'future-')) or case in
               ('duplex', 'queued-reads', 'timeout', 'unopened', 'values', 'timed-connect', 'untimed-connect', 'denied-connect', 'numeric-alias'))
     entry = 'mail-' + case.removeprefix('mail-gc-') if case.startswith('mail-gc-') else case
     if entry == 'mail-write-budget':
@@ -270,7 +271,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
 
 
 def installed_programme(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False,
-                        recovery_artifact=None, gc_lifetime=False, queued_reads=False, summary_name='result.json'):
+                        recovery_artifact=None, gc_lifetime=False, queued_reads=False, future_deadlines=False,
+                        summary_name='result.json'):
     output = fresh(output)
     require(not write_pressure or published_mail and not hostname, 'java-socket-mail-pressure-profile')
     # The general workload retains its original lifetime transfer limit. The
@@ -358,7 +360,10 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
         grant = operator('grant', arguments)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         echo = ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']
-        if queued_reads:
+        if future_deadlines:
+            for mode, result in fixture.FUTURE_DEADLINES.items():
+                observe(mode, allowed.port, [{'ok': result}], EXCHANGE)
+        elif queued_reads:
             observe('queued-reads', allowed.port, [{'ok': fixture.QUEUED_READ_RESULT}], fixture.QUEUED_READ_WIRE, unknown=1)
         elif write_pressure:
             observe('mail-write-deadline', allowed.port, [{'ok': 'Angus closed pending write'}],
@@ -458,7 +463,8 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
     return record
 
 
-def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False, recovery_artifact=None):
+def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False,
+            recovery_artifact=None, source_resolution=None):
     if not published_mail or write_pressure or recovery_artifact is None:
         return installed_programme(artifact, native, output, hostname=hostname, published_mail=published_mail,
                                    write_pressure=write_pressure, recovery_artifact=recovery_artifact)
@@ -488,6 +494,8 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         for row in result['foreignRecovery']['cases']]}
     record['auditObservation'] = {key: sum(result['auditObservation'][key] for result in installations.values())
                                   for key in regular['auditObservation']}
+    if source_resolution is not None:
+        record['sourceResolution'] = source_resolution
     write_json(output / 'result.json', record)
     return record
 
@@ -511,6 +519,17 @@ def main():
                      read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     result = execute(artifact, args.native, output / 'node')
     queued = installed_programme(artifact, args.native, output / 'node/queued-reads', queued_reads=True)
+    future_project = fixture.project(output / 'future-project', future_deadlines=True)
+    future_artifact = build(future_project, output / 'future-authoring', args.native / 'capsule_contracts',
+                            args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric',
+                            args.wasi_sdk, read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+    futures = installed_programme(future_artifact, args.native, output / 'node/future-deadlines', future_deadlines=True)
+    stock_deadlines = fixture.stock_future_deadlines()
+    for mode, reference in stock_deadlines['cases'].items():
+        signed = next(row for row in futures['cases'] if row['case'] == mode)
+        require(signed['result'] == [{'ok': reference['value']}] and signed['peerEvents'] == reference['peerEvents'],
+                'java-future-deadline-stock-and-signed-' + mode)
+    write_json(output / 'node/stock-future-deadlines.json', stock_deadlines)
     stock_queued = fixture.stock_queued_reads()
     guest_queued = next(row for row in queued['cases'] if row['case'] == 'queued-reads')
     require(guest_queued['result'] == [{'ok': stock_queued['value']}] and
@@ -528,7 +547,9 @@ def main():
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
                  read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
-    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource)
+    resolution = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
+    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource,
+                          source_resolution=resolution)
     pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True,
                        write_pressure=True, recovery_artifact=resource)
     for case, stock in reference['cases'].items():

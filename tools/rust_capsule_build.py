@@ -880,10 +880,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 raise ValueError("build clock or overall deadline invalid")
             build_type = BUILD_TYPE
             if socket_runtime is not None:
-                from tools.rust_standard_logging_inputs import WASI_WALL_ENTROPY
-                build_type = ("https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1"
-                              if runtime_profile == WASI_WALL_ENTROPY
-                              else "https://latent.dev/build/rust-wasi-socket-capsule/v1")
+                build_type = socket_runtime.build_type
             observation = {"formatVersion": 1, "buildType": build_type,
                 "source": {"repository": repository, "revision": digest(source_inputs)[7:],
                            "snapshotDigest": digest(source_inputs), "repositoryTrust": "operator-asserted", "capture": "explicit-input-files"},

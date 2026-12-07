@@ -42,8 +42,10 @@ BARRIER_PORT = 'c-cooperative-barrier-v1'
 YIELD_SYMBOLS = ('thrd_yield',)
 ONCE_SYMBOLS = ('pthread_once', '__pthread_once', 'call_once')
 LEGACY_TIME_SYMBOLS = ('nanosleep', 'thrd_sleep')
-TIME_SYMBOLS = (*LEGACY_TIME_SYMBOLS, 'select', 'pselect')
-TIME_RESPONSE = ''.join('-D' + name + '=__lsf_c_' + name + '\n' for name in TIME_SYMBOLS).encode('ascii')
+SELECT_TIME_SYMBOLS = (*LEGACY_TIME_SYMBOLS, 'select', 'pselect')
+TIME_SYMBOLS = (*SELECT_TIME_SYMBOLS, 'clock_nanosleep')
+SELECT_TIME_RESPONSE = ''.join('-D' + name + '=__lsf_c_' + name + '\n' for name in SELECT_TIME_SYMBOLS).encode('ascii')
+TIME_RESPONSE = SELECT_TIME_RESPONSE + b'-Dclock_nanosleep=__lsf_c_clock_nanosleep\n'
 LIBC = {
     'lib/libc/include/wasm-wasi-musl/pthread.h': '21b1fd90de05919d0718109f16fa1408a0750dcf65f63cc661c506f07e8e1ca1',
     'lib/libc/include/generic-musl/threads.h': '402b75ff71dd5051ebf8744fe7e09a9e43740b9798e6c02701929c852972a2fc',
@@ -127,11 +129,12 @@ BARRIER_LIBC = {
 }
 
 
-def linked_defines(defines, *, timed_clock=False, time_response=False):
-    if type(timed_clock) is not bool or type(time_response) is not bool or (time_response and not timed_clock):
+def linked_defines(defines, *, timed_clock=False, time_response=False, time_symbols=TIME_SYMBOLS):
+    if (type(timed_clock) is not bool or type(time_response) is not bool or (time_response and not timed_clock)
+            or time_symbols not in (SELECT_TIME_SYMBOLS, TIME_SYMBOLS)):
         raise ValueError('c-threading-timed-clock-selection')
     base = (*TLS_SYMBOLS, *YIELD_SYMBOLS, *ONCE_SYMBOLS, *SYNC_SYMBOLS)
-    selected_time = TIME_SYMBOLS if time_response else LEGACY_TIME_SYMBOLS if timed_clock else ()
+    selected_time = time_symbols if time_response else LEGACY_TIME_SYMBOLS if timed_clock else ()
     reserved_symbols = (*base, *selected_time)
     reserved = {'LSF_C_LINKED_LIBC', 'LSF_C_TIMED_CLOCK', *reserved_symbols,
                 *('__lsf_c_' + name for name in reserved_symbols)}
@@ -194,11 +197,11 @@ def barrier_defines(defines):
 
 
 def timed_alias_response(sdk):
-    """Recognize one exact owned SDK file; absence preserves the legacy profile."""
+    """Recognize each published timed symbol mapping. Older SDKs carry the select mapping or no file."""
     path = sdk / 'runtime/timed-symbols.rsp'
     if not path.exists() and not path.is_symlink():
         return None
-    if read_file(path, 256) != TIME_RESPONSE:
+    if read_file(path, 256) not in (SELECT_TIME_RESPONSE, TIME_RESPONSE):
         raise ValueError('c-threading-timed-symbol-response-preimage')
     return path
 

@@ -492,7 +492,7 @@ pub(super) async fn run() {
     let addresses = address_literals(&f, &listener, &budget).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 11);
     println!("TYPESCRIPT_NODE_NET_ADDRESS_LITERALS {addresses}");
-    let terminal = terminal_write_budget(&f, &listener, &budget).await;
+    let terminal = terminal_write(&f, &listener, &budget, 10).await;
     assert_eq!(f.backend.resource_snapshot().stores_created, 12);
     println!("TYPESCRIPT_NODE_NET_TERMINAL_WRITE {terminal}");
     let read = read_exchange(&f, &listener, &budget, 11).await;
@@ -713,12 +713,13 @@ pub(super) async fn pipes() {
     let detached = read_exchange(&f, &listener, &budget, 16).await;
     let retained = read_exchange(&f, &listener, &budget, 17).await;
     let disposed = read_exchange(&f, &listener, &budget, 18).await;
-    assert_eq!(f.backend.resource_snapshot().stores_created, 5);
+    let graceful = terminal_write(&f, &listener, &budget, 19).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 6);
     f.streams.take().unwrap().shutdown().await;
     println!(
         "TYPESCRIPT_NODE_NET_PIPE {}",
         json!({"end":automatic_end,"detach":detached,"retained":retained,"disposed":disposed,
-            "limited":limited,"referenceProfile":reference})
+            "gracefulWrites":graceful,"limited":limited,"referenceProfile":reference})
     );
 }
 
@@ -769,13 +770,12 @@ async fn pipe_fuel_limit(
         panic!("lower-fuel pipe did not exhaust its request");
     };
     assert_eq!(error.code, PlatformErrorCode::ResourceExhausted);
-    assert!(error
-        .details
-        .iter()
-        .any(|d| d.kind == "activation.fuel-exhausted"
+    assert!(error.details.iter().any(|d| {
+        d.kind == "activation.fuel-exhausted"
             && d.fields
                 .get("dimension")
-                .is_some_and(|value| value == "cpu-fuel")));
+                .is_some_and(|value| value == "cpu-fuel")
+    }));
     assert_eq!(consumption.cpu_fuel, 1_000_000_000);
     assert_eq!(consumption.outbound_requests, 1);
     idle(f, name).await;
@@ -865,22 +865,40 @@ async fn read_exchange(
         "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,name)})
 }
 
-async fn terminal_write_budget(
+async fn terminal_write(
     f: &Fixture,
     listener: &TcpListener,
     budget: &latent_core::ResourceBudget,
+    mode: u32,
 ) -> Value {
-    let mut request = f.request("node-net-terminal-write-budget", 10);
+    let (name, expected, bytes): (_, _, &[u8]) = match mode {
+        10 => (
+            "node-net-terminal-write-budget",
+            "node-net:terminal-write-budget:pass",
+            b"",
+        ),
+        19 => (
+            "node-net-graceful-writes",
+            "node-net:graceful-writes:pass",
+            b"first-second",
+        ),
+        _ => unreachable!("unknown terminal write mode"),
+    };
+    let mut request = f.request(name, mode);
     request.target.contract = ContractId(CONTRACT.into());
     request.input =
-        serde_json::to_vec(&json!([10, listener.local_addr().unwrap().port()])).unwrap();
+        serde_json::to_vec(&json!([mode, listener.local_addr().unwrap().port()])).unwrap();
     request.budget = budget.clone();
     let invocation = f.manager.start(request).unwrap();
     let peer = async {
         let (mut socket, _) = listener.accept().await.unwrap();
+        let mut received = vec![0; bytes.len()];
+        socket.read_exact(&mut received).await.unwrap();
+        assert_eq!(received, bytes);
         eof(&mut socket).await;
+        received.len()
     };
-    let (receipt, ()) = tokio::time::timeout(
+    let (receipt, peer_bytes) = tokio::time::timeout(
         Duration::from_millis(budget.wall_time_limit_millis.unwrap()),
         async { tokio::join!(invocation, peer) },
     )
@@ -891,7 +909,7 @@ async fn terminal_write_budget(
     };
     assert_eq!(
         serde_json::from_slice::<Vec<String>>(&success.output).unwrap(),
-        ["node-net:terminal-write-budget:pass"]
+        [expected]
     );
     let used = success.consumption;
     assert_eq!(used.outbound_requests, 1);
@@ -906,10 +924,10 @@ async fn terminal_write_budget(
             .await
             .is_err()
     );
-    idle(f, "terminal-write-idle").await;
-    json!({"case":"node-net-terminal-write-budget","guestResult":"node-net:terminal-write-budget:pass",
-        "outboundRequests":used.outbound_requests,"peerConnections":1,"peerBytes":0,"cpuFuel":used.cpu_fuel,
-        "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,"terminal-write-post-root")})
+    idle(f, name).await;
+    json!({"case":name,"guestResult":expected,
+        "outboundRequests":used.outbound_requests,"peerConnections":1,"peerBytes":peer_bytes,"cpuFuel":used.cpu_fuel,
+        "peakMemoryBytes":used.peak_memory_bytes,"postRoot":sample(f,name)})
 }
 
 async fn address_literals(

@@ -35,6 +35,10 @@
           "wit/platform/network-nonblocking/**",
           "tools/fixtures/java-standard-socket/**",
           "tools/qualify_java_standard_socket.py",
+          "tools/sdk_resolution_cost.py",
+          "tools/sdk_client_residency.py",
+          "tools/sdk_network_residency.py",
+          "tools/phase3_resource_os.py",
           ".github/workflows/java-standard-socket.yml"
         ],
         "types": [

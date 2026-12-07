@@ -40,6 +40,10 @@ on:
       - 'tools/run_oci_registry_tests.py'
       - 'tools/rust_wasi_smtp_*.py'
       - 'tools/qualify_rust_wasi_smtp.py'
+      - 'tools/sdk_resolution_cost.py'
+      - 'tools/sdk_client_residency.py'
+      - 'tools/sdk_network_residency.py'
+      - 'tools/phase3_resource_os.py'
       - 'tools/fixtures/rust-lettre/**'
       - 'tools/rust_application_dependencies.py'
       - 'tools/dotnet_guest/internal_io.py'
@@ -282,6 +286,7 @@ jobs:
             ${{ runner.temp }}/rust-wasi-smtp/receipt.json
             ${{ runner.temp }}/rust-wasi-smtp/*/result.json
             ${{ runner.temp }}/rust-wasi-smtp/*/authoring/BUILD-*.json
+            ${{ runner.temp }}/rust-wasi-smtp/*/authoring/application-dependencies.json
             ${{ runner.temp }}/rust-wasi-smtp/*/authoring/rust-wasi-socket-composition.json
             ${{ runner.temp }}/rust-wasi-smtp/*/signed/controls/rust-smtp-*.json
             ${{ runner.temp }}/c-neon/qualification.json
@@ -294,6 +299,7 @@ jobs:
             ${{ runner.temp }}/c-hiredis/client-*/stock.json
             ${{ runner.temp }}/c-hiredis/client-*/node/*.json
             ${{ runner.temp }}/c-hiredis/client-*/authoring/BUILD-*.json
+            ${{ runner.temp }}/c-hiredis/client-*/authoring/application-dependencies.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/qualified.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/authoring/BUILD-*.json
             ${{ runner.temp }}/rust-standard-tcp/nonblocking/controls/rust-tcp-*.json

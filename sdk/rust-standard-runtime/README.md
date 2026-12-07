@@ -153,7 +153,10 @@ one connection and one close for each exchange.
 The optional `rust-wasi-p2-tcp-v1` profile uses the shipped Rust 1.97.1 `wasm32-wasip2` sysroot.
 The SDK records the original compiler output and checks the public component interfaces after
 internal composition. Policy binds the socket provider and composer digests to the dedicated
-`https://latent.dev/build/rust-wasi-socket-capsule/v1` build predicate.
+`https://latent.dev/build/rust-wasi-socket-capsule/v2` build predicate for new kits.
+The v2 provider observes a pending socket in intervals of up to ten seconds until the original
+WASI deadline or a readiness event. Previously prepared v1 kits retain their original provider
+digest and require the v1 predicate.
 
 Two independently captured Cargo libraries called the published lettre SMTP transport with a
 numeric destination. Each signed component matched four stock client and peer outcomes. In the
@@ -170,7 +173,8 @@ resolution. The random provider supplies the requested bytes or a secure 64-bit 
 under the selected operation, per-call and activation limits. WASI exposes infallible
 operations here. A refused secure request traps the invocation.
 
-Authorize the `rust-wasi-socket-wall-entropy-capsule/v1` build type independently.
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v2` build type for a freshly prepared
+wall-clock and entropy provider. Previously prepared v1 kits use their original builder policy.
 Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
 and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
 `u64-value`. Code that calls the WASI random byte-list operation also needs `bytes`.

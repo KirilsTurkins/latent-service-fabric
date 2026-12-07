@@ -1,6 +1,7 @@
 """One normal captured C project with explicit standard-clock selection."""
 import json
 from pathlib import Path
+import subprocess
 
 from tools import c_thread_runtime_fixture as original
 from tools.c_guest import standard_facilities
@@ -15,10 +16,22 @@ MODES = tuple('timed-' + name + suffix for name in (
     'sleep', 'mutex-timeout', 'mutex-notify', 'condition-notify', 'condition-timeout', 'condition-broadcast')
     for suffix in ('', '-c11'))
 SELECT_MODE = 'timed-select'
+CLOCK_SLEEPS = ('timed-clock-relative', 'timed-clock-absolute')
 READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
 RWLOCKS = ('timed-rwlock-shared-handoff', 'timed-rwlock-writer-handoff',
            'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout', 'timed-rwlock-expiry-before-writer')
+
+
+def stock_clock_sleeps(output: Path):
+    source = ROOT / 'tools/tests/fixtures/c-timed-deadline-source.posix.c'
+    binary = output / 'stock-clock-sleeps'
+    subprocess.run(['cc', '-std=c17', '-Wall', '-Wextra', '-Werror', source, '-o', binary],
+                   check=True, timeout=30)
+    observed = subprocess.check_output([binary], text=True, timeout=5).split()
+    if observed != ['monotonic-absolute', 'monotonic-relative', 'realtime-relative']:
+        raise ValueError('c-clock-sleep-posix-reference')
+    return observed
 
 
 def prepare(directory: Path) -> Path:
@@ -38,7 +51,7 @@ def observation(value, mode):
         if value != str(checksum):
             raise ValueError('c-mutex-mailbox-checksum')
         return {'rounds': 16, 'checksum': checksum, 'logicalWorkers': int(mode != 'scheduling-solo')}
-    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
+    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *CLOCK_SLEEPS, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
     if mode in READY_JOINS:
         limit = original.LIMITS['waits']
@@ -60,6 +73,12 @@ def observation(value, mode):
     if not (minimum <= timers <= original.LIMITS['timers'] and 2 <= waits <= original.LIMITS['waits']
             and 2 <= parked <= 3 and 0 < memory <= 32 * 1024 * 1024):
         raise ValueError('c-timed-real-owner-witness')
+    if mode in CLOCK_SLEEPS:
+        if timers != 1 or parked != 2:
+            raise ValueError('c-clock-sleep-original-owners')
+        return {'clock': 'CLOCK_MONOTONIC', 'absolute': mode == CLOCK_SLEEPS[1],
+                'timers': timers, 'waits': waits, 'parkedTasks': parked, 'nativeMemoryBytes': memory,
+                'siblingRanBeforeReturn': True}
     if mode in RWLOCKS:
         concurrent = mode == 'timed-rwlock-shared-handoff'
         two_waiters = concurrent or mode == 'timed-rwlock-expiry-before-writer'

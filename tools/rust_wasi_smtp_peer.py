@@ -26,7 +26,7 @@ EXPECTED = {'accepted': {'ok': '250'}, 'rejected': {'err': 'permanent error (550
             'lost': {'err': 'response error: incomplete response'}}
 
 
-def exchange(peers, disposition):
+def exchange(peers, disposition, *, gate=None):
     require(disposition in EXPECTED and select.select(peers, [], [], 10)[0] == [peers[0]],
             'rust-smtp-authorized-peer')
     connection, _ = peers[0].accept()
@@ -53,6 +53,8 @@ def exchange(peers, disposition):
             for line in ('Subject: ordinary client', '', '...message', '.'):
                 expect(line)
             if disposition == 'accepted':
+                if gate is not None:
+                    gate.hold_reply()
                 connection.sendall(b'250 enqueued\r\n')
         if disposition != 'lost':
             expect('QUIT')

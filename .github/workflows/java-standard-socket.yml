@@ -27,6 +27,10 @@ on:
       - 'wit/platform/network-nonblocking/**'
       - 'tools/fixtures/java-standard-socket/**'
       - 'tools/qualify_java_standard_socket.py'
+      - 'tools/sdk_resolution_cost.py'
+      - 'tools/sdk_client_residency.py'
+      - 'tools/sdk_network_residency.py'
+      - 'tools/phase3_resource_os.py'
       - '.github/workflows/java-standard-socket.yml'
   workflow_dispatch: {}
 permissions:
@@ -129,6 +133,8 @@ jobs:
             ${{ runner.temp }}/java-standard-socket/node/mail/*.json
             ${{ runner.temp }}/java-standard-socket/node/mail/gc/*.json
             ${{ runner.temp }}/java-standard-socket/node/mail-pressure/*.json
+            ${{ runner.temp }}/java-standard-socket/node/future-deadlines/*.json
+            ${{ runner.temp }}/java-standard-socket/future-authoring/BUILD-*.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/BUILD-*.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/java-socket-profile.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/application-dependencies.json

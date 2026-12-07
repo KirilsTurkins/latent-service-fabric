@@ -316,6 +316,9 @@ class CThreadingProfile(unittest.TestCase):
         self.assertLessEqual(len(materials)+1,64)
 
     def test_timed_clock_namespace_is_explicit_and_preserves_untimed_defines(self):
+        previous = threading.linked_defines(('clock_nanosleep=custom',), timed_clock=True,
+                                            time_response=True, time_symbols=threading.SELECT_TIME_SYMBOLS)
+        self.assertIn('clock_nanosleep=custom', previous)
         plain = threading.linked_defines(())
         self.assertNotIn('LSF_C_TIMED_CLOCK=1', plain)
         self.assertEqual(threading.linked_defines((), timed_clock=False), plain)
@@ -333,6 +336,7 @@ class CThreadingProfile(unittest.TestCase):
                 threading.linked_defines(('LSF_C_TIMED_CLOCK=1',), timed_clock=selected)
         for name in ('nanosleep', 'thrd_sleep', 'select', 'pselect',
                      '__lsf_c_nanosleep', '__lsf_c_thrd_sleep', '__lsf_c_select', '__lsf_c_pselect',
+                     'clock_nanosleep', '__lsf_c_clock_nanosleep',
                      '__imported_wasi_snapshot_preview1_poll_oneoff'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'compiler-owned'):
                 threading.linked_defines((name + '=foreign',), timed_clock=True, time_response=True)
@@ -342,8 +346,9 @@ class CThreadingProfile(unittest.TestCase):
             sdk = Path(directory) / 'sdk'; (sdk / 'runtime').mkdir(parents=True)
             self.assertIsNone(threading.timed_alias_response(sdk))
             response = sdk / 'runtime/timed-symbols.rsp'
-            response.write_bytes(threading.TIME_RESPONSE)
-            self.assertEqual(threading.timed_alias_response(sdk), response)
+            for content in (threading.SELECT_TIME_RESPONSE, threading.TIME_RESPONSE):
+                response.write_bytes(content)
+                self.assertEqual(threading.timed_alias_response(sdk), response)
             response.write_bytes(threading.TIME_RESPONSE + b'-Wl,--allow-undefined\n')
             with self.assertRaisesRegex(ValueError, 'response-preimage'):
                 threading.timed_alias_response(sdk)

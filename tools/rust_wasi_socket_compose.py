@@ -8,16 +8,18 @@ from types import SimpleNamespace
 from tools.build_observation import file_identity
 from tools.dotnet_guest import internal_io
 from tools.rust_capsule_project import checked_path, read_json, write_json
-from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, observe
+from tools.rust_wasi_socket import ORIGINAL_NUMERIC_RECIPE, PROFILE, TARGET, WASI, WASI_WALL_ENTROPY, build_type, observe
 
 # Historical installers are accepted only with the same authenticated component and composer.
 PREVIOUS_RECIPES = {
     PROFILE: {ORIGINAL_NUMERIC_RECIPE, 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
               'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8',
-              'sha256:0d4d78ce28017f1337e966e886883e407e4e7df10feed7a69bd9e29d0457cca8'},
+              'sha256:0d4d78ce28017f1337e966e886883e407e4e7df10feed7a69bd9e29d0457cca8',
+              'sha256:da56ee6d38baf0ffa26caf029ba8620b67a19ffe1b217a0a62184b057f3fec86'},
     WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
                         'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228',
-                        'sha256:8f8cd1e74ad86b268f2f4c00f39ec8fb5c5f7d028a517657007b615f3a6b1c36'},
+                        'sha256:8f8cd1e74ad86b268f2f4c00f39ec8fb5c5f7d028a517657007b615f3a6b1c36',
+                        'sha256:538a4b970c84b6a3c62ce0db107394f9691a3c30fb45151537582e315fc92b7b'},
 }
 
 TARGETS = {name.replace('@0.2.6', '@' + WASI): operations
@@ -59,10 +61,15 @@ class Runtime:
         self.check()
         self.sysroot = shipped_sysroot(self.rustc, self.commands)
 
+    @property
+    def build_type(self):
+        return build_type(self.profile, historical=self.receipt['recipeDigest'] in PREVIOUS_RECIPES[self.profile])
+
     def check(self):
-        expected = observe(self.path, profile=self.profile)
         recipe = self.receipt.get('recipeDigest')
-        if isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[self.profile]:
+        historical = isinstance(recipe, str) and recipe in PREVIOUS_RECIPES[self.profile]
+        expected = observe(self.path, profile=self.profile, historical=historical)
+        if historical:
             expected['recipeDigest'] = recipe
         if expected != self.receipt or read_json(self.path / 'INSTALL-COMPLETE.json') != self.receipt:
             raise ValueError('rust-wasi-socket-prepared-runtime-changed')

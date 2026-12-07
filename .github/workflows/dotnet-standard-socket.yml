@@ -29,6 +29,10 @@ on:
       - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
       - 'tools/qualify_dotnet_mailkit_host.py'
+      - 'tools/sdk_resolution_cost.py'
+      - 'tools/sdk_client_residency.py'
+      - 'tools/sdk_network_residency.py'
+      - 'tools/phase3_resource_os.py'
       - 'tools/dotnet_mailkit_message_peer.py'
       - 'wit/platform/network/**'
       - 'wit/platform/network-nonblocking/**'
@@ -61,6 +65,10 @@ on:
       - 'tools/dotnet_resource_runtime_node.py'
       - 'tools/dotnet_task_runtime_probe.py'
       - 'tools/qualify_dotnet_mailkit_host.py'
+      - 'tools/sdk_resolution_cost.py'
+      - 'tools/sdk_client_residency.py'
+      - 'tools/sdk_network_residency.py'
+      - 'tools/phase3_resource_os.py'
       - 'tools/dotnet_mailkit_message_peer.py'
       - 'wit/platform/network/**'
       - 'wit/platform/network-nonblocking/**'
@@ -176,6 +184,7 @@ jobs:
             ${{ runner.temp }}/dotnet-mailkit-host/examples-preparation.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json
+            ${{ runner.temp }}/dotnet-mailkit-host/authoring/application-dependencies.json
             ${{ runner.temp }}/dotnet-managed-socket/qualification.json
             ${{ runner.temp }}/dotnet-managed-socket/foreign-resource/capture.json
             ${{ runner.temp }}/dotnet-managed-socket/foreign-resource/authoring/BUILD-*.json

@@ -80,18 +80,23 @@ class ComponentTargetTests(unittest.TestCase):
         original = {**current, 'recipeDigest': socket_runtime.ORIGINAL_NUMERIC_RECIPE}
         def verify(profile, receipt, actual):
             kit = SimpleNamespace(path=self.root, profile=profile, receipt=receipt)
-            with patch.object(compose, 'observe', return_value=dict(actual)), patch.object(compose, 'read_json', return_value=receipt):
+            with patch.object(compose, 'observe', return_value=dict(actual)) as observe, patch.object(compose, 'read_json', return_value=receipt):
                 compose.Runtime.check(kit)
+            historical = receipt['recipeDigest'] in compose.PREVIOUS_RECIPES[profile]
+            observe.assert_called_once_with(self.root, profile=profile, historical=historical)
+            self.assertEqual(compose.Runtime.build_type.fget(kit), socket_runtime.build_type(profile, historical=historical))
         verify(runtime.WASI_TCP, current, current)
         verify(runtime.WASI_TCP, original, current)
         previous = {
             runtime.WASI_TCP: {socket_runtime.ORIGINAL_NUMERIC_RECIPE,
                 'sha256:e546be6c5f0b0957d2e28c32506b0d697fabb4b7fbcd1d66d7ce91ada110f52e',
                 'sha256:25a9baf6c9b090ebdea77f4f20619adf57a8b7dfbd35a152ceec075129a3feb8',
-                'sha256:0d4d78ce28017f1337e966e886883e407e4e7df10feed7a69bd9e29d0457cca8'},
+                'sha256:0d4d78ce28017f1337e966e886883e407e4e7df10feed7a69bd9e29d0457cca8',
+                'sha256:da56ee6d38baf0ffa26caf029ba8620b67a19ffe1b217a0a62184b057f3fec86'},
             runtime.WASI_WALL_ENTROPY: {'sha256:3e99c78b7a537e53065472f4df64c1afab801c22a3bec33cd20ebed2aabcd4b8',
                 'sha256:063c68310da022d4ab8ef40ac1a52d0c109d91b1daa7b899ebaeb7def09aa228',
-                'sha256:8f8cd1e74ad86b268f2f4c00f39ec8fb5c5f7d028a517657007b615f3a6b1c36'},
+                'sha256:8f8cd1e74ad86b268f2f4c00f39ec8fb5c5f7d028a517657007b615f3a6b1c36',
+                'sha256:538a4b970c84b6a3c62ce0db107394f9691a3c30fb45151537582e315fc92b7b'},
         }
         for profile, recipes in previous.items():
             selected = {**current, 'profile': profile, 'component': 'provider-' + profile}
