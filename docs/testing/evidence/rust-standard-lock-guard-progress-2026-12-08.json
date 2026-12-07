@@ -160,5 +160,16 @@
   "cleanNodeShutdown": true,
   "reapedNode": true,
   "originalBodyImage": "sha256:2a1d1686caec6a21f3b6d875a47eb1be5f93c8076cc98c19668d02411aae2b5f",
-  "originalCompilerGraph": "sha256:26e2ca51918caabdc71a824745050b828ec89ba9d48a9f520add81ee70a503a5"
+  "originalCompilerGraph": "sha256:26e2ca51918caabdc71a824745050b828ec89ba9d48a9f520add81ee70a503a5",
+  "workerHttp": {
+    "status": "passed",
+    "component": {
+      "sha256": "sha256:a847aa25e221b1d671838b1e09585e8eb5c8b668425ceb516aa8e1c5b95f81c0",
+      "bytes": 1683432
+    },
+    "acceptedPeerRequests": 4,
+    "actualSignedSiblingProgress": true,
+    "nodeReaped": true,
+    "cleanShutdown": true
+  }
 }

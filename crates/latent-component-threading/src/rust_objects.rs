@@ -2081,6 +2081,11 @@ pub struct RustSourceDerivationReceipt {
 
 #[cfg(rust_worker_u64_catalogue)]
 impl RustSourceDerivationReceipt {
+    pub(super) fn uses_guard_progress(&self) -> bool {
+        self.catalogue_body_digest == guard_catalogue::BODY_DIGEST
+    }
+
+    #[cfg(rust_worker_u64_catalogue)]
     pub(super) fn uses_idle_timer(&self) -> bool {
         self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
     }

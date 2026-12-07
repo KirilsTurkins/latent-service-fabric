@@ -23,7 +23,9 @@ waiters. The owned-thread runtime checks its published child records every 64
 guard releases. A private dependency alternated 32 mutex turns and 32 write-lock
 turns between two scoped threads. Its spin loops have no explicit yield. Stock
 Rust and the signed capsule returned the same result. All eight signed calls
-retired their physical owners. [Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
+retired their physical owners. A separate signed application used the same standard library
+with two default HTTP worker pools, completed four requests to a real peer, and shut down cleanly.
+[Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
 
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
