@@ -164,6 +164,8 @@ on:
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
+      - 'tools/qualify_stream_reachability.py'
+      - 'tools/stream_reachability_*.py'
       - 'tools/fixtures/typescript-nodemailer-mime/**'
       - 'tools/typescript_capsule.py'
       - 'tools/typescript*dependencies.py'
