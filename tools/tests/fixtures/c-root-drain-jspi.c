@@ -196,7 +196,10 @@ static void park(struct lsf_c_token value) {
     if(current()==&root && pause_park) { pause_park=0;test_park(); }
 }
 static void wake(struct lsf_c_token value) { require(value.id);++woken; }
+/* This control has no runnable-sibling scheduler. Unexpected dispatch fails the control. */
+#define lsf_c_thread_yield() (__builtin_trap(), 1u)
 #include "synchronization.c"
+#undef lsf_c_thread_yield
 int lsf_c_tls_finish(void) { ++tls_finished;return 0; }
 #include "c-root-drain-reference-body.h"
 

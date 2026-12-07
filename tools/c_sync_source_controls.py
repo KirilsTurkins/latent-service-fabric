@@ -195,7 +195,7 @@ def run(output, zig, node):
             '-Wl,--max-memory=4194304', '-I', output, '-I', runtime,
             ROOT / (FIXTURE + 'c'), '-o', output / 'reference.wasm'])
         stdout = command([node, '--max-old-space-size=64', ROOT / (FIXTURE + 'cjs'), output / 'reference.wasm'])
-        require(stdout == b'PASS:19 serialized production-source cases; no engine/ledger qualification\n',
+        require(stdout == b'PASS:20 serialized production-source cases; no engine/ledger qualification\n',
             'c-sync-exact-source-control-result')
         exports = ('__stack_pointer', 'setup', 'set_scenario', 'root_pointer', 'first_pointer',
             'second_pointer', 'start_root', 'start_first', 'start_second', 'read_flag',
