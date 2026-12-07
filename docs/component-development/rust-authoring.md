@@ -331,6 +331,8 @@ wall-clock and entropy provider to ship both profiles. Install the `wasm32-wasip
 in the toolkit's Rust 1.97.1 toolchain before assembly. The installed build reads
 `runtimeProfile` from the application's `capsule-project.json` and uses the matching
 bundled provider. Keep the same profile in the captured dependency lock.
+A newly generated TCP project requests one outbound operation. Increase the project
+limit when the application opens more connections in the same activation.
 
 The installed toolkit also carries the Rust project generator. From the extracted
 toolkit root, create a socket-ready application with its own Cargo and WIT inputs.
