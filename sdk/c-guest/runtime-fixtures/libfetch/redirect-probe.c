@@ -61,7 +61,7 @@ static const char *paired_files(struct url *url, const char *mode, bool *ok) {
     return abandon ? "first-abandoned-second-complete" : "second-then-first-complete";
 }
 
-static const char *request(struct url *url, const char *mode, bool *ok) {
+static const char *request(struct url *url, const char *mode, bool *ok, char body_hex[10]) {
     if (!strcmp(mode, "paired-read") || !strcmp(mode, "paired-abandon"))
         return paired_files(url, mode, ok);
     if (!strncmp(mode, "application-", sizeof("application-") - 1))
@@ -75,17 +75,22 @@ static const char *request(struct url *url, const char *mode, bool *ok) {
         }
     } else {
         FILE *file;
+        const bool report_body = !strcmp(mode, "body-hex");
         if (!strcmp(mode, "post")) file = fetchReqHTTP(url, "POST", flags, NULL, NULL);
         else if (!strcmp(mode, "post-framed"))
             file = fetchReqHTTP(url, "POST", flags, "application/octet-stream", "sdk-body");
-        else if (!strcmp(mode, "get") || !strcmp(mode, "get-A")) file = fetchGet(url, flags);
+        else if (report_body || !strcmp(mode, "get") || !strcmp(mode, "get-A")) file = fetchGet(url, flags);
         else return "unknown-mode";
         if (file) {
-            char bytes[3];
+            unsigned char bytes[3];
             size_t count = fread(bytes, 1, sizeof(bytes), file);
-            bool complete = count == 2 && !memcmp(bytes, "ok", 2) && feof(file) && !ferror(file);
+            bool complete = count == 2 && feof(file) && !ferror(file) && (report_body || !memcmp(bytes, "ok", 2));
             int closed = fclose(file);
             *ok = complete && closed == 0;
+            if (*ok && report_body) {
+                snprintf(body_hex, 10, "body:%02x%02x", (unsigned)bytes[0], (unsigned)bytes[1]);
+                return body_hex;
+            }
             return *ok ? "body:ok" : "incorrect-final-body";
         }
     }
@@ -114,7 +119,8 @@ bool exports_examples_libfetch_api_run(probe_string_t *input, probe_string_t *re
     char *original = strdup(url->doc);
     if (!original) { fetchFreeURL(url); probe_string_dup(error, "input-memory"); return false; }
     bool ok = false;
-    const char *message = request(url, text, &ok);
+    char body_hex[10];
+    const char *message = request(url, text, &ok, body_hex);
     if (strcmp(original, url->doc)) { ok = false; message = "original-url-changed"; }
     probe_string_dup(ok ? result : error, message);
     free(original);

@@ -34,7 +34,7 @@ def build_resource(output, native, repository, installed):
                                  native / 'package', repository, installed=installed)
 
 
-def configure(settings):
+def configure(settings, *, consumer_service='my-greeting'):
     require(len(settings['cells']) == 1 and settings['cells'][0]['capacity'] == 1
             and settings['cells'][0]['queueCapacity'] == 2, 'curl-recovery-original-cell')
     providers = settings['providers']
@@ -46,7 +46,7 @@ def configure(settings):
         providers['scalarAliases'].append({'source': activation['identity']['id'],
             **({'nativeThreadsOnly': True} if native else {}),
             'identity': {'tenant': 'foreign', 'service': 'foreign-runtime', 'id': name + '-foreign', 'epoch': 1}})
-        providers['bindings'].append({'name': name + '-foreign', 'tenant': 'foreign', 'consumerService': 'my-greeting',
+        providers['bindings'].append({'name': name + '-foreign', 'tenant': 'foreign', 'consumerService': consumer_service,
             'providerService': 'foreign-runtime', 'contract': capability, 'providerBinding': name + '-foreign-installed'})
 
 
