@@ -1,0 +1,24 @@
+# Signed socket programmes across six SDKs
+
+Run the report against one source commit using existing GitHub Actions run IDs. It reads the original job checkout, the digest of the artifact uploaded during that job attempt, the component build and the signed peer observations. It uses the GitHub CLI with read access to this repository. No compiler or node build runs during collection.
+
+| Guest | Installed client | Workflow | Observations selected from the original signed programme |
+| --- | --- | --- | --- |
+| C | hiredis | `c-stream-authority.yml` | Two outside library coordinates, a Redis ECHO reply, denied alternate port, fresh call and zero remaining stream owners |
+| Rust | lettre and socket2 | `c-stream-authority.yml` | Two independently captured projects, an accepted SMTP message, a denied connection, fresh delivery and zero remaining stream owners |
+| Go | go-smtp | `go-smtp-tls-runtime.yml` | Two outside modules, acknowledged delivery, a denied alternate with zero peer contacts, fresh delivery and clean shutdown |
+| Java | Eclipse Angus | `java-standard-socket.yml` | An ordinary mail socket reads its reply, a denied call makes zero contacts, a fresh socket succeeds and provider counters retire |
+| TypeScript | is-port-reachable | `typescript-guest.yml` | The published npm client reaches its granted endpoint, reports the alternate as unreachable and succeeds again after provider drain and restart |
+| .NET | MailKit | `dotnet-standard-socket.yml` | The client observes SMTP message acceptance, a refused alternate, disabled grants, independent recovery and zero remaining stream owners |
+
+Supply the C workflow once. When a Go pull-request run already selected the two outside modules, reuse it. For an explicit Go run, select profile `v7`, program `published` and `qualify-outside-smtp=true`. The TypeScript installed-node job uses the `qualify-stream-reachability=true` workflow dispatch input. Dispatch onto the branch at the commit under examination.
+
+```sh
+python tools/sdk_network_qualification.py --commit "$commit" \
+  --run "$c_and_rust_run" --run "$go_run" --run "$java_run" \
+  --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json
+```
+
+The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
+
+The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).
