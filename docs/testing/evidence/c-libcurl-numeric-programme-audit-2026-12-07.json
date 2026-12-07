@@ -1,0 +1,206 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "dc8b8690acdd34da3e66b4d42b6c7e21d24b90eb",
+  "component": {
+    "sha256": "sha256:55c9f5e399367469fa58a479a167c7c9eb3355c4a92d7aed61032c9eced00ff7",
+    "bytes": 831009
+  },
+  "hostedObservation": {
+    "job": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47724742020/job/146320258355",
+    "case": "joined-client-root",
+    "value": "curl-056/http-200/bytes-01/body-0/owner-1/prefix-1/spawn-A/child-1",
+    "originalJournalOccupancyRecorded": false
+  },
+  "singleJournalControl": {
+    "additionalOrdinaryGets": 39,
+    "before": 4076,
+    "after": 4088,
+    "nodeMetadataMaximumBytes": 8388608,
+    "value": [
+      {
+        "ok": "curl-043/http-000/bytes-00/body-0/owner-1/prefix-0/spawn-A/child-1"
+      }
+    ],
+    "outcomesObserved": [
+      "connect",
+      "ready"
+    ],
+    "reportDigest": "sha256:0b0afc8d7eb736d61452890a85c00c06efd6ab9fac4dd35f4c4e6fe043ad5138"
+  },
+  "independentlyFundedInstallations": [
+    {
+      "originalReportDigest": "sha256:2908e1cfba39b4f2ae612f27c7b5c78140b42c04c132a38143ef2c3533eefe3a",
+      "additionalOrdinaryGets": 0,
+      "installations": {
+        "requests": {
+          "publication": "publication:sha256:ce749b47eac6c1f90b56b624b24a2c3093854952c3b4e3ffc790cc2322926312",
+          "audit": {
+            "recordLimit": 4096,
+            "audit_retained_records": 1045,
+            "audit_reserved_records": 0,
+            "audit_retained_bytes": 2029434,
+            "audit_node_metadata_maximum_bytes": 8388608,
+            "audit_unavailable_events": 0,
+            "audit_unknown_outcomes": 0
+          },
+          "primaryCases": 23,
+          "foreignCases": 3,
+          "cleanShutdown": true
+        },
+        "callbacks": {
+          "publication": "publication:sha256:ce749b47eac6c1f90b56b624b24a2c3093854952c3b4e3ffc790cc2322926312",
+          "audit": {
+            "recordLimit": 4096,
+            "audit_retained_records": 1535,
+            "audit_reserved_records": 0,
+            "audit_retained_bytes": 2992644,
+            "audit_node_metadata_maximum_bytes": 8388608,
+            "audit_unavailable_events": 0,
+            "audit_unknown_outcomes": 0
+          },
+          "primaryCases": 27,
+          "foreignCases": 5,
+          "cleanShutdown": true
+        }
+      },
+      "heldResponseWorkers": {
+        "joined-client-root": {
+          "value": [
+            {
+              "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 1301,
+          "auditRecordsAfter": 1346
+        },
+        "pending-client-root": {
+          "value": [
+            {
+              "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 1354,
+          "auditRecordsAfter": 1400
+        },
+        "pending-client-error-root": {
+          "value": [
+            {
+              "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 1407,
+          "auditRecordsAfter": 1453
+        }
+      },
+      "alternateContacts": 0
+    },
+    {
+      "originalReportDigest": "sha256:c05287127f6927572f65ef5a64e80d207b7826231849901185943f78a0377ccd",
+      "additionalOrdinaryGets": 39,
+      "installations": {
+        "requests": {
+          "publication": "publication:sha256:ce749b47eac6c1f90b56b624b24a2c3093854952c3b4e3ffc790cc2322926312",
+          "audit": {
+            "recordLimit": 4096,
+            "audit_retained_records": 1044,
+            "audit_reserved_records": 0,
+            "audit_retained_bytes": 2027519,
+            "audit_node_metadata_maximum_bytes": 8388608,
+            "audit_unavailable_events": 0,
+            "audit_unknown_outcomes": 0
+          },
+          "primaryCases": 23,
+          "foreignCases": 3,
+          "cleanShutdown": true
+        },
+        "callbacks": {
+          "publication": "publication:sha256:ce749b47eac6c1f90b56b624b24a2c3093854952c3b4e3ffc790cc2322926312",
+          "audit": {
+            "recordLimit": 4096,
+            "audit_retained_records": 3147,
+            "audit_reserved_records": 0,
+            "audit_retained_bytes": 6118190,
+            "audit_node_metadata_maximum_bytes": 8388608,
+            "audit_unavailable_events": 0,
+            "audit_unknown_outcomes": 0
+          },
+          "primaryCases": 27,
+          "foreignCases": 5,
+          "cleanShutdown": true
+        }
+      },
+      "heldResponseWorkers": {
+        "joined-client-root": {
+          "value": [
+            {
+              "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 2902,
+          "auditRecordsAfter": 2950
+        },
+        "pending-client-root": {
+          "value": [
+            {
+              "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 2960,
+          "auditRecordsAfter": 3004
+        },
+        "pending-client-error-root": {
+          "value": [
+            {
+              "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+            }
+          ],
+          "originalCallbackPending": {
+            "connections": 1,
+            "owners": 1,
+            "deliveredReadBytes": 58,
+            "responseBodyPrefixBytes": 1,
+            "invocationPending": true
+          },
+          "auditRecordsBefore": 3015,
+          "auditRecordsAfter": 3059
+        }
+      },
+      "alternateContacts": 0
+    }
+  ]
+}
