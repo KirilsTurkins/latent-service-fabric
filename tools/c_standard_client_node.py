@@ -6,7 +6,6 @@ import select
 import socket
 import subprocess
 import tempfile
-from threading import Event
 import time
 
 from tools import c_thread_runtime_node, qualify_c_stream_authority as authority
@@ -19,50 +18,10 @@ from tools.phase2_operator_process import read_json, require, stopped_record, wr
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
 from tools.phase3_resource_os import Probe
+from tools.sdk_client_residency import ReplyGate, measured_read
 from tools.qualify_c_libcurl import stream_operator
 from tools.resource_tenant_node import require_denied_before_guest
-from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, finish_call, selected_revision, start_call
-
-
-class ReplyGate:
-    def __init__(self):
-        self.request_received = Event()
-        self.release = Event()
-
-    def hold_reply(self):
-        self.request_received.set()
-        require(self.release.wait(5), 'c-client-response-not-released')
-
-
-def process_metrics(probe):
-    sample = probe.sample()
-    require(sample['treeComplete'], 'c-client-process-tree')
-    keys = ('rssBytes', 'highWaterRssBytes', 'threads', 'handles', 'tcpConnections', 'processes')
-    return {key: sample['metrics'][key] for key in keys}
-
-
-def measured_read(client, target, argument, key, probe, gate):
-    before = process_metrics(probe)
-    process = start_call(client, target, 'greeting', 'greet', [argument], key)
-    try:
-        until = time.monotonic() + 4
-        while not process.owner.exited() and time.monotonic() < until:
-            if not gate.request_received.wait(0.01):
-                continue
-            usage = c_thread_runtime_node.usage(client, target, idle=False)['nodeUsage']
-            if (not usage['unavailable'] and int(usage['counters']['stream_pending_operations']) == 1
-                    and int(usage['counters']['stream_connections']) == 1):
-                held = process_metrics(probe)
-                gate.release.set()
-                result = finish_call(client, process)
-                return result, {'before': before, 'pendingRead': held, 'after': process_metrics(probe),
-                                'requestReceived': True, 'pendingOperations': 1, 'connections': 1,
-                                'waitingReads': usage.get('streamWaitingReads')}
-            time.sleep(0.01)
-        raise ValueError('c-client-original-pending-read-not-observed')
-    finally:
-        gate.release.set()
-        process.close()
+from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
 
 
 def signed(artifact, native, output, stock, *, name, mode_for, exchange, denied, writes_on_lost, measure_case):
@@ -174,5 +133,6 @@ def signed(artifact, native, output, stock, *, name, mode_for, exchange, denied,
         stopped = stopped_record(node)
         require(stopped['reaped'] and stopped['record']['clean'], f'{name}-clean-node-stop')
     return {'status': 'passed', 'component': component, 'cases': rows, 'publication': publication,
-            'preparation': preparation, 'unknownStreamOutcomes': audit['audit_unknown_outcomes'],
+            'preparation': preparation, 'nodeExecutable': probe.identity['executableSha256'],
+            'unknownStreamOutcomes': audit['audit_unknown_outcomes'],
             'alternateContacts': 0, 'cleanShutdown': True}

@@ -14,7 +14,7 @@ MESSAGES = {
 }
 
 
-def message_exchange(listener, case, host_name):
+def message_exchange(listener, case, host_name, *, gate=None):
     require(case in MESSAGES, 'mailkit-message-case')
     require(select.select([listener], [], [], 12)[0] == [listener], 'mailkit-message-contact')
     conn, _ = listener.accept()
@@ -51,6 +51,8 @@ def message_exchange(listener, case, host_name):
                     and message['From'].addresses[0].addr_spec == 'sender@example.test'
                     and message['To'].addresses[0].addr_spec == 'recipient@example.test'
                     and message.get_content() == '.first line\r\nsecond line\r\n', 'mailkit-message-identity')
+            if gate is not None:
+                gate.hold_reply()
             if case != 'reply-lost':
                 conn.sendall(b'554 not queued\r\n' if case == 'message-rejected' else b'250 queued sdk-1\r\n')
         if case in ('recipient-rejected', 'message-rejected'):

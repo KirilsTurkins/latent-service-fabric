@@ -15,7 +15,7 @@ class NetworkQualificationTests(unittest.TestCase):
         self.assertFalse(empty['complete'])
         self.assertEqual(len(empty['languages']), 6)
         self.assertEqual(empty['costCoverage'], {'installedClients': 0, 'componentBytes': 0, 'authoringSeconds': 0,
-                                                 'sourceResolution': 0, 'releasePreparation': 0})
+                                                 'sourceResolution': 0, 'nodeResidency': 0, 'releasePreparation': 0})
         self.assertEqual({row['status'] for row in empty['languages'].values()}, {'not-run'})
         failed = {'id': 42, 'path': '.github/workflows/c-stream-authority.yml', 'head_sha': commit,
                   'status': 'completed', 'conclusion': 'failure', 'repository': {'full_name': qualification.REPOSITORY},

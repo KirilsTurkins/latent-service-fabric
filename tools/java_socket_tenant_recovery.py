@@ -6,6 +6,7 @@ from tools.java_resource_runtime_node import _grant
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.rust_capsule_node import call
 from tools.socket_client_tenant_recovery import ResourceService
+from tools.sdk_client_residency import process_metrics
 from tools.stream_reachability_memory import COUNTERS
 
 
@@ -38,18 +39,6 @@ def primary_clocks(client, node, source, publication, target):
         target = _grant(client, node, source, publication, target, 'examples', capability=capability,
                         name=name, profile=profile, kind=kind, operations=operations, service='runtime-host')
     return target
-
-
-def process_metrics(probe):
-    observed = probe.sample(root_residency=True)
-    values = observed['metrics']
-    names = ('rssBytes', 'highWaterRssBytes', 'threads', 'handles', 'tcpConnections', 'processes')
-    require(observed['treeComplete'] and all(type(values[key]) is int for key in names)
-            and values['rssBytes'] > 0 and values['threads'] > 0, 'java-socket-observed-node-process-tree')
-    root = next(row for row in observed['processTree'] if row['processId'] == probe.pid)
-    return {**{key: values[key] for key in names}, 'node': observed['identity'],
-            'beganMonotonicNanos': observed['beganMonotonicNanos'],
-            'finishedMonotonicNanos': observed['finishedMonotonicNanos'], 'rootRollup': root['residency']}
 
 
 def provider_cost(usage):
