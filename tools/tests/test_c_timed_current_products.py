@@ -143,7 +143,7 @@ class CurrentTimedProducts(unittest.TestCase):
             authenticated = Path(directory) / 'authenticated'
             with patch.object(current, 'native_evidence', return_value=({'compiledSource': head}, proof, {})), \
                     patch.object(timed, 'materials', return_value={}), \
-                    patch.object(timed.timed, 'prepare', side_effect=ValueError('later-failure')):
+                    patch.object(timed.timed.mailbox, 'reference', side_effect=ValueError('later-failure')):
                 with self.assertRaises(ValueError):
                     timed._qualify(Path(directory) / 'native', authenticated, current=True)
             self.assertTrue(current.read_json(authenticated / 'FAILED.json')['nativeProductsCurrentSourceVerified'])
