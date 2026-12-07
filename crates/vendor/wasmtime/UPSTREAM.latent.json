@@ -1387,8 +1387,8 @@
     ],
     "postimages": {
       "Cargo.lock": {
-        "bytes": 29300,
-        "sha256": "ef05e76e3bca67ba2cf97e17d23e816b4cefb3f1a481eaf5dd9b2ce35b76bf52"
+        "bytes": 29318,
+        "sha256": "e5557e78d2005b582ace14ed176206e1e39fb56148e694662b3729b6ba274239"
       },
       "Cargo.toml": {
         "bytes": 3050,
