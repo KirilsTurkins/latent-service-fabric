@@ -128,6 +128,25 @@ vendor checksums, malformed metadata, safe relative paths, bounded inputs, norma
 CAS capture/materialization, replay from original CAS, current recipe binding,
 qualification-flag tampering, and false-green receipt/log substitutions.
 
+## Original objects from the idle-worker sysroot
+
+The normal SDK compiler built two independently captured applications against
+Rust 1.97.1, the selected standard library, futures-executor 0.3.31 and
+futures-timer 3.0.4. One application reused a timer worker across sequential
+deadlines. The other reset one of two simultaneous deadlines and dropped the
+other. Their linked cores differ. The unchanged libraries produced the same
+19 roots, 517 functions, 942 data definitions and 6,579 relocation records. All
+11 incoming references to the private runtime matched in each application.
+
+The optimizer inlined the public timer constructor and the PAL registration
+into one function. It takes the addresses of the original progress and release
+callbacks at byte offsets 1,228 and 1,234 and passes them to the original
+executor root registration. The native source inspector checks all original
+objects, both private table entries and that call. The earlier timer layout
+remains independently verifiable. The origin record identifies the compiler,
+sysroot, crate archives, application captures and both reconstructed linked
+cores. [Idle-worker catalogue provenance](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)
+
 ## Evidence limitations
 
 The native lifecycle controls import actual production timer, root, owner, waker,

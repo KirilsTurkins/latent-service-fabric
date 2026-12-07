@@ -1,12 +1,44 @@
 //! Match the optional timer sysroot against its complete original object graph.
-use super::timer_catalogue as records;
 use super::{
-    Original, Signature, SourceCatalogue, Target, bind_catalogue, relocation, source_role_index,
+    Node, Original, Signature, SourceCatalogue, Target, bind_catalogue, relocation,
+    source_role_index,
+};
+use super::{idle_timer_catalogue, timer_catalogue};
+
+const ROOTS: usize = 19;
+const CREATE: &str = "__lsf_rust_timer_create";
+
+struct TimerCatalogue {
+    source: SourceCatalogue,
+    origin_head: &'static str,
+    origin_recipe: &'static str,
+    body_digest: &'static str,
+    registration_owner: &'static str,
+}
+
+const ORIGINAL: TimerCatalogue = TimerCatalogue {
+    source: SourceCatalogue {
+        nodes: timer_catalogue::NODES,
+        bodies: timer_catalogue::BODIES,
+        roots: timer_catalogue::ROOTS,
+    },
+    origin_head: timer_catalogue::ORIGIN_HEAD,
+    origin_recipe: timer_catalogue::ORIGIN_RECIPE,
+    body_digest: timer_catalogue::BODY_DIGEST,
+    registration_owner: "lsf7runtime12timer_driver6create",
 };
 
-const NODES: usize = 1447;
-const ROOTS: usize = 19;
-const REFERENCES: usize = 6492;
+const IDLE_WORKER: TimerCatalogue = TimerCatalogue {
+    source: SourceCatalogue {
+        nodes: idle_timer_catalogue::NODES,
+        bodies: idle_timer_catalogue::BODIES,
+        roots: idle_timer_catalogue::ROOTS,
+    },
+    origin_head: idle_timer_catalogue::ORIGIN_HEAD,
+    origin_recipe: idle_timer_catalogue::ORIGIN_RECIPE,
+    body_digest: idle_timer_catalogue::BODY_DIGEST,
+    registration_owner: CREATE,
+};
 
 struct TimerRegistration {
     slot: u32,
@@ -23,12 +55,13 @@ struct TimerOriginal {
 
 fn registration(
     module: &Original<'_>,
-    bindings: &[u32; NODES],
+    nodes: &[Node],
+    bindings: &[u32],
     constructor: usize,
     role: &str,
     signature: Signature<'_>,
 ) -> Result<TimerRegistration, &'static str> {
-    let target = source_role_index(records::NODES, role)?;
+    let target = source_role_index(nodes, role)?;
     let function = bindings[target];
     if module.signature(function)? != signature
         || module
@@ -47,7 +80,7 @@ fn registration(
 
     // Only the original constructor materializes this callback address. Bind the
     // relocated slot to the actual linked function after proving the whole graph.
-    let mut uses = records::NODES.iter().enumerate().flat_map(|(owner, node)| {
+    let mut uses = nodes.iter().enumerate().flat_map(|(owner, node)| {
         node.references.iter().filter_map(move |reference| {
             matches!(&reference.target, Target::Definition(id) if *id as usize == target)
                 .then_some((owner, reference))
@@ -81,15 +114,30 @@ fn registration(
 /// runtime dispatch require their own independent proofs.
 fn verify_timer_original(input: &[u8]) -> Result<TimerOriginal, &'static str> {
     let module = Original::parse(input)?;
-    let source = SourceCatalogue {
-        nodes: records::NODES,
-        bodies: records::BODIES,
-        roots: records::ROOTS,
-    };
-    let bindings = bind_catalogue::<NODES, { REFERENCES + ROOTS }>(input, &module, &source, ROOTS)?;
-    let constructor = source_role_index(source.nodes, "lsf7runtime12timer_driver6create")?;
+    let create = module.export(CREATE, 0)?;
+    let size = module.body(create)?.len();
+    // Inlining changes the exported constructor from a short forwarding wrapper
+    // into the registration site. Size selects one finite graph to check. Every
+    // original body, node, relocation and private incoming use still has to bind.
+    let idle_create = source_role_index(IDLE_WORKER.source.nodes, CREATE)?;
+    if size == IDLE_WORKER.source.nodes[idle_create].size {
+        verify_registration::<1459, { 6579 + ROOTS }>(input, &module, &IDLE_WORKER)
+    } else {
+        verify_registration::<1447, { 6492 + ROOTS }>(input, &module, &ORIGINAL)
+    }
+}
+
+fn verify_registration<const NODES: usize, const QUEUE: usize>(
+    input: &[u8],
+    module: &Original<'_>,
+    catalogue: &TimerCatalogue,
+) -> Result<TimerOriginal, &'static str> {
+    let source = &catalogue.source;
+    let bindings = bind_catalogue::<NODES, QUEUE>(input, module, source, ROOTS)?;
+    let constructor = source_role_index(source.nodes, catalogue.registration_owner)?;
     let progress = registration(
-        &module,
+        module,
+        source.nodes,
         &bindings,
         constructor,
         "lsf7runtime12timer_driver8progress",
@@ -99,7 +147,8 @@ fn verify_timer_original(input: &[u8]) -> Result<TimerOriginal, &'static str> {
         },
     )?;
     let release = registration(
-        &module,
+        module,
+        source.nodes,
         &bindings,
         constructor,
         "lsf7runtime12timer_driver7release",
@@ -111,10 +160,22 @@ fn verify_timer_original(input: &[u8]) -> Result<TimerOriginal, &'static str> {
     if progress.slot == release.slot || progress.original_offset == release.original_offset {
         return Err("rust-timer-original-registration-alias");
     }
+    if catalogue.registration_owner == CREATE {
+        let register = source_role_index(source.nodes, "lsf7runtime13executor_root8register")?;
+        let feeds_register = source.nodes[constructor].references.windows(3).any(|site| {
+            site[0].offset == progress.original_offset
+                && site[1].offset == release.original_offset
+                && site[2].kind == 0
+                && matches!(site[2].target, Target::Definition(id) if id as usize == register)
+        });
+        if !feeds_register {
+            return Err("rust-timer-original-root-registration");
+        }
+    }
     Ok(TimerOriginal {
-        origin_head: records::ORIGIN_HEAD,
-        origin_recipe: records::ORIGIN_RECIPE,
-        body_digest: records::BODY_DIGEST,
+        origin_head: catalogue.origin_head,
+        origin_recipe: catalogue.origin_recipe,
+        body_digest: catalogue.body_digest,
         progress,
         release,
     })
@@ -175,6 +236,34 @@ mod tests {
             (1213, 1219)
         );
         assert_ne!(proof.progress.slot, proof.release.slot);
+    }
+
+    #[test]
+    fn idle_worker_uses_the_same_original_registration_in_independent_applications() {
+        let cases: &[(&[u8], &str)] = &[
+            (
+                include_bytes!("../rust_catalogue/timer-idle-v1/reused-worker.delta"),
+                "5c7b394e067905aac29e1da087ee054ddadb3cd2b9196a9e65b5f1c47d267393",
+            ),
+            (
+                include_bytes!("../rust_catalogue/timer-idle-v1/concurrent-deadlines.delta"),
+                "818ddb090ead6c5e695dc43571aed2258dd8756220bc9e9738fb1da9098b0b98",
+            ),
+        ];
+        for (delta, digest) in cases {
+            let original = crate::rust_original_delta::reconstruct(DELAY, delta).unwrap();
+            assert_eq!(source_digest(&original), *digest);
+            let proof = verify_timer_original(&original).unwrap();
+            assert_eq!(proof.body_digest, idle_timer_catalogue::BODY_DIGEST);
+            assert_eq!(
+                (
+                    proof.progress.original_offset,
+                    proof.release.original_offset
+                ),
+                (1228, 1234)
+            );
+            assert_ne!(proof.progress.slot, proof.release.slot);
+        }
     }
 
     #[test]

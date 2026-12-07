@@ -33,7 +33,6 @@ def registered_callbacks(manifest: dict, std_library: str) -> dict:
     """Locate both callback addresses at the registration site in the captured std archive."""
     nodes = manifest['nodes']
     library = std_library + '/'
-    owners = ('lsf7runtime12timer_driver6create', 'lsf7runtime14timer_platform8register')
     owner_id = None
     offsets = {}
     for role, suffix, results in (('progress', '8progress', [0x7f]), ('release', '7release', [])):
@@ -48,12 +47,27 @@ def registered_callbacks(manifest: dict, std_library: str) -> dict:
         graph.require(len(uses) == 1, 'rust-timer-original-driver-registration')
         owner, relocation = uses[0]
         graph.require(owner['kind'] == 0 and owner['object'].startswith(library)
-                      and owner['originalSymbol'].endswith(owners) and relocation['kind'] == 1
+                      and (owner['originalSymbol'].endswith('lsf7runtime12timer_driver6create')
+                           or owner['originalSymbol'] == '__lsf_rust_timer_create')
+                      and relocation['kind'] == 1
                       and (owner_id is None or owner_id == owner['id']),
                       'rust-timer-original-driver-registration')
         owner_id = owner['id']
         offsets[role] = relocation['offset']
     graph.require(len(set(offsets.values())) == 2, 'rust-timer-original-driver-registration')
+    if owner['originalSymbol'] == '__lsf_rust_timer_create':
+        # The optimized PAL inlines timer_platform::register into the exported
+        # constructor. Both callback addresses feed the immediately following
+        # call to the original executor_root::register in the same std archive.
+        register = [row['id'] for row in nodes if row['kind'] == 0 and row['object'].startswith(library)
+                    and row['originalSymbol'].endswith('lsf7runtime13executor_root8register')]
+        graph.require(len(register) == 1, 'rust-timer-original-root-registration')
+        refs = sorted(owner['references'], key=lambda row: row['offset'])
+        index = next(i for i, ref in enumerate(refs) if ref['offset'] == offsets['progress'])
+        graph.require(index + 2 < len(refs) and refs[index + 1]['offset'] == offsets['release']
+                      and refs[index + 2]['kind'] == 0
+                      and refs[index + 2]['referent'].get('node') == register[0],
+                      'rust-timer-original-root-registration')
     return offsets
 
 

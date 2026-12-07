@@ -84,19 +84,27 @@ class TimerProfile(unittest.TestCase):
 
         progress = node(1, 'std.rlib/driver', '12timer_driver8progress', [0x7f])
         release = node(2, 'std.rlib/driver', '12timer_driver7release')
-        for site in ('12timer_driver6create', '14timer_platform8register'):
+        register = node(5, 'std.rlib/root', '13executor_root8register')
+        for site in ('lsf7runtime12timer_driver6create', '__lsf_rust_timer_create'):
             owner = node(3, 'std.rlib/registration', site)
+            owner['originalSymbol'] = site
             first = {'kind': 1, 'offset': 17, 'referent': {'node': 1}}
             second = {'kind': 1, 'offset': 23, 'referent': {'node': 2}}
-            owner['references'] = [first, second]
-            manifest = {'nodes': [progress, release, owner]}
+            call = {'kind': 0, 'offset': 29, 'referent': {'node': 5}}
+            owner['references'] = [first, second, call]
+            manifest = {'nodes': [progress, release, owner, register]}
             with self.subTest(site=site):
                 self.assertEqual(registered_callbacks(manifest, 'std.rlib'), {'progress': 17, 'release': 23})
                 owner['references'] = [first]
                 other = {**owner, 'id': 4, 'references': [second]}
                 with self.assertRaisesRegex(ValueError, 'rust-timer-original-driver-registration'):
                     registered_callbacks({'nodes': [*manifest['nodes'], other]}, 'std.rlib')
-                owner['references'] = [first, second]
+                owner['references'] = [first, second, call]
+                if site == '__lsf_rust_timer_create':
+                    call['referent'] = {'node': 4}
+                    with self.assertRaisesRegex(ValueError, 'rust-timer-original-root-registration'):
+                        registered_callbacks(manifest, 'std.rlib')
+                    call['referent'] = {'node': 5}
                 owner['object'] = 'application.rlib/registration'
                 with self.assertRaisesRegex(ValueError, 'rust-timer-original-driver-registration'):
                     registered_callbacks(manifest, 'std.rlib')

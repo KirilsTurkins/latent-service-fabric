@@ -26,6 +26,10 @@ mod catalogue {
 #[path = "rust_catalogue/timer-v1/catalogue.rs"]
 mod timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[path = "rust_catalogue/timer-idle-v1/catalogue.rs"]
+mod idle_timer_catalogue;
+#[cfg(rust_worker_u64_catalogue)]
 #[path = "rust_objects/timer_original.rs"]
 mod timer_original;
 #[cfg(rust_worker_u64_catalogue)]
