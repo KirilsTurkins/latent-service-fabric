@@ -50,6 +50,20 @@ class DotnetAuthoringTests(unittest.TestCase):
     def files(self):
         return snapshot(create(self.root / "project", "greeting"))
 
+    def test_installed_generator_creates_a_managed_socket_project(self):
+        from tools.dev_tool_distribution import recipe
+
+        payload = self.root / 'toolkit'
+        recipe(payload, 'dotnet')
+        app = self.root / 'mail'
+        subprocess.run([sys.executable, '-I', '-B', str(payload / 'recipe/tools/dotnet_capsule.py'),
+                        'new', str(app), '--runtime-profile', runtime.MANAGED_SOCKET_PROFILE,
+                        '--guest-host-name', 'mailer.capsule.test'], cwd=self.root, check=True, capture_output=True)
+        project, _lock, _pins = validate(snapshot(app))
+        self.assertEqual(project['guestHostName'], 'mailer.capsule.test')
+        self.assertEqual(project['limits']['outboundRequests'], 1)
+        self.assertIn(runtime.ACTIVATION, (app / 'wit/world.wit').read_text())
+
     def test_http_managed_failure_observation_accepts_only_finite_unqualified_values(self):
         from tools.dotnet_standard_http_node import managed_failure
         for phase in ('entry', 'request-ready', 'send-begun', 'headers-ready', 'stream-ready',

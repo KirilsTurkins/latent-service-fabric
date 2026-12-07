@@ -176,6 +176,8 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
             names.update(engine_input_paths(profile))
         names.update(splicer_input.input_paths())
         names.update({"tools/dev_workflow/diagnostics.py", "wit/platform/activation-runtime/package.wit"})
+    if language == "dotnet":
+        names.update(dotnet_project.authoring_inputs(ROOT))
     if language == "java":
         names.update(java_capsule_project.authoring_inputs(ROOT))
         # Server builds already emit declarations. Ship their existing scoped
