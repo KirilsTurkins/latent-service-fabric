@@ -32,4 +32,22 @@ for (const [mode, label] of [[15, 'end'], [16, 'detach'], [17, 'retained'], [18,
   await new Promise(resolve => server.close(resolve));
   results[label] = {guestResult, acknowledgement, peerConnections};
 }
+const closingPeer = createServer();
+const listening = once(closingPeer, 'listening');
+closingPeer.listen(0, '127.0.0.1');
+await listening;
+let connections = 0;
+const wire = new Promise((resolve, reject) => {
+  closingPeer.on('connection', socket => {
+    ++connections;
+    const chunks = [];
+    socket.on('error', reject);
+    socket.on('data', chunk => chunks.push(chunk));
+    socket.once('end', () => resolve(Buffer.concat(chunks)));
+  });
+});
+const [guestResult, bytes] = await Promise.all([api.run(19, closingPeer.address().port), wire]);
+await new Promise(resolve => closingPeer.close(resolve));
+if (bytes.toString() !== 'first-second') throw new Error('Unexpected bytes before the graceful socket close');
+results.gracefulWrites = {guestResult, peerConnections: connections, peerBytes: bytes.length};
 console.log(JSON.stringify(results));

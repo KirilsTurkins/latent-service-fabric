@@ -120,7 +120,7 @@ for(const enabled of [false,true]) {
     def test_signed_socket_source_gate_requires_all_current_clean_controls(self):
         from tools.phase2_operator_process import WorkflowError
         from tools.typescript_guest.borrow_signed_controls import require_node_net_source_controls
-        complete = {'testsRun': 49, 'skipped': 0, 'failures': 0, 'errors': 0}
+        complete = {'testsRun': 51, 'skipped': 0, 'failures': 0, 'errors': 0}
         suite = unittest.defaultTestLoader.loadTestsFromName('tools.tests.test_typescript_node_net')
         self.assertEqual(suite.countTestCases(), complete['testsRun'])
         require_node_net_source_controls(complete)

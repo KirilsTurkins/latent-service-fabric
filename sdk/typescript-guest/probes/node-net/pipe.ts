@@ -82,10 +82,40 @@ async function retainSocket(port: number, dispose: boolean): Promise<string> {
   return 'node-net:iterator:retained';
 }
 
+function gracefulWrites(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const inactive = new Socket(), socket = new Socket({allowHalfOpen: true});
+    let inactiveClosed = false, activeClosed = false, order = '';
+    function complete(): void {
+      if (inactiveClosed && activeClosed) resolve('node-net:graceful-writes:pass');
+    }
+    inactive.on('error', reject);
+    inactive.once('close', () => {
+      if (!inactive.writableFinished || inactive.bytesWritten !== 0) throw new Error('node-net:inactive-finish');
+      inactiveClosed = true; complete();
+    });
+    inactive.destroySoon();
+    socket.on('error', reject);
+    socket.once('finish', () => { order += 'f'; });
+    socket.once('close', hadError => {
+      if (hadError || order !== 'abf' || !socket.writableFinished || socket.bytesWritten !== 12 || socket.writableLength)
+        throw new Error('node-net:graceful-wire-finish');
+      activeClosed = true; complete();
+    });
+    socket.connect(port, '127.0.0.1');
+    socket.cork();
+    socket.write('first-', error => { if (error) reject(error); else order += 'a'; });
+    socket.write('second', error => { if (error) reject(error); else order += 'b'; });
+    socket.destroySoon(); socket.destroySoon();
+    if (!socket.writableEnded || socket.writableCorked || socket.destroyed) throw new Error('node-net:graceful-start');
+  });
+}
+
 export const api = {
   run(mode: number, port: number): Promise<string> {
     if (mode === 15 || mode === 16) return pipeSocket(port, mode === 16);
     if (mode === 17 || mode === 18) return retainSocket(port, mode === 18);
+    if (mode === 19) return gracefulWrites(port);
     throw new Error('node-net:unknown-pipe-mode');
   },
 };

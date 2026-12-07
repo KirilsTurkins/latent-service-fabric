@@ -53,6 +53,7 @@ export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIter
   end(callback?: () => void): this;
   end(data: string | Uint8Array, callback?: () => void): this;
   end(data: string, encoding: BufferEncoding, callback?: () => void): this;
+  destroySoon(): void;
   destroy(error?: Error): this;
   cork(): void; uncork(): void;
   pipe<T extends SocketPipeDestination>(destination: T, options?: {end?: boolean}): T;
