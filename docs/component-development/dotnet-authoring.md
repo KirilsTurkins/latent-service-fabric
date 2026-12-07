@@ -133,7 +133,7 @@ managed socket application. Its project requests capacity for one connection. Th
 operator still supplies the destination grant. The public guest name is the one
 that ordinary libraries such as MailKit can advertise.
 
-```bash
+```sh
 sdk/bin/python -B recipe/tools/dotnet_capsule.py new "$LSF_DOTNET_PROJECTS/mail" \
   --runtime-profile dotnet-managed-tcp-v1 --guest-host-name client.capsule.test
 ```
