@@ -52,10 +52,6 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
         auth = [line.partition(b':')[2].strip() for line in lines[1:]
                 if line.partition(b':')[0].lower() == b'authorization']
         require(auth == ([b'SDK-Fixture'] if authorization else []), 'c-libcurl-authorization-scope')
-        if request_gate is not None:
-            received, release = request_gate
-            received.set()
-            require(release.wait(5), 'c-libcurl-root-peer-release')
         received_at = time.monotonic()
         length = len(payload) if declared_length is None else declared_length
         if not await_timeout:
@@ -63,7 +59,14 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
             redirect = b'Location: ' + location.encode('ascii') + b'\r\n' if location is not None else b''
             headers = (b'HTTP/1.1 ' + status_line + b'\r\nContent-Length: ' + str(length).encode('ascii')
                        + b'\r\n' + redirect + b'Connection: close\r\n\r\n')
-            if callback_refusal:
+            if request_gate is not None:
+                received, release = request_gate
+                connection.sendall(headers + payload[:1])
+                received.set()
+                require(release.wait(5), 'c-libcurl-root-peer-release')
+                connection.sendall(payload[1:])
+                connection.shutdown(socket.SHUT_WR)
+            elif callback_refusal:
                 # The client may abort as soon as its first body callback refuses.
                 connection.sendall(headers + payload)
             else:
@@ -88,7 +91,7 @@ def http_exchange(peers: list[socket.socket], *, status: int = 200, payload: byt
 
 def root_result(*, joined):
     admission = 'A/child-1' if joined else 'R/child-0'
-    return 'curl-000/http-200/bytes-04/body-1/owner-1/spawn-' + admission
+    return 'curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-' + admission
 
 
 def held_root_call(client, invocation, argument, activation, pool, peers):
@@ -100,10 +103,15 @@ def held_root_call(client, invocation, argument, activation, pool, peers):
         until = min(client.deadline, time.monotonic() + 4)
         while not received.wait(.01) and not process.owner.exited() and not incoming.done() and time.monotonic() < until:
             pass
-        if received.is_set():
+        while received.is_set() and not process.owner.exited() and time.monotonic() < until:
             node = c_thread_runtime_node.usage(client, invocation, idle=False)['nodeUsage']
-            held = {'connections': int(node['counters']['stream_connections']),
-                    'owners': int(node['counters']['stream_owners']), 'invocationPending': not process.owner.exited()}
+            counters = node['counters']
+            if int(counters['stream_live_delivered_read_bytes']) > 0:
+                held = {'connections': int(counters['stream_connections']), 'owners': int(counters['stream_owners']),
+                        'deliveredReadBytes': int(counters['stream_live_delivered_read_bytes']),
+                        'responseBodyPrefixBytes': 1, 'invocationPending': not process.owner.exited()}
+                break
+            time.sleep(.025)
         release.set()
         row = finish_call(client, process)
         wire = incoming.result(timeout=12)
