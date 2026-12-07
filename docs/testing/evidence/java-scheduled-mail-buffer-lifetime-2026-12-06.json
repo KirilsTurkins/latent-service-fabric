@@ -528,5 +528,84 @@
         ]
       }
     ]
+  },
+  "dedicatedAuditObservation": {
+    "observedOn": "2026-12-07",
+    "sourceCommit": "e185173f6487fdc3869131816c83be5a69b0b509",
+    "previousHostedJob": 146307565028,
+    "previousHostedArtifact": 16017574341,
+    "previousHostedGcSnapshot": {
+      "pages": 156,
+      "scanned": 3891,
+      "retainedFloor": 1,
+      "highWatermark": 3891,
+      "recordLimit": 4096
+    },
+    "programmeDeadlineSeconds": 400,
+    "managementControlLimit": 384,
+    "auditReceiptBytesLimit": 4194304,
+    "regressionSnapshotPages": 386,
+    "signedInstallations": [
+      {
+        "nodeResult": "sha256:ee906f79c09227b840735497c230277ad011e0de1bda6d36e7054025c594f816",
+        "component": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+        "primaryCalls": 14,
+        "independentTenantCalls": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "journal": {
+          "pages": 69,
+          "maximumPages": 4097,
+          "retainedBytes": 41615,
+          "controlAttempts": 124
+        },
+        "gcCase": {
+          "result": [
+            {
+              "ok": "queued-live/retired-cleared/262144/33423360"
+            }
+          ],
+          "originalSnapshot": {
+            "pages": 22,
+            "scanned": 577,
+            "retainedFloor": 1,
+            "highWatermark": 577,
+            "recordLimit": 4096
+          },
+          "cpuFuel": "45961479"
+        }
+      },
+      {
+        "nodeResult": "sha256:73731fbdbecd5a1180582fac26aa4052977dafa33a674301e8d9f3f87444762d",
+        "component": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+        "primaryCalls": 14,
+        "independentTenantCalls": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "journal": {
+          "pages": 73,
+          "maximumPages": 4097,
+          "retainedBytes": 44031,
+          "controlAttempts": 121
+        },
+        "gcCase": {
+          "result": [
+            {
+              "ok": "queued-live/retired-cleared/262144/33423360"
+            }
+          ],
+          "originalSnapshot": {
+            "pages": 23,
+            "scanned": 625,
+            "retainedFloor": 1,
+            "highWatermark": 625,
+            "recordLimit": 4096
+          },
+          "cpuFuel": "46014774"
+        }
+      }
+    ]
   }
 }
