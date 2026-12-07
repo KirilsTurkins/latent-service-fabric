@@ -208,6 +208,14 @@ the provider's Authorization header. The peer committed the body once. Libfetch
 reported the 307 redirect to the application and a subsequent GET succeeded.
 [Signed requests and owner measurements](../testing/evidence/c-libfetch-protected-request-framing-2026-12-06.json)
 
+Two ordinary `fetchGet` calls can keep separate response streams open in one
+invocation. Each needs its own outbound request grant. The caller can read the
+second binary body first, then read or close the first `FILE *`. With one
+request available, the second open reports `FETCH_MEMORY` and `ENOMEM`, and
+the first stream stays readable. Two held bodies used 41,116 broker buffer
+bytes in the signed fixture, compared with 20,558 for one held body.
+[Signed simultaneous response measurements](../testing/evidence/c-libfetch-concurrent-response-owners-2026-12-07.json)
+
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
 `FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
