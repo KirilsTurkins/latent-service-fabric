@@ -15,7 +15,7 @@ class NetworkQualificationTests(unittest.TestCase):
         self.assertFalse(empty['complete'])
         self.assertEqual(len(empty['languages']), 6)
         self.assertEqual(empty['costCoverage'], {'installedClients': 0, 'componentBytes': 0, 'authoringSeconds': 0,
-                                                 'releasePreparation': 0})
+                                                 'sourceResolution': 0, 'releasePreparation': 0})
         self.assertEqual({row['status'] for row in empty['languages'].values()}, {'not-run'})
         failed = {'id': 42, 'path': '.github/workflows/c-stream-authority.yml', 'head_sha': commit,
                   'status': 'completed', 'conclusion': 'failure', 'repository': {'full_name': qualification.REPOSITORY},
@@ -131,6 +131,60 @@ class NetworkQualificationTests(unittest.TestCase):
                 changed = dict(source, response=dict(source['response'], data=dict(selection, **{key: value})))
                 with self.assertRaisesRegex(ValueError, 'publication or lifecycle'):
                     cases.preparation(lambda *args: changed, 'first', component)
+
+    def test_resolved_graph_counts_each_selected_file_and_binds_the_actual_reviewed_inputs(self):
+        from pathlib import Path
+        import tempfile
+        from tools import application_dependencies, c_dependency_authoring, sdk_resolution_cost
+        from tools.rust_capsule_project import canonical
+
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            project, library, output, stage = (work / n for n in ('project', 'library', 'artifact', 'stage'))
+            for directory in (project, library, output, stage, project / 'src'):
+                directory.mkdir()
+            (project / 'src/main.c').write_bytes(b'int main(void) { return 0; }')
+            (project / 'sdk-lock.json').write_bytes(canonical({'formatVersion': 1, 'language': 'c',
+                                                              'reviewedCompiler': 'zig-0.16.0'}))
+            payload = b'int feature(void) { return 4; }'
+            (library / 'feature.c').write_bytes(payload)
+            (library / 'copy.c').write_bytes(payload)
+            dependency = {'id': 'outside/measured/1', 'role': 'application', 'format': 'directory',
+                          'mount': 'dependencies/measured', 'source': {'path': '../library'}, 'dependencies': [],
+                          'metadata': {'cSources': ['feature.c'], 'includeDirectories': ['.'], 'license': 'MIT'}}
+            c_dependency_authoring.edit(project, 'add', [dependency], [])
+            candidate = work / 'candidate.json'
+            selected, elapsed = sdk_resolution_cost.timed_resolve(c_dependency_authoring.resolve, project, candidate)
+            costs = sdk_resolution_cost.candidate_cost(candidate, elapsed)
+            self.assertEqual(costs['lockDigest'], selected['candidateDigest'])
+            self.assertEqual(costs['lockBytes'], candidate.stat().st_size)
+            self.assertEqual((costs['fileEntries'], costs['uniqueFiles']), (2, 1))
+            self.assertEqual((costs['selectedFileBytes'], costs['uniqueFileBytes']), (len(payload) * 2, len(payload)))
+            c_dependency_authoring.review(project, candidate, selected['candidateDigest'])
+            closure = application_dependencies.prepare(project, stage, output, 'c')
+            self.assertEqual((stage / 'dependencies/measured/copy.c').read_bytes(), payload)
+            component = 'sha256:' + '3' * 64
+            (output / 'BUILD-COMPLETE.json').write_bytes(canonical({'packageAssembled': True, 'componentDigest': component}))
+            measured = sdk_resolution_cost.installed_cost(output, costs)
+            self.assertEqual(measured['inputIdentity'], closure.identity)
+            self.assertEqual(measured['captureReceiptDigest'], qualification.sha((output / 'application-dependencies.json').read_bytes()))
+            def read_capture(name, expected):
+                self.assertEqual(name, 'artifact/application-dependencies.json')
+                data = (output / 'application-dependencies.json').read_bytes()
+                self.assertEqual(expected, qualification.sha(data))
+                return json.loads(data)
+            def replay(result, language='c', lock=None):
+                return cases.source_resolution(read_capture, 'artifact', result, language, component, lock)
+            self.assertEqual(replay({'sourceResolution': measured})['elapsedNanos'], elapsed)
+            with self.assertRaisesRegex(ValueError, 'selected input files'):
+                replay({'sourceResolution': dict(measured, fileEntries=1)})
+            with self.assertRaisesRegex(ValueError, 'assembled dependency inputs'):
+                sdk_resolution_cost.installed_cost(output, dict(costs, uniqueFileBytes=len(payload) + 1))
+            with self.assertRaisesRegex(ValueError, 'reviewed dependency lock'):
+                replay({'sourceResolution': measured}, lock='sha256:' + '4' * 64)
+            with self.assertRaisesRegex(ValueError, 'another component'):
+                replay({'sourceResolution': measured}, 'rust')
+            self.assertIsNone(replay({}))
 
     def test_build_costs_preserve_absent_measurements_and_reject_invalid_values(self):
         self.assertEqual(cases.build_costs(None, 0), {'componentBytes': None, 'authoringSeconds': 0})

@@ -21,6 +21,7 @@ if __package__ in ('', None):
 
 from tools import dotnet_dependency_authoring, dotnet_managed_socket_workload as managed_socket
 from tools import dotnet_socket_tenant_recovery as recovery
+from tools.sdk_resolution_cost import candidate_cost, installed_cost, timed_resolve
 from tools.build_observation import build_environment
 from tools.build_process_signals import owned_cancellation
 from tools.c_thread_runtime_node import usage
@@ -63,7 +64,7 @@ def acquire(feed, packages):
         (feed / name).write_bytes(raw)
 
 
-def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
+def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution_output=None):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
@@ -106,13 +107,15 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     compiler.check_unchanged()
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
     candidate = work / 'mailkit-candidate.json'
-    lock = resolve(app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
+    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
         {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
     require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
                          for name in ('mailkit', 'mimekit.core')} and not lock['transformations'], 'mailkit-immutable-closure')
     dotnet_dependency_authoring.review(app, candidate, digest(read_file(candidate)))
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
+    if resolution_output is not None:
+        write_json(resolution_output, candidate_cost(candidate, elapsed))
     return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
 
 
@@ -377,13 +380,16 @@ def main():
     output = fresh(args.output)
     with tempfile.TemporaryDirectory(prefix='lsf-published-mailkit-') as tmp:
         profile = MANAGED_SOCKET_PROFILE if args.managed else SOCKET_PROFILE
-        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages, runtime_profile=profile)
+        resolution = Path(tmp) / 'source-resolution.json'
+        app, dotnet, binary, packages = prepare(Path(tmp), args.tools, args.packages, runtime_profile=profile,
+                                               resolution_output=resolution)
         stock = (managed_socket.reference(dotnet, binary, NAME, exchange) if args.managed else
                  stock_exchange(dotnet, binary))
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                          'https://github.com/KirilsTurkins/latent-service-fabric', tools=args.tools, offline=True)
         secondary = recovery.build_resource(output / 'foreign-resource', args.tools, args.native) if args.managed else None
         result = run(artifact, args.native, output, stock, managed=args.managed, recovery_artifact=secondary)
+        result['sourceResolution'] = installed_cost(artifact, read_json(resolution))
     write_json(output / 'qualification.json', dict(result, packages=packages, stock=stock))
     print(f'Passed {profile} stock and signed workload, grant lifecycle and physical owner cleanup.')
 

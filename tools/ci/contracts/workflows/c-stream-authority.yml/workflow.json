@@ -48,6 +48,7 @@
           "tools/run_oci_registry_tests.py",
           "tools/rust_wasi_smtp_*.py",
           "tools/qualify_rust_wasi_smtp.py",
+          "tools/sdk_resolution_cost.py",
           "tools/fixtures/rust-lettre/**",
           "tools/rust_application_dependencies.py",
           "tools/dotnet_guest/internal_io.py",

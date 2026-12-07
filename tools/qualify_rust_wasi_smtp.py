@@ -10,6 +10,7 @@ if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import cargo_native_authoring, rust_application_dependencies, rust_capsule_build, rust_dependency_authoring
+from tools.sdk_resolution_cost import candidate_cost, installed_cost, timed_resolve
 from tools.application_dependency_store import Store
 from tools.embedded_resource_fixture import capture
 from tools.dotnet_guest import composer
@@ -88,7 +89,7 @@ def application(work: Path, cargo: Path, *, trust: Path | None = None):
     require(locked.count(b'LSF_OUTSIDE_CRATE') == 2, 'rust-smtp-locked-outside-coordinate')
     (app / 'Cargo.lock').write_bytes(locked.replace(b'LSF_OUTSIDE_CRATE', name.encode()))
     candidate = work / 'reviewed-dependency-graph.json'
-    graph = rust_application_dependencies.resolve(app, candidate, cargo=cargo)
+    graph, elapsed = timed_resolve(rust_application_dependencies.resolve, app, candidate, cargo=cargo)
     rows = {r['metadata'].get('package'): r for r in graph['artifacts'] if r['metadata'].get('package') in registry}
     require({key: (r['metadata']['version'], r['metadata']['vendorChecksum']['package']) for key, r in rows.items()}
             == registry and graph['selection']['runtimeProfile'] == runtime and graph['selection']['target'] == 'wasm32-wasip2',
@@ -100,7 +101,8 @@ def application(work: Path, cargo: Path, *, trust: Path | None = None):
     original = next(row for row in json.loads(objects.get(**entry['original'])) if row['path'] == 'src/lib.rs')
     require(objects.get(original['digest'], original['size']) == read_file(fixture / 'lib.rs'), 'rust-smtp-outside-source')
     selection = {'package': name, 'originalSource': original['digest'], 'artifact': entry['id'],
-                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': registry}
+                 'candidateDigest': candidate_digest, 'artifactCount': len(graph['artifacts']), 'registry': registry,
+                 'sourceResolution': candidate_cost(candidate, elapsed)}
     return app, outside, graph, selection
 
 
@@ -180,6 +182,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
                                 diagnostics=destination / 'stock-commands')
                 outside.rename(work / 'retained-library')
                 artifact = build(app, graph, destination, native, rust_bin, runtime, wasi_sdk=wasi_sdk)
+                selection['sourceResolution'] = installed_cost(artifact, selection['sourceResolution'])
                 require(not outside.exists(), 'rust-smtp-captured-outside-directory')
                 proper = read_json(artifact / 'build-observation.json')
                 require(proper['buildType'] == build_type

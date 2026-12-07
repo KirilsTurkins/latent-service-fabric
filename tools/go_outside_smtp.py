@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 
+from tools.sdk_resolution_cost import timed_resolve
 from tools.go_application_dependencies import module_path, resolve
 from tools.go_dependency_authoring import review
 from tools.go_native_authoring import create_lock, edit
@@ -33,7 +34,7 @@ def capture(project: Path, candidate: Path, module: str, original: dict[str, byt
         (library / 'mail.go').write_bytes(original['main.go'])
         edit(project, 'add', identity=module, version='v0.0.0', local=library, go=go)
         create_lock(project, go=go, reviewed_downloads=reviewed_downloads)
-        captured = resolve(project, candidate, go=go, reviewed_downloads=reviewed_downloads)
+        captured, elapsed = timed_resolve(resolve, project, candidate, go=go, reviewed_downloads=reviewed_downloads)
         review(project, candidate, digest(candidate.read_bytes()))
         modules = [a for a in captured['artifacts'] if a['metadata'].get('module') == module
                    and a['metadata'].get('assetType') == 'local-module']
@@ -44,6 +45,7 @@ def capture(project: Path, candidate: Path, module: str, original: dict[str, byt
             raise ValueError('outside-Go-SMTP-captured-source')
     if library.exists():
         raise ValueError('outside-Go-SMTP-input-retained-before-build')
-    return captured, {'module': module, 'version': 'v0.0.0', 'artifact': modules[0]['id'],
-                      'sourceDigest': files['mail.go'], 'moduleManifestDigest': files['go.mod'],
-                      'entrySourceDigest': digest(entry), 'originalDirectoryRemovedBeforeBuild': True}
+    outside = {'module': module, 'version': 'v0.0.0', 'artifact': modules[0]['id'],
+               'sourceDigest': files['mail.go'], 'moduleManifestDigest': files['go.mod'],
+               'entrySourceDigest': digest(entry), 'originalDirectoryRemovedBeforeBuild': True}
+    return captured, outside, elapsed

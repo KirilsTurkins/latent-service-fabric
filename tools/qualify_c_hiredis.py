@@ -9,6 +9,7 @@ if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import c_capsule_build, c_hiredis_fixture as fixture, c_hiredis_node, c_hiredis_peer
+from tools.sdk_resolution_cost import installed_cost
 from tools.phase2_operator_process import require, write_json
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import fresh
@@ -33,6 +34,7 @@ def run(archive, native, installed, output):
         write_json(directory / 'stock.json', stock)
         artifact = c_capsule_build.build(app, directory / 'authoring', native / 'capsule_contracts',
                                          native / 'package', SOURCE, installed=installed)
+        captured['sourceResolution'] = installed_cost(artifact, captured['sourceResolution'])
         signed = c_hiredis_node.signed(artifact, native, fresh(directory / 'node'), tag, stock)
         row = {'release': release, 'captured': captured, 'stockBinary': file_identity(binary),
                'stock': stock, 'signed': signed}
