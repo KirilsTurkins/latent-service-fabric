@@ -20,6 +20,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--name")
     new.add_argument("--runtime-profile", choices=ACTIVATION_PROFILES,
                      help="Record the Java activation profile for source and installed builds")
+    new.add_argument("--managed-heap-bytes", type=int, help="Limit the TeaVM managed heap in whole MiB within the invocation memory budget")
     new.add_argument("--socket-addresses", choices=SOCKET_ADDRESSES,
                      help="Declare standard TCP socket imports and select the fiber I/O runtime")
     new.add_argument("--event-profile", help="Exact observed event idempotency profile for the transaction template")
@@ -172,7 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.command == "new":
             result = create(args.directory, args.template, args.name, event_profile=args.event_profile,
-                            runtime_profile=args.runtime_profile, socket_addresses=args.socket_addresses)
+                            runtime_profile=args.runtime_profile, socket_addresses=args.socket_addresses,
+                            managed_heap_bytes=args.managed_heap_bytes)
         elif args.command == "new-server":
             from tools.java_server_project import create_server
             result = create_server(args.directory, args.name)
