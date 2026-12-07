@@ -23,6 +23,30 @@ COST_CASES = {'cost-local-first': [], 'cost-local-repeat': [], 'cost-direct': CO
               'cost-scheduled': COST_WIRE, 'cost-gc-scheduled': COST_WIRE}
 
 
+def managed_heap_observation(result, *, verify_capture=False):
+    witness, separator, measurements = result.partition('|')
+    fields = measurements.split('/')
+    require(witness == cost_value('cost-gc-scheduled') and separator and len(fields) == 9
+            and all(value.isascii() and value.isdecimal() and len(value) <= 19 for value in fields),
+            'java-managed-heap-measurements')
+    maximum, *sizes = map(int, fields)
+    phases = ('beforeAllocation', 'afterAllocation', 'queuedAfterCollection', 'retiredAfterCollection')
+    samples = dict(zip(phases, ({'totalBytes': total, 'freeBytes': free}
+                                for total, free in zip(sizes[::2], sizes[1::2])), strict=True))
+    require(0 < maximum < 2**63 and all(0 <= point['freeBytes'] <= point['totalBytes'] <= maximum
+            and point['totalBytes'] > 0 for point in samples.values()), 'java-managed-heap-ranges')
+    if verify_capture:
+        # The collector can grow or shrink its active heap between samples.
+        used = {name: point['totalBytes'] - point['freeBytes'] for name, point in samples.items()}
+        payload = 256 * 1024
+        require(maximum == 4 * 1024 * 1024 and all(point['totalBytes'] >= 1024 * 1024 for point in samples.values()),
+                'java-managed-heap-profile')
+        require(used['afterAllocation'] - used['beforeAllocation'] >= payload
+                and used['queuedAfterCollection'] >= payload > used['retiredAfterCollection'],
+                'java-managed-heap-original-buffer-allocation')
+    return {'maximumBytes': maximum, 'samples': samples}
+
+
 def cost_value(mode):
     return 'queued-live/retired-cleared/262144/33423360' if mode == 'cost-gc-scheduled' else COST_VALUE
 
