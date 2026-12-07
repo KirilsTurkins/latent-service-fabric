@@ -8,6 +8,8 @@ from tools.rust_capsule_project import ROOT, read_file
 # selected clock overlay. The diagnostic inserts only its two original blocks.
 BASE_SHA256='059e6cbe3745de72102dbde6ab2fedf3b8de840359759fb87a6b6b33f36192f9'
 TIMED_BASE_SHA256='952ea08c07bee537511a0746c572367879029e2c2576a65b43af00b764453edc'
+# The two new branches are compiled only by the separately captured mailbox application.
+MAILBOX_BASE_SHA256='f84d8528e7a74ba81a4f61532644c4ec3f669f2dd6f9fae9656dd0446b1128f7'
 MODES=('application-error','minimal-c11','minimal-pthread','c11','pthread')
 FUNCTIONS=b"""
 /* Diagnostic-only child bodies: no TLS/key/errno/self-join/observe assertions.
@@ -58,7 +60,7 @@ CASES=b"""
 """
 
 def selected_source(raw):
-    if type(raw) is not bytes or hashlib.sha256(raw).hexdigest() not in (BASE_SHA256,TIMED_BASE_SHA256):
+    if type(raw) is not bytes or hashlib.sha256(raw).hexdigest() not in (BASE_SHA256,TIMED_BASE_SHA256,MAILBOX_BASE_SHA256):
         raise ValueError('c-minimal-original-main-preimage')
     first=b'static int c11_worker(void *argument) { return (int)(uintptr_t)worker(argument); }\n'
     second=b'    unsigned children = 1;\n'

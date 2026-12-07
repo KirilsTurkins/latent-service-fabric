@@ -361,6 +361,20 @@ class CThreadMinimal(unittest.TestCase):
   for altered in (raw+b'\n',raw.replace(b'requested_offset > 0 &&\n',b'requested_offset >= 0 &&\n'),raw.replace(b'actual_offset < (uint64_t)partial_length',b'actual_offset <= (uint64_t)partial_length')):
    with self.assertRaisesRegex(AssertionError,'libfetch-host-boundary-exact-source'):
     before_unsolicited_partial(altered)
+ def test_mailbox_variant_preserves_the_original_application_outside_its_two_optional_blocks(self):
+  import hashlib
+  import re
+  raw = (ROOT / (original.FIXTURE + 'main.c')).read_bytes()
+  self.assertEqual(hashlib.sha256(raw).hexdigest(), selected.MAILBOX_BASE_SHA256)
+  include = b'#if defined(QUALIFY_MAILBOX_EXCHANGE)\n#include "session.h"\n#endif\n\n'
+  self.assertEqual(raw.count(include), 1)
+  legacy, count = re.subn(rb'(?ms)^#if defined\(QUALIFY_MAILBOX_EXCHANGE\)\n.*?^#endif\n',
+                          b'', raw.replace(include, b'', 1))
+  self.assertEqual(count, 1)
+  self.assertEqual(hashlib.sha256(legacy).hexdigest(), selected.TIMED_BASE_SHA256)
+  self.assertEqual(selected.selected_source(legacy).replace(selected.FUNCTIONS, b'', 1)
+                   .replace(selected.CASES, b'', 1), legacy)
+
  def test_minimal_overlay_preserves_every_original_byte_and_full_standard_lifecycle_calls(self):
   raw=(ROOT/(original.FIXTURE+'main.c')).read_bytes();derived=selected.selected_source(raw)
   self.assertEqual(derived.replace(selected.FUNCTIONS,b'',1).replace(selected.CASES,b'',1),raw)
