@@ -27,12 +27,37 @@ COST_CASES = {'cost-local-first': [], 'cost-local-repeat': [], 'cost-direct': CO
               'cost-scheduled': COST_WIRE, 'cost-gc-scheduled': COST_WIRE}
 
 
+def managed_heap_observation(result, *, verify_capture=False):
+    witness, separator, measurements = result.partition('|')
+    fields = measurements.split('/')
+    require(witness == cost_value('cost-gc-scheduled') and separator and len(fields) == 9
+            and all(value.isascii() and value.isdecimal() and len(value) <= 19 for value in fields),
+            'java-managed-heap-measurements')
+    maximum, *sizes = map(int, fields)
+    phases = ('beforeAllocation', 'afterAllocation', 'queuedAfterCollection', 'retiredAfterCollection')
+    samples = dict(zip(phases, ({'totalBytes': total, 'freeBytes': free}
+                                for total, free in zip(sizes[::2], sizes[1::2])), strict=True))
+    require(0 < maximum < 2**63 and all(0 <= point['freeBytes'] <= point['totalBytes'] <= maximum
+            and point['totalBytes'] > 0 for point in samples.values()), 'java-managed-heap-ranges')
+    if verify_capture:
+        # The collector can grow or shrink its active heap between samples.
+        used = {name: point['totalBytes'] - point['freeBytes'] for name, point in samples.items()}
+        payload = 256 * 1024
+        require(maximum == 4 * 1024 * 1024 and all(point['totalBytes'] >= 1024 * 1024 for point in samples.values()),
+                'java-managed-heap-profile')
+        require(used['afterAllocation'] - used['beforeAllocation'] >= payload
+                and used['queuedAfterCollection'] >= payload > used['retiredAfterCollection'],
+                'java-managed-heap-original-buffer-allocation')
+    return {'maximumBytes': maximum, 'samples': samples}
+
+
 def cost_value(mode):
     return 'queued-live/retired-cleared/262144/33423360' if mode == 'cost-gc-scheduled' else COST_VALUE
 
 
 def project(directory: Path, *, named=False, published_mail=False, future_deadlines=False) -> Path:
-    app = create(directory, 'greeting')
+    addresses = 'publication-scoped-named-ipv4' if named else 'numeric-ipv4'
+    app = create(directory, 'greeting', socket_addresses=addresses)
     mail = APPLICATION.parent.with_name('java-angus-socket')
     target = app / 'src/dev/latent/app'
     if future_deadlines:
@@ -48,30 +73,11 @@ def project(directory: Path, *, named=False, published_mail=False, future_deadli
             shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
     world = app / 'wit/world.wit'
-    original = world.read_text(encoding='utf-8')
-    require(original.count('world service {') == original.count('greet: func(') == 1,
-            'java-socket-ordinary-template')
-    imports = ('world service {\n    import latent:runtime/activation@0.1.0;'
-               '\n    import latent:network/streams@0.1.0;')
-    packages = ['activation-runtime', 'network']
-    if named:
-        imports += ('\n    import latent:network-nonblocking/streams@0.2.0;'
-                    '\n    import latent:network-named-ipv4/addresses@0.1.0;')
-        packages.extend(('network-nonblocking', 'network-named-ipv4'))
-    world.write_bytes(original.replace('world service {', imports).replace('greet: func(', 'greet: async func(').encode())
-    for name in packages:
-        target = app / 'wit/deps' / name / 'package.wit'
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(app / 'vendor/lsf/wit/platform' / name / 'package.wit', target)
     lock = app / 'sdk-lock.json'
     selection = read_json(lock)
     selection['template'] = {'name': 'java-standard-socket', 'sourceDigest': digest(source),
                              'witDigest': digest(world.read_bytes())}
     lock.write_bytes(canonical(selection) + b'\n')
-    capsule = app / 'capsule-project.json'
-    settings = read_json(capsule)
-    settings['limits']['outboundRequests'] = 2 if named else 1
-    capsule.write_bytes(canonical(settings) + b'\n')
     return app
 
 

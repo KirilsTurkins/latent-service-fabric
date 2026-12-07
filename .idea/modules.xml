@@ -61,6 +61,7 @@
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.dotnet-guest.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.dotnet-guest.iml" group="LSF/sdk" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.go.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.go.iml" group="LSF/sdk" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.go-guest.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.go-guest.iml" group="LSF/sdk" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.guest-tls.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.guest-tls.iml" group="LSF/sdk" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.host-stream-tls.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.host-stream-tls.iml" group="LSF/sdk" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.java-client.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.java-client.iml" group="LSF/sdk" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/lsf.sdk.java-guest.iml" filepath="$PROJECT_DIR$/.idea/modules/lsf.sdk.java-guest.iml" group="LSF/sdk" />

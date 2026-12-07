@@ -1,0 +1,179 @@
+--- a/net/core/sock.c
++++ b/net/core/sock.c
+@@ -128,6 +128,9 @@
+ #include <net/net_namespace.h>
+ #include <net/request_sock.h>
+ #include <net/sock.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <net/proto_memory.h>
+ #include <linux/net_tstamp.h>
+ #include <net/xfrm.h>
+@@ -2203,6 +2206,10 @@
+ 	struct kmem_cache *slab;
+ 	struct module *owner;
+ 
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	struct lsf_token lsf_token = lsf_kunit_before_free(LSF_SOCKET, sk, atomic64_read(&sk->sk_cookie));
++#endif
++
+ 	owner = prot->owner;
+ 	slab = prot->slab;
+ 
+@@ -2216,6 +2223,9 @@
+ 		kmem_cache_free(slab, sk);
+ 	else
+ 		kfree(sk);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_kunit_after_free(lsf_token);
++#endif
+ 	module_put(owner);
+ }
+ 
+--- a/net/core/skbuff.c
++++ b/net/core/skbuff.c
+@@ -68,6 +68,9 @@
+ #include <net/protocol.h>
+ #include <net/dst.h>
+ #include <net/sock.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <net/checksum.h>
+ #include <net/gro.h>
+ #include <net/gso.h>
+@@ -1078,7 +1081,13 @@
+ 
+ static void skb_kfree_head(void *head, unsigned int end_offset)
+ {
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	struct lsf_token lsf_token = lsf_kunit_before_free(LSF_SKB_HEAD, head, 0);
++#endif
+ 	kfree(head);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_kunit_after_free(lsf_token);
++#endif
+ }
+ 
+ static void skb_free_head(struct sk_buff *skb)
+@@ -1137,11 +1146,21 @@
+ static void kfree_skbmem(struct sk_buff *skb)
+ {
+ 	struct sk_buff_fclones *fclones;
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	struct lsf_token lsf_pair;
++#endif
+ 
+ 	switch (skb->fclone) {
+-	case SKB_FCLONE_UNAVAILABLE:
++	case SKB_FCLONE_UNAVAILABLE: {
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++		struct lsf_token lsf_token = lsf_kunit_before_free(LSF_SKB_HEADER, skb, 0);
++#endif
+ 		kmem_cache_free(net_hotdata.skbuff_cache, skb);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++		lsf_kunit_after_free(lsf_token);
++#endif
+ 		return;
++	}
+ 
+ 	case SKB_FCLONE_ORIG:
+ 		fclones = container_of(skb, struct sk_buff_fclones, skb1);
+@@ -1161,7 +1180,13 @@
+ 	if (!refcount_dec_and_test(&fclones->fclone_ref))
+ 		return;
+ fastpath:
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_pair = lsf_kunit_before_free(LSF_SKB_CLONE, fclones, 0);
++#endif
+ 	kmem_cache_free(net_hotdata.skbuff_fclone_cache, fclones);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_kunit_after_free(lsf_pair);
++#endif
+ }
+ 
+ void skb_release_head_state(struct sk_buff *skb)
+--- a/net/ipv4/inet_timewait_sock.c
++++ b/net/ipv4/inet_timewait_sock.c
+@@ -14,6 +14,9 @@
+ #include <linux/module.h>
+ #include <net/inet_hashtables.h>
+ #include <net/inet_timewait_sock.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <net/ip.h>
+ 
+ 
+@@ -74,8 +77,14 @@
+ void inet_twsk_free(struct inet_timewait_sock *tw)
+ {
+ 	struct module *owner = tw->tw_prot->owner;
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	struct lsf_token lsf_token = lsf_kunit_before_free(LSF_TIMEWAIT, tw, atomic64_read(&tw->tw_cookie));
++#endif
+ 	twsk_destructor((struct sock *)tw);
+ 	kmem_cache_free(tw->tw_prot->twsk_prot->twsk_slab, tw);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_kunit_after_free(lsf_token);
++#endif
+ 	module_put(owner);
+ }
+ 
+@@ -208,6 +217,9 @@
+ 		refcount_set(&tw->tw_refcnt, 0);
+ 
+ 		__module_get(tw->tw_prot->owner);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++		lsf_kunit_timewait_birth(sk, tw);
++#endif
+ 	}
+ 
+ 	return tw;
+--- a/net/core/Makefile
++++ b/net/core/Makefile
+@@ -45,3 +45,5 @@
+ obj-$(CONFIG_OF)	+= of_net.o
+ obj-$(CONFIG_NET_TEST) += net_test.o
+ obj-$(CONFIG_NET_DEVMEM) += devmem.o
++
++obj-$(CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST) += lsf_stream_lifetime_kunit.o
+--- a/net/Kconfig
++++ b/net/Kconfig
+@@ -535,4 +535,10 @@
+ 
+ 	  If unsure, say N.
+ 
++config LSF_STREAM_LIFETIME_KUNIT_TEST
++	bool "LSF stream allocation lifetime tests" if !KUNIT_ALL_TESTS
++	depends on KUNIT && INET
++	help
++	  Observe selected TCP socket and SKB allocator frees on the test kernel.
++
+ endif   # if NET
+--- a/net/ipv4/tcp.c
++++ b/net/ipv4/tcp.c
+@@ -272,6 +272,9 @@
+ #include <net/icmp.h>
+ #include <net/inet_common.h>
+ #include <net/tcp.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <net/mptcp.h>
+ #include <net/proto_memory.h>
+ #include <net/xfrm.h>
+@@ -886,8 +889,12 @@
+ {
+ 	struct sk_buff *skb;
+ 
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	skb = lsf_kunit_tcp_fclone(sk, gfp);
++#else
+ 	skb = alloc_skb_fclone(MAX_TCP_HEADER, gfp);
++#endif
+ 	if (likely(skb)) {
+ 		bool mem_scheduled;
+ 
+ 		skb->truesize = SKB_TRUESIZE(skb_end_offset(skb));

@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import re
 import tomllib
-from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
-    fresh, inventory, read_file, snapshot)
+from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, decode_json, digest,
+    fresh, inventory, read_file, snapshot, template_source)
 from tools.dotnet_guest.runtime import ACTIVATION, EXAMPLES, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILES, STREAM, WALL
 
 CLOCK = "latent:clock/monotonic@0.1.0"
@@ -49,6 +49,36 @@ def declare_runtime(world: str, runtime_profile: str | None = None) -> str:
     return world.replace("world service {", "world service {" + "".join("\n    import " + name + ";" for name in imports))
 
 
+def sdk_inputs(root: Path) -> dict[str, bytes]:
+    vendor = {}
+    for folder in ("sdk/dotnet-guest/runtime", "sdk/dotnet-guest/ownership", "sdk/dotnet-guest/tools",
+                   "sdk/dotnet-guest/capabilities", "wit/platform"):
+        vendor.update({folder + "/" + path: data for path, data in snapshot(root / folder).items()})
+    for path in ("Cargo.toml", "Cargo.lock", "tools/toolchain.toml", "LICENSE", "NOTICE",
+                 "tools/toolchain-smoke/Cargo.toml", *EXAMPLES, "tools/dotnet_guest_bindings.py",
+                 "tools/dotnet_guest/async_exports.py",
+                 "tools/dotnet_guest/closed_io.py",
+                 "sdk/dotnet-guest/component-composer.json",
+                 "sdk/dotnet-guest/global.json", "sdk/dotnet-guest/nuget.config",
+                 "sdk/dotnet-guest/probes/smoke/Smoke.csproj", "sdk/dotnet-guest/probes/smoke/packages.lock.json"):
+        vendor[path] = read_file(root / path)
+    return vendor
+
+
+def authoring_inputs(root: Path) -> dict[str, bytes]:
+    files = sdk_inputs(root)
+    for template in AUTHORING_TEMPLATES:
+        world = template_source(root, template).relative_to(root) / 'world.wit'
+        source = 'sdk/dotnet-guest/templates/' + template + '.cs'
+        files[world.as_posix()] = read_file(root / world)
+        files[source] = read_file(root / source)
+    for name in ('sdk/profile/transaction-requirements-v1.json',
+                 'examples/rust-capsules/transactional-aggregate/state-schema.json',
+                 'examples/echo-contract/capsule.json'):
+        files[name] = read_file(root / name)
+    return files
+
+
 def create(directory: Path, template: str, name: str | None = None, *, event_profile: str | None = None,
            runtime_profile: str | None = None, guest_host_name: str | None = None) -> Path:
     if guest_host_name is not None:
@@ -65,20 +95,8 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
     name = "my-" + template if name is None else name
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
-    source = (ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
-              if template in TUTORIALS else ROOT / "examples/rust-capsules" / template)
-    vendor = {}
-    for folder in ("sdk/dotnet-guest/runtime", "sdk/dotnet-guest/ownership", "sdk/dotnet-guest/tools",
-                   "sdk/dotnet-guest/capabilities", "wit/platform"):
-        vendor.update({folder + "/" + path: data for path, data in snapshot(ROOT / folder).items()})
-    for path in ("Cargo.toml", "Cargo.lock", "tools/toolchain.toml", "LICENSE", "NOTICE",
-                 "tools/toolchain-smoke/Cargo.toml", *EXAMPLES, "tools/dotnet_guest_bindings.py",
-                 "tools/dotnet_guest/async_exports.py",
-                 "tools/dotnet_guest/closed_io.py",
-                 "sdk/dotnet-guest/component-composer.json",
-                 "sdk/dotnet-guest/global.json", "sdk/dotnet-guest/nuget.config",
-                 "sdk/dotnet-guest/probes/smoke/Smoke.csproj", "sdk/dotnet-guest/probes/smoke/packages.lock.json"):
-        vendor[path] = read_file(ROOT / path)
+    source = template_source(ROOT, template)
+    vendor = sdk_inputs(ROOT)
     files = {"vendor/lsf/" + path: data for path, data in vendor.items()}
     files.update({"src/Main.cs": read_file(ROOT / "sdk/dotnet-guest/templates" / (template + ".cs")),
         "Capsule.csproj": project_xml(vendor["sdk/dotnet-guest/probes/smoke/Smoke.csproj"]),
@@ -97,7 +115,7 @@ def create(directory: Path, template: str, name: str | None = None, *, event_pro
                       for path, data in snapshot(ROOT / "wit/platform" / package).items()})
     limits = json.loads(read_file(ROOT / "examples/echo-contract/capsule.json"))["execution"]["limits"]
     limits.update(cpuFuel=1_000_000_000, memoryBytes=134_217_728, wallTimeLimitMillis=120000, logBytes=0)
-    if template == "http-status":
+    if template == "http-status" or runtime_profile in SOCKET_PROFILES:
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}

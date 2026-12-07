@@ -1,5 +1,20 @@
 # Go compiler and runtime profile
 
+## Standard TCP projects
+
+Run the following command from an installed Go toolkit to create a project
+for an application or module that uses the ordinary `net.Dial` API.
+
+```sh
+sdk/bin/python -I -B recipe/tools/go_capsule.py new ../go-client --standard-net
+```
+
+The generator selects activation v7, adds the streams WIT and requests one
+outbound operation. Pass `--runtime-profile go-component-activation-v5` to
+use the earlier supported socket runtime. The `http-status` template requests
+two operations when both typed HTTP and TCP are selected. Configure the
+appropriate endpoint grants at publication.
+
 ## Go heap budget
 
 A `go-component-activation-v7` project can set `managedHeapBytes` in

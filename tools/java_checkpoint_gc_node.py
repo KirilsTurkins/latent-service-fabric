@@ -25,9 +25,12 @@ from tools.sdk_provider_scenario import close_failed_provider, start_provider
 CASES = (('examples','gc'),('foreign','gc'),('examples','fresh'),('foreign','fresh'))
 
 
-def configuration(settings, capsule):
+def configuration(settings, capsule, *, entropy=False):
     imports=capsule['imports']
-    require(len(imports)==3 and {r['contract'] for r in imports}=={*fixture.CLOCKS,fixture.ACTIVATION}
+    expected={*fixture.CLOCKS,fixture.ACTIVATION}
+    if entropy:
+        expected.add('latent:random/random@0.1.0')
+    require(len(imports)==len(expected) and {r['contract'] for r in imports}==expected
         and all(r=={'contract':r['contract'],'optional':False} for r in imports),
         'java-checkpoint-only-two-clocks-and-activation')
     tenants.configure(settings,{**capsule,'imports':[r for r in imports if r['contract']!=fixture.ACTIVATION]},'java')

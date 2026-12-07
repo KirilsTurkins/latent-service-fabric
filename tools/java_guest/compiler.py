@@ -43,6 +43,17 @@ def source_module(path: Path):
     return module
 
 
+MEBIBYTE = 1024 * 1024
+DEFAULT_HEAP_BYTES = 4 * MEBIBYTE
+MAX_LINEAR_MEMORY = 64 * MEBIBYTE
+
+
+def heap_mebibytes(value: int) -> int:
+    if type(value) is not int or not MEBIBYTE <= value <= MAX_LINEAR_MEMORY or value % MEBIBYTE:
+        raise ValueError("TeaVM managedHeapBytes must be a whole MiB between 1 and 64 MiB")
+    return value // MEBIBYTE
+
+
 def sdk_snapshot(root: Path) -> dict:
     # Exact production compiler inputs; never capture local feasibility build
     # output, Gradle caches, Python bytecode, or unreferenced diagnostic sources.
@@ -339,7 +350,8 @@ class Compiler:
                 activation_profile: bool = False, server_profile: bool = False, fiber_io_profile: bool = False,
                 server_bridge: bytes | None = None, http_client_profile: bool = False,
                 http_client_phase_profile: bool = False,
-                processor_stage=None, failure_contexts: tuple[str, ...] = ()) -> tuple[Path, dict]:
+                processor_stage=None, failure_contexts: tuple[str, ...] = (),
+                managed_heap_bytes: int | None = None, guest_tls: tuple[Path, bytes] | None = None) -> tuple[Path, dict]:
         c_failure_context.selection(failure_contexts)
         if type(activation_profile) is not bool:
             raise ValueError("Java activation profile requires an explicit boolean selection")
@@ -390,6 +402,9 @@ class Compiler:
                         if hashlib.sha256(canonical(surface)).hexdigest() != expected:
                             raise ValueError("Java named Socket requires the exact " + contract + " contract")
                     standard_socket["resolvedSocketAddress"] = "publication-scoped-named-ipv4"
+        if guest_tls is not None and (standard_socket is None or
+                'latent:random/random@0.1.0' not in declared['imports']):
+            raise ValueError("Java guest TLS requires selected fiber TCP sockets, entropy and runtime clocks")
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)
@@ -402,7 +417,11 @@ class Compiler:
             path.write_bytes(read_file(self.sdk / "feasibility" / name))
         # Build script is owned by the SDK; applications supply Java and WIT,
         # never arbitrary Gradle plugins or unrecorded repository dependencies.
-        (project / "build.gradle").write_bytes(read_file(self.sdk / "compiler.gradle"))
+        gradle_source = read_file(self.sdk / "compiler.gradle")
+        if managed_heap_bytes is not None:
+            maximum = heap_mebibytes(managed_heap_bytes)
+            gradle_source += f"\nteavm {{ c {{ maxHeapSize = {maximum} }} }}\n".encode("ascii")
+        (project / "build.gradle").write_bytes(gradle_source)
         # Only already captured, selected JAR bytes enter this owned file-based
         # classpath. No application repository, plugin or processor is installed.
         for index, jar in enumerate(application_classpath):
@@ -492,6 +511,8 @@ class Compiler:
                 write_json(destination / 'http-phase-source-profile.json', http_phase_record)
         if standard_socket is not None:
             socket_sources = snapshot(self.sdk / "socket/dev")
+            if guest_tls is not None:
+                socket_sources.update(snapshot(self.sdk / "socket/tls/dev"))
             if named_socket:
                 socket_sources["latent/guest/socket/HostnameLookup.java"] = read_file(self.sdk / "socket/named/HostnameLookup.java")
             for name, data in socket_sources.items():
@@ -501,6 +522,8 @@ class Compiler:
                 target.write_bytes(data)
             policy = "META-INF/services/org.teavm.extension.spi.substitution.SubstitutionPolicy"
             providers = read_file(self.sdk / "socket/services" / policy)
+            if guest_tls is not None:
+                providers += b"dev.latent.guest.tls.compiler.TlsSubstitution\n"
             if not http_client_profile:
                 # The HTTP client and raw TCP profiles share these JDK identities.
                 for name in ("SocketTimeoutException", "SocketAddress"):
@@ -594,7 +617,12 @@ class Compiler:
         enum_guard_receipt = None
         if activation_profile:
             from tools.java_guest.enum_guard import run as guarded_c_run
-            enum_guard_receipt = guarded_c_run(self, generated, failure_contexts, destination, core)
+            tls_inputs = {}
+            if guest_tls is not None:
+                from tools.java_guest import tls
+                obj, standard_socket["tls"] = tls.compile_client(self, destination, *guest_tls)
+                tls_inputs['tls_object'] = obj
+            enum_guard_receipt = guarded_c_run(self, generated, failure_contexts, destination, core, **tls_inputs)
         else:
             c_failure_context.run(self, generated, failure_contexts, "-target", "wasm32-wasip1", "-std=c11", "-O2",
                  *(["-DLSF_JAVA_ACTIVATION_PROFILE=1"] if activation_profile else []),

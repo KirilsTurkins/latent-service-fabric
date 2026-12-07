@@ -266,6 +266,12 @@ def sdk_files() -> dict[str, bytes]:
     return files
 
 
+def template_source(root: Path, template: str) -> Path:
+    if template in TUTORIALS:
+        return root / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
+    return root / "examples/rust-capsules" / template
+
+
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile=None,
            event_profile: str | None = None) -> Path:
     if event_profile is not None and (template != "transactional-aggregate"
@@ -280,15 +286,14 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case Cargo package name, at most 64 bytes")
     pins = tomllib.loads((ROOT / "tools/toolchain.toml").read_text())
+    source = template_source(ROOT, template)
     if template in TUTORIALS:
-        source = ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
         code = read_file(source / "component.rs").decode()
         old = f'path: "examples/tutorial_{template.replace("-", "_")}"'
         if code.count(old) != 1:
             raise ValueError("canonical tutorial binding location changed")
         code = code.replace(old, 'path: "wit"')
     else:
-        source = ROOT / "examples/rust-capsules" / template
         code = read_file(source / "component.rs").decode()
     wit = read_file(source / "world.wit")
     vendor = sdk_files()
@@ -341,6 +346,8 @@ panic = "abort"
     limits.update(cpuFuel=100_000_000, memoryBytes=4_194_304, wallTimeLimitMillis=1000, logBytes=0)
     if template == "http-status":
         limits.update(outboundRequests=1, memoryBytes=16_777_216, cpuFuel=1_000_000_000, wallTimeLimitMillis=5000)
+    if standard.has_tcp(selected_runtime):
+        limits['outboundRequests'] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0",
                "limits": limits}

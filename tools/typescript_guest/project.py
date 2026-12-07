@@ -4,12 +4,46 @@ import json
 from pathlib import Path
 import re
 import tomllib
-from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
-    fresh, inventory, read_file, snapshot)
+from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, decode_json, digest,
+    fresh, inventory, read_file, snapshot, template_source as common_template_source)
 
 
 STREAM_REACHABILITY = "stream-reachability"
-TYPESCRIPT_TEMPLATES = (*AUTHORING_TEMPLATES, STREAM_REACHABILITY)
+SOCKET_TEMPLATES = ("tcp-client", STREAM_REACHABILITY)
+TYPESCRIPT_TEMPLATES = (*AUTHORING_TEMPLATES, *SOCKET_TEMPLATES)
+
+
+def template_source(root: Path, template: str) -> Path:
+    if template in SOCKET_TEMPLATES:
+        return root / "sdk/typescript-guest/templates" / template
+    return common_template_source(root, template)
+
+
+def sdk_inputs(root: Path, *, activation: bool) -> dict[str, bytes]:
+    vendor = {}
+    for folder in ("sdk/typescript-guest/runtime", "sdk/typescript-guest/capabilities", "wit/platform"):
+        vendor.update({folder + "/" + path: data for path, data in snapshot(root / folder).items()})
+    if activation:
+        folder = "sdk/typescript-guest/activation"
+        vendor.update({folder + "/" + path: data for path, data in snapshot(root / folder).items()})
+    for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE",
+                 "sdk/typescript-guest/tools/package.json", "sdk/typescript-guest/tools/package-lock.json"):
+        vendor[path] = read_file(root / path)
+    return vendor
+
+
+def authoring_inputs(root: Path) -> dict[str, bytes]:
+    files = sdk_inputs(root, activation=True)
+    for template in TYPESCRIPT_TEMPLATES:
+        world = template_source(root, template).relative_to(root) / 'world.wit'
+        source = 'sdk/typescript-guest/templates/' + template + '.ts'
+        files[world.as_posix()] = read_file(root / world)
+        files[source] = read_file(root / source)
+    for name in ('sdk/profile/transaction-requirements-v1.json',
+                 'examples/rust-capsules/transactional-aggregate/state-schema.json',
+                 'examples/echo-contract/capsule.json'):
+        files[name] = read_file(root / name)
+    return files
 
 
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile: str | None = None,
@@ -18,9 +52,9 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit TypeScript transaction event profile required")
     from tools.typescript_guest.runtime_profile import IMPORT_PROFILE, NATIVE_PROFILES, selected_profile
-    if template == STREAM_REACHABILITY:
+    if template in SOCKET_TEMPLATES:
         if runtime_profile not in (None, IMPORT_PROFILE):
-            raise ValueError("the stream-reachability example requires the standard network import profile")
+            raise ValueError("standard TCP requires the standard network import profile")
         runtime_profile = IMPORT_PROFILE
     profile = selected_profile({'runtimeProfile': runtime_profile} if runtime_profile is not None else {})
     if template not in TYPESCRIPT_TEMPLATES:
@@ -28,25 +62,12 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     name = name or "my-" + template
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
-    if template == STREAM_REACHABILITY:
-        source = ROOT / "sdk/typescript-guest/templates" / template
-    elif template in TUTORIALS:
-        source = ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
-    else:
-        source = ROOT / "examples/rust-capsules" / template
-    vendor = {}
-    for folder in ("sdk/typescript-guest/runtime", "sdk/typescript-guest/capabilities", "wit/platform"):
-        vendor.update({folder + "/" + path: data for path, data in snapshot(ROOT / folder).items()})
-    if profile in NATIVE_PROFILES:
-        folder = 'sdk/typescript-guest/activation'
-        vendor.update({folder+'/'+path: data for path, data in snapshot(ROOT/folder).items()})
-    for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE",
-                 "sdk/typescript-guest/tools/package.json", "sdk/typescript-guest/tools/package-lock.json"):
-        vendor[path] = read_file(ROOT / path)
+    source = template_source(ROOT, template)
+    vendor = sdk_inputs(ROOT, activation=profile in NATIVE_PROFILES)
     files = {"vendor/lsf/" + path: data for path, data in vendor.items()}
     files.update({"src/main.ts": read_file(ROOT / "sdk/typescript-guest/templates" / (template + ".ts")),
                   "wit/world.wit": read_file(source / "world.wit"), ".gitignore": b"/target/\n"})
-    if template == STREAM_REACHABILITY:
+    if template in SOCKET_TEMPLATES:
         files["wit/deps/network/package.wit"] = read_file(ROOT / "wit/platform/network/package.wit")
     if template == "http-status":
         files["wit/deps/http/package.wit"] = read_file(ROOT / "wit/platform/http-v2/package.wit")
@@ -54,7 +75,7 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     # Includes cold compilation of the embedded engine, not just a warm call.
     # A caller can request a tighter deadline; no default node limit is raised.
     limits.update(cpuFuel=1_000_000_000, memoryBytes=134_217_728, wallTimeLimitMillis=120000, logBytes=0)
-    if template in ("http-status", STREAM_REACHABILITY):
+    if template == "http-status" or template in SOCKET_TEMPLATES:
         limits["outboundRequests"] = 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}

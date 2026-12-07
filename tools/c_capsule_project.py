@@ -17,8 +17,12 @@ def sdk_inputs(root: Path, *, threading: bool = False, closed_headers: bool = Fa
     for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE"):
         vendor[path] = read_file(root / path)
     if threading:
+        from tools.c_guest.threading import captured_optional_ports
         for path in ('thread-abi.h', 'thread-abi.json', 'threads.c', 'tls-keys.c', 'template-copy.c', 'synchronization.c', 'timed-symbols.rsp'):
             vendor['sdk/c-guest/runtime/' + path] = read_file(root / 'sdk/c-guest/runtime' / path)
+        if 'spinlock' in captured_optional_ports(root / 'sdk/c-guest/runtime'):
+            name = 'sdk/c-guest/runtime/spinlocks.c'
+            vendor[name] = read_file(root / name)
     if closed_headers:
         if not threading:
             raise ValueError('c-closed-headers-require-cooperative-threading')
@@ -89,6 +93,8 @@ def create(directory: Path, template: str, name: str | None = None, *, threading
     limits.update(cpuFuel=100_000_000, memoryBytes=4_194_304, wallTimeLimitMillis=1000, logBytes=0)
     if template == "http-status":
         limits.update(cpuFuel=1_000_000_000, memoryBytes=16_777_216, wallTimeLimitMillis=5000, outboundRequests=1)
+    if runtime_profile is not None and runtime_profile in standard_facilities.STREAM_PROFILES:
+        limits['outboundRequests'] = 2 if runtime_profile == standard_facilities.NAMED_IPV4_PROFILE else 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
     if selected_threading:

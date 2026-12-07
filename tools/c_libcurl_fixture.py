@@ -97,7 +97,7 @@ def capture(project: Path, archive: Path, configured: Path, *, tls_dependencies=
     candidate.parent.mkdir(exist_ok=True)
     capture = c_dependency_authoring.resolve(project, candidate)
     review = c_dependency_authoring.review(project, candidate, capture['candidateDigest'])
-    inputs = ('tools/c_libcurl_configure.py', 'tools/c_guest/cooperative_toolchain.cmake',
+    inputs = ('tools/c_libcurl_configure.py', 'tools/sdk_source_archive.py', 'tools/c_guest/cooperative_toolchain.cmake',
               'tools/c_guest/cooperative_feature_compile.cmake', 'tools/fixtures/c-libcurl/target-socket-checks.cmake')
     return {'releaseDigest': ARCHIVE, 'generatedConfigurationDigest': digest(configuration),
             'configurationInputs': {name: digest(read_file(ROOT / name, 262144)) for name in inputs},

@@ -22,7 +22,7 @@ from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
-from tools.java_capsule_build import FIBER_IO_PROFILE, build
+from tools.java_capsule_build import build
 from tools.java_checkpoint_gc_fixture import ACTIVATION, CLOCKS
 from tools.java_checkpoint_gc_node import configuration
 from tools.java_http_release_preparation import prepare
@@ -47,15 +47,18 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='java')
     imports = capsule['imports']
     network = {stream.CAPABILITY, *COMPANIONS} if hostname else {stream.CAPABILITY}
     contracts = {*CLOCKS, ACTIVATION, *network}
+    if tls_peer is not None:
+        contracts.add('latent:random/random@0.1.0')
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
-    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]})
+    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]},
+                  **({'entropy': True} if tls_peer is not None else {}))
     if service != 'my-greeting':
         recovery.scope_primary_bindings(settings, service)
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
@@ -72,7 +75,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'endpoint': {**endpoint, 'host': host},
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
-                for host in ('127.0.0.1', 'peer.sdk.test', 'alias.sdk.test')],
+                for host in ('127.0.0.1', tls_peer or 'peer.sdk.test', 'alias.sdk.test')],
                 'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})
@@ -178,10 +181,17 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
     consumption = response['data']['consumption']
+    comparison = row['decoded']
+    heap = None
+    if case == 'mail-cost-gc-scheduled' and row['exitCode'] == 0:
+        require(len(comparison) == 1 and isinstance(comparison[0].get('ok'), str), 'java-managed-heap-result')
+        raw = comparison[0]['ok']
+        heap = fixture.managed_heap_observation(raw, verify_capture=True)
+        comparison = [{'ok': raw.partition('|')[0]}]
     if entry in ('missing', 'revoked', 'named-missing', 'named-revoked', 'mail-missing', 'mail-revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        matches = (row['decoded'] == expected and row['exitCode'] == (3 if expected and 'err' in expected[0] else 0)
+        matches = (comparison == expected and row['exitCode'] == (3 if expected and 'err' in expected[0] else 0)
                    and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
                    and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
         if not matches:
@@ -189,7 +199,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                 'case': case, 'component': component, 'exitCode': row['exitCode'],
                 'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
                 'pendingReadObserved': overlap is not None, 'controlCalls': client.calls,
-                'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
+                'expectedResultMatched': comparison == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                                  time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
@@ -222,6 +232,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
         observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
                                'before': cost_before, 'after': recovery.process_metrics(probe),
                                'providerBefore': provider_before, 'providerAfter': recovery.provider_cost(usage)}
+        if heap is not None:
+            observation['cost']['managedHeap'] = heap
     if case == 'queued-reads' or case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
@@ -516,13 +528,13 @@ def main():
     app = fixture.project(output / 'project')
     artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                      'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                     read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                     read_only_cache=cache)
     result = execute(artifact, args.native, output / 'node')
     queued = installed_programme(artifact, args.native, output / 'node/queued-reads', queued_reads=True)
     future_project = fixture.project(output / 'future-project', future_deadlines=True)
     future_artifact = build(future_project, output / 'future-authoring', args.native / 'capsule_contracts',
                             args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric',
-                            args.wasi_sdk, read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                            args.wasi_sdk, read_only_cache=cache)
     futures = installed_programme(future_artifact, args.native, output / 'node/future-deadlines', future_deadlines=True)
     stock_deadlines = fixture.stock_future_deadlines()
     for mode, reference in stock_deadlines['cases'].items():
@@ -538,14 +550,14 @@ def main():
     named_project = fixture.project(output / 'hostname-project', named=True)
     named_artifact = build(named_project, output / 'hostname-authoring', args.native / 'capsule_contracts', args.native / 'package',
                           'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                          read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                          read_only_cache=cache)
     named = execute(named_artifact, args.native, output / 'node/hostname', hostname=True)
     from tools.java_angus_socket_reference import compare
     mail_project = fixture.project(output / 'mail-project', published_mail=True)
     reference = compare(mail_project, output / 'stock-mail')
     mail = build(mail_project, output / 'mail-authoring', args.native / 'capsule_contracts', args.native / 'package',
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                 read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                 read_only_cache=cache)
     resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
     resolution = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
     mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource,
@@ -556,7 +568,15 @@ def main():
         check = {'values': result, 'write-deadline': pressure}.get(case, mail_result)
         label = 'values' if case == 'values' else 'mail-' + case
         guest = next(row for row in check['cases'] if row['case'] == label)
-        require(next(iter(guest['result'][0].values())) == stock['value'] and guest['peerEvents'] == stock['events'],
+        actual = next(iter(guest['result'][0].values()))
+        reference_value = stock['value']
+        if case == 'cost-gc-scheduled':
+            require(guest['cost']['managedHeap'] == fixture.managed_heap_observation(actual)
+                    and stock['managedHeap'] == fixture.managed_heap_observation(reference_value),
+                    'java-stock-and-signed-managed-heap-measurements')
+            actual = actual.partition('|')[0]
+            reference_value = reference_value.partition('|')[0]
+        require(actual == reference_value and guest['peerEvents'] == stock['events'],
                 'java-mail-stock-and-signed-agreement-' + case)
     write_json(output / 'node/published-mail-reference.json', reference)
     write_json(output / 'node/hostname.json', named)

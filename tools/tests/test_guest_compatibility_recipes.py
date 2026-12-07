@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools import c_capsule_build, dev_tool_distribution, go_capsule_build
+from tools import c_capsule_build, dev_tool_distribution, go_capsule_build, go_capsule_project
 from tools import guest_compatibility_build as build
 from tools import java_capsule_build, rust_capsule_build
 from tools.dotnet_guest import build as dotnet_build
@@ -113,7 +113,7 @@ class AdvertisedRecipeDistribution(unittest.TestCase):
         source, payload = root / "source", root / "payload"
         source.mkdir()
         payload.mkdir()
-        names = {*go_capsule_build.RECIPE, *dev_tool_distribution.FRONTEND_DEPENDENCY_RECIPE,
+        names = {*go_capsule_project.authoring_inputs(dev_tool_distribution.ROOT), *go_capsule_build.RECIPE, *dev_tool_distribution.FRONTEND_DEPENDENCY_RECIPE,
                  *dev_tool_distribution.AUTHORING_FRONTEND_RECIPE,
                  "tools/dev_guest_recipe.py", "tools/dev_guest_tools.py",
                  "tools/dev_workflow/__init__.py", "tools/dev_workflow/common.py", "tools/dev_workflow/paths.py",

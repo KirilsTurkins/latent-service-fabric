@@ -46,7 +46,10 @@ async fn clean_http_shutdown_rebinds_the_same_port_after_server_closed_connectio
 async fn failed_http_bind_retires_started_rpc_and_catalog_owners() {
     let root = TempDir::new().unwrap();
     let occupied = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let rpc = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // This test must reopen the exact RPC endpoint after rollback. Other
+    // fixtures and their outbound clients draw ephemeral ports on 127.0.0.1.
+    // Use a separate loopback address so their binds cannot steal this one.
+    let rpc = TcpListener::bind("127.0.0.2:0").await.unwrap();
     let rpc_address = rpc.local_addr().unwrap();
     drop(rpc);
     let mut value = config(&root);

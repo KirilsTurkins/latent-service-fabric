@@ -50,6 +50,20 @@ class DotnetAuthoringTests(unittest.TestCase):
     def files(self):
         return snapshot(create(self.root / "project", "greeting"))
 
+    def test_installed_generator_creates_a_managed_socket_project(self):
+        from tools.dev_tool_distribution import recipe
+
+        payload = self.root / 'toolkit'
+        recipe(payload, 'dotnet')
+        app = self.root / 'mail'
+        subprocess.run([sys.executable, '-I', '-B', str(payload / 'recipe/tools/dotnet_capsule.py'),
+                        'new', str(app), '--runtime-profile', runtime.MANAGED_SOCKET_PROFILE,
+                        '--guest-host-name', 'mailer.capsule.test'], cwd=self.root, check=True, capture_output=True)
+        project, _lock, _pins = validate(snapshot(app))
+        self.assertEqual(project['guestHostName'], 'mailer.capsule.test')
+        self.assertEqual(project['limits']['outboundRequests'], 1)
+        self.assertIn(runtime.ACTIVATION, (app / 'wit/world.wit').read_text())
+
     def test_http_managed_failure_observation_accepts_only_finite_unqualified_values(self):
         from tools.dotnet_standard_http_node import managed_failure
         for phase in ('entry', 'request-ready', 'send-begun', 'headers-ready', 'stream-ready',
@@ -84,7 +98,7 @@ class DotnetAuthoringTests(unittest.TestCase):
             world = files['wit/world.wit'].decode()
             self.assertEqual(lock['template']['name'], name)
             self.assertIn(': async func(', world)
-            self.assertEqual(config['limits']['outboundRequests'], int(name == 'http-status'))
+            self.assertEqual(config['limits']['outboundRequests'], 1)
             for capability in (runtime.CLOCK, runtime.STREAM, runtime.NONBLOCKING, runtime.RANDOM):
                 self.assertIn('import ' + capability + ';', world)
             for package in ('clock', 'network', 'network-nonblocking', 'random'):
@@ -97,7 +111,7 @@ class DotnetAuthoringTests(unittest.TestCase):
                       guest_host_name='mailer.capsule.test')
         files = snapshot(path)
         config, _, _ = validate(files)
-        self.assertEqual(config['limits']['outboundRequests'], 0)
+        self.assertEqual(config['limits']['outboundRequests'], 1)
         self.assertEqual(config['guestHostName'], 'mailer.capsule.test')
         imports = set(re.findall(r'import ([^;]+);', files['wit/world.wit'].decode()))
         self.assertEqual(imports, {runtime.CLOCK, runtime.WALL, runtime.RANDOM, runtime.ACTIVATION,
@@ -688,8 +702,7 @@ class AuditDrainTests(unittest.TestCase):
                 self.assertTrue({"wait_capsule_audit_idle.py", "build_process.py", "build_process_linux.py",
                                  "build_process_windows.py", "build_process_signals.py"}.issubset(helpers))
                 source = (qualify_rust_capsules.ROOT / f"docs/component-development/{language}-authoring.md").read_text()
-                blocks = re.findall(r"^```bash\n(.*?)^```$", source, re.M | re.S)
-                self.assertEqual(len(blocks), 6)
+                blocks = qualify_rust_capsules.guide_steps(source)
                 deletion = language + "_cli deployment delete"
                 self.assertEqual(source.count(deletion), 1)
                 self.assertLess(blocks[-1].index("tools/wait_capsule_audit_idle.py"), blocks[-1].index(deletion))

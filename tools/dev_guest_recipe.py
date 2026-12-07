@@ -81,7 +81,10 @@ def compile_rust(payload: Path, project: Path, output: Path, check, *, executabl
     # Captured compiler isolation must select this validated private Zig copy.
     os.environ["PATH"] = str(zig.parent) + os.pathsep + os.environ["PATH"]
     selected = {}
-    if os.path.lexists(sdk / 'rust-http-runtime'):
+    if os.path.lexists(sdk / 'rust-socket-runtimes'):
+        from tools.dev_rust_socket_runtime import compiler_options
+        selected = compiler_options(payload, project, cache, check)
+    if not selected and os.path.lexists(sdk / 'rust-http-runtime'):
         from tools.dev_rust_http_runtime import compiler_options
         selected = compiler_options(payload, project, check)
     build(project, output, sdk / "bin/capsule-contracts", None,
@@ -120,10 +123,21 @@ def compile_managed(payload: Path, project: Path, output: Path, check, language:
     repository = "https://github.com/KirilsTurkins/latent-service-fabric"
     if language == "java":
         from tools.java_capsule_build import build
+        from tools.guest_tls_library import BUNDLE_PATH
+        java_options = {}
+        if executable_approval is not None:
+            java_options['executable_approval'] = executable_approval
+        tls_archive = sdk / BUNDLE_PATH
+        if tls_archive.is_file():
+            from tools.guest_dependency_inputs import application_root
+            from tools.rust_capsule_project import read_file
+            application = application_root(project, 'java')
+            if 'guestTls' in json.loads(read_file(application / 'capsule-project.json')):
+                java_options['guest_tls_source'] = tls_archive
         os.environ.update(JAVA_HOME=str(staged / "jdk"), PATH=str(staged / "jdk/bin") + os.pathsep + os.environ["PATH"])
         build(project, output, sdk / "bin/capsule-contracts", None, repository, staged / "wasi-sdk",
               gradle=str(staged / "gradle/bin/gradle"), offline_cache=staged / "gradle-cache",
-              **({"executable_approval": executable_approval} if executable_approval is not None else {}))
+              **java_options)
     elif language == "dotnet":
         from tools.dotnet_guest.build import build
         os.environ["PATH"] = str(staged / "dotnet") + os.pathsep + os.environ["PATH"]

@@ -64,6 +64,21 @@ class AuthoringSelection(unittest.TestCase):
         self.assertEqual(result['compile'], {'application_classpath': ()})
         self.assertNotIn('read_only_cache', result['inputs'])
 
+    def test_project_heap_reaches_the_compiler_and_respects_the_invocation_budget(self):
+        mib = 1024 * 1024
+        self.app = project.create(self.root / "bounded", "greeting", managed_heap_bytes=2 * mib)
+        self.before = snapshot(self.app)
+        self.assertEqual(self.inspect_compile_boundary()["compile"]["managed_heap_bytes"], 2 * mib)
+        files = self.before.copy()
+        descriptor = json.loads(files["capsule-project.json"])
+        for invalid in (True, 0, mib + 1, 65 * mib):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "whole MiB"):
+                project.heap_mebibytes(invalid)
+        descriptor["limits"]["memoryBytes"] = 5 * mib
+        files["capsule-project.json"] = json.dumps(descriptor).encode()
+        with self.assertRaisesRegex(ValueError, "exception reservation exceed"):
+            project.validate(files)
+
     def test_explicit_selection_reaches_real_compiler_boundary_without_app_adapter(self):
         result = self.inspect_compile_boundary(runtime_profile=PROFILE)
         self.assertEqual(result['compile'], {'application_classpath': (), 'activation_profile': True})

@@ -204,6 +204,25 @@ four bytes and reported the same EOF when the peer closed before replying.
 The numeric, hostname and Angus workloads have separate bounded publications.
 [Captured JARs, original stream operations and signed results](../../docs/testing/evidence/java-angus-owned-socket-deadline-2026-12-06.json).
 
+### Guest TLS with JSSE
+
+Create an independent client with `new --tls-ca ca.der` and build it with
+`--guest-tls-source mbedtls-3.6.8.tar.bz2`. The project retains the public DER
+trust anchor in `tls/ca.der`. The compiler verifies the upstream archive and
+links Mbed TLS 3.6.8 into the capsule. An installed toolkit assembled with
+`--java-guest-tls-source` carries the same archive for offline builds.
+[Mbed TLS release](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8)
+
+`SSLSocketFactory.getDefault()` opens a client socket directly. Its layered
+`createSocket(tcp, peerName, port, autoClose)` supports STARTTLS on an existing
+connection. The guest verifies the certificate chain, validity dates and peer
+name before exchanging application data. `SSLParameters` can select TLS 1.2
+or 1.3 and the supported AES-GCM suites. The capsule uses the granted TCP
+endpoint, entropy and both clocks. Its trust anchor grants no network access.
+This client profile supports server authentication with one project-supplied CA.
+The signed fixture and the stock JDK share the exchange in
+`tools/fixtures/java-standard-tls/ClientExchange.java`.
+
 ## Execution and memory boundaries
 
 The opt-in [Java fiber profile](../../docs/runtime/java-activation-fibers.md)
@@ -358,8 +377,18 @@ failed signed attempts must not be described as successful collection support.
 An operator must enable `engine.javaGuest: true`. It installs a separately
 identified bounded engine/cache/AOT profile, rejects pooling and mixed renderer
 profiles, and does not raise operator limits. Other nodes keep exceptions and
-Wasm GC support disabled. Java uses a fixed 4 MiB managed heap inside linear
-memory. Wasm exceptions use a non-moving GC reservation of 4 MiB, initially
+Wasm GC support disabled. The TeaVM managed heap inside linear memory starts at
+1 MiB and can grow to 4 MiB by default. Set `managedHeapBytes` in the capsule
+project, or pass `new --managed-heap-bytes`, to select a different ceiling in
+whole MiB. The ceiling and the exception reservation must fit the declared
+invocation memory budget. Wasm stacks, static data and native allocations
+consume the same total budget. Under the activation fiber profile, standard
+`Runtime.maxMemory()` reports this ceiling. `Runtime.totalMemory()` and
+`Runtime.freeMemory()` report the collector's current capacity and free space.
+The Angus socket qualification samples all three around a 256 KiB array
+allocation and collects with the array both queued and retired. The signed
+component and stock JDK record their own heap sizes and the same buffer checksum.
+Wasm exceptions use a non-moving GC reservation of 4 MiB, initially
 64 KiB, with no growth reservation or guard. The full reservation is charged
 before Store creation because Wasmtime 47 has no GC-growth limiter callback.
 The activation's memory budget includes that charge plus every linear memory.
@@ -370,7 +399,7 @@ deadline; warm activation timings are measured separately. The node defaults
 are unchanged, and the qualification retains its 100 ms deadline/cancel cases.
 Marshalling payloads are capped at 8 MiB, non-byte lists at 65536 items, graph
 depth at 32, imports at 256 and exports at 64. These protocol limits do not
-promise every maximum-size value fits the 4 MiB managed heap. Allocation failure
+promise every maximum-size value fits the selected managed heap. Allocation failure
 is bounded and terminal. A Java `OutOfMemoryError` is a guest trap; an aggregate
 host memory/fuel denial is resource exhaustion. Fresh calls receive new Stores
 and static state. Only shared bounded compiled images may outlive activations.

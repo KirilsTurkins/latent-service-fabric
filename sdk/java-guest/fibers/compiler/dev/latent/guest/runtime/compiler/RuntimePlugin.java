@@ -19,6 +19,7 @@ import org.teavm.model.Program;
 import org.teavm.model.ReferenceCache;
 import org.teavm.model.ValueType;
 import org.teavm.model.Variable;
+import org.teavm.model.emit.ProgramEmitter;
 import org.teavm.model.instructions.AssignInstruction;
 import org.teavm.model.instructions.BinaryInstruction;
 import org.teavm.model.instructions.BinaryOperation;
@@ -95,11 +96,26 @@ public final class RuntimePlugin implements TeaVMPlugin {
         cls.addMethod(method);
     }
 
+    private static void addRuntimeHeapLimit(ClassHolder cls, ClassHolderTransformerContext context) {
+        if (!cls.getName().equals("java.lang.Runtime")) return;
+        var descriptor = new MethodDescriptor("maxMemory", ValueType.LONG);
+        if (cls.getMethod(descriptor) != null) {
+            throw new IllegalStateException("unexpected-maintained-runtime-max-memory");
+        }
+        // TeaVM already delegates freeMemory and totalMemory to its low-level collector.
+        var maximum = new MethodHolder(descriptor);
+        maximum.setLevel(AccessLevel.PUBLIC);
+        cls.addMethod(maximum);
+        ProgramEmitter.create(maximum, context.getHierarchy())
+                .invoke("org.teavm.runtime.GC", "maxAvailableBytes", ValueType.LONG).returnValue();
+    }
+
     private void transform(ClassHolder cls, ClassHolderTransformerContext context) {
         if (applicationClasses.contains(cls.getName())) {
             InitializerActions.specialize(cls, context);
         }
         addClassLoaderLookup(cls);
+        addRuntimeHeapLimit(cls, context);
         StandardTimerMethods.transform(cls, context);
         normalizeOwnedConcurrentReferences(cls);
         normalizeOwnedTimerReferences(cls);

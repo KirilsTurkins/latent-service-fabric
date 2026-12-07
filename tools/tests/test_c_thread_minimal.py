@@ -365,7 +365,7 @@ class CThreadMinimal(unittest.TestCase):
   import hashlib
   import re
   raw = (ROOT / (original.FIXTURE + 'main.c')).read_bytes()
-  self.assertEqual(hashlib.sha256(raw).hexdigest(), selected.MAILBOX_BASE_SHA256)
+  self.assertEqual(hashlib.sha256(raw).hexdigest(), selected.POLL_MAILBOX_BASE_SHA256)
   include = b'#if defined(QUALIFY_MAILBOX_EXCHANGE)\n#include "session.h"\n#endif\n\n'
   self.assertEqual(raw.count(include), 1)
   legacy, count = re.subn(rb'(?ms)^#if defined\(QUALIFY_MAILBOX_EXCHANGE\)\n.*?^#endif\n',

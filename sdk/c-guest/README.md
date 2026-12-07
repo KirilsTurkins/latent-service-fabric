@@ -98,6 +98,15 @@ logical tasks during both post and expiry. The calls retired all provider and
 physical owners.
 [Signed semaphore results](../../docs/testing/evidence/c-posix-timed-semaphores-2026-12-06.json)
 
+Process-private pthread spin locks use the original one-word ABI. A caller that
+blocks on a held lock parks with one admitted Wait. Unlock hands the lock to
+the first queued caller for that lock. A failed `pthread_spin_trylock` returns
+`EBUSY` and gives runnable siblings the same opportunity as other busy probes.
+
+New numeric stream projects request one outbound operation. The named IPv4
+profile requests two for a lookup followed by a connection. The operator
+grants the destination separately.
+
 New cooperative-runtime captures also select reusable process-local pthread
 barriers for 1 through 33 participants. Each nonfinal participant retains its
 own admitted Wait until the last arrival releases that generation; exactly one

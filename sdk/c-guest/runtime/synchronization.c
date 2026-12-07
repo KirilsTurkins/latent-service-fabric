@@ -195,9 +195,10 @@ static int root_has_live_children(struct lsf_c_thread *root) {
  * public releases. Internal condition-wait transitions and partial recursive
  * releases must finish without this scheduling point. */
 static unsigned sync_public_releases;
-static void sync_release_checkpoint(struct lsf_c_thread *caller) {
-    if (caller->root->next==NULL || ++sync_public_releases<64u) return;
-    sync_public_releases=0;
+static unsigned sync_contended_probes;
+static void sync_scheduling_checkpoint(struct lsf_c_thread *caller,unsigned *count) {
+    if (caller->root->next==NULL || ++*count<64u) return;
+    *count=0;
     if (root_has_live_children(caller->root))
         require(lsf_c_thread_yield()==0 && current()==caller);
 }
@@ -218,7 +219,7 @@ static int sync_release_mutex(void *object,int public_release) {
     } else { value.owner=0;value.count=0; }
     sync_mutex_write(object,value);
     if (next) sync_notify(next);
-    if (public_release) sync_release_checkpoint(caller);
+    if (public_release) sync_scheduling_checkpoint(caller,&sync_public_releases);
     return 0;
 }
 static int sync_unlock(void *object) { return sync_release_mutex(object,0); }
@@ -241,7 +242,19 @@ int pthread_mutex_init(pthread_mutex_t *restrict object,const pthread_mutexattr_
 int __pthread_mutex_lock(pthread_mutex_t *object) { int saved=errno,error=sync_lock(object);errno=saved;return error; }
 int pthread_mutex_lock(pthread_mutex_t *object) { return __pthread_mutex_lock(object); }
 int __pthread_mutex_trylock(pthread_mutex_t *object) { int saved=errno,error=sync_try(object,0);errno=saved;return error; }
-int pthread_mutex_trylock(pthread_mutex_t *object) { return __pthread_mutex_trylock(object); }
+/* Record the completed nonblocking attempt before another logical thread can run.
+ * No object, queue entry or Wait owner is retained across this checkpoint. */
+static int sync_public_try(int error,int unavailable) {
+    if (error==unavailable) sync_scheduling_checkpoint(current(),&sync_contended_probes);
+    return error;
+}
+#if defined(LSF_C_SPINLOCKS) && LSF_C_SPINLOCKS
+#include "spinlocks.c"
+#endif
+int pthread_mutex_trylock(pthread_mutex_t *object) {
+    int saved=errno,error=sync_public_try(sync_try(object,0),EBUSY);
+    errno=saved;return error;
+}
 int __pthread_mutex_unlock(pthread_mutex_t *object) { int saved=errno,error=sync_unlock(object);errno=saved;return error; }
 int pthread_mutex_unlock(pthread_mutex_t *object) {
     int saved=errno,error=sync_release_mutex(object,1);errno=saved;return error;
@@ -267,7 +280,10 @@ int mtx_init(mtx_t *object,int type) {
     errno=saved;return error?thrd_error:thrd_success;
 }
 int mtx_lock(mtx_t *object) { int saved=errno,error=sync_lock(object);errno=saved;return error?thrd_error:thrd_success; }
-int mtx_trylock(mtx_t *object) { int saved=errno,error=sync_try(object,0);errno=saved;return !error?thrd_success:error==EBUSY?thrd_busy:thrd_error; }
+int mtx_trylock(mtx_t *object) {
+    int saved=errno,error=sync_public_try(sync_try(object,0),EBUSY);
+    errno=saved;return !error?thrd_success:error==EBUSY?thrd_busy:thrd_error;
+}
 int mtx_unlock(mtx_t *object) { int saved=errno,error=sync_release_mutex(object,1);errno=saved;return error?thrd_error:thrd_success; }
 void mtx_destroy(mtx_t *object) { int saved=errno;(void)sync_mutex_destroy(object);errno=saved; }
 int mtx_timedlock(mtx_t *restrict object,const struct timespec *restrict deadline) {
@@ -525,8 +541,14 @@ int pthread_rwlock_destroy(pthread_rwlock_t *object) {
 }
 int pthread_rwlock_rdlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_lock(object,0);errno=saved;return error; }
 int pthread_rwlock_wrlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_lock(object,1);errno=saved;return error; }
-int pthread_rwlock_tryrdlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_try(object,0,0);errno=saved;return error; }
-int pthread_rwlock_trywrlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_try(object,1,0);errno=saved;return error; }
+int pthread_rwlock_tryrdlock(pthread_rwlock_t *object) {
+    int saved=errno,error=sync_public_try(sync_rw_try(object,0,0),EBUSY);
+    errno=saved;return error;
+}
+int pthread_rwlock_trywrlock(pthread_rwlock_t *object) {
+    int saved=errno,error=sync_public_try(sync_rw_try(object,1,0),EBUSY);
+    errno=saved;return error;
+}
 int pthread_rwlock_unlock(pthread_rwlock_t *object) { int saved=errno,error=sync_rw_unlock(object);errno=saved;return error; }
 #if LSF_C_TIMED_CLOCK
 static int sync_rw_timed_wait(void *,int,const struct timespec *);
@@ -690,7 +712,8 @@ static int sync_sem_take(sem_t *object) {
     __atomic_signal_fence(__ATOMIC_ACQUIRE);return 0;
 }
 int sem_trywait(sem_t *object) {
-    int error=sync_sem_take(object);return error?sync_sem_error(error):0;
+    int error=sync_public_try(sync_sem_take(object),EAGAIN);
+    return error?sync_sem_error(error):0;
 }
 static int sync_sem_queue(sem_t *object,struct sync_wait *node) {
     struct sync_sem value=sync_sem_read(object);

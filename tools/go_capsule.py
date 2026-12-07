@@ -19,6 +19,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=AUTHORING_TEMPLATES, default="greeting")
     new.add_argument("--name")
+    new.add_argument("--standard-net", action="store_true", help="Declare standard TCP and select a compatible activation runtime")
     from tools.go_guest.activation import PROFILES
     new.add_argument('--runtime-profile', choices=('go-component-async-v1', *sorted(PROFILES)),
                      help='Explicit runtime candidate; activation profiles create async exports and declared runtime imports')
@@ -142,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         else:
             result = (create(args.directory, args.template, args.name, runtime_profile=args.runtime_profile,
+                             standard_net=args.standard_net,
                              **({'event_profile': args.event_profile} if args.event_profile is not None else {})) if args.command == "new" else
                       build(args.project, args.output, args.contracts_tool, args.packager, args.repository,
                             sdk_module_proxy=args.sdk_module_proxy))

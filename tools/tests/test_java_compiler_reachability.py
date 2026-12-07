@@ -78,7 +78,7 @@ class CompilerMethods(unittest.TestCase):
         for path, name, compiler in (('tools/java_capsule_build.py', 'JavaCapsuleBuildParameters', 'teavm-c'),
                 ('tools/dotnet_guest/build.py', 'DotnetCapsuleBuildParameters', 'native-aot-llvm')):
             text = (root/path).read_text()
-            recipes = [ast.literal_eval(node) for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Dict)
+            recipes = [node for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Dict)
                 and any(isinstance(key, ast.Constant) and key.value == 'compiler'
                     and isinstance(value, ast.Constant) and value.value == compiler for key, value in zip(node.keys, node.values))]
             self.assertEqual(len(recipes), 1)
@@ -87,7 +87,9 @@ class CompilerMethods(unittest.TestCase):
             self.assertIsNotNone(declaration)
             camel = lambda value: value.split('_')[0] + ''.join(part.title() for part in value.split('_')[1:])
             fields = {camel(value) for value in re.findall(r'pub ([a-z_]+):', declaration[1])}
-            self.assertEqual(set(recipes[0]), fields)
+            # The signed schema closes the keys. The Java heap value comes
+            # from the captured project and is checked by the signed builder.
+            self.assertCountEqual([ast.literal_eval(key) for key in recipes[0].keys], fields)
             self.assertNotIn('compilerMethods', text)
             self.assertIn("'compiler-method-observation-selection'", text)
             self.assertIn("'status': 'observed' if methods_material is not None else 'unavailable'", text)

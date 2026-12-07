@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 
 from tools.build_observation import build_environment
-from tools.java_standard_socket_fixture import APPLICATION, COST_CASES, Peer, cost_value
+from tools.java_standard_socket_fixture import APPLICATION, COST_CASES, Peer, cost_value, managed_heap_observation
 from tools.phase2_operator_process import require
 from tools.qualify_java_angus_reader import captured_jars
 from tools.rust_capsule_build import Commands
@@ -44,9 +44,13 @@ def compare(project: Path, output: Path) -> dict:
             until = time.monotonic() + 3
             while len(peer.events) < start + len(events) and time.monotonic() < until:
                 time.sleep(0.01)
-            require(actual == expected and peer.events[start:] == events and peer.failure is None,
+            heap = managed_heap_observation(actual) if case == 'cost-gc-scheduled' else None
+            witness = actual.partition('|')[0] if heap else actual
+            require(witness == expected and peer.events[start:] == events and peer.failure is None,
                     'java-mail-stock-' + case)
             results[case] = {'value': actual, 'events': events}
+            if heap:
+                results[case]['managedHeap'] = heap
             if case == 'write-deadline':
                 results[case]['peerPrefixBytes'] = peer.write_prefix_bytes
     return {'jars': jars, 'cases': results}

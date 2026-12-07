@@ -5,9 +5,37 @@ from pathlib import Path
 import re
 import tomllib
 
-from tools.java_guest.compiler import sdk_snapshot
+from tools.java_guest.compiler import MEBIBYTE, heap_mebibytes, sdk_snapshot
 from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
     fresh, inventory, read_file, snapshot)
+
+
+ACTIVATION_PROFILE = "teavm-activation-fibers-v1"
+FIBER_IO_PROFILE = "teavm-activation-fibers-io-v1"
+ACTIVATION_PROFILES = (ACTIVATION_PROFILE, FIBER_IO_PROFILE)
+SOCKET_ADDRESSES = ("numeric-ipv4", "publication-scoped-named-ipv4")
+
+
+EXCEPTION_RESERVATION = 4 * MEBIBYTE
+
+
+def validate_managed_heap(project: dict) -> None:
+    if "managedHeapBytes" in project:
+        value = project["managedHeapBytes"]
+        heap_mebibytes(value)
+        if value > project["limits"]["memoryBytes"] - EXCEPTION_RESERVATION:
+            raise ValueError("TeaVM managed heap and exception reservation exceed the invocation memory budget")
+
+
+
+def selected_runtime_profile(project: dict, requested: str | None = None) -> str | None:
+    declared = project.get("runtimeProfile")
+    if ("runtimeProfile" in project and declared not in ACTIVATION_PROFILES
+            or requested is not None and requested not in ACTIVATION_PROFILES):
+        raise ValueError("unsupported Java runtime profile")
+    if declared is not None and requested is not None and declared != requested:
+        raise ValueError("requested Java runtime profile conflicts with capsule-project.json")
+    return requested if requested is not None else declared
 
 
 def sdk_inputs(root: Path) -> dict[str, bytes]:
@@ -31,25 +59,39 @@ def authoring_inputs(root: Path) -> dict[str, bytes]:
     return dict(sorted(files.items()))
 
 
-def runtime_wit(source: bytes, world: str) -> bytes:
+def runtime_wit(source: bytes, world: str, *, additional_imports: tuple[str, ...] = ()) -> bytes:
     """Templates visibly declare the two real clock imports needed by TeaVM."""
     text = source.decode()
     pattern = r"\bworld\s+" + re.escape(world) + r"\s*\{"
     if len(re.findall(pattern, text)) != 1:
         raise ValueError("expected exactly one selected template world")
     clocks = "\n    import latent:clock/monotonic@0.1.0;\n    import latent:clock/wall@0.1.0;\n"
-    text = re.sub(pattern, lambda match: match[0] + clocks, text)
+    imports = "".join("\n    import " + interface + ";" for interface in additional_imports)
+    text = re.sub(pattern, lambda match: match[0] + imports + clocks, text)
     return (text + "\nworld runtime-support {" + clocks + "}\n").encode()
 
 
 def create(directory: Path, template: str, name: str | None = None, *,
-           event_profile: str | None = None) -> Path:
+           event_profile: str | None = None, runtime_profile: str | None = None,
+           socket_addresses: str | None = None, managed_heap_bytes: int | None = None,
+           tls_ca: Path | None = None) -> Path:
     if template not in AUTHORING_TEMPLATES:
         raise ValueError("unknown Java capsule template")
     if event_profile is not None and (template != "transactional-aggregate"
             or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit Java transaction event profile required")
+    from tools.java_guest import tls
+    ca = tls.certificate(read_file(tls_ca, tls.MAX_CA_BYTES)) if tls_ca is not None else None
+    if ca is not None and socket_addresses is None:
+        socket_addresses = "publication-scoped-named-ipv4"
+    runtime_profile = selected_runtime_profile({}, runtime_profile)
+    if socket_addresses is not None:
+        if socket_addresses not in SOCKET_ADDRESSES:
+            raise ValueError("unsupported Java socket address profile")
+        if runtime_profile not in (None, FIBER_IO_PROFILE):
+            raise ValueError("Java standard sockets require the fiber I/O runtime profile")
+        runtime_profile = FIBER_IO_PROFILE
     name = name or "my-" + template
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
@@ -57,8 +99,26 @@ def create(directory: Path, template: str, name: str | None = None, *,
               if template in TUTORIALS else ROOT / "examples/rust-capsules" / template)
     vendor = sdk_inputs(ROOT)
     files = {"vendor/lsf/" + path: data for path, data in vendor.items()}
+    authored_world = read_file(source / "world.wit")
+    imports = {}
+    if runtime_profile is not None:
+        # These SDK templates declare local API exports and import external
+        # interfaces by name. Existing authored projects keep their own WIT.
+        authored_world = authored_world.replace(b": func(", b": async func(")
+        imports["activation-runtime"] = "latent:runtime/activation@0.1.0"
+    if socket_addresses is not None:
+        imports["network"] = "latent:network/streams@0.1.0"
+        if socket_addresses == "publication-scoped-named-ipv4":
+            imports["network-nonblocking"] = "latent:network-nonblocking/streams@0.2.0"
+            imports["network-named-ipv4"] = "latent:network-named-ipv4/addresses@0.1.0"
+    if ca is not None:
+        imports["random"] = "latent:random/random@0.1.0"
+        files[tls.CA_PATH] = ca
+    for package in imports:
+        files["wit/deps/" + package + "/package.wit"] = vendor["wit/platform/" + package + "/package.wit"]
     files.update({"src/dev/latent/app/Capsule.java": read_file(ROOT / "sdk/java-guest/templates" / (template + ".java")),
-                  "wit/world.wit": runtime_wit(read_file(source / "world.wit"), "service"), ".gitignore": b"/target/\n"})
+                  "wit/world.wit": runtime_wit(authored_world, "service", additional_imports=tuple(imports.values())),
+                  ".gitignore": b"/target/\n"})
     # The declared TeaVM clocks must resolve in the captured authored world,
     # before a compiler adds its generated runtime-support world. Carry the
     # same captured bytes; this declaration supplies no runtime capability.
@@ -66,8 +126,17 @@ def create(directory: Path, template: str, name: str | None = None, *,
     limits = json.loads(read_file(ROOT / "examples/echo-contract/capsule.json"))["execution"]["limits"]
     limits.update(cpuFuel=1_000_000_000, memoryBytes=67_108_864, wallTimeLimitMillis=120000, logBytes=0)
     if template == "http-status": limits.update(outboundRequests=1)
+    if socket_addresses is not None:
+        limits["outboundRequests"] = 2 if socket_addresses == "publication-scoped-named-ipv4" else 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if ca is not None:
+        project["guestTls"] = tls.PROFILE
+    if managed_heap_bytes is not None:
+        project["managedHeapBytes"] = managed_heap_bytes
+        validate_managed_heap(project)
+    if runtime_profile is not None:
+        project["runtimeProfile"] = runtime_profile
     lock = {"formatVersion": 1, "language": "java", "sdk": json.loads(inventory(vendor)),
             "bindings": "lsf-java-wit-v1+wit-bindgen-0.62.0",
             "template": {"name": template, "sourceDigest": digest(files["src/dev/latent/app/Capsule.java"]),
@@ -150,9 +219,12 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("incomplete Java capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
     required = {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
-    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient"}
+    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile", "managedHeapBytes", "guestTls"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported Java capsule project format")
+    selected_runtime_profile(project)
+    from tools.java_guest import tls
+    tls.selection(project, files)
     if "httpClient" in project:
         from tools.java_http_client import selection
         selection(project["httpClient"])
@@ -190,6 +262,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("explicit closed invocation budget required")
     if any(type(value) is not int or not 0 <= value < 2**64 for value in limits.values()):
         raise ValueError("Java invocation budgets require finite unsigned full-width integers")
-    if not limits["cpuFuel"] or limits["memoryBytes"] <= 4_194_304 or not limits["wallTimeLimitMillis"]:
+    if not limits["cpuFuel"] or limits["memoryBytes"] <= EXCEPTION_RESERVATION or not limits["wallTimeLimitMillis"]:
         raise ValueError("positive fuel, wall-time and memory above the charged exception reservation required")
+    validate_managed_heap(project)
     return project, lock, pins

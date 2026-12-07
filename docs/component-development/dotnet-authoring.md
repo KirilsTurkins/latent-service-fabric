@@ -128,6 +128,16 @@ and a fresh connection succeeded.
 
 ### Use cancellation callbacks with an open TCP stream
 
+From an extracted Linux C# toolkit, use the bundled project generator to create a
+managed socket application. Its project requests capacity for one connection. The
+operator still supplies the destination grant. The public guest name is the one
+that ordinary libraries such as MailKit can advertise.
+
+```sh
+sdk/bin/python -B recipe/tools/dotnet_capsule.py new "$LSF_DOTNET_PROJECTS/mail" \
+  --runtime-profile dotnet-managed-tcp-v1 --guest-host-name client.capsule.test
+```
+
 Create a project with `--runtime-profile dotnet-managed-tcp-v1` when ordinary
 CLR timers or cancellation callbacks share an activation with numeric IPv4 TCP.
 Grant the publication the exact endpoint, monotonic and wall clocks,
