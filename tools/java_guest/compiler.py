@@ -628,7 +628,7 @@ class Compiler:
                  *(["-DLSF_JAVA_ACTIVATION_PROFILE=1"] if activation_profile else []),
                  "-DLSF_TEAVM_WASM=1", "-DTEAVM_CUSTOM_LOG=1", "-mllvm", "-wasm-enable-sjlj", "-lsetjmp",
                  "-mllvm", "-wasm-use-legacy-eh=false", "-mexec-model=reactor", "-Wl,--no-entry",
-                 "-Wl,--export-memory", "-Wl,-z,stack-size=65536", f"-Wl,--max-memory={MAX_LINEAR_MEMORY}",
+                 "-Wl,--export-memory", "-Wl,-z,stack-size=65536", "-Wl,--max-memory=67108864",
                  "-include", self.sdk / "runtime/native.h",
                  "-I", destination / "bindings", "-I", self.sdk / "runtime", "-iquote", generated,
                  generated / "all.c", destination / "bindings/bridge.c", self.sdk / "feasibility/platform.c",

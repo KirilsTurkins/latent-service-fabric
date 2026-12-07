@@ -1,0 +1,51 @@
+{
+  "definition": {
+    "runs-on": "ubuntu-24.04",
+    "steps": [
+      {
+        "uses": "actions/checkout",
+        "with": {
+          "persist-credentials": false
+        }
+      },
+      {
+        "name": "Install kernel build dependencies",
+        "run": "sudo apt-get update\nsudo apt-get install --yes build-essential flex bison bc libelf-dev libssl-dev patch\n"
+      },
+      {
+        "name": "Fetch the pinned Linux source",
+        "run": "curl --fail --location --retry 2 --proto '=https' --max-time 300 \\\n  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.113.tar.xz \\\n  --output \"$RUNNER_TEMP/linux-6.12.113.tar.xz\"\n"
+      },
+      {
+        "name": "Boot the kernel and check final frees",
+        "run": "python3 -B tools/qualify_stream_linux_lifetime.py \\\n  --linux-archive \"$RUNNER_TEMP/linux-6.12.113.tar.xz\" \\\n  --output \"$RUNNER_TEMP/lifetime\" --jobs \"$(nproc)\"\n"
+      },
+      {
+        "name": "Publish the bootable kernel and corresponding source",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "compression-level": 0,
+          "if-no-files-found": "error",
+          "name": "stream-lifetime-uml",
+          "path": "${{ runner.temp }}/lifetime/linux-6.12.113-stream-lifetime-uml.tar.gz\n${{ runner.temp }}/linux-6.12.113.tar.xz\n"
+        }
+      },
+      {
+        "if": "failure()",
+        "name": "Retain the kernel log on failure",
+        "uses": "actions/upload-artifact",
+        "with": {
+          "if-no-files-found": "ignore",
+          "name": "stream-lifetime-build-log",
+          "path": "${{ runner.temp }}/lifetime/kunit.log\n${{ runner.temp }}/lifetime/build/test.log\n"
+        }
+      }
+    ],
+    "timeout-minutes": 30
+  },
+  "jobId": "lifetime",
+  "kind": "job",
+  "reviewReason": "Boot pinned User-Mode Linux on ordinary Linux and retain the KUnit kernel, configuration, logs and corresponding sources.",
+  "schemaVersion": "latent.ci.contracts.v1",
+  "workflow": ".github/workflows/stream-linux-allocation-lifetime.yml"
+}
