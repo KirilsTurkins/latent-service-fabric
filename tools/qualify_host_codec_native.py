@@ -355,6 +355,7 @@ CONTROLS = (('original-host-memory',
    'broker::tests::session_native_memory::original_session_native_real_provider_call_keeps_closed_session_backing_until_drop',
    'broker::tests::session_native_memory::original_session_native_real_provider_result_keeps_original_owner_after_scope_close',
    'broker::tests::session_native_memory::original_session_native_concurrent_final_core_drops_retire_the_real_registry_weak_graph',
+   'broker::tests::session_native_memory::dispatched_authority_remains_current_during_an_unrelated_handle_lookup_and_stops_on_close',
    'broker::tests::session_native_memory::post_store_registry_retirement_releases_original_child_capacity_without_a_new_session')),
  ('original-session-optional-shared-owner',
   'latent-capabilities',
@@ -411,6 +412,7 @@ CONTROLS = (('original-host-memory',
   'rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',
   ('component_threading::tests::rust_sync_private_dispatch_executes_production_helper_and_preserves_source_fallback',)))
 
+CONTROL_COUNT = 263
 NATIVE_COHORT = 'wasmtime-48.0.8-latent-value-table-store-registry-funcrefs-resource-types-linear-notification-retained-context-host-future-owned-reply-retained-capability-directories-blob-streaming-shared-tables-runtime-timer-strong-weak-session-core-stats-c-canonical-system-stack-native-only-cumulative-retirement-physical-result-owner-box-handle-owned-text-call-buffers-rust-context40-authenticated-original-memory-v16'
 
 PRODUCTS = ('latent', 'latentd', 'examples/package', 'examples/capsule_contracts', 'examples/capsule_authoring')
@@ -502,7 +504,7 @@ def qualify(output: Path, revision: str) -> dict:
     require(sys.platform == 'linux', 'host-codec-linux-owner-required')
     names = [name for _,_,_,cases in CONTROLS for name in cases]
     require(len(CONTROLS) == 44 and len({row[0] for row in CONTROLS}) == 44
-            and len(names) == len(set(names)) == 262, 'host-codec-control-inventory')
+            and len(names) == len(set(names)) == CONTROL_COUNT, 'host-codec-control-inventory')
     output = fresh(output)
     codec_wasmtime.verify(ROOT)
     result_bytes.verify(ROOT)
