@@ -38,6 +38,12 @@ public final class Executors {
         // and queue ceilings, without introducing a second product-wide cap.
         return new ManagedExecutor(Integer.MAX_VALUE, factory, true);
     }
+    static java.util.concurrent.ScheduledExecutorService newTimeoutScheduler() {
+        var pool = new ScheduledThreadPoolExecutor(1);
+        pool.setRemoveOnCancelPolicy(true);
+        return pool;
+    }
+
     static ExecutorService newDefaultAsyncPool() {
         // The activation-owned default facility grows lazily under the host's
         // original task/queue ceilings and retires its workers at root drain.

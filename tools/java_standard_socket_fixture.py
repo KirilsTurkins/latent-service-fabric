@@ -17,6 +17,10 @@ FACTORY_EXCHANGES = ('factory-staged', 'factory-address', 'factory-host', 'facto
 APPLICATION = ROOT / 'tools/fixtures/java-standard-socket/Capsule.java'
 QUEUED_READ_RESULT = 'timed reader kept interrupt, both bytes read, both readers closed'
 QUEUED_READ_WIRE = ['connected', 'queue-open', 'queue-timeout', 'queue-pair', 'queue-close', 'queue-fin']
+FUTURE_DEADLINES = {'future-expires': 'expired pending future',
+                    'future-fallback': 'fallback won the earlier deadline',
+                    'future-early': 'early result and cancellation kept their outcomes'}
+EXCHANGE = ['connected', 'request-42-fin', 'response-43-fin']
 COST_VALUE = '32768/4177920'
 COST_WIRE = ['connected', 'duplex-writer-46', 'duplex-reply-47', 'duplex-peer-eof']
 COST_CASES = {'cost-local-first': [], 'cost-local-repeat': [], 'cost-direct': COST_WIRE,
@@ -27,15 +31,19 @@ def cost_value(mode):
     return 'queued-live/retired-cleared/262144/33423360' if mode == 'cost-gc-scheduled' else COST_VALUE
 
 
-def project(directory: Path, *, named=False, published_mail=False) -> Path:
+def project(directory: Path, *, named=False, published_mail=False, future_deadlines=False) -> Path:
     app = create(directory, 'greeting')
     mail = APPLICATION.parent.with_name('java-angus-socket')
-    source = ((mail / 'Capsule.java') if published_mail else APPLICATION).read_bytes()
     target = app / 'src/dev/latent/app'
-    if published_mail:
+    if future_deadlines:
+        source = (APPLICATION.parent / 'future/Capsule.java').read_bytes()
+        shutil.copyfile(APPLICATION.with_name('FutureDeadlines.java'), target / 'FutureDeadlines.java')
+    elif published_mail:
+        source = (mail / 'Capsule.java').read_bytes()
         for name in ('PublishedMailSocket.java', 'SocketSchedulerCost.java', 'CapturedMailBuffer.java'):
             shutil.copyfile(mail / name, target / name)
     else:
+        source = APPLICATION.read_bytes()
         for name in ('AddressValues.java', 'HostnameClient.java', 'DefaultSocketClient.java', 'QueuedSocketReads.java'):
             shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
@@ -78,9 +86,24 @@ def stock_factories():
                                              mode, str(peer.port)], text=True, timeout=8).strip()
             require(value == 'socket reply 43', 'java-stock-socket-factory-' + mode)
             results[mode] = value
-        require(peer.events == ['connected', 'request-42-fin', 'response-43-fin'] * len(FACTORY_EXCHANGES),
+        require(peer.events == EXCHANGE * len(FACTORY_EXCHANGES),
                 'java-stock-socket-factory-wire')
     return {'source': digest(source.read_bytes()), 'results': results, 'peerEvents': peer.events}
+
+
+def stock_future_deadlines():
+    source = APPLICATION.with_name('FutureDeadlines.java')
+    with tempfile.TemporaryDirectory(prefix='lsf-stock-java-deadlines-') as name, Peer() as peer:
+        subprocess.run(['javac', '-proc:none', '-d', name, source], check=True, capture_output=True, timeout=30)
+        cases = {}
+        for mode, expected in FUTURE_DEADLINES.items():
+            first = len(peer.events)
+            value = subprocess.check_output(['java', '-cp', name, 'dev.latent.app.FutureDeadlines', mode,
+                                             str(peer.port)], text=True, timeout=10).strip()
+            events = peer.events[first:]
+            require(value == expected and events == EXCHANGE, 'java-stock-deadline-' + mode)
+            cases[mode] = {'value': value, 'peerEvents': events}
+    return {'source': digest(source.read_bytes()), 'cases': cases}
 
 
 def stock_queued_reads():

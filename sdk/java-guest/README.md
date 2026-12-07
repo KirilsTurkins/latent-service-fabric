@@ -222,8 +222,18 @@ so its concrete class identity differs from the JDK's private MinimalStage.
 The field and stage objects use the original bounded Java heap; their exact
 TeaVM object-size cost has not been measured. Creating a view or converting it
 to a future uses the original queued-work and Result owners, even for a ready
-stage, and can be refused under those limits. Timeout conveniences remain
-unsupported. Source and host-double controls do not qualify a signed guest.
+stage, and can be refused under those limits.
+
+Pending futures support `orTimeout` and `completeOnTimeout`. Both return the
+original future. The first deadline supplies a `TimeoutException` or the selected
+value if the future is still pending. Completing or cancelling the future
+withdraws its outstanding deadlines. The first pending deadline creates a
+single managed scheduled pool for the activation. Its queue, workers and timers
+use the same limits and retirement rules as explicit scheduled work.
+
+The socket workload compares expiry, a fallback value racing a longer timeout,
+and early completion and cancellation against the stock JDK over one TCP
+connection per call.
 `FutureTask` exposes its cancelled state while an application thread's
 `interrupt()` hook runs. A separate private gate prevents its runner from being
 reused until that interrupt attempt returns, retaining the original Result owner
