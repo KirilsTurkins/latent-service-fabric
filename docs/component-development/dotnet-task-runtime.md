@@ -17,6 +17,13 @@ An ordinary `Task.WaitAsync` can set a shorter deadline on a task or cancel an i
 
 In the managed TCP profile, `CancellationTokenSource.CancelAsync` marks its token cancelled while a registered callback is still pending. A second cancellation completes without repeating the callbacks. The signed library observed registration-time `ExecutionContext` for `Register`, uncaptured state for `UnsafeRegister`, immediate execution of a late registration, and the original exceptions when two callbacks failed. Cancelling one parent of a linked token left the other parent usable. Stock .NET and two signed installations agreed on callback order and the three bytes exchanged in each direction on the original connection. A second tenant ran on the same cell after every case. The callbacks used `Task.WaitAsync` for their bounded rendezvous. The earlier timed `ManualResetEventSlim.Wait(TimeSpan)` run returned a platform operation error. [Stock, signed and earlier timed-event results](../testing/evidence/dotnet-async-cancellation-socket-2026-12-07.json)
 
+The managed profile now passes a finite timeout or a cancellable infinite wait
+through the original activation-owned timer and wait frame. An inner waiter can
+time out on the same event that later wakes the outer caller. Cancellation
+throws with the caller's original token. The stock and signed workload for this
+profile checks each outcome before a second wait receives a signal from a peer
+on the same connection. [Compiler and CLR reference results](../testing/evidence/dotnet-finite-event-waits-reference-2026-12-07.json)
+
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
 `Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth

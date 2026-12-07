@@ -165,6 +165,22 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         self.assertFalse(task_wait.selected(DECLARATIONS, None))
         self.assertFalse(task_wait.selected(DECLARATIONS[1:], {'profile': 'unused'}))
 
+    def test_timed_event_requires_its_original_result_frame_and_preserves_older_receipts(self):
+        for supported in (aggregate_task_wait.MONITOR_WAIT_EXPECTED, aggregate_task_wait.TIMED_EVENT_EXPECTED):
+            aggregate_task_wait.validate(copy.deepcopy(supported))
+        timed = copy.deepcopy(aggregate_task_wait.TIMED_EVENT_EXPECTED)
+        for key in ('selection', 'pendingState'):
+            altered = copy.deepcopy(timed)
+            altered['eventWait'][key] = 'changed'
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                aggregate_task_wait.validate(altered)
+        for name, body in aggregate_task_wait.MONITOR_WAIT_EXPECTED['rewrittenBodies'].items():
+            if body != timed['rewrittenBodies'][name]:
+                altered = copy.deepcopy(timed)
+                altered['rewrittenBodies'][name] = body
+                with self.subTest(method=name), self.assertRaises(ValueError):
+                    aggregate_task_wait.validate(altered)
+
     def test_normal_managed_selection_preserves_exact_final_corelib_chain_and_rejects_drift(self):
         control = controls.TaskWaitPortTests()
         control.setUp()
@@ -176,7 +192,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
             arguments[-2].write_bytes(b'aggregate-control')
             from tools.dotnet_guest.managed_work import FAULT_HOLDER_REWRITE_RECEIPT
             current = {**self.receipt(), 'managedAcceptedWork': copy.deepcopy(FAULT_HOLDER_REWRITE_RECEIPT),
-                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.MONITOR_WAIT_EXPECTED),
+                       'aggregateTaskWait': copy.deepcopy(aggregate_task_wait.TIMED_EVENT_EXPECTED),
                        'generatedHelperCount': 118, 'finiteWaitObservation': task_wait.FINITE_OBSERVATION,
                        'unchangedOriginalMethods': 44698,
                        'outputDigest': digest(b'aggregate-control')}
@@ -205,7 +221,7 @@ class AggregateTaskWaitPortTests(unittest.TestCase):
         result = intermediate.finish(control.project, control.evidence, corelib_port=final)
         self.assertEqual(result['selection']['requiredDeclarations'], sorted(DECLARATIONS))
         self.assertEqual(result['nativeAotReferenceBinding']['finalCoreLibDerivation']['selectedDigest'], final.identity['digest'])
-        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.MONITOR_WAIT_EXPECTED)
+        self.assertEqual(result['aggregateTaskWait'], aggregate_task_wait.TIMED_EVENT_EXPECTED)
         self.assertEqual(intermediate.assembly.read_bytes(), b'aggregate-control')
         response.write_text('-r:'+str(intermediate.assembly)+'\n')
         with self.assertRaisesRegex(ValueError, 'native-aot-reference-drift'):
