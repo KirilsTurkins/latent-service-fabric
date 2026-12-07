@@ -28,6 +28,7 @@ public final class TcpStream {
     private int timeoutMillis;
     private boolean connecting, connected, closed, eof, inputShutdown, outputShutdown;
     private int activeDirections;
+    private int directionWaiters;
     private int remotePort;
     private InputStream input;
     private OutputStream output;
@@ -131,7 +132,45 @@ public final class TcpStream {
         if (!connected) throw new SocketException("Socket is not connected");
     }
 
-    private synchronized void enter(int directions) throws SocketException {
+    private synchronized int enterIo(int direction) throws IOException {
+        requireConnected();
+        int timeout = direction == READ ? timeoutMillis : 0;
+        if ((activeDirections & direction) == 0) {
+            activeDirections |= direction;
+            return timeout;
+        }
+
+        // SO_TIMEOUT includes time spent behind another reader of the same socket.
+        // Object.wait releases the monitor and the runtime owns the wait and its timer.
+        long budget = timeout * 1_000_000L;
+        long start = timeout == 0 ? 0 : System.nanoTime();
+        long remaining = budget;
+        boolean interrupted = false;
+        directionWaiters++;
+        try {
+            while ((activeDirections & direction) != 0) {
+                try {
+                    if (timeout == 0) wait();
+                    else wait(remaining / 1_000_000L, (int)(remaining % 1_000_000L));
+                } catch (InterruptedException signal) {
+                    // Plain platform Socket streams preserve the caller's interrupt flag.
+                    interrupted = true;
+                }
+                requireConnected();
+                if (timeout != 0) {
+                    remaining = budget - (System.nanoTime() - start);
+                    if (remaining <= 0) throw new SocketTimeoutException("Read timed out");
+                }
+            }
+            activeDirections |= direction;
+            return (int)((remaining + 999_999L) / 1_000_000L);
+        } finally {
+            directionWaiters--;
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized void enterShutdown(int directions) throws SocketException {
         requireConnected();
         if ((activeDirections & directions) != 0)
             throw new SocketException("Socket operation in progress in this direction");
@@ -140,7 +179,7 @@ public final class TcpStream {
 
     private synchronized void leave(int directions) {
         activeDirections &= ~directions;
-        if (closed && activeDirections == 0) notifyAll();
+        if (directionWaiters != 0 || (closed && activeDirections == 0)) notifyAll();
     }
 
     private synchronized void checkWriteOpen(int sent) throws SocketException {
@@ -193,12 +232,11 @@ public final class TcpStream {
 
     private int read(byte[] bytes, int offset, int length) throws IOException {
         Objects.checkFromIndexSize(offset, length, bytes.length);
-        enter(READ);
+        if (length == 0) return 0;
+        int timeout = enterIo(READ);
         try {
-            if (length == 0) return 0;
             if (eof || inputShutdown) return -1;
             int maximum = Math.min(length, WINDOW);
-            int timeout = timeoutMillis;
             var result = value("read", LatentNetworkStreams.read(connection, (long)maximum,
                 timeout == 0 ? Option.none() : Option.some((long)timeout)), 0);
             if (!result.isSome()) {
@@ -220,7 +258,7 @@ public final class TcpStream {
 
     private void write(byte[] bytes, int offset, int length) throws IOException {
         Objects.checkFromIndexSize(offset, length, bytes.length);
-        enter(WRITE);
+        enterIo(WRITE);
         try {
             if (outputShutdown) throw new SocketException("Socket output is shut down");
             int sent = 0;
@@ -243,7 +281,7 @@ public final class TcpStream {
 
     public void shutdown(boolean send) throws IOException {
         int direction = send ? WRITE : READ;
-        enter(direction);
+        enterShutdown(direction);
         try {
             if (send ? outputShutdown : inputShutdown) throw new SocketException("Socket already shut down");
             value("shutdown", LatentNetworkStreams.shutdown(connection, send ?
@@ -257,6 +295,7 @@ public final class TcpStream {
         synchronized (this) {
             if (closed) return;
             closed = true;
+            if (directionWaiters != 0) notifyAll();
             if (!connected) return;
             pending = activeDirections != 0;
         }
