@@ -31,6 +31,27 @@ def observation(component, rows, granted, denied, cleanup):
             'permittedCase': granted, 'deniedCase': denied, 'cleanShutdown': cleanup}
 
 
+def counter(value):
+    if type(value) is str and re.fullmatch(r'0|[1-9][0-9]{0,19}', value):
+        value = int(value)
+    require(type(value) is int and 0 <= value < 2**64, 'missing or invalid invocation counter')
+    return value
+
+
+def invocation_costs(rows, granted, denied, fresh, *, memory_field='peakMemoryBytes'):
+    result = {}
+    for case, contacts in ((granted, 1), (denied, 0), (fresh, 1)):
+        source = rows[case].get('consumption', rows[case])
+        cpu = counter(source.get('cpuFuel'))
+        memory = counter(source.get(memory_field))
+        requests = counter(source.get('outboundRequests'))
+        require(requests == contacts and (not contacts or cpu > 0 and memory > 0),
+                'invocation costs do not match the admitted peer case')
+        result[case] = {'cpuFuel': cpu, 'peakGuestBytes': memory, 'outboundRequests': requests,
+                        'wallTimeMicros': counter(source['wallTimeMicros']) if 'wallTimeMicros' in source else None}
+    return result
+
+
 def build(read, directory, component):
     finished = read(directory + '/BUILD-COMPLETE.json')
     require(finished['packageAssembled'] is True and finished['componentDigest'] == component,
@@ -54,6 +75,7 @@ def c(read):
                 'hiredis peer, grant or retirement observations differ')
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'echo', 'alternate', signed['cleanShutdown']),
+                             'invocationCosts': invocation_costs(rows, 'echo', 'alternate', 'fresh'),
                              'buildObservation': build(read, f'c-hiredis/client-{index}/authoring', component),
                              'coordinate': library['captured']['coordinate'], 'clientVersion': library['release']['version'],
                              'upstreamSource': digest(library['release']['archive']),
@@ -77,6 +99,7 @@ def rust(read):
                 'lettre peer, grant or retirement observations differ')
         component = signed['component']['sha256']
         observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
+                             'invocationCosts': invocation_costs(rows, 'accepted', 'alternate-port', 'fresh-delivery'),
                              'buildObservation': build(read, base + '/authoring', component),
                              'coordinate': result['library']['package'],
                              'clientVersion': result['library']['registry']['lettre'][0],
@@ -102,6 +125,7 @@ def go(read):
                 and compiler['authoringPackageAssembled'] is True and compiler['componentDigest'] == component,
                 'Go SMTP build, peer, grant or retirement observations differ')
         observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             'invocationCosts': invocation_costs(rows, 'delivery-accepted', 'alternate', 'delivery-fresh'),
                              'buildObservation': digest(compiler['authoringObservationDigest']),
                              'coordinate': summary['variants'][name]['library']['module'],
                              'sourceDigest': digest(compiler['sourceDigest'])})
@@ -120,6 +144,7 @@ def java(read):
                     for v in rows.values()), 'Angus peer, grant or retirement observations differ')
     component = signed['component']
     return [{**observation(component, rows, 'mail-echo', 'mail-denied', signed['cleanShutdown']),
+             'invocationCosts': invocation_costs(rows, 'mail-echo', 'mail-denied', 'mail-fresh'),
              'buildObservation': build(read, 'mail-authoring', component),
              'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
 
@@ -135,6 +160,7 @@ def dotnet(read):
             'MailKit peer, grant or retirement observations differ')
     component = signed['component']
     return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
+             'invocationCosts': invocation_costs(rows, 'message-accepted', 'alternate', 'fresh', memory_field='peakGuestBytes'),
              'buildObservation': build(read, 'dotnet-mailkit-host/authoring', component),
              'packageDigest': digest(signed['packages']['mailkit']['digest'])}]
 
@@ -151,5 +177,16 @@ def typescript(read):
             and signed['drain']['restarted']['reachable'] is True and signed['drain']['restarted']['peerContacts'] == 1,
             'npm socket peer, grant or retirement observations differ')
     component = signed['componentDigest']
+    restarted = signed['drain']['restarted']
+    revision = restarted['resolvedRevision']
+    require(revision['releaseDigest'] == component, 'restarted TypeScript invocation used another component')
+    calls = {'after-restart': restarted}
+    for case, expected in (('granted', True), ('alternate-port', False)):
+        call = read('result/' + case + '.json')
+        require(call['outcomeKnown'] is True and call['exitCode'] == 0 and call['result'] == [expected]
+                and call['result'][0] is expected and call['resolvedRevision'] == revision,
+                'TypeScript consumption belongs to a different invocation or revision')
+        calls[case] = call
     return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
+             'invocationCosts': invocation_costs(calls, 'granted', 'alternate-port', 'after-restart'),
              'buildObservation': build(read, 'artifact', component), 'coordinate': signed['sourcePackage']}]
