@@ -179,7 +179,7 @@ class Compiler:
             from tools.dotnet_compiler_isolation import stage
             self.isolation = stage(self, commands.root.parent)
 
-    def run(self, name, executable, *arguments):
+    def run(self, name, executable, *arguments, cwd=None):
         executable = Path(executable).resolve(strict=True)
         if arguments[:1] == ('build',) and executable == self.dotnet.resolve(strict=True):
             # Roslyn records these paths in debug documents, CallerFilePath and
@@ -191,9 +191,9 @@ class Compiler:
             prefix = msbuild_literal(workspace.replace('=', '==')).replace(',', '%2C%2C')
             arguments = (*arguments, '-p:PathMap=' + prefix + '=/_/lsf')
         if self.isolation is None:
-            return self.commands.run(name, executable, *arguments)
+            return self.commands.run(name, executable, *arguments, cwd=cwd) if cwd is not None else self.commands.run(name, executable, *arguments)
         return self.commands.run(name, *self.isolation.wrap(executable, [str(value) for value in arguments],
-            self.commands.root, self.commands.environment))
+            cwd or self.commands.root, self.commands.environment))
 
     def native_aot(self, project: Path, output: Path, wrapper: Path):
         from tools.dotnet_guest.outputs import capture
@@ -216,7 +216,7 @@ class Compiler:
             capture(output / 'generator-outputs', self.commands.output, self.executable_approval,
                     compiler_command_succeeded=True)
 
-    def compile(self, work: Path, world: str, output: Path, *, guest_host_name: str | None = None):
+    def compile(self, work: Path, world: str, output: Path, *, guest_host_name: str | None = None, guest_tls: tuple[Path, bytes] | None = None):
         if self.isolation is not None and not output.resolve().is_relative_to(self.isolation.workspace):
             raise ValueError('NativeAOT-output-outside-captured-build-workspace')
         output.mkdir()
@@ -307,6 +307,12 @@ class Compiler:
                 self.guest_host_ports = prepare_guest_host(self, project, output, guest_host_name)
         elif guest_host_name is not None:
             raise ValueError('guestHostName requires the standard socket runtime profile')
+        self.tls_port = None
+        if guest_tls is not None:
+            from tools.dotnet_guest import tls
+            if not {runtime.STREAM, runtime.NONBLOCKING, runtime.CLOCK, runtime.WALL, runtime.RANDOM} <= set(declared):
+                raise ValueError('dotnet-guest-tls-requires-sockets-clock-and-entropy')
+            self.tls_port = tls.prepare(self, project, output, *guest_tls)
         self.filesystem_port = closed_filesystem.prepare(self.sdk, self.http_error_tools, self.package_cache, self.dotnet,
             project, output, command.output, self.run, task_wait_port=self.task_wait_port,
             protect_inputs=self.isolation.protect_inputs if self.isolation else None)
@@ -423,6 +429,8 @@ class Compiler:
             actual = [name for name in actual if name != managed_work.IDENTITY]
         if self.socket_port is not None:
             self.compiler_patches.append(self.socket_port.finish(project, command.output))
+        if self.tls_port is not None:
+            self.compiler_patches.append(self.tls_port.finish(project, command.output))
         for host_port in self.guest_host_ports:
             self.compiler_patches.append(host_port.finish(project, command.output))
         http_error_port = None

@@ -27,7 +27,7 @@ RECIPE = ("tools/dotnet_capsule.py", "tools/dotnet_guest/project.py", "tools/dot
     "tools/dotnet_guest/managed_entropy.py", "tools/dotnet_guest/reachability.py",
     "tools/dotnet_guest/http_errors.py", "tools/dotnet_guest/task_wait.py", "tools/dotnet_guest/aggregate_task_wait.py", "tools/dotnet_guest/closed_filesystem.py", "tools/dotnet_guest/resources.py", "tools/dotnet_guest/sdk.py", "tools/dotnet_guest_bindings.py",
     "tools/dotnet_guest/async_exports.py",
-    "tools/dotnet_guest/internal_io.py",
+    "tools/dotnet_guest/internal_io.py", "tools/dotnet_guest/tls.py",
     "tools/dotnet_guest/closed_io.py", "tools/dotnet_guest/standard_socket.py",
     "tools/dotnet_guest/retirement.py",
     "tools/dotnet_guest/managed_work.py",
@@ -46,7 +46,7 @@ RECIPE += guest_dependency_inputs.RECIPE + ("tools/dev_workflow/executable_appro
 
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str,
-          *, tools: Path, offline: bool = False, executable_approval: str | None = None,
+          *, tools: Path, offline: bool = False, executable_approval: str | None = None, guest_tls_source: Path | None = None,
           compiler_methods: bool = False, _deadline: float | None = None, _root_return_capture: tuple | None = None, _root_join_cause: bool = False, _root_return_commands=None):
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
                                  or _deadline <= time.monotonic() + 5):
@@ -74,6 +74,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         observed = guest_dependency_inputs.capture_source(project_path, 'dotnet')
         files = observed.files
         project, lock, pins = validate(files)
+        if ("guestTls" in project) != (guest_tls_source is not None):
+            raise ValueError("the C# guest TLS project and pinned TLS source must be selected together")
         stage = "resource-inputs"
         guest_resources.select(files)
         source_inputs = inventory(files)
@@ -144,7 +146,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 "requestedSource": str(project_path / "src")})
             try:
                 component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
-                    guest_host_name=project.get("guestHostName"))
+                    guest_host_name=project.get("guestHostName"),
+                    **({"guest_tls": (checked_path(guest_tls_source), files["tls/ca.der"])} if guest_tls_source is not None else {}))
             except BaseException:
                 if _root_return_capture is not None:
                     try:

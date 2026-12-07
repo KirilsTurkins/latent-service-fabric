@@ -53,21 +53,29 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     _, settings = configure(directory, signed, port, language=language)
     imports = capsule['imports']
     network = {stream.CAPABILITY, *COMPANIONS} if hostname else {stream.CAPABILITY}
-    contracts = {*CLOCKS, ACTIVATION, *network}
+    nonblocking = hostname or language == 'dotnet'
+    if nonblocking:
+        network.add('latent:network-nonblocking/streams@0.2.0')
+    activation = language != 'dotnet' or any(row['contract'] == ACTIVATION for row in imports)
+    contracts = {*CLOCKS, *network}
+    if activation:
+        contracts.add(ACTIVATION)
     if tls_peer is not None:
         contracts.add('latent:random/random@0.1.0')
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
-    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]},
-                  **({'entropy': True} if tls_peer is not None else {}),
-                  **({'language': language} if language != 'java' else {}))
+    runtime = {**capsule, 'imports': [row for row in imports if row['contract'] not in network]}
+    if activation:
+        configuration(settings, runtime, entropy=tls_peer is not None, language=language)
+    else:
+        tenants.configure(settings, runtime, language)
     if service != 'my-greeting':
         if tls_peer is None:
             recovery.scope_primary_bindings(settings, service)
         else:
             # The signed neutral manifest uses this capsule's local service name.
             name = capsule['metadata']['name'].removeprefix('examples/')
-            recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True)
+            recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True, activation=activation)
     if worker_capacity is not None:
         require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
         settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
@@ -78,7 +86,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     installation = directory / 'installation.json'
     write_json(installation, {
         'installation': {
-            **({'nonblocking': True} if hostname else {}),
+            **({'nonblocking': True} if nonblocking else {}),
             'identity': {'id': 'streams', 'tenant': 'examples', 'service': 'stream-host', 'epoch': 1},
             'configuration': {'formatVersion': 1, 'profile': stream.PROFILE,
                 **({'namedIpv4': True} if hostname else {}), 'destinations': [{

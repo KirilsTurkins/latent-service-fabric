@@ -16,6 +16,20 @@ versions, and `ulong` preserves every sequence bit. Generated resource drop orde
 and WIT metadata remain exact. The separately admitted Phase 4 profile and
 signed Linux-node transaction execution matrix are tracked by #389.
 
+## SslStream client TLS
+
+Create a project with an IPv4 socket profile and one public DER CA certificate. Supply the pinned Mbed TLS 3.6.8 source archive to the compiler, or include it once in the offline tool bundle with `--dotnet-guest-tls-source`.
+
+```sh
+python3 tools/dotnet_capsule.py new ./client --template greeting --runtime-profile dotnet-standard-tcp-v1 --tls-ca ./ca.der
+python3 tools/dotnet_capsule.py build ./client --tools ./dotnet-tools --output ./built \
+  --repository https://github.com/example/client --guest-tls-source ./mbedtls-3.6.8.tar.bz2
+```
+
+The profile supports synchronous client authentication, reads and writes through `System.Net.Security.SslStream`. Grant the TCP endpoint, monotonic and wall clocks, and the random provider's `bytes` and `u64-value` operations. The transport address and the authenticated peer name can differ. The client checks the certificate chain and peer name before exposing application data. The current profile supports TLS 1.2 and TLS 1.3, server authentication and a project-owned trust anchor. Client certificates, online revocation checks and ALPN throw `NotSupportedException`.
+
+Stock .NET and the signed capsule both exchanged encrypted data over direct TLS 1.3 and a TLS 1.2 upgrade, and rejected the wrong peer name. [Signed execution results](../../docs/testing/evidence/dotnet-sslstream-2026-12-08.json)
+
 ## Compiler and supported contract
 
 Linux x86-64 is the qualified compiler host. The exact inputs are .NET SDK
