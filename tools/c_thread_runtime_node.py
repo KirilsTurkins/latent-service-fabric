@@ -280,8 +280,8 @@ def finish_call(client, process):
     return row
 
 
-def retire(client, probe, target, output, activation):
-    value = {'physical': sample(client, probe, 'after-' + activation, 1),
+def retire(client, probe, target, output, activation, *, population=1):
+    value = {'physical': sample(client, probe, 'after-' + activation, population),
              'providerUsage': usage(client, target, idle=True)}
     write_json(output / ('retirement-' + activation + '.json'), value)
     return {'activation': activation, 'physicalOwnersAfter': 0, 'activeProviderCountersAfter': 0}
