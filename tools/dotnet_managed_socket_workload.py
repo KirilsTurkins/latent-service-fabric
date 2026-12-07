@@ -42,13 +42,20 @@ def heap_peer(connection, mode):
             'before': before, 'held': held, 'released': released}
 
 
+EVENT_WAITS = {
+    'event-timeout': 'timed out, same event signalled by peer',
+    'event-cancel': 'cancelled with original token, same event signalled by peer',
+    'event-nested': 'two waiters on one event, same event signalled by peer',
+}
+
+
 ASYNC_CANCELLATION = {
     'cancel-async-reentrant': 'reentrant, callbacks=LNUF, caller=caller',
     'cancel-async-errors': 'two original errors, callbacks=LNUF, caller=caller',
     'cancel-async-linked': 'linked, callbacks=LNUF, caller=caller',
 }
 MODES = ('constructor', 'rearm', 'context', 'periodic-cancel', 'periodic-coalesce', 'wait-timeout', 'wait-cancel',
-         *ASYNC_CANCELLATION, *HEAP_CAPTURES)
+         *ASYNC_CANCELLATION, *HEAP_CAPTURES, *EVENT_WAITS)
 COMPLETED = 'one cancellation callback on the original connection'
 CONTEXT = 'tasks=A/B/empty, callbacks=B/A, caller=root'
 
@@ -88,7 +95,7 @@ def reference(dotnet, binary, name, exchange):
                         'periodic-coalesce': 'coalesced ticks and disposed pending waiter',
                         'wait-timeout': 'one wait timed out, original reply received',
                         'wait-cancel': 'one wait cancelled, original reply received',
-                        **ASYNC_CANCELLATION, **HEAP_CAPTURES}.get(mode, COMPLETED)
+                        **ASYNC_CANCELLATION, **HEAP_CAPTURES, **EVENT_WAITS}.get(mode, COMPLETED)
             require(result == expected,
                     'managed-socket-stock-' + mode)
             cases[mode] = {'result': result, 'commands' if mode == 'smtp' else 'observation': observed.result(timeout=12)}

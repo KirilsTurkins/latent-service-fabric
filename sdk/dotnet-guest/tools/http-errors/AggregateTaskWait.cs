@@ -216,32 +216,60 @@ internal static class AggregateTaskWait
         il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, suppressed);
         il.Emit(OpCodes.Newobj, constructor); il.Emit(OpCodes.Ret);
 
+        // A pending wait needs a private result across RunInternal. A boxed
+        // BCL value tuple keeps the original event, interval and token on this
+        // call. Nested waiters on the same event cannot overwrite one another.
+        var tuple = Type("System.ValueTuple`4");
+        var frame = new GenericInstanceType(tuple);
+        foreach (var argument in new TypeReference[] { mres, module.TypeSystem.Int32, token, module.TypeSystem.Boolean })
+            frame.GenericArguments.Add(argument);
+        FieldReference Item(int index)
+        {
+            var field = tuple.Fields.Single(field => field.Name == "Item" + index);
+            Need(field.IsPublic && !field.IsStatic && field.FieldType == tuple.GenericParameters[index - 1]);
+            return new FieldReference(field.Name, field.FieldType, frame);
+        }
+        var signal = Item(1);
+        var milliseconds = Item(2);
+        var cancellation = Item(3);
+        var observed = Item(4);
+
         var body = New(runtime, Prefix + "EventDispatch", module.TypeSystem.Void,
             MethodAttributes.Private | MethodAttributes.Static, module.TypeSystem.Object);
-        var none = new VariableDefinition(token); body.Body.Variables.Add(none);
         il = body.Body.GetILProcessor();
-        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Castclass, mres); il.Emit(OpCodes.Ldc_I4_M1);
-        il.Emit(OpCodes.Ldloc, none); il.Emit(OpCodes.Call, aggregate); il.Emit(OpCodes.Pop); il.Emit(OpCodes.Ret);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Unbox, frame);
+        foreach (var item in new[] { signal, milliseconds, cancellation })
+        {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Unbox, frame);
+            il.Emit(OpCodes.Ldfld, item);
+        }
+        il.Emit(OpCodes.Call, aggregate);
+        il.Emit(OpCodes.Stfld, observed);
+        il.Emit(OpCodes.Ret);
 
         var entry = New(runtime, Prefix + "EventWait", module.TypeSystem.Boolean,
             MethodAttributes.Assembly | MethodAttributes.Static, mres, module.TypeSystem.Int32, token);
+        var valuesToDispatch = new VariableDefinition(frame);
+        var state = new VariableDefinition(module.TypeSystem.Object);
+        entry.Body.Variables.Add(valuesToDispatch);
+        entry.Body.Variables.Add(state);
         il = entry.Body.GetILProcessor();
         var incomplete = Instruction.Create(OpCodes.Ldarg_1);
-        var pending = Instruction.Create(OpCodes.Ldarg_1);
-        var unsupported = Instruction.Create(OpCodes.Newobj, Type("System.PlatformNotSupportedException")
-            .Methods.Single(method => method.IsConstructor && method.Parameters.Count == 0));
-        var isolate = Instruction.Create(OpCodes.Call, capture);
+        var pending = Instruction.Create(OpCodes.Ldloca, valuesToDispatch);
         il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Callvirt, mres.Methods.Single(method => method.Name == "get_IsSet"));
         il.Emit(OpCodes.Brfalse, incomplete); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ret);
         il.Append(incomplete); il.Emit(OpCodes.Brtrue, pending); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ret);
-        il.Append(pending); il.Emit(OpCodes.Ldc_I4_M1); il.Emit(OpCodes.Bne_Un, unsupported);
-        il.Emit(OpCodes.Ldarga, entry.Parameters[2]);
-        il.Emit(OpCodes.Call, token.Methods.Single(method => method.Name == "get_CanBeCanceled"));
-        il.Emit(OpCodes.Brfalse, isolate); il.Append(unsupported); il.Emit(OpCodes.Throw);
-        il.Append(isolate); il.Emit(OpCodes.Ldsfld, owner); il.Emit(OpCodes.Call, mask);
+        il.Append(pending); il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Stfld, signal);
+        il.Emit(OpCodes.Ldloca, valuesToDispatch); il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Stfld, milliseconds);
+        il.Emit(OpCodes.Ldloca, valuesToDispatch); il.Emit(OpCodes.Ldarg_2); il.Emit(OpCodes.Stfld, cancellation);
+        il.Emit(OpCodes.Ldloc, valuesToDispatch); il.Emit(OpCodes.Box, frame); il.Emit(OpCodes.Stloc, state);
+        il.Emit(OpCodes.Call, capture); il.Emit(OpCodes.Ldsfld, owner); il.Emit(OpCodes.Call, mask);
         il.Emit(OpCodes.Ldnull); il.Emit(OpCodes.Ldftn, body);
         il.Emit(OpCodes.Newobj, callback.Methods.Single(method => method.IsConstructor && method.Parameters.Count == 2));
-        il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Call, run); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ret);
+        il.Emit(OpCodes.Ldloc, state); il.Emit(OpCodes.Call, run);
+        il.Emit(OpCodes.Ldloc, state); il.Emit(OpCodes.Unbox, frame); il.Emit(OpCodes.Ldfld, observed); il.Emit(OpCodes.Ret);
         return [mask, body, entry];
     }
 
@@ -613,22 +641,15 @@ internal static class AggregateTaskWait
             eventShim.Body.Instructions.Add(copy);
         }
 
-        // Ordinary event waits may reuse this same bounded frame only for a
-        // nonblocking query or a noncancellable infinite wait. The shim keeps
-        // the original disposal, cancellation and timeout checks. Other WASI
-        // calls retain the original refusal, and no new timer is admitted.
+        // All six public overloads end at this validated entry. The common
+        // shim preserves the original disposal, token and interval checks.
         RemoveGuard(simpleWait);
         Need(TaskWait.BodyIdentity(simpleWait) == simpleRemainder);
         var originalWaitEntry = wait.Body.Instructions[0];
-        var eventSelected = Instruction.Create(OpCodes.Ldarg_0);
         var eventPreamble = new[] {
             Instruction.Create(OpCodes.Call, (MethodReference)originalGuard.Operand),
             Instruction.Create(OpCodes.Brfalse, originalWaitEntry),
-            Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Brfalse, eventSelected),
-            Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Ldc_I4_M1),
-            Instruction.Create(OpCodes.Bne_Un, originalWaitEntry), Instruction.Create(OpCodes.Ldarga, wait.Parameters[1]),
-            Instruction.Create(OpCodes.Call, canCancel), Instruction.Create(OpCodes.Brtrue, originalWaitEntry),
-            eventSelected, Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Ldarg_2),
+            Instruction.Create(OpCodes.Ldarg_0), Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Ldarg_2),
             Instruction.Create(OpCodes.Call, eventShim), Instruction.Create(OpCodes.Ret),
         };
         var waitCode = wait.Body.GetILProcessor();
@@ -651,7 +672,7 @@ internal static class AggregateTaskWait
 
         var monitor = MonitorCondition.Install(module, reader, shim, eventContext[0]);
         var receipt = new {
-            patch = "latent.dotnet.wait-all.v9", profile = "dotnet-aggregate-task-wait-candidate-v9",
+            patch = "latent.dotnet.wait-all.v10", profile = "dotnet-aggregate-task-wait-candidate-v10",
             monitorWait = monitor.Receipt,
             waitAny = waitAny.Receipt,
             prefetchedPollReadiness = "original-dispatch-slot-before-blocking-poll",
@@ -661,7 +682,7 @@ internal static class AggregateTaskWait
             rewrittenBodies = members.Append(check).Append(single).Append(finite).Append(ready).Append(body).Append(entry).Append(shim).Append(timerPump.Method).Append(simpleWait).Append(wait).Concat(eventContext).Append(eventShim)
                 .ToDictionary(method => method.FullName, method => TaskWait.BodyIdentity(method)),
             eventWait = new {
-                selection = "zero-or-infinite-noncancellable", originalSimpleIlSha256 = "sha256:942d520cbb14e20fb5e41a4a04e60dff34f01bdabbfec41f67d986cd29332860",
+                selection = "zero-finite-or-infinite-with-original-cancellation-token", originalSimpleIlSha256 = "sha256:942d520cbb14e20fb5e41a4a04e60dff34f01bdabbfec41f67d986cd29332860",
                 originalSimpleRemainder = simpleRemainder, originalTimedIlSha256 = "sha256:352b3e91a4ef4bbca4d85c64f0d534c3f2606f1ac63e6eb0c7a1af73cc6761fb",
                 originalTimedBody = waitOriginal, timedInverseExact = true, nativeOwners = 0,
                 custody = "original-event-and-existing-bounded-wait-frame",
@@ -669,7 +690,7 @@ internal static class AggregateTaskWait
                 capturedSiblingContext = "original-notifications-preserved",
                 flowSuppression = "original-CaptureForRestore-and-finally-restore",
                 contextHelpers = 4, newPersistentFields = 0,
-                unsupported = "positive-timeout-or-infinite-cancellable-original-wasi-refusal",
+                pendingState = "per-wait-boxed-value-tuple-original-event-timeout-token-and-observed-result",
             },
             finiteMask = new {
                 originalBodyIdentity = "8606fa511dc66800891d7d1d6aa9a39e581e1de59a27e4524356ef292002dd1e",

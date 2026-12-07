@@ -294,8 +294,31 @@ MONITOR_WAIT_EXPECTED = {
 }
 
 
+# Keep the original v9 receipt readable. The ordinary event now returns its
+# own bounded wait result after its caller's execution context is restored.
+TIMED_EVENT_EXPECTED = {
+    **MONITOR_WAIT_EXPECTED,
+    'patch': 'latent.dotnet.wait-all.v10',
+    'profile': 'dotnet-aggregate-task-wait-candidate-v10',
+    'eventWait': {**{key: value for key, value in MONITOR_WAIT_EXPECTED['eventWait'].items()
+                     if key != 'unsupported'},
+        'selection': 'zero-finite-or-infinite-with-original-cancellation-token',
+        'pendingState': 'per-wait-boxed-value-tuple-original-event-timeout-token-and-observed-result'},
+    'rewrittenBodies': {**MONITOR_WAIT_EXPECTED['rewrittenBodies'],
+        'System.Boolean System.Threading.ManualResetEventSlim::Wait(System.Int32,System.Threading.CancellationToken)':
+            '3abe059cc5f0f2d0c1a9f45276aed9183b1df56635ee780d13feddc6225f814b',
+        'System.Void Lsf.CompilerOwned.ManagedWorkRuntime::LsfAggregateEventDispatch(System.Object)':
+            '2c3558aadf5519262810d60189fce0623ba84efb88ee1d6966390b50df7390f6',
+        'System.Boolean Lsf.CompilerOwned.ManagedWorkRuntime::LsfAggregateEventWait(System.Threading.ManualResetEventSlim,System.Int32,System.Threading.CancellationToken)':
+            '500a3a67017134e16829778ee9fd177fd54f74ed910e0f6a5e06e8dbff6a58ab',
+    },
+}
+
+
 def validate(value):
-    expected = (MONITOR_WAIT_EXPECTED if type(value) is dict
+    expected = (TIMED_EVENT_EXPECTED if type(value) is dict
+                and value.get('patch') == TIMED_EVENT_EXPECTED['patch'] else
+                MONITOR_WAIT_EXPECTED if type(value) is dict
                 and value.get('patch') == MONITOR_WAIT_EXPECTED['patch'] else
                 WAIT_ANY_CLEANUP_EXPECTED if type(value) is dict
                 and value.get('patch') == WAIT_ANY_CLEANUP_EXPECTED['patch'] else
