@@ -16,6 +16,7 @@ import time
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
@@ -316,7 +317,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
     return report
 
 
-def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
+def run(artifact, cli, node_binary, signer, output, *, drain_provider=False, resolution=None):
     report = installed_programme(artifact, cli, node_binary, signer, output, drain_provider=drain_provider)
     if drain_provider:
         # Keep the original handoff, drain and restart on their own bounded journal.
@@ -327,6 +328,8 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         report["resourceMeasurements"] = {**measured["resourceMeasurements"], "publication": measured["publication"],
                                           "cleanShutdown": measured["cleanShutdown"]}
         write_json(output / "resource-measurements.json", report["resourceMeasurements"])
+    if resolution is not None:
+        report["sourceResolution"] = installed_cost(artifact, read_json(resolution))
     write_json(output / "result.json", report)
     return report
 
@@ -336,6 +339,7 @@ if __name__ == "__main__":
     for name in ("artifact", "cli", "node", "signer", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--drain-provider", action="store_true", help="Drain the installed provider during a signed read and restart the node")
+    parser.add_argument("--resolution", type=Path, help="Original timed dependency candidate for this component")
     args = parser.parse_args()
     paths = (args.artifact, args.cli, args.node, args.signer, args.output)
-    print(json.dumps(run(*(p.absolute() for p in paths), drain_provider=args.drain_provider)))
+    print(json.dumps(run(*(p.absolute() for p in paths), drain_provider=args.drain_provider, resolution=args.resolution)))

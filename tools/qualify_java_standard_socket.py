@@ -18,6 +18,7 @@ from tools import java_socket_tenant_recovery as recovery
 from tools import java_standard_socket_fixture as fixture
 from tools import outbound_stream_operator as stream
 from tools import resource_tenant_node as tenants
+from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
@@ -529,6 +530,8 @@ def main():
                  read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
     mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource)
+    mail_result['sourceResolution'] = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
+    write_json(output / 'node/mail/result.json', mail_result)
     pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True,
                        write_pressure=True, recovery_artifact=resource)
     for case, stock in reference['cases'].items():

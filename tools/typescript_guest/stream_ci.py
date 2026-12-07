@@ -9,7 +9,7 @@ SOCKET_PATHS = (
     '.github/workflows/typescript-guest.yml',
     'tools/typescript_guest/stream_ci.py',
     'tools/typescript_guest/node_net*.mjs',
-    'tools/qualify_stream_reachability.py',
+    'tools/qualify_stream_reachability.py', 'tools/sdk_resolution_cost.py',
     'tools/stream_reachability_*.py',
     'tools/qualify_typescript_socket_pipes.py',
     'tools/qualify_typescript_nodemailer_streams.py',

@@ -12,6 +12,7 @@ from pathlib import Path
 if __package__ in {None, ''}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from tools.sdk_resolution_cost import candidate_cost, installed_cost, timed_resolve
 from tools.build_observation import build_environment
 from tools.build_process import run_bounded
 from tools import go_outside_smtp
@@ -128,11 +129,11 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
         candidate.parent.mkdir()
         outside = None
         if outside_module is None:
-            captured = resolve(project, candidate, go=go)
+            captured, elapsed = timed_resolve(resolve, project, candidate, go=go)
             review(project, candidate, digest(candidate.read_bytes()))
         else:
-            captured, outside = go_outside_smtp.capture(project, candidate, outside_module, original, go,
-                                                       reviewed_downloads=reviewed_downloads)
+            captured, outside, elapsed = go_outside_smtp.capture(project, candidate, outside_module, original, go,
+                                                                reviewed_downloads=reviewed_downloads)
             source['main.go'] = read_file(project / 'src/main.go')
             for name in ('go.mod', 'go.sum'):
                 source[name] = read_file(project / name, 16 * 1024 * 1024)
@@ -171,6 +172,8 @@ def qualify(output: Path, contracts_tool: Path, seconds: int = 1100, *,
                   'compilerInputsDigest': digest(inventory(source)), 'dependencyClosure': graph,
                   'authoringObservationDigest': digest(observation), 'authoringBuildSeconds': completion['buildSeconds'],
                   'authoringPackageAssembled': completion['packageAssembled']}
+        if completion['packageAssembled']:
+            record['sourceResolution'] = installed_cost(authoring, candidate_cost(candidate, elapsed))
         (output / 'GO-SMTP-PUBLISHED-COMPILE.json').write_text(json.dumps(record, indent=2) + '\n')
         return record
     except BaseException:

@@ -19,15 +19,19 @@ python tools/sdk_network_qualification.py --commit "$commit" \
   --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json
 ```
 
-The collector accepts archives up to 64 MiB. It reads only the named result and build records, with a 2 MiB limit per record. The published Go run also retains its compiler evidence in that archive.
+The collector accepts archives up to 64 MiB. It reads only the named result and build records, with an 8 MiB limit for the original captured dependency file inventory and 2 MiB for each other record. The published Go run also retains its compiler evidence in that archive.
 
 Each installed client reports charged CPU fuel, peak guest bytes and outbound requests for its permitted, denied and fresh calls. The report uses the case names from each original run. Wall time is in microseconds where the language job recorded it. A missing wall-time field appears as `null`. For TypeScript, the three signed invocation records must identify the same publication, component and revision. These numbers measure each invocation under its admitted budget. The node's process memory and the language allocator require separate observations.
 
 Each component reports its assembled byte length and the elapsed authoring build time in seconds. Sizes come from the component selected for signing or its digest-verified build observation. The Go compiler carries its original build duration into the outside module report. A missing measurement in an older archive appears as `null`.
 
+Each source resolution records the elapsed nanoseconds of the original resolver call and the byte length of its candidate lock. The selected file count and byte total include each mounted occurrence. The unique totals count each SHA-256 digest once, even when two artifacts select identical bytes. The collector checks the digest of the installed component’s original dependency inventory and recounts its selected files and byte totals. Counts describe selected dependency files. Archive compression, build caches and compiler memory have separate costs.
+
+The TypeScript interval covers the ordinary CLI resolution entry point. Java includes any bounded acquisition retry performed by its published Maven fixture. Other languages time their maintained resolver directly. Lock review, compilation and the signed calls run separately.
+
 The report counts installed client variants and how many supplied each measurement in `costCoverage`.
 
-Where the installed client ran an explicit `release prepare`, the report records the publication, lifecycle generation and elapsed nanoseconds of that command. The collector checks the response against the original component and selects the original tenant installation. This interval includes the CLI and the node's preparation work. Cache state and dependency resolution time require their own measurements.
+Where the installed client ran an explicit `release prepare`, the report records the publication, lifecycle generation and elapsed nanoseconds of that command. The collector checks the response against the original component and selects the original tenant installation. This interval includes the CLI and the node's preparation work. The preparation record preserves the observed installation and its cache state is unspecified.
 
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 

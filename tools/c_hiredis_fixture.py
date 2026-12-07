@@ -6,6 +6,7 @@ import subprocess
 import tarfile
 
 from tools import application_dependencies, c_capsule_project, c_dependency_authoring
+from tools.sdk_resolution_cost import candidate_cost, timed_resolve
 from tools.c_guest import closed_headers, standard_facilities, threading
 from tools.phase2_operator_process import require
 from tools.rust_capsule_project import ROOT, canonical, digest, read_file, read_json
@@ -75,10 +76,11 @@ def capture(app: Path, upstream_dir: Path, outside: Path, coordinate: str, tag: 
         'nativeLocks': [], 'artifacts': artifacts, 'transformations': []}) + b'\n')
     candidate = app / 'target/candidate.json'
     candidate.parent.mkdir(exist_ok=True)
-    observed = c_dependency_authoring.resolve(app, candidate)
+    observed, elapsed = timed_resolve(c_dependency_authoring.resolve, app, candidate)
     reviewed = c_dependency_authoring.review(app, candidate, observed['candidateDigest'])
     subprocess.run(['cc', '-std=gnu11', '-O2', '-I' + str(upstream_dir), '-I' + str(outside),
                     FIXTURE / 'stock.c', outside / 'workload.c', *(upstream_dir / name for name in SOURCES),
                     '-lm', '-o', stock], check=True, capture_output=True, timeout=120)
     return {'coordinate': coordinate, 'messageTag': tag, 'lockDigest': reviewed['lockDigest'],
+            'sourceResolution': candidate_cost(candidate, elapsed),
             'wrapper': digest(read_file(outside / 'workload.c')), 'message': digest(read_file(outside / 'message.h'))}

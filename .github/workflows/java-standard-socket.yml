@@ -27,6 +27,7 @@ on:
       - 'wit/platform/network-nonblocking/**'
       - 'tools/fixtures/java-standard-socket/**'
       - 'tools/qualify_java_standard_socket.py'
+      - 'tools/sdk_resolution_cost.py'
       - '.github/workflows/java-standard-socket.yml'
   workflow_dispatch: {}
 permissions:
