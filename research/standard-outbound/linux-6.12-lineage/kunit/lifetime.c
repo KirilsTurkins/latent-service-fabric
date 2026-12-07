@@ -611,6 +611,93 @@ static int open_test_netdev(struct kunit *test, struct net_device *dev)
     return netif_carrier_ok(dev) ? 0 : -ENOLINK;
 }
 
+/* The third virtual device starts with an empty RX ring. Follow the first
+ * page from its pre-allocation reservation through posting, unbinding and
+ * the independent reference that can outlive the driver. */
+static struct net_device *rx_target;
+static struct page *rx_held;
+static atomic_t rx_posted = ATOMIC_INIT(0);
+
+bool lsf_kunit_virtio_rx_refill(struct net_device *dev, unsigned int size,
+                                struct page_frag *frag, gfp_t gfp)
+{
+    struct lsf_token token;
+
+    if (frag->page || READ_ONCE(rx_target) != dev || cmpxchg(&rx_target, dev, NULL) != dev)
+        return skb_page_frag_refill(size, frag, gfp);
+    if (!reserve(lsf_empty_token(), LSF_SKB_HEAD, PAGE_SIZE << SKB_FRAG_PAGE_ORDER, &token))
+        return false;
+    /* A failed or unclassified allocation keeps its reservation for inspection. */
+    if (!skb_page_frag_refill(size, frag, gfp) || page_size(frag->page) > token.bytes ||
+        !track(&token, frag->page, 0))
+        return false;
+    get_page(frag->page);
+    WRITE_ONCE(watched_fragment_page, frag->page);
+    WRITE_ONCE(rx_held, frag->page);
+    return true;
+}
+
+void lsf_kunit_virtio_rx_posted(struct page *page)
+{
+    if (READ_ONCE(rx_held) == page)
+        atomic_inc(&rx_posted);
+}
+
+static void put_virtio_parent(void *parent) { put_device(parent); }
+
+static void release_rx_capture(void *unused)
+{
+    struct page *page;
+
+    WRITE_ONCE(rx_target, NULL);
+    page = xchg(&rx_held, NULL);
+    if (page)
+        put_page(page);
+}
+
+static void virtio_receive_page_survives_driver_removal(struct kunit *test)
+{
+    struct net_device *dev;
+    struct device *parent;
+    struct page *page;
+    struct counts held;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(11));
+    dev = dev_get_by_name(&init_net, "eth2");
+    KUNIT_ASSERT_NOT_NULL(test, dev);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_netdev_ref, dev), 0);
+    KUNIT_ASSERT_FALSE(test, netif_running(dev));
+    parent = get_device(dev->dev.parent);
+    KUNIT_ASSERT_NOT_NULL(test, parent);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, put_virtio_parent, parent), 0);
+    KUNIT_ASSERT_STREQ(test, dev_driver_string(parent), "virtio_net");
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_rx_capture, NULL), 0);
+    atomic_set(&rx_posted, 0);
+    WRITE_ONCE(rx_target, dev);
+    KUNIT_ASSERT_EQ(test, open_test_netdev(test, dev), 0);
+    page = READ_ONCE(rx_held);
+    KUNIT_ASSERT_NOT_NULL(test, page);
+    KUNIT_ASSERT_GT(test, atomic_read(&rx_posted), 0);
+    KUNIT_ASSERT_GT(test, page_ref_count(page), 1);
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    kunit_release_action(test, close_netdev, dev);
+    kunit_release_action(test, release_netdev_ref, dev);
+    /* Unregistration waits for netdev references. Keep only the parent
+     * device and the independent page reference across the normal removal. */
+    device_release_driver(parent);
+    KUNIT_EXPECT_EQ(test, page_ref_count(page), 1);
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.live, 1U);
+    KUNIT_EXPECT_GE(test, held.bytes, (u64)page_size(page));
+    KUNIT_EXPECT_FALSE(test, held.drained);
+    kunit_release_action(test, release_rx_capture, NULL);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, HZ), 0UL);
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.frees, 1U);
+    KUNIT_EXPECT_EQ(test, held.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, held.drained);
+}
+
 static void virtio_xmit_releases_tracked_frame(struct kunit *test)
 {
     struct pci_dev *chipset, *transport;
@@ -934,6 +1021,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(loopback_send_uses_prepaid_buffers),
 #ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
     KUNIT_CASE(virtio_xmit_releases_tracked_frame),
+    KUNIT_CASE(virtio_receive_page_survives_driver_removal),
 #endif
     KUNIT_CASE(packet_list_releases_full_and_partial_bulk),
     KUNIT_CASE(napi_cache_retains_header_until_slab_bulk_free),
