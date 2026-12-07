@@ -68,7 +68,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
     sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
-                managed_fixture / 'PeriodicExchange.cs'] if managed else
+                managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -317,6 +317,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
+            if secondary is not None and label in ('wait-timeout', 'wait-cancel'):
+                secondary.run(peers, 'after-original-' + label, 'fresh')
             if secondary is not None and label == 'context':
                 secondary.run(peers, 'after-original-callback', 'parallel')
                 secondary.run(peers, 'trap-before-fresh-mail', 'trap')

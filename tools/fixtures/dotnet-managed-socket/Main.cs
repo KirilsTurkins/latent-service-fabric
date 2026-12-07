@@ -16,6 +16,7 @@ public class ApiExportsImpl : IApiExports
                 "smtp" => Delivery.ConnectStream(port),
                 "context" => ContextExchange.Run(port),
                 "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(parts[0], port),
+                "wait-timeout" or "wait-cancel" => WaitExchange.Run(parts[0], port),
                 "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
                 _ => throw new ArgumentException("Unknown operation")
             };
