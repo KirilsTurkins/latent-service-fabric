@@ -17,8 +17,12 @@ def sdk_inputs(root: Path, *, threading: bool = False, closed_headers: bool = Fa
     for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE"):
         vendor[path] = read_file(root / path)
     if threading:
+        from tools.c_guest.threading import captured_optional_ports
         for path in ('thread-abi.h', 'thread-abi.json', 'threads.c', 'tls-keys.c', 'template-copy.c', 'synchronization.c', 'timed-symbols.rsp'):
             vendor['sdk/c-guest/runtime/' + path] = read_file(root / 'sdk/c-guest/runtime' / path)
+        if 'spinlock' in captured_optional_ports(root / 'sdk/c-guest/runtime'):
+            name = 'sdk/c-guest/runtime/spinlocks.c'
+            vendor[name] = read_file(root / name)
     if closed_headers:
         if not threading:
             raise ValueError('c-closed-headers-require-cooperative-threading')
