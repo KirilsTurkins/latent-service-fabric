@@ -13,7 +13,8 @@ from tools.build_observation import build_environment, file_identity, public_rep
 from tools.build_process import BuildProcessError
 from tools import (guest_compatibility_build, guest_resources, guest_dependency_inputs,
                    guest_authoring_frontend, java_http_client, java_server_source, server_source)
-from tools.java_capsule_project import validate
+from tools.java_capsule_project import (ACTIVATION_PROFILE, ACTIVATION_PROFILES, FIBER_IO_PROFILE,
+                                        selected_runtime_profile, validate)
 from tools.java_guest.compiler import Compiler
 from tools.java_guest import compiler_diagnostics, c_failure_context
 from tools.java_guest import resources as java_resources
@@ -29,9 +30,6 @@ from tools.rust_capsule_project import (ROOT, checked_path, digest, fresh, inven
                                         read_file, read_json, snapshot, write_json)
 
 BUILD_TYPE = "https://latent.dev/build/java-capsule/v1"
-ACTIVATION_PROFILE = "teavm-activation-fibers-v1"
-FIBER_IO_PROFILE = "teavm-activation-fibers-io-v1"
-ACTIVATION_PROFILES = frozenset((ACTIVATION_PROFILE, FIBER_IO_PROFILE))
 RECIPE = ("tools/java_capsule.py", "tools/java_capsule_project.py", "tools/java_capsule_build.py",
           "tools/application_dependencies.py", "tools/application_dependency_store.py",
           "tools/application_dependency_tools.py", "tools/java_application_dependencies.py", "tools/java_dependency_resolution.py",
@@ -138,6 +136,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         observed = guest_dependency_inputs.capture_source(project_path, 'java')
         files = observed.files
         project, _lock, pins = validate(files)
+        runtime_profile = selected_runtime_profile(project, runtime_profile)
         http_phase_selected = project.get('httpClient', {}).get('profile') == java_http_client.PHASE_PROFILE_ID
         if http_phase_selected and runtime_profile != FIBER_IO_PROFILE:
             raise ValueError('Java HTTP phase profile requires explicit fiber I/O runtime selection')
