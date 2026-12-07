@@ -216,6 +216,17 @@ the first stream stays readable. Two held bodies used 41,116 broker buffer
 bytes in the signed fixture, compared with 20,558 for one held body.
 [Signed simultaneous response measurements](../testing/evidence/c-libfetch-concurrent-response-owners-2026-12-07.json)
 
+Two tenants can use the same compiled libfetch component on one execution
+cell. Each needs its own publication, runtime grants and typed HTTP provider
+binding. The two providers in the signed run used separate credential files
+and HTTP origins. After one tenant abandoned a response, the other read its
+own two-byte binary payload. A 2 MiB activation failed before contact, and
+the other tenant then read its own payload under its original 32 MiB limit.
+Both installations passed ten invocations. Each peer accepted only its tenant's
+requests, and every invocation finished with zero measured physical owners
+and active provider counters.
+[Signed two-tenant results](../testing/evidence/c-libfetch-two-tenant-bodies-2026-12-07.json)
+
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
 `FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
