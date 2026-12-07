@@ -1,0 +1,106 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace OrdinaryMail;
+
+public static class AsyncCancellationExchange
+{
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static string RunCallbacks(string mode, NetworkStream stream)
+    {
+        bool faults = mode == "cancel-async-errors";
+        bool linked = mode == "cancel-async-linked";
+        using var driver = new CancellationTokenSource();
+        using var other = new CancellationTokenSource();
+        using var forwarded = linked ? CancellationTokenSource.CreateLinkedTokenSource(driver.Token, other.Token) : null;
+        var token = forwarded?.Token ?? driver.Token;
+        using var release = new ManualResetEventSlim(false);
+        var context = new AsyncLocal<string?>();
+        var order = new StringBuilder();
+        var lastError = new InvalidOperationException("last callback");
+        var middleError = new ApplicationException("middle callback");
+        var marker = new object();
+
+        context.Value = "first";
+        using var first = token.Register(() => {
+            Require(context.Value == "first", "First registration lost its context");
+            order.Append('F');
+        });
+        context.Value = "unflowed registration";
+        using var middle = token.UnsafeRegister((state, original) => {
+            Require(ReferenceEquals(state, marker) && original == token && context.Value == null,
+                    "Uncaptured registration received the wrong state, token or context");
+            order.Append('U');
+            if (faults) throw middleError;
+        }, marker);
+        context.Value = "last";
+        using var last = token.Register(() => {
+            Require(release.Wait(TimeSpan.FromSeconds(3)), "Callbacks ran before CancelAsync returned");
+            Require(context.Value == "last" && token.IsCancellationRequested, "Last registration lost its context");
+            order.Append('L');
+            context.Value = "nested";
+            driver.Cancel();
+            using var nested = token.Register(() => {
+                Require(context.Value == "nested", "Late registration lost its caller context");
+                order.Append('N');
+            });
+            Require(order.ToString() == "LN", "Late registration did not finish synchronously");
+            stream.WriteByte((byte)'Q');
+            if (stream.ReadByte() != 'P') throw new IOException("Missing callback acknowledgement");
+            if (faults) throw lastError;
+        });
+        var removed = token.Register(() => order.Append('X'));
+        Require(removed.Unregister(), "Registration could not be withdrawn");
+        removed.Dispose();
+
+        context.Value = "caller";
+        try {
+            Task completion;
+            using (ExecutionContext.SuppressFlow())
+                completion = driver.CancelAsync();
+            Require(driver.IsCancellationRequested && !completion.IsCompleted, "Cancellation did not return a pending callback task");
+            release.Set();
+            try {
+                completion.GetAwaiter().GetResult();
+                Require(!faults, "Callback exceptions were lost");
+            } catch (AggregateException failure) when (faults) {
+                var errors = failure.Flatten().InnerExceptions;
+                Require(completion.IsFaulted && errors.Count == 2 &&
+                        ReferenceEquals(errors[0], lastError) && ReferenceEquals(errors[1], middleError),
+                        "Callback exception identity or order changed");
+            }
+            Require(order.ToString() == "LNUF" && context.Value == "caller" && token.IsCancellationRequested,
+                    "Callback order, completion or caller context changed");
+            Require(!other.IsCancellationRequested, "Linked cancellation flowed into its other parent");
+            other.Cancel();
+            driver.Cancel();
+            Require(order.ToString() == "LNUF", "A later cancellation replayed a callback");
+            return (linked ? "linked" : faults ? "two original errors" : "reentrant") + ", callbacks=LNUF, caller=caller";
+        } finally {
+            release.Set();
+            context.Value = null;
+        }
+    }
+
+    public static string Run(string mode, int port)
+    {
+        using var tcp = new TcpClient();
+        tcp.Connect(IPAddress.Loopback, port);
+        using var stream = tcp.GetStream();
+        stream.WriteByte((byte)'O');
+        if (stream.ReadByte() != 'G') throw new IOException("Missing peer greeting");
+        string result = RunCallbacks(mode, stream);
+        stream.WriteByte((byte)'F');
+        if (stream.ReadByte() != 'A') throw new IOException("Missing completion acknowledgement");
+        return result;
+    }
+}
