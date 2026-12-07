@@ -90,6 +90,17 @@ class Reports:
         return decode_json(data)
 
 
+def completed_job(run, job_name):
+    run_id, attempt = run['id'], run['run_attempt']
+    jobs = collection(json.loads(api(f'runs/{run_id}/attempts/{attempt}/jobs?per_page=100')), 'jobs')
+    matches = [row for row in jobs if row['name'] == job_name]
+    if not matches:
+        return None
+    job = only(matches, 'ambiguous signed job')
+    cases.require(job['run_id'] == run_id and job['status'] == 'completed', 'original signed job is incomplete')
+    return job
+
+
 def inspect_run(run, commit):
     job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
     cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
@@ -97,13 +108,10 @@ def inspect_run(run, commit):
     cases.require(run['status'] == 'completed' and run['conclusion'] == 'success', 'workflow has not passed')
     cases.require(run['event'] in ('pull_request', 'workflow_dispatch'), 'unexpected workflow trigger')
     run_id, attempt = run['id'], run['run_attempt']
-    jobs = collection(json.loads(api(f'runs/{run_id}/attempts/{attempt}/jobs?per_page=100')), 'jobs')
-    matches = [row for row in jobs if row['name'] == job_name]
     programme = {'workflow': run['path'], 'run': run_id, 'attempt': attempt, 'runUrl': run['html_url']}
-    if not matches:
+    job = completed_job(run, job_name)
+    if job is None:
         return {**programme, 'status': 'not-run'}
-    job = only(matches, 'ambiguous signed job')
-    cases.require(job['run_id'] == run_id and job['status'] == 'completed', 'original signed job is incomplete')
     programme.update(job=job['id'], jobUrl=job['html_url'])
     if job['conclusion'] == 'skipped':
         return {**programme, 'status': 'not-run'}
@@ -149,7 +157,7 @@ def collect(commit, run_ids):
         selected[owner] = run
     report = {'schemaVersion': 'latent.sdk.signed-network-programmes.v1', 'repository': REPOSITORY,
               'commit': commit, 'programmes': {}, 'languages': {}}
-    for owner, (_, _, readers) in OWNERS.items():
+    for owner, (job_name, _, readers) in OWNERS.items():
         run = selected.get(owner)
         programme = {'workflow': '.github/workflows/' + owner + '.yml', 'status': 'not-run'}
         if run is not None:
@@ -160,6 +168,10 @@ def collect(commit, run_ids):
                 programme['status'] = 'in-progress'
             elif run['conclusion'] != 'success':
                 programme.update(status='workflow-failed', conclusion=run['conclusion'])
+                job = completed_job(run, job_name)
+                if job is not None:
+                    programme.update(job=job['id'], jobUrl=job['html_url'], jobConclusion=job['conclusion'],
+                                     failedSteps=[step['name'] for step in job['steps'] if step['conclusion'] == 'failure'])
             else:
                 programme = inspect_run(run, commit)
         report['programmes'][owner] = programme

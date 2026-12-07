@@ -18,12 +18,17 @@ class NetworkQualificationTests(unittest.TestCase):
         failed = {'id': 42, 'path': '.github/workflows/c-stream-authority.yml', 'head_sha': commit,
                   'status': 'completed', 'conclusion': 'failure', 'repository': {'full_name': qualification.REPOSITORY},
                   'run_attempt': 1, 'event': 'pull_request', 'html_url': '/runs/42'}
-        with patch.object(qualification, 'api', return_value=json.dumps(failed).encode()):
+        job = {'id': 87, 'name': qualification.OWNERS['c-stream-authority'][0], 'run_id': 42, 'status': 'completed',
+               'conclusion': 'failure', 'html_url': '/jobs/87', 'steps': [{'name': 'Signed client', 'conclusion': 'failure'}]}
+        with patch.object(qualification, 'api', side_effect=[
+                json.dumps(failed).encode(), json.dumps({'total_count': 1, 'jobs': [job]}).encode()]):
             result = qualification.collect(commit, [42])
         self.assertEqual(result['languages']['c']['status'], 'workflow-failed')
         self.assertEqual(result['languages']['rust']['run'], 42)
         self.assertEqual(result['programmes']['c-stream-authority']['runUrl'], '/runs/42')
         self.assertEqual(result['programmes']['c-stream-authority']['conclusion'], 'failure')
+        self.assertEqual(result['programmes']['c-stream-authority']['jobUrl'], '/jobs/87')
+        self.assertEqual(result['programmes']['c-stream-authority']['failedSteps'], ['Signed client'])
         self.assertFalse(result['complete'])
 
     def test_only_the_actual_checkout_can_identify_the_tested_commit(self):
