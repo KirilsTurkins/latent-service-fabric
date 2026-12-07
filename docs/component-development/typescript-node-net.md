@@ -6,6 +6,18 @@ the explicit TypeScript import-runtime candidate, the exact maintained stream
 interface and an independently granted TCP endpoint. Importing this module
 grants no authority and enables no production provider.
 
+Create an editable TCP project with the installed TypeScript toolkit. Run the
+following command from the toolkit directory, using a fresh project path.
+
+```sh
+sdk/bin/python -B recipe/tools/typescript_capsule.py new ../tcp-client --template tcp-client
+```
+
+The generated `echo-byte` export opens a `node:net` socket, sends one byte and
+checks the reply when the peer closes. The project requests one outbound
+operation. Grant the TCP endpoint when publishing the application. To start
+with a working npm client, use `--template stream-reachability`.
+
 Sockets support `for await (const chunk of socket)`. Each pull returns an
 owned Buffer after the host acknowledges the copy. A peer half-close completes
 the iterator. Breaking a loop destroys the socket with `ABORT_ERR`. An

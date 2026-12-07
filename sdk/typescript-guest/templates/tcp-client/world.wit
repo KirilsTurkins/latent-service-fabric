@@ -1,0 +1,10 @@
+package examples:tcp-client@1.0.0;
+
+interface api {
+    echo-byte: async func(host: string, port: u16, value: u8) -> bool;
+}
+
+world service {
+    import latent:network/streams@0.1.0;
+    export api;
+}

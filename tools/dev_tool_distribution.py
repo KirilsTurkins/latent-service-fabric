@@ -169,6 +169,7 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
     if language == "typescript":
         from tools.typescript_guest import runtime_profile, splicer_input
         from tools.typescript_guest.activation_engine import engine_input_paths
+        names.update(typescript_project.authoring_inputs(ROOT))
 
         # The installed recipe revalidates the captured engine and splicer
         # against its own source tree before it runs the compiler.
