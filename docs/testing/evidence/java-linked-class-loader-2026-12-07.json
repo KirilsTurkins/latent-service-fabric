@@ -1,0 +1,153 @@
+{
+  "profile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 2,
+    "operationsPerDirection": 1,
+    "implicitGrant": false,
+    "stringHostConstructor": "publication-scoped-endpoint",
+    "resolvedSocketAddress": "numeric-ipv4",
+    "sourceDigest": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "observedOn": "2026-12-07",
+  "classLoaderSourceCommit": "aa877fd0520c419e0aee30c56b75444394d4b9fa",
+  "workerTerminationSourceCommit": "4a53e7306411b16409e7fa0467577633a7efc48f",
+  "compilerSourceTree": "220697cc17b184f3cd9323230f277e1d5f6a8193",
+  "component": {
+    "sha256": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+    "bytes": 15626395
+  },
+  "buildObservation": {
+    "sha256": "sha256:aa61db368ee1f1875b6a037912988f03a1abbfbbec1def850cce743d6095d5b8",
+    "bytes": 4135
+  },
+  "compilerInputs": {
+    "sha256": "sha256:8eacdeb4da4d2a5af255633cf466f013dc429bcb3e2544856f9a1970910fe6ed",
+    "bytes": 3035715
+  },
+  "classLibraryAndMail": {
+    "jakarta.activation:jakarta.activation-api:2.1.4": {
+      "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "size": 67380
+    },
+    "jakarta.mail:jakarta.mail-api:2.1.5": {
+      "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+      "size": 237267
+    },
+    "org.eclipse.angus:angus-activation:2.0.3": {
+      "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "size": 26729
+    },
+    "org.eclipse.angus:angus-mail:2.0.5": {
+      "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+      "size": 501288
+    }
+  },
+  "native": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "stockJdk25": {
+    "linked-types": {
+      "value": "linked mail and application types",
+      "events": []
+    },
+    "cost-gc-scheduled": {
+      "value": "queued-live/retired-cleared/262144/33423360",
+      "events": [
+        "connected",
+        "duplex-writer-46",
+        "duplex-reply-47",
+        "duplex-peer-eof"
+      ]
+    }
+  },
+  "signed": {
+    "primaryCases": 14,
+    "independentTenantCases": 4,
+    "permittedContacts": 8,
+    "alternateContacts": 0,
+    "cleanShutdown": true,
+    "linkedTypes": {
+      "result": [
+        {
+          "ok": "linked mail and application types"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "7033273",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 0,
+        "peakMemoryBytes": "14356978",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "17709"
+      },
+      "peerEvents": [],
+      "committedStreamOperations": [],
+      "streamAuditCoverage": {
+        "pages": 1,
+        "scanned": 30,
+        "retainedFloor": 1,
+        "highWatermark": 30,
+        "recordLimit": 4096
+      },
+      "streamQuarantinedConnections": "0"
+    },
+    "scheduledBuffer": {
+      "result": [
+        {
+          "ok": "queued-live/retired-cleared/262144/33423360"
+        }
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "46014774",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "14776854",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "2724902"
+      },
+      "peerEvents": [
+        "connected",
+        "duplex-writer-46",
+        "duplex-reply-47",
+        "duplex-peer-eof"
+      ],
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "read",
+        "close"
+      ],
+      "streamAuditCoverage": {
+        "pages": 21,
+        "scanned": 617,
+        "retainedFloor": 1,
+        "highWatermark": 617,
+        "recordLimit": 4096
+      }
+    },
+    "pendingRead": {
+      "waitingReads": 1,
+      "connections": 1
+    }
+  },
+  "additionalGates": [
+    "Dynamic class definition and a custom class loader",
+    "Jakarta Mail Session provider discovery"
+  ]
+}
