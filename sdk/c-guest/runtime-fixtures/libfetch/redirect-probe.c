@@ -29,7 +29,41 @@ static const char *application_credentials(struct url *url, const char *mode) {
         ? "unsupported-application-credentials" : "unexpected-credential-result";
 }
 
+static bool read_payload(FILE *file, const unsigned char expected[4]) {
+    unsigned char bytes[4];
+    return fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes) &&
+           !memcmp(bytes, expected, sizeof(bytes)) && fgetc(file) == EOF &&
+           feof(file) && !ferror(file);
+}
+
+static const char *paired_files(struct url *url, const char *mode, bool *ok) {
+    static const unsigned char first_body[] = {'A', 0, 'a', 255};
+    static const unsigned char second_body[] = {'B', 255, 'b', 0};
+    FILE *first = fetchGet(url, "");
+    if (!first) return "first-open-failed";
+    FILE *second = fetchGet(url, "");
+    if (!second) {
+        const bool refused = fetchLastErrCode == FETCH_MEMORY && errno == ENOMEM;
+        const bool intact = read_payload(first, first_body);
+        const int closed = fclose(first);
+        return refused && intact && closed == 0 ? "second-refused-first-complete" : "incorrect-first-recovery";
+    }
+
+    /* Read the second reply first. Both FILEs own their original body until
+     * the application reads it or explicitly closes it. */
+    const bool second_intact = read_payload(second, second_body);
+    const bool abandon = !strcmp(mode, "paired-abandon");
+    const bool first_intact = abandon || read_payload(first, first_body);
+    const int first_closed = fclose(first);
+    const int second_closed = fclose(second);
+    *ok = first_intact && second_intact && first_closed == 0 && second_closed == 0;
+    if (!*ok) return "incorrect-paired-replies";
+    return abandon ? "first-abandoned-second-complete" : "second-then-first-complete";
+}
+
 static const char *request(struct url *url, const char *mode, bool *ok) {
+    if (!strcmp(mode, "paired-read") || !strcmp(mode, "paired-abandon"))
+        return paired_files(url, mode, ok);
     if (!strncmp(mode, "application-", sizeof("application-") - 1))
         return application_credentials(url, mode);
     const char *flags = !strcmp(mode, "get-A") ? "A" : "";
