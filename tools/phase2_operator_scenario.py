@@ -93,7 +93,7 @@ def configure_node(directory, fixture, tenant):
 
 
 def connect(client, binary, directory, config, tenant, ordinal, startup_timeout=30, *,
-            control_refusal_diagnostic=False, http_refusal_diagnostic=False):
+            control_refusal_diagnostic=False, http_refusal_diagnostic=False, token=TOKEN):
     require(type(startup_timeout) is int and 1 <= startup_timeout <= 120, "node-startup-watchdog")
     environment = dict(client.environment, HOME=str(directory))
     environment.pop("LSF_JAVA_CONTROL_REFUSAL_DIAGNOSTIC", None)
@@ -112,7 +112,7 @@ def connect(client, binary, directory, config, tenant, ordinal, startup_timeout=
         profile = client.directory / f"client-{ordinal}.json"
         write_json(profile, {"formatVersion": 1, "defaultProfile": "operator", "profiles": [{
             "name": "operator", "endpoint": "http://" + endpoint, "tenant": tenant,
-            "token": TOKEN, "connectTimeoutMillis": 2000, "rpcTimeoutMillis": 15000}]})
+            "token": token, "connectTimeoutMillis": 2000, "rpcTimeoutMillis": 15000}]})
         client.config, client.node = profile, node
         deadline = min(client.deadline, time.monotonic() + 10)
         while True:

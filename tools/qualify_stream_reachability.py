@@ -21,9 +21,10 @@ from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
-from tools.phase2_operator_scenario import NODE_ID, connect, stop
+from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
 from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy
 from tools.rust_capsule_project import ROOT, fresh
+from tools.stream_reachability_credentials import ManagementHandoff
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
 from tools.typescript_net_client_fixture import SOURCE_FILES
 
@@ -178,9 +179,13 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
                 management_port = management.getsockname()[1]
             node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port,
                                                                management_port=management_port)
+        handoff = ManagementHandoff(settings) if drain_provider else None
+        if handoff:
+            settings = handoff.initial_settings
         client = ReachabilityClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / "controls",
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
-        node = connect(client, node_binary, node_dir, settings, "examples", 0)
+        node = connect(client, node_binary, node_dir, settings, "examples", 0,
+                       token=handoff.original_token if handoff else TOKEN)
         owners.callback(node.close)
         descriptors = {row["capability"]: row for row in node.startup_record["providers"]}
         source = signed / manifest["metadata"]["name"]
@@ -234,6 +239,11 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         require(not usage["unavailable"] and int(usage["counters"]["stream_owners"]) == 0 and
                 int(usage["streamQuarantinedConnections"]) == 0, "stream-example-stream-retirement")
         if drain_provider:
+            report["managementHandoff"] = handoff.adopt_during_read(
+                client, policy, state, target, TEMPLATE, allowed, usage,
+                read_json(output / "granted.json")["resolvedRevision"])
+            no_contact(allowed)
+            no_contact(alternate)
             report["drain"] = drain_pending_read(client, node, settings, provider, target, TEMPLATE, allowed, output)
             no_contact(allowed)
             no_contact(alternate)
@@ -241,9 +251,12 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
             stop(client, node)
             require(stopped_record(node)["record"]["clean"] is True, "stream-drain-clean-original-stop")
             wait_after_stop(client, settings)
-            node = connect(client, node_binary, node_dir, settings, "examples", 1)
+            node = connect(client, node_binary, node_dir, handoff.restart_settings, "examples", 1,
+                           token=handoff.replacement_token)
             owners.callback(node.close)
             require(node.startup_record["endpoint"] == original_endpoint, "stream-drain-original-management-endpoint")
+            handoff.confirm_replacement(client)
+            report["managementHandoff"]["originalBearerAfterRestart"] = "unauthenticated"
             peer = peer_worker.submit(serve_one_eof, allowed)
             resumed = call(client, target, TEMPLATE, "reachable", [port], "stream-drain-restarted")
             data = resumed["response"]["data"]
