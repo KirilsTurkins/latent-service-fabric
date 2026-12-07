@@ -70,6 +70,15 @@ struct lsf_token lsf_kunit_before_free(unsigned int kind, const void *address, u
     return token;
 }
 
+static void complete_free_locked(struct lsf_token token)
+{
+    if (lsf_post_free(&lineage, token)) {
+        ++frees;
+        if (lsf_mechanism_drained(&lineage, owner))
+            complete(&drained);
+    }
+}
+
 void lsf_kunit_after_free(struct lsf_token token)
 {
     unsigned long flags;
@@ -77,10 +86,43 @@ void lsf_kunit_after_free(struct lsf_token token)
     if (!token.generation)
         return;
     spin_lock_irqsave(&observer_lock, flags);
-    if (lsf_post_free(&lineage, token)) {
-        ++frees;
-        if (lsf_mechanism_drained(&lineage, owner))
-            complete(&drained);
+    complete_free_locked(token);
+    spin_unlock_irqrestore(&observer_lock, flags);
+}
+
+void lsf_kunit_free_skb_bulk(struct kmem_cache *slab, unsigned int count, void **objects)
+{
+    struct {
+        unsigned int slot;
+        u64 generation;
+    } captured[LSF_KUNIT_SKB_BULK_MAX];
+    unsigned int i, used = 0;
+    unsigned long flags;
+
+    if (WARN_ON_ONCE(count > ARRAY_SIZE(captured))) {
+        /* Unknown groups keep their original charges. */
+        kmem_cache_free_bulk(slab, count, objects);
+        return;
+    }
+    for (i = 0; i < count; ++i) {
+        struct lsf_token token = lsf_kunit_before_free(LSF_SKB_HEADER, objects[i], 0);
+        if (token.generation) {
+            captured[used].slot = token.slot;
+            captured[used++].generation = token.generation;
+        }
+    }
+    kmem_cache_free_bulk(slab, count, objects);
+    /* The allocator may have overwritten the pointer array. The original
+     * ledger retains each complete token in FREE_CAPTURED until this call. */
+    spin_lock_irqsave(&observer_lock, flags);
+    for (i = 0; i < used; ++i) {
+        struct lsf_allocation *entry = &lineage.allocations[captured[i].slot];
+        if (entry->phase == LSF_FREE_CAPTURED &&
+            entry->token.generation == captured[i].generation &&
+            entry->token.kind == LSF_SKB_HEADER)
+            complete_free_locked(entry->token);
+        else
+            lineage.poisoned = 1;
     }
     spin_unlock_irqrestore(&observer_lock, flags);
 }
@@ -637,6 +679,147 @@ static void virtio_xmit_releases_tracked_frame(struct kunit *test)
 }
 #endif
 
+static struct sk_buff *tracked_header_and_head(struct kunit *test)
+{
+    struct lsf_token header, head;
+    struct sk_buff *skb;
+
+    if (!reserve(lsf_empty_token(), LSF_SKB_HEADER,
+                 kmem_cache_size(net_hotdata.skbuff_cache), &header) ||
+        !reserve(lsf_empty_token(), LSF_SKB_HEAD,
+                 max_t(size_t, kmem_cache_size(net_hotdata.skb_small_head_cache),
+                       kmalloc_size_roundup(SKB_HEAD_ALIGN(64))), &head))
+        return NULL;
+    skb = alloc_skb(64, GFP_KERNEL);
+    if (!skb || kunit_add_action_or_reset(test, release_skb_ref, skb))
+        return NULL;
+    if (skb->head_frag || skb->fclone != SKB_FCLONE_UNAVAILABLE ||
+        !track(&header, skb, 0) || !track(&head, skb->head, 0))
+        return NULL;
+    return skb;
+}
+
+static void packet_list_releases_full_and_partial_bulk(struct kunit *test)
+{
+    struct sk_buff *packets[17];
+    struct counts counts;
+    unsigned int i;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(7));
+    for (i = 0; i < ARRAY_SIZE(packets); ++i) {
+        packets[i] = tracked_header_and_head(test);
+        KUNIT_ASSERT_NOT_NULL(test, packets[i]);
+    }
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    KUNIT_EXPECT_EQ(test, snapshot().live, 2U * ARRAY_SIZE(packets));
+    for (i = 0; i < ARRAY_SIZE(packets); ++i) {
+        kunit_remove_action(test, release_skb_ref, packets[i]);
+        if (i)
+            packets[i - 1]->next = packets[i];
+    }
+    /* Linux frees sixteen headers together and the final one in a second batch. */
+    kfree_skb_list(packets[0]);
+    counts = snapshot();
+    KUNIT_EXPECT_EQ(test, counts.frees, 2U * ARRAY_SIZE(packets));
+    KUNIT_EXPECT_EQ(test, counts.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, counts.drained);
+}
+
+struct napi_header_probe {
+    struct napi_struct napi;
+    struct completion finished;
+    struct sk_buff *tracked;
+    struct sk_buff *padding[2 * LSF_KUNIT_SKB_BULK_MAX];
+    unsigned int used;
+    struct counts cached, released;
+    bool positioned;
+};
+
+static void consume_padding(struct napi_header_probe *probe, int budget)
+{
+    struct sk_buff *skb = probe->padding[probe->used];
+    probe->padding[probe->used++] = NULL;
+    napi_consume_skb(skb, budget);
+}
+
+static int poll_header_cache(struct napi_struct *napi, int budget)
+{
+    struct napi_header_probe *probe = container_of(napi, struct napi_header_probe, napi);
+    unsigned int i;
+
+    if (!budget)
+        return 0;
+    /* Position the tracked header in the half returned by the real allocator
+     * when the per-CPU cache next fills. Other SKBs have no lineage entries. */
+    while (lsf_kunit_napi_header_count() != LSF_KUNIT_SKB_BULK_MAX &&
+           probe->used < ARRAY_SIZE(probe->padding))
+        consume_padding(probe, budget);
+    if (probe->used <= ARRAY_SIZE(probe->padding) - (LSF_KUNIT_SKB_BULK_MAX - 1)) {
+        probe->positioned = true;
+        napi_consume_skb(probe->tracked, budget);
+        probe->tracked = NULL;
+        probe->cached = snapshot();
+        for (i = 1; i < LSF_KUNIT_SKB_BULK_MAX; ++i)
+            consume_padding(probe, budget);
+        probe->released = snapshot();
+    }
+    napi_complete_done(napi, 0);
+    complete(&probe->finished);
+    return 0;
+}
+
+static void release_header_probe(void *data)
+{
+    struct napi_header_probe *probe = data;
+    struct net_device *dev = probe->napi.dev;
+    unsigned int i;
+
+    napi_disable(&probe->napi);
+    netif_napi_del(&probe->napi);
+    synchronize_net();
+    free_netdev(dev);
+    consume_skb(probe->tracked);
+    for (i = 0; i < ARRAY_SIZE(probe->padding); ++i)
+        consume_skb(probe->padding[i]);
+}
+
+static void napi_cache_retains_header_until_slab_bulk_free(struct kunit *test)
+{
+    struct napi_header_probe *probe;
+    struct net_device *dev;
+    struct sk_buff *tracked;
+    unsigned int i;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(8));
+    probe = kunit_kzalloc(test, sizeof(*probe), GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, probe);
+    init_completion(&probe->finished);
+    dev = alloc_netdev_dummy(0);
+    KUNIT_ASSERT_NOT_NULL(test, dev);
+    netif_napi_add(dev, &probe->napi, poll_header_cache);
+    napi_enable(&probe->napi);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_header_probe, probe), 0);
+    tracked = tracked_header_and_head(test);
+    KUNIT_ASSERT_NOT_NULL(test, tracked);
+    kunit_remove_action(test, release_skb_ref, tracked);
+    probe->tracked = tracked;
+    for (i = 0; i < ARRAY_SIZE(probe->padding); ++i) {
+        probe->padding[i] = alloc_skb(64, GFP_KERNEL);
+        KUNIT_ASSERT_NOT_NULL(test, probe->padding[i]);
+    }
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    napi_schedule(&probe->napi);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&probe->finished, 4 * HZ), 0UL);
+    KUNIT_ASSERT_TRUE(test, probe->positioned);
+    KUNIT_EXPECT_EQ(test, probe->cached.frees, 1U);
+    KUNIT_EXPECT_EQ(test, probe->cached.live, 1U);
+    KUNIT_EXPECT_EQ(test, probe->cached.bytes, (u64)kmem_cache_size(net_hotdata.skbuff_cache));
+    KUNIT_EXPECT_FALSE(test, probe->cached.drained);
+    KUNIT_EXPECT_EQ(test, probe->released.frees, 2U);
+    KUNIT_EXPECT_EQ(test, probe->released.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, probe->released.drained);
+}
+
 static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
@@ -646,6 +829,8 @@ static struct kunit_case lifetime_cases[] = {
 #ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
     KUNIT_CASE(virtio_xmit_releases_tracked_frame),
 #endif
+    KUNIT_CASE(packet_list_releases_full_and_partial_bulk),
+    KUNIT_CASE(napi_cache_retains_header_until_slab_bulk_free),
     {}
 };
 
