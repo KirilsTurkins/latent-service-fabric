@@ -87,6 +87,20 @@ class NetworkQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate signed case'):
             cases.by_case([{'case': 'echo'}, {'case': 'echo'}])
 
+    def test_costs_preserve_zero_denial_and_unreported_wall_time(self):
+        accepted = {'cpuFuel': '9', 'peakGuestBytes': '64', 'outboundRequests': 1}
+        denied = {'cpuFuel': '0', 'peakGuestBytes': 0, 'outboundRequests': '0'}
+        rows = {'accepted': accepted, 'denied': denied, 'fresh': dict(accepted, wallTimeMicros='17')}
+        def costs():
+            return cases.invocation_costs(rows, 'accepted', 'denied', 'fresh', memory_field='peakGuestBytes')
+        self.assertIsNone(costs()['accepted']['wallTimeMicros'])
+        self.assertEqual(costs()['fresh']['wallTimeMicros'], 17)
+        self.assertEqual(costs()['denied']['cpuFuel'], 0)
+        for value in (True, '00', '-1', 2**64, 'NaN', None):
+            denied['cpuFuel'] = value
+            with self.assertRaisesRegex(ValueError, 'invocation counter'):
+                costs()
+
     def test_package_identity_and_original_peer_observations_are_required(self):
         component = 'sha256:' + '1' * 64
         result = {'status': 'passed', 'sourcePackage': 'is-port-reachable@4.0.0', 'componentDigest': component,
@@ -97,7 +111,21 @@ class NetworkQualificationTests(unittest.TestCase):
                   'cleanShutdown': True}
         built = {'packageAssembled': True, 'componentDigest': component, 'observationDigest': 'sha256:' + '2' * 64}
         files = {'result/result.json': result, 'artifact/BUILD-COMPLETE.json': built}
-        self.assertEqual(cases.typescript(files.__getitem__)[0]['componentDigest'], component)
+        revision = {'releaseDigest': component, 'publicationId': 'one-publication'}
+        consumption = {'cpuFuel': '21', 'peakMemoryBytes': '100', 'outboundRequests': 1, 'wallTimeMicros': '48'}
+        restarted = result['drain']['restarted']
+        restarted.update(resolvedRevision=revision, consumption=consumption)
+        for name, ok in (('granted', True), ('alternate-port', False)):
+            files['result/' + name + '.json'] = {
+                'outcomeKnown': True, 'exitCode': 0, 'result': [ok], 'resolvedRevision': revision,
+                'consumption': dict(consumption, outboundRequests=int(ok))}
+        observed = cases.typescript(files.__getitem__)[0]
+        self.assertEqual(observed['componentDigest'], component)
+        self.assertEqual(observed['invocationCosts']['after-restart']['peakGuestBytes'], 100)
+        files['result/granted.json']['resolvedRevision'] = dict(revision, publicationId='another-publication')
+        with self.assertRaisesRegex(ValueError, 'different invocation or revision'):
+            cases.typescript(files.__getitem__)
+        files['result/granted.json']['resolvedRevision'] = revision
         built['componentDigest'] = 'sha256:' + '0' * 64
         with self.assertRaisesRegex(ValueError, 'differs from the original assembled build'):
             cases.typescript(files.__getitem__)
