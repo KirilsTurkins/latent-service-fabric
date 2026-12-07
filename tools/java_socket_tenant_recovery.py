@@ -6,6 +6,7 @@ from tools.java_resource_runtime_node import _grant
 from tools.phase2_operator_process import read_json, require, write_json
 from tools.rust_capsule_node import call
 from tools.socket_client_tenant_recovery import ResourceService
+from tools.stream_reachability_memory import COUNTERS
 
 
 def build_resource(directory, commands, native, wasi_sdk, cache):
@@ -40,12 +41,37 @@ def primary_clocks(client, node, source, publication, target):
 
 
 def process_metrics(probe):
-    observed = probe.sample()
+    observed = probe.sample(root_residency=True)
     values = observed['metrics']
     names = ('rssBytes', 'highWaterRssBytes', 'threads', 'handles', 'tcpConnections', 'processes')
     require(observed['treeComplete'] and all(type(values[key]) is int for key in names)
             and values['rssBytes'] > 0 and values['threads'] > 0, 'java-socket-observed-node-process-tree')
-    return {key: values[key] for key in names}
+    root = next(row for row in observed['processTree'] if row['processId'] == probe.pid)
+    return {**{key: values[key] for key in names}, 'node': observed['identity'],
+            'beganMonotonicNanos': observed['beganMonotonicNanos'],
+            'finishedMonotonicNanos': observed['finishedMonotonicNanos'], 'rootRollup': root['residency']}
+
+
+def provider_cost(usage):
+    require(not usage['unavailable'], 'java-socket-available-stream-cost')
+    return {key: int(usage['counters'][key]) for key in COUNTERS}
+
+
+def memory_refusal(client, target, peers, argument, limit):
+    before = [list(peer.events) for peer in peers]
+    row = call(client, target, 'greeting', 'greet', [argument], 'java-angus-original-memory-refusal', memory=limit)
+    response = row['response']
+    spent = response['data']['consumption']
+    require(row['processReaped'] and row['exitCode'] == 4 and response['outcomeKnown']
+            and response['error']['code'] == 'resource-exhausted' and int(spent['peakMemoryBytes']) <= limit
+            and int(spent['outboundRequests']) == 0, 'java-socket-original-memory-refusal')
+    retired = resource_tenant_node.provider_idle(client, target)
+    require(int(retired['streamQuarantinedConnections']) == 0 and
+            all(peer.events == old and peer.failure is None for peer, old in zip(peers, before, strict=True)),
+            'java-socket-memory-refusal-without-peer-contact')
+    return {'activation': row['activation'], 'requestedBytes': limit, 'deploymentBytes': target['budget']['memoryBytes'],
+            'publication': target['publication'], 'error': response['error']['code'], 'consumption': spent,
+            'peerContacts': 0, 'retiredProvider': provider_cost(retired)}
 
 
 class JavaResourceService(ResourceService):
