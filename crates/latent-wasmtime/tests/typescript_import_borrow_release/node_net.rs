@@ -664,12 +664,10 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
         .filter(|d| d.kind == "activation.guest-trap-kind");
     let selected = kinds.next().expect("original public trap kind required");
     assert!(kinds.next().is_none());
-    assert!(
-        selected
-            .fields
-            .keys()
-            .all(|key| matches!(key.as_str(), "kind" | "phase"))
-    );
+    assert!(selected
+        .fields
+        .keys()
+        .all(|key| matches!(key.as_str(), "kind" | "phase")));
     let kind = GuestTrapKind::from_wire_name(selected.fields.get("kind").unwrap()).unwrap();
     assert!(
         matches!(

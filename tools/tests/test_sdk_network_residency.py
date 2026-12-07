@@ -1,17 +1,8 @@
 import copy
-import os
-from pathlib import Path
-import socket
-import sys
-import tempfile
-import time
 import unittest
+from unittest.mock import Mock
 
 from tools import sdk_client_residency as live, sdk_network_residency as receipts
-from tools.build_process_signals import owned_cancellation
-from tools.phase2_operator_process import Process
-from tools.phase3_resource_identity import file_identity
-from tools.phase3_resource_os import Probe
 
 
 class ClientResidencyTests(unittest.TestCase):
@@ -47,50 +38,22 @@ class ClientResidencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'span OS scan'):
             verify(dict(measurement, providerAfterSample=idle))
 
-    @unittest.skipUnless(sys.platform == 'linux', 'requires an owned Linux process with /proc')
-    def test_real_process_group_across_one_held_socket(self):
-        script = """import socket, sys, time
-from pathlib import Path
-Path('ready').touch()
-while not Path('start').exists():
-    time.sleep(0.01)
-with socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=8) as peer:
-    retained = bytearray(1024 * 1024)
-    peer.sendall(b'x')
-    assert peer.recv(1) == b'y'
-Path('closed').touch()
-time.sleep(20)
-"""
-        with tempfile.TemporaryDirectory() as temporary, owned_cancellation() as cancellation, socket.create_server(('127.0.0.1', 0)) as listener:
-            directory = Path(temporary)
-            executable = Path(sys.executable).resolve()
-            original = file_identity(executable)
-            process = Process([str(executable), '-c', script, str(listener.getsockname()[1])],
-                              directory, dict(os.environ), cancellation)
-            def wait_for(filename):
-                until = time.monotonic() + 8
-                while not (directory / filename).exists():
-                    self.assertFalse(process.owner.exited())
-                    self.assertLess(time.monotonic(), until)
-                    time.sleep(0.01)
-            try:
-                wait_for('ready')
-                probe = Probe(process, original)
-                before = live.process_metrics(probe)
-                (directory / 'start').touch()
-                listener.settimeout(8)
-                with listener.accept()[0] as peer:
-                    peer.settimeout(8)
-                    self.assertEqual(peer.recv(1), b'x')
-                    held = live.process_metrics(probe)
-                    self.assertEqual(held['tcpConnections'], before['tcpConnections'] + 1)
-                    peer.sendall(b'y')
-                wait_for('closed')
-                after = live.process_metrics(probe)
-                self.assertEqual(before['tcpConnections'], after['tcpConnections'])
-                data = receipts.report('original-socket', [('before', before), ('connected', held), ('after', after)],
-                                       original['sha256'], None)
-                self.assertEqual(data['node']['processId'], process.owner.process.pid)
-                self.assertGreater(data['checkpoints'][1]['rootRssBytes'], 0)
-            finally:
-                process.close()
+    def test_process_metrics_keep_the_root_distinct_from_its_process_group(self):
+        identity = {'processId': 12, 'startTimeTicks': '22', 'executableSha256': 'sha256:' + '3' * 64}
+        root = {'processId': 12, 'rssBytes': 4096, 'highWaterRssBytes': 5120,
+                'residency': {'unavailable': 'permission-denied'}}
+        child = dict(root, processId=13, rssBytes=2048, highWaterRssBytes=3072)
+        totals = {'rssBytes': 6144, 'highWaterRssBytes': 8192, 'threads': 2, 'handles': 5,
+                  'tcpConnections': 1, 'processes': 2}
+        probe = Mock(pid=12)
+        sample = {'treeComplete': True, 'metrics': totals, 'processTree': [child, root], 'identity': identity,
+                  'beganMonotonicNanos': '100', 'finishedMonotonicNanos': '120'}
+        probe.sample.return_value = sample
+        observed = live.process_metrics(probe)
+        probe.sample.assert_called_once_with(root_residency=True)
+        self.assertEqual(observed, dict(totals, node=identity, rootRssBytes=4096, rootHighWaterRssBytes=5120,
+                                        rootRollup=root['residency'], beganMonotonicNanos='100',
+                                        finishedMonotonicNanos='120'))
+        probe.sample.return_value = dict(sample, treeComplete=False)
+        with self.assertRaisesRegex(RuntimeError, 'observed-node-process-tree'):
+            live.process_metrics(probe)

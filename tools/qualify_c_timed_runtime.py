@@ -38,7 +38,8 @@ MATERIALS = ('tools/qualify_c_timed_runtime.py', 'tools/c_timed_runtime_fixture.
     'tools/tests/fixtures/c-timed-broadcast-source.c',
     'tools/tests/fixtures/c-timed-broadcast-source.cjs',
     'tools/tests/fixtures/c-timed-deadline-source.c',
-    'tools/tests/fixtures/c-timed-deadline-source.cjs')
+    'tools/tests/fixtures/c-timed-deadline-source.cjs',
+    'tools/tests/fixtures/c-timed-deadline-source.posix.c')
 
 
 def materials():
@@ -157,6 +158,7 @@ def _qualify(prepared, output, *, current=False):
                       nativeSourceCompatibility=source_proof, materials=materials())
         stage = 'normal-selected-c-application'
         record['stockMutexMailbox'] = timed.mailbox.reference(output)
+        record['stockClockSleeps'] = timed.stock_clock_sleeps(output)
         application = timed.prepare(output / 'application')
         source = inventory(snapshot(application))
         stage = 'one-normal-captured-selected-c-build'

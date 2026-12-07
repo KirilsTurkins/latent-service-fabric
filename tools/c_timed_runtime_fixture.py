@@ -1,6 +1,7 @@
 """One normal captured C project with explicit standard-clock selection."""
 import json
 from pathlib import Path
+import subprocess
 
 from tools import c_thread_runtime_fixture as original
 from tools.c_guest import standard_facilities
@@ -20,6 +21,17 @@ READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
 RWLOCKS = ('timed-rwlock-shared-handoff', 'timed-rwlock-writer-handoff',
            'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout', 'timed-rwlock-expiry-before-writer')
+
+
+def stock_clock_sleeps(output: Path):
+    source = ROOT / 'tools/tests/fixtures/c-timed-deadline-source.posix.c'
+    binary = output / 'stock-clock-sleeps'
+    subprocess.run(['cc', '-std=c17', '-Wall', '-Wextra', '-Werror', source, '-o', binary],
+                   check=True, timeout=30)
+    observed = subprocess.check_output([binary], text=True, timeout=5).split()
+    if observed != ['monotonic-absolute', 'monotonic-relative', 'realtime-relative']:
+        raise ValueError('c-clock-sleep-posix-reference')
+    return observed
 
 
 def prepare(directory: Path) -> Path:

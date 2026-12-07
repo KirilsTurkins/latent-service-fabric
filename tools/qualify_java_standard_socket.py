@@ -459,7 +459,8 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
     return record
 
 
-def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False, recovery_artifact=None):
+def execute(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False,
+            recovery_artifact=None, source_resolution=None):
     if not published_mail or write_pressure or recovery_artifact is None:
         return installed_programme(artifact, native, output, hostname=hostname, published_mail=published_mail,
                                    write_pressure=write_pressure, recovery_artifact=recovery_artifact)
@@ -489,6 +490,8 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
         for row in result['foreignRecovery']['cases']]}
     record['auditObservation'] = {key: sum(result['auditObservation'][key] for result in installations.values())
                                   for key in regular['auditObservation']}
+    if source_resolution is not None:
+        record['sourceResolution'] = source_resolution
     write_json(output / 'result.json', record)
     return record
 
@@ -529,9 +532,9 @@ def main():
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
                  read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
     resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
-    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource)
-    mail_result['sourceResolution'] = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
-    write_json(output / 'node/mail/result.json', mail_result)
+    resolution = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
+    mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource,
+                          source_resolution=resolution)
     pressure = execute(mail, args.native, output / 'node/mail-pressure', published_mail=True,
                        write_pressure=True, recovery_artifact=resource)
     for case, stock in reference['cases'].items():

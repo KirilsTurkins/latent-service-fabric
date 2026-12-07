@@ -275,36 +275,15 @@ class CTimedRuntime(unittest.TestCase):
                       Path(qualification.__file__).read_text())
 
 
-    def test_stock_posix_relative_and_absolute_clock_sleep(self):
-        import shutil
-        import subprocess
-        import sys
-        if not sys.platform.startswith('linux') or not shutil.which('cc'):
-            self.skipTest('requires a native Linux C compiler')
-        source = r"""
-#define _POSIX_C_SOURCE 200809L
-#include <errno.h>
-#include <time.h>
-
-int main(void) {
-    const struct timespec relative = {0, 1000000L};
-    struct timespec deadline, after;
-    if (clock_gettime(CLOCK_MONOTONIC, &deadline)) return 1;
-    deadline.tv_nsec += 1000000L;
-    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
-    errno = EBUSY;
-    if (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL) || errno != EBUSY) return 2;
-    if (clock_gettime(CLOCK_MONOTONIC, &after)) return 3;
-    if (after.tv_sec < deadline.tv_sec || (after.tv_sec == deadline.tv_sec && after.tv_nsec < deadline.tv_nsec)) return 4;
-    if (clock_nanosleep(CLOCK_REALTIME, 0, &relative, NULL) || errno != EBUSY) return 5;
-    return clock_nanosleep(CLOCK_MONOTONIC, 0, &relative, NULL) || errno != EBUSY;
-}
-"""
-        with tempfile.TemporaryDirectory() as directory:
-            binary = Path(directory) / 'clock-sleep'
-            subprocess.run(['cc', '-std=c17', '-Wall', '-Wextra', '-Werror', '-x', 'c', '-', '-o', str(binary)],
-                           input=source, text=True, capture_output=True, check=True, timeout=30)
-            subprocess.run([str(binary)], check=True, timeout=5)
+    def test_clock_sleep_requires_one_timer_and_two_parked_tasks(self):
+        for mode in fixture.CLOCK_SLEEPS:
+            with self.subTest(mode=mode):
+                valid = fixture.observation(f'timed:{mode}:1:3:2:4096', mode)
+                self.assertEqual(valid['absolute'], mode == 'timed-clock-absolute')
+                self.assertTrue(valid['siblingRanBeforeReturn'])
+                for wrong in ('2:3:2:4096', '1:3:3:4096'):
+                    with self.assertRaisesRegex(ValueError, 'clock-sleep-original-owners'):
+                        fixture.observation(f'timed:{mode}:{wrong}', mode)
 
     def test_timed_validation_failure_preserves_error_and_root_tls_cleanup(self):
         # Execute the actual fixture branch and destructor with native pthread
