@@ -10,8 +10,8 @@ from tools import c_libcurl_configure
 from tools.build_process import run_bounded_result
 from tools.rust_capsule_project import ROOT, digest, read_file, read_json
 
-RELEASE = 'mbedtls-3.6.8'
-ARCHIVE = 'sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b'
+from tools.guest_tls_library import ARCHIVE, RELEASE
+
 PORT = ROOT / 'sdk/c-guest/ports/mbedtls'
 SOURCE_ID = 'mbedtls/library/3.6.8'
 PLATFORM_ID = 'mbedtls/platform/3.6.8'

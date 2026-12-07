@@ -1,12 +1,10 @@
 """Configure the authenticated upstream libcurl HTTP client with the captured WASI SDK."""
 from __future__ import annotations
 
-import io
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import shutil
 import sys
-import tarfile
 
 from tools import c_libcurl_fixture as fixture
 from tools.build_process import run_bounded_result
@@ -18,23 +16,9 @@ from tools.rust_capsule_project import ROOT, digest, read_file
 
 def extract(archive: Path, output: Path, *, release=fixture.RELEASE, archive_digest=fixture.ARCHIVE,
             archive_bytes=4 * 1024 * 1024, source_bytes=32 * 1024 * 1024) -> Path:
-    raw = read_file(archive, archive_bytes)
-    if digest(raw) != archive_digest:
-        raise ValueError('c-libcurl-release-changed')
-    output.mkdir(mode=0o700)
-    with tarfile.open(fileobj=io.BytesIO(raw), mode='r:*') as source:
-        members = source.getmembers()
-        if len(members) > 5000 or sum(member.size for member in members) > source_bytes:
-            raise ValueError('c-libcurl-release-extraction-limit')
-        seen = set()
-        for member in members:
-            path = PurePosixPath(member.name)
-            if (not path.parts or path.parts[0] != release or '..' in path.parts
-                    or path in seen or not (member.isfile() or member.isdir())):
-                raise ValueError('c-libcurl-unexpected-release-entry')
-            seen.add(path)
-        source.extractall(output, members=members, filter='data')
-    return output / release
+    from tools import sdk_source_archive
+    return sdk_source_archive.extract(archive, output, release=release, archive_digest=archive_digest,
+                                      archive_bytes=archive_bytes, source_bytes=source_bytes, label='c-libcurl')
 
 
 def configure(archive: Path, project: Path, work: Path, installed: dict[str, Path], *, smtp=False, tls_prefix: Path | None = None) -> Path:
