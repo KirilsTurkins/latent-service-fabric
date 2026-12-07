@@ -405,6 +405,14 @@ histories. That original six-case programme does not qualify automatic close dra
 npm clients, full Node stream compatibility, a minimum profile, whole #745 AC7,
 whole cost, the production kernel provider or production enablement.
 
+The installed `is-port-reachable` client held its original permitted read
+while the operator changed credentials. That read committed once. A subsequent
+read was interrupted by a provider drain, and the same publication succeeded
+after restart. Two signed runs used 39 and 607 tenant journal pages respectively.
+Both retained zero stream owners after retirement. The parked-memory workload
+ran on its own installation with the same guest, node and journal limits.
+[Original call, restart and audit observations](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+
 ## Run the signed reachability example on a standalone node
 
 The `stream-reachability` template calls the published `is-port-reachable@4.0.0`
