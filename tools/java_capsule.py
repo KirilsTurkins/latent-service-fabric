@@ -20,6 +20,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--name")
     new.add_argument("--runtime-profile", choices=ACTIVATION_PROFILES,
                      help="Record the Java activation profile for source and installed builds")
+    new.add_argument("--tls-ca", type=Path, help="Public DER trust anchor for the guest SSLSocket client")
     new.add_argument("--managed-heap-bytes", type=int, help="Limit the TeaVM managed heap in whole MiB within the invocation memory budget")
     new.add_argument("--socket-addresses", choices=SOCKET_ADDRESSES,
                      help="Declare standard TCP socket imports and select the fiber I/O runtime")
@@ -96,6 +97,7 @@ def parser() -> argparse.ArgumentParser:
     compile_.add_argument("--output", type=Path, required=True)
     compile_.add_argument("--repository", required=True, help="Public operator-asserted source label")
     compile_.add_argument("--wasi-sdk", type=Path, default=os.environ.get("WASI_SDK_PATH"))
+    compile_.add_argument("--guest-tls-source", type=Path, help="Pinned upstream Mbed TLS source archive for an opted-in project")
     compile_.add_argument("--gradle", default="gradle")
     compile_.add_argument("--offline-cache", type=Path, help="Captured immutable Gradle compiler dependency cache")
     compile_.add_argument('--executable-approval', help='Exact captured executable-input approval for an isolated annotation processor stage')
@@ -174,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "new":
             result = create(args.directory, args.template, args.name, event_profile=args.event_profile,
                             runtime_profile=args.runtime_profile, socket_addresses=args.socket_addresses,
-                            managed_heap_bytes=args.managed_heap_bytes)
+                            managed_heap_bytes=args.managed_heap_bytes, tls_ca=args.tls_ca)
         elif args.command == "new-server":
             from tools.java_server_project import create_server
             result = create_server(args.directory, args.name)
@@ -184,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.runtime_profile is not None: selection["runtime_profile"] = args.runtime_profile
             if args.read_only_cache is not None: selection["read_only_cache"] = args.read_only_cache
             if args.executable_approval is not None: selection["executable_approval"] = args.executable_approval
+            if args.guest_tls_source is not None: selection["guest_tls_source"] = args.guest_tls_source
             if args.compiler_methods: selection['compiler_methods'] = True
             result = build(args.project, args.output, args.contracts_tool, args.packager, args.repository,
                            args.wasi_sdk, gradle=args.gradle, offline_cache=args.offline_cache, **selection)

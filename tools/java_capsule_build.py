@@ -56,7 +56,8 @@ RECIPE += guest_dependency_inputs.RECIPE + ("tools/dev_workflow/executable_appro
 RECIPE += guest_authoring_frontend.RECIPE
 RECIPE += java_server_source.RECIPE
 RECIPE += ("tools/java_generator_authoring.py",)
-RECIPE += java_http_client.RECIPE
+from tools.java_guest import tls as guest_tls
+RECIPE += java_http_client.RECIPE + guest_tls.RECIPE
 RECIPE += ("tools/application_dependency_approval.py", "tools/captured_compiler_isolation.py", "tools/java_annotation_processors.py")
 RECIPE += ("tools/java_guest/facilities.py", "tools/java_guest/filesystem.py")
 RECIPE += ("tools/java_guest/compiler_profile.py", "tools/data/java-compiler-profile.json")
@@ -109,7 +110,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
           offline_cache: Path | None = None, read_only_cache: Path | None = None,
           runtime_profile: str | None = None, executable_approval: str | None = None,
           failure_contexts: tuple[str, ...] = (), compiler_methods: bool = False,
-          _deadline: float | None = None) -> Path:
+          guest_tls_source: Path | None = None, _deadline: float | None = None) -> Path:
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
                                  or _deadline <= time.monotonic() + 5):
         raise ValueError('Java-build-original-owner-deadline')
@@ -136,6 +137,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         observed = guest_dependency_inputs.capture_source(project_path, 'java')
         files = observed.files
         project, _lock, pins = validate(files)
+        if ("guestTls" in project) != (guest_tls_source is not None):
+            raise ValueError("the Java guest TLS project and pinned TLS source must be selected together")
         runtime_profile = selected_runtime_profile(project, runtime_profile)
         http_phase_selected = project.get('httpClient', {}).get('profile') == java_http_client.PHASE_PROFILE_ID
         if http_phase_selected and runtime_profile != FIBER_IO_PROFILE:
@@ -231,6 +234,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     "capturedSource": str(temporary / "compiled/project/src/main/java"),
                     "requestedSource": str(project_path / "src")})
                 profile_selection = {"activation_profile": True} if runtime_profile in ACTIVATION_PROFILES else {}
+                if guest_tls_source is not None:
+                    profile_selection["guest_tls"] = (guest_tls_source, files[guest_tls.CA_PATH])
                 if "managedHeapBytes" in project:
                     profile_selection["managed_heap_bytes"] = project["managedHeapBytes"]
                 if failure_contexts: profile_selection['failure_contexts'] = failure_contexts
@@ -296,6 +301,13 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     write_json(output / 'java-socket-profile.json', generated['standardSocket'])
                     additional_assets.append(('java-socket-profile.json', 'asset',
                                               'application/vnd.latent.java.socket.profile.v1+json'))
+                if guest_tls_source is not None:
+                    metadata = generated['standardSocket']['tls']
+                    license_name = 'mbedtls-LICENSE.txt'
+                    (output / license_name).write_bytes(read_file(temporary / 'compiled' / license_name))
+                    additional_assets.append((license_name, 'asset', 'application/octet-stream'))
+                    materials.append({'name': 'guest-tls-source', 'digest': metadata['archive'],
+                                      'size': metadata['archiveBytes']})
                 if server_plan is not None:
                     actual_web = server_source.inspect(commands, compiler.paths["wasm-tools"], component_path,
                                                        temporary / "compiled/wit", world=project["world"])

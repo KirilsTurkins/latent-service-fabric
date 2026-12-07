@@ -5,6 +5,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'sdk/java-guest/socket/**'
+      - 'sdk/guest-tls/**'
+      - 'sdk/c-guest/ports/mbedtls/configure.cmake'
+      - 'tools/guest_tls_library.py'
+      - 'tools/sdk_source_archive.py'
+      - 'tools/java_guest/tls.py'
+      - 'tools/fixtures/java-standard-tls/**'
+      - 'tools/qualify_java_guest_tls.py'
       - 'tools/java_guest/compiler.py'
       - 'tools/java_capsule_build.py'
       - 'tools/java_standard_socket_fixture.py'
@@ -112,6 +119,17 @@ jobs:
           python3 -B tools/qualify_java_standard_socket.py
           --native "$RUNNER_TEMP/java-socket-native" --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux"
           --output "$RUNNER_TEMP/java-standard-socket"
+      - name: Compare stock JSSE and signed guest TLS on an authorized socket
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/mbedtls-3.6.8.tar.bz2"
+          curl --fail --location --retry 2 --max-time 120 \
+            https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o "$archive"
+          python3 -B tools/qualify_java_guest_tls.py --output "$RUNNER_TEMP/java-guest-tls" \
+            --native "$RUNNER_TEMP/java-socket-native" --jdk "$JAVA_HOME" \
+            --wasi-sdk "$RUNNER_TEMP/wasi-sdk-29.0-x86_64-linux" --guest-tls-source "$archive" \
+            --read-only-cache "$RUNNER_TEMP/java-standard-socket/compiler-acquisition/gradle-home/caches/modules-2"
       - name: Retain the component identity, compiler selection and signed outcomes
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -120,6 +138,8 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
           path: |
+            ${{ runner.temp }}/java-guest-tls/node/result.json
+            ${{ runner.temp }}/java-guest-tls/authoring/java-socket-profile.json
             ${{ runner.temp }}/java-standard-socket/authoring/BUILD-*.json
             ${{ runner.temp }}/java-standard-socket/authoring/java-socket-profile.json
             ${{ runner.temp }}/java-standard-socket/authoring/package-inputs.json
