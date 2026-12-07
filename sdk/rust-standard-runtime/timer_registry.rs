@@ -62,7 +62,16 @@ enum Driver {
     Idle,
     Starting(u64),
     Running(u64),
+    Parking { generation: u64, turn: u64 },
     Failing(u64),
+}
+
+/// One idle-wait publication, not just a reusable worker generation. A copied
+/// ticket from a previous idle turn cannot finish a later wait on that worker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct IdleWait {
+    generation: u64,
+    turn: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +124,8 @@ pub(crate) struct Snapshot {
     pub(crate) callbacks: usize,
     pub(crate) cancellations: usize,
     pub(crate) driver_live: bool,
+    pub(crate) idle_wait: bool,
+    pub(crate) stop_requested: bool,
 }
 
 /// A fixed indexed binary heap. Reset/cancel physically remove the old heap
@@ -126,6 +137,7 @@ pub(crate) struct Registry<const N: usize = MAX_TIMERS> {
     serial: u64,
     driver_serial: u64,
     driver: Driver,
+    stop_requested: Option<u64>,
     last_now: Option<u64>,
     epoch: u64,
 }
@@ -139,6 +151,7 @@ impl<const N: usize> Registry<N> {
             serial: 0,
             driver_serial: 0,
             driver: Driver::Idle,
+            stop_requested: None,
             last_now: None,
             epoch: 0,
         }
@@ -211,6 +224,9 @@ impl<const N: usize> Registry<N> {
             heap_position: N,
         });
         self.serial = serial;
+        // A newly accepted reservation invalidates an earlier empty-work drain
+        // decision. Admission may suspend before it can publish its deadline.
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(Key { slot, serial })
     }
@@ -296,6 +312,7 @@ impl<const N: usize> Registry<N> {
         let entry = self.entry_mut(request.key)?;
         entry.revision += 1; // checked by prepare_rearm above
         entry.phase = Phase::Armed { deadline };
+        self.stop_requested = None;
         self.insert(request.key.slot);
         self.epoch = epoch;
         Ok(())
@@ -368,6 +385,11 @@ impl<const N: usize> Registry<N> {
         entry.live = false;
         entry.phase = Phase::Cancelled;
         entry.cancelling = true;
+        // Cancellation can suspend in a destructor/settlement after root has
+        // already requested an idle stop. Revoke that empty-work observation:
+        // the worker may park again, and a fresh root scan after cleanup must
+        // publish a NEW notification rather than deduplicating the old one.
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(Cancellation { key })
     }
@@ -405,6 +427,7 @@ impl<const N: usize> Registry<N> {
         let epoch = self.next_epoch()?;
         self.driver_serial = generation;
         self.driver = Driver::Starting(generation);
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(Some(generation))
     }
@@ -428,8 +451,99 @@ impl<const N: usize> Registry<N> {
         }
         let epoch = self.next_epoch()?;
         self.driver = Driver::Idle;
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(())
+    }
+
+    /// Publish idle intent BEFORE the untimed Wait owner is admitted. No timer
+    /// is created for standby; this exact worker remains real live infrastructure.
+    pub(crate) fn begin_idle(&mut self, generation: u64) -> Result<IdleWait, Error> {
+        if self.driver != Driver::Running(generation) {
+            return Err(Error::Stale);
+        }
+        if self.heap_len != 0 {
+            return Err(Error::Busy);
+        }
+        let turn = self.next_epoch()?;
+        self.driver = Driver::Parking { generation, turn };
+        self.epoch = turn;
+        Ok(IdleWait { generation, turn })
+    }
+
+    fn idle_matches(&self, wait: IdleWait) -> bool {
+        self.driver
+            == Driver::Parking {
+                generation: wait.generation,
+                turn: wait.turn,
+            }
+    }
+
+    /// Recheck AFTER queue publication. Admission may have yielded while the
+    /// queue was empty, so notification alone cannot close this race. Even an
+    /// insert-then-cancel invalidates the ticket's original empty observation.
+    pub(crate) fn idle_unchanged(&self, wait: IdleWait) -> Result<bool, Error> {
+        if !self.idle_matches(wait) {
+            return Err(Error::Stale);
+        }
+        Ok(self.epoch == wait.turn && self.heap_len == 0 && self.stop_requested.is_none())
+    }
+
+    /// The caller must retire the real WaitLease before acknowledging its
+    /// idle turn. This state transition cannot settle a Task, frame, or TLS.
+    pub(crate) fn end_idle(&mut self, wait: IdleWait) -> Result<(), Error> {
+        if !self.idle_matches(wait) {
+            return Err(Error::Stale);
+        }
+        let epoch = self.next_epoch()?;
+        self.driver = Driver::Running(wait.generation);
+        self.epoch = epoch;
+        Ok(())
+    }
+
+    fn work_pending(&self) -> bool {
+        self.entries.iter().flatten().any(|entry| {
+            matches!(entry.phase, Phase::Reserved | Phase::Armed { .. })
+                || entry.dispatch.is_some()
+                || entry.cancelling
+        })
+    }
+
+    /// Root drain may close idle infrastructure, never unfinished accepted
+    /// work. Return true only for the first publication: the caller then wakes
+    /// the private queue outside this Copy boundary and reports Pending.
+    pub(crate) fn request_idle_stop(&mut self) -> Result<bool, Error> {
+        if self.work_pending() {
+            return Ok(false);
+        }
+        let generation = match self.driver {
+            Driver::Starting(generation)
+            | Driver::Running(generation)
+            | Driver::Parking { generation, .. } => generation,
+            Driver::Idle | Driver::Failing(_) => return Ok(false),
+        };
+        if self.stop_requested == Some(generation) {
+            return Ok(false);
+        }
+        let epoch = self.next_epoch()?;
+        self.stop_requested = Some(generation);
+        self.epoch = epoch;
+        Ok(true)
+    }
+
+    /// Only the actual running worker can consume its close request, after
+    /// its idle Wait has returned and been unlinked. New reservations/rearms
+    /// revoke that request and are processed by this worker instead of being
+    /// dropped or requiring a second worker during the first one's return.
+    pub(crate) fn stop_if_requested(&mut self, generation: u64) -> Result<bool, Error> {
+        if self.driver != Driver::Running(generation) {
+            return Err(Error::Stale);
+        }
+        if self.stop_requested != Some(generation) || self.work_pending() {
+            return Ok(false);
+        }
+        self.driver_stopped(generation)?;
+        Ok(true)
     }
 
     pub(crate) fn driver_spawn_failed(&mut self, generation: u64) -> Result<(), Error> {
@@ -438,6 +552,7 @@ impl<const N: usize> Registry<N> {
         }
         let epoch = self.next_epoch()?;
         self.driver = Driver::Failing(generation);
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(())
     }
@@ -467,18 +582,13 @@ impl<const N: usize> Registry<N> {
         }
         let epoch = self.next_epoch()?;
         self.driver = Driver::Idle;
+        self.stop_requested = None;
         self.epoch = epoch;
         Ok(())
     }
 
     pub(crate) fn progress(&self) -> Progress {
-        if self.driver != Driver::Idle
-            || self.entries.iter().flatten().any(|entry| {
-                matches!(entry.phase, Phase::Reserved | Phase::Armed { .. })
-                    || entry.dispatch.is_some()
-                    || entry.cancelling
-            })
-        {
+        if self.driver != Driver::Idle || self.work_pending() {
             Progress::Pending
         } else if self.entries.iter().any(Option::is_some) {
             Progress::Quiescent
@@ -497,6 +607,8 @@ impl<const N: usize> Registry<N> {
             callbacks: 0,
             cancellations: 0,
             driver_live: self.driver != Driver::Idle,
+            idle_wait: matches!(self.driver, Driver::Parking { .. }),
+            stop_requested: self.stop_requested.is_some(),
         };
         for entry in self.entries.iter().flatten() {
             result.retained += 1;
@@ -594,6 +706,17 @@ impl<const N: usize> Registry<N> {
     pub(crate) fn consistent(&self) -> bool {
         if self.heap_len > N {
             return false;
+        }
+        if let Some(requested) = self.stop_requested {
+            let current = match self.driver {
+                Driver::Starting(g)
+                | Driver::Running(g)
+                | Driver::Parking { generation: g, .. } => g,
+                _ => return false,
+            };
+            if requested != current {
+                return false;
+            }
         }
         let mut seen = [false; N];
         for position in 0..self.heap_len {

@@ -14,13 +14,20 @@ pub(crate) fn now() -> u64 {
     unsafe { monotonic_now() }
 }
 
+pub(crate) fn yield_now() {
+    // Use the ordinary selected thread PAL's eligible-sibling handoff. This
+    // does not install a second scheduler or request an ambient native thread.
+    crate::thread::yield_now();
+}
+
 pub(crate) fn spawn(service: Token, generation: u64) -> io::Result<()> {
     let handle = crate::thread::Builder::new()
         .name("lsf-timer-driver".into())
         .spawn(move || timer_driver::run(service, generation))?;
     // Detach only the user JoinHandle. The selected PAL keeps its real Task,
     // Packet, context, TLS and frames charged and reaps them at root drain.
-    // The driver exits whenever its deadline queue becomes empty.
+    // Empty deadline queues park this same worker without a physical Timer.
+    // Root drain wakes and closes it after all accepted work has settled.
     drop(handle);
     Ok(())
 }

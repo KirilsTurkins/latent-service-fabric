@@ -43,19 +43,27 @@ impl Reply {
         }
     }
 }
-unsafe fn write(out: *mut Reply, result: io::Result<Reply>) {
-    assert!(!out.is_null(), "selected timer reply absent");
-    unsafe { out.write(result.unwrap_or_else(Reply::error)) };
+/// Validate the structural ABI boundary before accepting work or touching a
+/// captured Waker. The complete compiler graph must still prove allocation
+/// provenance and extent: a non-null aligned integer is not that proof.
+struct Destination(*mut Reply);
+impl Destination {
+    unsafe fn new(out: *mut Reply) -> Self {
+        assert!(
+            !out.is_null() && out.is_aligned(),
+            "invalid selected timer reply pointer"
+        );
+        Self(out)
+    }
+    unsafe fn write(self, result: io::Result<Reply>) {
+        unsafe { self.0.write(result.unwrap_or_else(Reply::error)) };
+    }
 }
 
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn __lsf_rust_timer_create(nanos: u64, out: *mut Reply) {
-    unsafe {
-        write(
-            out,
-            driver::create(nanos).map(|handle| Reply::success(handle, 0)),
-        )
-    };
+    let destination = unsafe { Destination::new(out) };
+    unsafe { destination.write(driver::create(nanos).map(|handle| Reply::success(handle, 0))) };
 }
 
 /// The pointer must be the captured port's current Context::waker, compiled
@@ -69,6 +77,7 @@ pub(crate) unsafe extern "C" fn __lsf_rust_timer_poll(
     waker: *const (),
     out: *mut Reply,
 ) {
+    let destination = unsafe { Destination::new(out) };
     let handle = Handle {
         generation,
         service,
@@ -81,8 +90,13 @@ pub(crate) unsafe extern "C" fn __lsf_rust_timer_poll(
             if ready != Readiness::Pending {
                 return Ok(ready);
             }
-            let waker = unsafe { waker.cast::<Waker>().as_ref() }
-                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+            let waker = waker.cast::<Waker>();
+            if waker.is_null() || !waker.is_aligned() {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            // Non-null/alignment checks precede reference construction; the
+            // private captured origin still supplies the live extent/lifetime.
+            let waker = unsafe { &*waker };
             driver::poll(handle, waker)
         })
         .map(|ready| {
@@ -95,7 +109,7 @@ pub(crate) unsafe extern "C" fn __lsf_rust_timer_poll(
                 },
             )
         });
-    unsafe { write(out, result) };
+    unsafe { destination.write(result) };
 }
 
 #[unsafe(no_mangle)]
@@ -106,17 +120,13 @@ pub(crate) unsafe extern "C" fn __lsf_rust_timer_reset(
     nanos: u64,
     out: *mut Reply,
 ) {
+    let destination = unsafe { Destination::new(out) };
     let handle = Handle {
         generation,
         service,
         serial,
     };
-    unsafe {
-        write(
-            out,
-            driver::reset(handle, nanos).map(|()| Reply::success(handle, 0)),
-        )
-    };
+    unsafe { destination.write(driver::reset(handle, nanos).map(|()| Reply::success(handle, 0))) };
 }
 
 #[unsafe(no_mangle)]
@@ -126,15 +136,11 @@ pub(crate) unsafe extern "C" fn __lsf_rust_timer_cancel(
     serial: u64,
     out: *mut Reply,
 ) {
+    let destination = unsafe { Destination::new(out) };
     let handle = Handle {
         generation,
         service,
         serial,
     };
-    unsafe {
-        write(
-            out,
-            driver::cancel(handle).map(|()| Reply::success(handle, 0)),
-        )
-    };
+    unsafe { destination.write(driver::cancel(handle).map(|()| Reply::success(handle, 0))) };
 }
