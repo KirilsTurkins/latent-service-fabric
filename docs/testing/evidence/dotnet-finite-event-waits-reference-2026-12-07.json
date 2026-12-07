@@ -1,0 +1,32 @@
+{
+  "sourceCommit": "a3725f84b29a2a44075dca1c525d521c665594b8",
+  "hostControlCommit": "692e0fedf09790ec59bd6f1bee1ee983104c98e6",
+  "scope": "Original WASI CoreLib derivation and emitted helper behavior on stock .NET 10.0.100",
+  "profile": "latent.dotnet.wait-all.v10",
+  "originalCoreLibSha256": "29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+  "derivedCoreLibSha256": "b652a1210f23b9be2f6bec71b21049300cf0bebbd82b02a6c0866cec76dda38a",
+  "generatedHelpers": 118,
+  "unchangedOriginalMethods": 44698,
+  "publicWaitOverloads": 6,
+  "newPersistentFields": 0,
+  "projection": {
+    "programme": "sdk/dotnet-guest/tests/fixtures/task-wait-finite-il-control/FiniteIlControl.csproj",
+    "observedMarkers": [
+      "FINITE_WAIT_EMITTED_IL_HOST PASS completed-infinite;unchanged-infinite;restore-task;restore-token;precedence;outcomes;nested;finally",
+      "AGGREGATE_FINITE_IL_HOST PASS completed-infinite;clr-reference;original-mismatch;ready;timeout;cancellation;exception;nested;restore",
+      "MANUAL_RESET_EVENT_IL_HOST PASS clr;zero;validation;signal;reset;nested;owners;refusal"
+    ],
+    "pendingCases": [
+      "outer finite wait and shorter wait on the same event",
+      "original token on cancellation of an infinite wait",
+      "restored nesting depth and zero outstanding submitted work"
+    ]
+  },
+  "signedProgramme": "tools/qualify_dotnet_mailkit_host.py --managed",
+  "signedCases": [
+    "event-timeout",
+    "event-cancel",
+    "event-nested"
+  ],
+  "signedExecutionInThisReceipt": false
+}
