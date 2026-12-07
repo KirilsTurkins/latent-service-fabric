@@ -47,7 +47,7 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None, worker_capacity=None):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='java')
     imports = capsule['imports']
@@ -61,6 +61,9 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                   **({'entropy': True} if tls_peer is not None else {}))
     if service != 'my-greeting':
         recovery.scope_primary_bindings(settings, service)
+    if worker_capacity is not None:
+        require(worker_capacity in (8, 16), 'java-worker-capacity-installation')
+        settings['providers']['activationRuntime']['limits']['tasks'] = worker_capacity
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
@@ -284,7 +287,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
 
 def installed_programme(artifact, native, output, *, hostname=False, published_mail=False, write_pressure=False,
                         recovery_artifact=None, gc_lifetime=False, queued_reads=False, future_deadlines=False,
-                        summary_name='result.json'):
+                        summary_name='result.json', worker_capacity=None):
     output = fresh(output)
     require(not write_pressure or published_mail and not hostname, 'java-socket-mail-pressure-profile')
     # The general workload retains its original lifetime transfer limit. The
@@ -327,7 +330,8 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
         alternate = owners.enter_context(fixture.Peer())
         directory = work / 'node'
         config, endpoint = installed(directory, signed, binary, allowed.port, read_json(artifact / 'capsule.json'),
-                                     service, hostname=hostname, transfer_bytes=transfer_bytes)
+                                     service, hostname=hostname, transfer_bytes=transfer_bytes,
+                                     worker_capacity=worker_capacity)
         client = AuditPageRecordingClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / 'controls',
                                  invocation_timeout_millis=120000, control_timeout_millis=15000)
         node = connect(client, binary, directory, config, 'examples', 0)
@@ -372,7 +376,10 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
         grant = operator('grant', arguments)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         echo = ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']
-        if future_deadlines:
+        if worker_capacity is not None:
+            result = '7 workers/70/refused' if worker_capacity == 8 else '12 workers/180/complete'
+            observe('future-workers', allowed.port, [{'ok': result}], EXCHANGE)
+        elif future_deadlines:
             for mode, result in fixture.FUTURE_DEADLINES.items():
                 observe(mode, allowed.port, [{'ok': result}], EXCHANGE)
         elif queued_reads:
@@ -537,8 +544,11 @@ def main():
                             args.wasi_sdk, read_only_cache=cache)
     futures = installed_programme(future_artifact, args.native, output / 'node/future-deadlines', future_deadlines=True)
     stock_deadlines = fixture.stock_future_deadlines()
+    installed_programme(future_artifact, args.native, output / 'node/workers-8', worker_capacity=8)
+    workers = installed_programme(future_artifact, args.native, output / 'node/workers-16', worker_capacity=16)
     for mode, reference in stock_deadlines['cases'].items():
-        signed = next(row for row in futures['cases'] if row['case'] == mode)
+        programme = workers if mode == 'future-workers' else futures
+        signed = next(row for row in programme['cases'] if row['case'] == mode)
         require(signed['result'] == [{'ok': reference['value']}] and signed['peerEvents'] == reference['peerEvents'],
                 'java-future-deadline-stock-and-signed-' + mode)
     write_json(output / 'node/stock-future-deadlines.json', stock_deadlines)

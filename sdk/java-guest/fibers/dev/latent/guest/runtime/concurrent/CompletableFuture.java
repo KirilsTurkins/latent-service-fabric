@@ -67,6 +67,42 @@ public class CompletableFuture<T> implements java.util.concurrent.Future<T>, Com
     }
     public Executor defaultExecutor() { return asyncPool(); }
 
+    private static final class DelayedExecutor implements Executor {
+        private final long delayNanos;
+        private final Executor delegate;
+
+        DelayedExecutor(long delayNanos, Executor delegate) {
+            this.delayNanos = delayNanos;
+            this.delegate = delegate;
+        }
+
+        @Override public void execute(Runnable command) {
+            // The interval begins at each submission. The timer worker hands
+            // the command to the selected executor after the deadline.
+            ((DefaultExecutor) asyncPool()).schedule(new TaskSubmitter(delegate, command), delayNanos);
+        }
+    }
+
+    private static final class TaskSubmitter implements Runnable {
+        private final Executor delegate;
+        private final Runnable command;
+
+        TaskSubmitter(Executor delegate, Runnable command) {
+            this.delegate = delegate;
+            this.command = command;
+        }
+
+        @Override public void run() { delegate.execute(command); }
+    }
+
+    public static Executor delayedExecutor(long delay, TimeUnit unit, Executor executor) {
+        return new DelayedExecutor(Objects.requireNonNull(unit).toNanos(delay), Objects.requireNonNull(executor));
+    }
+
+    public static Executor delayedExecutor(long delay, TimeUnit unit) {
+        return new DelayedExecutor(Objects.requireNonNull(unit).toNanos(delay), asyncPool());
+    }
+
     // Completion may win before schedule returns its handle or while the timer is running.
     // The scheduled pool keeps the work and timer owners until physical removal or return.
     private static final class DeadlineCompletion<V> implements BiConsumer<V, Throwable>, Runnable {
