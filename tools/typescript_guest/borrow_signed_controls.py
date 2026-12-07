@@ -331,7 +331,7 @@ def verify_node_net_project(source, *, pipe_transforms=False):
 
 
 def require_node_net_source_controls(controls):
-    require(type(controls) is dict and controls=={'testsRun':47,'skipped':0,'failures':0,'errors':0}
+    require(type(controls) is dict and controls=={'testsRun':49,'skipped':0,'failures':0,'errors':0}
             and all(type(value) is int for value in controls.values()), 'node-net-all-source-controls-required')
 
 
@@ -344,8 +344,12 @@ def qualify_piped_reads(pipe_directory, package, run, environment, test_command)
     stock_entry.write_bytes(read_file(pipe_project/'src/main.ts'))
     stock = json.loads(run('stock-socket-pipes', 'node', ROOT/'tools/typescript_guest/socket_pipe_reference.mjs',
                            stock_entry, seconds=30))
-    require(stock == {mode: {'guestResult': 'node-net:pipe:' + mode, 'acknowledgement': ord('n'),
-                             'peerConnections': 1} for mode in ('end', 'detach')}, 'node-net-stock-pipe-results')
+    expected = {
+        'end': ('node-net:pipe:end', ord('n')), 'detach': ('node-net:pipe:detach', ord('n')),
+        'retained': ('node-net:iterator:retained', ord('n')), 'disposed': ('node-net:iterator:disposed', None),
+    }
+    require(stock == {mode: {'guestResult': result, 'acknowledgement': ack, 'peerConnections': 1}
+                      for mode, (result, ack) in expected.items()}, 'node-net-stock-pipe-results')
     pipe_artifact = package(pipe_project, pipe_directory)
     pipe_component = file_identity(pipe_artifact/'component.wasm', 64*1024**2)
     pipe_raw = run('signed-node-socket-pipes', *test_command, NET_PIPE_TEST, '--ignored', '--exact',
@@ -354,7 +358,7 @@ def qualify_piped_reads(pipe_directory, package, run, environment, test_command)
                         'LSF_TYPESCRIPT_BORROW_FIXTURE':str(pipe_directory), 'LSF_GUEST_CAPSULES':str(pipe_directory)})
     pipe_reports = [json.loads(line.split('TYPESCRIPT_NODE_NET_PIPE ', 1)[1])
                     for line in pipe_raw.decode().splitlines() if 'TYPESCRIPT_NODE_NET_PIPE ' in line]
-    require(len(pipe_reports) == 1 and set(pipe_reports[0]) == {'end', 'detach', 'limited', 'referenceProfile'}
+    require(len(pipe_reports) == 1 and set(pipe_reports[0]) == set(expected) | {'limited', 'referenceProfile'}
             and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in pipe_raw.decode(), 'node-net-signed-pipe-record')
     observed = pipe_reports[0]
     require(observed['referenceProfile']['preparation']['componentDigest'] == pipe_component['sha256']

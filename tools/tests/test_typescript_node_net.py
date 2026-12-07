@@ -1630,6 +1630,60 @@ assert.equal(released,false);assert.equal(cancelAck,false);assert.equal(mutatorC
 ack.resolve();await release;await cancel;assert.equal(released,true);assert.equal(cancelAck,true);
 """, parser=True)
 
+    def test_iterator_can_return_to_a_live_socket_and_resume_from_the_next_chunk(self):
+        self.javascript(r"""
+const payloads = [Uint8Array.of(97), Uint8Array.of(98)];
+let optionsRead = 0, drops = 0;
+const f = fixture({read() {
+  const bytes = payloads.shift();
+  return settled(bytes && {bytes, [Symbol.dispose]() { ++drops; }});
+}, chunkBytes: chunk => settled(chunk.bytes)});
+const socket = new f.net.Socket(), closed = deferred();
+socket.once('close', closed.resolve);
+for (const options of [null, 1, [], false]) {
+  assert.throws(() => socket.iterator(options), e => e instanceof TypeError && e.code === 'ERR_INVALID_ARG_TYPE');
+}
+const first = socket.iterator({get destroyOnReturn() { ++optionsRead; return false; }});
+socket.connect(12345, 'localhost');
+assert.equal((await first.next()).value.toString(), 'a');
+assert.equal(optionsRead, 0);
+assert.deepEqual(await first.return('first'), {value:'first', done:true});
+assert.equal(optionsRead, 1); assert.equal(socket.destroyed, false);
+assert.deepEqual(await first.next(), {value:undefined, done:true});
+const second = socket.iterator();
+assert.equal((await second.next()).value.toString(), 'b');
+assert.deepEqual(await second.next(), {value:undefined, done:true});
+await closed.promise;
+assert.equal(await socket[Symbol.asyncDispose](), undefined);
+assert.equal(socket.bytesRead, 2); assert.equal(drops, 2); f.transport.assertEmpty();
+""")
+
+    def test_async_disposal_stays_pending_until_the_consuming_close_releases_its_borrow(self):
+        self.javascript(r"""
+const entered = deferred(), logical = deferred(), released = deferred();
+const f = fixture({close() {
+  entered.resolve();
+  return {promise:logical.promise, borrowReleased:released.promise, cancel(){return Promise.resolve();}};
+}});
+const socket = new f.net.Socket(), ready = deferred();
+const events = []; socket.on('error', e => events.push(e.code));
+socket.once('connect', ready.resolve); socket.connect(12345, 'localhost'); await ready.promise;
+let finished = false;
+const first = socket[Symbol.asyncDispose]().then(value => { finished = true; return value; });
+const second = assert.rejects(socket[Symbol.asyncDispose](), e => e.name === 'AbortError' && e.code === 'ABORT_ERR');
+await entered.promise; assert.equal(socket.destroyed, true); assert.equal(finished, false);
+logical.resolve({}); await turn(); assert.equal(finished, false);
+released.resolve(); assert.equal(await first, undefined); await second;
+assert.deepEqual(events, ['ABORT_ERR']);
+await assert.rejects(socket[Symbol.asyncDispose](), e => e.code === 'ABORT_ERR');
+f.transport.assertEmpty();
+const original = new Error('ordinary connection closed');
+const rejected = new f.net.Socket(); rejected.on('error', () => {}); rejected.destroy(original);
+await assert.rejects(rejected[Symbol.asyncDispose](), e => e === original);
+const early = new f.net.Socket(); early.destroy();
+await assert.rejects(early[Symbol.asyncDispose](), e => e.code === 'ERR_STREAM_PREMATURE_CLOSE');
+""")
+
     def test_async_iterator_pulls_acknowledged_buffers_in_order_and_reaches_eof(self):
         self.javascript(r"""
 const payloads = [new Uint8Array([97,98,99]), new Uint8Array([100,101,102])];
