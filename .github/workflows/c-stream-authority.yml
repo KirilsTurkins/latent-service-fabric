@@ -311,6 +311,9 @@ jobs:
             ${{ runner.temp }}/c-hiredis/client-*/authoring/logs/*-zig.stderr.txt
             ${{ runner.temp }}/c-libcurl-authority/authoring/component.wasm
             ${{ runner.temp }}/c-libcurl-authority/controls/curl-*.json
+            ${{ runner.temp }}/c-libcurl-authority/callbacks/controls/curl-*.json
+            ${{ runner.temp }}/c-libcurl-authority/callbacks/examples-preparation.json
+            ${{ runner.temp }}/c-libcurl-authority/callbacks/foreign-preparation.json
             ${{ runner.temp }}/c-libcurl-guest-https/release-selection.json
             ${{ runner.temp }}/c-libcurl-guest-https/qualification.json
             ${{ runner.temp }}/c-libcurl-guest-https/controls/named-curl-https-*.json
