@@ -1264,8 +1264,14 @@ fn close_allows_bounded_live_continuations_and_rejects_independent_work() {
     assert!(!failure.retryable);
     use crate::diagnostic::ActivationDiagnostic;
     assert_eq!(
-        failure.details,
-        [ActivationDiagnostic::runtime_owners_outstanding(2).detail()]
+        failure.details[0],
+        ActivationDiagnostic::runtime_owners_outstanding(2).detail()
+    );
+    let observed = ActivationDiagnostic::from_error(&failure).unwrap();
+    assert_eq!(observed.calculated_requirement, Some(2));
+    assert_eq!(
+        observed.runtime_owners().unwrap().buckets(),
+        [1, 0, 0, 0, 0, 1, 0]
     );
     assert_eq!(runtime.snapshot().owners, owners);
     drop(task);

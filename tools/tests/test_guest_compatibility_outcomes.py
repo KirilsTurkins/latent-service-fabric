@@ -127,7 +127,8 @@ class OutcomeReader(unittest.TestCase):
         self.assertEqual(row['cause'], 'unknown')
         report, selected_context = selected()
         capture = outcomes.Capture(digest(b'frontend'), report['componentDigest'], selected_context)
-        capture.observe('original-root', result, True)
+        result['data']['resolvedRevision'] = {'releaseDigest': report['componentDigest']}
+        capture.observe('original-root', result, True, expected_revision=result['data']['resolvedRevision'])
         readout = outcomes.present(outcomes.read(encode(capture.snapshot())))
         self.assertIn('runtime-owners-outstanding', readout)
         self.assertIn('calculated_requirement 3', readout)
@@ -139,6 +140,28 @@ class OutcomeReader(unittest.TestCase):
         self.assertEqual(node['fields'], fields)
         self.assertTrue(node['terminal'])
         self.assertEqual(node['resourceDimension'], 'runtime-owners')
+        self.assertNotIn('outstandingOwners', node)
+        counts = dict(tasks=1, executors=0, queuedWork=0, waits=1, timers=0, results=0, native=1)
+        raw = tree['data']['nodes'][0]['diagnostic']
+        raw['outstandingOwners'] = dict(counts)
+        capture.observe_node('original-root', tree, 'original-root', 'caller')
+        receipt = outcomes.read(encode(capture.snapshot()), report=report, selected_context=selected_context)
+        retained = receipt['cases'][0]['nodeDiagnostic']
+        self.assertEqual(retained['outstandingOwners'], counts)
+        self.assertEqual(receipt['cases'][0]['physicalRetirement'], 'unproven')
+        self.assertIn('tasks 1, waits 1, native 1', outcomes.present(receipt))
+        self.assertEqual(outcomes.node_observation(tree, 'different-root', 'caller'), {'state': 'invalid-present'})
+        self.assertEqual(outcomes.node_observation(tree, 'original-root', 'another-service'), {'state': 'invalid-present'})
+        for invalid in (None, {}, {**counts, 'tasks': True}, {**counts, 'tasks': '1'},
+                        {**counts, 'timers': -1}, {**counts, 'queuedWork': 8193},
+                        {**counts, 'results': 1}, {**counts, 'unknown': 0}):
+            with self.subTest(counts=invalid):
+                raw['outstandingOwners'] = invalid
+                self.assertEqual(outcomes.node_observation(tree, 'original-root', 'caller'), {'state': 'invalid-present'})
+                with self.assertRaisesRegex(ValueError, 'runtime-owner-counts'):
+                    outcomes.validate_node_observation({**retained, 'outstandingOwners': invalid})
+        raw.update(stage=5, reason=17, outstandingOwners=counts)
+        self.assertEqual(outcomes.node_observation(tree, 'original-root', 'caller'), {'state': 'invalid-present'})
         for change in ({'stage': '5'}, {'configured_bound': '1'}, {'calculated_requirement': '0'},
                        {'calculated_requirement': '8193'}, {'fixed_bytes': '1'}):
             detail = {'kind': 'activation.diagnostic.v1', 'fields': {**fields, **change}}

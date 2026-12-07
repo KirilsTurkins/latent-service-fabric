@@ -12,7 +12,30 @@ final class ProfileVectors {
     }
     static void run() {
         {
-            Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(3), new Management.DiagnosticReason(1), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(7), new Management.DiagnosticReason(27), Optional.empty(), Optional.empty(), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("9")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new Management.RuntimeOwnerCounts(Integer.parseUnsignedInt("2"), Integer.parseUnsignedInt("1"), Integer.parseUnsignedInt("1"), Integer.parseUnsignedInt("2"), Integer.parseUnsignedInt("1"), Integer.parseUnsignedInt("1"), Integer.parseUnsignedInt("1"))));
+            check(value.schemaVersion() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.schema_version");
+            check(value.stage().value() == 7, "diagnostic-original-outstanding-runtime-owners.stage");
+            check(value.reason().value() == 27, "diagnostic-original-outstanding-runtime-owners.reason");
+            check(!(value.profile().isPresent()), "diagnostic-original-outstanding-runtime-owners.profile.presence");
+            check(!(value.profileDigest().isPresent()), "diagnostic-original-outstanding-runtime-owners.profile_digest.presence");
+            check(value.configuredBound().isPresent(), "diagnostic-original-outstanding-runtime-owners.configured_bound.presence");
+            check(value.configuredBound().get() == Long.parseUnsignedLong("0"), "diagnostic-original-outstanding-runtime-owners.configured_bound");
+            check(value.calculatedRequirement().isPresent(), "diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence");
+            check(value.calculatedRequirement().get() == Long.parseUnsignedLong("9"), "diagnostic-original-outstanding-runtime-owners.calculated_requirement");
+            check(!(value.fixedBytes().isPresent()), "diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence");
+            check(!(value.liftingFuel().isPresent()), "diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence");
+            check(!(value.liftMultiplier().isPresent()), "diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence");
+            check(value.outstandingOwners().isPresent(), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence");
+            check(value.outstandingOwners().get().tasks() == Integer.parseUnsignedInt("2"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks");
+            check(value.outstandingOwners().get().executors() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors");
+            check(value.outstandingOwners().get().queuedWork() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work");
+            check(value.outstandingOwners().get().waits() == Integer.parseUnsignedInt("2"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits");
+            check(value.outstandingOwners().get().timers() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers");
+            check(value.outstandingOwners().get().results() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results");
+            check(value.outstandingOwners().get().native() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
+        }
+        {
+            Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(3), new Management.DiagnosticReason(1), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
             check(value.schemaVersion() == Integer.parseUnsignedInt("1"), "diagnostic-absent-profile-and-bound.schema_version");
             check(value.stage().value() == 3, "diagnostic-absent-profile-and-bound.stage");
             check(value.reason().value() == 1, "diagnostic-absent-profile-and-bound.reason");
@@ -23,9 +46,10 @@ final class ProfileVectors {
             check(!(value.fixedBytes().isPresent()), "diagnostic-absent-profile-and-bound.fixed_bytes.presence");
             check(!(value.liftingFuel().isPresent()), "diagnostic-absent-profile-and-bound.lifting_fuel.presence");
             check(!(value.liftMultiplier().isPresent()), "diagnostic-absent-profile-and-bound.lift_multiplier.presence");
+            check(!(value.outstandingOwners().isPresent()), "diagnostic-absent-profile-and-bound.outstanding_owners.presence");
         }
         {
-            Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(2147483647), new Management.DiagnosticReason(-1), Optional.of(new Management.DiagnosticProfile(999)), Optional.of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")), Optional.of(Long.parseUnsignedLong("9223372036854775808")), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")));
+            Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(2147483647), new Management.DiagnosticReason(-1), Optional.of(new Management.DiagnosticProfile(999)), Optional.of("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")), Optional.of(Long.parseUnsignedLong("9223372036854775808")), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")), Optional.empty());
             check(value.schemaVersion() == Integer.parseUnsignedInt("1"), "diagnostic-unknown-enums-and-present-zero.schema_version");
             check(value.stage().value() == 2147483647, "diagnostic-unknown-enums-and-present-zero.stage");
             check(value.reason().value() == -1, "diagnostic-unknown-enums-and-present-zero.reason");
@@ -43,6 +67,7 @@ final class ProfileVectors {
             check(value.liftingFuel().get() == Long.parseUnsignedLong("0"), "diagnostic-unknown-enums-and-present-zero.lifting_fuel");
             check(value.liftMultiplier().isPresent(), "diagnostic-unknown-enums-and-present-zero.lift_multiplier.presence");
             check(value.liftMultiplier().get() == Long.parseUnsignedLong("18446744073709551615"), "diagnostic-unknown-enums-and-present-zero.lift_multiplier");
+            check(!(value.outstandingOwners().isPresent()), "diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence");
         }
         {
             Management.InspectActivationTreeRequest value = new Management.InspectActivationTreeRequest("activation-a", Optional.empty(), Optional.empty(), Optional.empty());
@@ -98,7 +123,7 @@ final class ProfileVectors {
             check(value.retainedHistoryOnly() == true, "activation-tree-expired-is-not-absence-proof.retained_history_only");
         }
         {
-            Management.InspectActivationTreeResponse value = new Management.InspectActivationTreeResponse(Integer.parseUnsignedInt("1"), List.of(new Management.ActivationTreeNode("child-a", Optional.of("root-a"), "root-a", "received", Optional.of("resource_exhausted"), Long.parseUnsignedLong("18446744073709551615"), Optional.of(new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(3), new Management.DiagnosticReason(1), Optional.of(new Management.DiagnosticProfile(1)), Optional.empty(), Optional.of(Long.parseUnsignedLong("16777216")), Optional.of(Long.parseUnsignedLong("67108864")), Optional.empty(), Optional.empty(), Optional.empty())), "service", Optional.of("adapter"), Optional.empty(), Optional.empty(), true, "", Long.parseUnsignedLong("0"), Optional.empty())), Optional.of(new Management.PageResponse(Optional.of("opaque-scoped-cursor"))), true, false, true);
+            Management.InspectActivationTreeResponse value = new Management.InspectActivationTreeResponse(Integer.parseUnsignedInt("1"), List.of(new Management.ActivationTreeNode("child-a", Optional.of("root-a"), "root-a", "received", Optional.of("resource_exhausted"), Long.parseUnsignedLong("18446744073709551615"), Optional.of(new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(3), new Management.DiagnosticReason(1), Optional.of(new Management.DiagnosticProfile(1)), Optional.empty(), Optional.of(Long.parseUnsignedLong("16777216")), Optional.of(Long.parseUnsignedLong("67108864")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())), "service", Optional.of("adapter"), Optional.empty(), Optional.empty(), true, "", Long.parseUnsignedLong("0"), Optional.empty())), Optional.of(new Management.PageResponse(Optional.of("opaque-scoped-cursor"))), true, false, true);
             check(value.schemaVersion() == Integer.parseUnsignedInt("1"), "activation-tree-failed-preparation-before-guest.schema_version");
             check(value.nodes().size() == 1, "activation-tree-failed-preparation-before-guest.nodes.count");
             check(value.nodes().get(0).activationId().equals("child-a"), "activation-tree-failed-preparation-before-guest.nodes.0.activation_id");
@@ -123,6 +148,7 @@ final class ProfileVectors {
             check(!(value.nodes().get(0).diagnostic().get().fixedBytes().isPresent()), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.fixed_bytes.presence");
             check(!(value.nodes().get(0).diagnostic().get().liftingFuel().isPresent()), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lifting_fuel.presence");
             check(!(value.nodes().get(0).diagnostic().get().liftMultiplier().isPresent()), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence");
+            check(!(value.nodes().get(0).diagnostic().get().outstandingOwners().isPresent()), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence");
             check(value.nodes().get(0).principalKind().equals("service"), "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind");
             check(value.nodes().get(0).callerService().isPresent(), "activation-tree-failed-preparation-before-guest.nodes.0.caller_service.presence");
             check(value.nodes().get(0).callerService().get().equals("adapter"), "activation-tree-failed-preparation-before-guest.nodes.0.caller_service");
@@ -1213,7 +1239,7 @@ final class ProfileVectors {
             check(value.liveGrantsChecked() == false, "target-inspection-ready-keeps-full-width-owner-identities.live_grants_checked");
         }
         {
-            Management.InspectHttpTargetResponse value = new Management.InspectHttpTargetResponse(Integer.parseUnsignedInt("1"), "tenant-a", "service-a", "domain:application/api@1.0.0", "get", "domain", new Management.TargetObservationState(777), Long.parseUnsignedLong("0"), Long.parseUnsignedLong("0"), Long.parseUnsignedLong("0"), Optional.empty(), List.of(new Management.TargetCandidate("deployment-a", Long.parseUnsignedLong("0"), "revision-a", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Integer.parseUnsignedInt("0"), false, false, false, List.of(new Management.TargetReason(-2147483648), new Management.TargetReason(778)), List.of(), Optional.of(new Management.TargetPreparation(new Management.TargetPreparationState(779), Optional.of(new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(780), new Management.DiagnosticReason(781), Optional.empty(), Optional.empty(), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")), Optional.empty(), Optional.empty(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of())), Optional.empty(), List.of())), Optional.empty(), false);
+            Management.InspectHttpTargetResponse value = new Management.InspectHttpTargetResponse(Integer.parseUnsignedInt("1"), "tenant-a", "service-a", "domain:application/api@1.0.0", "get", "domain", new Management.TargetObservationState(777), Long.parseUnsignedLong("0"), Long.parseUnsignedLong("0"), Long.parseUnsignedLong("0"), Optional.empty(), List.of(new Management.TargetCandidate("deployment-a", Long.parseUnsignedLong("0"), "revision-a", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Integer.parseUnsignedInt("0"), false, false, false, List.of(new Management.TargetReason(-2147483648), new Management.TargetReason(778)), List.of(), Optional.of(new Management.TargetPreparation(new Management.TargetPreparationState(779), Optional.of(new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(780), new Management.DiagnosticReason(781), Optional.empty(), Optional.empty(), Optional.of(Long.parseUnsignedLong("0")), Optional.of(Long.parseUnsignedLong("18446744073709551615")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of(), List.of(), List.of())), Optional.empty(), List.of())), Optional.empty(), false);
             check(value.schemaVersion() == Integer.parseUnsignedInt("1"), "target-inspection-future-states-remain-descriptive.schema_version");
             check(value.tenant().equals("tenant-a"), "target-inspection-future-states-remain-descriptive.tenant");
             check(value.service().equals("service-a"), "target-inspection-future-states-remain-descriptive.service");
@@ -1257,6 +1283,7 @@ final class ProfileVectors {
             check(!(value.candidates().get(0).preparation().get().diagnostic().get().fixedBytes().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.fixed_bytes.presence");
             check(!(value.candidates().get(0).preparation().get().diagnostic().get().liftingFuel().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lifting_fuel.presence");
             check(!(value.candidates().get(0).preparation().get().diagnostic().get().liftMultiplier().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence");
+            check(!(value.candidates().get(0).preparation().get().diagnostic().get().outstandingOwners().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence");
             check(!(value.candidates().get(0).preparation().get().profile().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence");
             check(!(value.candidates().get(0).preparation().get().engineVersion().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_version.presence");
             check(!(value.candidates().get(0).preparation().get().engineConfigurationDigest().isPresent()), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_configuration_digest.presence");
@@ -1339,6 +1366,6 @@ final class ProfileVectors {
         try { Management.parseU64Decimal("1\000"); throw new AssertionError("uint64 rejected"); } catch (NumberFormatException expected) { }
         try { Management.parseU64Decimal("1\n"); throw new AssertionError("uint64 rejected"); } catch (NumberFormatException expected) { }
         try { Management.parseU64Decimal("1\r\n"); throw new AssertionError("uint64 rejected"); } catch (NumberFormatException expected) { }
-        System.out.println("shared profile vectors: 81");
+        System.out.println("shared profile vectors: 82");
     }
 }

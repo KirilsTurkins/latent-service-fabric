@@ -8,6 +8,114 @@ fn shared_profile_vectors() {
     {
         let value = ActivationDiagnostic {
             schema_version: 1_u32,
+            stage: DiagnosticStage(7),
+            reason: DiagnosticReason(27),
+            configured_bound: Some(0_u64),
+            calculated_requirement: Some(9_u64),
+            outstanding_owners: Some(RuntimeOwnerCounts {
+                tasks: 2_u32,
+                executors: 1_u32,
+                queued_work: 1_u32,
+                waits: 2_u32,
+                timers: 1_u32,
+                results: 1_u32,
+                native: 1_u32,
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            value.schema_version, 1_u32,
+            "diagnostic-original-outstanding-runtime-owners.schema_version"
+        );
+        assert_eq!(
+            value.stage.0, 7,
+            "diagnostic-original-outstanding-runtime-owners.stage"
+        );
+        assert_eq!(
+            value.reason.0, 27,
+            "diagnostic-original-outstanding-runtime-owners.reason"
+        );
+        assert!(
+            value.profile.is_none(),
+            "diagnostic-original-outstanding-runtime-owners.profile.presence"
+        );
+        assert!(
+            value.profile_digest.is_none(),
+            "diagnostic-original-outstanding-runtime-owners.profile_digest.presence"
+        );
+        assert!(
+            value.configured_bound.is_some(),
+            "diagnostic-original-outstanding-runtime-owners.configured_bound.presence"
+        );
+        assert_eq!(
+            value.configured_bound.unwrap(),
+            0_u64,
+            "diagnostic-original-outstanding-runtime-owners.configured_bound"
+        );
+        assert!(
+            value.calculated_requirement.is_some(),
+            "diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence"
+        );
+        assert_eq!(
+            value.calculated_requirement.unwrap(),
+            9_u64,
+            "diagnostic-original-outstanding-runtime-owners.calculated_requirement"
+        );
+        assert!(
+            value.fixed_bytes.is_none(),
+            "diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence"
+        );
+        assert!(
+            value.lifting_fuel.is_none(),
+            "diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence"
+        );
+        assert!(
+            value.lift_multiplier.is_none(),
+            "diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence"
+        );
+        assert!(
+            value.outstanding_owners.is_some(),
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().tasks,
+            2_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().executors,
+            1_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().queued_work,
+            1_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().waits,
+            2_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().timers,
+            1_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().results,
+            1_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results"
+        );
+        assert_eq!(
+            value.outstanding_owners.as_ref().unwrap().native,
+            1_u32,
+            "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native"
+        );
+    }
+    {
+        let value = ActivationDiagnostic {
+            schema_version: 1_u32,
             stage: DiagnosticStage(3),
             reason: DiagnosticReason(1),
             ..Default::default()
@@ -52,6 +160,10 @@ fn shared_profile_vectors() {
             value.lift_multiplier.is_none(),
             "diagnostic-absent-profile-and-bound.lift_multiplier.presence"
         );
+        assert!(
+            value.outstanding_owners.is_none(),
+            "diagnostic-absent-profile-and-bound.outstanding_owners.presence"
+        );
     }
     {
         let value = ActivationDiagnostic {
@@ -67,6 +179,7 @@ fn shared_profile_vectors() {
             fixed_bytes: Some(9_223_372_036_854_775_808_u64),
             lifting_fuel: Some(0_u64),
             lift_multiplier: Some(18_446_744_073_709_551_615_u64),
+            ..Default::default()
         };
         assert_eq!(
             value.schema_version, 1_u32,
@@ -142,6 +255,10 @@ fn shared_profile_vectors() {
             value.lift_multiplier.unwrap(),
             18_446_744_073_709_551_615_u64,
             "diagnostic-unknown-enums-and-present-zero.lift_multiplier"
+        );
+        assert!(
+            value.outstanding_owners.is_none(),
+            "diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence"
         );
     }
     {
@@ -496,6 +613,7 @@ fn shared_profile_vectors() {
         assert!(value.nodes[0].diagnostic.as_ref().unwrap().fixed_bytes.is_none(), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.fixed_bytes.presence");
         assert!(value.nodes[0].diagnostic.as_ref().unwrap().lifting_fuel.is_none(), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lifting_fuel.presence");
         assert!(value.nodes[0].diagnostic.as_ref().unwrap().lift_multiplier.is_none(), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence");
+        assert!(value.nodes[0].diagnostic.as_ref().unwrap().outstanding_owners.is_none(), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence");
         assert_eq!(
             value.nodes[0].principal_kind, "service",
             "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind"
@@ -5132,6 +5250,7 @@ fn shared_profile_vectors() {
         assert!(value.candidates[0].preparation.as_ref().unwrap().diagnostic.as_ref().unwrap().fixed_bytes.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.fixed_bytes.presence");
         assert!(value.candidates[0].preparation.as_ref().unwrap().diagnostic.as_ref().unwrap().lifting_fuel.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lifting_fuel.presence");
         assert!(value.candidates[0].preparation.as_ref().unwrap().diagnostic.as_ref().unwrap().lift_multiplier.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence");
+        assert!(value.candidates[0].preparation.as_ref().unwrap().diagnostic.as_ref().unwrap().outstanding_owners.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence");
         assert!(value.candidates[0].preparation.as_ref().unwrap().profile.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence");
         assert!(value.candidates[0].preparation.as_ref().unwrap().engine_version.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_version.presence");
         assert!(value.candidates[0].preparation.as_ref().unwrap().engine_configuration_digest.is_none(), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_configuration_digest.presence");

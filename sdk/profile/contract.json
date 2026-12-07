@@ -1042,6 +1042,43 @@
         "number": 2
       }
     ],
+    "RuntimeOwnerCounts": [
+      {
+        "name": "tasks",
+        "type": "uint32",
+        "number": 1
+      },
+      {
+        "name": "executors",
+        "type": "uint32",
+        "number": 2
+      },
+      {
+        "name": "queued_work",
+        "type": "uint32",
+        "number": 3
+      },
+      {
+        "name": "waits",
+        "type": "uint32",
+        "number": 4
+      },
+      {
+        "name": "timers",
+        "type": "uint32",
+        "number": 5
+      },
+      {
+        "name": "results",
+        "type": "uint32",
+        "number": 6
+      },
+      {
+        "name": "native",
+        "type": "uint32",
+        "number": 7
+      }
+    ],
     "ActivationDiagnostic": [
       {
         "name": "schema_version",
@@ -1098,6 +1135,12 @@
         "name": "lift_multiplier",
         "type": "uint64",
         "number": 10,
+        "optional": true
+      },
+      {
+        "name": "outstanding_owners",
+        "type": "RuntimeOwnerCounts",
+        "number": 11,
         "optional": true
       }
     ],

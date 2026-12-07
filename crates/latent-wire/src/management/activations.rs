@@ -132,6 +132,19 @@ pub(super) fn diagnostic(value: &ActivationDiagnostic) -> proto::ActivationDiagn
         fixed_bytes: value.fixed_bytes,
         lifting_fuel: value.lifting_fuel,
         lift_multiplier: value.lift_multiplier,
+        outstanding_owners: value.runtime_owners().map(|counts| {
+            let [tasks, executors, queued_work, waits, timers, results, native] =
+                counts.buckets().map(u32::from);
+            proto::RuntimeOwnerCounts {
+                tasks,
+                executors,
+                queued_work,
+                waits,
+                timers,
+                results,
+                native,
+            }
+        }),
     }
 }
 fn phase(value: latent_core::ActivationPhase) -> &'static str {

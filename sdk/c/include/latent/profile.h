@@ -462,6 +462,16 @@ typedef struct latent_profile_publication_ref {
     latent_string tenant;
 } latent_profile_publication_ref;
 
+typedef struct latent_profile_runtime_owner_counts {
+    uint32_t tasks;
+    uint32_t executors;
+    uint32_t queued_work;
+    uint32_t waits;
+    uint32_t timers;
+    uint32_t results;
+    uint32_t native;
+} latent_profile_runtime_owner_counts;
+
 typedef struct latent_profile_activation_diagnostic {
     uint32_t schema_version;
     latent_profile_diagnostic_stage stage;
@@ -480,6 +490,8 @@ typedef struct latent_profile_activation_diagnostic {
     uint64_t lifting_fuel;
     bool has_lift_multiplier;
     uint64_t lift_multiplier;
+    bool has_outstanding_owners;
+    latent_profile_runtime_owner_counts outstanding_owners;
 } latent_profile_activation_diagnostic;
 
 typedef struct latent_profile_transaction_staging_witness {

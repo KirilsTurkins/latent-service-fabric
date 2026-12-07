@@ -13,6 +13,29 @@ function rejects(action: () => unknown): void {
 }
 
 {
+    const value: Profile.ActivationDiagnostic = {schemaVersion: 1, stage: 7, reason: 27, configuredBound: 0n, calculatedRequirement: 9n, outstandingOwners: {tasks: 2, executors: 1, queuedWork: 1, waits: 2, timers: 1, results: 1, native: 1}};
+    check(value.schemaVersion == 1, "diagnostic-original-outstanding-runtime-owners.schema_version");
+    check(value.stage == 7, "diagnostic-original-outstanding-runtime-owners.stage");
+    check(value.reason == 27, "diagnostic-original-outstanding-runtime-owners.reason");
+    check(!(value.profile !== undefined), "diagnostic-original-outstanding-runtime-owners.profile.presence");
+    check(!(value.profileDigest !== undefined), "diagnostic-original-outstanding-runtime-owners.profile_digest.presence");
+    check(value.configuredBound !== undefined, "diagnostic-original-outstanding-runtime-owners.configured_bound.presence");
+    check(value.configuredBound! == 0n, "diagnostic-original-outstanding-runtime-owners.configured_bound");
+    check(value.calculatedRequirement !== undefined, "diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence");
+    check(value.calculatedRequirement! == 9n, "diagnostic-original-outstanding-runtime-owners.calculated_requirement");
+    check(!(value.fixedBytes !== undefined), "diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence");
+    check(!(value.liftingFuel !== undefined), "diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence");
+    check(!(value.liftMultiplier !== undefined), "diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence");
+    check(value.outstandingOwners !== undefined, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence");
+    check(value.outstandingOwners!.tasks == 2, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks");
+    check(value.outstandingOwners!.executors == 1, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors");
+    check(value.outstandingOwners!.queuedWork == 1, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work");
+    check(value.outstandingOwners!.waits == 2, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits");
+    check(value.outstandingOwners!.timers == 1, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers");
+    check(value.outstandingOwners!.results == 1, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results");
+    check(value.outstandingOwners!.native == 1, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
+}
+{
     const value: Profile.ActivationDiagnostic = {schemaVersion: 1, stage: 3, reason: 1};
     check(value.schemaVersion == 1, "diagnostic-absent-profile-and-bound.schema_version");
     check(value.stage == 3, "diagnostic-absent-profile-and-bound.stage");
@@ -24,6 +47,7 @@ function rejects(action: () => unknown): void {
     check(!(value.fixedBytes !== undefined), "diagnostic-absent-profile-and-bound.fixed_bytes.presence");
     check(!(value.liftingFuel !== undefined), "diagnostic-absent-profile-and-bound.lifting_fuel.presence");
     check(!(value.liftMultiplier !== undefined), "diagnostic-absent-profile-and-bound.lift_multiplier.presence");
+    check(!(value.outstandingOwners !== undefined), "diagnostic-absent-profile-and-bound.outstanding_owners.presence");
 }
 {
     const value: Profile.ActivationDiagnostic = {schemaVersion: 1, stage: 2147483647, reason: -1, profile: 999, profileDigest: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", configuredBound: 0n, calculatedRequirement: 18446744073709551615n, fixedBytes: 9223372036854775808n, liftingFuel: 0n, liftMultiplier: 18446744073709551615n};
@@ -44,6 +68,7 @@ function rejects(action: () => unknown): void {
     check(value.liftingFuel! == 0n, "diagnostic-unknown-enums-and-present-zero.lifting_fuel");
     check(value.liftMultiplier !== undefined, "diagnostic-unknown-enums-and-present-zero.lift_multiplier.presence");
     check(value.liftMultiplier! == 18446744073709551615n, "diagnostic-unknown-enums-and-present-zero.lift_multiplier");
+    check(!(value.outstandingOwners !== undefined), "diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence");
 }
 {
     const value: Profile.InspectActivationTreeRequest = {activationId: "activation-a"};
@@ -124,6 +149,7 @@ function rejects(action: () => unknown): void {
     check(!(value.nodes[0]!.diagnostic!.fixedBytes !== undefined), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.fixed_bytes.presence");
     check(!(value.nodes[0]!.diagnostic!.liftingFuel !== undefined), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lifting_fuel.presence");
     check(!(value.nodes[0]!.diagnostic!.liftMultiplier !== undefined), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence");
+    check(!(value.nodes[0]!.diagnostic!.outstandingOwners !== undefined), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence");
     check(value.nodes[0]!.principalKind == "service", "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind");
     check(value.nodes[0]!.callerService !== undefined, "activation-tree-failed-preparation-before-guest.nodes.0.caller_service.presence");
     check(value.nodes[0]!.callerService! == "adapter", "activation-tree-failed-preparation-before-guest.nodes.0.caller_service");
@@ -1258,6 +1284,7 @@ function rejects(action: () => unknown): void {
     check(!(value.candidates[0]!.preparation!.diagnostic!.fixedBytes !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.fixed_bytes.presence");
     check(!(value.candidates[0]!.preparation!.diagnostic!.liftingFuel !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lifting_fuel.presence");
     check(!(value.candidates[0]!.preparation!.diagnostic!.liftMultiplier !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence");
+    check(!(value.candidates[0]!.preparation!.diagnostic!.outstandingOwners !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence");
     check(!(value.candidates[0]!.preparation!.profile !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence");
     check(!(value.candidates[0]!.preparation!.engineVersion !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_version.presence");
     check(!(value.candidates[0]!.preparation!.engineConfigurationDigest !== undefined), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_configuration_digest.presence");
@@ -1344,4 +1371,4 @@ rejects(() => Profile.formatU64Decimal(9007199254740992 as unknown as bigint));
 rejects(() => Profile.parseU64Decimal(1 as unknown as string));
 rejects(() => Profile.formatU64Decimal(-1n));
 rejects(() => Profile.formatU64Decimal(18446744073709551616n));
-console.log("shared profile vectors: 81");
+console.log("shared profile vectors: 82");

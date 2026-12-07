@@ -420,6 +420,16 @@ type PublicationRef struct {
 	Tenant string
 }
 
+type RuntimeOwnerCounts struct {
+	Tasks      uint32
+	Executors  uint32
+	QueuedWork uint32
+	Waits      uint32
+	Timers     uint32
+	Results    uint32
+	Native     uint32
+}
+
 type ActivationDiagnostic struct {
 	SchemaVersion         uint32
 	Stage                 DiagnosticStage
@@ -431,6 +441,7 @@ type ActivationDiagnostic struct {
 	FixedBytes            *uint64
 	LiftingFuel           *uint64
 	LiftMultiplier        *uint64
+	OutstandingOwners     *RuntimeOwnerCounts
 }
 
 type TransactionStagingWitness struct {

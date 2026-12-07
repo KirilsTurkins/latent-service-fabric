@@ -692,9 +692,9 @@ observation nor a cancellation request proves a durable abort.
 
 The October 21, 2026 descriptor regeneration records the additive
 `ReleaseService.PrepareRelease` RPC introduced by #1255. Its request carries
-the exact publication, lifecycle generation and maximum wait at fields 1–3.
+the exact publication, lifecycle generation and maximum wait at fields 1â€“3.
 Its response carries publication, lifecycle generation, component digest and
-prepared status at fields 1–4. Preparation preserves the existing tenant,
+prepared status at fields 1â€“4. Preparation preserves the existing tenant,
 publication and lifecycle checks; the request supplies no execution grant.
 
 Pinned Buf 1.72.0 output was compared against the complete previous descriptor.
@@ -711,6 +711,13 @@ at value 27. The existing `configured_bound` and `calculated_requirement`
 fields carry the zero retirement bound and the outstanding owner count at
 refusal. Older clients can retain the numeric reason. The six generated
 client profiles name the new value.
+
+Field 11 of `ActivationDiagnostic` carries optional `RuntimeOwnerCounts`.
+Its seven unsigned fields report the task, executor, queued work, wait, timer,
+result and native owners from the original cleanup refusal. Presence means the
+node retained all seven counts. Older retained records and earlier clients
+can still use the total in field 7. The existing tenant-scoped inspection RPC
+carries the observation.
 
 ## Runtime resource diagnostic reasons
 

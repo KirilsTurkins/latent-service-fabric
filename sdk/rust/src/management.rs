@@ -466,6 +466,17 @@ pub struct PublicationRef {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeOwnerCounts {
+    pub tasks: u32,
+    pub executors: u32,
+    pub queued_work: u32,
+    pub waits: u32,
+    pub timers: u32,
+    pub results: u32,
+    pub native: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivationDiagnostic {
     pub schema_version: u32,
     pub stage: DiagnosticStage,
@@ -477,6 +488,7 @@ pub struct ActivationDiagnostic {
     pub fixed_bytes: Option<u64>,
     pub lifting_fuel: Option<u64>,
     pub lift_multiplier: Option<u64>,
+    pub outstanding_owners: Option<RuntimeOwnerCounts>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

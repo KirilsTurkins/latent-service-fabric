@@ -63,6 +63,7 @@ pub(super) fn outcome(outcome: &ActivationOutcome, maximum: usize) -> Result<usi
             for detail in &error.details {
                 cost.string(&detail.kind)?;
                 if latent_core::diagnostic::ActivationDiagnostic::from_detail(detail).is_some()
+                    || latent_core::diagnostic::RuntimeOwnerCounts::from_detail(detail).is_some()
                     || (detail.kind == "admission.limit"
                         && detail.fields.len() == 3
                         && ["scope", "dimension", "reason"].iter().all(|key| {
@@ -72,11 +73,9 @@ pub(super) fn outcome(outcome: &ActivationOutcome, maximum: usize) -> Result<usi
                                 .is_some_and(|value| value.len() <= 128)
                         }))
                 {
-                    // These producer maps have at most nine bounded entries,
-                    // so its map occupies one leaf. Reserve 768 bytes for that
-                    // leaf (including its unused string slots) and charge every
-                    // live string allocation separately. The
-                    // generic per-entry allowance remains for arbitrary maps.
+                    // Each of these producer maps fits in one B-tree leaf.
+                    // Reserve its unused slots and charge each live string
+                    // separately. Other maps use the generic per-entry bound.
                     cost.charge(768)?;
                     for (key, value) in &detail.fields {
                         cost.string(key)?;

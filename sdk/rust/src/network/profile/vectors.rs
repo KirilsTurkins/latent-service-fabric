@@ -10,6 +10,32 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
     {
         let value = ActivationDiagnostic {
             schema_version: 1_u32,
+            stage: DiagnosticStage(7),
+            reason: DiagnosticReason(27),
+            configured_bound: Some(0_u64),
+            calculated_requirement: Some(9_u64),
+            outstanding_owners: Some(RuntimeOwnerCounts {
+                tasks: 2_u32,
+                executors: 1_u32,
+                queued_work: 1_u32,
+                waits: 2_u32,
+                timers: 1_u32,
+                results: 1_u32,
+                native: 1_u32,
+            }),
+            ..Default::default()
+        };
+        let encoded = control::ActivationDiagnostic::from(value.clone()).encode_to_vec();
+        let decoded = control::ActivationDiagnostic::decode(encoded.as_slice()).unwrap();
+        assert_eq!(
+            ActivationDiagnostic::from(decoded),
+            value,
+            "diagnostic-original-outstanding-runtime-owners"
+        );
+    }
+    {
+        let value = ActivationDiagnostic {
+            schema_version: 1_u32,
             stage: DiagnosticStage(3),
             reason: DiagnosticReason(1),
             ..Default::default()
@@ -36,6 +62,7 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
             fixed_bytes: Some(9_223_372_036_854_775_808_u64),
             lifting_fuel: Some(0_u64),
             lift_multiplier: Some(18_446_744_073_709_551_615_u64),
+            ..Default::default()
         };
         let encoded = control::ActivationDiagnostic::from(value.clone()).encode_to_vec();
         let decoded = control::ActivationDiagnostic::decode(encoded.as_slice()).unwrap();
@@ -1228,5 +1255,5 @@ fn shared_vectors_roundtrip_through_actual_protobuf() {
             "activation-tree-original-captured-intent-witness"
         );
     }
-    println!("shared protobuf model vectors: 65");
+    println!("shared protobuf model vectors: 66");
 }

@@ -768,10 +768,9 @@ impl ActivationRuntime {
             let owners = state.owners.map(u32::from);
             drop(state);
             owner_refusal::record(owners);
-            let outstanding = owners.into_iter().map(u64::from).sum();
             let failure = error(PlatformErrorCode::Internal, "runtime-lifecycle-unproven");
             return Err(
-                crate::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(outstanding)
+                crate::diagnostic::ActivationDiagnostic::runtime_owners_at_refusal(owners)
                     .attach(failure),
             );
         }

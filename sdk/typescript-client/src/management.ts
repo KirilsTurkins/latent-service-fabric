@@ -402,6 +402,16 @@ export interface PublicationRef {
   readonly tenant: string;
 }
 
+export interface RuntimeOwnerCounts {
+  readonly tasks: number;
+  readonly executors: number;
+  readonly queuedWork: number;
+  readonly waits: number;
+  readonly timers: number;
+  readonly results: number;
+  readonly native: number;
+}
+
 export interface ActivationDiagnostic {
   readonly schemaVersion: number;
   readonly stage: DiagnosticStage;
@@ -413,6 +423,7 @@ export interface ActivationDiagnostic {
   readonly fixedBytes?: bigint;
   readonly liftingFuel?: bigint;
   readonly liftMultiplier?: bigint;
+  readonly outstandingOwners?: RuntimeOwnerCounts;
 }
 
 export interface TransactionStagingWitness {
