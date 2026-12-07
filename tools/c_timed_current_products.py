@@ -40,8 +40,17 @@ def _literal(raw, name):
     return ast.literal_eval(matches[0])
 
 
-def historical_coverage(materials):
-    """Prove the replacement still selects all 177 original native cases."""
+def _material_paths(revision, recipe):
+    directories = ('wit', 'schemas', 'examples/echo-contract/wit', 'api/proto')
+    tree = _git('ls-tree', '-rz', '--name-only', revision, '--', *directories)
+    paths = {name.decode('utf-8') for name in tree.split(b'\0') if name}
+    return set(recipe) | paths
+
+
+def verify_coverage(head, materials):
+    """Require every current source input and all original qualification controls."""
+    require(set(materials) == _material_paths(head, producer.RECIPE),
+            'c-timed-current-committed-material-inventory')
     raw = _git('show', HISTORICAL + ':' + SOURCE)
     require(0 < len(raw) <= 128 * 1024, 'c-timed-current-historical-source-bound')
     old_controls = _literal(raw, 'CONTROLS')
@@ -54,10 +63,7 @@ def historical_coverage(materials):
             and set(cases) <= set(current[stage][2]), 'c-timed-current-historical-control-missing')
         old_names.extend(cases)
     require(len(old_names) == len(set(old_names)) == 177, 'c-timed-current-historical-control-count')
-    old_materials = set(old_recipe)
-    for directory in ('wit', 'schemas', 'examples/echo-contract/wit', 'api/proto'):
-        old_materials.update(_git('ls-tree', '-r', '--name-only', HISTORICAL, '--', directory)
-                             .decode('utf-8').splitlines())
+    old_materials = _material_paths(HISTORICAL, old_recipe)
     require(len(old_materials) == 148 and old_materials <= set(materials),
             'c-timed-current-historical-material-missing')
     return {'controls': len(old_names), 'materials': len(old_materials)}
@@ -188,8 +194,7 @@ def native_evidence(prepared: Path):
     require(prepared.is_dir(), 'c-timed-current-prepared-directory')
     head, native_source = current_source()
     inputs = producer.materials(ROOT)
-    require(len(inputs) == 151, 'c-timed-current-exact-material-count')
-    historical = historical_coverage(inputs)
+    historical = verify_coverage(head, inputs)
     committed_materials(head, inputs)
     snapshot = read_json(prepared / 'source-inputs.json', 1024**2)
     record = read_json(prepared / 'native-products.json', 1024**2)
