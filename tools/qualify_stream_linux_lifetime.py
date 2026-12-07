@@ -58,6 +58,7 @@ def run(source, build, log, jobs, *, machine='uml'):
     if machine == 'q35':
         cases += ('virtio_xmit_releases_tracked_frame',)
     cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
+    cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')

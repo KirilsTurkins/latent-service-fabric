@@ -249,3 +249,72 @@
  		bool mem_scheduled;
  
  		skb->truesize = SKB_TRUESIZE(skb_end_offset(skb));
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -17,6 +17,9 @@
+ 
+ #include <linux/stddef.h>
+ #include <linux/mm.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <linux/highmem.h>
+ #include <linux/interrupt.h>
+ #include <linux/jiffies.h>
+@@ -1308,8 +1311,15 @@
+ 	unsigned long pfn = page_to_pfn(page);
+ 	struct zone *zone = page_zone(page);
+ 
+-	if (free_pages_prepare(page, order))
++	if (free_pages_prepare(page, order)) {
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++		struct lsf_token token = lsf_kunit_before_fragment_return(page);
++#endif
+ 		free_one_page(zone, page, pfn, order, fpi_flags);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++		lsf_kunit_after_free(token);
++#endif
++	}
+ }
+ 
+ void __meminit __free_pages_core(struct page *page, unsigned int order,
+@@ -2718,6 +2728,9 @@
+ 	struct zone *zone;
+ 	unsigned long pfn = page_to_pfn(page);
+ 	int migratetype;
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	struct lsf_token token;
++#endif
+ 
+ 	if (!pcp_allowed_order(order)) {
+ 		__free_pages_ok(page, order, FPI_NONE);
+@@ -2726,6 +2739,9 @@
+ 
+ 	if (!free_pages_prepare(page, order))
+ 		return;
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	token = lsf_kunit_before_fragment_return(page);
++#endif
+ 
+ 	/*
+ 	 * We only track unmovable, reclaimable and movable on pcp lists.
+@@ -2738,6 +2754,9 @@
+ 	if (unlikely(migratetype >= MIGRATE_PCPTYPES)) {
+ 		if (unlikely(is_migrate_isolate(migratetype))) {
+ 			free_one_page(page_zone(page), page, pfn, order, FPI_NONE);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++			lsf_kunit_after_free(token);
++#endif
+ 			return;
+ 		}
+ 		migratetype = MIGRATE_MOVABLE;
+@@ -2753,6 +2772,9 @@
+ 		free_one_page(zone, page, pfn, order, FPI_NONE);
+ 	}
+ 	pcp_trylock_finish(UP_flags);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	lsf_kunit_after_free(token);
++#endif
+ }
+ 
+ /*

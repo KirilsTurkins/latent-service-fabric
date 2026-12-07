@@ -29,6 +29,7 @@ static unsigned int allocator_entries, refused_sends;
 static struct lsf_key owner;
 static DECLARE_COMPLETION(drained);
 static unsigned int frees;
+static struct page *watched_fragment_page;
 static DECLARE_COMPLETION(timewait_created);
 static struct lsf_token timewait_reservation;
 
@@ -65,6 +66,25 @@ struct lsf_token lsf_kunit_before_free(unsigned int kind, const void *address, u
         if (token.generation && kind == LSF_SOCKET && token.generation == watched_socket.generation)
             watched_socket = lsf_empty_token();
         break;
+    }
+    spin_unlock_irqrestore(&observer_lock, flags);
+    return token;
+}
+
+/* Compare the page descriptor, never a data-address alias. Most allocator
+ * returns belong to unrelated kernel owners and need no observer lock. */
+struct lsf_token lsf_kunit_before_fragment_return(struct page *page)
+{
+    struct lsf_token token = lsf_empty_token();
+    unsigned long flags;
+
+    if (READ_ONCE(watched_fragment_page) != page)
+        return token;
+    spin_lock_irqsave(&observer_lock, flags);
+    if (watched_fragment_page == page) {
+        token = lsf_capture_free(&lineage, LSF_SKB_HEAD, (unsigned long)page, 0);
+        if (token.generation)
+            WRITE_ONCE(watched_fragment_page, NULL);
     }
     spin_unlock_irqrestore(&observer_lock, flags);
     return token;
@@ -190,6 +210,7 @@ static bool begin_owner(unsigned int test_id)
     timewait_reservation = lsf_empty_token();
     watched_socket = lsf_empty_token();
     prepay_sends = false;
+    WRITE_ONCE(watched_fragment_page, NULL);
     frees = allocator_entries = refused_sends = 0;
     ok = lsf_owner_admit(&lineage, scope, LSF_TCP_BYTES, &owner) &&
          lsf_admission_capture(&lineage, owner, scope, &admission);
@@ -820,6 +841,91 @@ static void napi_cache_retains_header_until_slab_bulk_free(struct kunit *test)
     KUNIT_EXPECT_TRUE(test, probe->released.drained);
 }
 
+static void drain_fragment_cache(void *cache) { page_frag_cache_drain(cache); }
+
+static struct sk_buff *receive_fragment(struct kunit *test, struct page_frag_cache *cache)
+{
+    const unsigned int size = 1024;
+    void *data = page_frag_alloc(cache, size, GFP_KERNEL);
+    struct sk_buff *skb;
+
+    if (!data)
+        return NULL;
+    skb = build_skb(data, size);
+    if (!skb) {
+        page_frag_free(data);
+        return NULL;
+    }
+    if (kunit_add_action_or_reset(test, release_skb_ref, skb))
+        return NULL;
+    return skb;
+}
+
+static void shared_fragment_page(struct kunit *test, bool cache_last)
+{
+    struct page_frag_cache *cache;
+    struct sk_buff *first, *second, *clone;
+    struct lsf_token backing;
+    struct page *page;
+    struct counts held;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(cache_last ? 10 : 9));
+    cache = kunit_kzalloc(test, sizeof(*cache), GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, cache);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, drain_fragment_cache, cache), 0);
+    /* The upstream cache may choose a compound allocation or an order-zero
+     * fallback. Prepay its maximum before it obtains either backing. */
+    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SKB_HEAD,
+                                   PAGE_FRAG_CACHE_MAX_SIZE, &backing));
+    first = receive_fragment(test, cache);
+    KUNIT_ASSERT_NOT_NULL(test, first);
+    KUNIT_ASSERT_TRUE(test, first->head_frag);
+    page = virt_to_head_page(first->head);
+    KUNIT_ASSERT_LE(test, page_size(page), (unsigned long)backing.bytes);
+    KUNIT_ASSERT_TRUE(test, track(&backing, page, 0));
+    WRITE_ONCE(watched_fragment_page, page);
+
+    second = receive_fragment(test, cache);
+    KUNIT_ASSERT_NOT_NULL(test, second);
+    KUNIT_ASSERT_PTR_NE(test, first->head, second->head);
+    KUNIT_ASSERT_PTR_EQ(test, page, virt_to_head_page(second->head));
+    clone = skb_clone(first, GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, clone);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_skb_ref, clone), 0);
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    kunit_release_action(test, release_skb_ref, first);
+    kunit_release_action(test, release_skb_ref, second);
+    if (cache_last)
+        kunit_release_action(test, release_skb_ref, clone);
+    else
+        kunit_release_action(test, drain_fragment_cache, cache);
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.live, 1U);
+    KUNIT_EXPECT_EQ(test, held.bytes, backing.bytes);
+    KUNIT_EXPECT_EQ(test, held.frees, 0U);
+    KUNIT_EXPECT_FALSE(test, held.drained);
+
+    if (cache_last)
+        kunit_release_action(test, drain_fragment_cache, cache);
+    else
+        kunit_release_action(test, release_skb_ref, clone);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, HZ), 0UL);
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.frees, 1U);
+    KUNIT_EXPECT_EQ(test, held.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, held.drained);
+}
+
+static void fragment_page_outlives_receive_cache(struct kunit *test)
+{
+    shared_fragment_page(test, false);
+}
+
+static void fragment_page_outlives_packet_clones(struct kunit *test)
+{
+    shared_fragment_page(test, true);
+}
+
 static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
@@ -831,6 +937,8 @@ static struct kunit_case lifetime_cases[] = {
 #endif
     KUNIT_CASE(packet_list_releases_full_and_partial_bulk),
     KUNIT_CASE(napi_cache_retains_header_until_slab_bulk_free),
+    KUNIT_CASE(fragment_page_outlives_receive_cache),
+    KUNIT_CASE(fragment_page_outlives_packet_clones),
     {}
 };
 

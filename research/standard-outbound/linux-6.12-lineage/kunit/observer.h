@@ -12,6 +12,8 @@
 struct kmem_cache;
 void lsf_kunit_free_skb_bulk(struct kmem_cache *slab, unsigned int count, void **objects);
 unsigned int lsf_kunit_napi_header_count(void);
+struct page;
+struct lsf_token lsf_kunit_before_fragment_return(struct page *page);
 struct sock;
 struct sk_buff;
 struct sk_buff *lsf_kunit_tcp_fclone(struct sock *sk, gfp_t gfp);
