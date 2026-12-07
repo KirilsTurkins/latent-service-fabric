@@ -1,0 +1,244 @@
+{
+  "date": "2026-12-07",
+  "source": "fecfa062c5cb6486264d7610033262c7e813b976",
+  "originalFailedHostedJob": {
+    "commit": "76725ddb871c25e3dca187c8e294adee666d81ca",
+    "url": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47748139587/job/146410339231",
+    "artifactId": 16030667809,
+    "error": "authoring-control-count",
+    "expectedReadAttempt": "1650",
+    "completeOutcomeSnapshots": 0
+  },
+  "installedProgrammes": [
+    {
+      "requestedAuditPageSize": 128,
+      "sourcePackage": "is-port-reachable@4.0.0",
+      "component": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+      "native": {
+        "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+        "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+        "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+      },
+      "originalResultDigest": "sha256:b68b4d1801fd91ce06c6a69b87e33adb9b4139e38a8310bc396e79a115de4ea1",
+      "operatorInstallation": {
+        "revision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "calls": [
+          {
+            "case": "granted",
+            "reachable": true,
+            "peerContacts": 1
+          },
+          {
+            "case": "alternate-port",
+            "reachable": false,
+            "peerContacts": 0
+          }
+        ],
+        "journal": {
+          "pages": 39,
+          "maximumPages": 4097,
+          "retainedBytes": 23592,
+          "controlAttempts": 35
+        },
+        "handoff": {
+          "activation": "stream-example-granted",
+          "pendingReadsBeforeAndAfter": [
+            1,
+            1
+          ],
+          "readAttempt": "53",
+          "readOutcome": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "originalBearerAfterRestart": "unauthenticated",
+          "peerContacts": 1,
+          "finalOwners": 0,
+          "finalQuarantinedConnections": 0
+        },
+        "drain": {
+          "readAttempt": "184",
+          "readOutcome": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "readReason": "mutation-uncertain"
+        },
+        "retainedRecordsAfterDrain": 238,
+        "restartResponseDigest": "sha256:93bc964b5019ef4fac73e3f4d49206b1075fbbd9fb9e31135e304dd3ee438bcd",
+        "restartConsumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "36622229"
+        },
+        "revoked": "permission-denied",
+        "cleanShutdown": true
+      },
+      "memoryInstallation": {
+        "publication": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+        "checkpoints": [
+          {
+            "phase": "before-first-call",
+            "rootRssBytes": 102719488,
+            "waitingReads": 0,
+            "quarantined": 0
+          },
+          {
+            "phase": "after-first-calls",
+            "rootRssBytes": 460959744,
+            "waitingReads": 0,
+            "quarantined": 0
+          },
+          {
+            "phase": "parked",
+            "rootRssBytes": 464551936,
+            "waitingReads": 1,
+            "quarantined": 0
+          },
+          {
+            "phase": "retired",
+            "rootRssBytes": 461017088,
+            "waitingReads": 0,
+            "quarantined": 0
+          }
+        ],
+        "parkedConsumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "916764"
+        },
+        "cleanShutdown": true
+      }
+    },
+    {
+      "requestedAuditPageSize": 8,
+      "sourcePackage": "is-port-reachable@4.0.0",
+      "component": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+      "native": {
+        "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+        "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+        "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+      },
+      "originalResultDigest": "sha256:33fe12f3eb0fccd72f602a4d09d5fa2898e242f348e25873e01685787366f2d8",
+      "operatorInstallation": {
+        "revision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "calls": [
+          {
+            "case": "granted",
+            "reachable": true,
+            "peerContacts": 1
+          },
+          {
+            "case": "alternate-port",
+            "reachable": false,
+            "peerContacts": 0
+          }
+        ],
+        "journal": {
+          "pages": 607,
+          "maximumPages": 4097,
+          "retainedBytes": 367365,
+          "controlAttempts": 35
+        },
+        "handoff": {
+          "activation": "stream-example-granted",
+          "pendingReadsBeforeAndAfter": [
+            1,
+            1
+          ],
+          "readAttempt": "674",
+          "readOutcome": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "originalBearerAfterRestart": "unauthenticated",
+          "peerContacts": 1,
+          "finalOwners": 0,
+          "finalQuarantinedConnections": 0
+        },
+        "drain": {
+          "readAttempt": "2291",
+          "readOutcome": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "readReason": "mutation-uncertain"
+        },
+        "retainedRecordsAfterDrain": 2782,
+        "restartResponseDigest": "sha256:657e9407f3bd06de6778c43e09e58378ef927472b6abe6b3efaf046db3d468f5",
+        "restartConsumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "9990585",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "36996666"
+        },
+        "revoked": "permission-denied",
+        "cleanShutdown": true
+      },
+      "memoryInstallation": {
+        "publication": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+        "checkpoints": [
+          {
+            "phase": "before-first-call",
+            "rootRssBytes": 103813120,
+            "waitingReads": 0,
+            "quarantined": 0
+          },
+          {
+            "phase": "after-first-calls",
+            "rootRssBytes": 462647296,
+            "waitingReads": 0,
+            "quarantined": 0
+          },
+          {
+            "phase": "parked",
+            "rootRssBytes": 466456576,
+            "waitingReads": 1,
+            "quarantined": 0
+          },
+          {
+            "phase": "retired",
+            "rootRssBytes": 463015936,
+            "waitingReads": 0,
+            "quarantined": 0
+          }
+        ],
+        "parkedConsumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "9985974",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1039518"
+        },
+        "cleanShutdown": true
+      }
+    }
+  ]
+}
