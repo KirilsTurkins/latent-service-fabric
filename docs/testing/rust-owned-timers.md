@@ -145,7 +145,11 @@ executor root registration. The native source inspector checks all original
 objects, both private table entries and that call. The normal host also checks
 that the constructor is the only caller of the registrar. At the two root
 progress sites, it routes each pointer to its original pool or timer method.
-The shared release site accepts only those two original owners. The earlier timer layout
+The shared release site accepts only those two original owners. The pinned encoder
+produced the same 4,425-byte outer component layout for both applications. Its
+adapter orders the existing imports differently from the thread-only layout.
+The host matches that layout to the verified timer source, the public WIT and
+every byte of the independently derived main core. The earlier timer layout
 remains independently verifiable. The origin record identifies the compiler,
 sysroot, crate archives, application captures and both reconstructed linked
 cores. [Idle-worker catalogue provenance](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)

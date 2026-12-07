@@ -301,17 +301,19 @@ mod tests {
 
     #[test]
     fn idle_worker_uses_the_same_original_registration_in_independent_applications() {
-        let cases: &[(&[u8], &str)] = &[
+        let cases: &[(&[u8], &[u8], &str)] = &[
             (
                 include_bytes!("../rust_catalogue/timer-idle-v1/reused-worker.delta"),
+                include_bytes!("../rust_catalogue/timer-idle-v1/reuse-normal.delta"),
                 "5c7b394e067905aac29e1da087ee054ddadb3cd2b9196a9e65b5f1c47d267393",
             ),
             (
                 include_bytes!("../rust_catalogue/timer-idle-v1/concurrent-deadlines.delta"),
+                include_bytes!("../rust_catalogue/timer-idle-v1/overlap-normal.delta"),
                 "818ddb090ead6c5e695dc43571aed2258dd8756220bc9e9738fb1da9098b0b98",
             ),
         ];
-        for (delta, digest) in cases {
+        for (delta, normal_delta, digest) in cases {
             let original = crate::rust_original_delta::reconstruct(DELAY, delta).unwrap();
             assert_eq!(source_digest(&original), *digest);
             let proof = verify_timer_original(&original).unwrap();
@@ -332,6 +334,14 @@ mod tests {
                 idle_timer_catalogue::BODY_DIGEST
             );
             assert!(receipt.private_callbacks_isolated);
+            let normal = crate::rust_original_delta::reconstruct(&derived, normal_delta).unwrap();
+            let component =
+                crate::rust_component::verify_rust_component_routing(&original, &normal).unwrap();
+            assert!(component.actual_component_graph_authenticated);
+            assert_eq!(
+                component.catalogue_body_digest,
+                receipt.catalogue_body_digest
+            );
         }
     }
 

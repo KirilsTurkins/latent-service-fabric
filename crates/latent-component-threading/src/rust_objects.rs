@@ -2029,6 +2029,13 @@ pub struct RustSourceDerivationReceipt {
     pub standard_runtime_qualified: bool,
 }
 
+#[cfg(rust_worker_u64_catalogue)]
+impl RustSourceDerivationReceipt {
+    pub(super) fn uses_idle_timer(&self) -> bool {
+        self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
+    }
+}
+
 /// Recompute the complete finite original-object/callback/result/System chain.
 /// This does not authenticate WIT or canonical component routing, does not
 /// select any engine profile, and cannot enable the closed normal builder.
