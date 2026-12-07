@@ -11,7 +11,7 @@ Run the report against one source commit using existing GitHub Actions run IDs. 
 | TypeScript | is-port-reachable | `typescript-guest.yml` | The published npm client reaches its granted endpoint, reports the alternate as unreachable and succeeds again after provider drain and restart |
 | .NET | MailKit | `dotnet-standard-socket.yml` | The client observes SMTP message acceptance, a refused alternate, disabled grants, independent recovery and zero remaining stream owners |
 
-Supply the C workflow once. When a Go pull-request run already selected the two outside modules, reuse it. For an explicit Go run, select profile `v7`, program `published` and `qualify-outside-smtp=true`. The TypeScript installed-node job uses the `qualify-stream-reachability=true` workflow dispatch input. Dispatch onto the branch at the commit under examination.
+Supply the C workflow once. When a Go pull-request run already selected the two outside modules, reuse it. For an explicit Go run, select profile `v7`, program `published` and `qualify-outside-smtp=true`. For TypeScript socket changes, the existing pull request workflow shares its compiled engine with the installed-node job when the merge checkout and pull request head have identical Git trees. The signed job checks out the original head. A manual run on the chosen branch with `qualify-stream-reachability=true` also exercises the installed programme, including when development has advanced.
 
 ```sh
 python tools/sdk_network_qualification.py --commit "$commit" \

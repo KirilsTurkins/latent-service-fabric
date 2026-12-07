@@ -33,6 +33,8 @@
           "tools/typescript_guest/**",
           "tools/qualify_typescript_nodemailer_streams.py",
           "tools/qualify_typescript_socket_pipes.py",
+          "tools/qualify_stream_reachability.py",
+          "tools/stream_reachability_*.py",
           "tools/fixtures/typescript-nodemailer-mime/**",
           "tools/typescript_capsule.py",
           "tools/typescript*dependencies.py",
@@ -388,7 +390,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Build the signed Socket harness on the existing native worker and compare stock and signed pipe results on the current engine.",
+  "reviewReason": "Share the existing source compiler and engine for source-identical socket pull requests and skip the independent value suite during a socket-only dispatch.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
