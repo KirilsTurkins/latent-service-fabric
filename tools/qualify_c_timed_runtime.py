@@ -111,6 +111,21 @@ def build_evidence(artifact, source):
             'package': package_identity(artifact, marker)}
 
 
+def verify_mailbox_and_clock_sleeps(outcomes, stock_mailbox):
+    modes = [row['mode'] for row in outcomes]
+    require(modes == [*timed.mailbox.CASES, *timed.CLOCK_SLEEPS], 'c-mailbox-and-clock-case-order')
+    mailbox_count = len(timed.mailbox.CASES)
+    require(all(row['witness']['checksum'] == stock_mailbox[row['mode']] for row in outcomes[:mailbox_count]),
+            'c-mutex-mailbox-signed-and-stock-match')
+    for row in outcomes[mailbox_count:]:
+        witness = row['witness']
+        require(witness['clock'] == 'CLOCK_MONOTONIC'
+                and witness['absolute'] is (row['mode'] == 'timed-clock-absolute')
+                and witness['siblingRanBeforeReturn'] is True
+                and witness['timers'] == 1 and witness['parkedTasks'] == 2,
+                'c-clock-sleep-signed-wait-and-sibling')
+
+
 def _qualify(prepared, output, *, current=False):
     require(type(current) is bool, 'c-timed-explicit-current-product-selection')
     require(sys.platform == 'linux' and sys.version_info >= (3, 13) and os.geteuid() != 0,
@@ -155,7 +170,8 @@ def _qualify(prepared, output, *, current=False):
                 and record['node']['programme']['originalSeventeenOutcomePrefix'] == 17
                 and record['node']['programme']['originalTwentyOutcomePrefix'] == 20
                 and record['node']['programme']['originalThirtySixOutcomePrefix'] == 36
-                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES) + len(timed.RWLOCKS) + len(timed.mailbox.CASES),
+                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES) + len(timed.RWLOCKS)
+                    + len(timed.mailbox.CASES) + len(timed.CLOCK_SLEEPS),
                 'c-timed-all-original-twenty-and-sixteen-timed-outcomes')
         require(record['node']['programme']['outcomes'][36]['mode'] == timed.SELECT_MODE
                 and record['node']['programme']['descriptorFreeSelectTimerCaseQualified'] is True,
@@ -165,10 +181,7 @@ def _qualify(prepared, output, *, current=False):
         semaphore_end = joined_end + len(timed.SEMAPHORES)
         rwlock_end = semaphore_end + len(timed.RWLOCKS)
         completed, semaphores, rwlocks = tail[:joined_end], tail[joined_end:semaphore_end], tail[semaphore_end:rwlock_end]
-        mailbox = tail[rwlock_end:]
-        require([row['mode'] for row in mailbox] == list(timed.mailbox.CASES)
-                and all(row['witness']['checksum'] == record['stockMutexMailbox'][row['mode']] for row in mailbox),
-                'c-mutex-mailbox-signed-and-stock-match')
+        verify_mailbox_and_clock_sleeps(tail[rwlock_end:], record['stockMutexMailbox'])
         require([row['mode'] for row in rwlocks] == list(timed.RWLOCKS)
                 and all(row['witness']['lockDestroyedAfterJoin'] for row in rwlocks)
                 and rwlocks[0]['witness']['overlappingReaders'] == 2, 'c-timed-rwlock-live-shared-and-exclusive')

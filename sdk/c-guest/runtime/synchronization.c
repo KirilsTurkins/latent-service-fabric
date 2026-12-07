@@ -1114,20 +1114,48 @@ static int sync_cond_timed(void *object,void *mutex,const struct timespec *deadl
     require(sync_lock_with_wait(mutex,&node)==0);
     sync_end(&node);return error;
 }
-static int sync_sleep(const struct timespec *duration,struct timespec *remaining) {
-    uint64_t nanos;int error=sync_duration(duration,&nanos);if (error) return error;
-    if (nanos!=0) {
-        struct sync_wait node;error=sync_begin(&node);if (error) return error;
+static int sync_sleep_interval(uint64_t nanos,const struct timespec *monotonic_deadline) {
+    if (!nanos) return 0;
+    struct sync_wait node;
+    int error=sync_begin(&node);
+    if (error) return error;
+    /* Admission can yield. An absolute sleep uses the time left after the
+     * caller owns its Wait and can require no Timer at all. */
+    if (monotonic_deadline) error=sync_remaining(1,monotonic_deadline,&nanos);
+    if (!error && nanos) {
         error=sync_timer_start(&node,nanos);
         if (!error) {
             int outcome=sync_await_timer(&node);
             if (outcome==EAGAIN) error=outcome;else require(outcome==ETIMEDOUT);
         }
-        sync_end(&node);if (error) return error;
     }
-    if (remaining) *remaining=(struct timespec){0};
-    return 0;
+    sync_end(&node);
+    return error;
 }
+static int sync_sleep(const struct timespec *duration,struct timespec *remaining) {
+    uint64_t nanos;
+    int error=sync_duration(duration,&nanos);
+    if (!error) error=sync_sleep_interval(nanos,NULL);
+    if (!error && remaining) *remaining=(struct timespec){0};
+    return error;
+}
+
+#if defined(clock_nanosleep)
+int clock_nanosleep(clockid_t clock,int flags,const struct timespec *request,struct timespec *remaining) {
+    (void)remaining; /* This profile has no signal interruption that can publish a remainder. */
+    if (flags!=0 && flags!=TIMER_ABSTIME) return EINVAL;
+    if (clock!=CLOCK_MONOTONIC && clock!=CLOCK_REALTIME) return ENOTSUP;
+    if (!request || request->tv_sec<0 || request->tv_nsec<0 || request->tv_nsec>=1000000000L) return EINVAL;
+    if (flags==TIMER_ABSTIME && clock!=CLOCK_MONOTONIC) return ENOTSUP;
+    const struct timespec value=*request;
+    uint64_t nanos;
+    int saved=errno;
+    int error=flags==TIMER_ABSTIME ? sync_remaining(1,&value,&nanos) : sync_duration(&value,&nanos);
+    if (!error) error=sync_sleep_interval(nanos,flags==TIMER_ABSTIME ? &value : NULL);
+    errno=saved;
+    return error;
+}
+#endif
 
 /* The pinned libc rounds select/pselect down to whole milliseconds (and caps
  * long intervals). Route only finite calls with no selected descriptors to

@@ -164,8 +164,10 @@
       "mtx_timedlock",
       "cnd_timedwait",
       "nanosleep",
-      "thrd_sleep"
+      "thrd_sleep",
+      "clock_nanosleep"
     ],
+    "clockNanosleep": "relative CLOCK_REALTIME and CLOCK_MONOTONIC, absolute CLOCK_MONOTONIC, direct error number, no signal interruption",
     "clockInputs": "nine separately authenticated original WASI libc clock/attribute/type inputs",
     "timeout": "convert the supported absolute clock once at Timer admission; later wall changes do not restart the wait",
     "waitOwnership": "original caller Wait remains through condition mutex reacquisition; timer-next owns its additional original physical Wait",

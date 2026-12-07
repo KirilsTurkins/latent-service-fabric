@@ -2,3 +2,4 @@
 -Dthrd_sleep=__lsf_c_thrd_sleep
 -Dselect=__lsf_c_select
 -Dpselect=__lsf_c_pselect
+-Dclock_nanosleep=__lsf_c_clock_nanosleep

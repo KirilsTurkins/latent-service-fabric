@@ -34,6 +34,7 @@ struct token_result { uint8_t tag,pad[7];union { struct lsf_c_token token;uint8_
 struct unit_result { uint8_t tag,error; };
 static struct lsf_c_thread root,child,sibling,*active;
 static unsigned admissions,settlements,parks,wakes,suspends,resumes,timers,stops;
+static unsigned advance_at_admission;
 static unsigned next_error,global_cancel,next_calls,wake_attempts,refuse_wait,refuse_timer;
 static uint64_t admitted_nanos;
 static void (*on_suspend)(void),(*on_timer_next)(void),(*on_wake)(void);
@@ -46,6 +47,7 @@ static int ensure_root_owners(struct lsf_c_thread *value) {
 static int acquire(unsigned kind,const struct lsf_c_token *parent,struct lsf_c_token *out) {
     require(kind==LSF_C_WAIT && parent && parent->id);++admissions;
     if (refuse_wait) return EAGAIN;
+    sample.tv_sec += advance_at_admission;
     *out=(struct lsf_c_token){1,11};return 0;
 }
 static void settle(struct lsf_c_token *token) {
@@ -102,6 +104,7 @@ static void reset(void) {
     root=(struct lsf_c_thread){.canonical_id=11,.phase=LSF_C_RUNNING};root.root=&root;
     child=(struct lsf_c_thread){.canonical_id=12,.phase=LSF_C_RUNNING,.root=&root,.task={1,9}};
     sibling=(struct lsf_c_thread){.canonical_id=13,.phase=LSF_C_RUNNING,.root=&root,.task={1,10}};
+    advance_at_admission=0;
     active=&root;sample=(struct timespec){2000000000,500000000};
     admissions=settlements=parks=wakes=suspends=resumes=timers=stops=0;
     admitted_nanos=0;clock_calls=clock_failure=0;source_errno=37;
@@ -201,6 +204,42 @@ __attribute__((export_name("c11_expired"))) int c11_expired(void) {
     CHECK(parks==1 && wakes==1 && suspends==1 && resumes==1 && source_errno==37);
     CHECK(sync_mutex_read(&c11_mutex).owner==(uint32_t)(uintptr_t)&root);
     CHECK(mtx_unlock(&c11_mutex)==thrd_success);return 0;
+}
+__attribute__((export_name("clock_sleep_intervals"))) int clock_sleep_intervals(void) {
+    reset();
+    const struct timespec duration={0,17}, zero={0}, bad={0,1000000000L};
+    struct timespec remaining={91,92};
+    errno=37;
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,0,&zero,&remaining)==0);
+    CHECK(clock_nanosleep(CLOCK_REALTIME,0,&bad,&remaining)==EINVAL);
+    CHECK(clock_nanosleep(CLOCK_REALTIME,TIMER_ABSTIME,&zero,&remaining)==ENOTSUP);
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,42,&zero,&remaining)==EINVAL);
+    CHECK(!timers && !admissions && !clock_calls && errno==37);
+    CHECK(clock_nanosleep(CLOCK_REALTIME,0,&duration,&remaining)==0);
+    CHECK(timers==1 && stops==1 && admitted_nanos==17 && !clock_calls);
+    CHECK(remaining.tv_sec==91 && remaining.tv_nsec==92 && errno==37);
+    return 0;
+}
+__attribute__((export_name("clock_sleep_absolute"))) int clock_sleep_absolute(void) {
+    reset();
+    errno=37;
+    const struct timespec future={2000000002,500000017}, past={0};
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&past,NULL)==0);
+    CHECK(!admissions && !timers && clock_calls==1);
+    advance_at_admission=1;
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&future,NULL)==0);
+    CHECK(admitted_nanos==1000000017 && timers==1 && stops==1 && settlements==1 && clock_calls==3 && errno==37);
+    reset();errno=37;
+    advance_at_admission=3;
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&future,NULL)==0);
+    CHECK(!timers && !parks && admissions==1 && settlements==1 && clock_calls==2);
+    reset();errno=37;clock_failure=1;
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&future,NULL)==EIO && errno==37);
+    CHECK(!admissions && !timers);
+    reset();errno=37;refuse_timer=1;
+    CHECK(clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&future,NULL)==EAGAIN && errno==37);
+    CHECK(admissions==1 && settlements==1 && !next_calls);
+    return 0;
 }
 __attribute__((export_name("local_zero_invalid_sleeps"))) int local_zero_invalid_sleeps(void) {
     reset();
