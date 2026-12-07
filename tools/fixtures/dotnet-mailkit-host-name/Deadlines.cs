@@ -66,7 +66,8 @@ public static class Deadlines
         stream.ReadTimeout = 200;
         stream.WriteTimeout = 2500;
         Check(socket.ReceiveTimeout == 200 && socket.SendTimeout == 2500, "stream-to-socket timeouts");
-        stream.ReadTimeout = 5000;
+        stream.ReadTimeout = 120_000;
+        Check(socket.ReceiveTimeout == 120_000, "long socket timeout round trip");
         stream.WriteByte((byte)'R');
         Check(stream.ReadByte() == 'G', "read deadline start acknowledgement");
         stream.ReadTimeout = 200;

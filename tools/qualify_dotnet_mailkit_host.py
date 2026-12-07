@@ -143,8 +143,9 @@ def deadline_exchange(listener):
     with connection:
         connection.settimeout(8)
         require(connection.recv(1) == b'R', 'networkstream-read-start')
-        started = time.monotonic()
+        require(not select.select([connection], [], [], 0.075)[0], 'networkstream-long-read-waits-for-peer')
         connection.sendall(b'G')
+        started = time.monotonic()
         require(connection.recv(1) == b'T', 'networkstream-read-expired')
         elapsed = time.monotonic() - started
         require(0.10 <= elapsed < 8, 'networkstream-finite-wait')
