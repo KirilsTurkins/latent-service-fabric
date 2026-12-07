@@ -1,0 +1,271 @@
+{
+  "observedOn": "2026-12-07",
+  "source": "b37f8f920177c7b3604b3c5952035b0f25828fac",
+  "component": "sha256:8f3d95d763b10d36bd3c65fe30066e9b3ffe388f5ef986fc9383750a7c161bfa",
+  "native": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "profile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 2,
+    "operationsPerDirection": 1,
+    "implicitGrant": false,
+    "streamContention": "activation-owned-monitor",
+    "readTimeoutIncludesContention": true,
+    "stringHostConstructor": "publication-scoped-endpoint",
+    "resolvedSocketAddress": "numeric-ipv4",
+    "sourceDigest": "sha256:2fb3113421e24885e5392b6588823cff0e097c05d179be4041a81e748fdffc9a",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "buildObservation": "sha256:3ce3868d79196e42ec8779c5c3a5e21f5bf794e3ff40fe7668afc7610e7e7882",
+  "stock": {
+    "java": "openjdk 25.0.5.1 2026-11-17 LTS",
+    "source": "sha256:146f9b86d5e9cce27337bfc3f9608b16c2779fa213845b43779b4fa93dc4c7af",
+    "value": "timed reader kept interrupt, both bytes read, both readers closed",
+    "peerEvents": [
+      "connected",
+      "queue-open",
+      "queue-timeout",
+      "queue-pair",
+      "queue-close",
+      "queue-fin"
+    ]
+  },
+  "installations": [
+    {
+      "installation": 1,
+      "originalResult": "sha256:61d0c2aed8f8678668dd7fc284cad0934201d8867cb0aa00ec35a3530c2526c1",
+      "publication": "publication:sha256:51fe92dbe58d638c92cbf42e43154f2a96d6b9980bec2e2983845c3d27bfd9ce",
+      "permittedContacts": 1,
+      "alternateContacts": 0,
+      "calls": [
+        {
+          "case": "missing",
+          "exitCode": 4,
+          "result": null
+        },
+        {
+          "case": "queued-reads",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "timed reader kept interrupt, both bytes read, both readers closed"
+            }
+          ]
+        },
+        {
+          "case": "revoked",
+          "exitCode": 4,
+          "result": null
+        }
+      ],
+      "peerEvents": [
+        "connected",
+        "queue-open",
+        "queue-timeout",
+        "queue-pair",
+        "queue-close",
+        "queue-fin"
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "7401109",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "9734949",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "399608"
+      },
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "write",
+        "read",
+        "write",
+        "read",
+        "read",
+        "write",
+        "shutdown",
+        "close"
+      ],
+      "readAttemptSequences": [
+        "61",
+        "190",
+        "280",
+        "327"
+      ],
+      "readOutcomes": [
+        {
+          "sequence": "152",
+          "attemptSequence": "61",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "238",
+          "attemptSequence": "190",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "283",
+          "attemptSequence": "280",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "403",
+          "attemptSequence": "327",
+          "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "reason": "mutation-uncertain"
+        }
+      ],
+      "idleCounters": {
+        "broker_sessions": "0",
+        "broker_handles": "0",
+        "broker_calls": "0",
+        "broker_results": "0",
+        "broker_buffer_bytes": "0",
+        "pool_active_connections": "0",
+        "pool_connecting_connections": "0",
+        "pool_pending_requests": "0",
+        "pool_running_requests": "0",
+        "pool_workers": "0",
+        "pool_cleanup_jobs": "0",
+        "io_calls": "0",
+        "io_occupied_running_slots": "0",
+        "io_queued_calls": "0",
+        "io_staged_bytes": "0",
+        "io_result_bytes": "0",
+        "io_buffers": "0",
+        "io_streams": "0"
+      },
+      "quarantinedConnections": 0,
+      "cleanShutdown": true
+    },
+    {
+      "installation": 2,
+      "originalResult": "sha256:3293ea12c899cfce8c3ff190b01c04ec03bf8d19c1d5bbe5e1694e93022f7c07",
+      "publication": "publication:sha256:51fe92dbe58d638c92cbf42e43154f2a96d6b9980bec2e2983845c3d27bfd9ce",
+      "permittedContacts": 1,
+      "alternateContacts": 0,
+      "calls": [
+        {
+          "case": "missing",
+          "exitCode": 4,
+          "result": null
+        },
+        {
+          "case": "queued-reads",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "timed reader kept interrupt, both bytes read, both readers closed"
+            }
+          ]
+        },
+        {
+          "case": "revoked",
+          "exitCode": 4,
+          "result": null
+        }
+      ],
+      "peerEvents": [
+        "connected",
+        "queue-open",
+        "queue-timeout",
+        "queue-pair",
+        "queue-close",
+        "queue-fin"
+      ],
+      "consumption": {
+        "blobReadBytes": "0",
+        "blobWriteBytes": "0",
+        "childCalls": 0,
+        "cpuFuel": "7401109",
+        "effectCount": 0,
+        "logBytes": "0",
+        "outboundRequests": 1,
+        "peakMemoryBytes": "9746010",
+        "stateReadBytes": "0",
+        "stateWriteBytes": "0",
+        "wallTimeMicros": "426849"
+      },
+      "committedStreamOperations": [
+        "connect",
+        "write",
+        "write",
+        "read",
+        "write",
+        "read",
+        "read",
+        "write",
+        "shutdown",
+        "close"
+      ],
+      "readAttemptSequences": [
+        "60",
+        "192",
+        "280",
+        "331"
+      ],
+      "readOutcomes": [
+        {
+          "sequence": "154",
+          "attemptSequence": "60",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "240",
+          "attemptSequence": "192",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "283",
+          "attemptSequence": "280",
+          "result": "AUDIT_OPERATION_RESULT_COMMITTED",
+          "reason": "committed"
+        },
+        {
+          "sequence": "405",
+          "attemptSequence": "331",
+          "result": "AUDIT_OPERATION_RESULT_UNKNOWN",
+          "reason": "mutation-uncertain"
+        }
+      ],
+      "idleCounters": {
+        "broker_sessions": "0",
+        "broker_handles": "0",
+        "broker_calls": "0",
+        "broker_results": "0",
+        "broker_buffer_bytes": "0",
+        "pool_active_connections": "0",
+        "pool_connecting_connections": "0",
+        "pool_pending_requests": "0",
+        "pool_running_requests": "0",
+        "pool_workers": "0",
+        "pool_cleanup_jobs": "0",
+        "io_calls": "0",
+        "io_occupied_running_slots": "0",
+        "io_queued_calls": "0",
+        "io_staged_bytes": "0",
+        "io_result_bytes": "0",
+        "io_buffers": "0",
+        "io_streams": "0"
+      },
+      "quarantinedConnections": 0,
+      "cleanShutdown": true
+    }
+  ]
+}

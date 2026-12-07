@@ -378,6 +378,7 @@ class Compiler:
                 standard_socket = {"profile": "java-net-socket-tcp-v1", "transport": "tcp",
                     "interface": "latent:network/streams@0.1.0", "maximumTransferBytes": 16384,
                     "simultaneousOperationsPerSocket": 2, "operationsPerDirection": 1, "implicitGrant": False,
+                    "streamContention": "activation-owned-monitor", "readTimeoutIncludesContention": True,
                     "stringHostConstructor": "publication-scoped-endpoint", "resolvedSocketAddress": "numeric-ipv4"}
                 named_socket = "latent:network-named-ipv4/addresses@0.1.0" in declared["imports"]
                 if named_socket:

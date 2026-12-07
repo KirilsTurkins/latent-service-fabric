@@ -637,10 +637,20 @@ binary InputStream and OutputStream operations, bounded partial transfers,
 read timeouts, EOF, half-close and close. A read deadline raises
 `SocketTimeoutException` with its transferred-byte count. A refusal reports the
 confirmed prefix and whether earlier operations may have reached the peer.
-A socket permits one read and one write at the same time, with one operation
-per direction and a 16 KiB transfer window. The socket retains both canonical
-borrows until their own calls settle. A competing operation in the same
-direction or a consuming close while a borrow is live raises a socket error.
+A socket permits one read and one write at the same time in 16 KiB windows.
+A caller sharing a stream with another reader or writer waits on the socket
+monitor before borrowing the connection. A queued reader's `SO_TIMEOUT`
+includes its wait behind the first reader. Its platform thread retains its
+interrupt status. Closing wakes queued callers, shuts down any active I/O and
+waits for the original borrow to return before consuming the connection.
+
+Stock JDK 25 and two signed installations timed out a second reader while the
+first still owned its read. The first then received its byte, a second pair
+received two distinct bytes, and closing woke both the active reader and the
+last queued reader. Each installation recorded three committed reads and one
+interrupted read, then released its cell and connection.
+[Stock and signed concurrent read results](../testing/evidence/java-socket-contended-reads-2026-12-07.json)
+
 DNS and TLS have separate qualification requirements.
 
 Twelve fresh nodes ran the same signed component through an allowed exchange,
