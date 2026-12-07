@@ -24,30 +24,35 @@ function admitWrite(stream, chunk, encoding) {
       size(chunk, encoding) > maximumBytes - stream.writableLength) exhausted();
 }
 
-export class Transform extends Stream.Transform {
-  constructor(options) {
-    if (options?.objectMode || options?.readableObjectMode || options?.writableObjectMode)
-      throw new TypeError('Node transform profile requires byte streams');
-    super(options);
-    byteStreams.add(this);
-  }
-  write(chunk, ...rest) {
-    admitWrite(this, chunk, rest[0]);
-    return super.write(chunk, ...rest);
-  }
-  end(chunk, ...rest) {
-    if (chunk != null && typeof chunk !== 'function') admitWrite(this, chunk, rest[0]);
-    return super.end(chunk, ...rest);
-  }
-  push(chunk, encoding) {
-    if (chunk != null && !this.destroyed) {
-      const bytes = size(chunk, encoding);
-      if (bytes > maximumBytes - this.readableLength ||
-          (bytes > 0 && this._readableState.buffer.length >= maximumRecords)) exhausted();
+function boundedBytes(Base) {
+  return class extends Base {
+    constructor(options) {
+      if (options?.objectMode || options?.readableObjectMode || options?.writableObjectMode)
+        throw new TypeError('Node transform profile requires byte streams');
+      super(options);
+      byteStreams.add(this);
     }
-    return super.push(chunk, encoding);
-  }
+    write(chunk, ...rest) {
+      admitWrite(this, chunk, rest[0]);
+      return super.write(chunk, ...rest);
+    }
+    end(chunk, ...rest) {
+      if (chunk != null && typeof chunk !== 'function') admitWrite(this, chunk, rest[0]);
+      return super.end(chunk, ...rest);
+    }
+    push(chunk, encoding) {
+      if (chunk != null && !this.destroyed) {
+        const bytes = size(chunk, encoding);
+        if (bytes > maximumBytes - this.readableLength ||
+            (bytes > 0 && this._readableState.buffer.length >= maximumRecords)) exhausted();
+      }
+      return super.push(chunk, encoding);
+    }
+  };
 }
+
+export class Transform extends boundedBytes(Stream.Transform) {}
+export class Duplex extends boundedBytes(Stream.Duplex) {}
 
 export class PassThrough extends Transform {
   _transform(chunk, encoding, done) {

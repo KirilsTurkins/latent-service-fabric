@@ -255,14 +255,15 @@ class Commands:
         self.max_retained_bytes = max_retained_bytes
         (output / "logs").mkdir()
 
-    def run(self, stage: str, *command: str, max_output_bytes=4 * 1024 * 1024) -> bytes:
+    def run(self, stage: str, *command: str, max_output_bytes=4 * 1024 * 1024, cwd: Path | None = None) -> bytes:
         if type(max_output_bytes) is not int or not 0 < max_output_bytes <= MAX_SOURCE_LISTING_BYTES:
             raise ValueError("invalid standalone command output limit")
         timeout = min(self.command_seconds, self.deadline - time.monotonic())
         if timeout <= 0:
             raise ValueError("standalone build deadline exceeded")
         start = time.monotonic()
-        result = run_bounded_result([str(part) for part in command], cwd=self.root, env=self.environment,
+        result = run_bounded_result([str(part) for part in command], cwd=self.root if cwd is None else cwd,
+                                    env=self.environment,
                                     timeout_seconds=timeout, max_output_bytes=max_output_bytes)
         self.retained += len(result.stdout) + len(result.stderr)
         if self.retained > self.max_retained_bytes:

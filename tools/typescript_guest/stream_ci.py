@@ -8,7 +8,11 @@ import subprocess
 SOCKET_PATHS = (
     '.github/workflows/typescript-guest.yml',
     'tools/typescript_guest/stream_ci.py',
-    'tools/typescript_guest/node_net*.mjs',
+    'tools/typescript_guest/node_net*.mjs', 'tools/typescript_guest/node_tls.mjs',
+    'tools/typescript_guest/tls_profile.py', 'tools/qualify_typescript_guest_tls.py',
+    'tools/guest_tls*.py', 'tools/fixtures/typescript-standard-tls/**', 'sdk/guest-tls/**',
+    'sdk/typescript-guest/runtime/tls.d.ts', 'sdk/typescript-guest/templates/tls-client.ts',
+    'sdk/c-guest/ports/mbedtls/configure.cmake',
     'tools/qualify_stream_reachability.py', 'tools/sdk_resolution_cost.py', 'tools/sdk_network_residency.py',
     'tools/stream_reachability_*.py',
     'tools/qualify_typescript_socket_pipes.py',

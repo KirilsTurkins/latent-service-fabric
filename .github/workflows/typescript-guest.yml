@@ -17,6 +17,11 @@ on:
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
+      - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/guest_tls*.py'
+      - 'tools/fixtures/typescript-standard-tls/**'
+      - 'sdk/guest-tls/**'
+      - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
@@ -166,6 +171,11 @@ on:
       - 'tools/typescript_guest/**'
       - 'tools/qualify_typescript_nodemailer_streams.py'
       - 'tools/qualify_typescript_socket_pipes.py'
+      - 'tools/qualify_typescript_guest_tls.py'
+      - 'tools/guest_tls*.py'
+      - 'tools/fixtures/typescript-standard-tls/**'
+      - 'sdk/guest-tls/**'
+      - 'sdk/c-guest/ports/mbedtls/configure.cmake'
       - 'tools/qualify_stream_reachability.py'
       - 'tools/sdk_resolution_cost.py'
       - 'tools/sdk_network_residency.py'
@@ -789,7 +799,7 @@ jobs:
           cargo build --locked -p latent-policy --example capsule_authoring
           cargo build --locked -p latent-packaging --example capsule_contracts --example package
           install -d -m 700 "$RUNNER_TEMP/stream-native"
-          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/capsule_authoring "$RUNNER_TEMP/stream-native/"
+          install -m 755 target/debug/latent target/debug/latentd target/debug/examples/{capsule_authoring,capsule_contracts,package} "$RUNNER_TEMP/stream-native/"
       - name: Resolve, capture and build the ordinary published client
         run: |
           work="$RUNNER_TEMP"
@@ -804,6 +814,17 @@ jobs:
           python3 tools/typescript_capsule.py build "$app" --tools "$work/frontend" --output "$work/artifact" --repository "https://github.com/$GITHUB_REPOSITORY" --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json"
       - name: Exercise the grant, live drain, normal restart and revocation on two controlled peers
         run: python3 tools/qualify_stream_reachability.py --artifact "$RUNNER_TEMP/artifact" --cli "$RUNNER_TEMP/stream-native/latent" --node "$RUNNER_TEMP/stream-native/latentd" --signer "$RUNNER_TEMP/stream-native/capsule_authoring" --output "$RUNNER_TEMP/result" --drain-provider --resolution "$RUNNER_TEMP/npm-resolution.json"
+      - name: Compare stock Node and signed TLS clients on a controlled STARTTLS peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP"
+          python3 tools/install_guest_bindgen.py "$work/tls-bindgen"
+          python3 -B tools/qualify_typescript_guest_tls.py --output "$work/tls" \
+            --native "$work/stream-native" --node "$(command -v node)" --tools "$work/frontend" \
+            --runtime-engine "$work/engine/engine.wasm" --runtime-engine-receipt "$work/engine/engine-input.json" \
+            --runtime-splicer "$work/splicer/splicer" --runtime-splicer-receipt "$work/splicer/splicer-input.json" \
+            --prepare-with-bindgen "$work/tls-bindgen/wit-bindgen"
       - name: Retain the public guest results and compiler inputs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -811,6 +832,9 @@ jobs:
           name: signed-stream-reachability-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             ${{ runner.temp }}/result/*.json
+            ${{ runner.temp }}/tls/authoring/typescript-tls-selection.json
+            ${{ runner.temp }}/tls/node/result.json
+            ${{ runner.temp }}/tls/node/case-*.json
             ${{ runner.temp }}/artifact/BUILD-COMPLETE.json
             ${{ runner.temp }}/artifact/build-observation.json
             ${{ runner.temp }}/artifact/application-dependencies.json

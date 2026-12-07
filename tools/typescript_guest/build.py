@@ -102,6 +102,7 @@ def runtime_package_sources(original: dict[str, bytes], selected: dict,
 
 def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path | None, repository: str, *, tools: Path,
           runtime_engine: Path | None = None, runtime_engine_receipt: Path | None = None,
+          guest_tls_tools: Path | None = None,
           runtime_splicer: Path | None = None, runtime_splicer_receipt: Path | None = None,
           _deadline: float | None = None):
     if _deadline is not None and (type(_deadline) not in (int, float) or not math.isfinite(_deadline)
@@ -123,7 +124,17 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
         files = observed.files
         project, lock, pins = validate(files)
         source_inputs = inventory(files)
-        recipe_files = {name: read_file(ROOT / name) for name in RECIPE}
+        guest_tls = None
+        extra_recipe = ()
+        if 'guestTls' in project:
+            from tools.typescript_guest import tls_profile
+            if guest_tls_tools is None:
+                raise ValueError('selected TypeScript TLS project requires --guest-tls-tools')
+            guest_tls = (checked_path(guest_tls_tools), files[tls_profile.CA_PATH])
+            extra_recipe = tls_profile.RECIPE
+        elif guest_tls_tools is not None:
+            raise ValueError('TLS tools require a selected TypeScript TLS project')
+        recipe_files = {name: read_file(ROOT / name) for name in (*RECIPE, *extra_recipe)}
         recipe = inventory(recipe_files)
         (output / "source-inputs.json").write_bytes(source_inputs)
         (output / "recipe-inputs.json").write_bytes(recipe)
@@ -166,6 +177,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             recipe = guest_compatibility_build.capture_host_recipe(output, recipe_files, recipe, surface)
             stage = "compiler-inputs"
             options = {'isolated_workspace': temporary if closure is not None else None}
+            if guest_tls:
+                options['guest_tls_tools'] = guest_tls[0]
             if runtime_profile in runtime.NATIVE_PROFILES:
                 options.update(isolated_workspace=temporary, runtime_profile=runtime_profile,
                                engine=runtime_engine, engine_receipt=runtime_engine_receipt)
@@ -186,7 +199,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
             if compiler.isolation is not None:
                 write_json(output / "compiler-containment.json", compiler.isolation.receipt)
             stage = "compile"
-            component_path, generated = compiler.compile(work, project["world"], temporary / "compiled", application_modules=application_modules)
+            component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
+                application_modules=application_modules, **({'guest_tls': guest_tls} if guest_tls else {}))
             package_project = project
             package_sources = files
             runtime_assets = ()
@@ -212,6 +226,13 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                   'application/vnd.latent.typescript.runtime-selection.v1+json'),)
                 raw = read_file(output/'typescript-runtime-selection.json', 65536)
                 runtime_materials.append({'name': 'typescript-runtime-selection', 'digest': digest(raw), 'size': len(raw)})
+            if guest_tls:
+                for name, media in (('typescript-tls-selection.json', 'application/json'),
+                                    ('mbedtls-LICENSE.txt', 'application/octet-stream')):
+                    raw = read_file(temporary / 'compiled' / name, 262144)
+                    (output / name).write_bytes(raw)
+                    runtime_assets += ((name, 'asset', media),)
+                    runtime_materials.append({'name': name, 'digest': digest(raw), 'size': len(raw)})
             component = read_file(component_path, 64 * 1024 * 1024)
             (output / "component.wasm").write_bytes(component)
             (output / "generated-bindings.js").write_bytes(read_file(temporary / "compiled/generated-bindings.js", 8 * 1024 * 1024))
