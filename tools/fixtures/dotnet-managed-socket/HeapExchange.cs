@@ -20,23 +20,25 @@ public static class HeapExchange
         using var stream = tcp.GetStream();
         var frame = new byte[25];
         Observe(stream, frame, 'B');
-        int checksum = HoldUntilReply(stream, frame, length);
+        int checksum = HoldUntilReply(stream, frame, length, out var observed);
         Observe(stream, frame, 'F');
+        if (length != 0 && observed.TryGetTarget(out _))
+            throw new InvalidOperationException("The finished worker retained its capture");
         if (stream.ReadByte() != 'A' || checksum != (length == 0 ? 0 : 2080))
             throw new InvalidDataException("Managed capture changed");
         return length == 0 ? "empty task capture released" : "262144-byte task capture released";
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int HoldUntilReply(NetworkStream stream, byte[] frame, int length)
+    private static int HoldUntilReply(NetworkStream stream, byte[] frame, int length, out WeakReference<byte[]> observed)
     {
-        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<WeakReference<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var worker = Task.Run(async () => {
             var bytes = new byte[length];
             for (int i = 0; i < bytes.Length; i += 4096)
                 bytes[i] = checked((byte)(i / 4096 + 1));
-            ready.SetResult(true);
+            ready.SetResult(new WeakReference<byte[]>(bytes));
             await release.Task.ConfigureAwait(false);
             int sum = 0;
             for (int i = 0; i < bytes.Length; i += 4096)
@@ -45,7 +47,7 @@ public static class HeapExchange
             return sum;
         });
         try {
-            ready.Task.WaitAsync(Limit).GetAwaiter().GetResult();
+            observed = ready.Task.WaitAsync(Limit).GetAwaiter().GetResult();
             if (worker.IsCompleted) throw new InvalidOperationException("Capture was not parked");
             Observe(stream, frame, 'H');
             if (stream.ReadByte() != 'P') throw new IOException("Missing peer release");

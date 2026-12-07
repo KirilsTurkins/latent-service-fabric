@@ -320,6 +320,24 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 rows[-1]['peer'] = peer_result
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION, *managed_socket.HEAP_CAPTURES):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
+            if managed and label == 'heap-held':
+                limit = 2 * 1024 * 1024
+                limited = call(client, target, 'greeting', 'greet', [argument], 'mailkit-heap-limited', memory=limit)
+                write_json(output / 'heap-limited-invocation.json', limited)
+                response = limited['response']
+                spent = response['data']['consumption']
+                require(limited['processReaped'] and limited['exitCode'] == 4 and response['outcomeKnown']
+                        and response['error']['code'] == 'resource-exhausted'
+                        and int(spent['peakMemoryBytes']) <= limit and int(spent['outboundRequests']) == 0
+                        and not select.select(peers, [], [], 0)[0], 'managed-heap-lower-original-memory')
+                retired = usage(client, target, idle=True)['nodeUsage']
+                require(not retired['unavailable'] and int(retired['counters']['stream_owners']) == 0
+                        and int(retired['streamQuarantinedConnections']) == 0, 'managed-heap-lower-memory-retirement')
+                memory_refusal = {'requestedBytes': limit, 'deploymentBytes': target['budget']['memoryBytes'],
+                                  'error': response['error']['code'], 'consumption': spent, 'peerContacts': 0,
+                                  'streamOwnersAfter': 0, 'quarantinedAfter': 0}
+                if secondary is not None:
+                    secondary.run(peers, 'after-original-heap-refusal', 'fresh')
             if secondary is not None and label == 'context':
                 secondary.run(peers, 'after-original-callback', 'parallel')
                 secondary.run(peers, 'trap-before-fresh-mail', 'trap')
@@ -341,7 +359,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
     if foreign is not None:
         result['foreignRecovery'] = foreign
     if managed:
-        result.update(missingActivationGrant='permission-denied', runtimeProfile=MANAGED_SOCKET_PROFILE,
+        result.update(missingActivationGrant='permission-denied', memoryRefusal=memory_refusal, runtimeProfile=MANAGED_SOCKET_PROFILE,
                       surface=sorted(declarations))
     return result
 
