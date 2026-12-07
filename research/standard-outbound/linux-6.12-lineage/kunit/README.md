@@ -12,6 +12,7 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 | `virtio_xmit_releases_tracked_frame` (Q35) | One interface sends a charged fast-clone SKB and data head. The second interface receives the original payload. Both charges retire at their allocator free hooks after the virtio transmit descriptor completes. |
 | `packet_list_releases_full_and_partial_bulk` | Linux frees a 17-packet list in two slab batches. The observer retains each generation across the allocator call and discharges both packet headers and data heads. |
 | `napi_cache_retains_header_until_slab_bulk_free` | A real NAPI poll consumes a tracked packet. Its head is freed immediately. The header stays charged in the per-CPU cache until Linux returns the upper half to the slab allocator. |
+| Two `fragment_page_outlives_*` cases | Two independent SKBs use different fragments of one page. A clone shares the first fragment. The page stays charged until both the packet data and the fragment cache have dropped their references. Both possible last owners run through the upstream page allocator. |
 
 The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free hook captures the generation before the allocator releases storage. The completion hook uses that copied token. Unregistered sockets and buffers never enter the table. The test owns its loopback network and uses conservative per-kind charge sizes.
 
@@ -42,7 +43,7 @@ qemu-system-x86_64 -machine q35,accel=tcg -nodefaults -m 1024 \
   -device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57
 ```
 
-The serial console reports eight cases. The Q35-specific case requires the Intel Q35 host bridge, a bound modern virtio-net PCI function and delivery of the test payload on the second interface.
+The serial console reports ten cases. The Q35-specific case requires the Intel Q35 host bridge, a bound modern virtio-net PCI function and delivery of the test payload on the second interface.
 
 ## Rebuild from source
 
@@ -59,4 +60,4 @@ Use `--machine q35` and a fresh output directory to build the Q35 image.
 
 The builder checks the archive length and SHA-256 against the existing release manifest before extraction. It writes the bootable archive and keeps the full build and source under the output directory. Hosted runs also retain the exact upstream archive alongside the bootable artifact.
 
-The suite tracks the socket, SKB and TIME_WAIT lifetimes above. Protected image identity, production socket-factory provisioning, independent receive buffers and resolver allocations have separate qualification paths under #738 and #739.
+The suite tracks the socket, SKB and TIME_WAIT lifetimes above. Protected image identity, production socket-factory provisioning, device receive-ring provisioning and resolver allocations have separate qualification paths under #738 and #739.
