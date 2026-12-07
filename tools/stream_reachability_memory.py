@@ -9,10 +9,10 @@ from tools.stream_reachability_drain import node_usage
 
 # These live byte and handle counters belong to the installed node's existing ledgers.
 # The operating system independently observes resident and shared memory.
-COUNTERS = ("stream_owners", "stream_connections", "stream_pending_operations",
-            "stream_retained_chunks", "stream_maintenance_owners", "io_buffers",
-            "io_metadata_bytes", "io_staged_bytes", "io_result_bytes",
-            "broker_buffer_bytes", "broker_metadata_bytes", "pool_metadata_bytes")
+STREAM_OWNERS = ("stream_owners", "stream_connections", "stream_pending_operations", "stream_retained_chunks")
+IO_CAPACITY = ("io_buffers", "io_metadata_bytes", "io_staged_bytes", "broker_buffer_bytes")
+COUNTERS = (*STREAM_OWNERS, *IO_CAPACITY, "stream_maintenance_owners", "io_result_bytes",
+            "broker_metadata_bytes", "pool_metadata_bytes")
 
 
 def stream_state(usage, expected):
@@ -20,7 +20,9 @@ def stream_state(usage, expected):
     counters = usage["counters"]
     return (int(usage["streamWaitingReads"]) == expected
             and int(usage["streamQuarantinedConnections"]) == 0
-            and all(int(counters[key]) == expected for key in COUNTERS[:3]))
+            and all(int(counters[key]) == expected for key in STREAM_OWNERS)
+            and all((int(counters[key]) > 0) == bool(expected) for key in IO_CAPACITY)
+            and all(int(counters[key]) >= 0 for key in IO_CAPACITY))
 
 
 def observe(probe, client, target, phase, expected):

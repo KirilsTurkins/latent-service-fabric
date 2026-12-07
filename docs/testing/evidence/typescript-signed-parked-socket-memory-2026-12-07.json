@@ -1,0 +1,468 @@
+{
+  "date": "2026-12-07",
+  "qualificationSource": "6b4382ffad34fd1e59c7efce1f1972c74b0cc1ee",
+  "command": "tools/qualify_stream_reachability.py --drain-provider",
+  "package": "is-port-reachable@4.0.0",
+  "buildMaterials": {
+    "component.wasm": {
+      "sha256": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+      "size": 12537717
+    },
+    "build-observation.json": {
+      "sha256": "sha256:505c43bcf630bc37d1b641115f183555721b4d74ebda6177c7ccfe1e32f4b20a",
+      "size": 4843
+    },
+    "compiler-inputs.json": {
+      "sha256": "sha256:bbf97e373d93a6e4157611212c93d60e572f6fdc53505fbe478d156f9cb50e30",
+      "size": 1181358
+    },
+    "bundle-selected-inputs.json": {
+      "sha256": "sha256:5dab08dc07b3dc29c56dd84657556e9df483ef955e48d0b3efa8e77fdb926d44",
+      "size": 5794
+    },
+    "BUILD-COMPLETE.json": {
+      "sha256": "sha256:39f229bbea9270ab3a046b0d12354abb173e08b6556be10b0318b37d7bb5605c",
+      "size": 3041
+    }
+  },
+  "projectSource": "70b5ff4d4148d22c85f2c4236598d76b277de395f97a1a1d4517e9b799725f7f",
+  "selectedNpmSource": {
+    "path": "dependencies/npm/node_modules/is-port-reachable/index.js",
+    "digest": "sha256:f1fa49fa502c39c23001e3bfe0dcc3341e0a3e437fd11b8401a7070da6933854",
+    "size": 598
+  },
+  "installations": [
+    {
+      "nativeBinaries": {
+        "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+        "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+        "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+      },
+      "qualification": {
+        "sha256": "sha256:f5b285301905aa40bc4a44440b30f7f54bb06912208208807dca2d837485c4cb",
+        "size": 13836
+      },
+      "resourceSnapshot": {
+        "sha256": "sha256:7dfb8aef4c53309b916c44bc80abe81529ba51ffe34172abe6c14a1586adf66d",
+        "size": 5495
+      },
+      "checkpoints": [
+        {
+          "phase": "before-first-call",
+          "rootRssBytes": 103682048,
+          "rootHighWaterRssBytes": 110157824,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 103682048,
+              "pssBytes": 101557248,
+              "sharedCleanBytes": 2572288,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 76500992,
+              "privateDirtyBytes": 24608768
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 217432
+          }
+        },
+        {
+          "phase": "after-first-calls",
+          "rootRssBytes": 463446016,
+          "rootHighWaterRssBytes": 484130816,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 463446016,
+              "pssBytes": 461258752,
+              "sharedCleanBytes": 2621440,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89591808,
+              "privateDirtyBytes": 371232768
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 226456
+          }
+        },
+        {
+          "phase": "parked",
+          "rootRssBytes": 467021824,
+          "rootHighWaterRssBytes": 484130816,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 467021824,
+              "pssBytes": 464797696,
+              "sharedCleanBytes": 2621440,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89591808,
+              "privateDirtyBytes": 374808576
+            }
+          },
+          "threads": 8,
+          "waitingReads": 1,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 1,
+            "stream_connections": 1,
+            "stream_pending_operations": 1,
+            "stream_retained_chunks": 1,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 2,
+            "io_metadata_bytes": 6144,
+            "io_staged_bytes": 32768,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 16512,
+            "broker_metadata_bytes": 156064,
+            "pool_metadata_bytes": 350360
+          }
+        },
+        {
+          "phase": "retired",
+          "rootRssBytes": 463486976,
+          "rootHighWaterRssBytes": 484130816,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 463486976,
+              "pssBytes": 461337600,
+              "sharedCleanBytes": 2621440,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89591808,
+              "privateDirtyBytes": 371273728
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 226456
+          }
+        }
+      ],
+      "coldInvocation": {
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "35917731"
+        }
+      },
+      "parkedInvocation": {
+        "activation": "stream-memory-parked",
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "peerContacts": 1,
+        "reachable": true,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "863503"
+        }
+      },
+      "postRestart": {
+        "reachable": true,
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "34139781"
+        }
+      },
+      "cleanShutdown": true
+    },
+    {
+      "nativeBinaries": {
+        "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+        "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+        "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+      },
+      "qualification": {
+        "sha256": "sha256:a1b8eaca895bdc177f5727001f65886504de1e9a1fdfe70c43f1d9f1b6d4ae4f",
+        "size": 13836
+      },
+      "resourceSnapshot": {
+        "sha256": "sha256:4fc198023e86bdc9419125f45ed0f9f12225a5d9651bc7a346b9da567e702f9b",
+        "size": 5495
+      },
+      "checkpoints": [
+        {
+          "phase": "before-first-call",
+          "rootRssBytes": 103985152,
+          "rootHighWaterRssBytes": 110342144,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 103985152,
+              "pssBytes": 101863424,
+              "sharedCleanBytes": 2465792,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 76894208,
+              "privateDirtyBytes": 24625152
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 217432
+          }
+        },
+        {
+          "phase": "after-first-calls",
+          "rootRssBytes": 462049280,
+          "rootHighWaterRssBytes": 483016704,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 462049280,
+              "pssBytes": 459907072,
+              "sharedCleanBytes": 2486272,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89665536,
+              "privateDirtyBytes": 369897472
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 226456
+          }
+        },
+        {
+          "phase": "parked",
+          "rootRssBytes": 465633280,
+          "rootHighWaterRssBytes": 483016704,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 465633280,
+              "pssBytes": 463460352,
+              "sharedCleanBytes": 2486272,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89665536,
+              "privateDirtyBytes": 373481472
+            }
+          },
+          "threads": 8,
+          "waitingReads": 1,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 1,
+            "stream_connections": 1,
+            "stream_pending_operations": 1,
+            "stream_retained_chunks": 1,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 2,
+            "io_metadata_bytes": 6144,
+            "io_staged_bytes": 32768,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 16512,
+            "broker_metadata_bytes": 156064,
+            "pool_metadata_bytes": 350360
+          }
+        },
+        {
+          "phase": "retired",
+          "rootRssBytes": 462106624,
+          "rootHighWaterRssBytes": 483016704,
+          "rootRollup": {
+            "bytes": {
+              "rssBytes": 462106624,
+              "pssBytes": 459964416,
+              "sharedCleanBytes": 2486272,
+              "sharedDirtyBytes": 0,
+              "privateCleanBytes": 89665536,
+              "privateDirtyBytes": 369954816
+            }
+          },
+          "threads": 8,
+          "waitingReads": 0,
+          "quarantined": 0,
+          "counters": {
+            "stream_owners": 0,
+            "stream_connections": 0,
+            "stream_pending_operations": 0,
+            "stream_retained_chunks": 0,
+            "stream_maintenance_owners": 1,
+            "io_buffers": 0,
+            "io_metadata_bytes": 0,
+            "io_staged_bytes": 0,
+            "io_result_bytes": 0,
+            "broker_buffer_bytes": 0,
+            "broker_metadata_bytes": 51232,
+            "pool_metadata_bytes": 226456
+          }
+        }
+      ],
+      "coldInvocation": {
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "34754264"
+        }
+      },
+      "parkedInvocation": {
+        "activation": "stream-memory-parked",
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "peerContacts": 1,
+        "reachable": true,
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "929906"
+        }
+      },
+      "postRestart": {
+        "reachable": true,
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "39700390"
+        }
+      },
+      "cleanShutdown": true
+    }
+  ],
+  "unavailable": [
+    "SpiderMonkey allocator and GC heap breakdown",
+    "native allocator retention"
+  ]
+}
