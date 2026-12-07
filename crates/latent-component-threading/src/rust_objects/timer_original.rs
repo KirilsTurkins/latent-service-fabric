@@ -122,8 +122,10 @@ fn verify_timer_original(input: &[u8]) -> Result<TimerOriginal, &'static str> {
     let idle_create = source_role_index(IDLE_WORKER.source.nodes, CREATE)?;
     if size == IDLE_WORKER.source.nodes[idle_create].size {
         verify_registration::<1459, { 6579 + ROOTS }>(input, &module, &IDLE_WORKER)
+            .map(|(receipt, _)| receipt)
     } else {
         verify_registration::<1447, { 6492 + ROOTS }>(input, &module, &ORIGINAL)
+            .map(|(receipt, _)| receipt)
     }
 }
 
@@ -131,7 +133,7 @@ fn verify_registration<const NODES: usize, const QUEUE: usize>(
     input: &[u8],
     module: &Original<'_>,
     catalogue: &TimerCatalogue,
-) -> Result<TimerOriginal, &'static str> {
+) -> Result<(TimerOriginal, [u32; NODES]), &'static str> {
     let source = &catalogue.source;
     let bindings = bind_catalogue::<NODES, QUEUE>(input, module, source, ROOTS)?;
     let constructor = source_role_index(source.nodes, catalogue.registration_owner)?;
@@ -168,17 +170,76 @@ fn verify_registration<const NODES: usize, const QUEUE: usize>(
                 && site[2].kind == 0
                 && matches!(site[2].target, Target::Definition(id) if id as usize == register)
         });
-        if !feeds_register {
+        if feeds_register {
+            only_constructor_registers(module, bindings[constructor], bindings[register])?;
+        } else {
             return Err("rust-timer-original-root-registration");
         }
     }
-    Ok(TimerOriginal {
-        origin_head: catalogue.origin_head,
-        origin_recipe: catalogue.origin_recipe,
-        body_digest: catalogue.body_digest,
-        progress,
-        release,
-    })
+    Ok((
+        TimerOriginal {
+            origin_head: catalogue.origin_head,
+            origin_recipe: catalogue.origin_recipe,
+            body_digest: catalogue.body_digest,
+            progress,
+            release,
+        },
+        bindings,
+    ))
+}
+
+pub(super) fn idle_bindings(
+    input: &[u8],
+    module: &Original<'_>,
+) -> Result<[u32; 1459], &'static str> {
+    verify_registration::<1459, { 6579 + ROOTS }>(input, module, &IDLE_WORKER)
+        .map(|(_, bindings)| bindings)
+}
+
+fn only_constructor_registers(
+    module: &Original<'_>,
+    constructor: u32,
+    registrar: u32,
+) -> Result<(), &'static str> {
+    use wasmparser::{BinaryReader, FunctionBody, Operator};
+
+    if module.table.contains(&registrar)
+        || module
+            .exports
+            .iter()
+            .any(|entry| entry.kind == 0 && entry.index == registrar)
+    {
+        return Err("rust-timer-original-private-registrar");
+    }
+    let mut calls = 0;
+    for (index, body) in module.bodies.iter().enumerate() {
+        let caller = (module.imports.len() + index) as u32;
+        let function = FunctionBody::new(BinaryReader::new(body, 0));
+        let mut reader = function
+            .get_operators_reader()
+            .map_err(|_| "rust-timer-registrar-operators")?;
+        while !reader.eof() {
+            match reader.read().map_err(|_| "rust-timer-registrar-operator")? {
+                Operator::Call { function_index }
+                    if function_index == registrar && caller == constructor =>
+                {
+                    calls += 1;
+                }
+                Operator::Call { function_index }
+                | Operator::ReturnCall { function_index }
+                | Operator::RefFunc { function_index }
+                    if function_index == registrar =>
+                {
+                    return Err("rust-timer-original-registrar-caller");
+                }
+                _ => {}
+            }
+        }
+    }
+    if calls != 1 {
+        return Err("rust-timer-original-registrar-count");
+    }
+    Ok(())
 }
 
 fn source_digest(core: &[u8]) -> String {
@@ -263,6 +324,14 @@ mod tests {
                 (1228, 1234)
             );
             assert_ne!(proof.progress.slot, proof.release.slot);
+            let (derived, receipt) =
+                crate::rust_component::derive_rust_public_core(&original).unwrap();
+            assert!(derived.starts_with(b"\0asm"));
+            assert_eq!(
+                receipt.catalogue_body_digest,
+                idle_timer_catalogue::BODY_DIGEST
+            );
+            assert!(receipt.private_callbacks_isolated);
         }
     }
 
