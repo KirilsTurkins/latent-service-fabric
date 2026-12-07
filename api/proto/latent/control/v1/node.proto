@@ -272,6 +272,18 @@ message ActivationDiagnostic {
   optional uint64 fixed_bytes = 8;
   optional uint64 lifting_fuel = 9;
   optional uint64 lift_multiplier = 10;
+  // Present for a measured retirement refusal on the original activation.
+  RuntimeOwnerCounts outstanding_owners = 11;
+}
+
+message RuntimeOwnerCounts {
+  uint32 tasks = 1; // Includes managed idle workers charged to this bucket.
+  uint32 executors = 2;
+  uint32 queued_work = 3;
+  uint32 waits = 4;
+  uint32 timers = 5;
+  uint32 results = 6;
+  uint32 native = 7; // Excess native owners when physical stacks retire separately.
 }
 
 // Privileged host observation after actual captured-intent insertion. It is

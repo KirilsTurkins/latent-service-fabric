@@ -20,7 +20,30 @@ internal static class ProfileVectors
     internal static void Run()
     {
         {
-            var value = new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(3), new Profile.DiagnosticReason(1), null, null, null, null, null, null, null);
+            var value = new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(7), new Profile.DiagnosticReason(27), null, null, 0UL, 9UL, null, null, null, new Profile.RuntimeOwnerCounts(2U, 1U, 1U, 2U, 1U, 1U, 1U));
+            Check(value.SchemaVersion == 1U, "diagnostic-original-outstanding-runtime-owners.schema_version");
+            Check(value.Stage.Value == 7, "diagnostic-original-outstanding-runtime-owners.stage");
+            Check(value.Reason.Value == 27, "diagnostic-original-outstanding-runtime-owners.reason");
+            Check(!(value.Profile is not null), "diagnostic-original-outstanding-runtime-owners.profile.presence");
+            Check(!(value.ProfileDigest is not null), "diagnostic-original-outstanding-runtime-owners.profile_digest.presence");
+            Check(value.ConfiguredBound is not null, "diagnostic-original-outstanding-runtime-owners.configured_bound.presence");
+            Check(value.ConfiguredBound!.Value == 0UL, "diagnostic-original-outstanding-runtime-owners.configured_bound");
+            Check(value.CalculatedRequirement is not null, "diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence");
+            Check(value.CalculatedRequirement!.Value == 9UL, "diagnostic-original-outstanding-runtime-owners.calculated_requirement");
+            Check(!(value.FixedBytes is not null), "diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence");
+            Check(!(value.LiftingFuel is not null), "diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence");
+            Check(!(value.LiftMultiplier is not null), "diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence");
+            Check(value.OutstandingOwners is not null, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence");
+            Check(value.OutstandingOwners!.Tasks == 2U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks");
+            Check(value.OutstandingOwners!.Executors == 1U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors");
+            Check(value.OutstandingOwners!.QueuedWork == 1U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work");
+            Check(value.OutstandingOwners!.Waits == 2U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits");
+            Check(value.OutstandingOwners!.Timers == 1U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers");
+            Check(value.OutstandingOwners!.Results == 1U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results");
+            Check(value.OutstandingOwners!.Native == 1U, "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
+        }
+        {
+            var value = new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(3), new Profile.DiagnosticReason(1), null, null, null, null, null, null, null, null);
             Check(value.SchemaVersion == 1U, "diagnostic-absent-profile-and-bound.schema_version");
             Check(value.Stage.Value == 3, "diagnostic-absent-profile-and-bound.stage");
             Check(value.Reason.Value == 1, "diagnostic-absent-profile-and-bound.reason");
@@ -31,9 +54,10 @@ internal static class ProfileVectors
             Check(!(value.FixedBytes is not null), "diagnostic-absent-profile-and-bound.fixed_bytes.presence");
             Check(!(value.LiftingFuel is not null), "diagnostic-absent-profile-and-bound.lifting_fuel.presence");
             Check(!(value.LiftMultiplier is not null), "diagnostic-absent-profile-and-bound.lift_multiplier.presence");
+            Check(!(value.OutstandingOwners is not null), "diagnostic-absent-profile-and-bound.outstanding_owners.presence");
         }
         {
-            var value = new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(2147483647), new Profile.DiagnosticReason(-1), new Profile.DiagnosticProfile(999), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0UL, 18446744073709551615UL, 9223372036854775808UL, 0UL, 18446744073709551615UL);
+            var value = new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(2147483647), new Profile.DiagnosticReason(-1), new Profile.DiagnosticProfile(999), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0UL, 18446744073709551615UL, 9223372036854775808UL, 0UL, 18446744073709551615UL, null);
             Check(value.SchemaVersion == 1U, "diagnostic-unknown-enums-and-present-zero.schema_version");
             Check(value.Stage.Value == 2147483647, "diagnostic-unknown-enums-and-present-zero.stage");
             Check(value.Reason.Value == -1, "diagnostic-unknown-enums-and-present-zero.reason");
@@ -51,6 +75,7 @@ internal static class ProfileVectors
             Check(value.LiftingFuel!.Value == 0UL, "diagnostic-unknown-enums-and-present-zero.lifting_fuel");
             Check(value.LiftMultiplier is not null, "diagnostic-unknown-enums-and-present-zero.lift_multiplier.presence");
             Check(value.LiftMultiplier!.Value == 18446744073709551615UL, "diagnostic-unknown-enums-and-present-zero.lift_multiplier");
+            Check(!(value.OutstandingOwners is not null), "diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence");
         }
         {
             var value = new Profile.InspectActivationTreeRequest("activation-a", null, null, null);
@@ -106,7 +131,7 @@ internal static class ProfileVectors
             Check(value.RetainedHistoryOnly == true, "activation-tree-expired-is-not-absence-proof.retained_history_only");
         }
         {
-            var value = new Profile.InspectActivationTreeResponse(1U, new Profile.ActivationTreeNode[] {new Profile.ActivationTreeNode("child-a", "root-a", "root-a", "received", "resource_exhausted", 18446744073709551615UL, new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(3), new Profile.DiagnosticReason(1), new Profile.DiagnosticProfile(1), null, 16777216UL, 67108864UL, null, null, null), "service", "adapter", null, null, true, "", 0UL, null)}, new Profile.PageResponse("opaque-scoped-cursor"), true, false, true);
+            var value = new Profile.InspectActivationTreeResponse(1U, new Profile.ActivationTreeNode[] {new Profile.ActivationTreeNode("child-a", "root-a", "root-a", "received", "resource_exhausted", 18446744073709551615UL, new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(3), new Profile.DiagnosticReason(1), new Profile.DiagnosticProfile(1), null, 16777216UL, 67108864UL, null, null, null, null), "service", "adapter", null, null, true, "", 0UL, null)}, new Profile.PageResponse("opaque-scoped-cursor"), true, false, true);
             Check(value.SchemaVersion == 1U, "activation-tree-failed-preparation-before-guest.schema_version");
             Check(value.Nodes.Count == 1, "activation-tree-failed-preparation-before-guest.nodes.count");
             Check(value.Nodes[0].ActivationId == "child-a", "activation-tree-failed-preparation-before-guest.nodes.0.activation_id");
@@ -131,6 +156,7 @@ internal static class ProfileVectors
             Check(!(value.Nodes[0].Diagnostic!.FixedBytes is not null), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.fixed_bytes.presence");
             Check(!(value.Nodes[0].Diagnostic!.LiftingFuel is not null), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lifting_fuel.presence");
             Check(!(value.Nodes[0].Diagnostic!.LiftMultiplier is not null), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence");
+            Check(!(value.Nodes[0].Diagnostic!.OutstandingOwners is not null), "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence");
             Check(value.Nodes[0].PrincipalKind == "service", "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind");
             Check(value.Nodes[0].CallerService is not null, "activation-tree-failed-preparation-before-guest.nodes.0.caller_service.presence");
             Check(value.Nodes[0].CallerService! == "adapter", "activation-tree-failed-preparation-before-guest.nodes.0.caller_service");
@@ -1221,7 +1247,7 @@ internal static class ProfileVectors
             Check(value.LiveGrantsChecked == false, "target-inspection-ready-keeps-full-width-owner-identities.live_grants_checked");
         }
         {
-            var value = new Profile.InspectHttpTargetResponse(1U, "tenant-a", "service-a", "domain:application/api@1.0.0", "get", "domain", new Profile.TargetObservationState(777), 0UL, 0UL, 0UL, null, new Profile.TargetCandidate[] {new Profile.TargetCandidate("deployment-a", 0UL, "revision-a", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", null, null, null, null, 0U, false, false, false, new Profile.TargetReason[] {new Profile.TargetReason(-2147483648), new Profile.TargetReason(778)}, new Profile.TargetDependency[] {}, new Profile.TargetPreparation(new Profile.TargetPreparationState(779), new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(780), new Profile.DiagnosticReason(781), null, null, 0UL, 18446744073709551615UL, null, null, null), null, null, null, null, null, null, null, null, null, null, null, null, new string[] {}, new Profile.PreparedTargetExport[] {}, new string[] {}), null, new Profile.InspectedHttpBinding[] {})}, null, false);
+            var value = new Profile.InspectHttpTargetResponse(1U, "tenant-a", "service-a", "domain:application/api@1.0.0", "get", "domain", new Profile.TargetObservationState(777), 0UL, 0UL, 0UL, null, new Profile.TargetCandidate[] {new Profile.TargetCandidate("deployment-a", 0UL, "revision-a", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", null, null, null, null, 0U, false, false, false, new Profile.TargetReason[] {new Profile.TargetReason(-2147483648), new Profile.TargetReason(778)}, new Profile.TargetDependency[] {}, new Profile.TargetPreparation(new Profile.TargetPreparationState(779), new Profile.ActivationDiagnostic(1U, new Profile.DiagnosticStage(780), new Profile.DiagnosticReason(781), null, null, 0UL, 18446744073709551615UL, null, null, null, null), null, null, null, null, null, null, null, null, null, null, null, null, new string[] {}, new Profile.PreparedTargetExport[] {}, new string[] {}), null, new Profile.InspectedHttpBinding[] {})}, null, false);
             Check(value.SchemaVersion == 1U, "target-inspection-future-states-remain-descriptive.schema_version");
             Check(value.Tenant == "tenant-a", "target-inspection-future-states-remain-descriptive.tenant");
             Check(value.Service == "service-a", "target-inspection-future-states-remain-descriptive.service");
@@ -1265,6 +1291,7 @@ internal static class ProfileVectors
             Check(!(value.Candidates[0].Preparation!.Diagnostic!.FixedBytes is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.fixed_bytes.presence");
             Check(!(value.Candidates[0].Preparation!.Diagnostic!.LiftingFuel is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lifting_fuel.presence");
             Check(!(value.Candidates[0].Preparation!.Diagnostic!.LiftMultiplier is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence");
+            Check(!(value.Candidates[0].Preparation!.Diagnostic!.OutstandingOwners is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence");
             Check(!(value.Candidates[0].Preparation!.Profile is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence");
             Check(!(value.Candidates[0].Preparation!.EngineVersion is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_version.presence");
             Check(!(value.Candidates[0].Preparation!.EngineConfigurationDigest is not null), "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_configuration_digest.presence");
@@ -1347,6 +1374,6 @@ internal static class ProfileVectors
         Rejects(() => Profile.UnsignedDecimal.Parse("1\u0000"));
         Rejects(() => Profile.UnsignedDecimal.Parse("1\n"));
         Rejects(() => Profile.UnsignedDecimal.Parse("1\r\n"));
-        Console.WriteLine("shared profile vectors: 81");
+        Console.WriteLine("shared profile vectors: 82");
     }
 }

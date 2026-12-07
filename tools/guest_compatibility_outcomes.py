@@ -199,6 +199,16 @@ def original(value):
     return projected
 
 
+RUNTIME_OWNER_FIELDS = ('tasks', 'executors', 'queuedWork', 'waits', 'timers', 'results', 'native')
+
+
+def valid_runtime_owner_counts(counts, fields):
+    return (fields.get('reason') == '27' and fields.get('stage') == '7'
+            and type(counts) is dict and counts.keys() == set(RUNTIME_OWNER_FIELDS)
+            and all(type(value) is int and 0 <= value <= 8192 for value in counts.values())
+            and str(sum(counts.values())) == fields.get('calculated_requirement'))
+
+
 def node_observation(value, activation, service):
     """Project one already-authorized tree lookup by issued ID and service.
 
@@ -245,25 +255,34 @@ def node_observation(value, activation, service):
     observed = diagnostic({'details': [{'kind': 'activation.diagnostic.v1', 'fields': fields}]})
     if observed['state'] != 'observed':
         return invalid
-    return {'state': 'observed', 'fields': fields, 'activationIdentity': digest(activation.encode()),
+    observation = {'state': 'observed', 'fields': fields, 'activationIdentity': digest(activation.encode()),
         'terminal': node['diagnosticIsTerminal'],
         'resourceDimension': RESOURCE_DIMENSIONS.get(raw['reason'], 'unknown'),
         'scope': 'activation-id-service-only', 'implementationBinding': 'unavailable'}
+    if 'outstandingOwners' in raw:
+        counts = raw['outstandingOwners']
+        if not valid_runtime_owner_counts(counts, fields):
+            return invalid
+        observation['outstandingOwners'] = dict(counts)
+    return observation
 
 
 def validate_node_observation(value):
     members(value, {'state'}, {'fields', 'activationIdentity', 'terminal', 'resourceDimension', 'scope', 'reason',
-                             'implementationBinding'})
+                             'implementationBinding', 'outstandingOwners'})
     require(type(value['state']) is str and value['state'] in {'observed', 'absent', 'invalid-present', 'unavailable'},
             'compatibility-node-observation-state')
     if value['state'] == 'observed':
-        require(set(value) == {'state', 'fields', 'activationIdentity', 'terminal', 'resourceDimension', 'scope',
+        require(set(value) - {'outstandingOwners'} == {'state', 'fields', 'activationIdentity', 'terminal', 'resourceDimension', 'scope',
                               'implementationBinding'}
             and diagnostic({'details': [{'kind': 'activation.diagnostic.v1', 'fields': value['fields']}]})
                 == {'state': 'observed', 'fields': value['fields']}
             and type(value['terminal']) is bool and value['scope'] == 'activation-id-service-only'
             and value['implementationBinding'] == 'unavailable',
             'compatibility-node-observation-fields')
+        if 'outstandingOwners' in value:
+            require(valid_runtime_owner_counts(value['outstandingOwners'], value['fields']),
+                    'compatibility-node-runtime-owner-counts')
         sha(value['activationIdentity'])
         reason = int(value['fields']['reason'])
         require(value['resourceDimension'] == RESOURCE_DIMENSIONS.get(reason, 'unknown'),
@@ -423,6 +442,10 @@ def present(value):
                 scope = 'management record terminal flag' if retained['terminal'] else 'operation observation; terminal cause unchanged'
                 lines.append(f"Retained node {scope}: {label}; resource {retained['resourceDimension']}; "
                              'implementation revision unavailable, no invocation-cause attribution.')
+                if 'outstandingOwners' in retained:
+                    counts = retained['outstandingOwners']
+                    nonzero = [f'{name} {counts[name]}' for name in RUNTIME_OWNER_FIELDS if counts[name]]
+                    lines.append('Outstanding runtime owners at retirement refusal included ' + ', '.join(nonzero) + '.')
             else:
                 lines.append(f"Retained node observation: {retained['state']}.")
         if row.get('targetMatches') is False:

@@ -9,6 +9,69 @@ func fixturePointer[Value any](value Value) *Value { return &value }
 
 func TestSharedProfileVectors(tester *testing.T) {
 	{
+		value := ActivationDiagnostic{SchemaVersion: uint32(1), Stage: DiagnosticStage(7), Reason: DiagnosticReason(27), ConfiguredBound: fixturePointer(uint64(0)), CalculatedRequirement: fixturePointer(uint64(9)), OutstandingOwners: fixturePointer(RuntimeOwnerCounts{Tasks: uint32(2), Executors: uint32(1), QueuedWork: uint32(1), Waits: uint32(2), Timers: uint32(1), Results: uint32(1), Native: uint32(1)})}
+		if !(value.SchemaVersion == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.schema_version")
+		}
+		if !(int32(value.Stage) == 7) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.stage")
+		}
+		if !(int32(value.Reason) == 27) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.reason")
+		}
+		if !(!(value.Profile != nil)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.profile.presence")
+		}
+		if !(!(value.ProfileDigest != nil)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.profile_digest.presence")
+		}
+		if !(value.ConfiguredBound != nil) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.configured_bound.presence")
+		}
+		if !((*value.ConfiguredBound) == uint64(0)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.configured_bound")
+		}
+		if !(value.CalculatedRequirement != nil) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence")
+		}
+		if !((*value.CalculatedRequirement) == uint64(9)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.calculated_requirement")
+		}
+		if !(!(value.FixedBytes != nil)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence")
+		}
+		if !(!(value.LiftingFuel != nil)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence")
+		}
+		if !(!(value.LiftMultiplier != nil)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence")
+		}
+		if !(value.OutstandingOwners != nil) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence")
+		}
+		if !((*value.OutstandingOwners).Tasks == uint32(2)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks")
+		}
+		if !((*value.OutstandingOwners).Executors == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors")
+		}
+		if !((*value.OutstandingOwners).QueuedWork == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work")
+		}
+		if !((*value.OutstandingOwners).Waits == uint32(2)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits")
+		}
+		if !((*value.OutstandingOwners).Timers == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers")
+		}
+		if !((*value.OutstandingOwners).Results == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.results")
+		}
+		if !((*value.OutstandingOwners).Native == uint32(1)) {
+			tester.Fatal("diagnostic-original-outstanding-runtime-owners.outstanding_owners.native")
+		}
+	}
+	{
 		value := ActivationDiagnostic{SchemaVersion: uint32(1), Stage: DiagnosticStage(3), Reason: DiagnosticReason(1)}
 		if !(value.SchemaVersion == uint32(1)) {
 			tester.Fatal("diagnostic-absent-profile-and-bound.schema_version")
@@ -39,6 +102,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		}
 		if !(!(value.LiftMultiplier != nil)) {
 			tester.Fatal("diagnostic-absent-profile-and-bound.lift_multiplier.presence")
+		}
+		if !(!(value.OutstandingOwners != nil)) {
+			tester.Fatal("diagnostic-absent-profile-and-bound.outstanding_owners.presence")
 		}
 	}
 	{
@@ -93,6 +159,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		}
 		if !((*value.LiftMultiplier) == uint64(18446744073709551615)) {
 			tester.Fatal("diagnostic-unknown-enums-and-present-zero.lift_multiplier")
+		}
+		if !(!(value.OutstandingOwners != nil)) {
+			tester.Fatal("diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence")
 		}
 	}
 	{
@@ -303,6 +372,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		}
 		if !(!((*value.Nodes[0].Diagnostic).LiftMultiplier != nil)) {
 			tester.Fatal("activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence")
+		}
+		if !(!((*value.Nodes[0].Diagnostic).OutstandingOwners != nil)) {
+			tester.Fatal("activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence")
 		}
 		if !(value.Nodes[0].PrincipalKind == "service") {
 			tester.Fatal("activation-tree-failed-preparation-before-guest.nodes.0.principal_kind")
@@ -3267,6 +3339,9 @@ func TestSharedProfileVectors(tester *testing.T) {
 		}
 		if !(!((*(*value.Candidates[0].Preparation).Diagnostic).LiftMultiplier != nil)) {
 			tester.Fatal("target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence")
+		}
+		if !(!((*(*value.Candidates[0].Preparation).Diagnostic).OutstandingOwners != nil)) {
+			tester.Fatal("target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence")
 		}
 		if !(!((*value.Candidates[0].Preparation).Profile != nil)) {
 			tester.Fatal("target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence")

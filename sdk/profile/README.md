@@ -276,7 +276,7 @@ application acquires a dedicated connection, listener, worker or provider pool.
 JSON encoding. `generate_fixtures.py` materializes every case into each language's
 public DTOs and generates field-by-field native assertions. `generate.py --check`
 checks both model and vector reproducibility against protobuf and this input.
-The 81 shared cases cover nested typed failures, every operation's DTOs, retained
+The 82 shared cases cover original runtime owner counts, nested typed failures, every operation's DTOs, retained
 publication/operation identity, absent/present-empty/present-zero values, u64
 maximum, unknown signed enum values, policy/provider pagination, audit absence
 and uncertainty, and contradictory oneofs. Sixteen decimal parser inputs cover

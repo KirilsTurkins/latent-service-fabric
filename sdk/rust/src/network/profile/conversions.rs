@@ -903,6 +903,34 @@ impl From<model::PublicationRef> for control::PublicationRef {
     }
 }
 
+impl From<control::RuntimeOwnerCounts> for model::RuntimeOwnerCounts {
+    fn from(value: control::RuntimeOwnerCounts) -> Self {
+        Self {
+            tasks: value.tasks,
+            executors: value.executors,
+            queued_work: value.queued_work,
+            waits: value.waits,
+            timers: value.timers,
+            results: value.results,
+            native: value.native,
+        }
+    }
+}
+
+impl From<model::RuntimeOwnerCounts> for control::RuntimeOwnerCounts {
+    fn from(value: model::RuntimeOwnerCounts) -> Self {
+        Self {
+            tasks: value.tasks,
+            executors: value.executors,
+            queued_work: value.queued_work,
+            waits: value.waits,
+            timers: value.timers,
+            results: value.results,
+            native: value.native,
+        }
+    }
+}
+
 impl From<control::ActivationDiagnostic> for model::ActivationDiagnostic {
     fn from(value: control::ActivationDiagnostic) -> Self {
         Self {
@@ -916,6 +944,7 @@ impl From<control::ActivationDiagnostic> for model::ActivationDiagnostic {
             fixed_bytes: value.fixed_bytes,
             lifting_fuel: value.lifting_fuel,
             lift_multiplier: value.lift_multiplier,
+            outstanding_owners: value.outstanding_owners.map(Into::into),
         }
     }
 }
@@ -933,6 +962,7 @@ impl From<model::ActivationDiagnostic> for control::ActivationDiagnostic {
             fixed_bytes: value.fixed_bytes,
             lifting_fuel: value.lifting_fuel,
             lift_multiplier: value.lift_multiplier,
+            outstanding_owners: value.outstanding_owners.map(Into::into),
         }
     }
 }

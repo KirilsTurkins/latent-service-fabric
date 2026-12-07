@@ -17,6 +17,11 @@ on:
       - 'crates/latent-core/src/budget/**'
       - 'crates/latent-core/src/activation_runtime*'
       - 'crates/latent-core/src/activation_runtime/**'
+      - 'crates/latent-core/src/diagnostic.rs'
+      - 'crates/latent-core/src/diagnostic/**'
+      - 'crates/latent-wasmtime/tests/local_service/runtime.rs'
+      - 'crates/latent-wasmtime/tests/local_service/runtime/**'
+      - 'crates/latent-node/src/journal/**'
       - 'crates/latent-component-threading/**'
       - 'crates/vendor/wasmtime/**'
       - 'crates/vendor/wasmtime-cache/**'
@@ -43,6 +48,11 @@ on:
       - 'crates/latent-core/src/budget/**'
       - 'crates/latent-core/src/activation_runtime*'
       - 'crates/latent-core/src/activation_runtime/**'
+      - 'crates/latent-core/src/diagnostic.rs'
+      - 'crates/latent-core/src/diagnostic/**'
+      - 'crates/latent-wasmtime/tests/local_service/runtime.rs'
+      - 'crates/latent-wasmtime/tests/local_service/runtime/**'
+      - 'crates/latent-node/src/journal/**'
       - 'crates/latent-component-threading/**'
       - 'crates/vendor/wasmtime/**'
       - 'crates/vendor/wasmtime-cache/**'
@@ -96,6 +106,14 @@ jobs:
       - name: Exercise both isolated allocator profiles and every combined control
         id: physical-custody
         run: bash tools/run_stack_custody_witness.sh "$RUNNER_TEMP/native-stack-custody"
+      - name: Verify the original signed runtime refusal in the tenant journal
+        shell: bash
+        run: |
+          set -euo pipefail
+          case_name=runtime::root_result_idle_worker_and_trap_never_skip_runtime_retirement
+          log="$RUNNER_TEMP/native-stack-custody/runtime-owner-refusal.log"
+          cargo test --locked -p latent-wasmtime --test local_service "$case_name" -- --exact --color never | tee "$log"
+          grep -Fx "test $case_name ... ok" "$log"
       - name: Retain physical-custody discovery and execution results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

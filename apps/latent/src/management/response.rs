@@ -162,7 +162,8 @@ pub(super) fn activation_tree(
     value: proto::InspectActivationTreeResponse,
 ) -> Result<Outcome, Failure> {
     let nodes = value.nodes.into_iter().map(|node| {
-        let diagnostic = node.diagnostic.map(|value| json!({
+        let diagnostic = node.diagnostic.map(|value| {
+            let mut observed = json!({
             "schemaVersion":value.schema_version,
             "stage":value.stage, "stageName":proto::DiagnosticStage::try_from(value.stage).ok().map(|value| value.as_str_name()),
             "reason":value.reason, "reasonName":proto::DiagnosticReason::try_from(value.reason).ok().map(|value| value.as_str_name()),
@@ -172,7 +173,15 @@ pub(super) fn activation_tree(
             "fixedBytes":value.fixed_bytes.map(|value| value.to_string()),
             "liftingFuel":value.lifting_fuel.map(|value| value.to_string()),
             "liftMultiplier":value.lift_multiplier.map(|value| value.to_string()),
-        }));
+            });
+            if let Some(owners) = value.outstanding_owners {
+                observed["outstandingOwners"] = json!({
+                    "tasks": owners.tasks, "executors": owners.executors, "queuedWork": owners.queued_work,
+                    "waits": owners.waits, "timers": owners.timers, "results": owners.results, "native": owners.native,
+                });
+            }
+            observed
+        });
         json!({"activationId":node.activation_id,"parentActivationId":node.parent_activation_id,
             "rootActivationId":node.root_activation_id,"phase":node.phase,"terminalState":node.terminal_state,
             "targetService":node.target_service,"receivedAtUnixMillis":node.received_at_unix_millis.to_string(),

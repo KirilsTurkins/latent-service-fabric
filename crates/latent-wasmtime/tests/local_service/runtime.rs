@@ -957,6 +957,12 @@ async fn root_result_idle_worker_and_trap_never_skip_runtime_retirement() {
             );
             assert_eq!(diagnostic.configured_bound, Some(0));
             assert_eq!(diagnostic.calculated_requirement, Some(count));
+            let expected = if mode == component::OUTSTANDING_RUNTIME_OWNERS {
+                [1, 0, 0, 1, 0, 0, 1]
+            } else {
+                [1, 0, 0, 0, 0, 0, 0]
+            };
+            assert_eq!(diagnostic.runtime_owners().unwrap().buckets(), expected);
         } else {
             assert!(observed.is_none(), "guest trap wins over cleanup");
         }

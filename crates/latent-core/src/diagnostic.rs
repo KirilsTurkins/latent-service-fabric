@@ -4,6 +4,9 @@
 //! project only the closed vocabulary and finite numeric fields below; names,
 //! messages, paths and payloads are never part of this contract.
 
+mod runtime_owners;
+pub use runtime_owners::RuntimeOwnerCounts;
+
 use crate::{ErrorDetail, Metadata, PlatformError};
 
 /// Fixed node-owned projection sink. Observations never grant authority or
@@ -66,6 +69,7 @@ pub struct ActivationDiagnostic {
     pub fixed_bytes: Option<u64>,
     pub lifting_fuel: Option<u64>,
     pub lift_multiplier: Option<u64>,
+    runtime_owners: Option<RuntimeOwnerCounts>,
 }
 
 impl ActivationDiagnostic {
@@ -102,6 +106,7 @@ impl ActivationDiagnostic {
             fixed_bytes: None,
             lifting_fuel: None,
             lift_multiplier: None,
+            runtime_owners: None,
         }
     }
 
@@ -116,6 +121,26 @@ impl ActivationDiagnostic {
         diagnostic.configured_bound = Some(0);
         diagnostic.calculated_requirement = Some(count);
         diagnostic
+    }
+
+    /// Attach the original counts alongside the total understood by older
+    /// readers. The supplementary detail describes this refusal only.
+    #[must_use]
+    pub fn runtime_owners_at_refusal(owners: [u32; 7]) -> Self {
+        let mut diagnostic =
+            Self::runtime_owners_outstanding(owners.into_iter().map(u64::from).sum());
+        diagnostic.runtime_owners = RuntimeOwnerCounts::from_buckets(owners);
+        diagnostic
+    }
+
+    #[must_use]
+    pub fn runtime_owners(&self) -> Option<RuntimeOwnerCounts> {
+        self.runtime_owners.filter(|counts| {
+            self.stage == DiagnosticStage::Cleanup
+                && self.reason == DiagnosticReason::RuntimeOwnersOutstanding
+                && self.configured_bound == Some(0)
+                && self.calculated_requirement == Some(counts.total())
+        })
     }
 
     #[must_use]
@@ -159,6 +184,9 @@ impl ActivationDiagnostic {
             .any(|detail| detail.kind == Self::DETAIL_KIND)
         {
             error.details.push(self.detail());
+            if let Some(counts) = self.runtime_owners() {
+                error.details.push(counts.detail());
+            }
         }
         error
     }
@@ -239,12 +267,32 @@ impl ActivationDiagnostic {
             fixed_bytes: number("fixed_bytes")?,
             lifting_fuel: number("lifting_fuel")?,
             lift_multiplier: number("lift_multiplier")?,
+            runtime_owners: None,
         })
     }
 
     #[must_use]
     pub fn from_error(error: &PlatformError) -> Option<Self> {
-        error.details.iter().take(32).find_map(Self::from_detail)
+        let mut diagnostic = error.details.iter().take(32).find_map(Self::from_detail)?;
+        if diagnostic.reason == DiagnosticReason::RuntimeOwnersOutstanding
+            && error.details.len() <= 32
+            && error
+                .details
+                .iter()
+                .filter(|row| row.kind == Self::DETAIL_KIND)
+                .count()
+                == 1
+        {
+            let mut rows = error
+                .details
+                .iter()
+                .filter(|detail| detail.kind == RuntimeOwnerCounts::DETAIL_KIND);
+            if let (Some(row), None) = (rows.next(), rows.next()) {
+                diagnostic.runtime_owners = RuntimeOwnerCounts::from_detail(row)
+                    .filter(|counts| Some(counts.total()) == diagnostic.calculated_requirement);
+            }
+        }
+        Some(diagnostic)
     }
 }
 
@@ -262,6 +310,63 @@ impl<T> OptionalTranspose<T> for Option<Option<T>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn original_owner_counts_round_trip_with_legacy_total_and_current_bounds() {
+        let diagnostic = ActivationDiagnostic::runtime_owners_at_refusal([2, 0, 1, 3, 0, 1, 0]);
+        let error = diagnostic.clone().attach(PlatformError {
+            code: crate::PlatformErrorCode::Internal,
+            message: "runtime-lifecycle-unproven".into(),
+            retryable: false,
+            details: Vec::new(),
+        });
+        assert_eq!(error.details.len(), 2);
+        let total_only = ActivationDiagnostic::runtime_owners_outstanding(7);
+        assert_eq!(
+            ActivationDiagnostic::from_detail(&error.details[0]),
+            Some(total_only.clone())
+        );
+        assert_eq!(ActivationDiagnostic::from_error(&error), Some(diagnostic));
+        for (key, value) in [
+            ("tasks", "1"),
+            ("tasks", "02"),
+            ("tasks", "8193"),
+            ("unknown", "0"),
+        ] {
+            let mut altered = error.clone();
+            altered.details[1].fields.insert(key.into(), value.into());
+            assert_eq!(
+                ActivationDiagnostic::from_error(&altered),
+                Some(total_only.clone())
+            );
+        }
+        for repeated in &error.details {
+            let mut duplicate = error.clone();
+            duplicate.details.push(repeated.clone());
+            assert_eq!(
+                ActivationDiagnostic::from_error(&duplicate),
+                Some(total_only.clone())
+            );
+        }
+        let mut oversized = error.clone();
+        oversized.details.resize(
+            33,
+            ErrorDetail {
+                kind: "unrelated".into(),
+                fields: Metadata::new(),
+            },
+        );
+        assert_eq!(
+            ActivationDiagnostic::from_error(&oversized),
+            Some(total_only.clone())
+        );
+        let mut historical = error;
+        historical.details.pop();
+        assert_eq!(
+            ActivationDiagnostic::from_error(&historical),
+            Some(total_only)
+        );
+    }
+
     #[test]
     fn closed_projection_preserves_absence_and_maximum_unsigned_values() {
         let mut observation = ActivationDiagnostic::new(

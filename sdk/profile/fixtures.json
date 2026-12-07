@@ -19,6 +19,7 @@
     {"decimal": "1\r\n", "valid": false}
   ],
   "cases": [
+    {"name":"diagnostic-original-outstanding-runtime-owners", "type":"ActivationDiagnostic", "value":{"schema_version":1,"stage":7,"reason":27,"configured_bound":"0","calculated_requirement":"9","outstanding_owners":{"tasks":2,"executors":1,"queued_work":1,"waits":2,"timers":1,"results":1,"native":1}}},
     {"name":"diagnostic-absent-profile-and-bound", "type":"ActivationDiagnostic", "value":{"schema_version":1,"stage":3,"reason":1}},
     {"name":"diagnostic-unknown-enums-and-present-zero", "type":"ActivationDiagnostic", "value":{"schema_version":1,"stage":2147483647,"reason":-1,"profile":999,"configured_bound":"0","calculated_requirement":"18446744073709551615","fixed_bytes":"9223372036854775808","lifting_fuel":"0","lift_multiplier":"18446744073709551615","profile_digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
     {"name":"activation-tree-default-page", "type":"InspectActivationTreeRequest", "value":{"activation_id":"activation-a"}},
