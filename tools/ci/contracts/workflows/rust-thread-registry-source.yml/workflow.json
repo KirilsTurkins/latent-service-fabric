@@ -7,11 +7,23 @@
     },
     "name": "Rust logical thread registry source controls",
     "on": {
+      "pull_request": {
+        "paths": [
+          ".github/workflows/rust-thread-registry-source.yml",
+          "sdk/rust-standard-runtime/**",
+          "tools/rust_timer_source_*",
+          "tools/rust_standard_*profile.py",
+          "tools/rust_standard_thread_capture.py",
+          "tools/tests/test_rust_standard_timer_profile.py",
+          "tools/tests/test_rust_timer_source_controls.py"
+        ]
+      },
       "push": {
         "branches": [
           "fix/rust-thread-reuse-20261109",
           "fix/rust-pool-worker-reuse-20261109",
-          "fix/rust-mutex-reused-index-20261109"
+          "fix/rust-mutex-reused-index-20261109",
+          "feat/rust-runtime-timer-driver-743"
         ],
         "paths": [
           ".github/workflows/rust-thread-registry-source.yml",
@@ -27,7 +39,18 @@
           "sdk/rust-standard-runtime/once.rs",
           "sdk/rust-standard-runtime/thread_wait.rs",
           "sdk/rust-standard-runtime/tests/thread_sync_native.rs",
-          "sdk/rust-standard-runtime/tests/mutex_reuse_cases.rs.inc"
+          "sdk/rust-standard-runtime/tests/mutex_reuse_cases.rs.inc",
+          "sdk/rust-standard-runtime/timer_*.rs",
+          "sdk/rust-standard-runtime/futures_timer.rs",
+          "sdk/rust-standard-runtime/runtime_owner.rs",
+          "sdk/rust-standard-runtime/thread_wait_*.rs",
+          "sdk/rust-standard-runtime/tests/timer_*",
+          "sdk/rust-standard-runtime/tests/futures_timer_api_native.rs",
+          "tools/rust_timer_source_*",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_standard_thread_capture.py",
+          "tools/tests/test_rust_standard_timer_profile.py",
+          "tools/tests/test_rust_timer_source_controls.py"
         ]
       },
       "workflow_dispatch": null
@@ -39,7 +62,7 @@
   "requiredJobs": [
     "registry-source"
   ],
-  "reviewReason": "Keep existing registry and executor source controls; select bounded mutex index-reuse controls without changing runtime or CI limits.",
+  "reviewReason": "Retain all existing thread/executor/sync commands; add bounded exact native timer controls, capture replay tests, and source-only evidence with all qualification gates closed.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-registry-source.yml"
 }

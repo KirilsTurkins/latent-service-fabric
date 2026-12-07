@@ -1,13 +1,46 @@
 name: Signed original Rust default ThreadPool progress
 
 on:
+  pull_request:
+    branches: [development]
+    paths:
+      - '.github/workflows/rust-thread-runtime.yml'
+      - 'tools/qualify_rust_normal_thread_build.py'
+      - 'tools/rust_idle_timer_qualification.py'
+      - 'tools/fixtures/rust-thread-timers/**'
+      - 'tools/rust_thread_runtime_node.py'
+      - 'tools/rust_owned_thread_fixture.py'
+      - 'tools/rust_standard_timer_profile.py'
+      - 'tools/rust_timer_object_origin.py'
+      - 'tools/compile_rust_owned_thread_inputs.py'
+      - 'sdk/rust-standard-runtime/timer*.rs'
+      - 'sdk/rust-standard-runtime/executor_root.rs'
+      - 'crates/latent-component-threading/src/rust_objects.rs'
+      - 'crates/latent-component-threading/src/rust_objects/timer_original.rs'
+      - 'crates/latent-component-threading/src/rust_component.rs'
+      - 'crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**'
   push:
-    branches: ['feat/rust-thread-runtime-20261023']
-    paths: ['.github/workflows/rust-thread-runtime.yml']
+    branches: [development, 'feat/rust-thread-runtime-20261023']
+    paths:
+      - '.github/workflows/rust-thread-runtime.yml'
+      - 'tools/qualify_rust_normal_thread_build.py'
+      - 'tools/rust_idle_timer_qualification.py'
+      - 'tools/fixtures/rust-thread-timers/**'
+      - 'tools/rust_thread_runtime_node.py'
+      - 'tools/rust_owned_thread_fixture.py'
+      - 'tools/rust_standard_timer_profile.py'
+      - 'tools/rust_timer_object_origin.py'
+      - 'tools/compile_rust_owned_thread_inputs.py'
+      - 'sdk/rust-standard-runtime/timer*.rs'
+      - 'sdk/rust-standard-runtime/executor_root.rs'
+      - 'crates/latent-component-threading/src/rust_objects.rs'
+      - 'crates/latent-component-threading/src/rust_objects/timer_original.rs'
+      - 'crates/latent-component-threading/src/rust_component.rs'
+      - 'crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**'
   workflow_dispatch:
     inputs:
       qualify-normal-authoring:
-        description: Build and execute the original, renamed and no_std/alloc projects with the current SDK. Leave false for the frozen replay.
+        description: Build and execute the original, renamed, allocator, wait and timer workloads with the current SDK.
         type: boolean
         default: false
 
@@ -22,7 +55,7 @@ concurrency:
 jobs:
   signed-default-pools:
     name: One original Rust component and five signed default ThreadPool calls
-    if: github.event_name == 'push' || !inputs.qualify-normal-authoring
+    if: (github.event_name == 'push' && github.ref_name == 'feat/rust-thread-runtime-20261023') || (github.event_name == 'workflow_dispatch' && !inputs.qualify-normal-authoring)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -73,8 +106,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [original, outside, alloc, waits]
-    if: inputs.qualify-normal-authoring
+        project: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["original","outside","alloc","waits","timers"]' || '["timers"]') }}
+    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'push' && github.ref_name == 'development') || inputs.qualify-normal-authoring
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -84,6 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -143,5 +177,17 @@ jobs:
             ${{ runner.temp }}/rust-normal-package/node/qualified.json
             ${{ runner.temp }}/rust-normal-package/node/invocation-*.json
             ${{ runner.temp }}/rust-normal-package/node/retirement-*.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-COMPLETE.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-object-origin.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-native-source.json
+            ${{ runner.temp }}/rust-normal-package/*/application-build/rust-thread-component.json
+            ${{ runner.temp }}/rust-normal-package/*/node-*/qualified.json
+            ${{ runner.temp }}/rust-normal-package/*/node-*/FAILED.json
+            ${{ runner.temp }}/rust-normal-package/*/node-*/invocation-*.json
+            ${{ runner.temp }}/rust-normal-package/*/node-*/retirement-*.json
+            ${{ runner.temp }}/rust-normal-package/*/capacity-*/qualified.json
+            ${{ runner.temp }}/rust-normal-package/*/capacity-*/FAILED.json
+            ${{ runner.temp }}/rust-normal-package/*/capacity-*/invocation-*.json
+            ${{ runner.temp }}/rust-normal-package/*/capacity-*/retirement-*.json
           if-no-files-found: error
           retention-days: 7

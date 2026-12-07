@@ -67,7 +67,8 @@ RECIPE = tuple(dict.fromkeys((
     NATIVE_TLS_TEST, NATIVE_WAIT_TEST, NATIVE_SYNC_TEST, NATIVE_ROOT_TEST,
     NATIVE_TIMER_TEST, NATIVE_OWNER_TEST, 'sdk/rust-standard-runtime/timer_registry.rs',
     'sdk/rust-standard-runtime/timer_waker.rs', 'sdk/rust-standard-runtime/timer_driver.rs',
-    'sdk/rust-standard-runtime/tests/timer_driver_native.rs.inc')))
+    'sdk/rust-standard-runtime/tests/timer_driver_native.rs.inc',
+    'sdk/rust-standard-runtime/tests/timer_idle_registry.rs.inc')))
 
 
 def executed_source_controls(listing, execution):
@@ -222,7 +223,7 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
                 'rust-thread-inputs-native-wait-case-closure')
         commands.run('native-wait-run', native_wait, '--test-threads=1')
         for suite, source, expected, marker in (
-                ('native-timer-registry', NATIVE_TIMER_TEST, 4,
+                ('native-timer-registry', NATIVE_TIMER_TEST, 31,
                  b'callback_can_rearm_and_cancellation_keeps_slot_until_callback_returns: test'),
                 ('native-timer-owner', NATIVE_OWNER_TEST, 11,
                  b'captured_timer_waker_retains_its_native_owner_through_wake_and_drop: test')):
@@ -234,7 +235,7 @@ def run(output, rust_bin, expected_head, *, application_diagnostic=False):
             require(len(cases) == expected and marker in cases, 'rust-thread-inputs-' + suite + '-coverage')
             commands.run(suite + '-run', binary, '--test-threads=1')
             binary.unlink()
-        summary['nativeTimerRegistryControls'] = 4
+        summary['nativeTimerRegistryControls'] = 31
         summary['nativeTimerOwnerControls'] = 11
         native_sync = build_output / 'thread-sync-native'
         commands.run('native-sync-build', tools['rustc'], '--edition=2024', '--test',

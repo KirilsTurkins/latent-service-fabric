@@ -45,7 +45,7 @@ CASES = (('pools', 'pools-cold', 0, 'ordinary-default-pools:42'),
          ('pools', 'pools-after-error', 0, 'ordinary-default-pools:42'))
 
 
-def configure(settings, capsule, *, service='examples/' + SERVICE):
+def configure(settings, capsule, *, service='examples/' + SERVICE, runtime_limits=None):
     imports = capsule.get('imports')
     require(type(imports) is list and len(imports) == 3
             and all(type(row) is dict and set(row) == {'contract', 'optional'}
@@ -67,7 +67,7 @@ def configure(settings, capsule, *, service='examples/' + SERVICE):
             and not any(name in providers for name in ('activationRuntime', 'clockMonotonic', 'clockWall')),
             'rust-thread-unmodified-provider-base')
     providers['activationRuntime'] = {'identity': {'id': 'rust-activation', 'tenant': 'examples',
-        'service': HOST, 'epoch': 1}, 'limits': dict(LIMITS), 'nativeThreads': True}
+        'service': HOST, 'epoch': 1}, 'limits': dict(LIMITS if runtime_limits is None else runtime_limits), 'nativeThreads': True}
     for name in ('clockMonotonic',):
         providers[name] = {'identity': {'id': name, 'tenant': 'examples', 'service': CLOCK_HOST, 'epoch': 1}}
     for capability, (identity, _, _, _) in PROVIDERS.items():
@@ -149,7 +149,8 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
     return _execute(artifact, native, output, component, projection, SERVICE, CASES)
 
 
-def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str, scoped_result: str | None = None):
+def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
+               scoped_result: str | None = None, runtime_limits=None, programme=CASES):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -170,15 +171,28 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str, 
                  'compatibility-final-wit', 'package', 'inspect'} <= {
                     step['stage'] for step in built['commands'] if step['exitCode'] == 0},
             'rust-thread-normal-authoring-materials')
-    cases = tuple((argument, activation, code, pool_result if argument == 'pools' else result)
-                  for argument, activation, code, result in CASES)
+    cases = tuple((argument, activation, code, pool_result if argument == 'pools' and code == 0 else result)
+                  for argument, activation, code, result in programme)
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
-    return _execute(artifact, native, output, component, projection, name, cases)
+    return _execute(artifact, native, output, component, projection, name, cases, runtime_limits=runtime_limits)
 
 
-def _execute(artifact, native, output, component, projection, service, cases):
+def matches_invocation(row, code, result):
+    if row['exitCode'] != code:
+        return False
+    if code == 4:
+        response = row['response']
+        error = response.get('error') or {}
+        return (row['decoded'] is None and response['category'] == 'platform-failure'
+                and response['data']['terminalState'] == 'guest_trap' and error.get('code') == 'guest-trap'
+                and [item['fields'] for item in error.get('details', [])
+                     if item['kind'] == 'activation.guest-trap-kind'] == [{'kind': result}])
+    return code in (0, 3) and row['decoded'] == [{'err' if code else 'ok': result}]
+
+
+def _execute(artifact, native, output, component, projection, service, cases, *, runtime_limits=None):
     before = {name: file_identity(path) for name, path in native.items()}
     commands = Commands(ROOT, fresh(output / 'commands'), build_environment(output),
                         deadline_seconds=300, command_seconds=60)
@@ -202,7 +216,8 @@ def _execute(artifact, native, output, component, projection, service, cases):
             peer, port = start_provider(client, work / 'peer', maximum_seconds=240)
             cleanup.callback(peer.close)
             config, settings = configure_base(work / 'node', signed, port, language='rust')
-            configure(settings, read_json(artifact / 'capsule.json'), service='examples/' + service)
+            configure(settings, read_json(artifact / 'capsule.json'), service='examples/' + service,
+                      runtime_limits=runtime_limits)
             config.write_bytes((json.dumps(settings, sort_keys=True, separators=(',', ':')) + '\n').encode())
             record['configuration'] = settings
             stage = 'normal-selected-rust40-node'
@@ -232,7 +247,7 @@ def _execute(artifact, native, output, component, projection, service, cases):
                         and row['response']['data']['resolvedRevision'] == revision
                         and revision['releaseDigest'] == component['sha256'],
                         'rust-thread-reaped-known-current-signed-invocation')
-                matched = row['exitCode'] == code and row['decoded'] == [{'err' if code else 'ok': result}]
+                matched = matches_invocation(row, code, result)
                 if not matched:
                     from tools.capsule_invocation_diagnostics import capture
                     capture(client, row)
@@ -248,6 +263,8 @@ def _execute(artifact, native, output, component, projection, service, cases):
                 write_json(output / ('retirement-' + activation + '.json'), retirement)
                 record['programme'].append({'activation': activation, 'argument': argument,
                     'typedResult': row['decoded'], 'physicalRetirementObserved': True})
+                if code == 4:
+                    record['programme'][-1]['guestTrapKind'] = result
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'rust-thread-after-deletes', 0)
             stop(client, node)
@@ -258,8 +275,9 @@ def _execute(artifact, native, output, component, projection, service, cases):
                 and component == file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
                 and client.calls <= 192 and time.monotonic() < commands.deadline,
                 'rust-thread-final-native-component-and-deadline')
+        pools_completed = any(argument == 'pools' and code == 0 for argument, _, code, _ in cases)
         record.update(status='passed', cliCalls=client.calls, commands=commands.records,
-                      actualDefaultThreadPoolProgress=True, independentQueuesProgress=True)
+                      actualDefaultThreadPoolProgress=pools_completed, independentQueuesProgress=pools_completed)
         write_json(output / 'qualified.json', record)
         return record
     except BaseException:

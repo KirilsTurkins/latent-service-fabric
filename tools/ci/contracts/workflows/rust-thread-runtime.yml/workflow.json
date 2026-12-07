@@ -7,19 +7,56 @@
     },
     "name": "Signed original Rust default ThreadPool progress",
     "on": {
+      "pull_request": {
+        "branches": [
+          "development"
+        ],
+        "paths": [
+          ".github/workflows/rust-thread-runtime.yml",
+          "tools/qualify_rust_normal_thread_build.py",
+          "tools/rust_idle_timer_qualification.py",
+          "tools/fixtures/rust-thread-timers/**",
+          "tools/rust_thread_runtime_node.py",
+          "tools/rust_owned_thread_fixture.py",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_timer_object_origin.py",
+          "tools/compile_rust_owned_thread_inputs.py",
+          "sdk/rust-standard-runtime/timer*.rs",
+          "sdk/rust-standard-runtime/executor_root.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "crates/latent-component-threading/src/rust_objects/timer_original.rs",
+          "crates/latent-component-threading/src/rust_component.rs",
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**"
+        ]
+      },
       "push": {
         "branches": [
+          "development",
           "feat/rust-thread-runtime-20261023"
         ],
         "paths": [
-          ".github/workflows/rust-thread-runtime.yml"
+          ".github/workflows/rust-thread-runtime.yml",
+          "tools/qualify_rust_normal_thread_build.py",
+          "tools/rust_idle_timer_qualification.py",
+          "tools/fixtures/rust-thread-timers/**",
+          "tools/rust_thread_runtime_node.py",
+          "tools/rust_owned_thread_fixture.py",
+          "tools/rust_standard_timer_profile.py",
+          "tools/rust_timer_object_origin.py",
+          "tools/compile_rust_owned_thread_inputs.py",
+          "sdk/rust-standard-runtime/timer*.rs",
+          "sdk/rust-standard-runtime/executor_root.rs",
+          "crates/latent-component-threading/src/rust_objects.rs",
+          "crates/latent-component-threading/src/rust_objects/timer_original.rs",
+          "crates/latent-component-threading/src/rust_component.rs",
+          "crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/**"
         ]
       },
       "workflow_dispatch": {
         "inputs": {
           "qualify-normal-authoring": {
             "default": false,
-            "description": "Build and execute the original, renamed and no_std/alloc projects with the current SDK. Leave false for the frozen replay.",
+            "description": "Build and execute the original, renamed, allocator, wait and timer workloads with the current SDK.",
             "type": "boolean"
           }
         }
@@ -34,7 +71,7 @@
     "normal-sdk-package",
     "signed-default-pools"
   ],
-  "reviewReason": "Build and sign the original, renamed and captured no_std plus alloc applications with the same maintained Rust SDK.",
+  "reviewReason": "Execute signed idle-worker timer workloads for changed Rust runtime inputs and retain the frozen replay on its original source.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

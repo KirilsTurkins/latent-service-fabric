@@ -26,6 +26,7 @@ struct TimerPorts {
     fail_spawn: bool,
     completed_waits: usize,
     cancelled_waits: usize,
+    idle_waits: usize,
 }
 std::thread_local! { static TIMERS: RefCell<TimerPorts> = RefCell::new(TimerPorts::default()); }
 
@@ -57,6 +58,10 @@ mod timer_platform {
         TIMERS.with(|t| t.borrow().now)
     }
     pub(crate) fn changed() {}
+    pub(crate) fn yield_now() {
+        // This finite legacy fixture has fewer than one delivery quantum.
+        panic!("unexpected batch yield in single-delivery owner control");
+    }
     pub(crate) unsafe fn register(p: ptr::NonNull<()>) -> io::Result<()> {
         assert_eq!(
             unsafe { timer_driver::progress(p) },
@@ -81,38 +86,62 @@ mod timer_platform {
         Ok(())
     }
 
-    pub(crate) struct Queue(cell::Cell<bool>);
+    pub(crate) struct Queue(cell::Cell<bool>, cell::Cell<bool>);
     impl Queue {
         pub(crate) fn new() -> Self {
-            Self(cell::Cell::new(false))
+            Self(cell::Cell::new(false), cell::Cell::new(false))
         }
-        pub(crate) fn notify_all(&self) {}
+        pub(crate) fn notify_all(&self) {
+            if self.0.get() {
+                self.1.set(true);
+            }
+        }
         pub(crate) fn is_empty(&self) -> bool {
             !self.0.get()
         }
         pub(crate) fn prepare(&self, delay: Option<time::Duration>) -> Wait<'_> {
             assert!(!self.0.replace(true));
+            self.1.set(false);
             let rearm = TIMERS.with(|t| t.borrow_mut().rearm_on_wait.take());
             if let Some((handle, nanos)) = rearm {
                 timer_driver::reset(handle, nanos).unwrap();
             }
-            Wait(self, delay.unwrap().as_nanos().try_into().unwrap())
+            Wait(
+                self,
+                delay.map(|value| value.as_nanos().try_into().unwrap()),
+            )
         }
     }
 
-    pub(crate) struct Wait<'a>(&'a Queue, u64);
+    pub(crate) struct Wait<'a>(&'a Queue, Option<u64>);
     impl Wait<'_> {
         pub(crate) fn cancel(self) {
             assert!(self.0.0.replace(false));
             TIMERS.with(|t| t.borrow_mut().cancelled_waits += 1);
         }
-        pub(crate) fn wait(self) {
-            assert!(self.0.0.replace(false));
-            TIMERS.with(|t| {
-                let mut t = t.borrow_mut();
-                t.now += self.1;
-                t.completed_waits += 1;
-            });
+        pub(crate) fn wait(self) -> bool {
+            if let Some(duration) = self.1 {
+                assert!(self.0.0.replace(false));
+                TIMERS.with(|t| {
+                    let mut t = t.borrow_mut();
+                    t.now += duration;
+                    t.completed_waits += 1;
+                });
+                false
+            } else {
+                // Explicit source-control root scheduling, not a canonical
+                // engine: an empty timer driver requests an untimed wait and
+                // real production progress must notify that wait before exit.
+                let pointer = TIMERS.with(|t| t.borrow().service.unwrap());
+                assert_eq!(
+                    unsafe { timer_driver::progress(pointer) },
+                    executor_root::Progress::Pending
+                );
+                assert!(self.0.1.replace(false), "idle stop was not notified");
+                assert!(self.0.0.replace(false));
+                TIMERS.with(|t| t.borrow_mut().idle_waits += 1);
+                true
+            }
         }
     }
 }
@@ -200,6 +229,7 @@ fn actual_timer_driver_rechecks_wait_admission_and_retains_owners_through_reentr
     TIMERS.with(|t| {
         let t = t.borrow();
         assert_eq!((t.cancelled_waits, t.completed_waits), (1, 1));
+        assert_eq!(t.idle_waits, 1);
     });
     assert!(timer_driver::readiness(pending).is_err());
     release_timer_service();

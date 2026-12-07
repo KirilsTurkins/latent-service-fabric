@@ -25,6 +25,9 @@ const POST: &str = "cabi_post_examples:greeting/api@1.0.0#greet";
 const SHELL: &[u8] = include_bytes!("rust_catalogue/normal-component-shell.bin");
 #[cfg(rust_worker_u64_catalogue)]
 const SHELL: &[u8] = include_bytes!("rust_catalogue/worker-u64-v1/normal-component-shell.bin");
+#[cfg(rust_worker_u64_catalogue)]
+const IDLE_TIMER_SHELL: &[u8] =
+    include_bytes!("rust_catalogue/timer-idle-v1/normal-component-shell.bin");
 const ORIGINAL_WIT: &[u8] = include_bytes!("rust_catalogue/original-wit-metadata.bin");
 const ADAPTED_WIT: &[u8] = include_bytes!("rust_catalogue/adapted-wit-metadata.bin");
 const ORIGINAL_PRODUCERS: &[u8] = include_bytes!("rust_catalogue/original-producers.bin");
@@ -617,8 +620,21 @@ pub fn verify_rust_component_routing(
     if original.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-component-original-byte-bound");
     }
+    #[cfg(rust_worker_u64_catalogue)]
+    let (main, idle_timer) = match main_from_envelope(component) {
+        Ok(main) => (main, false),
+        Err("rust-component-original-normal-envelope-mismatch") => {
+            (main_from_fixed_envelope(component, IDLE_TIMER_SHELL)?, true)
+        }
+        Err(error) => return Err(error),
+    };
+    #[cfg(not(rust_worker_u64_catalogue))]
     let main = main_from_envelope(component)?;
     let (expected, proof) = derive_rust_public_core(original)?;
+    #[cfg(rust_worker_u64_catalogue)]
+    if idle_timer != proof.uses_idle_timer() {
+        return Err("rust-component-timer-envelope-source-mismatch");
+    }
     if expected.len() > MAX_ORIGINAL_BYTES {
         return Err("rust-component-derived-byte-bound");
     }
