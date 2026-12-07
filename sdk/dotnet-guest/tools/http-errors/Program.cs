@@ -35,6 +35,8 @@ internal static class Program
             return GuestHostName.Run(args[1..]);
         if (args.Length == 4 && args[0] == "--standard-socket")
             return StandardSocket.Run(args[1..]);
+        if (args.Length == 4 && args[0] == "--managed-standard-socket")
+            return StandardSocket.Run(args[1..], managed: true);
         if (args.Length == 4 && args[0] == "--task-wait")
             return TaskWait.Run(args[1..]);
         if (args.Length == 4 && args[0] == "--finite-task-wait")
@@ -45,6 +47,8 @@ internal static class Program
         // on --managed-task-wait until this distinct variant is qualified.
         if (args.Length == 4 && args[0] == "--aggregate-task-wait")
             return TaskWait.Run(args[1..], finiteSelected: true, managedSelected: true, aggregateSelected: true);
+        if (args.Length == 4 && args[0] == "--managed-socket-task-wait")
+            return TaskWait.Run(args[1..], finiteSelected: true, managedSelected: true, aggregateSelected: true, socketApm: true);
         if (args.Length == 5 && args[0] == "--closed-filesystem")
             return ClosedFilesystem.Run(args[1..]);
         try

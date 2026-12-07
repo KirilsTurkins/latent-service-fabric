@@ -14,6 +14,9 @@ public class ApiExportsImpl : IApiExports
             int port = int.Parse(parts[1]);
             string result = parts[0] switch {
                 "smtp" => Delivery.ConnectStream(port),
+                "smtp-host" => Delivery.Connect(port),
+                "host-message" => MessageDelivery.Send(port, hostAndPort: true),
+                "apm" => ApmExchange.Connect(port),
                 "context" => ContextExchange.Run(port),
                 "periodic-cancel" or "periodic-coalesce" => PeriodicExchange.Run(parts[0], port),
                 "wait-timeout" or "wait-cancel" => WaitExchange.Run(parts[0], port),

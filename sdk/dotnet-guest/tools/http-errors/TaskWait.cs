@@ -173,11 +173,11 @@ internal static class TaskWait
     }
 
     internal static int Run(string[] args, bool finiteSelected = false, bool managedSelected = false,
-        bool aggregateSelected = false)
+        bool aggregateSelected = false, bool socketApm = false)
     {
         try
         {
-            Require((!managedSelected || finiteSelected) && (!aggregateSelected || managedSelected)
+            Require((!socketApm || aggregateSelected) && (!managedSelected || finiteSelected) && (!aggregateSelected || managedSelected)
                 && args.Length == 3 && args.All(value => value.Length is > 0 and <= 4096));
             var original = Path.GetFullPath(args[0]);
             var output = Path.GetFullPath(args[1]);
@@ -414,10 +414,28 @@ internal static class TaskWait
                 aggregateRemainders = aggregate.Remainders;
                 aggregateTimerPumpOriginal = aggregate.TimerPumpOriginal;
             }
+            if (socketApm)
+            {
+                var begin = module.GetType("System.Threading.Tasks.TaskToAsyncResult").Methods.Single(m => m.Name == "Begin");
+                var apmBody = begin.Body.Instructions;
+                Require(apmBody.Count == 12 && apmBody[0].OpCode == OpCodes.Call && apmBody[0].Operand is MethodReference platform &&
+                    platform.FullName == "System.Boolean System.OperatingSystem::IsWasi()" &&
+                    apmBody[1].OpCode == OpCodes.Brfalse_S && apmBody[1].Operand == apmBody[4] &&
+                    apmBody[2].OpCode == OpCodes.Newobj && apmBody[2].Operand is MethodReference exception &&
+                    exception.FullName == "System.Void System.PlatformNotSupportedException::.ctor()" &&
+                    apmBody[3].OpCode == OpCodes.Throw && apmBody[10].OpCode == OpCodes.Newobj &&
+                    apmBody[10].Operand is MethodReference construct && construct.DeclaringType.FullName ==
+                        "System.Threading.Tasks.TaskToAsyncResult/TaskAsyncResult");
+                // The selected profile supplies a managed queue and real Task waits.
+                // Keep the CLR's original state, callback, context and exception paths.
+                apmBody[0].OpCode = OpCodes.Ldc_I4_0;
+                apmBody[0].Operand = null;
+                modifiedBodies.Add(originalMap.Single(item => item.Value == begin).Key, BodyIdentity(begin));
+            }
             var generatedHelpers = Methods(module).Where(item => !originalMap.ContainsKey(item.Key))
                 .ToDictionary(item => item.Value.FullName, item => BodyIdentity(item.Value));
             Require(generatedHelpers.Count == (aggregateSelected ? 118 : managedSelected ? 108 : finiteSelected ? 11 : 9)
-                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 47 : managedSelected ? 30 : 4));
+                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 47 : managedSelected ? 30 : 4) + (socketApm ? 1 : 0));
             module.Write(output, new WriterParameters { WriteSymbols = false, DeterministicMvid = true });
             using (var written = ModuleDefinition.ReadModule(output))
             {
@@ -469,6 +487,8 @@ internal static class TaskWait
             };
             var record = JsonSerializer.SerializeToElement(result).EnumerateObject()
                 .ToDictionary(property => property.Name, property => property.Value);
+            if (socketApm)
+                record.Add("managedSocketApm", JsonSerializer.SerializeToElement("original-TaskToAsyncResult-Begin"));
             if (managedReceipt is not null)
                 record.Add("managedAcceptedWork", JsonSerializer.SerializeToElement(managedReceipt));
             if (aggregateReceipt is not null)
