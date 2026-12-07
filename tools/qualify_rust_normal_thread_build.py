@@ -48,7 +48,12 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             stage = 'build-owned-sysroot'
             archive = work / 'rust-src-1.97.1.tar.xz'
             source_archive(archive)
-            prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True)
+            timers = project_kind == 'timers'
+            prepared = sysroot.build(archive, work / 'std', rust_bin, threads=True, timers=timers)
+            if timers:
+                from tools import rust_idle_timer_qualification
+                stage = 'outside-timer-libraries'
+                return rust_idle_timer_qualification.qualify(work, output, rust_bin, tools, native, prepared)
             stage = 'capture-outside-project'
             native_reference = None
             if project_kind in ('alloc', 'waits'):
@@ -104,6 +109,6 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--rust-bin', type=Path, required=True)
     parser.add_argument('--cargo-target', type=Path, required=True)
-    parser.add_argument('--project', choices=('original', 'outside', 'alloc', 'waits'), default='outside')
+    parser.add_argument('--project', choices=('original', 'outside', 'alloc', 'waits', 'timers'), default='outside')
     args = parser.parse_args()
     print(qualify(args.output, args.rust_bin, args.cargo_target, project_kind=args.project)['status'])

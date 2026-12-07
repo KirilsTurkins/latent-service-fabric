@@ -8,6 +8,16 @@ from tools.phase2_operator_process import WorkflowError
 
 
 class RustThreadRuntimeTests(unittest.TestCase):
+    def test_timer_capacity_refusal_requires_the_original_typed_trap(self):
+        row = {'exitCode': 4, 'decoded': None, 'response': {'category': 'platform-failure',
+               'data': {'terminalState': 'guest_trap'}, 'error': {'code': 'guest-trap', 'details': [
+                   {'kind': 'activation.guest-trap-kind', 'fields': {'kind': 'unreachable-code'}}]}}}
+        self.assertTrue(node.matches_invocation(row, 4, 'unreachable-code'))
+        self.assertFalse(node.matches_invocation(row, 4, 'stack-overflow'))
+        self.assertFalse(node.matches_invocation(row, 0, 'unreachable-code'))
+        row['response']['error']['code'] = 'resource-exhausted'
+        self.assertFalse(node.matches_invocation(row, 4, 'unreachable-code'))
+
     def test_worker_generation_framing_accepts_only_its_original_and_encoder_output(self):
         from tools import rust_thread_runtime_package as package
         base = ROOT / 'crates/latent-component-threading/src/rust_catalogue'

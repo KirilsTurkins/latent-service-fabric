@@ -154,25 +154,43 @@ remains independently verifiable. The origin record identifies the compiler,
 sysroot, crate archives, application captures and both reconstructed linked
 cores. [Idle-worker catalogue provenance](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)
 
-## Evidence limitations
+## Signed ordinary timer applications
 
-The native lifecycle controls import actual production timer, root, owner, waker,
-and physical wait source, but use explicitly named native host and scheduling
-ports. The API protocol controls additionally use an adversarial mock bridge.
-Their test accounting records ownership order and counts, not guest/RSS bytes.
-Native panic controls check retained ownership; they do not model successful
-failed-Store destruction or justify refunding anything on a guest trap.
+Two outside libraries use published `futures-timer` 3.0.4 beneath ordinary
+`futures-executor` 0.3.31 thread pools. One drops, resets and awaits delays
+twelve times. The other overlaps two live delays and cancels a third. Stock
+Rust and the signed components returned 53 and 48 respectively. Each signed
+application ran cold, warm and again after a declared error. The runner
+checks the original activation counters and physical retirement after each call.
 
-Receipt verification checks consistency with the current source, exact cases,
-and retained bytes. It is not a signature and does not defend against an actor
-replacing the entire trusted local run and all its evidence. Successful controls
-do not authenticate private calls/pointers, rebuild and execute the selected
-sysroot, qualify signed components, prove canonical scheduling or compiler
-preemption, add networking/DNS/TLS authority, support shared-memory execution, or
-make timers durable across activations. All corresponding qualification flags
-remain false and the final-component authenticator is not widened to accept this
-new source graph. The existing
-[2026-12-06 signed timer receipt](evidence/rust-futures-timer-standard-library-2026-12-06.json)
-and its immutable original-object catalogue remain historical evidence for their
-recorded source/component identities. They are preserved unchanged, but they do
-not qualify the new idle-worker runtime, changed root source or their costs.
+These workloads explicitly grant three executors and twelve native owners.
+The two pools and timer service have separate registrations. The service,
+worker and waker use the activation's original storage. Restoring either
+dimension to the two-pool control's allowance (two executors or eight native
+owners) produced a guest trap when the client polled its delay. In each case
+the failed activation retired and a fresh invocation of the same publication
+returned its greeting. All cases retain the 32 MiB memory and 100 million
+fuel budgets.
+
+To run both outside captures, signed publications and capacity controls on the
+workflow toolchain, choose a fresh output directory and run:
+
+```sh
+python3 -B tools/qualify_rust_normal_thread_build.py --project timers \
+  --rust-bin "$(dirname "$(rustup which rustc)")" \
+  --cargo-target "$PWD/target" --output /tmp/lsf-signed-idle-timers
+```
+
+The workflow builds one host and one timer-enabled sysroot for both packages.
+It checks both captured function graphs before signing. See the [original
+timer catalogue](../../crates/latent-component-threading/src/rust_catalogue/timer-idle-v1/origin.json)
+for the source of the callback registrations.
+
+## Scope of the results
+
+The native lifecycle controls measure ownership order and counts using their
+test scheduler. The signed workloads measure named applications under the
+selected cooperative runtime. General compiler preemption, runtime-wide
+allocation coverage and other executor integrations remain open in #743.
+The [earlier signed timer receipt](evidence/rust-futures-timer-standard-library-2026-12-06.json)
+records its own compiler, component and callback identities.

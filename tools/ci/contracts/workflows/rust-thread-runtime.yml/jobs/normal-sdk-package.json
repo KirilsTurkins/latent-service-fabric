@@ -3,7 +3,7 @@
     "env": {
       "PYTHONDONTWRITEBYTECODE": "1"
     },
-    "if": "inputs.qualify-normal-authoring",
+    "if": "(github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'push' && github.ref_name == 'development') || inputs.qualify-normal-authoring",
     "name": "Build and execute the normal Rust SDK ThreadPool package (${{ matrix.project }})",
     "permissions": {
       "contents": "read"
@@ -13,7 +13,8 @@
       {
         "uses": "actions/checkout",
         "with": {
-          "persist-credentials": false
+          "persist-credentials": false,
+          "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
         }
       },
       {
@@ -82,7 +83,7 @@
         "with": {
           "if-no-files-found": "error",
           "name": "rust-normal-package-${{ matrix.project }}-${{ github.sha }}",
-          "path": "${{ runner.temp }}/rust-normal-package/qualified.json\n${{ runner.temp }}/rust-normal-package/FAILED.json\n${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json\n${{ runner.temp }}/rust-normal-package/node/qualified.json\n${{ runner.temp }}/rust-normal-package/node/invocation-*.json\n${{ runner.temp }}/rust-normal-package/node/retirement-*.json\n",
+          "path": "${{ runner.temp }}/rust-normal-package/qualified.json\n${{ runner.temp }}/rust-normal-package/FAILED.json\n${{ runner.temp }}/rust-normal-package/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/application-build/compatibility-inspection.json\n${{ runner.temp }}/rust-normal-package/node/qualified.json\n${{ runner.temp }}/rust-normal-package/node/invocation-*.json\n${{ runner.temp }}/rust-normal-package/node/retirement-*.json\n${{ runner.temp }}/rust-normal-package/*/application-build/BUILD-COMPLETE.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-object-origin.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-timer-native-source.json\n${{ runner.temp }}/rust-normal-package/*/application-build/rust-thread-component.json\n${{ runner.temp }}/rust-normal-package/*/node-*/qualified.json\n${{ runner.temp }}/rust-normal-package/*/node-*/FAILED.json\n${{ runner.temp }}/rust-normal-package/*/node-*/invocation-*.json\n${{ runner.temp }}/rust-normal-package/*/node-*/retirement-*.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/qualified.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/FAILED.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/invocation-*.json\n${{ runner.temp }}/rust-normal-package/*/capacity-*/retirement-*.json\n",
           "retention-days": 7
         }
       }
@@ -90,19 +91,14 @@
     "strategy": {
       "fail-fast": false,
       "matrix": {
-        "project": [
-          "original",
-          "outside",
-          "alloc",
-          "waits"
-        ]
+        "project": "${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"original\",\"outside\",\"alloc\",\"waits\",\"timers\"]' || '[\"timers\"]') }}"
       }
     },
     "timeout-minutes": 60
   },
   "jobId": "normal-sdk-package",
   "kind": "job",
-  "reviewReason": "Keep all existing signed default ThreadPool workloads and run the external timed-wait library against native Rust and the owned-thread SDK.",
+  "reviewReason": "Run both outside timer libraries and their capacity controls against the same compiled native host.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-runtime.yml"
 }

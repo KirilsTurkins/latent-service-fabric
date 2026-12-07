@@ -1,0 +1,121 @@
+"""Build two outside timer libraries once each and run their signed packages on fresh nodes."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import secrets
+import sys
+import tomllib
+
+from tools import rust_owned_thread_fixture as fixture, rust_standard_thread_profile as threads
+from tools import rust_standard_timer_profile as timer
+from tools.build_observation import build_environment
+from tools.phase2_operator_process import require
+from tools.rust_capsule_build import Commands
+from tools.rust_capsule_project import ROOT, digest, fresh, read_file, read_json, write_json
+from tools.rust_thread_runtime_node import LIMITS, run_normal
+
+# Two default pools plus the shared timer service use three independent registrations.
+# The additional native slots pay for the service, worker state and retained wakers.
+TIMER_LIMITS = {**LIMITS, 'executors': 3, 'nativeOwners': 12}
+CAPACITY_CASES = (('pools', 'timer-capacity-refusal', 4, 'unreachable-code'),
+                  ('  Ada  ', 'fresh-after-capacity-refusal', 0, 'Hello, Ada!'))
+
+
+def stock_reference(work: Path, source: Path, crate: str, cargo: Path, output: Path, expected: int) -> dict:
+    reference = fresh(work / 'reference')
+    (reference / 'src').mkdir()
+    manifest = reference / 'Cargo.toml'
+    manifest.write_text(
+        '[package]\nname="outside-timer-reference"\nversion="1.0.0"\nedition="2021"\n'
+        '[dependencies]\n'
+        f'application_dependency={{package="{crate}",path="../{source.name}"}}\n'
+        f'futures-executor="={threads.EXECUTOR_VERSION}"\n')
+    (reference / 'src/main.rs').write_text(
+        'fn main() { println!("{}", futures_executor::block_on(application_dependency::deliver(41))); }\n')
+    commands = Commands(reference, fresh(output / 'reference-commands'), build_environment(work),
+                        deadline_seconds=240, command_seconds=120)
+    commands.run('stock-lock', cargo, 'generate-lockfile')
+    lock = read_file(reference / 'Cargo.lock')
+    packages = {row['name']: (row['version'], row.get('checksum'))
+                for row in tomllib.loads(lock.decode())['package']}
+    require(packages.get(threads.EXECUTOR) == (threads.EXECUTOR_VERSION, threads.EXECUTOR_ARCHIVE_SHA256)
+            and packages.get(timer.PACKAGE) == (timer.VERSION, timer.ARCHIVE_SHA256),
+            'rust-timer-stock-published-archives')
+    commands.run('stock-fetch', cargo, 'fetch', '--locked')
+    result = commands.run('stock-run', cargo, 'run', '--quiet', '--offline', '--locked')
+    require(result == f'{expected}\n'.encode() and read_file(reference / 'Cargo.lock') == lock,
+            'rust-timer-stock-value-and-lock')
+    return {'value': expected, 'lockDigest': digest(lock),
+            'releasedTimer': packages[timer.PACKAGE], 'releasedExecutor': packages[threads.EXECUTOR],
+            'commands': commands.records}
+
+
+def qualify(work: Path, output: Path, rust_bin: Path, tools: dict, native: dict, prepared: dict):
+    records = []
+    for case, expected in (('reuse', 53), ('overlap', 48)):
+        directory = fresh(work / case)
+        result = fresh(output / case)
+        name = 'outside-timer-' + case
+        crate = 'timer-client-' + secrets.token_hex(8)
+        source = directory / 'outside'
+        (source / 'src').mkdir(parents=True)
+        (source / 'Cargo.toml').write_text(
+            f'[package]\nname="{crate}"\nversion="1.0.0"\nedition="2021"\nlicense="MIT"\n'
+            f'[dependencies]\nfutures-timer="={timer.VERSION}"\n')
+        library = read_file(ROOT / 'tools/fixtures/rust-thread-timers' / (case + '.rs'))
+        (source / 'src/lib.rs').write_bytes(library)
+        reference = stock_reference(directory, source, crate, rust_bin / 'cargo', result, expected)
+        body = fixture.BODY.replace(b'value + 1', crate.replace('-', '_').encode() + b'::deliver(value).await')
+        body = body.replace(b'ordinary-default-pools:', (name + ':').encode())
+        project, capture = fixture.prepare(directory / 'application', rust_bin / 'cargo', name=name, body=body,
+                                          outside_crate=(crate, '1.0.0', source))
+        source.rename(directory / 'source-after-capture')
+        require(not source.exists() and digest(library) == capture['outsideCrate']['source'],
+                'rust-timer-captured-original-source')
+        project_file = project / 'capsule-project.json'
+        configuration = read_json(project_file)
+        configuration['limits'].update(memoryBytes=32 * 1024 * 1024, wallTimeLimitMillis=5000)
+        project_file.write_text(json.dumps(configuration, indent=2) + '\n', encoding='utf-8')
+        package = result / 'application-build'
+        commands = Commands(ROOT, fresh(result / 'authoring-commands'), build_environment(directory),
+                            deadline_seconds=900, command_seconds=900)
+        commands.run('ordinary-offline-build', sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build',
+                     project, '--offline', '--repository', 'https://example.org/' + name,
+                     '--output', package, '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
+                     '--standard-runtime', work / 'std')
+        original = read_json(package / 'rust-timer-object-origin.json')
+        inspected = read_json(package / 'rust-timer-native-source.json')
+        require(original['status'] == 'original-objects-matched' and original['originalCore'] == inspected['originalCore']
+                and original['originalBodyImage'] == inspected['catalogueBodyDigest']
+                and original['incomingPrivateUses'] == original['incomingMatched'] > 0
+                and all(original['callbackRegistrationOffsets'][role] == inspected[role]['originalOffset']
+                        for role in ('progress', 'release')), 'rust-timer-original-compiler-and-host-agree')
+        node_results = []
+        for number in (1, 2):
+            node = run_normal(package, tools, result / f'node-{number}', pool_result=f'{name}:{expected}',
+                              runtime_limits=TIMER_LIMITS)
+            require(node['status'] == 'passed' and len(node['programme']) == 5,
+                    'rust-timer-all-five-signed-calls')
+            node_results.append({'calls': node['programme'], 'cliCalls': node['cliCalls']})
+        refusals = {}
+        for dimension in ('executors', 'nativeOwners'):
+            limits = {**TIMER_LIMITS, dimension: LIMITS[dimension]}
+            refused = run_normal(package, tools, result / ('capacity-' + dimension), pool_result=f'{name}:{expected}',
+                                 runtime_limits=limits, programme=CAPACITY_CASES)
+            require(refused['status'] == 'passed' and len(refused['programme']) == 2
+                    and refused['actualDefaultThreadPoolProgress'] is False,
+                    'rust-timer-original-capacity-refusal-and-fresh-activation')
+            refusals[dimension] = {'limits': limits, 'calls': refused['programme']}
+        records.append({'case': case, 'capture': capture, 'reference': reference,
+                        'installedLimits': TIMER_LIMITS, 'capacityRefusals': refusals,
+                        'original': original, 'nativeOriginal': inspected,
+                        'component': read_json(package / 'rust-thread-component.json'), 'nodes': node_results})
+    require(records[0]['original']['originalCore'] != records[1]['original']['originalCore']
+            and records[0]['component']['componentDigest'] != records[1]['component']['componentDigest']
+            and records[0]['original']['originalBodyImage'] == records[1]['original']['originalBodyImage'],
+            'rust-timer-independent-applications-same-runtime')
+    report = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
+              'applications': records}
+    write_json(output / 'qualified.json', report)
+    return report
