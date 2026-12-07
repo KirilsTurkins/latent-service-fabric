@@ -2,7 +2,7 @@
 #include <stdio.h>
 int main(void)
 {
-    for (int api = 0; api < 3; ++api) {
+    for (int api = 0; api < 8; ++api) {
         int value = run_session(api);
         if (value < 0 || printf("%d\n", value) < 0) return 1;
     }

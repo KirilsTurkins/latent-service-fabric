@@ -37,6 +37,8 @@ def observation(value, mode):
         checksum = mailbox.expected(mode)
         if value != str(checksum):
             raise ValueError('c-mutex-mailbox-checksum')
+        if mode in mailbox.POLL_CASES:
+            return {'rounds': 32, 'checksum': checksum, 'logicalWorkers': 1, 'initialProbe': 'busy'}
         return {'rounds': 16, 'checksum': checksum, 'logicalWorkers': int(mode != 'scheduling-solo')}
     if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
