@@ -318,3 +318,38 @@
  }
  
  /*
+--- a/drivers/net/virtio_net.c
++++ b/drivers/net/virtio_net.c
+@@ -10,6 +10,9 @@
+ #include <linux/module.h>
+ #include <linux/virtio.h>
+ #include <linux/virtio_net.h>
++#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
++#include <net/lsf_stream_lifetime_kunit.h>
++#endif
+ #include <linux/bpf.h>
+ #include <linux/bpf_trace.h>
+ #include <linux/scatterlist.h>
+@@ -2587,7 +2590,11 @@
+ 	 */
+ 	len = get_mergeable_buf_len(rq, &rq->mrg_avg_pkt_len, room);
+ 
++#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
++	if (unlikely(!lsf_kunit_virtio_rx_refill(vi->dev, len + room, alloc_frag, gfp)))
++#else
+ 	if (unlikely(!skb_page_frag_refill(len + room, alloc_frag, gfp)))
++#endif
+ 		return -ENOMEM;
+ 
+ 	if (!alloc_frag->offset && len + room + sizeof(struct virtnet_rq_dma) > alloc_frag->size)
+@@ -2615,6 +2622,10 @@
+ 
+ 	ctx = mergeable_len_to_ctx(len + room, headroom);
+ 	err = virtqueue_add_inbuf_ctx(rq->vq, rq->sg, 1, buf, ctx, gfp);
++#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
++	if (!err)
++		lsf_kunit_virtio_rx_posted(alloc_frag->page);
++#endif
+ 	if (err < 0) {
+ 		if (rq->do_dma)
+ 			virtnet_rq_unmap(rq, buf, 0);

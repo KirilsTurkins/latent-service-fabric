@@ -14,6 +14,13 @@ void lsf_kunit_free_skb_bulk(struct kmem_cache *slab, unsigned int count, void *
 unsigned int lsf_kunit_napi_header_count(void);
 struct page;
 struct lsf_token lsf_kunit_before_fragment_return(struct page *page);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
+struct net_device;
+struct page_frag;
+bool lsf_kunit_virtio_rx_refill(struct net_device *dev, unsigned int size,
+                                struct page_frag *frag, gfp_t gfp);
+void lsf_kunit_virtio_rx_posted(struct page *page);
+#endif
 struct sock;
 struct sk_buff;
 struct sk_buff *lsf_kunit_tcp_fclone(struct sock *sk, gfp_t gfp);

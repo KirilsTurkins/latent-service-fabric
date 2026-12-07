@@ -33,7 +33,9 @@ def overlay(source):
 Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
               '-device virtio-net-pci,netdev=isolated,disable-legacy=on,romfile=,mac=52:54:00:12:34:56 '
               '-netdev hubport,id=peer,hubid=0 '
-              '-device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57')
+              '-device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57 '
+              '-netdev hubport,id=rx,hubid=0 '
+              '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
 
 
 def kernel(build, machine):
@@ -56,7 +58,7 @@ def run(source, build, log, jobs, *, machine='uml'):
              'timewait_outlives_the_connected_socket', 'tcp_send_capacity_precedes_allocation',
              'loopback_send_uses_prepaid_buffers')
     if machine == 'q35':
-        cases += ('virtio_xmit_releases_tracked_frame',)
+        cases += ('virtio_xmit_releases_tracked_frame', 'virtio_receive_page_survives_driver_removal')
     cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
     cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
