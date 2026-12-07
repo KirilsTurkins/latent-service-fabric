@@ -1,0 +1,286 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "56bbb665593d16f45b7c1fd1de1ca4af588a3453",
+  "profile": "c-libfetch-relative-redirect-v1",
+  "component": {
+    "sha256": "sha256:e208a461b5f8d27c570a2d718916db4164ccdda489cf0058bcb24e9eed45ebed",
+    "bytes": 134795
+  },
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    }
+  },
+  "inputs": {
+    "compiler-inputs.json": {
+      "sha256": "sha256:61c63331d231460809bda494c2e6ea609a59a44ccec2531949a3c182b97970d9",
+      "bytes": 3841639
+    },
+    "c-original-core.json": {
+      "sha256": "sha256:837c691766ab7afeae512f01805ecc05a64402d752c600dd7631950b720c2e29",
+      "bytes": 281
+    },
+    "standard-runtime-selection.json": {
+      "sha256": "sha256:38c9e036256d1059eb85e11e9d5c66e32f38e7dee701a292712f61e2faeb46d6",
+      "bytes": 5898
+    },
+    "BUILD-COMPLETE.json": {
+      "sha256": "sha256:18b76c5f7d16ff6a520cfe0baaabdf2bdebc2cacb1f60c7981e7862514c3bb79",
+      "bytes": 3033
+    }
+  },
+  "sources": {
+    "sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c": {
+      "sha256": "sha256:138b9432d7de0d3b85743c744579b7659964ad76ba88562aeed42fd7350fb52d",
+      "bytes": 5619
+    },
+    "tools/c_libfetch_redirect_qualification.py": {
+      "sha256": "sha256:623885dc135c499585c41789b2177db595edde9da9f48ad6d591f7ea0af2897e",
+      "bytes": 21690
+    }
+  },
+  "runtimeInputs": {
+    "profile": "c-libfetch-relative-redirect-v1",
+    "sourceDigest": "sha256:7cf4f03dbed2ad54fbae587d7e71d218f01083aca53d9b97aa26a9751ffb428f",
+    "componentDigest": "sha256:e208a461b5f8d27c570a2d718916db4164ccdda489cf0058bcb24e9eed45ebed",
+    "originalRuntimeInputsDigest": "sha256:082c2817ee98da036d505eab1320268ede1f18ab06052432d42bbe5025ee07e8",
+    "bindingInputsDigest": "sha256:055876a870eb19ca444fde86316ca8b94f534fe33d453b2d71476cc0dd0f16e9"
+  },
+  "signedInstallations": [
+    {
+      "originalReport": {
+        "sha256": "sha256:a2cc1b0c08e6808ea0c1f04af645d8d2364f13df10a0a4f2e1de5a4859772d6b",
+        "bytes": 89692
+      },
+      "publication": "publication:sha256:daa151e5545ce37abd9c9d4d56423f63375371a8177f5c9d0c765e323f2b877d",
+      "cases": 26,
+      "peer": {
+        "requests": 28,
+        "alternate": 0,
+        "mutations": 2,
+        "openAfterStop": 0
+      },
+      "originalOutcomes": [
+        {
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2851779,
+          "outboundRequests": 2,
+          "peerRequests": 2,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2849633,
+          "outboundRequests": 2,
+          "peerRequests": 2,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "case": "paired-one-request",
+          "exitCode": 3,
+          "result": [
+            {
+              "err": "second-refused-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2844788,
+          "outboundRequests": 1,
+          "peerRequests": 1,
+          "whileBodiesHeld": {
+            "openPeerConnections": 1,
+            "bodyGates": 1,
+            "providerCounters": {
+              "io_calls": 1,
+              "io_streams": 1,
+              "broker_handles": 2,
+              "broker_buffer_bytes": 20558
+            }
+          }
+        },
+        {
+          "case": "limited-memory",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 2097152,
+          "peakMemoryBytes": 10996,
+          "outboundRequests": 0,
+          "peerRequests": 0
+        },
+        {
+          "case": "fresh-after-limited-memory",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:ok"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838615,
+          "outboundRequests": 1,
+          "peerRequests": 1
+        }
+      ],
+      "allPhysicalAndProviderOwnersRetired": true,
+      "cleanShutdown": true
+    },
+    {
+      "originalReport": {
+        "sha256": "sha256:dbe409b5518baddc0ac4bfc4e289474fcf10191cbc70135c2e641ee573e11de2",
+        "bytes": 89691
+      },
+      "publication": "publication:sha256:daa151e5545ce37abd9c9d4d56423f63375371a8177f5c9d0c765e323f2b877d",
+      "cases": 26,
+      "peer": {
+        "requests": 28,
+        "alternate": 0,
+        "mutations": 2,
+        "openAfterStop": 0
+      },
+      "originalOutcomes": [
+        {
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2851779,
+          "outboundRequests": 2,
+          "peerRequests": 2,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2849633,
+          "outboundRequests": 2,
+          "peerRequests": 2,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "case": "paired-one-request",
+          "exitCode": 3,
+          "result": [
+            {
+              "err": "second-refused-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2844788,
+          "outboundRequests": 1,
+          "peerRequests": 1,
+          "whileBodiesHeld": {
+            "openPeerConnections": 1,
+            "bodyGates": 1,
+            "providerCounters": {
+              "io_calls": 1,
+              "io_streams": 1,
+              "broker_handles": 2,
+              "broker_buffer_bytes": 20558
+            }
+          }
+        },
+        {
+          "case": "limited-memory",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 2097152,
+          "peakMemoryBytes": 10996,
+          "outboundRequests": 0,
+          "peerRequests": 0
+        },
+        {
+          "case": "fresh-after-limited-memory",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:ok"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838615,
+          "outboundRequests": 1,
+          "peerRequests": 1
+        }
+      ],
+      "allPhysicalAndProviderOwnersRetired": true,
+      "cleanShutdown": true
+    }
+  ]
+}
