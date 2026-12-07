@@ -2,7 +2,7 @@ name: Rust logical thread registry source controls
 
 on:
   push:
-    branches: ['fix/rust-thread-reuse-20261109', 'fix/rust-pool-worker-reuse-20261109', 'fix/rust-mutex-reused-index-20261109', 'feat/rust-runtime-timer-driver-743']
+    branches: [development, 'fix/rust-thread-reuse-20261109', 'fix/rust-pool-worker-reuse-20261109', 'fix/rust-mutex-reused-index-20261109', 'feat/rust-runtime-timer-driver-743']
     paths:
       - '.github/workflows/rust-thread-registry-source.yml'
       - 'sdk/rust-standard-runtime/thread_registry.rs'
@@ -55,6 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
       - name: Compile and execute exact registry controls

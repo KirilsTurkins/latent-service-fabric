@@ -1,0 +1,710 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "815813f8a52f820cbfc0d42b13268c36dbbe11aa",
+  "sourceTree": "feaa69dc008c2704277b0616b0079b569ce857cc",
+  "command": "tools/qualify_rust_normal_thread_build.py --project timers",
+  "hostProfile": "latent-component-threading/rust-thread-worker-u64-catalogue",
+  "preparedSysroot": "sha256:1844f0284d97fb8c3bf4409a4bc6f7cd4195303be2ca4ae552634e601568b925",
+  "nativeProducts": {
+    "latent": {
+      "sha256": "sha256:3cb2d3d17fec49e4f3f8a50473ef32ca4431b0520092535278ba394b72c04665",
+      "bytes": 74195568
+    },
+    "latentd": {
+      "sha256": "sha256:cebd40a7510c0a832cfbe086dae076379026891dfc6d01d105fe47ef11c8d3e7",
+      "bytes": 215719712
+    },
+    "package": {
+      "sha256": "sha256:4b0d5a3b08485ba9bf76e80e627efb3484d812c3092758bf593fb7bad96a9d5e",
+      "bytes": 16880536
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:4d41a39eb6e58183476488481905e7a0b9890e9643f24ed4bd0620f5b9a6c56d",
+      "bytes": 16992808
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:f1f9ddd6f8ffdb81866d5fd6647e67eda0ddb569f52c8e5ae571b66dcce7f5b2",
+      "bytes": 24104568
+    }
+  },
+  "sourceControl": {
+    "sourceDigest": "sha256:d19fa8f478fd9fecadacae9c713687fded2aaad859c06e4608ad00bfacf1538c",
+    "caseCount": 99,
+    "modes": [
+      "debug",
+      "optimized"
+    ],
+    "compiler": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  },
+  "applications": [
+    {
+      "case": "reuse",
+      "outsideLibrary": {
+        "package": "timer-client-1db8d96937d839cf",
+        "version": "1.0.0",
+        "artifact": "timer-client-1db8d96937d839cf/1.0.0/275665606e53c08c",
+        "original": {
+          "digest": "sha256:1e290387af3a67baae8182477f0f87cae87664173771aedc7a0c1002fcc32904",
+          "size": 233
+        },
+        "source": "sha256:626c2f78feee1f2f6902b8cc638034d993f12395e3443a61ccd429cf8a526d45"
+      },
+      "applicationCapture": "sha256:85272f23dc7bc3572ab93804fe78eb23b5b4ba4dbbcb6a765766682364bb335d",
+      "reviewedCandidate": "sha256:07699469613d1c27c8cef69369d48dd2180635f14059f01540d5a0b6d947c096",
+      "stock": {
+        "result": 53,
+        "lock": "sha256:a9e79ad05d9c654614c1c69605835acc4960a5d127c23fbf0e247d05c16f4fd3",
+        "futuresTimer": [
+          "3.0.4",
+          "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
+        ],
+        "futuresExecutor": [
+          "0.3.31",
+          "1e28d1d997f585e54aebc3f97d39e72338912123a67330d723fdbb564d646c9f"
+        ]
+      },
+      "component": {
+        "digest": "sha256:5c46e694c2b371e0555ac0ea73785dab495ea706a006e0033b699c7ee7e17f74",
+        "bytes": 589422
+      },
+      "original": {
+        "originalCore": "sha256:08431120bc8a7f77a6c194d2584f08e5454e5c3e472169c984adc980666a9521",
+        "originalBodyImage": "sha256:6265ebb32d8777b9ed4be6089c13aa93941196f4ed62301349c2fa40d2928553",
+        "originalBodyBytes": 210050,
+        "roots": 19,
+        "nodes": 1459,
+        "matchedFunctions": 517,
+        "matchedData": 942,
+        "relocatedReferences": 6579,
+        "incomingMatched": 11,
+        "incomingPrivateUses": 11,
+        "callbackRegistrationOffsets": {
+          "progress": 1228,
+          "release": 1234
+        }
+      },
+      "signedProjectLimits": {
+        "cpuFuel": 100000000,
+        "memoryBytes": 33554432,
+        "wallTimeLimitMillis": 5000,
+        "childCalls": 0,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "logBytes": 0,
+        "effectCount": 0
+      },
+      "installations": [
+        {
+          "case": "node-1",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 27,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "pools-cold",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060087,
+              "wallTimeMicros": 1195907,
+              "retiredNodeRssBytes": 114429952,
+              "nodeRssHighWaterBytes": 114548736
+            },
+            {
+              "activation": "pools-hot",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060073,
+              "wallTimeMicros": 200967,
+              "retiredNodeRssBytes": 114634752,
+              "nodeRssHighWaterBytes": 114651136
+            },
+            {
+              "activation": "declared-error",
+              "typedResult": [
+                {
+                  "err": "Please enter a name."
+                }
+              ],
+              "exitCode": 3,
+              "fuel": 2866,
+              "peakMemoryBytes": 3476475,
+              "wallTimeMicros": 2974,
+              "retiredNodeRssBytes": 114663424,
+              "nodeRssHighWaterBytes": 114663424
+            },
+            {
+              "activation": "after-error",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3759,
+              "peakMemoryBytes": 3476467,
+              "wallTimeMicros": 2896,
+              "retiredNodeRssBytes": 114741248,
+              "nodeRssHighWaterBytes": 114741248
+            },
+            {
+              "activation": "pools-after-error",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060185,
+              "wallTimeMicros": 205707,
+              "retiredNodeRssBytes": 114798592,
+              "nodeRssHighWaterBytes": 114864128
+            }
+          ],
+          "release": "sha256:5c46e694c2b371e0555ac0ea73785dab495ea706a006e0033b699c7ee7e17f74",
+          "publication": "publication:sha256:928d18a8fa338c9fe819f0905e4fada64f2886c414d238078a9eb742984df47a",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "node-2",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 27,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "pools-cold",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060087,
+              "wallTimeMicros": 1429975,
+              "retiredNodeRssBytes": 114585600,
+              "nodeRssHighWaterBytes": 114585600
+            },
+            {
+              "activation": "pools-hot",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060073,
+              "wallTimeMicros": 203208,
+              "retiredNodeRssBytes": 114860032,
+              "nodeRssHighWaterBytes": 114860032
+            },
+            {
+              "activation": "declared-error",
+              "typedResult": [
+                {
+                  "err": "Please enter a name."
+                }
+              ],
+              "exitCode": 3,
+              "fuel": 2866,
+              "peakMemoryBytes": 3476475,
+              "wallTimeMicros": 2851,
+              "retiredNodeRssBytes": 114892800,
+              "nodeRssHighWaterBytes": 114892800
+            },
+            {
+              "activation": "after-error",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3759,
+              "peakMemoryBytes": 3476467,
+              "wallTimeMicros": 2778,
+              "retiredNodeRssBytes": 114966528,
+              "nodeRssHighWaterBytes": 114966528
+            },
+            {
+              "activation": "pools-after-error",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-reuse:53"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 1009529,
+              "peakMemoryBytes": 10060185,
+              "wallTimeMicros": 207540,
+              "retiredNodeRssBytes": 115027968,
+              "nodeRssHighWaterBytes": 115044352
+            }
+          ],
+          "release": "sha256:5c46e694c2b371e0555ac0ea73785dab495ea706a006e0033b699c7ee7e17f74",
+          "publication": "publication:sha256:928d18a8fa338c9fe819f0905e4fada64f2886c414d238078a9eb742984df47a",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "capacity-executors",
+          "limits": {
+            "tasks": 8,
+            "executors": 2,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 21,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "timer-capacity-refusal",
+              "typedResult": null,
+              "exitCode": 4,
+              "fuel": 220560,
+              "peakMemoryBytes": 7825769,
+              "wallTimeMicros": 1056356,
+              "retiredNodeRssBytes": 114126848,
+              "nodeRssHighWaterBytes": 114126848,
+              "terminalState": "guest_trap",
+              "guestTrapKind": "unreachable-code"
+            },
+            {
+              "activation": "fresh-after-capacity-refusal",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3758,
+              "peakMemoryBytes": 3476553,
+              "wallTimeMicros": 2766,
+              "retiredNodeRssBytes": 114262016,
+              "nodeRssHighWaterBytes": 114262016
+            }
+          ],
+          "release": "sha256:5c46e694c2b371e0555ac0ea73785dab495ea706a006e0033b699c7ee7e17f74",
+          "publication": "publication:sha256:928d18a8fa338c9fe819f0905e4fada64f2886c414d238078a9eb742984df47a",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "capacity-nativeOwners",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 8
+          },
+          "cliCalls": 21,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "timer-capacity-refusal",
+              "typedResult": null,
+              "exitCode": 4,
+              "fuel": 198099,
+              "peakMemoryBytes": 7792569,
+              "wallTimeMicros": 1285761,
+              "retiredNodeRssBytes": 114237440,
+              "nodeRssHighWaterBytes": 114237440,
+              "terminalState": "guest_trap",
+              "guestTrapKind": "unreachable-code"
+            },
+            {
+              "activation": "fresh-after-capacity-refusal",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3755,
+              "peakMemoryBytes": 3443353,
+              "wallTimeMicros": 3404,
+              "retiredNodeRssBytes": 114368512,
+              "nodeRssHighWaterBytes": 114368512
+            }
+          ],
+          "release": "sha256:5c46e694c2b371e0555ac0ea73785dab495ea706a006e0033b699c7ee7e17f74",
+          "publication": "publication:sha256:928d18a8fa338c9fe819f0905e4fada64f2886c414d238078a9eb742984df47a",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        }
+      ]
+    },
+    {
+      "case": "overlap",
+      "outsideLibrary": {
+        "package": "timer-client-6441bc445c7f329a",
+        "version": "1.0.0",
+        "artifact": "timer-client-6441bc445c7f329a/1.0.0/2fc68cb47c53aa60",
+        "original": {
+          "digest": "sha256:eac3fc28acc14edfe96bc6701c80cd1e40705231cba0b28ca9a7a95a7c1346bb",
+          "size": 233
+        },
+        "source": "sha256:b89ce768da4ea21e840b00cc5c9a1dd40eccf59e61cd7223367106ecbf23e75a"
+      },
+      "applicationCapture": "sha256:5f31d085ec471de32a4bc7eed4010ad8d6fde6906c346a7cfb05bdb6a01ae0d2",
+      "reviewedCandidate": "sha256:bb420feee00c32435655c9b72ad99b030403e22bb1b6646c8a0f90e89e4b3cd4",
+      "stock": {
+        "result": 48,
+        "lock": "sha256:bfd417127496f63043141169f44e232b678bad80ff0bba7054e0f641145c4f04",
+        "futuresTimer": [
+          "3.0.4",
+          "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
+        ],
+        "futuresExecutor": [
+          "0.3.31",
+          "1e28d1d997f585e54aebc3f97d39e72338912123a67330d723fdbb564d646c9f"
+        ]
+      },
+      "component": {
+        "digest": "sha256:aa5a7b8708f6a2fb1ccef59c70acc203c1a8d53e70d96d64821eb8cb2cf84343",
+        "bytes": 590012
+      },
+      "original": {
+        "originalCore": "sha256:51fe9ddd0fd777aa5c684bcbb1c4a674e8898f0672079a39ba7f1fb7c08926e8",
+        "originalBodyImage": "sha256:6265ebb32d8777b9ed4be6089c13aa93941196f4ed62301349c2fa40d2928553",
+        "originalBodyBytes": 210050,
+        "roots": 19,
+        "nodes": 1459,
+        "matchedFunctions": 517,
+        "matchedData": 942,
+        "relocatedReferences": 6579,
+        "incomingMatched": 11,
+        "incomingPrivateUses": 11,
+        "callbackRegistrationOffsets": {
+          "progress": 1228,
+          "release": 1234
+        }
+      },
+      "signedProjectLimits": {
+        "cpuFuel": 100000000,
+        "memoryBytes": 33554432,
+        "wallTimeLimitMillis": 5000,
+        "childCalls": 0,
+        "outboundRequests": 0,
+        "stateReadBytes": 0,
+        "stateWriteBytes": 0,
+        "blobReadBytes": 0,
+        "blobWriteBytes": 0,
+        "logBytes": 0,
+        "effectCount": 0
+      },
+      "installations": [
+        {
+          "case": "node-1",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 27,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "pools-cold",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 476528,
+              "peakMemoryBytes": 10059839,
+              "wallTimeMicros": 1294521,
+              "retiredNodeRssBytes": 114434048,
+              "nodeRssHighWaterBytes": 114434048
+            },
+            {
+              "activation": "pools-hot",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 476576,
+              "peakMemoryBytes": 10059827,
+              "wallTimeMicros": 44396,
+              "retiredNodeRssBytes": 114585600,
+              "nodeRssHighWaterBytes": 114585600
+            },
+            {
+              "activation": "declared-error",
+              "typedResult": [
+                {
+                  "err": "Please enter a name."
+                }
+              ],
+              "exitCode": 3,
+              "fuel": 2866,
+              "peakMemoryBytes": 3476475,
+              "wallTimeMicros": 3140,
+              "retiredNodeRssBytes": 114614272,
+              "nodeRssHighWaterBytes": 114614272
+            },
+            {
+              "activation": "after-error",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3759,
+              "peakMemoryBytes": 3476467,
+              "wallTimeMicros": 3511,
+              "retiredNodeRssBytes": 114688000,
+              "nodeRssHighWaterBytes": 114688000
+            },
+            {
+              "activation": "pools-after-error",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 476528,
+              "peakMemoryBytes": 10059935,
+              "wallTimeMicros": 46530,
+              "retiredNodeRssBytes": 114749440,
+              "nodeRssHighWaterBytes": 114749440
+            }
+          ],
+          "release": "sha256:aa5a7b8708f6a2fb1ccef59c70acc203c1a8d53e70d96d64821eb8cb2cf84343",
+          "publication": "publication:sha256:383926ca9f485789353bc5175189452d24caa52bcf2cf5077690aa81da4f6cce",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "node-2",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 27,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "pools-cold",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 476576,
+              "peakMemoryBytes": 10059837,
+              "wallTimeMicros": 1146334,
+              "retiredNodeRssBytes": 114552832,
+              "nodeRssHighWaterBytes": 114552832
+            },
+            {
+              "activation": "pools-hot",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 476528,
+              "peakMemoryBytes": 10059825,
+              "wallTimeMicros": 45280,
+              "retiredNodeRssBytes": 114638848,
+              "nodeRssHighWaterBytes": 114638848
+            },
+            {
+              "activation": "declared-error",
+              "typedResult": [
+                {
+                  "err": "Please enter a name."
+                }
+              ],
+              "exitCode": 3,
+              "fuel": 2866,
+              "peakMemoryBytes": 3476475,
+              "wallTimeMicros": 2908,
+              "retiredNodeRssBytes": 114667520,
+              "nodeRssHighWaterBytes": 114667520
+            },
+            {
+              "activation": "after-error",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3759,
+              "peakMemoryBytes": 3476467,
+              "wallTimeMicros": 2757,
+              "retiredNodeRssBytes": 114741248,
+              "nodeRssHighWaterBytes": 114741248
+            },
+            {
+              "activation": "pools-after-error",
+              "typedResult": [
+                {
+                  "ok": "outside-timer-overlap:48"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 481870,
+              "peakMemoryBytes": 10059939,
+              "wallTimeMicros": 42299,
+              "retiredNodeRssBytes": 114872320,
+              "nodeRssHighWaterBytes": 114872320
+            }
+          ],
+          "release": "sha256:aa5a7b8708f6a2fb1ccef59c70acc203c1a8d53e70d96d64821eb8cb2cf84343",
+          "publication": "publication:sha256:383926ca9f485789353bc5175189452d24caa52bcf2cf5077690aa81da4f6cce",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "capacity-executors",
+          "limits": {
+            "tasks": 8,
+            "executors": 2,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 12
+          },
+          "cliCalls": 21,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "timer-capacity-refusal",
+              "typedResult": null,
+              "exitCode": 4,
+              "fuel": 241432,
+              "peakMemoryBytes": 7825785,
+              "wallTimeMicros": 1219970,
+              "retiredNodeRssBytes": 114479104,
+              "nodeRssHighWaterBytes": 114479104,
+              "terminalState": "guest_trap",
+              "guestTrapKind": "unreachable-code"
+            },
+            {
+              "activation": "fresh-after-capacity-refusal",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3758,
+              "peakMemoryBytes": 3476553,
+              "wallTimeMicros": 3153,
+              "retiredNodeRssBytes": 114737152,
+              "nodeRssHighWaterBytes": 114737152
+            }
+          ],
+          "release": "sha256:aa5a7b8708f6a2fb1ccef59c70acc203c1a8d53e70d96d64821eb8cb2cf84343",
+          "publication": "publication:sha256:383926ca9f485789353bc5175189452d24caa52bcf2cf5077690aa81da4f6cce",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        },
+        {
+          "case": "capacity-nativeOwners",
+          "limits": {
+            "tasks": 8,
+            "executors": 3,
+            "queuedWork": 8,
+            "waits": 16,
+            "timers": 8,
+            "results": 8,
+            "nativeOwners": 8
+          },
+          "cliCalls": 21,
+          "cleanShutdown": true,
+          "calls": [
+            {
+              "activation": "timer-capacity-refusal",
+              "typedResult": null,
+              "exitCode": 4,
+              "fuel": 207790,
+              "peakMemoryBytes": 7792585,
+              "wallTimeMicros": 1063488,
+              "retiredNodeRssBytes": 114438144,
+              "nodeRssHighWaterBytes": 114438144,
+              "terminalState": "guest_trap",
+              "guestTrapKind": "unreachable-code"
+            },
+            {
+              "activation": "fresh-after-capacity-refusal",
+              "typedResult": [
+                {
+                  "ok": "Hello, Ada!"
+                }
+              ],
+              "exitCode": 0,
+              "fuel": 3755,
+              "peakMemoryBytes": 3443353,
+              "wallTimeMicros": 2870,
+              "retiredNodeRssBytes": 114704384,
+              "nodeRssHighWaterBytes": 114704384
+            }
+          ],
+          "release": "sha256:aa5a7b8708f6a2fb1ccef59c70acc203c1a8d53e70d96d64821eb8cb2cf84343",
+          "publication": "publication:sha256:383926ca9f485789353bc5175189452d24caa52bcf2cf5077690aa81da4f6cce",
+          "zeroActivationOwnersAfterEveryCall": true,
+          "zeroActiveProviderCountersAfterEveryCall": 18
+        }
+      ]
+    }
+  ],
+  "scope": "Signed Rust cooperative thread pools and futures-timer in two outside libraries. RSS is sampled for the node process. General compiler preemption and allocator high-water attribution remain open."
+}
