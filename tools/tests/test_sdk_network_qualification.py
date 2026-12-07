@@ -50,6 +50,25 @@ class NetworkQualificationTests(unittest.TestCase):
         self.assertEqual(result['job'], 15)
         read.assert_called_once()
 
+    def test_oversized_signed_archive_is_refused_before_download(self):
+        commit = 'a' * 40
+        owner = 'go-smtp-tls-runtime'
+        name, prefix, _ = qualification.OWNERS[owner]
+        run = {'path': '.github/workflows/' + owner + '.yml', 'repository': {'full_name': qualification.REPOSITORY},
+               'id': 42, 'run_attempt': 1, 'head_sha': commit, 'event': 'workflow_dispatch', 'html_url': '/runs/42',
+               'status': 'completed', 'conclusion': 'success'}
+        job = {'id': 17, 'name': name, 'run_id': 42, 'status': 'completed', 'conclusion': 'success',
+               'html_url': '/jobs/17', 'started_at': '2026-12-07T01:00:00Z', 'completed_at': '2026-12-07T01:10:00Z'}
+        artifact = {'id': 11, 'name': prefix + '-' + commit, 'workflow_run': {'id': 42, 'head_sha': commit},
+                    'created_at': '2026-12-07T01:09:00Z', 'expired': False, 'size_in_bytes': qualification.MAX_ARCHIVE + 1}
+        checkout = b'2026-12-07T01:00:01Z [command]git log -1 --format=%H\n2026-12-07T01:00:02Z ' + commit.encode() + b'\n'
+        responses = [json.dumps({'total_count': 1, 'jobs': [job]}).encode(), checkout,
+                     json.dumps({'total_count': 1, 'artifacts': [artifact]}).encode()]
+        with patch.object(qualification, 'api', side_effect=responses) as read:
+            with self.assertRaisesRegex(ValueError, 'download limit'):
+                qualification.inspect_run(run, commit)
+        self.assertEqual(read.call_count, 3)
+
     def test_duplicate_members_and_incomplete_inventories_are_rejected(self):
         buffer = io.BytesIO()
         with warnings.catch_warnings(), zipfile.ZipFile(buffer, 'w') as archive:
