@@ -933,13 +933,13 @@ class CompletableModelIntegrity(unittest.TestCase):
     def test_reviewed_executor_model_requires_exact_body_and_original_closure_fingerprints(self):
         reviewed = ("COMPLETABLE_FUTURE_MODEL_CONTROL PASS actual-missing-class-negative;"
             "canonical-api-and-helper-identities;resolved-reference-closure;unsupported-no-fallback;"
-            "result-settlement-fence;queued-settlement-fence;actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=214;"
+            "result-settlement-fence;queued-settlement-fence;actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=220;"
             "actual-generated-callbacks=28;application-identity")
         fields = ("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;"
-            "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=7")
-        variants = [reviewed, reviewed.replace("bodies=214;", "bodies=213;"),
-            reviewed.replace("bodies=214;", "bodies=215;"),
-            reviewed.replace("bodies=214;", "bodies=191;"),
+            "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;delayed-command-and-delegate;models=9")
+        variants = [reviewed, reviewed.replace("bodies=220;", "bodies=219;"),
+            reviewed.replace("bodies=220;", "bodies=221;"),
+            reviewed.replace("bodies=220;", "bodies=191;"),
             reviewed.replace("actual-coroutine-monitors=33;", "actual-coroutine-monitors=28;"),
             reviewed.replace("owned-callback-bodies=37;", "owned-callback-bodies=32;"),
             reviewed.replace("result-settlement-fence;", ""),
@@ -957,8 +957,8 @@ class CompletableModelIntegrity(unittest.TestCase):
                 compiler.run.side_effect = ["", observed, fields]
                 if observed == reviewed:
                     report = fibers.completable_model_control(compiler, root / "model")
-                    self.assertEqual(report["modelFingerprintVersion"], 7)
-                    self.assertEqual(report["modelMethodBodies"], 214)
+                    self.assertEqual(report["modelFingerprintVersion"], 8)
+                    self.assertEqual(report["modelMethodBodies"], 220)
                     self.assertEqual(report["coroutineMonitorBodies"], 33)
                     self.assertEqual(report["ownedCallbackBodies"], 37)
                     self.assertEqual(report["actualGeneratedCallbacks"], 28)
@@ -973,10 +973,10 @@ class CompletableModelIntegrity(unittest.TestCase):
     def test_valid_original_model_cannot_qualify_partial_or_changed_field_closure(self):
         reviewed = ("COMPLETABLE_FUTURE_MODEL_CONTROL PASS actual-missing-class-negative;"
             "canonical-api-and-helper-identities;resolved-reference-closure;unsupported-no-fallback;"
-            "result-settlement-fence;queued-settlement-fence;actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=214;"
+            "result-settlement-fence;queued-settlement-fence;actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=220;"
             "actual-generated-callbacks=28;application-identity")
         fields = ("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;"
-            "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=7")
+            "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;delayed-command-and-delegate;models=9")
         for observed in ("", reviewed, fields.replace("models=7", "models=6"),
                          fields.replace("models=7", "models=8"),
                          fields.replace("deadline-target-and-handle;", ""),

@@ -597,84 +597,94 @@ public class ScheduledThreadPoolExecutor extends AbstractExecutorService
         }
     }
 
+    private Entry awaitScheduledEntry() {
+        while (true) {
+            synchronized (this) {
+                while (queue.isEmpty() && !shutdown && !retiring) {
+                    try {
+                        if (retainedCancelled == 0) wait();
+                        else {
+                            long now = elapsed();
+                            drainCancelled(false, now, null);
+                            long delay = nextCancelledDelay(now);
+                            if (delay == Long.MAX_VALUE) wait();
+                            else if (delay > 0) wait(delay / 1_000_000, (int)(delay % 1_000_000));
+                        }
+                    } catch (InterruptedException wake) { if (interrupting) return null; }
+                }
+                if (queue.isEmpty() || interrupting || retiring) return null;
+                int index = first();
+                Entry entry = queue.get(index);
+                Task<?> task = entry.task;
+                if (!allowed(task) || task.isCancelled()) {
+                    queue.remove(index);
+                    if (!task.isDone()) task.cancel(false);
+                    withdrawCancelled(entry); continue;
+                }
+                long now = elapsed();
+                long remaining = task.next - now;
+                if (retainedCancelled != 0) {
+                    drainCancelled(false, now, null);
+                    remaining = Math.min(remaining, nextCancelledDelay(now));
+                }
+                if (remaining > 0) {
+                    try { wait(remaining / 1_000_000, (int)(remaining % 1_000_000)); }
+                    catch (InterruptedException wake) { if (interrupting) return null; }
+                    continue;
+                }
+                queue.remove(index);
+                running++;
+                return entry;
+            }
+        }
+    }
+
+    private void finishOccurrence(Entry entry, boolean repeat) {
+        Task<?> task = entry.task;
+        synchronized (this) {
+            running--;
+            if (repeat && !task.isCancelled() && allowed(task)) {
+                advance(task);
+                try { queue.add(entry); }
+                catch (Throwable error) {
+                    // This occurrence still owns its original
+                    // lease. Retire it only after its attempted
+                    // insertion is known to be absent.
+                    boolean withdrawn;
+                    try { withdrawn = withdrawFailed(entry, false); }
+                    catch (Throwable uncertain) { throw error; }
+                    if (withdrawn) {
+                        try {
+                            if (!task.isDone()) task.cancel(false);
+                            entry.release();
+                        } catch (Throwable uncertain) { throw error; }
+                    } else if (!allowed(task) && !task.isDone()) {
+                        try { task.cancel(false); } catch (Throwable uncertain) { throw error; }
+                    }
+                    throw error;
+                }
+            } else {
+                // A competing invocation may be running the same
+                // periodic task. Retire only this consumed copy.
+                // The occurrence was already due when dequeued.
+                // Do not reread the clock before releasing its owners.
+                if (!mayInvoke(task) && !task.isDone()) task.cancel(false);
+                if (task.isDone()) discardCompleted(task);
+                entry.release();
+            }
+            notifyAll();
+        }
+    }
+
     private void work() {
         Thread current = Thread.currentThread();
         try {
-            while (true) {
-                Task<?> task;
-                Entry entry;
-                synchronized (this) {
-                    while (queue.isEmpty() && !shutdown && !retiring) {
-                        try {
-                            if (retainedCancelled == 0) wait();
-                            else {
-                                long now = elapsed();
-                                drainCancelled(false, now, null);
-                                long delay = nextCancelledDelay(now);
-                                if (delay == Long.MAX_VALUE) wait();
-                                else if (delay > 0) wait(delay / 1_000_000, (int)(delay % 1_000_000));
-                            }
-                        } catch (InterruptedException wake) { if (interrupting) return; }
-                    }
-                    if (queue.isEmpty() || interrupting || retiring) return;
-                    int index = first();
-                    entry = queue.get(index); task = entry.task;
-                    if (!allowed(task) || task.isCancelled()) {
-                        queue.remove(index);
-                        if (!task.isDone()) task.cancel(false);
-                        withdrawCancelled(entry); continue;
-                    }
-                    long now = elapsed();
-                    long remaining = task.next - now;
-                    if (retainedCancelled != 0) {
-                        drainCancelled(false, now, null);
-                        remaining = Math.min(remaining, nextCancelledDelay(now));
-                    }
-                    if (remaining > 0) {
-                        try { wait(remaining / 1_000_000, (int)(remaining % 1_000_000)); }
-                        catch (InterruptedException wake) { if (interrupting) return; }
-                        continue;
-                    }
-                    queue.remove(index); running++;
-                }
+            Entry entry;
+            while ((entry = awaitScheduledEntry()) != null) {
                 boolean repeat = false;
                 if (!interrupting) Thread.interrupted();
-                try { repeat = task.invoke(); }
-                finally {
-                    synchronized (this) {
-                        running--;
-                        if (repeat && !task.isCancelled() && allowed(task)) {
-                            advance(task);
-                            try { queue.add(entry); }
-                            catch (Throwable error) {
-                                // This occurrence still owns its original
-                                // lease. Retire it only after its attempted
-                                // insertion is known to be absent.
-                                boolean withdrawn;
-                                try { withdrawn = withdrawFailed(entry, false); }
-                                catch (Throwable uncertain) { throw error; }
-                                if (withdrawn) {
-                                    try {
-                                        if (!task.isDone()) task.cancel(false);
-                                        entry.release();
-                                    } catch (Throwable uncertain) { throw error; }
-                                } else if (!allowed(task) && !task.isDone()) {
-                                    try { task.cancel(false); } catch (Throwable uncertain) { throw error; }
-                                }
-                                throw error;
-                            }
-                        } else {
-                            // A competing invocation may be running the same
-                            // periodic task. Retire only this consumed copy.
-                            // The occurrence was already due when dequeued.
-                            // Do not reread the clock before releasing its owners.
-                            if (!mayInvoke(task) && !task.isDone()) task.cancel(false);
-                            if (task.isDone()) discardCompleted(task);
-                            entry.release();
-                        }
-                        notifyAll();
-                    }
-                }
+                try { repeat = entry.task.invoke(); }
+                finally { finishOccurrence(entry, repeat); }
                 Activation.checkpoint();
             }
         } finally {

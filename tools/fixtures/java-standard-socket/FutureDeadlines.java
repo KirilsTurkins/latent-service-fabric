@@ -20,6 +20,31 @@ public final class FutureDeadlines {
     }
 
     private static String outcome(String mode) throws IOException, InterruptedException, ExecutionException {
+        if (mode.equals("future-workers")) return CoordinatedWorkers.run();
+        if (mode.equals("future-delayed-default") || mode.equals("future-delayed-explicit")) {
+            var owner = Thread.currentThread();
+            var result = new CompletableFuture<String>();
+            long before = System.nanoTime();
+            if (mode.equals("future-delayed-default")) {
+                var delayed = CompletableFuture.delayedExecutor(DELAY_MILLIS, TimeUnit.MILLISECONDS);
+                delayed.execute(() -> result.complete(Thread.currentThread() == owner ? "inline" : "default worker"));
+            } else {
+                var delayed = CompletableFuture.delayedExecutor(DELAY_MILLIS, TimeUnit.MILLISECONDS, command -> {
+                    if (Thread.currentThread() == owner) throw new IllegalStateException("inline delayed executor");
+                    command.run();
+                });
+                delayed.execute(() -> result.complete("selected executor"));
+                require(result.get().equals("selected executor"));
+                // Reusing the executor starts a new delay measured from this submission.
+                var second = new CompletableFuture<String>();
+                before = System.nanoTime();
+                delayed.execute(() -> second.complete("second submission"));
+                require(second.get().equals("second submission"));
+            }
+            String value = result.get();
+            require(System.nanoTime() - before >= TimeUnit.MILLISECONDS.toNanos(DELAY_MILLIS));
+            return value;
+        }
         var pending = new CompletableFuture<String>();
         if (mode.equals("future-early")) {
             require(pending.orTimeout(1, TimeUnit.DAYS) == pending);

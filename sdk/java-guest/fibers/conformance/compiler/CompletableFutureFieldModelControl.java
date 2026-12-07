@@ -15,7 +15,7 @@ import org.teavm.parsing.substitution.DefaultSubstituteClassNameMapping;
 public final class CompletableFutureFieldModelControl {
     private static final String STANDARD = RuntimeSubstitution.STANDARD;
     private static final String SDK = RuntimeSubstitution.SDK;
-    private static final List<String> HELPERS = List.of("Action", "Aggregate", "DefaultExecutor", "DeadlineCompletion");
+    private static final List<String> HELPERS = List.of("Action", "Aggregate", "DefaultExecutor", "DeadlineCompletion", "DelayedExecutor", "TaskSubmitter");
     private static void require(boolean condition, String reason) {
         if (!condition) throw new AssertionError(reason);
     }
@@ -108,8 +108,13 @@ public final class CompletableFutureFieldModelControl {
         require(target != null && target.getType().equals(ValueType.object(STANDARD + "CompletableFuture"))
                 && handle != null && handle.getType().equals(ValueType.object(STANDARD + "ScheduledFuture")),
                 "field-control-deadline-target-and-original-timer-handle");
+        FieldReader delegate = field(source, new FieldReference(SDK + "CompletableFuture$DelayedExecutor", "delegate"));
+        FieldReader command = field(source, new FieldReference(SDK + "CompletableFuture$TaskSubmitter", "command"));
+        require(delegate != null && delegate.getType().equals(ValueType.object(STANDARD + "Executor"))
+                && command != null && command.getType().equals(ValueType.object("java.lang.Runnable")),
+                "field-control-delayed-command-and-delegate");
         require(field(source, new FieldReference(SDK + "CompletableFuture$Aggregate", "absentControlField")) == null,
             "field-control-absent-field-has-no-fallback");
-        System.out.println("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=" + models.size());
+        System.out.println("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;closed-read-write-references;absent-no-fallback;deadline-target-and-handle;delayed-command-and-delegate;models=" + models.size());
     }
 }

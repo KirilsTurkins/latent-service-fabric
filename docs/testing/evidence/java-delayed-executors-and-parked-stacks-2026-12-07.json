@@ -1,0 +1,75 @@
+{
+  "component": "sha256:b40fdf2103feed61ee14918cdc4ca50df8b2d1c931e8c54a601bd305e7d3351e",
+  "componentBytes": 13183723,
+  "source": {
+    "tools/fixtures/java-standard-socket/FutureDeadlines.java": "sha256:6436f469eff369d3a5d32666a260826d47a43f63378b8cc45369935707d5d3eb",
+    "tools/fixtures/java-standard-socket/CoordinatedWorkers.java": "sha256:d4f81fd4bf828d7a21d1d2813ec9504213e737ee9cd8a58eb7221ed19622a6ae",
+    "sdk/java-guest/fibers/dev/latent/guest/runtime/concurrent/ManagedExecutor.java": "sha256:fef58cdfee6578189236cdf397b615ad5b77f07bf9a4848da4fce23e26051e55",
+    "sdk/java-guest/fibers/dev/latent/guest/runtime/concurrent/ScheduledThreadPoolExecutor.java": "sha256:3b503e3c8ae665c18ba80e55d1d2f770ae663580ff8c0c8c1325d5a60a9a691c",
+    "sdk/java-guest/fibers/dev/latent/guest/runtime/concurrent/CompletableFuture.java": "sha256:8d90e3c6408bec18bc3bee51097fb5ed2b3e3e9433037f0951e5c9567da25b2c"
+  },
+  "sameWorkloadBeforeWorkerRefactor": {
+    "componentBytes": 25055955,
+    "packagingResult": "component-work-limit"
+  },
+  "referenceRuntime": "openjdk 25.0.5.1 2026-11-17 LTS",
+  "signedCases": {
+    "future-expires": {
+      "referenceAndSignedValue": "expired pending future",
+      "fuel": 6412194,
+      "peakMeteredBytes": 14672380,
+      "outboundRequests": 1
+    },
+    "future-fallback": {
+      "referenceAndSignedValue": "fallback won the earlier deadline",
+      "fuel": 6560425,
+      "peakMeteredBytes": 14252546,
+      "outboundRequests": 1
+    },
+    "future-early": {
+      "referenceAndSignedValue": "early result and cancellation kept their outcomes",
+      "fuel": 6586997,
+      "peakMeteredBytes": 14672434,
+      "outboundRequests": 1
+    },
+    "future-delayed-default": {
+      "referenceAndSignedValue": "default worker",
+      "fuel": 6512517,
+      "peakMeteredBytes": 14672364,
+      "outboundRequests": 1
+    },
+    "future-delayed-explicit": {
+      "referenceAndSignedValue": "selected executor",
+      "fuel": 6622698,
+      "peakMeteredBytes": 14672370,
+      "outboundRequests": 1
+    },
+    "future-workers": {
+      "referenceAndSignedValue": "12 workers/180/complete",
+      "fuel": 9158278,
+      "peakMeteredBytes": 14672382,
+      "outboundRequests": 1
+    }
+  },
+  "workerTaskLimits": {
+    "8": {
+      "value": "7 workers/70/refused",
+      "peakMeteredBytes": 14672376
+    },
+    "16": {
+      "value": "12 workers/180/complete",
+      "peakMeteredBytes": 14672382
+    }
+  },
+  "parkedCaptures": {
+    "bytesPerWorker": 4096,
+    "collection": "System.gc() after all admitted workers parked and before notifyAll",
+    "integrity": "every worker checked both array endpoints after resuming"
+  },
+  "peerEvents": [
+    "connected",
+    "request-42-fin",
+    "response-43-fin"
+  ],
+  "retirement": "All reported scheduler, broker and I/O idle counters and quarantined connections reached zero after each successful call."
+}
