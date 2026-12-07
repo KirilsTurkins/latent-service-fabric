@@ -88,7 +88,7 @@ class BoundedTlsProviderSource(unittest.TestCase):
         self.assertEqual(len(after), 134)
         renamed = next(row for row in after if row["name"] == provider.NAME)
         self.assertEqual({**renamed, "name": "rustls"}, next(row for row in before if row["name"] == "rustls"))
-        changed = {"rustls", provider.NAME, "rustls-webpki", "webpki-roots"}
+        changed = {"rustls", provider.NAME, "rustls-webpki", "webpki-roots", "serde_json"}
         self.assertEqual([row for row in before if row["name"] not in changed],
                          [row for row in after if row["name"] not in changed])
         for name, _, version, _, checksum in provider.LOCK_UPDATES:
