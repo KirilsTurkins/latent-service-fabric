@@ -55,6 +55,17 @@ mod current {
         ],
     };
 
+    // The guard-progress std changes the original function import order in
+    // the encoded application. Keep its exact shim and routing graph.
+    const GUARD_APPLICATION: Shell = Shell {
+        digest: [
+            0x37, 0x77, 0xca, 0xc5, 0xf2, 0xb0, 0x09, 0x59, 0x73, 0x8c, 0x55, 0xf4, 0xff, 0x54,
+            0xa1, 0xe7, 0xa1, 0x0d, 0x9e, 0xbf, 0xf2, 0x2b, 0x75, 0xdb, 0x4b, 0x9e, 0xb0, 0x92,
+            0x3f, 0x57, 0x09, 0x7b,
+        ],
+        ..APPLICATION
+    };
+
     fn child<'a>(component: &'a [u8], shell: &Shell) -> Result<&'a [u8], &'static str> {
         if component.len() > MAX_COMPONENT_BYTES {
             return Err("rust-worker-http-component-bound");
@@ -90,12 +101,18 @@ mod current {
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
         let application = child(component, &OUTER).or_else(|_| child(component, &LEGACY_OUTER))?;
-        let main = child(application, &APPLICATION)?;
+        let (main, guard_shell) = match child(application, &APPLICATION) {
+            Ok(main) => (main, false),
+            Err(_) => (child(application, &GUARD_APPLICATION)?, true),
+        };
         if main.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-main-bound");
         }
         let original = rust_original_delta::reconstruct(component, delta)?;
         let (derived, proof) = derive_worker_http_core(&original)?;
+        if guard_shell && !proof.uses_guard_progress() {
+            return Err("rust-worker-http-guard-shell-source");
+        }
         if derived.len() > MAX_ORIGINAL_BYTES {
             return Err("rust-worker-http-derived-bound");
         }
