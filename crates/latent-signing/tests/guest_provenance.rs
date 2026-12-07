@@ -459,6 +459,63 @@ fn rust_wasi_sockets_require_their_own_builder_and_exact_runtime_products() {
             .reason(),
         SignatureFailure::PredicateDisallowed
     );
+    for (legacy, revised, digest, size) in [
+        (
+            &value,
+            RUST_WASI_SOCKET_V2_BUILD_TYPE,
+            "sha256:44760f78b3bf61dfc9487721594ffb3dc7afb8f324b13aa1a80693ee7615ca9e",
+            150_593,
+        ),
+        (
+            &secure,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
+            "sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc",
+            154_958,
+        ),
+    ] {
+        let mut current = legacy.clone();
+        current.build_type = revised.into();
+        assert_eq!(decode_error(&current), SignatureFailure::IntegrityMismatch);
+        let provider = current
+            .materials
+            .iter_mut()
+            .find(|row| row.name == "rust-wasi-socket-provider")
+            .unwrap();
+        provider.digest = digest.into();
+        provider.size = size;
+        let evidence = signed(&signer, &current);
+        for kind in [
+            RUST_WASI_SOCKET_BUILD_TYPE,
+            RUST_WASI_SOCKET_V2_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
+            RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
+        ] {
+            policy["requirements"][0]["buildType"] = kind.into();
+            let result = verifier(&policy).verify_package(&subject(), evidence.as_ref(), NOW);
+            if kind == revised {
+                result.unwrap();
+            } else {
+                assert_eq!(
+                    result.unwrap_err().reason(),
+                    SignatureFailure::PredicateDisallowed
+                );
+                let mut mislabeled = current.clone();
+                mislabeled.build_type = kind.into();
+                assert_eq!(
+                    decode_error(&mislabeled),
+                    SignatureFailure::IntegrityMismatch
+                );
+            }
+        }
+        let provider = current
+            .materials
+            .iter_mut()
+            .find(|row| row.name == "rust-wasi-socket-provider")
+            .unwrap();
+        provider.size -= 1;
+        assert_eq!(decode_error(&current), SignatureFailure::IntegrityMismatch);
+    }
+
     secure.build_type = RUST_WASI_SOCKET_BUILD_TYPE.into();
     assert_eq!(decode_error(&secure), SignatureFailure::IntegrityMismatch);
 

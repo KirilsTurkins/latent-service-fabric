@@ -114,6 +114,46 @@ class BuildProvenanceSchemaTests(unittest.TestCase):
         policy = self.validators["builder-policy"].schema["properties"]["requirements"]["items"]["properties"]["buildType"]["enum"]
         self.assertEqual(set(observation) | set(web), set(policy))
 
+    def test_wasi_socket_build_types_bind_one_provider_and_composer(self):
+        from tools import rust_wasi_socket as socket
+        from tools.rust_standard_logging_inputs import WASI_TCP, WASI_WALL_ENTROPY
+
+        versions = [
+            (WASI_TCP, True, socket.LEGACY_RUNTIME_DIGEST, socket.LEGACY_RUNTIME_SIZE),
+            (WASI_TCP, False, socket.RUNTIME_DIGEST, socket.RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, True, socket.LEGACY_SECURE_RUNTIME_DIGEST, socket.LEGACY_SECURE_RUNTIME_SIZE),
+            (WASI_WALL_ENTROPY, False, socket.SECURE_RUNTIME_DIGEST, socket.SECURE_RUNTIME_SIZE),
+        ]
+        current = samples()
+        value = current["build-observation"]
+        value["source"].update(capture="explicit-input-files", revision="b" * 64)
+        value["dependencyCompleteness"] = "declared-inputs-incomplete"
+        value["parameters"] = {"cargoPackage": "smtp-client", "target": "wasm32-wasip2", "profile": "release",
+                               "locked": True, "incremental": False, "manifestPath": "Cargo.toml", "crateType": "cdylib"}
+        names = ("source-snapshot", "build-recipe", "toolchain-config", "wasm-tools", "dependency-lock", "cargo",
+                 "rustc", "wit-bindgen", "contracts-tool", "packager", "package-inputs", "standard-runtime-selection",
+                 "rust-wasi-socket-composition")
+        value["materials"] = [{"name": name, "digest": DIGEST, "size": 1} for name in names]
+        provider = {"name": "rust-wasi-socket-provider"}
+        composer = {"name": "rust-wasi-socket-composer", "digest": socket.composer.DIGEST, "size": socket.composer.SIZE}
+        value["materials"].extend([provider, composer])
+        for profile, historical, digest, size in versions:
+            kind = socket.build_type(profile, historical=historical)
+            current["builder-policy"]["requirements"][0]["buildType"] = value["buildType"] = kind
+            self.validators["builder-policy"].validate(current["builder-policy"])
+            for _, _, supplied_digest, supplied_size in versions:
+                provider.update(digest=supplied_digest, size=supplied_size)
+                with self.subTest(kind=kind, provider=supplied_digest):
+                    for schema in ("build-observation", "package-provenance-statement"):
+                        self.assertEqual(self.validators[schema].is_valid(current[schema]),
+                                         (supplied_digest, supplied_size) == (digest, size))
+            provider.update(digest=digest, size=size - 1)
+            self.invalid("build-observation", value)
+            provider["size"] = size
+            composer["size"] -= 1
+            self.invalid("package-provenance-statement", current["package-provenance-statement"])
+            composer["size"] += 1
+
     def test_go_recipe_is_closed_and_each_compiler_input_is_required(self):
         observation = samples()["build-observation"]
         observation.update(buildType="https://latent.dev/build/go-capsule/v1",

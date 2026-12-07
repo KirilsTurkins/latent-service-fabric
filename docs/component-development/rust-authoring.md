@@ -301,6 +301,9 @@ qualification limits; generator controls alone do not establish HTTP execution.
 
 Use `rust-wasi-p2-tcp-v1` for dependencies that open numeric TCP sockets through the Rust
 `wasm32-wasip2` standard library. The prepared component supplies the private WASI interfaces.
+Authorize `https://latent.dev/build/rust-wasi-socket-capsule/v2` when installing a freshly
+prepared numeric socket kit. The v2 provider keeps the original read or write deadline across
+bounded readiness observations. Existing v1 kits use their original builder policy.
 The signed application requests the platform stream, nonblocking stream, monotonic clock and
 random providers. The runtime takes 16 granted random bytes for its per-instance hash seed.
 The operator grants access to the selected destination and permits the socket-profile build predicate
@@ -336,7 +339,8 @@ resolution. The random provider supplies the requested bytes or a secure 64-bit 
 under the selected operation, per-call and activation limits. WASI exposes infallible
 operations here. A refused secure request traps the invocation.
 
-Authorize the `rust-wasi-socket-wall-entropy-capsule/v1` build type independently.
+Authorize the `rust-wasi-socket-wall-entropy-capsule/v2` build type for a freshly prepared
+wall-clock and entropy provider. Previously prepared v1 kits use their original builder policy.
 Grant the publication the stream, nonblocking stream, monotonic clock, wall clock
 and random interfaces. The getrandom 0.4.3 WASIp2 backend obtains each word through
 `u64-value`. Code that calls the WASI random byte-list operation also needs `bytes`.

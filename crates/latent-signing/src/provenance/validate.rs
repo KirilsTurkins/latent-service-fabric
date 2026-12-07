@@ -1,7 +1,8 @@
 use super::{
     BuildObservation, BuildRecipe, ProvenanceLimits, C_GUEST_BUILD_TYPE, DOTNET_CAPSULE_BUILD_TYPE,
     GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE, PROVENANCE_BUILD_TYPE, RUST_CAPSULE_BUILD_TYPE,
-    RUST_GUEST_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
+    RUST_GUEST_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_V2_BUILD_TYPE,
+    RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
     TYPESCRIPT_CAPSULE_BUILD_TYPE,
 };
 use crate::{SignatureFailure, SignatureResult};
@@ -153,7 +154,10 @@ pub(crate) fn validate_observation(
     }
     if matches!(
         value.build_type.as_str(),
-        RUST_WASI_SOCKET_BUILD_TYPE | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+        RUST_WASI_SOCKET_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+            | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
     ) {
         validate_wasi_socket_materials(value)?;
     }
@@ -162,7 +166,9 @@ pub(crate) fn validate_observation(
         RUST_GUEST_BUILD_TYPE => &["dependency-lock", "cargo", "rustc", "wit-bindgen"],
         RUST_CAPSULE_BUILD_TYPE
         | RUST_WASI_SOCKET_BUILD_TYPE
-        | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE => &[
+        | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+        | RUST_WASI_SOCKET_V2_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE => &[
             "dependency-lock",
             "cargo",
             "rustc",
@@ -220,8 +226,7 @@ pub(crate) fn validate_observation(
     Ok(())
 }
 
-/// The WASI recipe has a separate builder authorization and two immutable
-/// products. A normal Rust or uncomposed WASI build cannot qualify as this port.
+/// Each socket recipe authorizes exactly one provider and the pinned composer.
 fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<()> {
     let (provider_digest, provider_size) = match value.build_type.as_str() {
         RUST_WASI_SOCKET_BUILD_TYPE => (
@@ -231,6 +236,14 @@ fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<(
         RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE => (
             "sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f",
             154_963,
+        ),
+        RUST_WASI_SOCKET_V2_BUILD_TYPE => (
+            "sha256:44760f78b3bf61dfc9487721594ffb3dc7afb8f324b13aa1a80693ee7615ca9e",
+            150_593,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE => (
+            "sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc",
+            154_958,
         ),
         _ => return Err(SignatureFailure::UnsupportedProfile.into()),
     };
@@ -288,7 +301,9 @@ fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResul
         (
             RUST_CAPSULE_BUILD_TYPE
             | RUST_WASI_SOCKET_BUILD_TYPE
-            | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE,
+            | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+            | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
             BuildRecipe::RustCapsule(p),
         ) => {
             let target = if build_type != RUST_CAPSULE_BUILD_TYPE {
