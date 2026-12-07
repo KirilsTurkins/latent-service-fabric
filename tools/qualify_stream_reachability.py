@@ -150,6 +150,19 @@ def no_contact(listener):
     raise ValueError("stream-example-unexpected-peer-contact")
 
 
+def write_invocation(path, result):
+    response = result["response"]
+    error = response.get("error") or {}
+    write_json(path, {
+        "activation": result["activation"], "exitCode": result["exitCode"],
+        "outcomeKnown": response["outcomeKnown"], "errorCode": error.get("code"),
+        "requestDispatched": response["requestDispatched"],
+        "resolvedRevision": response["data"].get("resolvedRevision"),
+        "consumption": response["data"].get("consumption"),
+        "details": error.get("details", []), "result": result["decoded"],
+    })
+
+
 def installed_programme(artifact, cli, node_binary, signer, output, *, drain_provider=False, measure_memory=False):
     output = fresh(output)
     manifest = read_json(artifact / "deployment.json")
@@ -221,15 +234,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
         for label, destination, expected in (("granted", port, True), ("alternate-port", alternate.getsockname()[1], False)):
             result = call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
             response = result["response"]
-            error = response.get("error") or {}
-            write_json(output / (label + ".json"), {
-                "activation": result["activation"], "exitCode": result["exitCode"],
-                "outcomeKnown": response["outcomeKnown"], "errorCode": error.get("code"),
-                "requestDispatched": response["requestDispatched"],
-                "resolvedRevision": response["data"].get("resolvedRevision"),
-                "consumption": response["data"].get("consumption"),
-                "details": error.get("details", []), "result": result["decoded"],
-            })
+            write_invocation(output / (label + ".json"), result)
             matched = (result["exitCode"] == 0 and response["outcomeKnown"] and
                        result["decoded"] == [expected] and result["decoded"][0] is expected)
             if not matched:
@@ -280,11 +285,14 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             peer = peer_worker.submit(serve_one_eof, allowed)
             resumed = call(client, target, TEMPLATE, "reachable", [port], "stream-drain-restarted")
             data = resumed["response"]["data"]
-            require(resumed["processReaped"] and resumed["exitCode"] == 0 and resumed["response"]["outcomeKnown"]
+            write_invocation(output / "after-restart.json", resumed)
+            matched = (resumed["processReaped"] and resumed["exitCode"] == 0 and resumed["response"]["outcomeKnown"]
                     and resumed["decoded"] == [True] and resumed["decoded"][0] is True
                     and int(data["consumption"]["outboundRequests"]) == 1
-                    and data["resolvedRevision"] == read_json(output / "granted.json")["resolvedRevision"],
-                    "stream-drain-restarted-original-publication")
+                    and data["resolvedRevision"] == read_json(output / "granted.json")["resolvedRevision"])
+            if not matched:
+                capture(client, resumed, destination=output / "after-restart-audit.json")
+            require(matched, "stream-drain-restarted-original-publication")
             peer.result(timeout=5)
             no_contact(allowed)
             no_contact(alternate)
