@@ -563,5 +563,522 @@
       },
       "contacts": 1
     }
+  },
+  "responsePrefixHandoff": {
+    "observedOn": "2026-12-07",
+    "sourceCommit": "9368e559674be4e3d27bbea52e6e481571643a8a",
+    "component": {
+      "sha256": "sha256:55c9f5e399367469fa58a479a167c7c9eb3355c4a92d7aed61032c9eced00ff7",
+      "bytes": 831009
+    },
+    "stockExecutable": {
+      "sha256": "sha256:1f6d6bd4f8a3f4657a61faa773739827386c44615f72a1fb49915d7adb2616b2",
+      "bytes": 904320
+    },
+    "previousHostedJob": 146307564914,
+    "previousHostedObservation": {
+      "curlCode": 7,
+      "outboundRequests": 0
+    },
+    "responseBodyBytes": 4,
+    "responsePrefixBytesBeforeRootReturn": 1,
+    "signedInstallations": [
+      {
+        "qualification": {
+          "sha256": "sha256:e3ed9058d66912c31bc32b5b7a65ed1ac9beb7e594bc4bce82231afaf2d42b61",
+          "bytes": 37610
+        },
+        "primaryCalls": 46,
+        "independentTenantCalls": 7,
+        "permittedContacts": 51,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "roots": [
+          {
+            "case": "joined-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "668424",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "7570953",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "502414"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 162,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548469",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956180",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "494398"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 157,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-error-root",
+            "value": [
+              {
+                "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548495",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956182",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "504946"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 153,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "qualification": {
+          "sha256": "sha256:c583a183e0596dd48e1f0939e5e88fb419f393a2f5cbcae75c144304ce1c8b06",
+          "bytes": 30435
+        },
+        "primaryCalls": 46,
+        "independentTenantCalls": 7,
+        "permittedContacts": 51,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "roots": [
+          {
+            "case": "joined-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "668434",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "7570953",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "499260"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 163,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548469",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956180",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "504120"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 158,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-error-root",
+            "value": [
+              {
+                "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548495",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956182",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "517520"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 154,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "qualification": {
+          "sha256": "sha256:5c0f8d5942f2616d01773baa9a192f97f35d601188a4e2f9fd27f2d25fa143df",
+          "bytes": 30435
+        },
+        "primaryCalls": 46,
+        "independentTenantCalls": 7,
+        "permittedContacts": 51,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "roots": [
+          {
+            "case": "joined-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "668424",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "7570953",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "485137"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 156,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548479",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956180",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "460171"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 141,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-error-root",
+            "value": [
+              {
+                "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548485",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956182",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "440615"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 139,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "qualification": {
+          "sha256": "sha256:f88941d124285f7ec0968051eceb58e8ef0cf94f60ad4df0acc77e9defa0efec",
+          "bytes": 30440
+        },
+        "primaryCalls": 46,
+        "independentTenantCalls": 7,
+        "permittedContacts": 51,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "roots": [
+          {
+            "case": "joined-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-A/child-1"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "668424",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "7570953",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "478806"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 152,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-root",
+            "value": [
+              {
+                "ok": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548469",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956180",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "490579"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 155,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          },
+          {
+            "case": "pending-client-error-root",
+            "value": [
+              {
+                "err": "curl-000/http-200/bytes-04/body-1/owner-1/prefix-1/spawn-R/child-0"
+              }
+            ],
+            "contacts": 1,
+            "consumption": {
+              "blobReadBytes": "0",
+              "blobWriteBytes": "0",
+              "childCalls": 0,
+              "cpuFuel": "548495",
+              "effectCount": 0,
+              "logBytes": "0",
+              "outboundRequests": 1,
+              "peakMemoryBytes": "5956182",
+              "stateReadBytes": "0",
+              "stateWriteBytes": "0",
+              "wallTimeMicros": "483291"
+            },
+            "peer": {
+              "requestLine": "GET /drain HTTP/1.1",
+              "authorizationPresent": false,
+              "status": 200,
+              "responseBody": "done",
+              "declaredLength": 4,
+              "millisUntilClientClose": 153,
+              "whilePending": {
+                "connections": 1,
+                "owners": 1,
+                "deliveredReadBytes": 58,
+                "responseBodyPrefixBytes": 1,
+                "invocationPending": true
+              }
+            }
+          }
+        ]
+      }
+    ]
   }
 }
