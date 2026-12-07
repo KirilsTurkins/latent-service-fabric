@@ -424,7 +424,8 @@ def compact_exception_frames(generated: Path) -> dict:
             'handlerSites': total_sites, 'functionLocalSlots': total_slots, 'files': identities}
 
 
-def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path, core: Path) -> dict:
+def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path, core: Path,
+        *, tls_object: Path | None = None) -> dict:
     """Preprocess once, validate, then link the exact sealed bytes on stdin."""
     bindings = destination / 'bindings'
     sdk = compiler.sdk
@@ -440,15 +441,17 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     preprocessed = compiler.capture_preprocessed('-target', 'wasm32-wasip1', '-std=c11', '-O2',
         '-DLSF_JAVA_ACTIVATION_PROFILE=1', '-DLSF_TEAVM_WASM=1', '-DTEAVM_CUSTOM_LOG=1',
         '-mllvm', '-wasm-enable-sjlj', '-mllvm', '-wasm-use-legacy-eh=false',
-        '-include', sdk / 'runtime/native.h', '-I', bindings, '-I', sdk / 'runtime', '-iquote', generated,
-        '-E', '-dD', generated / 'all.c')
+        '-include', sdk / 'runtime/native.h',
+        *(('-include', sdk / 'socket/tls/client-bridge.h') if tls_object is not None else ()),
+        '-I', bindings, '-I', sdk / 'runtime', '-iquote', generated, '-E', '-dD', generated / 'all.c')
     need(time.monotonic() < compiler.deadline, 'deadline')
     sealed, receipt = seal(preprocessed, generated, index, source_before=source_before,
                            date_required=date_index == b'required\n')
     need(time.monotonic() < compiler.deadline, 'deadline')
     if 'dateGuard' in receipt:
         from tools.java_guest.date_link_guard import run as run_date_link
-        receipt['dateGuard']['link'] = run_date_link(compiler, generated, selected, destination, core, sealed)
+        receipt['dateGuard']['link'] = run_date_link(compiler, generated, selected, destination, core, sealed,
+                                                    **({'tls_object': tls_object} if tls_object is not None else {}))
     else:
         # Keep the fixed downward-growing C stack below static data. An overflow
         # must trap at the memory boundary, not overwrite allocator/bridge state.
@@ -459,7 +462,8 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
             '-Wl,--max-memory=67108864', '-include', sdk / 'runtime/native.h',
             '-I', bindings, '-I', sdk / 'runtime', '-iquote', generated,
             '-x', 'cpp-output', '-', '-x', 'none', bindings / 'bridge.c', sdk / 'feasibility/platform.c',
-            bindings / 'probe.c', bindings / 'probe_component_type.o', '-o', core, input_bytes=sealed)
+            bindings / 'probe.c', bindings / 'probe_component_type.o', *([tls_object] if tls_object is not None else []),
+            '-o', core, input_bytes=sealed)
     need(original == _bindings_identity(bindings), 'bindings-drift')
     need(index == read_file(index_path, MAX_INDEX), 'index-drift')
     need(date_index == read_file(date_index_path, 32), 'date-index-drift')

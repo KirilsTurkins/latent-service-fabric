@@ -73,13 +73,18 @@ def runtime_wit(source: bytes, world: str, *, additional_imports: tuple[str, ...
 
 def create(directory: Path, template: str, name: str | None = None, *,
            event_profile: str | None = None, runtime_profile: str | None = None,
-           socket_addresses: str | None = None, managed_heap_bytes: int | None = None) -> Path:
+           socket_addresses: str | None = None, managed_heap_bytes: int | None = None,
+           tls_ca: Path | None = None) -> Path:
     if template not in AUTHORING_TEMPLATES:
         raise ValueError("unknown Java capsule template")
     if event_profile is not None and (template != "transactional-aggregate"
             or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit Java transaction event profile required")
+    from tools.java_guest import tls
+    ca = tls.certificate(read_file(tls_ca, tls.MAX_CA_BYTES)) if tls_ca is not None else None
+    if ca is not None and socket_addresses is None:
+        socket_addresses = "publication-scoped-named-ipv4"
     runtime_profile = selected_runtime_profile({}, runtime_profile)
     if socket_addresses is not None:
         if socket_addresses not in SOCKET_ADDRESSES:
@@ -106,6 +111,9 @@ def create(directory: Path, template: str, name: str | None = None, *,
         if socket_addresses == "publication-scoped-named-ipv4":
             imports["network-nonblocking"] = "latent:network-nonblocking/streams@0.2.0"
             imports["network-named-ipv4"] = "latent:network-named-ipv4/addresses@0.1.0"
+    if ca is not None:
+        imports["random"] = "latent:random/random@0.1.0"
+        files[tls.CA_PATH] = ca
     for package in imports:
         files["wit/deps/" + package + "/package.wit"] = vendor["wit/platform/" + package + "/package.wit"]
     files.update({"src/dev/latent/app/Capsule.java": read_file(ROOT / "sdk/java-guest/templates" / (template + ".java")),
@@ -122,6 +130,8 @@ def create(directory: Path, template: str, name: str | None = None, *,
         limits["outboundRequests"] = 2 if socket_addresses == "publication-scoped-named-ipv4" else 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if ca is not None:
+        project["guestTls"] = tls.PROFILE
     if managed_heap_bytes is not None:
         project["managedHeapBytes"] = managed_heap_bytes
         validate_managed_heap(project)
@@ -209,10 +219,12 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("incomplete Java capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
     required = {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
-    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile", "managedHeapBytes"}
+    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile", "managedHeapBytes", "guestTls"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported Java capsule project format")
     selected_runtime_profile(project)
+    from tools.java_guest import tls
+    tls.selection(project, files)
     if "httpClient" in project:
         from tools.java_http_client import selection
         selection(project["httpClient"])

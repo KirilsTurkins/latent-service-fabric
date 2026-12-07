@@ -351,7 +351,7 @@ class Compiler:
                 server_bridge: bytes | None = None, http_client_profile: bool = False,
                 http_client_phase_profile: bool = False,
                 processor_stage=None, failure_contexts: tuple[str, ...] = (),
-                managed_heap_bytes: int | None = None) -> tuple[Path, dict]:
+                managed_heap_bytes: int | None = None, guest_tls: tuple[Path, bytes] | None = None) -> tuple[Path, dict]:
         c_failure_context.selection(failure_contexts)
         if type(activation_profile) is not bool:
             raise ValueError("Java activation profile requires an explicit boolean selection")
@@ -402,6 +402,9 @@ class Compiler:
                         if hashlib.sha256(canonical(surface)).hexdigest() != expected:
                             raise ValueError("Java named Socket requires the exact " + contract + " contract")
                     standard_socket["resolvedSocketAddress"] = "publication-scoped-named-ipv4"
+        if guest_tls is not None and (standard_socket is None or
+                'latent:random/random@0.1.0' not in declared['imports']):
+            raise ValueError("Java guest TLS requires selected fiber TCP sockets, entropy and runtime clocks")
         binding_selection = {"activation_profile": True} if activation_profile else {}
         if fiber_io_profile: binding_selection['fiber_io_profile'] = True
         bindings = generate(self.run, staged, world, destination / "bindings", **binding_selection)
@@ -508,6 +511,8 @@ class Compiler:
                 write_json(destination / 'http-phase-source-profile.json', http_phase_record)
         if standard_socket is not None:
             socket_sources = snapshot(self.sdk / "socket/dev")
+            if guest_tls is not None:
+                socket_sources.update(snapshot(self.sdk / "socket/tls/dev"))
             if named_socket:
                 socket_sources["latent/guest/socket/HostnameLookup.java"] = read_file(self.sdk / "socket/named/HostnameLookup.java")
             for name, data in socket_sources.items():
@@ -517,6 +522,8 @@ class Compiler:
                 target.write_bytes(data)
             policy = "META-INF/services/org.teavm.extension.spi.substitution.SubstitutionPolicy"
             providers = read_file(self.sdk / "socket/services" / policy)
+            if guest_tls is not None:
+                providers += b"dev.latent.guest.tls.compiler.TlsSubstitution\n"
             if not http_client_profile:
                 # The HTTP client and raw TCP profiles share these JDK identities.
                 for name in ("SocketTimeoutException", "SocketAddress"):
@@ -610,7 +617,12 @@ class Compiler:
         enum_guard_receipt = None
         if activation_profile:
             from tools.java_guest.enum_guard import run as guarded_c_run
-            enum_guard_receipt = guarded_c_run(self, generated, failure_contexts, destination, core)
+            tls_inputs = {}
+            if guest_tls is not None:
+                from tools.java_guest import tls
+                obj, standard_socket["tls"] = tls.compile_client(self, destination, *guest_tls)
+                tls_inputs['tls_object'] = obj
+            enum_guard_receipt = guarded_c_run(self, generated, failure_contexts, destination, core, **tls_inputs)
         else:
             c_failure_context.run(self, generated, failure_contexts, "-target", "wasm32-wasip1", "-std=c11", "-O2",
                  *(["-DLSF_JAVA_ACTIVATION_PROFILE=1"] if activation_profile else []),

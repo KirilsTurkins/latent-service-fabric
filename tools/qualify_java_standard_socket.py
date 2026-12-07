@@ -47,15 +47,18 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None):
     directory.mkdir(mode=0o700)
     _, settings = configure(directory, signed, port, language='java')
     imports = capsule['imports']
     network = {stream.CAPABILITY, *COMPANIONS} if hostname else {stream.CAPABILITY}
     contracts = {*CLOCKS, ACTIVATION, *network}
+    if tls_peer is not None:
+        contracts.add('latent:random/random@0.1.0')
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
-    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]})
+    configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]},
+                  **({'entropy': True} if tls_peer is not None else {}))
     if service != 'my-greeting':
         recovery.scope_primary_bindings(settings, service)
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
@@ -72,7 +75,7 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
                 'endpoint': {**endpoint, 'host': host},
                 'addresses': {'networks': ['127.0.0.1/32'], 'specialAddresses': ['127.0.0.1']},
                 'resolution': {'kind': 'static', 'addresses': ['127.0.0.1']}}
-                for host in ('127.0.0.1', 'peer.sdk.test', 'alias.sdk.test')],
+                for host in ('127.0.0.1', tls_peer or 'peer.sdk.test', 'alias.sdk.test')],
                 'limits': {'maximumTransferBytes': transfer_bytes, 'idleTimeoutMillis': 2000, 'absoluteTimeoutMillis': 5000}}},
         'bindings': [{'name': 'java-socket', 'tenant': 'examples', 'consumerService': service,
                       'providerService': 'stream-host', 'providerBinding': 'stream-installed', 'contract': stream.CAPABILITY}]})

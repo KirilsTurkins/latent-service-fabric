@@ -204,6 +204,25 @@ four bytes and reported the same EOF when the peer closed before replying.
 The numeric, hostname and Angus workloads have separate bounded publications.
 [Captured JARs, original stream operations and signed results](../../docs/testing/evidence/java-angus-owned-socket-deadline-2026-12-06.json).
 
+### Guest TLS with JSSE
+
+Create an independent client with `new --tls-ca ca.der` and build it with
+`--guest-tls-source mbedtls-3.6.8.tar.bz2`. The project retains the public DER
+trust anchor in `tls/ca.der`. The compiler verifies the upstream archive and
+links Mbed TLS 3.6.8 into the capsule. An installed toolkit assembled with
+`--java-guest-tls-source` carries the same archive for offline builds.
+[Mbed TLS release](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8)
+
+`SSLSocketFactory.getDefault()` opens a client socket directly. Its layered
+`createSocket(tcp, peerName, port, autoClose)` supports STARTTLS on an existing
+connection. The guest verifies the certificate chain, validity dates and peer
+name before exchanging application data. `SSLParameters` can select TLS 1.2
+or 1.3 and the supported AES-GCM suites. The capsule uses the granted TCP
+endpoint, entropy and both clocks. Its trust anchor grants no network access.
+This client profile supports server authentication with one project-supplied CA.
+The signed fixture and the stock JDK share the exchange in
+`tools/fixtures/java-standard-tls/ClientExchange.java`.
+
 ## Execution and memory boundaries
 
 The opt-in [Java fiber profile](../../docs/runtime/java-activation-fibers.md)

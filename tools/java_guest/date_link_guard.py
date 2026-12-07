@@ -65,7 +65,7 @@ def _profile(compiler) -> None:
 
 
 def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
-        core: Path, sealed: bytes) -> dict:
+        core: Path, sealed: bytes, *, tls_object: Path | None = None) -> dict:
     """Compile once, inspect each object, then link exactly those owned bytes."""
     need(time.monotonic() < compiler.deadline, 'deadline')
     _profile(compiler)
@@ -98,6 +98,15 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     need(sum(map(len, objects.values())) + sum(map(len, libraries.values())) <= MAX_OWNED,
          'owned-bound')
     observations = inspect_objects(objects)
+    if tls_object is not None:
+        data = read_file(tls_object, MAX_INPUT)
+        symbols = wasm_object(data, include_all_symbols=True, allow_exception_tags=True)
+        need(not PROTECTED.intersection(symbols['definedSymbols']), 'tls-object-symbols')
+        need(len(data) + sum(map(len, objects.values())) + sum(map(len, libraries.values())) <= MAX_OWNED,
+             'owned-bound')
+        _write_new(owned / 'guest-tls.o', data)
+        objects['guest-tls.o'] = data
+        observations['guest-tls.o'] = identity(data)
     need(source_snapshot == sdk_snapshot(sdk) and binding_snapshot == _bindings_identity(bindings),
          'source-drift')
 
@@ -112,7 +121,7 @@ def run(compiler, generated: Path, selected: tuple[str, ...], destination: Path,
     c_failure_context.run(compiler, generated, selected, '-target', 'wasm32-wasip1', '-nostdlib',
         '-mexec-model=reactor', owned / 'crt1-reactor.o', '-Wl,--entry=_initialize', owned / 'libsetjmp.a',
         '-Wl,--no-entry', '-Wl,--export-memory', *ACTIVATION_C_STACK_FLAGS,
-        '-Wl,--max-memory=67108864', *(owned / name for name in OBJECTS),
+        '-Wl,--max-memory=67108864', *(owned / name for name in objects),
         owned / 'libc.a', owned / 'libclang_rt.builtins.a', '-o', core)
     recheck()
     need(source_snapshot == sdk_snapshot(sdk) and binding_snapshot == _bindings_identity(bindings),
