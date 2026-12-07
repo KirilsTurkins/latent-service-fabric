@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -1082,12 +1083,13 @@ def scheduled_ready_shutdown_control(compiler: Compiler, output: Path, reference
         raise ValueError('Java scheduled post-dequeue control did not complete')
     # Arm the synthetic clock after dequeue to model a concurrent manual run.
     # This private splice is never included in a component.
-    needle = 'queue.remove(index); running++;'
-    if text.count(needle) != 1: raise ValueError('Java scheduled dequeue source is ambiguous')
+    armed, sites = re.subn(r'(queue\.remove\(index\);\s*running\+\+;)',
+                           r'\1 ScheduledReadyFakeClock.armAfterDequeue();', text)
+    if sites != 1: raise ValueError('Java scheduled dequeue source is ambiguous')
     manual = output / 'scheduled-ready-manual-clock'
     manual.mkdir()
     manual_port = manual / 'ScheduledThreadPoolExecutor.java'
-    manual_port.write_text(text.replace(needle, needle + ' ScheduledReadyFakeClock.armAfterDequeue();'), encoding='utf-8')
+    manual_port.write_text(armed, encoding='utf-8')
     compiler.run('scheduled-ready-manual-clock-compile', 'javac', '-proc:none', '--release', '25', '-d', manual,
                  *[path for path in ports if path != timer], manual_port,
                  private / 'ScheduledReadyFakeClock.java', private / 'ScheduledReadyClockControl.java',
