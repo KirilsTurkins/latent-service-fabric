@@ -150,9 +150,22 @@ The output includes `component.wasm`, `capsule.json`, `contracts.json`,
 Full-width WIT integers retain their original types; application errors remain
 `result` values. Unsupported WIT types fail explicitly during contract derivation.
 
-For the explicit SDK activation runtime profile, use
-`--runtime-profile teavm-activation-fibers-v1` on the build command. The selected
-world must declare `latent:runtime/activation@0.1.0` and
+Pass `--runtime-profile teavm-activation-fibers-v1` or
+`--runtime-profile teavm-activation-fibers-io-v1` to `java_capsule.py new`.
+The SDK records the choice in `capsule-project.json` and creates the activation
+WIT imports and async API exports. Source builds, installed builds and watches
+read the same setting. An existing project can still supply the profile to
+`build`. A conflicting project and command-line selection produces an error.
+
+For an ordinary TCP client, create a project with
+`python tools/java_capsule.py new ./mail --template greeting --socket-addresses numeric-ipv4`.
+Use `publication-scoped-named-ipv4` when the endpoint grant is tied to a hostname.
+Both choices select the fiber I/O runtime. The generated world declares the
+stream interface and includes the versioned resolver companion for named endpoints.
+The numeric template requests one outbound operation and the named template
+requests two. The operator grants the intended destination at deployment.
+
+An existing activation world must declare `latent:runtime/activation@0.1.0` and
 `latent:clock/monotonic@0.1.0`. The compiler preserves the application's original
 Java classes and stages the SDK's runtime substitutions, continuation handling
 and owned dispatch. It records source origins and the selected checkpoint class

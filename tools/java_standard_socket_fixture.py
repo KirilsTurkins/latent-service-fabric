@@ -56,7 +56,8 @@ def cost_value(mode):
 
 
 def project(directory: Path, *, named=False, published_mail=False, future_deadlines=False) -> Path:
-    app = create(directory, 'greeting')
+    addresses = 'publication-scoped-named-ipv4' if named else 'numeric-ipv4'
+    app = create(directory, 'greeting', socket_addresses=addresses)
     mail = APPLICATION.parent.with_name('java-angus-socket')
     target = app / 'src/dev/latent/app'
     if future_deadlines:
@@ -72,30 +73,11 @@ def project(directory: Path, *, named=False, published_mail=False, future_deadli
             shutil.copyfile(APPLICATION.with_name(name), target / name)
     (app / 'src/dev/latent/app/Capsule.java').write_bytes(source)
     world = app / 'wit/world.wit'
-    original = world.read_text(encoding='utf-8')
-    require(original.count('world service {') == original.count('greet: func(') == 1,
-            'java-socket-ordinary-template')
-    imports = ('world service {\n    import latent:runtime/activation@0.1.0;'
-               '\n    import latent:network/streams@0.1.0;')
-    packages = ['activation-runtime', 'network']
-    if named:
-        imports += ('\n    import latent:network-nonblocking/streams@0.2.0;'
-                    '\n    import latent:network-named-ipv4/addresses@0.1.0;')
-        packages.extend(('network-nonblocking', 'network-named-ipv4'))
-    world.write_bytes(original.replace('world service {', imports).replace('greet: func(', 'greet: async func(').encode())
-    for name in packages:
-        target = app / 'wit/deps' / name / 'package.wit'
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(app / 'vendor/lsf/wit/platform' / name / 'package.wit', target)
     lock = app / 'sdk-lock.json'
     selection = read_json(lock)
     selection['template'] = {'name': 'java-standard-socket', 'sourceDigest': digest(source),
                              'witDigest': digest(world.read_bytes())}
     lock.write_bytes(canonical(selection) + b'\n')
-    capsule = app / 'capsule-project.json'
-    settings = read_json(capsule)
-    settings['limits']['outboundRequests'] = 2 if named else 1
-    capsule.write_bytes(canonical(settings) + b'\n')
     return app
 
 

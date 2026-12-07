@@ -22,7 +22,7 @@ from tools.sdk_resolution_cost import installed_cost
 from tools.build_process_signals import owned_cancellation
 from tools.go_standard_http_node import audit_cleanup_ready
 from tools.installed_smtp_rotation import original_stream_operations
-from tools.java_capsule_build import FIBER_IO_PROFILE, build
+from tools.java_capsule_build import build
 from tools.java_checkpoint_gc_fixture import ACTIVATION, CLOCKS
 from tools.java_checkpoint_gc_node import configuration
 from tools.java_http_release_preparation import prepare
@@ -525,13 +525,13 @@ def main():
     app = fixture.project(output / 'project')
     artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',
                      'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                     read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                     read_only_cache=cache)
     result = execute(artifact, args.native, output / 'node')
     queued = installed_programme(artifact, args.native, output / 'node/queued-reads', queued_reads=True)
     future_project = fixture.project(output / 'future-project', future_deadlines=True)
     future_artifact = build(future_project, output / 'future-authoring', args.native / 'capsule_contracts',
                             args.native / 'package', 'https://github.com/KirilsTurkins/latent-service-fabric',
-                            args.wasi_sdk, read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                            args.wasi_sdk, read_only_cache=cache)
     futures = installed_programme(future_artifact, args.native, output / 'node/future-deadlines', future_deadlines=True)
     stock_deadlines = fixture.stock_future_deadlines()
     for mode, reference in stock_deadlines['cases'].items():
@@ -547,14 +547,14 @@ def main():
     named_project = fixture.project(output / 'hostname-project', named=True)
     named_artifact = build(named_project, output / 'hostname-authoring', args.native / 'capsule_contracts', args.native / 'package',
                           'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                          read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                          read_only_cache=cache)
     named = execute(named_artifact, args.native, output / 'node/hostname', hostname=True)
     from tools.java_angus_socket_reference import compare
     mail_project = fixture.project(output / 'mail-project', published_mail=True)
     reference = compare(mail_project, output / 'stock-mail')
     mail = build(mail_project, output / 'mail-authoring', args.native / 'capsule_contracts', args.native / 'package',
                  'https://github.com/KirilsTurkins/latent-service-fabric', args.wasi_sdk,
-                 read_only_cache=cache, runtime_profile=FIBER_IO_PROFILE)
+                 read_only_cache=cache)
     resource = recovery.build_resource(output / 'foreign-resource', commands, args.native, args.wasi_sdk, cache)
     resolution = installed_cost(mail, read_json(output / 'stock-mail/source-resolution.json'))
     mail_result = execute(mail, args.native, output / 'node/mail', published_mail=True, recovery_artifact=resource,
