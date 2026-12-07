@@ -97,3 +97,37 @@ pub fn scoped_workers() -> String {
     let count = exited.load(Ordering::SeqCst);
     format!("joined={joined}, samples={samples:?}, TLS drops={count}")
 }
+
+/// A caller and a scoped worker exchange 32 turns without an explicit yield.
+pub fn guard_progress() -> String {
+    use std::sync::{Mutex, RwLock};
+
+    fn alternate<F: Fn(u32) -> bool + Sync>(advance: F) {
+        let turns = |parity| {
+            for turn in (parity..32).step_by(2) {
+                assert!((0..1_000_000).any(|_| advance(turn)), "sibling did not release its guard");
+            }
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| turns(1));
+            turns(0);
+        });
+    }
+
+    let mutex = Mutex::new(0);
+    alternate(|turn| {
+        let mut current = mutex.lock().unwrap();
+        if *current != turn { return false; }
+        *current += 1;
+        true
+    });
+    let shared = RwLock::new(0);
+    alternate(|turn| {
+        if *shared.read().unwrap() != turn { return false; }
+        let mut current = shared.write().unwrap();
+        assert_eq!(*current, turn);
+        *current += 1;
+        true
+    });
+    format!("mutex={}, rwlock={}", mutex.into_inner().unwrap(), shared.into_inner().unwrap())
+}

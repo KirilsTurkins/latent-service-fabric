@@ -106,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["original","outside","alloc","waits","timers"]' || '["timers"]') }}
+        project: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["original","outside","alloc","waits","timers"]' || '["timers","waits"]') }}
     if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'push' && github.ref_name == 'development') || inputs.qualify-normal-authoring
     permissions:
       contents: read

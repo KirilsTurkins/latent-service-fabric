@@ -84,6 +84,7 @@ def parser() -> argparse.ArgumentParser:
     packaging = compile_.add_mutually_exclusive_group()
     packaging.add_argument("--packager", type=Path, default=project.ROOT / "target/debug/examples/package")
     packaging.add_argument("--package-inputs-only", action="store_true", help="Emit checked bytes for a separately invoked packager")
+    compile_.add_argument("--rust-bin", type=Path, help="Directory containing the pinned cargo and rustc executables")
     compile_.add_argument("--offline", action="store_true", help="Use already-cached pinned Cargo dependencies only")
     compile_.add_argument("--executable-approval", help="Exact captured build-script/proc-macro compiler/profile approval digest")
     compile_.add_argument('--wasi-sdk', type=Path, help='WASI SDK 29 for C objects and archives in captured WASIp2 crates')
@@ -157,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         else:
             result = build(args.project, args.output, args.contracts_tool, None if args.package_inputs_only else args.packager,
-                           args.repository, offline=args.offline, executable_approval=args.executable_approval,
+                           args.repository, offline=args.offline, rust_bin=args.rust_bin, executable_approval=args.executable_approval,
                            standard_runtime=args.standard_runtime, http_runtime=args.http_runtime, wasi_sdk=args.wasi_sdk)
         print(result)
         return 0
