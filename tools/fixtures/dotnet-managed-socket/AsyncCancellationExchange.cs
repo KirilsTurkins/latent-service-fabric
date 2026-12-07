@@ -10,9 +10,26 @@ namespace OrdinaryMail;
 
 public static class AsyncCancellationExchange
 {
+    private sealed class ObservationFailure : Exception
+    {
+        public ObservationFailure(string stage) : base(stage) { }
+    }
+
+    public static string Describe(Exception failure)
+    {
+        if (failure is AggregateException aggregate) {
+            var causes = new StringBuilder("callbacks");
+            foreach (var inner in aggregate.Flatten().InnerExceptions) {
+                causes.Append('/').Append(inner is ObservationFailure ? inner.Message : inner.GetType().Name);
+            }
+            return causes.ToString();
+        }
+        return failure is ObservationFailure ? failure.Message : failure.GetType().Name;
+    }
+
     private static void Require(bool condition, string message)
     {
-        if (!condition) throw new InvalidOperationException(message);
+        if (!condition) throw new ObservationFailure(message);
     }
 
     private static string RunCallbacks(string mode, NetworkStream stream)

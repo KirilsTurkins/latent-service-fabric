@@ -23,7 +23,8 @@ public class ApiExportsImpl : IApiExports
             };
             return Result<string, string>.Ok(result);
         } catch (Exception failure) {
-            return Result<string, string>.Err(failure.GetType().Name);
+            return Result<string, string>.Err(argument.StartsWith("cancel-async-", StringComparison.Ordinal)
+                ? AsyncCancellationExchange.Describe(failure) : failure.GetType().Name);
         }
     }
 }
