@@ -5,7 +5,8 @@
   "optionalPorts": {
     "rwlock": "c-cooperative-rwlock-v1",
     "semaphore": "c-cooperative-semaphore-v1",
-    "barrier": "c-cooperative-barrier-v1"
+    "barrier": "c-cooperative-barrier-v1",
+    "spinlock": "c-cooperative-private-spinlock-v1"
   },
   "compiler": {
     "zig": "0.16.0",
@@ -66,6 +67,11 @@
     "pthread_barrier_init",
     "pthread_barrier_destroy",
     "pthread_barrier_wait",
+    "pthread_spin_init",
+    "pthread_spin_destroy",
+    "pthread_spin_lock",
+    "pthread_spin_trylock",
+    "pthread_spin_unlock",
     "sem_init",
     "sem_destroy",
     "sem_getvalue",
@@ -95,6 +101,7 @@
     "rwlock": "selected source only: default attributes, recursive shared readers and exclusive writers with admitted Wait owners; reader priority can starve writers. Timed readers and writers use the original Wait and Timer for an absolute realtime deadline. A clock-free profile returns ENOTSUP on contention",
     "semaphore": "selected source only: unnamed process-local counting semaphores with admitted Wait owners; sem_timedwait takes an immediately available permit without a clock and uses an owned absolute realtime wait in a standard-clock profile; process-shared and named semaphores are not supported",
     "barrier": "selected source only: reusable process-local pthread barriers with 1..33 participants and admitted Wait owners; process sharing returns ENOTSUP",
+    "spinlock": "Process-private pthread spin locks use the public memory32 word. A blocking caller parks under its existing activation, and unlock transfers ownership to the first waiter for that lock. A busy try-lock returns EBUSY.",
     "cpuCheckpointsAndAtomics": "After 64 completed public pthread or C11 mutex releases, the cooperative runtime gives other runnable logical threads a scheduling opportunity. After 64 busy public pthread or C11 try-lock attempts or unavailable sem_trywait calls, the runtime also offers a scheduling opportunity. The probe returns its observed result without registering a wait or retrying. Recursive decrements and internal condition-wait releases are excluded. Other CPU loops and Wasm atomic instructions remain outside this subset",
     "setjmpLongjmp": "not supported by selected continuation ABI",
     "registryRecords": 32,

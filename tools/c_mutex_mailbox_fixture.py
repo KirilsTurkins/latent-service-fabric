@@ -10,12 +10,13 @@ from tools.phase2_operator_process import require
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tools/fixtures/c-mutex-mailbox'
-POLL_CASES = ('poll-pthread', 'poll-c11', 'poll-read-lock', 'poll-write-lock', 'poll-semaphore')
+POLL_CASES = ('poll-pthread', 'poll-c11', 'poll-read-lock', 'poll-write-lock', 'poll-semaphore',
+              'poll-spin', 'block-spin')
 CASES = ('scheduling-solo', 'scheduling-pthread', 'scheduling-c11', *POLL_CASES)
 
 
 def expected(mode):
-    seeds = dict(zip(CASES, (11, 7, 13, 17, 19, 23, 29, 31), strict=True))
+    seeds = dict(zip(CASES, (11, 7, 13, 17, 19, 23, 29, 31, 37, 41), strict=True))
     value = seeds[mode]
     for step in range(32):
         value = (3 * value + step + 1) % 65521
