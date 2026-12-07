@@ -150,7 +150,7 @@ def no_contact(listener):
     raise ValueError("stream-example-unexpected-peer-contact")
 
 
-def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
+def installed_programme(artifact, cli, node_binary, signer, output, *, drain_provider=False, measure_memory=False):
     output = fresh(output)
     manifest = read_json(artifact / "deployment.json")
     service = manifest["spec"]["service"]
@@ -212,7 +212,7 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
 
         grants.append(policy("grant"))
         target = deploy(client, artifact / "deployment.json", publication, grants=grants)
-        if drain_provider:
+        if measure_memory:
             probe = Probe(node, {"sha256": report["nativeBinaries"]["latentd"], "bytes": node_binary.stat().st_size})
             cold = observe(probe, client, target, "before-first-call", 0)
         peer_worker = owners.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -243,7 +243,7 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         usage = policy("inspect", "--deployment", target["name"])["nodeUsage"]
         require(not usage["unavailable"] and int(usage["counters"]["stream_owners"]) == 0 and
                 int(usage["streamQuarantinedConnections"]) == 0, "stream-example-stream-retirement")
-        if drain_provider:
+        if measure_memory:
             warm = observe(probe, client, target, "after-first-calls", 0)
             original = read_json(output / "granted.json")
             idle_seconds = read_json(settings)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
@@ -255,7 +255,7 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
                 "coldInvocation": {"resolvedRevision": original["resolvedRevision"], "consumption": original["consumption"]},
                 "parkedInvocation": invocation, "scope": "owned node process and installed provider",
                 "unavailable": ["SpiderMonkey allocator and GC heap breakdown", "native allocator retention"]}
-            write_json(output / "resource-measurements.json", report["resourceMeasurements"])
+        if drain_provider:
             reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
             report["managementHandoff"] = handoff.adopt_during_read(
                 client, reader, policy, state, target, TEMPLATE, allowed, usage,
@@ -301,6 +301,20 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         require(stopped_record(node)["record"]["clean"] is True, "stream-example-clean-node-shutdown")
         report.update(status="passed", publication=publication, cases=observed, revoked="permission-denied",
                       streamOwners=0, quarantinedConnections=0, deploymentDeleted=True, cleanShutdown=True)
+    return report
+
+
+def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
+    report = installed_programme(artifact, cli, node_binary, signer, output, drain_provider=drain_provider)
+    if drain_provider:
+        # Keep the original handoff, drain and restart on their own bounded journal.
+        # The additional parked-memory call has its own installation of the same binary and guest.
+        measured = installed_programme(artifact, cli, node_binary, signer, output / "memory", measure_memory=True)
+        require(all(report[key] == measured[key] for key in ("componentDigest", "nativeBinaries", "sourcePackage"))
+                and measured["cleanShutdown"] and measured["deploymentDeleted"], "stream-memory-qualified-installation")
+        report["resourceMeasurements"] = {**measured["resourceMeasurements"], "publication": measured["publication"],
+                                          "cleanShutdown": measured["cleanShutdown"]}
+        write_json(output / "resource-measurements.json", report["resourceMeasurements"])
     write_json(output / "result.json", report)
     return report
 
