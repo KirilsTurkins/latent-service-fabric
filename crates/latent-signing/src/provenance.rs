@@ -32,6 +32,10 @@ pub const RUST_WASI_SOCKET_BUILD_TYPE: &str =
     "https://latent.dev/build/rust-wasi-socket-capsule/v1";
 pub const RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE: &str =
     "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1";
+pub const RUST_WASI_SOCKET_V2_BUILD_TYPE: &str =
+    "https://latent.dev/build/rust-wasi-socket-capsule/v2";
+pub const RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE: &str =
+    "https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v2";
 pub const C_GUEST_BUILD_TYPE: &str = "https://latent.dev/build/c-guest/v1";
 pub const TYPESCRIPT_CAPSULE_BUILD_TYPE: &str = "https://latent.dev/build/typescript-capsule/v1";
 pub const GO_CAPSULE_BUILD_TYPE: &str = "https://latent.dev/build/go-capsule/v1";
@@ -46,6 +50,8 @@ pub(crate) fn supported_build_type(value: &str) -> bool {
             | RUST_CAPSULE_BUILD_TYPE
             | RUST_WASI_SOCKET_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
+            | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
             | TYPESCRIPT_CAPSULE_BUILD_TYPE
             | GO_CAPSULE_BUILD_TYPE
             | DOTNET_CAPSULE_BUILD_TYPE

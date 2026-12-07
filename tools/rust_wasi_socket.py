@@ -26,10 +26,14 @@ RECIPE = ('tools/rust_wasi_socket.py', 'tools/rust_wasi_socket_compose.py', 'too
           'tools/toolchain.toml', *(SDK + '/' + n for n in ('Cargo.toml.in', 'Cargo.lock', 'lib.rs', 'poll.rs')),
           SHARED + '/socket/wit/world.wit', *(SHARED + '/' + f for f in (*MODULES.values(), *WIT.values())),
           *('wit/platform/' + name + '/package.wit' for name in PLATFORM))
-RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
-RUNTIME_SIZE = 150_597
-SECURE_RUNTIME_DIGEST = 'sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f'
-SECURE_RUNTIME_SIZE = 154_963
+LEGACY_RUNTIME_DIGEST = 'sha256:2d36a923c2ad92eedfb288ebaa0aae5005fe6f56aa86abf3011f9cfba7487c05'
+RUNTIME_DIGEST = 'sha256:44760f78b3bf61dfc9487721594ffb3dc7afb8f324b13aa1a80693ee7615ca9e'
+LEGACY_RUNTIME_SIZE = 150_597
+RUNTIME_SIZE = 150_593
+LEGACY_SECURE_RUNTIME_DIGEST = 'sha256:d1cdfab1947f5c76f2c35e59d4385fb717fc677312bb83853e7f2796ef6a980f'
+SECURE_RUNTIME_DIGEST = 'sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc'
+LEGACY_SECURE_RUNTIME_SIZE = 154_963
+SECURE_RUNTIME_SIZE = 154_958
 # The original numeric recipe retains its pinned provider and composer identities.
 ORIGINAL_NUMERIC_RECIPE = 'sha256:974365955a718f8fe2032de47275ece2d7fd6044888827df28b678b34ecdb138'
 
@@ -148,11 +152,20 @@ def build_component(project: Path, output: Path, *, cargo: Path, rustc: Path, wa
     return file_identity(component, 'socket-runtime')
 
 
-def observe(directory: Path, *, profile=PROFILE):
+def build_type(profile, *, historical=False):
+    name = {PROFILE: 'rust-wasi-socket-capsule', WASI_WALL_ENTROPY: 'rust-wasi-socket-wall-entropy-capsule'}[profile]
+    version = 'v1' if historical else 'v2'
+    return f'https://latent.dev/build/{name}/{version}'
+
+
+def observe(directory: Path, *, profile=PROFILE, historical=False):
     if profile not in WASI_SOCKETS:
         raise ValueError('rust-wasi-socket-profile')
     expected_digest, expected_size = ((SECURE_RUNTIME_DIGEST, SECURE_RUNTIME_SIZE)
                                       if profile == WASI_WALL_ENTROPY else (RUNTIME_DIGEST, RUNTIME_SIZE))
+    if historical:
+        expected_digest, expected_size = ((LEGACY_SECURE_RUNTIME_DIGEST, LEGACY_SECURE_RUNTIME_SIZE)
+                                          if profile == WASI_WALL_ENTROPY else (LEGACY_RUNTIME_DIGEST, LEGACY_RUNTIME_SIZE))
     component = file_identity(checked_path(directory / 'socket-runtime.wasm'), 'socket-runtime', expected_size)
     wac = file_identity(checked_path(directory / 'wac'), 'component-composer', composer.SIZE)
     if component['digest'] != expected_digest or component['size'] != expected_size:

@@ -18,6 +18,7 @@ from tools.phase2_operator_process import require
 from tools.phase3_resource_identity import file_identity
 from tools.rust_capsule_project import ROOT, canonical, create, digest, fresh, read_file, read_json, write_json
 from tools.rust_wasi_socket import PROFILE, WASI_WALL_ENTROPY, prepare
+from tools.rust_wasi_socket import build_type as socket_build_type
 from tools.rust_wasi_smtp_node import run
 from tools.rust_wasi_smtp_peer import stock, tls_materials
 
@@ -164,8 +165,7 @@ def qualify(output, native, rust_bin, wasm, supplied_composer, *, wasi_sdk=None)
         cache.mkdir()
         runtime = tools / 'runtime'
         profile = WASI_WALL_ENTROPY if wasi_sdk is not None else PROFILE
-        build_type = ('https://latent.dev/build/rust-wasi-socket-wall-entropy-capsule/v1' if wasi_sdk is not None
-                      else 'https://latent.dev/build/rust-wasi-socket-capsule/v1')
+        build_type = socket_build_type(profile)
         tls = tls_materials(tools) if wasi_sdk is not None else None
         prepared = prepare(runtime, cargo=rust_bin / 'cargo', rustc=rust_bin / 'rustc', wasm=wasm,
                            wac=wac, cargo_home=cache, fetch=True, profile=profile)

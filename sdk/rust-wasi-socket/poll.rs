@@ -7,6 +7,10 @@ use crate::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+// A v2 observation accepts up to ten seconds. The loop retains the guest's
+// original deadline and rechecks it after each observation.
+const MAX_OBSERVE_TIMEOUT_MILLIS: u64 = 10_000;
+
 #[derive(Clone)]
 enum Source {
     Closed,
@@ -123,7 +127,8 @@ impl Pollable {
                 Some(0)
             } else {
                 deadline.map(|at| {
-                    u32::try_from(at.saturating_sub(now).div_ceil(1_000_000)).unwrap_or(u32::MAX)
+                    let remaining = at.saturating_sub(now).div_ceil(1_000_000);
+                    remaining.min(MAX_OBSERVE_TIMEOUT_MILLIS) as u32
                 })
             };
             let observation =
