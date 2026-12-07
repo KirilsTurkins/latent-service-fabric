@@ -700,3 +700,5 @@ stream operations. Its activation memory meter peaked at 14,776,854 bytes.
 Broker, I/O and connection counters returned to zero. The measured process
 memory, compiler heap setting and peer events are recorded alongside the
 stock result. [Scheduled buffer measurements](../testing/evidence/java-scheduled-mail-buffer-lifetime-2026-12-06.json)
+
+The installed test runs collection and its subsequent SMTP call on a fresh node with the same 4,096-record journal and 8 MiB metadata budget. Both the collection and the fresh call must commit a connect, write, read and close. A separately signed tenant also runs after collection and after revocation. [Mail journal measurements](../testing/evidence/java-signed-mail-collection-journals-2026-12-07.json)

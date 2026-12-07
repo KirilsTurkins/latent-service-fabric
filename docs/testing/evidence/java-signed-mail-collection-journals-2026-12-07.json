@@ -1,0 +1,361 @@
+{
+  "source": "e7712ef225f33804c5d7ab483cf09516ac40cbb4",
+  "workload": "Eclipse Angus mail socket and the signed TeaVM scheduled collection workload",
+  "previousHostedInstallation": {
+    "checkout": "1b7651dd9cf94949a2f26a240b84af8057d488fe",
+    "job": "https://github.com/KirilsTurkins/latent-service-fabric/actions/runs/47728337427/job/146331691063",
+    "artifact": 16021063876,
+    "artifactDigest": "sha256:698587013f55c75212ae40a0702c0fad760c0acfe439cd5b786af34e87e2256e",
+    "component": "sha256:4989e6a2a4340faf5857a587a6cbf5494ef4cc781a444a3790de04f8e610e9a1",
+    "costCaseHighWatermarks": {
+      "local-first": 554,
+      "local-repeat": 1092,
+      "direct": 1613,
+      "scheduled": 2163,
+      "gc-scheduled": 4096
+    },
+    "collectionResult": [
+      {
+        "ok": "queued-live/retired-cleared/262144/33423360"
+      }
+    ],
+    "nextMailResult": [
+      {
+        "err": "java.net.SocketException/connect: Exhausted, confirmed bytes 0, possible effects false"
+      }
+    ],
+    "outboundRequests": 0,
+    "peerEvents": [],
+    "nextMailJournal": {
+      "events": [],
+      "scopeUnknownOutcomes": 0,
+      "coverage": {
+        "pages": 4,
+        "scanned": 4096,
+        "retainedFloor": 1,
+        "highWatermark": 4096,
+        "recordLimit": 4096
+      }
+    },
+    "originalMemberDigests": {
+      "mail-cost-gc-scheduled": "sha256:e0d8e9944b11021faa487c94f4dbdc1c0ee0e5261df9ede683d3505a176fbfb7",
+      "mail-echo-failed": "sha256:e642c8cb52feffffea19c529b996007405bcb7ba75a84cd85785459e8ffd062f",
+      "mail-echo-failed-journal": "sha256:4dea6fd8cc9d70c004da489eedb708bf86160970f7c708bf869c0080c7563def"
+    }
+  },
+  "independentProgrammeRuns": [
+    {
+      "resultDigest": "sha256:010c743b5711b9752d5403b88c9fe7e5b6354ae54fb010b3959c63d92e868feb",
+      "primaryCases": [
+        "mail-missing",
+        "mail-linked-types",
+        "mail-cost-local-first",
+        "mail-cost-local-repeat",
+        "mail-cost-direct",
+        "mail-cost-scheduled",
+        "mail-echo",
+        "mail-denied",
+        "mail-lost",
+        "mail-write-budget",
+        "mail-read-close",
+        "mail-fresh",
+        "mail-revoked",
+        "mail-gc-missing",
+        "mail-cost-gc-scheduled",
+        "mail-gc-fresh",
+        "mail-gc-revoked"
+      ],
+      "permittedContacts": 9,
+      "alternateContacts": 0,
+      "installations": {
+        "transfers": {
+          "publication": "publication:sha256:cb82263da890525df89f958e895fd4964c46932e5a32e533730a19b20b100b15",
+          "journal": {
+            "recordLimit": 4096,
+            "retainedRecords": 450,
+            "reservedRecords": 0,
+            "unavailableEvents": 0,
+            "nodeMetadataMaximumBytes": 8388608
+          },
+          "auditObservation": {
+            "pages": 42,
+            "maximumPages": 4097,
+            "retainedBytes": 25287,
+            "controlAttempts": 126
+          },
+          "cleanShutdown": true,
+          "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+          "foreignPublication": "publication:sha256:7d078170b1e87cfbed9b3355c0b7cf73f1d3be59497c529f67ebd6674f99e257"
+        },
+        "collection": {
+          "publication": "publication:sha256:cb82263da890525df89f958e895fd4964c46932e5a32e533730a19b20b100b15",
+          "journal": {
+            "recordLimit": 4096,
+            "retainedRecords": 220,
+            "reservedRecords": 0,
+            "unavailableEvents": 0,
+            "nodeMetadataMaximumBytes": 8388608
+          },
+          "auditObservation": {
+            "pages": 19,
+            "maximumPages": 4097,
+            "retainedBytes": 11455,
+            "controlAttempts": 49
+          },
+          "cleanShutdown": true,
+          "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+          "foreignPublication": "publication:sha256:7d078170b1e87cfbed9b3355c0b7cf73f1d3be59497c529f67ebd6674f99e257"
+        }
+      },
+      "foreignCases": [
+        "after-peer-reply-loss",
+        "after-pending-read-close",
+        "trap-before-fresh-read",
+        "after-primary-revocation",
+        "after-collected-mail-buffer",
+        "after-gc-revocation"
+      ],
+      "collection": {
+        "result": [
+          {
+            "ok": "queued-live/retired-cleared/262144/33423360"
+          }
+        ],
+        "streamAuditCoverage": {
+          "pages": 14,
+          "scanned": 186,
+          "retainedFloor": 1,
+          "highWatermark": 186,
+          "recordLimit": 4096
+        },
+        "cost": {
+          "retainedApplicationBytes": 262144,
+          "clientElapsedNanos": 2528449718,
+          "before": {
+            "rssBytes": 1132273664,
+            "highWaterRssBytes": 1961254912,
+            "threads": 8,
+            "handles": 25,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "after": {
+            "rssBytes": 1135534080,
+            "highWaterRssBytes": 1961254912,
+            "threads": 8,
+            "handles": 26,
+            "tcpConnections": 0,
+            "processes": 1
+          }
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "read",
+          "close"
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ]
+      },
+      "afterCollection": {
+        "result": [
+          {
+            "ok": "echoed"
+          }
+        ],
+        "streamAuditCoverage": {
+          "pages": 3,
+          "scanned": 216,
+          "retainedFloor": 1,
+          "highWatermark": 216,
+          "recordLimit": 4096
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "read",
+          "close"
+        ],
+        "peerEvents": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "transferResultDigest": "sha256:f69c0b78eb03b9fe76eeaab7c02c2fd20f96dcec97af70775d8f90d32e9ce71d",
+      "collectionResultDigest": "sha256:ed2fb2095abd42b21a65994900b897fa04cfc315782c64e9c81124b868f6469d",
+      "cleanShutdown": true
+    },
+    {
+      "resultDigest": "sha256:75919ba8e56d32e2ea72590f1988563c192b5c944fddb85bc1cd047f0a0ef76e",
+      "primaryCases": [
+        "mail-missing",
+        "mail-linked-types",
+        "mail-cost-local-first",
+        "mail-cost-local-repeat",
+        "mail-cost-direct",
+        "mail-cost-scheduled",
+        "mail-echo",
+        "mail-denied",
+        "mail-lost",
+        "mail-write-budget",
+        "mail-read-close",
+        "mail-fresh",
+        "mail-revoked",
+        "mail-gc-missing",
+        "mail-cost-gc-scheduled",
+        "mail-gc-fresh",
+        "mail-gc-revoked"
+      ],
+      "permittedContacts": 9,
+      "alternateContacts": 0,
+      "installations": {
+        "transfers": {
+          "publication": "publication:sha256:cb82263da890525df89f958e895fd4964c46932e5a32e533730a19b20b100b15",
+          "journal": {
+            "recordLimit": 4096,
+            "retainedRecords": 453,
+            "reservedRecords": 0,
+            "unavailableEvents": 0,
+            "nodeMetadataMaximumBytes": 8388608
+          },
+          "auditObservation": {
+            "pages": 43,
+            "maximumPages": 4097,
+            "retainedBytes": 25894,
+            "controlAttempts": 125
+          },
+          "cleanShutdown": true,
+          "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+          "foreignPublication": "publication:sha256:7d078170b1e87cfbed9b3355c0b7cf73f1d3be59497c529f67ebd6674f99e257"
+        },
+        "collection": {
+          "publication": "publication:sha256:cb82263da890525df89f958e895fd4964c46932e5a32e533730a19b20b100b15",
+          "journal": {
+            "recordLimit": 4096,
+            "retainedRecords": 227,
+            "reservedRecords": 0,
+            "unavailableEvents": 0,
+            "nodeMetadataMaximumBytes": 8388608
+          },
+          "auditObservation": {
+            "pages": 20,
+            "maximumPages": 4097,
+            "retainedBytes": 12058,
+            "controlAttempts": 48
+          },
+          "cleanShutdown": true,
+          "foreignComponent": "sha256:f3a4ebeb72aa5454e35cffcf104484e14eb955c150d638df4471295f24b2c9b1",
+          "foreignPublication": "publication:sha256:7d078170b1e87cfbed9b3355c0b7cf73f1d3be59497c529f67ebd6674f99e257"
+        }
+      },
+      "foreignCases": [
+        "after-peer-reply-loss",
+        "after-pending-read-close",
+        "trap-before-fresh-read",
+        "after-primary-revocation",
+        "after-collected-mail-buffer",
+        "after-gc-revocation"
+      ],
+      "collection": {
+        "result": [
+          {
+            "ok": "queued-live/retired-cleared/262144/33423360"
+          }
+        ],
+        "streamAuditCoverage": {
+          "pages": 15,
+          "scanned": 192,
+          "retainedFloor": 1,
+          "highWatermark": 192,
+          "recordLimit": 4096
+        },
+        "cost": {
+          "retainedApplicationBytes": 262144,
+          "clientElapsedNanos": 2676121767,
+          "before": {
+            "rssBytes": 1104687104,
+            "highWaterRssBytes": 1958350848,
+            "threads": 8,
+            "handles": 25,
+            "tcpConnections": 0,
+            "processes": 1
+          },
+          "after": {
+            "rssBytes": 1108004864,
+            "highWaterRssBytes": 1958350848,
+            "threads": 8,
+            "handles": 26,
+            "tcpConnections": 0,
+            "processes": 1
+          }
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "read",
+          "close"
+        ],
+        "peerEvents": [
+          "connected",
+          "duplex-writer-46",
+          "duplex-reply-47",
+          "duplex-peer-eof"
+        ]
+      },
+      "afterCollection": {
+        "result": [
+          {
+            "ok": "echoed"
+          }
+        ],
+        "streamAuditCoverage": {
+          "pages": 3,
+          "scanned": 223,
+          "retainedFloor": 1,
+          "highWatermark": 223,
+          "recordLimit": 4096
+        },
+        "committedStreamOperations": [
+          "connect",
+          "write",
+          "read",
+          "close"
+        ],
+        "peerEvents": [
+          "connected",
+          "mail-request-0050ff0d",
+          "mail-echo-eof"
+        ]
+      },
+      "transferResultDigest": "sha256:46136ea485d9252726c20f7a0c84df13fe7026dc4ae86c9b7d1a13f3b4ef65a6",
+      "collectionResultDigest": "sha256:63c25455a64b47ad43ec95d25ecffa3c2732e706c8feb1d066c18efa4d21433c",
+      "cleanShutdown": true
+    }
+  ],
+  "localComponent": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+  "localBuildObservation": "sha256:aa61db368ee1f1875b6a037912988f03a1abbfbbec1def850cce743d6095d5b8",
+  "socketRuntime": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 2,
+    "operationsPerDirection": 1,
+    "implicitGrant": false,
+    "stringHostConstructor": "publication-scoped-endpoint",
+    "resolvedSocketAddress": "numeric-ipv4",
+    "sourceDigest": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "nodeBinaries": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "scope": "One signed installation runs transfers and four scheduling controls. A second runs the held 256 KiB buffer, an independent tenant, a fresh ordinary mail exchange and revocation. Each installation keeps its original journal and node metadata limits."
+}
