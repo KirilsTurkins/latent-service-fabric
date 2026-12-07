@@ -11,7 +11,8 @@ boundary, **not production enablement or completion of #745**.
 The TCP profile supplies the finite, activation-local Socket API.
 The import-capable Promise runtime also supplies guest-local Node events and byte
 transforms. Their selection requires no network grant. The socket and MIME
-workloads use separate signed guests. Public DNS and guest TLS remain open.
+workloads use separate signed guests. The opt-in TLS client below uses the same
+TCP authority and verifies the peer inside the guest. Public DNS remains open.
 [Byte stream evidence](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 ## Dependency status
@@ -56,7 +57,7 @@ later, not to every operation or adversarial case in a row.
 | `on`, `once`, `off`, `removeListener`, `removeAllListeners`, `emit` | Finite event facade; one-shot registrations are consumed by identity before invocation. | Duplicate functions remain distinct registrations. Nested emission cannot replay a consumed one-shot row; removals do not cancel an in-progress snapshot or erase a replacement registration. Current host controls compare the ordinary Node Socket facade; not full `EventEmitter` or signed execution qualification. |
 | `setTimeout` / `timeout` | Application idle notification before/during connect and on a connected socket, using the selected activation timer runtime. Zero disables the timer and removes only the supplied matching callback. | A stale/replaced timer cannot notify or clear the current timer. Notification does not itself destroy the socket, extend an original provider/activation deadline, or refund an owner. Finite integer milliseconds only; actual native clock and signed deadline-race qualification remain separate. |
 | `dns`, `node:dns`, `dns/promises`, `node:dns/promises` | Explicit compiler refusal. | WIT has no public lookup/resolve/reverse/resolver operation or standalone DNS authority. A dummy connect must not be used to implement DNS. |
-| `tls` / `node:tls`, `TLSSocket`, `tls.connect`, STARTTLS | Explicit compiler refusal. | No qualified TypeScript guest TLS/crypto/entropy/trust/credential lifecycle mapping. The `tls-failed` WIT error tag is not a TLS implementation. |
+| `tls` / `node:tls`, `TLSSocket`, `tls.connect`, STARTTLS | The opt-in TLS project links the verified guest Mbed TLS client. It accepts a direct TCP destination or an already connected Socket. | The captured public CA and server name must verify. The signed client exchanged TLS 1.3 and TLS 1.2 application data with the peer and rejected a different name. |
 | `stream` / `node:stream` | Named ESM imports of `Transform` and `PassThrough` select the reviewed byte-stream runtime. `events` / `node:events` selects `EventEmitter` and `once`. | Stream subpaths, legacy `_stream_*` specifiers and additional exports remain outside this profile. |
 | `createServer`, listening, Unix/OS handles, arbitrary socket options | Outside the finite runtime declaration; runtime methods that exist for refusal throw. Other missing named exports fail the normal compiler. | No successful no-op, ambient Node fallback or automatic gateway. Full POSIX/Node emulation is not the approved goal. |
 
@@ -379,9 +380,9 @@ historical receipts. No replacement producer or new signed run is claimed here.
 ## What still prevents #745 from closing
 
 The finite standard-library networking workload still needs qualified provider
-and operator lifecycles under #738/#739, required conformance under #740, an
-implemented guest TLS/stream surface where the selected unchanged library
-requires it, and fresh signed execution with original authority, deadlines and
+and operator lifecycles under #738/#739, required conformance under #740, the
+remaining standard modules used by the selected published SMTP factory, and
+fresh signed execution of that factory with original authority, deadlines and
 physical owner accounting. Public DNS methods need a defined authorized API
 before they can be mapped; the approved internal connect resolver is not one.
 The accepted matrix's unchanged Nodemailer workload remains unqualified.
@@ -390,6 +391,38 @@ The aggregate activation/engine accounting and AbortSignal work owned by the
 other #745 agents remains independent. No claim here closes those requirements.
 This boundary must stay fail-closed until the missing implementations and their
 exact-source evidence exist.
+
+## Author a verified TLS client
+
+Create the ordinary TCP project with one public DER issuer. The compiler
+captures the issuer in the project and builds its Mbed TLS client from pinned
+source. The toolkit packager selects the optional offline tools with
+`--typescript-guest-tls-source`. The standalone build accepts the unpacked
+compiler directory through `--guest-tls-tools`.
+
+```sh
+python3 tools/typescript_capsule.py new ./mail-client --template tcp-client --tls-ca ./issuer.der
+```
+
+Use `connect({host, port, servername})` from `node:tls` for a direct
+connection. For STARTTLS, read the protocol's acceptance response on a
+`node:net` Socket, pause the cleartext reader, and call
+`connect({socket, servername})`. Send application bytes after `secureConnect`.
+Use `error` and `close` to handle handshake or transfer failures. The
+connection supports TLS 1.2 and 1.3 with AES-GCM. The API requires certificate
+verification and a public trust anchor. Client certificates, custom verification
+callbacks, and arbitrary OpenSSL configuration are outside this client profile.
+
+The deployment needs the exact TCP endpoint grant and the public wall-clock and
+random capabilities. The provider resolves the authorized hostname. Certificate
+validation uses the requested server name. The TLS engine has a 4 MiB maximum
+linear memory and exchanges records through 16 KiB windows. The opt-in project
+requests four billion fuel. In the signed workload, direct TLS used 1.96
+billion fuel and STARTTLS used 2.63 billion. Each invocation used one outbound
+request. The stock and signed workload also rejected another certificate name.
+[Signed results and measurements](../testing/evidence/typescript-verified-tls-2026-12-07.json) ·
+[Qualification](../../tools/qualify_typescript_guest_tls.py) ·
+[Application source](../../tools/fixtures/typescript-standard-tls/exchange.ts)
 
 ## Published Node byte transforms
 
@@ -410,7 +443,7 @@ on the bytes and callback order. The suite also exercised nested event delivery,
 PassThrough, three capacity refusals and a fresh invocation. The signed node
 installed only clocks and the activation scheduler and recorded zero outbound
 requests for every call. The full SMTP factory passed four stock STARTTLS cases.
-Its signed build still requires additional Node modules, including TLS.
+Its signed build still needs additional standard modules used by the full factory.
 [Stock and signed results](../testing/evidence/typescript-nodemailer-byte-streams-2026-12-06.json)
 
 In the activation profile, import `finished` and `pipeline` from

@@ -13,6 +13,14 @@
         ],
         "paths": [
           "sdk/java-guest/socket/**",
+          "sdk/guest-tls/**",
+          "sdk/c-guest/ports/mbedtls/configure.cmake",
+          "tools/guest_tls_library.py",
+          "tools/guest_tls_socket_node.py",
+          "tools/sdk_source_archive.py",
+          "tools/java_guest/tls.py",
+          "tools/fixtures/java-standard-tls/**",
+          "tools/qualify_java_guest_tls.py",
           "tools/java_guest/compiler.py",
           "tools/java_capsule_build.py",
           "tools/java_standard_socket_fixture.py",
@@ -57,7 +65,7 @@
   "requiredJobs": [
     "signed-socket"
   ],
-  "reviewReason": "Protect the standard Java socket and original Angus deadline worker, including its stock JDK source and published dependency pins.",
+  "reviewReason": "Run signed Java TLS qualification when the shared controlled peer or admission harness changes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/java-standard-socket.yml"
 }

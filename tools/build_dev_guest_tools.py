@@ -177,10 +177,14 @@ def main() -> int:
                         help='Include pinned WASI SDK 29 target C tools for captured Cargo build scripts.')
     parser.add_argument('--java-guest-tls-source', type=Path,
                         help='Include the pinned Mbed TLS source release for offline Java SSLSocket builds')
+    parser.add_argument('--typescript-guest-tls-source', type=Path,
+                        help='Include the pinned Mbed TLS source, WASI SDK and WAC for offline node:tls builds')
     parser.add_argument('--java-compiler-input', type=Path, default=os.environ.get('LSF_DEV_JAVA_COMPILER_INPUT'),
                         help='Verified prepared compiler inputs for the normal Java bundle; not an application option')
     args = parser.parse_args()
     require(args.java_guest_tls_source is None or args.language == 'java', 'guest-tls-source-requires-java-builder')
+    require(args.typescript_guest_tls_source is None or args.language == 'typescript' and args.typescript_runtime_inputs is not None,
+            'typescript-tls-requires-the-installed-source-owned-runtime')
     require(args.typescript_runtime_inputs is None or args.language=='typescript',
             'typescript-runtime-inputs-require-typescript-builder')
     require(args.rust_http_runtime is None or args.language == 'rust',
@@ -317,6 +321,9 @@ def main() -> int:
         dev_typescript_distribution.prepare(payload, output, fetch_archive,
             runtime_inputs=args.typescript_runtime_inputs)
         upstream.update(dev_typescript_distribution.SOURCES)
+        if args.typescript_guest_tls_source is not None:
+            upstream.update(dev_typescript_distribution.prepare_tls(
+                payload, output, fetch_archive, args.typescript_guest_tls_source))
     if args.rust_http_runtime is not None:
         from tools.dev_rust_http_runtime import prepare
         executables.update(prepare(payload, args.rust_http_runtime))
@@ -380,10 +387,10 @@ def main() -> int:
         "checksums": [{"algorithm": "SHA256", "checksumValue": source["sha256"][7:]}],
         "comment": "Upstream binary distribution; supplied license texts are retained. Zig includes its full archive and notices."}
         for name, source in upstream.items()]
-    if args.java_guest_tls_source is not None:
+    if args.java_guest_tls_source is not None or args.typescript_guest_tls_source is not None:
         entry = next(row for row in extra if row['SPDXID'] == 'SPDXRef-tool-mbedtls')
         entry.update(licenseDeclared='Apache-2.0 OR GPL-2.0-or-later', licenseConcluded='Apache-2.0',
-                     comment='Verified upstream source archive and original notices included in the Java toolkit.')
+                     comment='Verified upstream source archive and original notices included in the guest toolkit.')
     if args.language in {"java", "dotnet"}:
         extra.extend(managed.dependency_packages(args.language))
     elif args.language == "typescript":

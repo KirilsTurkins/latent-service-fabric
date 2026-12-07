@@ -7,7 +7,7 @@ const unavailable = new Map([
   ...['dns', 'dns/promises'].map(name => [name,
     'No public DNS API is installed. Hostname resolution belongs to an explicitly authorized TCP connect; it does not authorize lookup, resolve, reverse or custom resolvers.']),
   ['tls',
-    'No Node TLS port is installed. The TCP profile cannot supply TLS certificate callbacks, STARTTLS or client identity; host TLS is not a transparent replacement.'],
+    'The TCP profile requires the explicit guest TLS selection for TLS client sockets and STARTTLS. Create a TLS project with --tls-ca and build with the optional guest compiler.'],
   ...['stream', 'stream/promises', 'stream/web', 'stream/consumers',
     '_stream_duplex', '_stream_passthrough', '_stream_readable',
     '_stream_transform', '_stream_wrap', '_stream_writable'].map(name => [name,

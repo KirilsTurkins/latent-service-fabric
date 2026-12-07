@@ -45,6 +45,7 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("directory", type=Path)
     new.add_argument("--template", choices=TYPESCRIPT_TEMPLATES, default="greeting")
     new.add_argument("--name")
+    new.add_argument("--tls-ca", type=Path, help="Capture a public DER issuer for standard TLS client sockets")
     new.add_argument('--runtime-profile', choices=('spidermonkey-public-sync-v1', 'spidermonkey-activation-promises-v1', 'spidermonkey-activation-promises-clocks-v1','spidermonkey-activation-promises-clocks-imports-v1'),
                      help='Explicit compiler runtime selection; the Promise candidate remains unqualified')
     new.add_argument('--event-profile', help='Exact observed event idempotency profile for the transaction template; grants no authority')
@@ -105,6 +106,7 @@ def parser() -> argparse.ArgumentParser:
     compile_ = commands.add_parser("build", help="Typecheck, compile and package captured sources")
     compile_.add_argument("project", type=Path)
     compile_.add_argument("--tools", type=Path, required=True)
+    compile_.add_argument("--guest-tls-tools", type=Path, help="Captured Mbed TLS source, WASI SDK, bindgen and composer")
     compile_.add_argument("--output", type=Path, required=True)
     compile_.add_argument("--repository", required=True)
     compile_.add_argument("--contracts-tool", type=Path, default=ROOT / "target/debug/examples/capsule_contracts")
@@ -125,6 +127,7 @@ def main(argv: list[str] | None = None):
         elif args.command == "new":
             result = create(args.directory, args.template, args.name,
                             **({'runtime_profile': args.runtime_profile} if args.runtime_profile is not None else {}),
+                            **({'tls_ca': args.tls_ca} if args.tls_ca is not None else {}),
                             **({'event_profile': args.event_profile} if args.event_profile is not None else {}))
         elif authoring:
             from tools import typescript_dependency_authoring as dependencies
@@ -188,7 +191,8 @@ def main(argv: list[str] | None = None):
                                'runtime_splicer':args.runtime_splicer,'runtime_splicer_receipt':args.runtime_splicer_receipt}
                               if any(value is not None for value in (args.runtime_engine,args.runtime_engine_receipt,args.runtime_splicer,args.runtime_splicer_receipt)) else {})
             result = build(args.project, args.output, args.contracts_tool, args.packager, args.repository,
-                           tools=args.tools, **runtime_inputs)
+                           tools=args.tools, **runtime_inputs,
+                           **({'guest_tls_tools': args.guest_tls_tools} if args.guest_tls_tools is not None else {}))
         print(result)
         return 0
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as error:

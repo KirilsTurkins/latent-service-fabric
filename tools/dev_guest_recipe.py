@@ -162,8 +162,15 @@ def compile_managed(payload: Path, project: Path, output: Path, check, language:
         from tools.typescript_guest.build import build
         from tools.typescript_guest.runtime_bundle import compiler_options
         os.environ["PATH"] = str(staged / "node/bin") + os.pathsep + os.environ["PATH"]
-        build(project, output, sdk / "bin/capsule-contracts", None, repository, tools=staged / "tools",
-              **compiler_options(staged,project))
+        from tools.guest_dependency_inputs import application_root
+        from tools.rust_capsule_project import read_json
+        application = application_root(project, 'typescript')
+        options = compiler_options(staged, application)
+        if 'guestTls' in read_json(application / 'capsule-project.json'):
+            archive = sdk / 'typescript-guest-tls'
+            require(archive.is_dir(), 'installed-typescript-tls-compiler-required')
+            options['guest_tls_tools'] = unpack(archive, cache / 'typescript-guest-tls', check) / 'typescript-tls'
+        build(project, output, sdk / "bin/capsule-contracts", None, repository, tools=staged / "tools", **options)
     check()
 
 

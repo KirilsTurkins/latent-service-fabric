@@ -10,10 +10,10 @@ interface TransformOptions {
   transform?(chunk: Buffer, encoding: string, callback: Done): void;
   flush?(callback: Done): void;
 }
-export class Transform extends EventEmitter {
-  constructor(options?: TransformOptions);
-  _transform(chunk: Buffer, encoding: string, callback: Done): void;
-  _flush?(callback: Done): void;
+export class Duplex extends EventEmitter {
+  constructor(options?: {allowHalfOpen?: boolean; readableHighWaterMark?: number; writableHighWaterMark?: number});
+  _read(size: number): void;
+  _write(chunk: Buffer, encoding: string, callback: WriteCallback): void;
   push(chunk: Uint8Array | string | null, encoding?: BufferEncoding): boolean;
   write(chunk: Uint8Array | string, callback?: WriteCallback): boolean;
   write(chunk: Uint8Array | string, encoding: BufferEncoding, callback?: WriteCallback): boolean;
@@ -27,6 +27,11 @@ export class Transform extends EventEmitter {
   readonly destroyed: boolean;
   readonly readableEnded: boolean;
   readonly writableEnded: boolean;
+}
+export class Transform extends Duplex {
+  constructor(options?: TransformOptions);
+  _transform(chunk: Buffer, encoding: string, callback: Done): void;
+  _flush?(callback: Done): void;
 }
 export class PassThrough extends Transform {}
 

@@ -30,6 +30,10 @@ if (Object.keys(configuration).some(name => name.startsWith('standardNet') &&
       configuration.runtimeProfile !== 'spidermonkey-activation-promises-clocks-imports-v1' ||
       !imports.has('latent:network/streams@0.1.0') || !configuration.standardNetIdentities || !parserPath))
   throw new Error('standard-node-net-requires-exact-stream-profile');
+const tlsInterface = 'lsf:guest-tls/client@0.1.0';
+const standardTls = configuration.standardTlsProfile === 'lsf-node-tls-client-v1';
+if (configuration.standardTlsProfile !== undefined && (!standardTls || !standardNet ||
+    !imports.has('latent:random/random@0.1.0'))) throw new Error('standard-node-tls-requires-guest-profile');
 const netBackend = netBuiltin(await readFile(new URL('./node_net.mjs', import.meta.url), 'utf8'), standardNet);
 if (Object.keys(configuration).some(name => name.startsWith('standardStreams')))
   throw new Error('application-cannot-override-standard-streams-backend');
@@ -137,6 +141,13 @@ const options = {
       }
       if (['path', 'node:path', 'path/posix', 'node:path/posix'].includes(args.path))
         return {path: 'node:path', namespace: 'lsf-owned-node-path'};
+      if (args.path === tlsInterface) {
+        if (!standardTls || args.namespace !== 'lsf-owned-node-tls' || args.importer !== 'node:tls')
+          return {errors: [{text: 'compiler-private-tls-engine'}]};
+        return {path: tlsInterface, external: true};
+      }
+      if (standardTls && (args.path === 'tls' || args.path === 'node:tls'))
+        return {path: 'node:tls', namespace: 'lsf-owned-node-tls', sideEffects: false};
       const ownedStream = streamBackend.resolve(args);
       if (ownedStream) return ownedStream;
       const ownedNet = netBackend.resolve(args);
@@ -160,6 +171,8 @@ const options = {
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-stream' }, args => streamBackend.load(args));
     builder.onLoad({ filter: /^node:path$/, namespace: 'lsf-owned-node-path' },
       () => ({contents: pathSource, loader: 'js'}));
+    builder.onLoad({ filter: /^node:tls$/, namespace: 'lsf-owned-node-tls' }, async () =>
+      ({contents: await readFile(new URL('./node_tls.mjs', import.meta.url), 'utf8'), loader: 'js'}));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-net' }, args => netBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-buffer' }, args => bufferBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-buffer-global' }, args => bufferGlobal.load(args));
@@ -208,6 +221,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
     if (!bufferBackend.selection().length) throw new Error('compiler-owned-buffer-input-identity');
     continue;
   }
+  if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
   if (name === 'lsf-owned-node-path:node:path') continue;
   if (streamBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.

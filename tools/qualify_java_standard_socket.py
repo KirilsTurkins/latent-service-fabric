@@ -47,9 +47,9 @@ def identity(path):
         return 'sha256:' + hashlib.file_digest(source, 'sha256').hexdigest()
 
 
-def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None):
+def installed(directory, signed, node_binary, port, capsule, service, *, hostname, transfer_bytes, tls_peer=None, language='java'):
     directory.mkdir(mode=0o700)
-    _, settings = configure(directory, signed, port, language='java')
+    _, settings = configure(directory, signed, port, language=language)
     imports = capsule['imports']
     network = {stream.CAPABILITY, *COMPANIONS} if hostname else {stream.CAPABILITY}
     contracts = {*CLOCKS, ACTIVATION, *network}
@@ -58,9 +58,15 @@ def installed(directory, signed, node_binary, port, capsule, service, *, hostnam
     require(len(imports) == len(contracts) and all(row == {'contract': row['contract'], 'optional': False} for row in imports)
             and {row['contract'] for row in imports} == contracts, 'java-socket-explicit-required-imports')
     configuration(settings, {**capsule, 'imports': [row for row in imports if row['contract'] not in network]},
-                  **({'entropy': True} if tls_peer is not None else {}))
+                  **({'entropy': True} if tls_peer is not None else {}),
+                  **({'language': language} if language != 'java' else {}))
     if service != 'my-greeting':
-        recovery.scope_primary_bindings(settings, service)
+        if tls_peer is None:
+            recovery.scope_primary_bindings(settings, service)
+        else:
+            # The signed neutral manifest uses this capsule's local service name.
+            name = capsule['metadata']['name'].removeprefix('examples/')
+            recovery.scope_primary_bindings(settings, service, expected_service=name, entropy=True)
     settings['audit'].update(records=4096, diskBytes=64 * 1024 * 1024, queuedOperations=64)
     base = directory / 'base.json'
     write_json(base, settings)
