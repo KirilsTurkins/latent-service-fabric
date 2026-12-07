@@ -44,7 +44,7 @@ class ManagementHandoff:
         limits = settings["providers"]["outboundStreams"]["configuration"]["limits"]
         idle = limits["idleTimeoutMillis"] / 1000
         record_limit = settings["audit"]["records"]
-        activation = start_call(client, target, template, "reachable", [port], "stream-operator-handoff-held")
+        activation = start_call(client, target, template, "reachable", [port], "stream-example-granted")
         try:
             listener.settimeout(min(60, client.deadline - time.monotonic()))
             with listener.accept()[0] as peer:
@@ -85,13 +85,15 @@ class ManagementHandoff:
         # The installed provider owns its bounded maintenance worker while it
         # accepts connections. Draining the provider retires that owner separately.
         idle_maintenance = idle_usage["counters"]["stream_maintenance_owners"]
-        require(idle_maintenance in ("0", "1"), "stream-handoff-provider-worker-bound")
+        started_maintenance = held["counters"]["stream_maintenance_owners"]
+        require(idle_maintenance in ("0", "1") and started_maintenance in ("0", "1")
+                and int(idle_maintenance) <= int(started_maintenance), "stream-handoff-provider-worker-bound")
         until = min(client.deadline, time.monotonic() + 5)
         while True:
             usage = node_usage(client, target)
             counters = usage["counters"]
             if (not usage["unavailable"] and usage["streamWaitingReads"] == usage["streamQuarantinedConnections"] == "0"
-                    and counters["stream_maintenance_owners"] == idle_maintenance
+                    and counters["stream_maintenance_owners"] == started_maintenance
                     and all(counters["stream_" + key] == "0" for key in
                             ("owners", "connections", "pending_operations", "retained_chunks"))):
                 break
@@ -103,12 +105,13 @@ class ManagementHandoff:
                 and response["data"]["resolvedRevision"] == revision
                 and int(response["data"]["consumption"]["outboundRequests"]) == 1,
                 "stream-handoff-original-call-completed")
-        return {"credentialAdopted": True, "executionPermission": False, "journalAndGrantReceiptsUnchanged": True,
+        return {"activation": result["activation"], "credentialAdopted": True, "executionPermission": False, "journalAndGrantReceiptsUnchanged": True,
                 "pendingReadsBeforeAndAfter": [1, 1], "physicalOwnersBeforeAndAfter": [1, 1],
                 "readAttempt": pending[0][0], "readOutcome": outcomes[0][1], "readReason": outcomes[0][2],
                 "handoffElapsedNanos": elapsed, "finalOwners": 0, "finalQuarantinedConnections": 0,
                 "providerMaintenanceOwnersBeforeAndAfter": [int(idle_maintenance), int(counters["stream_maintenance_owners"])],
-                "peerContacts": 1, "resolvedRevision": revision, "consumption": response["data"]["consumption"]}
+                "providerMaintenanceOwnersDuringRead": int(started_maintenance),
+                "peerContacts": 1, "resolvedRevision": revision, "consumption": response["data"]["consumption"]}, result
 
     def confirm_replacement(self, client):
         # The restarted node has already authenticated its replacement client.

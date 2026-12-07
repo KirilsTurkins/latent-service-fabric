@@ -23,7 +23,7 @@ from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
 from tools.phase3_resource_os import Probe
-from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_reachability_credentials import ManagementHandoff
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
@@ -229,10 +229,18 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             probe = Probe(node, {"sha256": report["nativeBinaries"]["latentd"], "bytes": node_binary.stat().st_size})
             cold = observe(probe, client, target, "before-first-call", 0)
         peer_worker = owners.enter_context(ThreadPoolExecutor(max_workers=1))
-        granted_peer = peer_worker.submit(serve_one_eof, allowed)
+        if drain_provider:
+            reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
+            idle = policy("inspect", "--deployment", target["name"])["nodeUsage"]
+            report["managementHandoff"], granted = handoff.adopt_during_read(
+                client, reader, policy, state, target, TEMPLATE, allowed, idle, selected_revision(client, target))
+            granted_peer = None
+        else:
+            granted_peer = peer_worker.submit(serve_one_eof, allowed)
+            granted = call(client, target, TEMPLATE, "reachable", [port], "stream-example-granted")
         observed = []
         for label, destination, expected in (("granted", port, True), ("alternate-port", alternate.getsockname()[1], False)):
-            result = call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
+            result = granted if expected else call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
             response = result["response"]
             write_invocation(output / (label + ".json"), result)
             matched = (result["exitCode"] == 0 and response["outcomeKnown"] and
@@ -240,7 +248,7 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
             if not matched:
                 capture(client, result, destination=output / (label + "-audit.json"))
             require(matched, "stream-example-guest-result-" + label)
-            if expected:
+            if expected and granted_peer is not None:
                 granted_peer.result(timeout=5)
             no_contact(allowed)
             no_contact(alternate)
@@ -261,10 +269,6 @@ def installed_programme(artifact, cli, node_binary, signer, output, *, drain_pro
                 "parkedInvocation": invocation, "scope": "owned node process and installed provider",
                 "unavailable": ["SpiderMonkey allocator and GC heap breakdown", "native allocator retention"]}
         if drain_provider:
-            reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
-            report["managementHandoff"] = handoff.adopt_during_read(
-                client, reader, policy, state, target, TEMPLATE, allowed, usage,
-                read_json(output / "granted.json")["resolvedRevision"])
             no_contact(allowed)
             no_contact(alternate)
             report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed, output)
