@@ -2,6 +2,11 @@
 #include <kunit/test.h>
 #include <linux/completion.h>
 #include <linux/net.h>
+#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
+#include <linux/delay.h>
+#include <linux/etherdevice.h>
+#include <linux/pci.h>
+#endif
 #include <linux/slab.h>
 #include <net/hotdata.h>
 #include <linux/rtnetlink.h>
@@ -491,12 +496,156 @@ static void loopback_send_uses_prepaid_buffers(struct kunit *test)
     KUNIT_EXPECT_TRUE(test, result.drained);
 }
 
+#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
+static void release_pci_ref(void *device) { pci_dev_put(device); }
+static void release_netdev_ref(void *device) { dev_put(device); }
+
+static void close_netdev(void *device)
+{
+    rtnl_lock();
+    dev_close(device);
+    rtnl_unlock();
+}
+
+struct frame_receiver {
+    struct packet_type handler;
+    struct completion arrived;
+};
+
+static const u8 frame_payload[] = "LSF virtio transmit";
+
+static int receive_test_frame(struct sk_buff *skb, struct net_device *dev,
+                              struct packet_type *type, struct net_device *original)
+{
+    struct frame_receiver *receiver = container_of(type, struct frame_receiver, handler);
+    u8 bytes[sizeof(frame_payload)];
+
+    if (!skb_copy_bits(skb, 0, bytes, sizeof(bytes)) &&
+        !memcmp(bytes, frame_payload, sizeof(bytes)))
+        complete(&receiver->arrived);
+    consume_skb(skb);
+    return NET_RX_SUCCESS;
+}
+
+static void remove_receiver(void *type) { dev_remove_pack(type); }
+
+static int open_test_netdev(struct kunit *test, struct net_device *dev)
+{
+    int err;
+    rtnl_lock();
+    err = dev_open(dev, NULL);
+    rtnl_unlock();
+    if (err)
+        return err;
+    err = kunit_add_action_or_reset(test, close_netdev, dev);
+    if (err)
+        return err;
+    for (unsigned int attempt = 0; attempt < 100 && !netif_carrier_ok(dev); ++attempt)
+        msleep(20);
+    rtnl_lock();
+    linkwatch_sync_dev(dev);
+    rtnl_unlock();
+    return netif_carrier_ok(dev) ? 0 : -ENOLINK;
+}
+
+static void virtio_xmit_releases_tracked_frame(struct kunit *test)
+{
+    struct pci_dev *chipset, *transport;
+    struct net_device *dev, *peer;
+    struct frame_receiver *receiver;
+    struct rtnl_link_stats64 stats;
+    struct lsf_token header, head;
+    struct sk_buff *skb, *followup;
+    struct ethhdr *eth;
+    struct counts counts;
+    unsigned int headroom, capacity;
+    u64 sent;
+
+    chipset = pci_get_device(PCI_VENDOR_ID_INTEL, 0x29c0, NULL);
+    KUNIT_ASSERT_NOT_NULL(test, chipset);
+    pci_dev_put(chipset);
+    /* A modern virtio-net PCI function uses 0x1040 + VIRTIO_ID_NET. */
+    transport = pci_get_device(0x1af4, 0x1041, NULL);
+    KUNIT_ASSERT_NOT_NULL(test, transport);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_pci_ref, transport), 0);
+    dev = dev_get_by_name(&init_net, "eth0");
+    KUNIT_ASSERT_NOT_NULL(test, dev);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_netdev_ref, dev), 0);
+    KUNIT_ASSERT_NOT_NULL(test, dev->dev.parent);
+    KUNIT_ASSERT_PTR_EQ(test, dev->dev.parent->parent, &transport->dev);
+    peer = dev_get_by_name(&init_net, "eth1");
+    KUNIT_ASSERT_NOT_NULL(test, peer);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_netdev_ref, peer), 0);
+    KUNIT_ASSERT_EQ(test, open_test_netdev(test, peer), 0);
+    KUNIT_ASSERT_EQ(test, open_test_netdev(test, dev), 0);
+    receiver = kunit_kzalloc(test, sizeof(*receiver), GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, receiver);
+    init_completion(&receiver->arrived);
+    receiver->handler.type = htons(ETH_P_802_EX1);
+    receiver->handler.dev = peer;
+    receiver->handler.func = receive_test_frame;
+    dev_add_pack(&receiver->handler);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, remove_receiver, &receiver->handler), 0);
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(6));
+    headroom = LL_RESERVED_SPACE(dev);
+    capacity = headroom + ETH_ZLEN;
+    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SKB_CLONE,
+                                   kmem_cache_size(net_hotdata.skbuff_fclone_cache), &header));
+    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SKB_HEAD,
+        max_t(size_t, kmem_cache_size(net_hotdata.skb_small_head_cache),
+              kmalloc_size_roundup(SKB_HEAD_ALIGN(capacity))), &head));
+    skb = alloc_skb_fclone(capacity, GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, skb);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_skb_ref, skb), 0);
+    KUNIT_ASSERT_EQ(test, (unsigned int)skb->fclone, (unsigned int)SKB_FCLONE_ORIG);
+    KUNIT_ASSERT_FALSE(test, skb->head_frag);
+    KUNIT_ASSERT_TRUE(test, track(&header, container_of(skb, struct sk_buff_fclones, skb1), 0));
+    KUNIT_ASSERT_TRUE(test, track(&head, skb->head, 0));
+    skb_reserve(skb, headroom);
+    skb_reset_mac_header(skb);
+    eth = skb_put_zero(skb, ETH_ZLEN);
+    ether_addr_copy(eth->h_dest, peer->dev_addr);
+    ether_addr_copy(eth->h_source, dev->dev_addr);
+    eth->h_proto = htons(ETH_P_802_EX1);
+    memcpy(eth + 1, frame_payload, sizeof(frame_payload));
+    skb->protocol = eth->h_proto;
+    skb->dev = dev;
+    followup = skb_copy(skb, GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, followup);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_skb_ref, followup), 0);
+    sent = dev_get_stats(dev, &stats)->tx_packets;
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    counts = snapshot();
+    KUNIT_EXPECT_EQ(test, counts.live, 2U);
+    KUNIT_EXPECT_EQ(test, counts.bytes, header.bytes + head.bytes);
+    /* dev_queue_xmit consumes our sole reference, including on an error. */
+    kunit_remove_action(test, release_skb_ref, skb);
+    KUNIT_ASSERT_EQ(test, dev_queue_xmit(skb), NET_XMIT_SUCCESS);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&receiver->arrived, 3 * HZ), 0UL);
+    /* virtio-net can reclaim completed descriptors on its next transmission. */
+    kunit_remove_action(test, release_skb_ref, followup);
+    KUNIT_ASSERT_EQ(test, dev_queue_xmit(followup), NET_XMIT_SUCCESS);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, 3 * HZ), 0UL);
+    /* virtio-net accounts its completed TX descriptors after consuming the SKB. */
+    synchronize_net();
+    KUNIT_EXPECT_GT(test, dev_get_stats(dev, &stats)->tx_packets, sent);
+    counts = snapshot();
+    KUNIT_EXPECT_EQ(test, counts.frees, 2U);
+    KUNIT_EXPECT_EQ(test, counts.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, counts.drained);
+}
+#endif
+
 static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
     KUNIT_CASE(timewait_outlives_the_connected_socket),
     KUNIT_CASE(tcp_send_capacity_precedes_allocation),
     KUNIT_CASE(loopback_send_uses_prepaid_buffers),
+#ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
+    KUNIT_CASE(virtio_xmit_releases_tracked_frame),
+#endif
     {}
 };
 

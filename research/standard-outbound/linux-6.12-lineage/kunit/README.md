@@ -1,6 +1,6 @@
-# Socket allocation lifetimes in User-Mode Linux
+# Socket allocation lifetimes on UML and Q35
 
-Build and boot the repository's pinned Linux 6.12.113 release as an unprivileged x86-64 Linux process. The suite uses Linux TCP, SKBs, slab allocation, RCU and the normal TIME_WAIT timer. It registers individual allocations in the LSF lineage table and reads their charges between reference drops.
+Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x86-64 Linux. UML exercises TCP, SKBs, slab allocation, RCU and the normal TIME_WAIT timer. A second build runs those cases under QEMU's Q35 machine and adds two virtio-net PCI interfaces connected to a private Ethernet hub. It registers individual allocations in the LSF lineage table and reads their charges between reference drops.
 
 | Kernel case | What keeps the owner charged |
 | --- | --- |
@@ -9,10 +9,11 @@ Build and boot the repository's pinned Linux 6.12.113 release as an unprivileged
 | `timewait_outlives_the_connected_socket` | A real loopback TCP connection enters TIME_WAIT through FIN processing. The successor remains charged after the connected socket is freed, until its kernel timer expires and its slab allocation is released. |
 | `tcp_send_capacity_precedes_allocation` | Repeated TCP send-buffer allocations exhaust the socket's prepaid budget. An additional request never enters the allocator. Releasing a packet restores exactly one pair of allocations. |
 | `loopback_send_uses_prepaid_buffers` | A real TCP send and receive transfer bytes on loopback. The send path prepays its fast-clone slab object and linear head. Both generations reach the final free hooks. |
+| `virtio_xmit_releases_tracked_frame` (Q35) | One interface sends a charged fast-clone SKB and data head. The second interface receives the original payload. Both charges retire at their allocator free hooks after the virtio transmit descriptor completes. |
 
 The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free hook captures the generation before the allocator releases storage. The completion hook uses that copied token. Unregistered sockets and buffers never enter the table. The test owns its loopback network and uses conservative per-kind charge sizes.
 
-## Run the prebuilt kernel
+## Run the prebuilt UML kernel
 
 Download the `stream-lifetime-uml` artifact from the **Linux socket allocation lifetimes** workflow or use the archive from a local build. Extract it on x86-64 Linux. UML needs permission to trace its own child process and a writable filesystem that allows executable mappings. The TCP timer case takes about a minute.
 
@@ -25,6 +26,22 @@ TMPDIR="$PWD/uml-tmp" ./linux kunit.filter_glob=lsf-stream-lifetime \
 
 All five cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
 
+## Run the prebuilt Q35 kernel
+
+Extract the `stream-lifetime-q35` workflow artifact and its kernel archive on Linux. With `qemu-system-x86` installed, run the following command in the extracted directory. The two emulated NICs share an in-process Ethernet hub. Software emulation works on ordinary hosted runners.
+
+```sh
+qemu-system-x86_64 -machine q35,accel=tcg -nodefaults -m 1024 \
+  -kernel bzImage -append 'console=ttyS0 kunit.enable=1 kunit.filter_glob=lsf-stream-lifetime kunit_shutdown=reboot' \
+  -no-reboot -nographic -serial stdio -bios qboot.rom \
+  -netdev hubport,id=isolated,hubid=0 \
+  -device virtio-net-pci,netdev=isolated,disable-legacy=on,romfile=,mac=52:54:00:12:34:56 \
+  -netdev hubport,id=peer,hubid=0 \
+  -device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57
+```
+
+The serial console reports six cases. The Q35-specific case requires the Intel Q35 host bridge, a bound modern virtio-net PCI function and delivery of the test payload on the second interface.
+
 ## Rebuild from source
 
 On Ubuntu install `build-essential flex bison bc libelf-dev libssl-dev patch python3`. Use Python 3.12 or later. Run the following from the LSF checkout with a new output directory on an executable filesystem.
@@ -36,6 +53,8 @@ python3 tools/qualify_stream_linux_lifetime.py \
   --linux-archive linux-6.12.113.tar.xz --output "$PWD/uml-lifetime" --jobs 4
 ```
 
+Use `--machine q35` and a fresh output directory to build the Q35 image.
+
 The builder checks the archive length and SHA-256 against the existing release manifest before extraction. It writes the bootable archive and keeps the full build and source under the output directory. Hosted runs also retain the exact upstream archive alongside the bootable artifact.
 
-The suite tracks the socket, SKB and TIME_WAIT lifetimes above. Protected image identity, socket-factory provisioning and driver or resolver buffers have separate qualification paths under #738 and #739.
+The suite tracks the socket, SKB and TIME_WAIT lifetimes above. Protected image identity, production socket-factory provisioning, independent receive buffers and resolver allocations have separate qualification paths under #738 and #739.

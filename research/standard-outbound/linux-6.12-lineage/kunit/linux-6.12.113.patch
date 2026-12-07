@@ -141,7 +141,7 @@
 +obj-$(CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST) += lsf_stream_lifetime_kunit.o
 --- a/net/Kconfig
 +++ b/net/Kconfig
-@@ -535,4 +535,10 @@
+@@ -535,4 +535,16 @@
  
  	  If unsure, say N.
  
@@ -150,6 +150,12 @@
 +	depends on KUNIT && INET
 +	help
 +	  Observe selected TCP socket and SKB allocator frees on the test kernel.
++
++config LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
++	bool "LSF Q35 virtio-net allocation lifetime test"
++	depends on LSF_STREAM_LIFETIME_KUNIT_TEST && X86_64 && VIRTIO_NET=y && VIRTIO_PCI=y
++	help
++	  Exercise the real transmit queue on a Q35 machine with a modern virtio NIC.
 +
  endif   # if NET
 --- a/net/ipv4/tcp.c
