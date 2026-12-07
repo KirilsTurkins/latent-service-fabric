@@ -441,8 +441,11 @@ class Compiler:
             if timed_clock:
                 self.select_threading_clock_inputs()
                 time_response = self.threading_time_alias
+                previous = (time_response is not None and
+                            self.threading_time_alias_identity['digest'] == digest(threading.SELECT_TIME_RESPONSE))
+                symbols = threading.SELECT_TIME_SYMBOLS if previous else threading.TIME_SYMBOLS
                 defines = threading.linked_defines(defines, timed_clock=True,
-                                                   time_response=time_response is not None)
+                                                   time_response=time_response is not None, time_symbols=symbols)
             else:
                 defines = threading.linked_defines(defines)
             if threading.captured_rwlock_port(runtime):

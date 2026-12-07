@@ -116,7 +116,7 @@ class CTimedRuntime(unittest.TestCase):
                 patch.object(node, 'invoke_timed', side_effect=invoke), \
                 patch.object(node, 'selected_revision', return_value={'double': True}):
             record = node.programme(None, None, None, None, target, Path(directory))
-        self.assertEqual(len(record['outcomes']), 49)
+        self.assertEqual(len(record['outcomes']), 51)
         self.assertEqual(record['originalThirtySixOutcomePrefix'], 36)
         self.assertEqual(record['originalTwentyOutcomePrefix'], 20)
         self.assertEqual([mode for mode, _ in invoked[:18]], [
@@ -126,7 +126,7 @@ class CTimedRuntime(unittest.TestCase):
         self.assertEqual([mode for mode, _ in invoked[18:30]], list(fixture.MODES))
         self.assertEqual(invoked[30], ('timed-sleep-c11', 'c-thread-fresh-timed'))
         self.assertEqual(invoked[31], (fixture.SELECT_MODE, 'c-thread-timed-select'))
-        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES, *fixture.RWLOCKS, *fixture.mailbox.CASES)])
+        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES, *fixture.RWLOCKS, *fixture.mailbox.CASES, *fixture.CLOCK_SLEEPS)])
         self.assertEqual(len(denied), 5)
         for index, missing in enumerate(original.IMPORTS):
             self.assertEqual(deployments[index], [row for row in grants if row['capability'] != missing])
@@ -134,6 +134,21 @@ class CTimedRuntime(unittest.TestCase):
             self.assertEqual(deployments[index + 3], [row for row in grants if row['capability'] != missing])
         self.assertEqual(deployments[2], grants)
         self.assertEqual(deployments[-1], grants)
+
+    def test_mailbox_and_clock_results_require_their_own_ordered_witnesses(self):
+        stock = {mode: index for index, mode in enumerate(fixture.mailbox.CASES)}
+        mailbox = [{'mode': mode, 'witness': {'checksum': checksum}} for mode, checksum in stock.items()]
+        clocks = [{'mode': mode, 'witness': fixture.observation(f'timed:{mode}:1:2:2:4096', mode)}
+                  for mode in fixture.CLOCK_SLEEPS]
+        qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], stock)
+        for group in (mailbox, [*mailbox, *reversed(clocks)], [*mailbox, *clocks, clocks[0]]):
+            with self.assertRaisesRegex(RuntimeError, 'case-order'):
+                qualification.verify_mailbox_and_clock_sleeps(group, stock)
+        with self.assertRaisesRegex(RuntimeError, 'signed-and-stock-match'):
+            qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], dict.fromkeys(stock, -1))
+        clocks[-1]['witness']['absolute'] = False
+        with self.assertRaisesRegex(RuntimeError, 'signed-wait-and-sibling'):
+            qualification.verify_mailbox_and_clock_sleeps([*mailbox, *clocks], stock)
 
     def test_completed_join_needs_the_entire_original_wait_allocation_and_one_destructor(self):
         for mode in fixture.READY_JOINS:
@@ -259,6 +274,37 @@ class CTimedRuntime(unittest.TestCase):
         self.assertIn('c-timed-all-original-twenty-and-sixteen-timed-outcomes',
                       Path(qualification.__file__).read_text())
 
+
+    def test_stock_posix_relative_and_absolute_clock_sleep(self):
+        import shutil
+        import subprocess
+        import sys
+        if not sys.platform.startswith('linux') or not shutil.which('cc'):
+            self.skipTest('requires a native Linux C compiler')
+        source = r"""
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <time.h>
+
+int main(void) {
+    const struct timespec relative = {0, 1000000L};
+    struct timespec deadline, after;
+    if (clock_gettime(CLOCK_MONOTONIC, &deadline)) return 1;
+    deadline.tv_nsec += 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) { ++deadline.tv_sec; deadline.tv_nsec -= 1000000000L; }
+    errno = EBUSY;
+    if (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL) || errno != EBUSY) return 2;
+    if (clock_gettime(CLOCK_MONOTONIC, &after)) return 3;
+    if (after.tv_sec < deadline.tv_sec || (after.tv_sec == deadline.tv_sec && after.tv_nsec < deadline.tv_nsec)) return 4;
+    if (clock_nanosleep(CLOCK_REALTIME, 0, &relative, NULL) || errno != EBUSY) return 5;
+    return clock_nanosleep(CLOCK_MONOTONIC, 0, &relative, NULL) || errno != EBUSY;
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / 'clock-sleep'
+            subprocess.run(['cc', '-std=c17', '-Wall', '-Wextra', '-Werror', '-x', 'c', '-', '-o', str(binary)],
+                           input=source, text=True, capture_output=True, check=True, timeout=30)
+            subprocess.run([str(binary)], check=True, timeout=5)
 
     def test_timed_validation_failure_preserves_error_and_root_tls_cleanup(self):
         # Execute the actual fixture branch and destructor with native pthread

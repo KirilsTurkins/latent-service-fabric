@@ -7,7 +7,9 @@
 
 static union { pthread_mutex_t pthread; mtx_t c11; } timed_gate;
 static union { pthread_cond_t pthread; cnd_t c11; } timed_condition;
-static unsigned timed_c11, timed_kind, timed_children_count, timed_select;
+static unsigned timed_c11, timed_kind, timed_children_count;
+enum timed_sleep_api { ORDINARY_SLEEP, SELECT_SLEEP, RELATIVE_CLOCK_SLEEP, ABSOLUTE_CLOCK_SLEEP };
+static enum timed_sleep_api timed_sleep_api;
 static bool timed_semaphore, timed_semaphore_notify;
 static sem_t timed_permits;
 enum timed_rw_mode { RW_NONE, RW_SHARED, RW_WRITER, RW_READ_TIMEOUT, RW_WRITE_TIMEOUT, RW_MIXED_EXPIRY };
@@ -182,19 +184,28 @@ static void *timed_worker(void *opaque) {
         timed_semaphore_worker(argument->slot);
     } else if (timed_kind == 0) { /* Sleep or select parks one child while its sibling runs. */
         if (argument->slot == 0) {
-            if (timed_select) {
+            if (timed_sleep_api != ORDINARY_SLEEP) {
                 struct timespec deadline = timed_deadline(CLOCK_MONOTONIC, 200), after;
-                struct timeval duration = {.tv_sec = 0, .tv_usec = 200000};
-                fixture_counter_set(3, 1); /* Before entering the selected wait. */
-                require(select(0, NULL, NULL, NULL, &duration) == 0);
+                fixture_counter_set(3, 1);
+                if (timed_sleep_api == SELECT_SLEEP) {
+                    struct timeval duration = {.tv_sec = 0, .tv_usec = 200000};
+                    require(select(0, NULL, NULL, NULL, &duration) == 0);
+                } else {
+                    const struct timespec duration = {0, 200000000L};
+                    struct timespec remaining = {17, 23};
+                    bool absolute = timed_sleep_api == ABSOLUTE_CLOCK_SLEEP;
+                    require(clock_nanosleep(CLOCK_MONOTONIC, absolute ? TIMER_ABSTIME : 0,
+                                            absolute ? &deadline : &duration, &remaining) == 0);
+                    require(errno == 37 && remaining.tv_sec == 17 && remaining.tv_nsec == 23);
+                }
                 require(clock_gettime(CLOCK_MONOTONIC, &after) == 0 && timed_compare(after, deadline));
                 require(timed_completed == 2);
             } else timed_pause(200);
             require(timed_sibling == 1);
         } else {
-            if (timed_select) timed_observe_single_timer(); else timed_observe();
+            if (timed_sleep_api != ORDINARY_SLEEP) timed_observe_single_timer(); else timed_observe();
             fixture_counter_set(2, 1);
-            if (timed_select) fixture_counter_set(3, 2);
+            if (timed_sleep_api != ORDINARY_SLEEP) fixture_counter_set(3, 2);
         }
     } else if (timed_kind == 1) { /* Root holds mutex throughout timeout. */
         if (argument->slot == 0) {
@@ -375,11 +386,13 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         : mode(input, "timed-rwlock-expiry-before-writer") ? RW_MIXED_EXPIRY : RW_NONE;
     timed_semaphore_notify = mode(input, "timed-semaphore-post");
     timed_semaphore = timed_semaphore_notify || mode(input, "timed-semaphore-timeout");
-    timed_select = mode(input, "timed-select");
+    timed_sleep_api = mode(input, "timed-select") ? SELECT_SLEEP
+        : mode(input, "timed-clock-relative") ? RELATIVE_CLOCK_SLEEP
+        : mode(input, "timed-clock-absolute") ? ABSOLUTE_CLOCK_SLEEP : ORDINARY_SLEEP;
     timed_c11 = mode(input, "timed-sleep-c11") || mode(input, "timed-mutex-timeout-c11")
         || mode(input, "timed-mutex-notify-c11") || mode(input, "timed-condition-notify-c11")
         || mode(input, "timed-condition-timeout-c11") || mode(input, "timed-condition-broadcast-c11");
-    timed_kind = timed_select || timed_semaphore || timed_rw != RW_NONE || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
+    timed_kind = timed_sleep_api != ORDINARY_SLEEP || timed_semaphore || timed_rw != RW_NONE || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
         : mode(input, "timed-mutex-timeout") || mode(input, "timed-mutex-timeout-c11") ? 1
         : mode(input, "timed-mutex-notify") || mode(input, "timed-mutex-notify-c11") ? 2
         : mode(input, "timed-condition-notify") || mode(input, "timed-condition-notify-c11") ? 3
@@ -469,7 +482,7 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         require(sem_destroy(&timed_permits) == 0);
         errno = 23;
     }
-    require(timed_completed == (timed_select || timed_semaphore || timed_rw != RW_NONE ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
+    require(timed_completed == (timed_sleep_api != ORDINARY_SLEEP || timed_semaphore || timed_rw != RW_NONE ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
     if (timed_c11) { mtx_destroy(&timed_gate.c11); cnd_destroy(&timed_condition.c11); }
     else {
         require(pthread_mutex_destroy(&timed_gate.pthread) == 0);

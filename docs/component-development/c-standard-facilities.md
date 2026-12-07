@@ -403,3 +403,15 @@ quarantined stream owners.
 This runtime has no cookie-jar filesystem. Its ordinary `rename` and
 `unlink` calls return `-1` with `ENOTSUP`. Proxies remain disabled in the
 qualified build. [Stock and signed cookie exchanges](../testing/evidence/c-libcurl-session-cookies-2026-12-06.json)
+
+## Sleeping on a selected clock
+
+With a cooperative threading profile and the standard clock facilities, a compiled
+library can call `clock_nanosleep` from `<time.h>`. Use `CLOCK_MONOTONIC` or
+`CLOCK_REALTIME` for relative intervals. For an absolute deadline, use
+`CLOCK_MONOTONIC` and `TIMER_ABSTIME`. A deadline already reached completes
+immediately. A future deadline parks the calling thread and lets a sibling run.
+
+The function returns zero or a POSIX error number and preserves the caller’s
+`errno`. An absolute realtime request returns `ENOTSUP`. The activation
+deadline still bounds every admitted sleep.
