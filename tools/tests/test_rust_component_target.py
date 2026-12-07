@@ -67,6 +67,7 @@ class ComponentTargetTests(unittest.TestCase):
         config, _ = compiler.validate_project(files)
         self.assertEqual(config['target'], 'wasm32-wasip2')
         self.assertEqual(config['runtimeProfile'], runtime.WASI_TCP)
+        self.assertEqual(config['limits']['outboundRequests'], 1)
         for interface in (b'latent:network/streams@0.1.0', b'latent:network-nonblocking/streams@0.2.0',
                           b'latent:clock/monotonic@0.1.0', b'latent:random/random@0.1.0'):
             self.assertIn(b'import ' + interface, files['wit/world.wit'])
