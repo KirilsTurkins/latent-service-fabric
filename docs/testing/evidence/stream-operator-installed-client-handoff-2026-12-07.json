@@ -1,0 +1,224 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "ee4788f88c41b596d15d1b527987c44d1a63e261",
+  "profile": "lsf-outbound-streams-v1",
+  "sourcePackage": "is-port-reachable@4.0.0",
+  "component": {
+    "digest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+    "bytes": 12537717
+  },
+  "buildObservation": {
+    "digest": "sha256:505c43bcf630bc37d1b641115f183555721b4d74ebda6177c7ccfe1e32f4b20a",
+    "bytes": 4843
+  },
+  "nativeBinaries": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "case": "Two authenticated operator clients while the original signed application holds one real TCP read. The original bearer is retired at node restart.",
+  "runs": [
+    {
+      "originalReport": {
+        "digest": "sha256:071be404b4f158da7cc13b8d54019f70eea25ab466ff17739a6020527c985694",
+        "bytes": 8316
+      },
+      "publication": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+      "normal": [
+        {
+          "case": "granted",
+          "reachable": true,
+          "peerContacts": 1
+        },
+        {
+          "case": "alternate-port",
+          "reachable": false,
+          "peerContacts": 0
+        }
+      ],
+      "handoff": {
+        "credentialAdopted": true,
+        "executionPermission": false,
+        "journalAndGrantReceiptsUnchanged": true,
+        "pendingReadsBeforeAndAfter": [
+          1,
+          1
+        ],
+        "physicalOwnersBeforeAndAfter": [
+          1,
+          1
+        ],
+        "readAttempt": "165",
+        "readOutcome": "AUDIT_OPERATION_RESULT_COMMITTED",
+        "readReason": "committed",
+        "handoffElapsedNanos": 109537603,
+        "finalOwners": 0,
+        "finalQuarantinedConnections": 0,
+        "providerMaintenanceOwnersBeforeAndAfter": [
+          1,
+          1
+        ],
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1110441"
+        },
+        "originalBearerAfterRestart": "unauthenticated"
+      },
+      "drainedRead": {
+        "readAttempt": "264",
+        "readOutcome": "AUDIT_OPERATION_RESULT_UNKNOWN",
+        "readReason": "mutation-uncertain"
+      },
+      "stoppedAdmission": "permission-denied",
+      "drainedProviderOwners": {
+        "owners": 0,
+        "connections": 0,
+        "pending_operations": 0,
+        "retained_chunks": 0,
+        "maintenance_owners": 0
+      },
+      "restart": {
+        "reachable": true,
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "34172263"
+        }
+      },
+      "revocation": "permission-denied",
+      "cleanShutdown": true
+    },
+    {
+      "originalReport": {
+        "digest": "sha256:78d0ec91c9587076cb0690e4f0743dc1bf3982090e6e28b5266283293d061eb0",
+        "bytes": 8317
+      },
+      "publication": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+      "normal": [
+        {
+          "case": "granted",
+          "reachable": true,
+          "peerContacts": 1
+        },
+        {
+          "case": "alternate-port",
+          "reachable": false,
+          "peerContacts": 0
+        }
+      ],
+      "handoff": {
+        "credentialAdopted": true,
+        "executionPermission": false,
+        "journalAndGrantReceiptsUnchanged": true,
+        "pendingReadsBeforeAndAfter": [
+          1,
+          1
+        ],
+        "physicalOwnersBeforeAndAfter": [
+          1,
+          1
+        ],
+        "readAttempt": "154",
+        "readOutcome": "AUDIT_OPERATION_RESULT_COMMITTED",
+        "readReason": "committed",
+        "handoffElapsedNanos": 134556229,
+        "finalOwners": 0,
+        "finalQuarantinedConnections": 0,
+        "providerMaintenanceOwnersBeforeAndAfter": [
+          1,
+          1
+        ],
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14541258",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "1132378"
+        },
+        "originalBearerAfterRestart": "unauthenticated"
+      },
+      "drainedRead": {
+        "readAttempt": "247",
+        "readOutcome": "AUDIT_OPERATION_RESULT_UNKNOWN",
+        "readReason": "mutation-uncertain"
+      },
+      "stoppedAdmission": "permission-denied",
+      "drainedProviderOwners": {
+        "owners": 0,
+        "connections": 0,
+        "pending_operations": 0,
+        "retained_chunks": 0,
+        "maintenance_owners": 0
+      },
+      "restart": {
+        "reachable": true,
+        "peerContacts": 1,
+        "resolvedRevision": {
+          "publicationId": "publication:sha256:491e09a215c476c47a484ac96418447661419c219950fdbda39b5c663ae21476",
+          "releaseDigest": "sha256:f2ac796e83a1974a4971c8a0dbbc5986e53c7e12f420751b7b173169c0db553a",
+          "revisionId": "revision-v1:sha256:51e76ebc92c8aa7f594ad0842c2ea377867734513d1b98cbaf38c2e3711baedc",
+          "routeGeneration": "2"
+        },
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "457389936",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 1,
+          "peakMemoryBytes": "14121402",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "30634557"
+        }
+      },
+      "revocation": "permission-denied",
+      "cleanShutdown": true
+    }
+  ]
+}

@@ -306,6 +306,15 @@ Adoption sends no grant mutation, replays no pending request and grants no new
 authority. It neither revokes the old token nor rotates TLS credentials or a
 live stream provider; those remain separate administrator/node-owner actions.
 
+The installed-client qualification exercises this handoff while
+`is-port-reachable@4.0.0` is waiting for EOF on an authorized TCP connection.
+Both operators observed the same pending read and physical owner. Replacing
+the operator credentials preserved the grant receipts. The peer then finished
+the original read and its recorded attempt committed once. A subsequent
+provider drain retired its maintenance worker. At restart, the node accepted
+the replacement bearer, refused the previous one and ran the same publication.
+[Signed operator handoff measurements](../testing/evidence/stream-operator-installed-client-handoff-2026-12-07.json)
+
 ## Recovery after management-token expiry
 
 An expired or revoked management bearer can prevent receipt recovery while an
