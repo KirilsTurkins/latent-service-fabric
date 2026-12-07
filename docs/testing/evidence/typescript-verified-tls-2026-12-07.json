@@ -1,0 +1,51 @@
+{
+  "component": "sha256:46e567a58151cdc5eccaec9a658f870f23fff8f2866fa17bac6c21c932905d0c",
+  "stockNode": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "signedComponent": [
+    "TLSv1.3:pong",
+    "TLSv1.2:pong",
+    "TLS peer rejected"
+  ],
+  "profile": "lsf-node-tls-client-v1",
+  "target": "signed local development node",
+  "runtime": "Node 24.22.3 and the signed SpiderMonkey component",
+  "library": "mbedtls-3.6.8",
+  "source": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+  "engine": "sha256:24ac28f34fb905d1220ff30adafc9b73aa296cefe61004ab48ab0da9288aaca2",
+  "tlsMemoryMaximumBytes": 4194304,
+  "transport": {
+    "endpoint": "mail.capsule.test",
+    "grantOperations": "streams-v1",
+    "outboundRequestsPerActivation": 1
+  },
+  "measurements": [
+    {
+      "mode": "direct",
+      "outcome": "TLSv1.3:pong",
+      "cpuFuel": 1958863412,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 17463756,
+      "wallTimeMicros": 2826324
+    },
+    {
+      "mode": "starttls",
+      "outcome": "TLSv1.2:pong",
+      "cpuFuel": 2626410898,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 17463756,
+      "wallTimeMicros": 4162164
+    },
+    {
+      "mode": "wrong-hostname",
+      "outcome": "TLS peer rejected",
+      "cpuFuel": 1188063776,
+      "outboundRequests": 1,
+      "peakMemoryBytes": 17463766,
+      "wallTimeMicros": 1699288
+    }
+  ]
+}

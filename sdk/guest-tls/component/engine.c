@@ -51,7 +51,7 @@ done:
     probe_string_free(peer);
 }
 
-void exports_lsf_guest_tls_client_method_session_queue_write(
+void exports_lsf_guest_tls_client_queue_write(
         exports_lsf_guest_tls_client_borrow_session_t session, probe_list_u8_t *bytes,
         exports_lsf_guest_tls_client_result_void_failure_t *ret) {
     ret->is_err = !lsf_tls_queue_write(session->client, bytes->ptr, bytes->len);
@@ -69,7 +69,7 @@ static probe_list_u8_t returned_bytes(unsigned char *buffer, size_t count) {
     return (probe_list_u8_t){buffer, count};
 }
 
-void exports_lsf_guest_tls_client_method_session_advance(
+void exports_lsf_guest_tls_client_advance(
         exports_lsf_guest_tls_client_borrow_session_t session,
         exports_lsf_guest_tls_client_operation_t action, probe_list_u8_t *encrypted,
         bool eof, uint32_t max_read, exports_lsf_guest_tls_client_result_progress_failure_t *ret) {
@@ -113,7 +113,7 @@ done:
     probe_list_u8_free(encrypted);
 }
 
-void exports_lsf_guest_tls_client_method_session_protocol_version(
+void exports_lsf_guest_tls_client_protocol_version(
         exports_lsf_guest_tls_client_borrow_session_t session, probe_string_t *ret) {
     switch (lsf_tls_version(session->client)) {
     case 0x0304: probe_string_dup(ret, "TLSv1.3"); break;
@@ -122,7 +122,7 @@ void exports_lsf_guest_tls_client_method_session_protocol_version(
     }
 }
 
-uint32_t exports_lsf_guest_tls_client_method_session_cipher_suite(
+uint32_t exports_lsf_guest_tls_client_cipher_suite(
         exports_lsf_guest_tls_client_borrow_session_t session) {
     return (uint32_t)lsf_tls_cipher(session->client);
 }

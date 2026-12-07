@@ -58,6 +58,44 @@ def prepare(payload: Path, output: Path, download, *, runtime_inputs:Path|None=N
         os.environ.update(original)
 
 
+def tls_toolchain(output: Path, bindgen: Path, download, source: Path) -> tuple[Path, dict]:
+    from tools import dev_managed_distribution as managed, guest_tls_library as tls
+    from tools.dotnet_guest import composer
+    from tools.rust_capsule_project import digest, read_file
+    from tools.typescript_guest.tls_profile import composer_identity
+
+    raw = read_file(source, 6 * 1024 * 1024)
+    require(digest(raw) == tls.ARCHIVE, 'guest-tls-source-release-changed')
+    staging = output / 'typescript-tls'
+    binaries = staging / 'bin'
+    binaries.mkdir(parents=True, mode=0o700)
+    (staging / (tls.RELEASE + '.tar.bz2')).write_bytes(raw)
+    shutil.copy2(bindgen, binaries / 'wit-bindgen')
+    pin = composer.selection(ROOT / 'sdk/dotnet-guest')
+    wac = {'url': pin['url'], 'version': pin['version'], 'sha256': pin['digest'], 'maximum': pin['size']}
+    download(binaries / 'wac', wac)
+    composer_identity(binaries / 'wac')
+    (binaries / 'wac').chmod(0o700)
+    archive = output / 'typescript-wasi-sdk.archive'
+    download(archive, managed.SOURCES['wasi-sdk'])
+    compiler = managed.extract(archive, output / 'typescript-target-compiler', 'wasi-sdk')
+    compiler.rename(staging / 'wasi-sdk')
+
+    pins = {'typescript-tls-composer': wac, 'wasi-sdk': managed.SOURCES['wasi-sdk'],
+            'mbedtls': {'url': tls.URL, 'version': tls.RELEASE, 'sha256': tls.ARCHIVE, 'maximum': len(raw)}}
+    return staging, pins
+
+
+def prepare_tls(payload: Path, output: Path, download, source: Path) -> dict:
+    staging, pins = tls_toolchain(output, payload / 'sdk/bin/wit-bindgen', download, source)
+    # The optional compiler has its own archive. A plain TypeScript project
+    # never decompresses Clang or the C sysroot when installing runtime tools.
+    destination = payload / 'sdk/typescript-guest-tls'
+    destination.mkdir(mode=0o700)
+    pack({'typescript-tls': staging}, destination)
+    return pins
+
+
 def dependency_packages() -> list[dict]:
     lock = json.loads((ROOT / "sdk/typescript-guest/tools/package-lock.json").read_bytes())
     result = []
