@@ -30,25 +30,29 @@ def caller_roots(library: graph.Library, scope: str, suffixes: tuple[str, ...]):
 
 
 def registered_callbacks(manifest: dict, std_library: str) -> dict:
-    """Bind the two original callback-address relocations to the same std constructor."""
+    """Locate both callback addresses at the registration site in the captured std archive."""
     nodes = manifest['nodes']
-    def function(suffix):
-        candidates = [row for row in nodes if row['kind'] == 0 and row['object'].startswith(std_library + '/')
-                      and row['originalSymbol'].endswith('lsf7runtime12timer_driver' + suffix)]
-        graph.require(len(candidates) == 1, 'rust-timer-original-driver-symbol')
-        return candidates[0]
-
-    constructor = function('6create')
+    library = std_library + '/'
+    owners = ('lsf7runtime12timer_driver6create', 'lsf7runtime14timer_platform8register')
+    owner_id = None
     offsets = {}
     for role, suffix, results in (('progress', '8progress', [0x7f]), ('release', '7release', [])):
-        target = function(suffix)
+        targets = [row for row in nodes if row['kind'] == 0 and row['object'].startswith(library)
+                   and row['originalSymbol'].endswith('lsf7runtime12timer_driver' + suffix)]
+        graph.require(len(targets) == 1, 'rust-timer-original-driver-symbol')
+        target = targets[0]
         graph.require(tuple(map(tuple, target['signature'])) == ((0x7f,), tuple(results)),
                       'rust-timer-original-driver-signature')
-        uses = [(row['id'], ref) for row in nodes for ref in row['references']
+        uses = [(row, ref) for row in nodes for ref in row['references']
                 if ref['referent'].get('node') == target['id']]
-        graph.require(len(uses) == 1 and uses[0][0] == constructor['id'] and uses[0][1]['kind'] == 1,
+        graph.require(len(uses) == 1, 'rust-timer-original-driver-registration')
+        owner, relocation = uses[0]
+        graph.require(owner['kind'] == 0 and owner['object'].startswith(library)
+                      and owner['originalSymbol'].endswith(owners) and relocation['kind'] == 1
+                      and (owner_id is None or owner_id == owner['id']),
                       'rust-timer-original-driver-registration')
-        offsets[role] = uses[0][1]['offset']
+        owner_id = owner['id']
+        offsets[role] = relocation['offset']
     graph.require(len(set(offsets.values())) == 2, 'rust-timer-original-driver-registration')
     return offsets
 

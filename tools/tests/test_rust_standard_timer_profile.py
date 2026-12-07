@@ -74,6 +74,34 @@ def captured(root, files=None):
 
 
 class TimerProfile(unittest.TestCase):
+
+    def test_registered_timer_callbacks_share_the_same_original_std_site(self):
+        from tools.rust_timer_object_origin import registered_callbacks
+
+        def node(index, origin, suffix, results=()):
+            return {'id': index, 'kind': 0, 'object': origin, 'originalSymbol': 'lsf7runtime' + suffix,
+                    'signature': ([0x7f], results), 'references': []}
+
+        progress = node(1, 'std.rlib/driver', '12timer_driver8progress', [0x7f])
+        release = node(2, 'std.rlib/driver', '12timer_driver7release')
+        for site in ('12timer_driver6create', '14timer_platform8register'):
+            owner = node(3, 'std.rlib/registration', site)
+            first = {'kind': 1, 'offset': 17, 'referent': {'node': 1}}
+            second = {'kind': 1, 'offset': 23, 'referent': {'node': 2}}
+            owner['references'] = [first, second]
+            manifest = {'nodes': [progress, release, owner]}
+            with self.subTest(site=site):
+                self.assertEqual(registered_callbacks(manifest, 'std.rlib'), {'progress': 17, 'release': 23})
+                owner['references'] = [first]
+                other = {**owner, 'id': 4, 'references': [second]}
+                with self.assertRaisesRegex(ValueError, 'rust-timer-original-driver-registration'):
+                    registered_callbacks({'nodes': [*manifest['nodes'], other]}, 'std.rlib')
+                owner['references'] = [first, second]
+                owner['object'] = 'application.rlib/registration'
+                with self.assertRaisesRegex(ValueError, 'rust-timer-original-driver-registration'):
+                    registered_callbacks(manifest, 'std.rlib')
+
+
     def test_selected_package_requires_exact_registry_identity_not_just_name(self):
         row = artifact()
         self.assertTrue(timer.runtime_package(row))
