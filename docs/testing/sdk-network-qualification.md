@@ -19,6 +19,8 @@ python tools/sdk_network_qualification.py --commit "$commit" \
   --run "$typescript_run" --run "$dotnet_run" --output signed-sockets.json
 ```
 
+The collector accepts archives up to 64 MiB. It reads only the named result and build records, with a 2 MiB limit per record. The published Go run also retains its compiler evidence in that archive.
+
 The output records each workflow run, attempt, job link, artifact digest and the digest of every input member consulted. Each client includes its original component and compiler observation. An omitted or skipped programme receives `not-run`. An active workflow receives `in-progress` and a failed workflow receives `workflow-failed`. Incomplete collections write their available results and exit with status 2. Source, artifact or component mismatches fail verification. Choose a new output path on every invocation so earlier observations remain available.
 
 The report covers the permitted and denied connections, case inventory and shutdown of these installed clients. The individual job artifacts contain protocol-specific outcomes, ownership observations and additional workloads. Production transport qualification, per-runtime scheduling, packaged-controller coverage and resource measurements have their own acceptance criteria in [#740](https://github.com/KirilsTurkins/latent-service-fabric/issues/740) and [#694](https://github.com/KirilsTurkins/latent-service-fabric/issues/694).

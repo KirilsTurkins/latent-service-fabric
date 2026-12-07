@@ -21,7 +21,7 @@ from tools.rust_capsule_project import decode_json
 
 REPOSITORY = 'KirilsTurkins/latent-service-fabric'
 API = 'repos/' + REPOSITORY + '/actions/'
-MAX_ARCHIVE = 32 * 1024 * 1024
+MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_MEMBER = 2 * 1024 * 1024
 CHECKOUT = re.compile(rb'(?m)^[^\n]*\[command\][^\n]*git log -1 --format=%H\r?\n[0-9T:.\-]+Z ([0-9a-f]{40})\r?$')
 
@@ -116,8 +116,9 @@ def inspect_run(run, commit):
     produced = datetime.fromisoformat(artifact['created_at'])
     cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == run_id
                   and artifact['workflow_run']['head_sha'] == commit
-                  and datetime.fromisoformat(job['started_at']) <= produced <= datetime.fromisoformat(job['completed_at'])
-                  and 0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'artifact differs from the original job attempt')
+                  and datetime.fromisoformat(job['started_at']) <= produced <= datetime.fromisoformat(job['completed_at']),
+                  'artifact differs from the original job attempt')
+    cases.require(0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'signed archive exceeds the download limit')
     data = api('artifacts/' + str(artifact['id']) + '/zip', MAX_ARCHIVE)
     cases.require(len(data) == artifact['size_in_bytes'] and sha(data) == cases.digest(artifact['digest']),
                   'artifact size or digest differs from GitHub')
