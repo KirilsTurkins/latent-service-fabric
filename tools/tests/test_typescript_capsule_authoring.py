@@ -1,6 +1,8 @@
 """Closed editable inputs; actual pinned compiler and host operations run in CI."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -175,6 +177,27 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                 files["src/main.ts"] += b"\n// application edit\n"
                 files["wit/world.wit"] += b"\n// contract edit\n"
                 project.validate(files)
+
+    def test_installed_project_generator_can_declare_standard_tcp(self):
+        from tools.dev_tool_distribution import recipe
+        from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            toolkit = root / 'toolkit'
+            recipe(toolkit, 'typescript')
+            app = root / 'client'
+            subprocess.run([sys.executable, '-I', '-B', str(toolkit / 'recipe/tools/typescript_capsule.py'),
+                            'new', str(app), '--template', 'tcp-client'], cwd=root, check=True)
+            files = project.snapshot(app)
+            config, lock, _pins = project.validate(files)
+            self.assertEqual(config['runtimeProfile'], IMPORT_PROFILE)
+            self.assertEqual(config['limits']['outboundRequests'], 1)
+            self.assertEqual(lock['template']['name'], 'tcp-client')
+            self.assertIn(b'echo-byte: async func(', files['wit/world.wit'])
+            self.assertIn(b"from 'node:net'", files['src/main.ts'])
+            self.assertIn(b'import latent:network/streams@0.1.0;', files['wit/world.wit'])
+            self.assertIn('wit/deps/network/package.wit', files)
+            self.assertNotIn('package.json', files)
 
     def test_stream_example_declares_the_published_dependency_without_granting_a_destination(self):
         from tools.typescript_guest.runtime_profile import IMPORT_PROFILE
