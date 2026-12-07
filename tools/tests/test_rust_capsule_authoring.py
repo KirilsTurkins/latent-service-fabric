@@ -17,12 +17,12 @@ from tools import rust_standard_logging_inputs as standard
 
 class PrintedAuthoringGuideTests(unittest.TestCase):
     def test_six_numbered_tutorial_steps_own_their_bash_commands(self):
-        from tools.qualify_rust_capsules import guide_steps
+        from tools.qualify_rust_capsules import guide_steps, read_authoring_guide
 
         for language in ("rust", "c", "typescript", "go", "java", "dotnet"):
             with self.subTest(language=language):
                 document = project.ROOT / f"docs/component-development/{language}-authoring.md"
-                steps = guide_steps(document.read_text(encoding="utf-8"))
+                steps = guide_steps(read_authoring_guide(document, language).decode("utf-8"))
                 self.assertEqual(len(steps), 6)
                 self.assertIn("new ", steps[0])
         titles = [f"## {n}. Step {n}\n```bash\ncommand-{n}\n```\n" for n in range(1, 7)]
@@ -32,6 +32,21 @@ class PrintedAuthoringGuideTests(unittest.TestCase):
                        [titles[0] + "```bash\nsecond-command\n```\n", *titles[1:]]):
             with self.subTest(broken=broken), self.assertRaises(ValueError):
                 guide_steps("".join(broken) + reference)
+
+    def test_printed_guide_reader_enforces_each_profile_limit_in_bytes(self):
+        from tools.qualify_rust_capsules import read_authoring_guide
+
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "tutorial.md"
+            for language, limit in (("c", 65536), ("java", 65536), ("rust", 32768),
+                                    ("go", 32768), ("typescript", 32768), ("dotnet", 32768)):
+                with self.subTest(language=language):
+                    article = "é".encode("utf-8") * (limit // 2)
+                    source.write_bytes(article)
+                    self.assertEqual(read_authoring_guide(source, language), article)
+                    source.write_bytes(article + b".")
+                    with self.assertRaises(ValueError):
+                        read_authoring_guide(source, language)
 
 
 class RustFaultFuelBudgetTests(unittest.TestCase):

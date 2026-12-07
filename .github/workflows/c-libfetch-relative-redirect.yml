@@ -9,6 +9,8 @@ name: Signed C libfetch relative redirects
     - sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c
     - tools/c_guest/standard_facilities.py
     - tools/c_libfetch_redirect_qualification.py
+    - tools/c_http_body_tenants.py
+    - tools/c_libcurl_tenant_recovery.py
     - tools/c_libfetch_stat_control.py
     - tools/tests/test_c_libfetch_redirect.py
     - tools/tests/fixtures/c-libfetch-redirect/**
@@ -109,6 +111,9 @@ jobs:
         path: |-
           ${{ runner.temp }}/c-libfetch-redirect/node/signed.json
           ${{ runner.temp }}/c-libfetch-redirect/node/FAILED.json
+          ${{ runner.temp }}/c-libfetch-redirect/tenants/signed.json
+          ${{ runner.temp }}/c-libfetch-redirect/tenants/FAILED.json
+          ${{ runner.temp }}/c-libfetch-redirect/tenants/failed-peer-*.json
           ${{ runner.temp }}/c-libfetch-redirect/node/controls/c-redirect-*.json
           ${{ runner.temp }}/c-libfetch-redirect/node/peer-*.json
           ${{ runner.temp }}/c-libfetch-redirect/node/failed-peer-*.json

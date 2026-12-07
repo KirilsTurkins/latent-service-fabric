@@ -858,6 +858,34 @@ public final class Wire {
                 value.getTenant());
     }
 
+    public static latent.control.v1.Node.RuntimeOwnerCounts toWire(Management.RuntimeOwnerCounts value) {
+        return toWire(value, new TransactionProtocol.EncodeBudget(), 0);
+    }
+
+    static latent.control.v1.Node.RuntimeOwnerCounts toWire(Management.RuntimeOwnerCounts value, TransactionProtocol.EncodeBudget budget, int depth) {
+        budget.enter(depth);
+        var result = latent.control.v1.Node.RuntimeOwnerCounts.newBuilder();
+        result.setTasks(budget.scalar(value.tasks()));
+        result.setExecutors(budget.scalar(value.executors()));
+        result.setQueuedWork(budget.scalar(value.queuedWork()));
+        result.setWaits(budget.scalar(value.waits()));
+        result.setTimers(budget.scalar(value.timers()));
+        result.setResults(budget.scalar(value.results()));
+        result.setNative(budget.scalar(value.nativeOwners()));
+        return result.build();
+    }
+
+    public static Management.RuntimeOwnerCounts fromWire(latent.control.v1.Node.RuntimeOwnerCounts value) {
+        return new Management.RuntimeOwnerCounts(
+                value.getTasks(),
+                value.getExecutors(),
+                value.getQueuedWork(),
+                value.getWaits(),
+                value.getTimers(),
+                value.getResults(),
+                value.getNative());
+    }
+
     public static latent.control.v1.Node.ActivationDiagnostic toWire(Management.ActivationDiagnostic value) {
         return toWire(value, new TransactionProtocol.EncodeBudget(), 0);
     }
@@ -875,6 +903,7 @@ public final class Wire {
         if (value.fixedBytes().isPresent()) result.setFixedBytes(budget.scalar(value.fixedBytes().get()));
         if (value.liftingFuel().isPresent()) result.setLiftingFuel(budget.scalar(value.liftingFuel().get()));
         if (value.liftMultiplier().isPresent()) result.setLiftMultiplier(budget.scalar(value.liftMultiplier().get()));
+        if (value.outstandingOwners().isPresent()) result.setOutstandingOwners(toWire(value.outstandingOwners().get(), budget, depth + 1));
         return result.build();
     }
 
@@ -889,7 +918,8 @@ public final class Wire {
                 value.hasCalculatedRequirement() ? Optional.of(value.getCalculatedRequirement()) : Optional.empty(),
                 value.hasFixedBytes() ? Optional.of(value.getFixedBytes()) : Optional.empty(),
                 value.hasLiftingFuel() ? Optional.of(value.getLiftingFuel()) : Optional.empty(),
-                value.hasLiftMultiplier() ? Optional.of(value.getLiftMultiplier()) : Optional.empty());
+                value.hasLiftMultiplier() ? Optional.of(value.getLiftMultiplier()) : Optional.empty(),
+                value.hasOutstandingOwners() ? Optional.of(fromWire(value.getOutstandingOwners())) : Optional.empty());
     }
 
     public static latent.control.v1.Node.TransactionStagingWitness toWire(Management.TransactionStagingWitness value) {

@@ -20,6 +20,14 @@ PREIMAGES = {
 
 FIBER = '''#include "fiber.h"
 #ifdef LSF_JAVA_ACTIVATION_PROFILE
+#include "core.h"
+/* The linker owns this immutable class directory for the lifetime of the image.
+ * Lookup returns a static descriptor without initializing the Java class. */
+int32_t lsf_java_linked_class_count(void) { return teavm_classReferencesCount; }
+void *lsf_java_linked_class_at(int32_t index) {
+    if (index < 0 || index >= teavm_classReferencesCount) __builtin_trap();
+    return teavm_classReferences[index];
+}
 extern void lsf_java_runtime_wait(int64_t timeout);
 void teavm_initFiber(void) { }
 void teavm_waitFor(int64_t timeout) { lsf_java_runtime_wait(timeout); }

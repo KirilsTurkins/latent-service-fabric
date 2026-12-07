@@ -26,6 +26,11 @@ mod catalogue {
 #[path = "rust_catalogue/timer-v1/catalogue.rs"]
 mod timer_catalogue;
 #[cfg(rust_worker_u64_catalogue)]
+#[rustfmt::skip]
+#[allow(clippy::unreadable_literal, reason = "The generated table is byte-pinned by the original compiler receipt.")]
+#[path = "rust_catalogue/timer-idle-v1/catalogue.rs"]
+mod idle_timer_catalogue;
+#[cfg(rust_worker_u64_catalogue)]
 #[path = "rust_objects/timer_original.rs"]
 mod timer_original;
 #[cfg(rust_worker_u64_catalogue)]
@@ -589,11 +594,64 @@ fn body_matches(
     Ok(original[previous..] == actual[previous..])
 }
 
+#[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The verifier holds one bounded source witness inline without allocating."
+)]
+enum OriginalBindings {
+    Worker([u32; NODE_COUNT]),
+    #[cfg(rust_worker_u64_catalogue)]
+    IdleTimer([u32; 1459]),
+}
+
+impl std::ops::Deref for OriginalBindings {
+    type Target = [u32];
+
+    fn deref(&self) -> &[u32] {
+        match self {
+            Self::Worker(bindings) => bindings,
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::IdleTimer(bindings) => bindings,
+        }
+    }
+}
+
+impl OriginalBindings {
+    fn nodes(&self) -> &'static [Node] {
+        match self {
+            Self::Worker(_) => catalogue::NODES,
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::IdleTimer(_) => idle_timer_catalogue::NODES,
+        }
+    }
+
+    fn bound_nodes(&self) -> impl Iterator<Item = (&'static Node, u32)> + '_ {
+        self.nodes().iter().zip(self.iter().copied())
+    }
+
+    fn origin(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Worker(_) => (
+                catalogue::ORIGIN_HEAD,
+                catalogue::ORIGIN_RECIPE,
+                catalogue::BODY_DIGEST,
+            ),
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::IdleTimer(_) => (
+                idle_timer_catalogue::ORIGIN_HEAD,
+                idle_timer_catalogue::ORIGIN_RECIPE,
+                idle_timer_catalogue::BODY_DIGEST,
+            ),
+        }
+    }
+}
+
 /// Source-only original graph proof. Its private fields cannot be forged from
 /// a guest JSON receipt. Construction alone selects no engine or runtime gate.
 #[derive(Debug)]
 pub struct VerifiedOriginal {
-    bindings: [u32; NODE_COUNT],
+    bindings: OriginalBindings,
     pub stack_low: u32,
     pub stack_high: u32,
     pub memory_bytes: u32,
@@ -601,7 +659,9 @@ pub struct VerifiedOriginal {
 
 impl VerifiedOriginal {
     pub fn original_function(&self, name: &str) -> Result<u32, &'static str> {
-        let mut rows = catalogue::NODES
+        let mut rows = self
+            .bindings
+            .nodes()
             .iter()
             .enumerate()
             .filter(|(_, row)| row.kind == 0 && row.name == name);
@@ -626,6 +686,23 @@ fn verify_with_limits(
     } else {
         Original::parse_with_limits(input, limits)?
     };
+    let memory_bytes =
+        u32::try_from(module.memory.len()).map_err(|_| "rust-original-memory-size")?;
+    #[cfg(rust_worker_u64_catalogue)]
+    if limits == NORMAL_LIMITS
+        && module
+            .exports
+            .iter()
+            .any(|entry| entry.kind == 0 && entry.name == "__lsf_rust_timer_create")
+    {
+        let bindings = timer_original::idle_bindings(input, &module)?;
+        return Ok(VerifiedOriginal {
+            bindings: OriginalBindings::IdleTimer(bindings),
+            stack_low: module.stack_low,
+            stack_high: module.stack_high,
+            memory_bytes,
+        });
+    }
     let catalogue = SourceCatalogue {
         nodes: catalogue::NODES,
         roots: catalogue::ROOTS,
@@ -634,10 +711,10 @@ fn verify_with_limits(
     let bindings =
         bind_catalogue::<NODE_COUNT, { REFERENCE_COUNT + 11 }>(input, &module, &catalogue, 11)?;
     Ok(VerifiedOriginal {
-        bindings,
+        bindings: OriginalBindings::Worker(bindings),
         stack_low: module.stack_low,
         stack_high: module.stack_high,
-        memory_bytes: module.memory.len() as u32,
+        memory_bytes,
     })
 }
 
@@ -913,15 +990,33 @@ struct CallbackTarget {
     function: u32,
 }
 #[derive(Clone, Copy)]
+enum CallbackFallback {
+    Trap,
+    Table,
+    #[cfg(rust_worker_u64_catalogue)]
+    OtherOwner(CallbackTarget),
+}
+
+impl CallbackFallback {
+    fn other_owner(self) -> Option<CallbackTarget> {
+        match self {
+            #[cfg(rust_worker_u64_catalogue)]
+            Self::OtherOwner(target) => Some(target),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct CallbackSite {
     function: u32,
     offset: usize,
     target: usize,
-    fallback: bool,
+    fallback: CallbackFallback,
 }
 
 fn source_role(proof: &VerifiedOriginal, suffix: &str) -> Result<u32, &'static str> {
-    Ok(proof.bindings[source_role_index(catalogue::NODES, suffix)?])
+    Ok(proof.bindings[source_role_index(proof.bindings.nodes(), suffix)?])
 }
 
 fn source_role_index(nodes: &[Node], suffix: &str) -> Result<usize, &'static str> {
@@ -977,10 +1072,35 @@ fn indirect_sites(
     Ok(found)
 }
 
+fn callback_target(module: &Original<'_>, function: u32) -> Result<CallbackTarget, &'static str> {
+    let mut slots = module
+        .table
+        .iter()
+        .enumerate()
+        .filter(|(_, target)| **target == function);
+    let (slot, _) = slots
+        .next()
+        .ok_or("rust-callback-original-table-target-missing")?;
+    if slots.next().is_some() {
+        return Err("rust-callback-original-table-target-ambiguous");
+    }
+    if module
+        .exports
+        .iter()
+        .any(|row| row.kind == 0 && row.index == function)
+    {
+        return Err("rust-callback-original-target-export");
+    }
+    Ok(CallbackTarget {
+        slot: slot as u32,
+        function,
+    })
+}
+
 fn callback_plan(
     module: &Original<'_>,
     proof: &VerifiedOriginal,
-) -> Result<([CallbackTarget; 5], [CallbackSite; 6]), &'static str> {
+) -> Result<([CallbackTarget; 5], [CallbackSite; 6], usize), &'static str> {
     let progress = Signature {
         params: &[0x7f],
         results: &[0x7f],
@@ -1009,28 +1129,14 @@ fn callback_plan(
         function: 0,
     }; 5];
     for (index, function) in functions.into_iter().enumerate() {
-        let mut slots = module
-            .table
+        let target = callback_target(module, function)?;
+        if targets[..index]
             .iter()
-            .enumerate()
-            .filter(|(_, target)| **target == function);
-        let (slot, _) = slots
-            .next()
-            .ok_or("rust-callback-original-table-target-missing")?;
-        if slots.next().is_some() || targets[..index].iter().any(|row| row.function == function) {
+            .any(|entry| entry.function == function)
+        {
             return Err("rust-callback-original-table-target-ambiguous");
         }
-        if module
-            .exports
-            .iter()
-            .any(|row| row.kind == 0 && row.index == function)
-        {
-            return Err("rust-callback-original-target-export");
-        }
-        targets[index] = CallbackTarget {
-            slot: slot as u32,
-            function,
-        };
+        targets[index] = target;
     }
     let root = source_role(proof, "runtime13executor_root12progress_all")?;
     let reaper = source_role(proof, "runtime4reap")?;
@@ -1051,39 +1157,40 @@ fn callback_plan(
                 function: root,
                 offset: root_sites[0],
                 target: 0,
-                fallback: false,
+                fallback: CallbackFallback::Trap,
             },
             CallbackSite {
                 function: root,
                 offset: root_sites[2],
                 target: 1,
-                fallback: true,
+                fallback: CallbackFallback::Table,
             },
             CallbackSite {
                 function: functions[2],
                 offset: worker_sites[0],
                 target: 1,
-                fallback: false,
+                fallback: CallbackFallback::Trap,
             },
             CallbackSite {
                 function: reaper,
                 offset: reaper_sites[0],
                 target: 3,
-                fallback: false,
+                fallback: CallbackFallback::Trap,
             },
             CallbackSite {
                 function: reaper,
                 offset: reaper_sites[1],
                 target: 2,
-                fallback: false,
+                fallback: CallbackFallback::Trap,
             },
             CallbackSite {
                 function: entered,
                 offset: entered_sites[0],
                 target: 4,
-                fallback: false,
+                fallback: CallbackFallback::Trap,
             },
         ],
+        root_sites[1],
     ))
 }
 
@@ -1133,7 +1240,7 @@ fn dispatch_helper(
     target: CallbackTarget,
     signature: Signature<'_>,
     type_index: u32,
-    fallback: bool,
+    fallback: CallbackFallback,
 ) -> Result<Vec<u8>, &'static str> {
     let standard = matches!(signature.params, [0x7f] | [0x7f, 0x7f])
         && (signature.results.is_empty() || signature.results == [0x7f]);
@@ -1144,29 +1251,40 @@ fn dispatch_helper(
         return Err("rust-callback-helper-signature");
     }
     let mut body = vec![0];
-    local(signature.params.len() as u32, &mut body);
-    body.push(0x41);
-    signed(target.slot as i32, &mut body);
-    body.extend_from_slice(&[0x46, 0x04]);
-    body.push(signature.results.first().copied().unwrap_or(0x40));
-    for index in 0..signature.params.len() {
-        local(index as u32, &mut body);
-    }
-    body.push(0x10);
-    unsigned(target.function, &mut body);
-    body.push(0x05);
-    if fallback {
-        for index in 0..signature.params.len() + 1 {
-            local(index as u32, &mut body);
+    emit_guarded_receiver(target, signature, &mut body);
+    match fallback {
+        CallbackFallback::Trap => body.push(0),
+        CallbackFallback::Table => {
+            for index in 0..signature.params.len() + 1 {
+                local(index as u32, &mut body);
+            }
+            body.push(0x11);
+            unsigned(type_index, &mut body);
+            body.push(0);
         }
-        body.push(0x11);
-        unsigned(type_index, &mut body);
-        body.push(0);
-    } else {
-        body.push(0);
+        #[cfg(rust_worker_u64_catalogue)]
+        CallbackFallback::OtherOwner(other) => {
+            emit_guarded_receiver(other, signature, &mut body);
+            body.extend_from_slice(&[0x00, 0x0b]);
+        }
     }
     body.extend_from_slice(&[0x0b, 0x0b]);
     Ok(body)
+}
+
+// Emit one typed direct call when the selector is the exact original table slot.
+fn emit_guarded_receiver(target: CallbackTarget, signature: Signature<'_>, body: &mut Vec<u8>) {
+    local(signature.params.len() as u32, body);
+    body.push(0x41);
+    signed(target.slot as i32, body);
+    body.extend_from_slice(&[0x46, 0x04]);
+    body.push(signature.results.first().copied().unwrap_or(0x40));
+    for index in 0..signature.params.len() {
+        local(index as u32, body);
+    }
+    body.push(0x10);
+    unsigned(target.function, body);
+    body.push(0x05);
 }
 
 /// Tiny engine control using the SAME helper emitter as the authentic sealer.
@@ -1222,8 +1340,8 @@ pub fn emitted_dispatch_controls() -> Result<Vec<u8>, &'static str> {
         vec![0, 0x20, 0, 0x41, 0xe4, 0, 0x6a, 0x0b], // receiver+100.
         vec![0, 0x20, 0, 0x41, 10, 0x6a, 0x0b],      // receiver+10.
         vec![0, 0, 0x0b],                            // Ordinary private-table substitute traps.
-        dispatch_helper(target, signature, 0, false)?,
-        dispatch_helper(target, signature, 0, true)?,
+        dispatch_helper(target, signature, 0, CallbackFallback::Trap)?,
+        dispatch_helper(target, signature, 0, CallbackFallback::Table)?,
         vec![0, 0x20, 0, 0x20, 1, 0x11, 0, 0, 0x0b],
     ];
     let mut code = vec![6];
@@ -1244,7 +1362,7 @@ pub fn emitted_dispatch_controls() -> Result<Vec<u8>, &'static str> {
 
 fn sealed_elements(
     raw: &[u8],
-    targets: &[CallbackTarget; 5],
+    targets: &[CallbackTarget],
     first_trap: u32,
 ) -> Result<Vec<u8>, &'static str> {
     let mut reader = BinaryReader::new(raw, 0);
@@ -1289,8 +1407,8 @@ fn sealed_body(
     body: &[u8],
     function: u32,
     module: &Original<'_>,
-    targets: &[CallbackTarget; 5],
-    sites: &[CallbackSite; 6],
+    targets: &[CallbackTarget],
+    sites: &[CallbackSite],
     first_helper: u32,
 ) -> Result<Vec<u8>, &'static str> {
     let parsed = wasmparser::FunctionBody::new(BinaryReader::new(body, 0));
@@ -1356,7 +1474,54 @@ fn seal_original_callbacks_with_limits(
 ) -> Result<Vec<u8>, &'static str> {
     let proof = verify_with_limits(input, limits)?;
     let module = Original::parse_with_limits(input, limits)?;
-    let (targets, sites) = callback_plan(&module, &proof)?;
+    let (targets, sites, source_progress) = callback_plan(&module, &proof)?;
+    #[cfg(rust_worker_u64_catalogue)]
+    if matches!(proof.bindings, OriginalBindings::IdleTimer(_)) {
+        let progress = callback_target(
+            &module,
+            source_role(&proof, "lsf7runtime12timer_driver8progress")?,
+        )?;
+        let release = callback_target(
+            &module,
+            source_role(&proof, "lsf7runtime12timer_driver7release")?,
+        )?;
+        if module.signature(progress.function)? != module.signature(targets[0].function)?
+            || module.signature(release.function)? != module.signature(targets[1].function)?
+            || progress.slot == release.slot
+            || targets
+                .iter()
+                .any(|target| target.slot == progress.slot || target.slot == release.slot)
+        {
+            return Err("rust-timer-original-owner-signatures");
+        }
+        let mut all_targets = [progress; 7];
+        all_targets[..5].copy_from_slice(&targets);
+        all_targets[6] = release;
+        let timer_progress = CallbackSite {
+            function: sites[0].function,
+            offset: source_progress,
+            target: 5,
+            fallback: CallbackFallback::Trap,
+        };
+        let mut all_sites = [timer_progress; 7];
+        all_sites[..6].copy_from_slice(&sites);
+        // Both pointer owners share the single original release site. The idle
+        // timer has only one source registrar, checked across the linked core.
+        all_sites[1].fallback = CallbackFallback::OtherOwner(release);
+        return seal_callback_plan(input, &module, &all_targets, &all_sites, limits);
+    }
+    #[cfg(not(rust_worker_u64_catalogue))]
+    let _ = source_progress;
+    seal_callback_plan(input, &module, &targets, &sites, limits)
+}
+
+fn seal_callback_plan(
+    input: &[u8],
+    module: &Original<'_>,
+    targets: &[CallbackTarget],
+    sites: &[CallbackSite],
+    limits: SourceLimits,
+) -> Result<Vec<u8>, &'static str> {
     let first_trap = module.functions.len() as u32;
     let first_helper = first_trap + targets.len() as u32;
     if first_helper + sites.len() as u32 > limits.functions {
@@ -1400,9 +1565,9 @@ fn seal_original_callbacks_with_limits(
         let changed = sealed_body(
             body,
             module.imports.len() as u32 + index as u32,
-            &module,
-            &targets,
-            &sites,
+            module,
+            targets,
+            sites,
             first_helper,
         )?;
         unsigned(changed.len() as u32, &mut code);
@@ -1431,7 +1596,7 @@ fn seal_original_callbacks_with_limits(
                 &rewritten
             }
             9 => {
-                rewritten = sealed_elements(payload, &targets, first_trap)?;
+                rewritten = sealed_elements(payload, targets, first_trap)?;
                 &rewritten
             }
             10 => &code,
@@ -1444,14 +1609,14 @@ fn seal_original_callbacks_with_limits(
             return Err("rust-callback-derived-byte-bound");
         }
     }
-    audit_sealed_callbacks(&output, &targets, &sites, first_helper, limits)?;
+    audit_sealed_callbacks(&output, targets, sites, first_helper, limits)?;
     Ok(output)
 }
 
 fn audit_sealed_callbacks(
     input: &[u8],
-    targets: &[CallbackTarget; 5],
-    sites: &[CallbackSite; 6],
+    targets: &[CallbackTarget],
+    sites: &[CallbackSite],
     first_helper: u32,
     limits: SourceLimits,
 ) -> Result<(), &'static str> {
@@ -1467,8 +1632,12 @@ fn audit_sealed_callbacks(
     {
         return Err("rust-callback-derived-table-or-export-leak");
     }
-    let mut owner_counts = [0; 6];
-    let mut target_counts = [0; 6];
+    if sites.len() > 7 {
+        return Err("rust-callback-derived-owner-count");
+    }
+    let mut owner_counts = [0u32; 7];
+    let mut target_counts = [0u32; 7];
+    let mut other_owner_counts = [0u32; 7];
     for (index, body) in module.bodies.iter().enumerate() {
         let function = module.imports.len() as u32 + index as u32;
         let parsed = wasmparser::FunctionBody::new(BinaryReader::new(body, 0));
@@ -1488,12 +1657,21 @@ fn audit_sealed_callbacks(
                         .iter()
                         .any(|target| target.function == function_index)
                     {
-                        if !matches!(operator, Operator::Call { .. })
-                            || targets[sites[index as usize].target].function != function_index
-                        {
+                        let site = sites[index as usize];
+                        if !matches!(operator, Operator::Call { .. }) {
                             return Err("rust-callback-derived-helper-target-bypass");
                         }
-                        target_counts[index as usize] += 1;
+                        if targets[site.target].function == function_index {
+                            target_counts[index as usize] += 1;
+                        } else if site
+                            .fallback
+                            .other_owner()
+                            .is_some_and(|other| other.function == function_index)
+                        {
+                            other_owner_counts[index as usize] += 1;
+                        } else {
+                            return Err("rust-callback-derived-helper-target-bypass");
+                        }
                     }
                 } else if targets
                     .iter()
@@ -1515,8 +1693,13 @@ fn audit_sealed_callbacks(
             }
         }
     }
-    if owner_counts != [1; 6] || target_counts != [1; 6] {
-        return Err("rust-callback-derived-six-owner-dispatch-closure");
+    for (index, site) in sites.iter().enumerate() {
+        if owner_counts[index] != 1
+            || target_counts[index] != 1
+            || other_owner_counts[index] != u32::from(site.fallback.other_owner().is_some())
+        {
+            return Err("rust-callback-derived-owner-dispatch-closure");
+        }
     }
     Ok(())
 }
@@ -1804,7 +1987,7 @@ fn original_result_guard_with_limits(
         return Err("rust-result-static-area-original-stack-alias");
     }
     let mut data = 0;
-    for (node, begin) in catalogue::NODES.iter().zip(proof.bindings) {
+    for (node, begin) in proof.bindings.bound_nodes() {
         if node.kind == 1 {
             data += 1;
             let finish = begin
@@ -1850,6 +2033,13 @@ pub struct RustSourceDerivationReceipt {
     pub actual_component_graph_authenticated: bool,
     pub canonical_creation_enabled: bool,
     pub standard_runtime_qualified: bool,
+}
+
+#[cfg(rust_worker_u64_catalogue)]
+impl RustSourceDerivationReceipt {
+    pub(super) fn uses_idle_timer(&self) -> bool {
+        self.catalogue_body_digest == idle_timer_catalogue::BODY_DIGEST
+    }
 }
 
 /// Recompute the complete finite original-object/callback/result/System chain.
@@ -1957,14 +2147,16 @@ fn derive_source_core_with_limits(
         derived
     };
     let derived_digest = Sha256::digest(&derived).into();
+    let (catalogue_origin_head, catalogue_origin_recipe, catalogue_body_digest) =
+        proof.bindings.origin();
     Ok((
         derived,
         RustSourceDerivationReceipt {
             original_digest: Sha256::digest(input).into(),
             derived_digest,
-            catalogue_origin_head: catalogue::ORIGIN_HEAD,
-            catalogue_origin_recipe: catalogue::ORIGIN_RECIPE,
-            catalogue_body_digest: catalogue::BODY_DIGEST,
+            catalogue_origin_head,
+            catalogue_origin_recipe,
+            catalogue_body_digest,
             original_panic_function: raw_panic,
             root,
             private_callbacks_isolated: true,
@@ -2045,9 +2237,9 @@ mod tests {
         );
         let module = Original::parse(ORIGINAL).unwrap();
         let selected = source_role(&proof, "runtime13executor_root12progress_all").unwrap();
-        let node = catalogue::NODES
-            .iter()
-            .zip(proof.bindings)
+        let node = proof
+            .bindings
+            .bound_nodes()
             .find(|(node, index)| node.kind == 0 && *index == selected)
             .unwrap()
             .0;
@@ -2095,7 +2287,7 @@ mod tests {
             "rust-original-full-body-or-signature"
         );
         let mut changed = None;
-        for (node, index) in catalogue::NODES.iter().zip(proof.bindings) {
+        for (node, index) in proof.bindings.bound_nodes() {
             if node.kind != 0 {
                 continue;
             }
@@ -2142,8 +2334,14 @@ mod tests {
         use sha2::{Digest, Sha256};
         let proof = verify(ORIGINAL).unwrap();
         let module = Original::parse(ORIGINAL).unwrap();
-        let (targets, sites) = callback_plan(&module, &proof).unwrap();
-        assert_eq!(sites.iter().filter(|site| site.fallback).count(), 1);
+        let (targets, sites, _) = callback_plan(&module, &proof).unwrap();
+        assert_eq!(
+            sites
+                .iter()
+                .filter(|site| matches!(site.fallback, CallbackFallback::Table))
+                .count(),
+            1
+        );
         let sealed = seal_original_callbacks(ORIGINAL).unwrap();
         // Each digest comes from the source-side derivation for that compiler graph.
         assert_eq!(

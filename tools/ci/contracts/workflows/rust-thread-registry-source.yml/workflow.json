@@ -20,6 +20,7 @@
       },
       "push": {
         "branches": [
+          "development",
           "fix/rust-thread-reuse-20261109",
           "fix/rust-pool-worker-reuse-20261109",
           "fix/rust-mutex-reused-index-20261109",
@@ -62,7 +63,7 @@
   "requiredJobs": [
     "registry-source"
   ],
-  "reviewReason": "Retain all existing thread/executor/sync commands; add bounded exact native timer controls, capture replay tests, and source-only evidence with all qualification gates closed.",
+  "reviewReason": "Run original timer source, synchronization and allocator controls at the same pull request and development source.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/rust-thread-registry-source.yml"
 }

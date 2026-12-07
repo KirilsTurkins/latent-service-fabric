@@ -11,4 +11,8 @@ void *lsf_java_async_take(void *call, int32_t cancelled_root_wait);
 void lsf_java_async_poll(void);
 void lsf_java_async_wait(void);
 int32_t lsf_java_async_cancel_root_wait(void *call);
+#ifdef LSF_JAVA_ACTIVATION_PROFILE
+int32_t lsf_java_linked_class_count(void);
+void *lsf_java_linked_class_at(int32_t index);
+#endif
 #endif

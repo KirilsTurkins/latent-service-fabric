@@ -376,6 +376,25 @@ impl Check for proto::InspectActivationTreeResponse {
                 if value.schema_version != 1 {
                     return Err(invalid_response());
                 }
+                if let Some(counts) = &value.outstanding_owners {
+                    let owners = latent_core::diagnostic::RuntimeOwnerCounts::from_buckets([
+                        counts.tasks,
+                        counts.executors,
+                        counts.queued_work,
+                        counts.waits,
+                        counts.timers,
+                        counts.results,
+                        counts.native,
+                    ])
+                    .ok_or_else(invalid_response)?;
+                    if value.stage != proto::DiagnosticStage::Cleanup as i32
+                        || value.reason != proto::DiagnosticReason::RuntimeOwnersOutstanding as i32
+                        || value.configured_bound != Some(0)
+                        || value.calculated_requirement != Some(owners.total())
+                    {
+                        return Err(invalid_response());
+                    }
+                }
                 if let Some(digest) = &value.profile_digest {
                     if digest.len() != 64
                         || !digest

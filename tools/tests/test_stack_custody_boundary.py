@@ -205,8 +205,11 @@ if combined and mode != "missing-combined":
         self.assertGreater(job["timeout-minutes"], 0)
         self.assertLessEqual(job["timeout-minutes"], 30)
         commands = [step["run"] for step in job["steps"] if "run" in step]
-        self.assertEqual(commands, [
-            'bash tools/run_stack_custody_witness.sh "$RUNNER_TEMP/native-stack-custody"'])
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(commands[0], 'bash tools/run_stack_custody_witness.sh "$RUNNER_TEMP/native-stack-custody"')
+        self.assertIn('runtime::root_result_idle_worker_and_trap_never_skip_runtime_retirement', commands[1])
+        self.assertIn('cargo test --locked -p latent-wasmtime --test local_service "$case_name" -- --exact', commands[1])
+        self.assertIn('grep -Fx "test $case_name ... ok" "$log"', commands[1])
         self.assertFalse(any(step.get("continue-on-error", False) for step in job["steps"]))
         retained = [step for step in job["steps"]
                     if step.get("uses", "").startswith("actions/upload-artifact@")]

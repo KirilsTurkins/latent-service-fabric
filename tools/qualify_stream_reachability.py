@@ -17,15 +17,17 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.build_process_signals import owned_cancellation
-from tools.build_snapshot import canonical, digest
 from tools.capsule_invocation_diagnostics import capture
 from tools.guest_runtime_profiles import RUNTIME
 from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
-from tools.phase2_operator_scenario import NODE_ID, connect, stop
-from tools.rust_capsule_node import RecordingClient, call, configure, delete_all, deploy
+from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
+from tools.phase3_resource_os import Probe
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy, selected_revision
 from tools.rust_capsule_project import ROOT, fresh
+from tools.stream_reachability_credentials import ManagementHandoff
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
+from tools.stream_reachability_memory import observe, parked_call
 from tools.typescript_net_client_fixture import SOURCE_FILES
 
 TEMPLATE = "stream-reachability"
@@ -45,18 +47,8 @@ STREAM_OPERATIONS = ["connect", "read", "shutdown", "close"]
 PRINCIPAL = {"kind": "administrator", "subject": "workflow-operator"}
 
 
-class ReachabilityClient(RecordingClient):
-    def _record_control_result(self, arguments, value):
-        if arguments[:4] == ("audit", "query", "--scope", "tenant") and value["category"] == "success":
-            # The reader receives and checks the full page. Its receipt binds
-            # those bytes without retaining unrelated tenant history twice.
-            page = value["data"]
-            value = {
-                "schemaVersion": "latent.stream-reachability.audit-page.v1", "responseDigest": digest(canonical(value)),
-                "coverage": page["coverage"], "returnedRecords": len(page["records"]),
-                "hasNextPage": page["page"]["nextPageToken"] is not None,
-            }
-        super()._record_control_result(arguments, value)
+class ReachabilityClient(AuditPageRecordingClient):
+    audit_page_schema = "latent.stream-reachability.audit-page.v1"
 
 
 def identity(path):
@@ -158,7 +150,20 @@ def no_contact(listener):
     raise ValueError("stream-example-unexpected-peer-contact")
 
 
-def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
+def write_invocation(path, result):
+    response = result["response"]
+    error = response.get("error") or {}
+    write_json(path, {
+        "activation": result["activation"], "exitCode": result["exitCode"],
+        "outcomeKnown": response["outcomeKnown"], "errorCode": error.get("code"),
+        "requestDispatched": response["requestDispatched"],
+        "resolvedRevision": response["data"].get("resolvedRevision"),
+        "consumption": response["data"].get("consumption"),
+        "details": error.get("details", []), "result": result["decoded"],
+    })
+
+
+def installed_programme(artifact, cli, node_binary, signer, output, *, drain_provider=False, measure_memory=False):
     output = fresh(output)
     manifest = read_json(artifact / "deployment.json")
     service = manifest["spec"]["service"]
@@ -189,9 +194,13 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
                 management_port = management.getsockname()[1]
             node_dir, settings, endpoint = node_configuration(work, signed, node_binary, service, port,
                                                                management_port=management_port)
+        handoff = ManagementHandoff(settings) if drain_provider else None
+        if handoff:
+            settings = handoff.initial_settings
         client = ReachabilityClient(cli, work, cancellation, time.monotonic() + 400, evidence=work / "controls",
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
-        node = connect(client, node_binary, node_dir, settings, "examples", 0)
+        node = connect(client, node_binary, node_dir, settings, "examples", 0,
+                       token=handoff.original_token if handoff else TOKEN)
         owners.callback(node.close)
         descriptors = {row["capability"]: row for row in node.startup_record["providers"]}
         source = signed / manifest["metadata"]["name"]
@@ -216,27 +225,30 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
 
         grants.append(policy("grant"))
         target = deploy(client, artifact / "deployment.json", publication, grants=grants)
+        if measure_memory:
+            probe = Probe(node, {"sha256": report["nativeBinaries"]["latentd"], "bytes": node_binary.stat().st_size})
+            cold = observe(probe, client, target, "before-first-call", 0)
         peer_worker = owners.enter_context(ThreadPoolExecutor(max_workers=1))
-        granted_peer = peer_worker.submit(serve_one_eof, allowed)
+        if drain_provider:
+            reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
+            idle = policy("inspect", "--deployment", target["name"])["nodeUsage"]
+            report["managementHandoff"], granted = handoff.adopt_during_read(
+                client, reader, policy, state, target, TEMPLATE, allowed, idle, selected_revision(client, target))
+            granted_peer = None
+        else:
+            granted_peer = peer_worker.submit(serve_one_eof, allowed)
+            granted = call(client, target, TEMPLATE, "reachable", [port], "stream-example-granted")
         observed = []
         for label, destination, expected in (("granted", port, True), ("alternate-port", alternate.getsockname()[1], False)):
-            result = call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
+            result = granted if expected else call(client, target, TEMPLATE, "reachable", [destination], "stream-example-" + label)
             response = result["response"]
-            error = response.get("error") or {}
-            write_json(output / (label + ".json"), {
-                "activation": result["activation"], "exitCode": result["exitCode"],
-                "outcomeKnown": response["outcomeKnown"], "errorCode": error.get("code"),
-                "requestDispatched": response["requestDispatched"],
-                "resolvedRevision": response["data"].get("resolvedRevision"),
-                "consumption": response["data"].get("consumption"),
-                "details": error.get("details", []), "result": result["decoded"],
-            })
+            write_invocation(output / (label + ".json"), result)
             matched = (result["exitCode"] == 0 and response["outcomeKnown"] and
                        result["decoded"] == [expected] and result["decoded"][0] is expected)
             if not matched:
                 capture(client, result, destination=output / (label + "-audit.json"))
             require(matched, "stream-example-guest-result-" + label)
-            if expected:
+            if expected and granted_peer is not None:
                 granted_peer.result(timeout=5)
             no_contact(allowed)
             no_contact(alternate)
@@ -244,25 +256,47 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         usage = policy("inspect", "--deployment", target["name"])["nodeUsage"]
         require(not usage["unavailable"] and int(usage["counters"]["stream_owners"]) == 0 and
                 int(usage["streamQuarantinedConnections"]) == 0, "stream-example-stream-retirement")
+        if measure_memory:
+            warm = observe(probe, client, target, "after-first-calls", 0)
+            original = read_json(output / "granted.json")
+            idle_seconds = read_json(settings)["providers"]["outboundStreams"]["configuration"]["limits"]["idleTimeoutMillis"] / 1000
+            parked, retired, invocation = parked_call(probe, client, target, TEMPLATE, allowed, idle_seconds,
+                                                      original["resolvedRevision"])
+            no_contact(allowed)
+            no_contact(alternate)
+            report["resourceMeasurements"] = {"checkpoints": [cold, warm, parked, retired],
+                "coldInvocation": {"resolvedRevision": original["resolvedRevision"], "consumption": original["consumption"]},
+                "parkedInvocation": invocation, "scope": "owned node process and installed provider",
+                "unavailable": ["SpiderMonkey allocator and GC heap breakdown", "native allocator retention"]}
         if drain_provider:
-            report["drain"] = drain_pending_read(client, node, settings, provider, target, TEMPLATE, allowed, output)
+            no_contact(allowed)
+            no_contact(alternate)
+            report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["auditObservation"] = {"pages": reader.control_attempts, "maximumPages": reader.maximum_calls,
+                                          "retainedBytes": reader.retained, "controlAttempts": client.control_attempts}
             no_contact(allowed)
             no_contact(alternate)
             original_endpoint = node.startup_record["endpoint"]
             stop(client, node)
             require(stopped_record(node)["record"]["clean"] is True, "stream-drain-clean-original-stop")
             wait_after_stop(client, settings)
-            node = connect(client, node_binary, node_dir, settings, "examples", 1)
+            node = connect(client, node_binary, node_dir, handoff.restart_settings, "examples", 1,
+                           token=handoff.replacement_token)
             owners.callback(node.close)
             require(node.startup_record["endpoint"] == original_endpoint, "stream-drain-original-management-endpoint")
+            handoff.confirm_replacement(client)
+            report["managementHandoff"]["originalBearerAfterRestart"] = "unauthenticated"
             peer = peer_worker.submit(serve_one_eof, allowed)
             resumed = call(client, target, TEMPLATE, "reachable", [port], "stream-drain-restarted")
             data = resumed["response"]["data"]
-            require(resumed["processReaped"] and resumed["exitCode"] == 0 and resumed["response"]["outcomeKnown"]
+            write_invocation(output / "after-restart.json", resumed)
+            matched = (resumed["processReaped"] and resumed["exitCode"] == 0 and resumed["response"]["outcomeKnown"]
                     and resumed["decoded"] == [True] and resumed["decoded"][0] is True
                     and int(data["consumption"]["outboundRequests"]) == 1
-                    and data["resolvedRevision"] == read_json(output / "granted.json")["resolvedRevision"],
-                    "stream-drain-restarted-original-publication")
+                    and data["resolvedRevision"] == read_json(output / "granted.json")["resolvedRevision"])
+            if not matched:
+                capture(client, resumed, destination=output / "after-restart-audit.json")
+            require(matched, "stream-drain-restarted-original-publication")
             peer.result(timeout=5)
             no_contact(allowed)
             no_contact(alternate)
@@ -279,6 +313,20 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
         require(stopped_record(node)["record"]["clean"] is True, "stream-example-clean-node-shutdown")
         report.update(status="passed", publication=publication, cases=observed, revoked="permission-denied",
                       streamOwners=0, quarantinedConnections=0, deploymentDeleted=True, cleanShutdown=True)
+    return report
+
+
+def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
+    report = installed_programme(artifact, cli, node_binary, signer, output, drain_provider=drain_provider)
+    if drain_provider:
+        # Keep the original handoff, drain and restart on their own bounded journal.
+        # The additional parked-memory call has its own installation of the same binary and guest.
+        measured = installed_programme(artifact, cli, node_binary, signer, output / "memory", measure_memory=True)
+        require(all(report[key] == measured[key] for key in ("componentDigest", "nativeBinaries", "sourcePackage"))
+                and measured["cleanShutdown"] and measured["deploymentDeleted"], "stream-memory-qualified-installation")
+        report["resourceMeasurements"] = {**measured["resourceMeasurements"], "publication": measured["publication"],
+                                          "cleanShutdown": measured["cleanShutdown"]}
+        write_json(output / "resource-measurements.json", report["resourceMeasurements"])
     write_json(output / "result.json", report)
     return report
 

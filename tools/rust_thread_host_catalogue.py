@@ -31,16 +31,20 @@ WORKER_U64_ROOT_SYMBOLS = (
 
 TIMER_BODY = 'sha256:880f176a0081054d6c295e64e99016e13a395a484d27c50ce0d6e409581c3f9f'
 TIMER_GRAPH = 'sha256:88b885969cc4da7115b4261e13e67a86867051d205c95b03976636cb558e8862'
+IDLE_TIMER_BODY = 'sha256:6265ebb32d8777b9ed4be6089c13aa93941196f4ed62301349c2fa40d2928553'
+IDLE_TIMER_GRAPH = 'sha256:7770bd3aa01ddfb8923be352fcf82100908f9b147b64fece7114635d8ca67f80'
 
 
 def reviewed_roots(manifest: dict) -> None:
     """Bind the host generator to reviewed roots and their original referents."""
-    if manifest.get('originalBodyImageDigest') == TIMER_BODY:
+    timer_graphs = {TIMER_BODY: TIMER_GRAPH, IDLE_TIMER_BODY: IDLE_TIMER_GRAPH}
+    expected = timer_graphs.get(manifest.get('originalBodyImageDigest'))
+    if expected is not None:
         # The independent application captures agree on every host record, including
         # the seven private crate roots, relocation addends and original callees.
         records = {key: manifest[key] for key in ('nodes', 'roots')}
         descriptor = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
-        graph.require(len(manifest['roots']) == 19 and graph.digest(descriptor) == TIMER_GRAPH,
+        graph.require(len(manifest['roots']) == 19 and graph.digest(descriptor) == expected,
                       'rust-host-catalogue-reviewed-timer-graph')
         return
     nodes = {row['id']: row for row in manifest['nodes']}
@@ -181,7 +185,8 @@ def rust_records(image: bytes, manifest: dict) -> bytes:
     """Emit borrowed immutable typed records; no runtime JSON/global cache."""
     reviewed_roots(manifest)
     body = manifest['originalBodyImageDigest']
-    membership = {WORKER_U64_BODY: (1236, 5414), TIMER_BODY: (1447, 6492)}
+    membership = {WORKER_U64_BODY: (1236, 5414), TIMER_BODY: (1447, 6492),
+                  IDLE_TIMER_BODY: (1459, 6579)}
     expected_nodes, expected_edges = membership.get(body, (1221, 5246))
     graph.require(manifest['originalBodyImageDigest'] == graph.digest(image)
                   and len(manifest['nodes']) == expected_nodes

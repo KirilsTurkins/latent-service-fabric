@@ -196,10 +196,10 @@ impl StackContext {
             let Some(extra_native) = owners[6].checked_sub(physical_stacks) else {
                 return Err(failure);
             };
-            let outstanding =
-                owners[..6].iter().copied().map(u64::from).sum::<u64>() + u64::from(extra_native);
+            let mut outstanding = owners;
+            outstanding[6] = extra_native;
             return Err(
-                latent_core::diagnostic::ActivationDiagnostic::runtime_owners_outstanding(
+                latent_core::diagnostic::ActivationDiagnostic::runtime_owners_at_refusal(
                     outstanding,
                 )
                 .attach(failure),

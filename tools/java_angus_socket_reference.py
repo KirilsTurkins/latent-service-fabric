@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 
 from tools.build_observation import build_environment
-from tools.java_standard_socket_fixture import APPLICATION, COST_CASES, COST_VALUE, Peer
+from tools.java_standard_socket_fixture import APPLICATION, COST_CASES, Peer, cost_value
 from tools.phase2_operator_process import require
 from tools.qualify_java_angus_reader import captured_jars
 from tools.rust_capsule_build import Commands
@@ -18,20 +18,22 @@ def compare(project: Path, output: Path) -> dict:
     jars, reference, classpath = captured_jars(project, output, commands)
     source = project / 'src/dev/latent/app/PublishedMailSocket.java'
     commands.run('reference-compile', 'javac', '--release', '25', '-proc:none', '-cp', classpath,
-                 '-d', reference, source, source.with_name('SocketSchedulerCost.java'), APPLICATION.with_name('AddressValues.java'))
+                 '-d', reference, source, source.with_name('SocketSchedulerCost.java'),
+                 source.with_name('CapturedMailBuffer.java'), APPLICATION.with_name('AddressValues.java'))
     command = ('java', '-cp', str(reference) + os.pathsep + classpath, 'dev.latent.app.PublishedMailSocket')
     results = {}
     value = commands.run('reference-values', *command[:-1], 'dev.latent.app.AddressValues').decode().strip()
     require(value == 'numeric addresses and factory permission', 'java-mail-stock-address-values')
     results['values'] = {'value': value, 'events': []}
     expected_cases = {
+        'linked-types': ('linked mail and application types', []),
         'echo': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
         'lost': ('java.io.EOFException/missing reply', ['connected', 'mail-request-0150ff0d', 'mail-reply-lost']),
         'read-close': ('sibling closed pending read', ['connected', 'mail-read-held', 'mail-read-closed']),
         'write-deadline': ('Angus closed pending write', ['connected', 'mail-write-prefix', 'mail-write-closed']),
         'fresh': ('echoed', ['connected', 'mail-request-0050ff0d', 'mail-echo-eof']),
     }
-    expected_cases.update({name: (COST_VALUE, wire) for name, wire in COST_CASES.items()})
+    expected_cases.update({name: (cost_value(name), wire) for name, wire in COST_CASES.items()})
     with Peer(mail_deadlines=True) as peer:
         peer.duplex_release.set()
         for case, (expected, events) in expected_cases.items():

@@ -1,0 +1,415 @@
+{
+  "observedOn": "2026-12-07",
+  "source": "93f8354391d9d4acd58cac05bb473dec99b83a7f",
+  "profile": "dotnet-managed-tcp-v1",
+  "workload": {
+    "file": "tools/fixtures/dotnet-managed-socket/HeapExchange.cs",
+    "digest": "sha256:d0c4630a465f7d28a63dc92b0f8de072ec9063772decad762490dcf8a14ad105",
+    "capturedBytes": [
+      0,
+      262144
+    ],
+    "liveHeapCounter": "GC.GetTotalMemory(false) after GC.Collect()",
+    "allocationCounter": "GC.GetTotalAllocatedBytes(true)",
+    "collections": "GC.CollectionCount(0)",
+    "releasedArrayCheck": "WeakReference<byte[]>.TryGetTarget returned false after the worker completed and its caller returned"
+  },
+  "installations": [
+    {
+      "installation": 1,
+      "component": "sha256:aa1f54946bb53f017d3ef6efb726064392a37859c684246d58fd43893534c456",
+      "packages": {
+        "mailkit": {
+          "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+          "size": 6551006
+        },
+        "mimekit.core": {
+          "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+          "size": 8637112
+        }
+      },
+      "buildObservation": "sha256:1c941770c1ae1657780d21f8c1abe5efb195adfb9b31a293f654ee48c104c012",
+      "originalQualification": "sha256:a1510bbd9553dc8ad00019cb6497bc1df757ad0c5331b4074ac6c5adb14c9ab6",
+      "signedCasesInFullProgramme": 15,
+      "cases": {
+        "heap-empty": {
+          "stock": {
+            "result": "empty task capture released",
+            "observation": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 0,
+              "before": {
+                "totalAllocatedBytes": 84024,
+                "managedBytes": 77728,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 103856,
+                "managedBytes": 88880,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 104920,
+                "managedBytes": 88744,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "signed": {
+            "case": "heap-empty",
+            "value": [
+              {
+                "ok": "empty task capture released"
+              }
+            ],
+            "commands": [],
+            "outboundRequests": 1,
+            "cpuFuel": 52424743,
+            "peakGuestBytes": 62317062,
+            "streamOwnersAfter": "0",
+            "quarantinedAfter": "0",
+            "peer": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 0,
+              "before": {
+                "totalAllocatedBytes": 18932,
+                "managedBytes": 30836,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 22516,
+                "managedBytes": 35524,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 23988,
+                "managedBytes": 36148,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "originalInvocationDigest": "sha256:6592a1608da8127f4997fc73705d60c74c510de9fb4223b1da7d10f1c01f3efb"
+        },
+        "heap-held": {
+          "stock": {
+            "result": "262144-byte task capture released",
+            "observation": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 262144,
+              "before": {
+                "totalAllocatedBytes": 84016,
+                "managedBytes": 77720,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 355184,
+                "managedBytes": 343152,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 367896,
+                "managedBytes": 89848,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "signed": {
+            "case": "heap-held",
+            "value": [
+              {
+                "ok": "262144-byte task capture released"
+              }
+            ],
+            "commands": [],
+            "outboundRequests": 1,
+            "cpuFuel": 52429811,
+            "peakGuestBytes": 62317074,
+            "streamOwnersAfter": "0",
+            "quarantinedAfter": "0",
+            "peer": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 262144,
+              "before": {
+                "totalAllocatedBytes": 18924,
+                "managedBytes": 30820,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 284668,
+                "managedBytes": 297680,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 286140,
+                "managedBytes": 36132,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "originalInvocationDigest": "sha256:18d8e0b50853bfce310c7c39f2f8a5922c2cf8f154095bec1da17534cb515690"
+        }
+      },
+      "memoryRefusal": {
+        "requestedBytes": 2097152,
+        "deploymentBytes": 134217728,
+        "error": "resource-exhausted",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "1158954",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "2918"
+        },
+        "peerContacts": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedAfter": 0
+      },
+      "originalRefusalInvocationDigest": "sha256:f6f18accba3a6a8a6edfd120dfe834fe881648ff1170ba0657b63cf4da89baa5",
+      "separateTenant": {
+        "component": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+        "cellCapacity": 1,
+        "cases": [
+          {
+            "case": "after-original-heap-empty",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          },
+          {
+            "case": "after-original-heap-held",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          },
+          {
+            "case": "after-original-heap-refusal",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          }
+        ]
+      },
+      "cleanShutdown": true
+    },
+    {
+      "installation": 2,
+      "component": "sha256:aa1f54946bb53f017d3ef6efb726064392a37859c684246d58fd43893534c456",
+      "packages": {
+        "mailkit": {
+          "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+          "size": 6551006
+        },
+        "mimekit.core": {
+          "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+          "size": 8637112
+        }
+      },
+      "buildObservation": "sha256:dc0d9a4feadac96df265a3ed8019cdd7025399141e5cadb21876d7496cb32334",
+      "originalQualification": "sha256:de72ac130e0faa6adee565c71d7bea8320f14baf75783bd8b71d704d4a25e059",
+      "signedCasesInFullProgramme": 15,
+      "cases": {
+        "heap-empty": {
+          "stock": {
+            "result": "empty task capture released",
+            "observation": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 0,
+              "before": {
+                "totalAllocatedBytes": 84024,
+                "managedBytes": 77728,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 92792,
+                "managedBytes": 80760,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 105760,
+                "managedBytes": 89392,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "signed": {
+            "case": "heap-empty",
+            "value": [
+              {
+                "ok": "empty task capture released"
+              }
+            ],
+            "commands": [],
+            "outboundRequests": 1,
+            "cpuFuel": 52424743,
+            "peakGuestBytes": 62317062,
+            "streamOwnersAfter": "0",
+            "quarantinedAfter": "0",
+            "peer": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 0,
+              "before": {
+                "totalAllocatedBytes": 18932,
+                "managedBytes": 30836,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 22516,
+                "managedBytes": 35524,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 23988,
+                "managedBytes": 36148,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "originalInvocationDigest": "sha256:a21e1a886badfc006c9b546dbb7bd7b0101584f01f8d021d2640389e9efe1fd5"
+        },
+        "heap-held": {
+          "stock": {
+            "result": "262144-byte task capture released",
+            "observation": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 262144,
+              "before": {
+                "totalAllocatedBytes": 84016,
+                "managedBytes": 77720,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 367168,
+                "managedBytes": 352160,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 368088,
+                "managedBytes": 89640,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "signed": {
+            "case": "heap-held",
+            "value": [
+              {
+                "ok": "262144-byte task capture released"
+              }
+            ],
+            "commands": [],
+            "outboundRequests": 1,
+            "cpuFuel": 52429811,
+            "peakGuestBytes": 62317074,
+            "streamOwnersAfter": "0",
+            "quarantinedAfter": "0",
+            "peer": {
+              "request": "BHF",
+              "reply": "PA",
+              "captureBytes": 262144,
+              "before": {
+                "totalAllocatedBytes": 18924,
+                "managedBytes": 30820,
+                "gen0Collections": 1
+              },
+              "held": {
+                "totalAllocatedBytes": 284668,
+                "managedBytes": 297680,
+                "gen0Collections": 2
+              },
+              "released": {
+                "totalAllocatedBytes": 286140,
+                "managedBytes": 36132,
+                "gen0Collections": 3
+              }
+            }
+          },
+          "originalInvocationDigest": "sha256:791bbc87347050fd5e8339e3498102ce366156a03e7625c856aedce4dfcfb912"
+        }
+      },
+      "memoryRefusal": {
+        "requestedBytes": 2097152,
+        "deploymentBytes": 134217728,
+        "error": "resource-exhausted",
+        "consumption": {
+          "blobReadBytes": "0",
+          "blobWriteBytes": "0",
+          "childCalls": 0,
+          "cpuFuel": "1",
+          "effectCount": 0,
+          "logBytes": "0",
+          "outboundRequests": 0,
+          "peakMemoryBytes": "1158954",
+          "stateReadBytes": "0",
+          "stateWriteBytes": "0",
+          "wallTimeMicros": "2742"
+        },
+        "peerContacts": 0,
+        "streamOwnersAfter": 0,
+        "quarantinedAfter": 0
+      },
+      "originalRefusalInvocationDigest": "sha256:ba2b1fd17e022c1c539617fc5633b8228e0339d7d0bb01c74d49091a564ab6f4",
+      "separateTenant": {
+        "component": "sha256:2834f585ddb8ff1fb64cda82a0fadba7014d326ab8504f342243ea89281715d3",
+        "cellCapacity": 1,
+        "cases": [
+          {
+            "case": "after-original-heap-empty",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          },
+          {
+            "case": "after-original-heap-held",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          },
+          {
+            "case": "after-original-heap-refusal",
+            "exitCode": 0,
+            "category": "success",
+            "activeCells": 0,
+            "queuedCalls": 0,
+            "streamOwners": 0,
+            "quarantinedConnections": 0,
+            "contacts": 0
+          }
+        ]
+      },
+      "cleanShutdown": true
+    }
+  ]
+}

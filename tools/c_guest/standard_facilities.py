@@ -80,8 +80,14 @@ def selected_profile(project, graph=None):
     return profile
 
 
-def compiler_defines(profile, defines, *, numeric_resolver=False):
+def compiler_defines(profile, defines, *, numeric_resolver=False, linked_trap=False):
     """The selected GNU-cookie port owns its declaration feature selection."""
+    if linked_trap and profile not in STREAM_PROFILES and profile not in FETCH_PROFILES:
+        # Keep separately compiled application objects and the freestanding
+        # termination function together when the target libc also supplies abort.
+        if any(value.split('=', 1)[0] in ('abort', '__lsf_c_abort') for value in defines):
+            raise ValueError('c-threading-compiler-owned-termination-symbol')
+        defines = (*defines, 'abort=__lsf_c_abort')
     if profile in STREAM_PROFILES:
         reserved = {'LSF_C_STREAM_NETWORK', 'LSF_C_STREAM_STDIO', 'LSF_C_STREAM_NONBLOCKING', 'LSF_C_NAMED_IPV4', 'LSF_C_NAMED_IPV4_H', '__lsf_c_resolve_named_ipv4', 'LSF_C_STANDARD_STREAMS_H', 'MSG_NOSIGNAL', 'POLLPRI', 'POLLRDBAND',
                     'POLLWRBAND', 'SO_KEEPALIVE', 'SOL_IP', 'abort', '__lsf_c_abort', 'net_stdio_write',
@@ -90,6 +96,7 @@ def compiler_defines(profile, defines, *, numeric_resolver=False):
                       ('fd_write', 'fd_fdstat_get', 'fd_seek', 'fd_close')),
                     *('__lsf_c_net_' + name for name in STREAM_SYMBOLS)}
         if profile == NAMED_IPV4_PROFILE:
+            reserved.update(('rename', 'unlink', '__lsf_c_closed_rename', '__lsf_c_closed_unlink'))
             reserved.update('__imported_wasi_snapshot_preview1_' + name
                             for name in ('environ_sizes_get', 'environ_get', 'proc_exit'))
         if profile in NONBLOCKING_PROFILES:

@@ -67,7 +67,10 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
     managed_fixture = ROOT / 'tools/fixtures/dotnet-managed-socket'
-    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs'] if managed else
+    sources = ([FIXTURE / 'Delivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
+                managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
+                managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
+                managed_fixture / 'EventWaitExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
     for source in [entry, *sources]:
@@ -230,7 +233,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
         publication = result['data']['operation']['publication']['id']
         require(result['outcomeKnown'] and result['data']['release']['digest'] == component['sha256'], 'mailkit-signed-source')
-        prepare_release(client, publication, 'examples', component['sha256'], output)
+        preparation = prepare_release(client, publication, 'examples', component['sha256'], output)
         secondary = None
         if recovery_artifact is not None:
             secondary = recovery.ManagedResource(client, node, work, output, signed, recovery_artifact,
@@ -272,7 +275,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 future = None
                 drain = Event()
                 if managed and label in managed_socket.MODES:
-                    future = worker.submit(managed_socket.timed_peer, peers[0])
+                    future = worker.submit(managed_socket.observe_peer, peers[0], label)
                 elif label in MESSAGES:
                     future = worker.submit(message_exchange, peers[0], label, NAME)
                 elif label == 'write-deadline':
@@ -316,6 +319,27 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
+            if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
+                                                    *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS):
+                secondary.run(peers, 'after-original-' + label, 'fresh')
+            if managed and label == 'heap-held':
+                limit = 2 * 1024 * 1024
+                limited = call(client, target, 'greeting', 'greet', [argument], 'mailkit-heap-limited', memory=limit)
+                write_json(output / 'heap-limited-invocation.json', limited)
+                response = limited['response']
+                spent = response['data']['consumption']
+                require(limited['processReaped'] and limited['exitCode'] == 4 and response['outcomeKnown']
+                        and response['error']['code'] == 'resource-exhausted'
+                        and int(spent['peakMemoryBytes']) <= limit and int(spent['outboundRequests']) == 0
+                        and not select.select(peers, [], [], 0)[0], 'managed-heap-lower-original-memory')
+                retired = usage(client, target, idle=True)['nodeUsage']
+                require(not retired['unavailable'] and int(retired['counters']['stream_owners']) == 0
+                        and int(retired['streamQuarantinedConnections']) == 0, 'managed-heap-lower-memory-retirement')
+                memory_refusal = {'requestedBytes': limit, 'deploymentBytes': target['budget']['memoryBytes'],
+                                  'error': response['error']['code'], 'consumption': spent, 'peerContacts': 0,
+                                  'streamOwnersAfter': 0, 'quarantinedAfter': 0}
+                if secondary is not None:
+                    secondary.run(peers, 'after-original-heap-refusal', 'fresh')
             if secondary is not None and label == 'context':
                 secondary.run(peers, 'after-original-callback', 'parallel')
                 secondary.run(peers, 'trap-before-fresh-mail', 'trap')
@@ -332,12 +356,13 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
-    result = {'component': component['sha256'], 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
+    result = {'component': component['sha256'], 'componentBytes': component['bytes'], 'publication': publication,
+              'preparation': preparation, 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
               'revokedGrant': 'permission-denied', 'cleanShutdown': True}
     if foreign is not None:
         result['foreignRecovery'] = foreign
     if managed:
-        result.update(missingActivationGrant='permission-denied', runtimeProfile=MANAGED_SOCKET_PROFILE,
+        result.update(missingActivationGrant='permission-denied', memoryRefusal=memory_refusal, runtimeProfile=MANAGED_SOCKET_PROFILE,
                       surface=sorted(declarations))
     return result
 

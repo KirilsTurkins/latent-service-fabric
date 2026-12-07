@@ -361,6 +361,20 @@ class CThreadMinimal(unittest.TestCase):
   for altered in (raw+b'\n',raw.replace(b'requested_offset > 0 &&\n',b'requested_offset >= 0 &&\n'),raw.replace(b'actual_offset < (uint64_t)partial_length',b'actual_offset <= (uint64_t)partial_length')):
    with self.assertRaisesRegex(AssertionError,'libfetch-host-boundary-exact-source'):
     before_unsolicited_partial(altered)
+ def test_mailbox_variant_preserves_the_original_application_outside_its_two_optional_blocks(self):
+  import hashlib
+  import re
+  raw = (ROOT / (original.FIXTURE + 'main.c')).read_bytes()
+  self.assertEqual(hashlib.sha256(raw).hexdigest(), selected.MAILBOX_BASE_SHA256)
+  include = b'#if defined(QUALIFY_MAILBOX_EXCHANGE)\n#include "session.h"\n#endif\n\n'
+  self.assertEqual(raw.count(include), 1)
+  legacy, count = re.subn(rb'(?ms)^#if defined\(QUALIFY_MAILBOX_EXCHANGE\)\n.*?^#endif\n',
+                          b'', raw.replace(include, b'', 1))
+  self.assertEqual(count, 1)
+  self.assertEqual(hashlib.sha256(legacy).hexdigest(), selected.TIMED_BASE_SHA256)
+  self.assertEqual(selected.selected_source(legacy).replace(selected.FUNCTIONS, b'', 1)
+                   .replace(selected.CASES, b'', 1), legacy)
+
  def test_minimal_overlay_preserves_every_original_byte_and_full_standard_lifecycle_calls(self):
   raw=(ROOT/(original.FIXTURE+'main.c')).read_bytes();derived=selected.selected_source(raw)
   self.assertEqual(derived.replace(selected.FUNCTIONS,b'',1).replace(selected.CASES,b'',1),raw)
@@ -425,8 +439,8 @@ class CThreadMinimal(unittest.TestCase):
    capture_addendum = {
     'vendor/lsf/sdk/c-guest/src/libfetch/relative-redirect.h': 'f2aa61b40317a239e2efda0583ae6d2961bd107c77821196a7acf15a1df574bd',
     'vendor/lsf/sdk/c-guest/include/lsf/named-ipv4.h': '07e43104145651a0d871e78663c359ae0cb3e4ab75df84641d7d6721ffddeeb6',
-    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'e80efcf0a2b7f7c6a7e15ea106deb13605783a81b7167456742a563fa13da5f1',
-    'vendor/lsf/sdk/c-guest/src/standard-streams.c': '173f928e5e1965412041919f891142d70dd3fc4aa68c1ca9e3b2fecabadd5889',
+    'vendor/lsf/sdk/c-guest/include/lsf/standard-streams.h': 'de4a9243acd604d54434b0228416f598c523edd91d5ad49544ab5a12026da854',
+    'vendor/lsf/sdk/c-guest/src/standard-streams.c': 'bc3e6e36451a2b4b1bda20ab89d5b5b6905ca1be78c8acfb4d9204ce08cab2e1',
     'vendor/lsf/sdk/c-guest/src/standard-stream-poll.h': '96bb8a5b61677179cc31da9491d17797435416b8b45d1b12f791d1f584fc9814',
     'vendor/lsf/sdk/c-guest/src/standard-resolver.c': '5bae8094130deb54f6a4bbb97db2b57e3faff3940544cd59e74cf7a7eec90faf',
     'vendor/lsf/sdk/c-guest/runtime/timed-symbols.rsp': '69c7c419534b95f697f185acf531bdd3dde31b506af5e5cc6ba1f2f789a63214',

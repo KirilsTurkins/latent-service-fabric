@@ -17,6 +17,85 @@ FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.j
 
 
 class DrainAuditCursor(unittest.TestCase):
+    def test_dense_frozen_journal_has_its_own_shared_read_only_allowance(self):
+        from tools.installed_smtp_rotation import original_stream_operations
+        from tools.phase2_operator_process import Client
+        from tools.rust_capsule_node import MAX_CALLS, RecordingClient, TenantJournalReader
+
+        count = MAX_CALLS + 2
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            client = RecordingClient("unused", root, None, 100, evidence=root / "controls")
+            client.node, client.config = object(), root / "operator.json"
+            reader = TenantJournalReader(client, root / "journal", count)
+            self.assertIs(reader.node, client.node)
+            self.assertEqual((reader.config, reader.deadline), (client.config, client.deadline))
+
+            def respond(owner, *args, **kwargs):
+                owner.calls += 1
+                last = owner.calls == count
+                coverage = {"epoch": "same-install", "unknownOutcomes": "0", "retainedFloor": "1", "highWatermark": str(count),
+                            "scanned": "1", "stop": "AUDIT_PAGE_STOP_END" if last else "AUDIT_PAGE_STOP_BYTE_LIMIT"}
+                return {"category": "success", "data": {"coverage": coverage, "records": [],
+                        "page": {"nextPageToken": None if last else str(owner.calls)}}}
+
+            with patch.object(Client, "call", respond):
+                for args in (("deployment", "delete"), ("audit", "query", "--scope", "node", "--page-size", "1"),
+                             ("audit", "query", "--scope", "tenant", "--page-size", "1", "--scope", "node")):
+                    with self.assertRaisesRegex(WorkflowError, "stream-journal-read-only-query"):
+                        reader.call(*args)
+                journal = original_stream_operations(reader, "guest", 1, 2, record_limit=count)
+                self.assertEqual(journal["coverage"]["pages"], count)
+                self.assertEqual(reader.control_attempts, count)
+                self.assertEqual(client.control_attempts, 0)
+                self.assertEqual(client.maximum_calls, MAX_CALLS)
+                self.assertLess(reader.retained, 4 * 1024 * 1024)
+                query = ("audit", "query", "--scope", "tenant", "--page-size", "1")
+                reader.call(*query)
+                with self.assertRaisesRegex(WorkflowError, "authoring-control-count"):
+                    reader.call(*query)
+                self.assertEqual(reader.control_attempts, count + 1)
+
+    def test_filtered_drain_continuations_preserve_the_original_read_past_the_control_allowance(self):
+        from tools import stream_reachability_drain as drain
+        from tools.phase2_operator_process import Client
+        from tools.rust_capsule_node import MAX_CALLS, RecordingClient, TenantJournalReader
+
+        count = MAX_CALLS + 2
+        process = SimpleNamespace(authoring_activation='held')
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            client = RecordingClient('unused', root, None, float('inf'), evidence=root / 'controls')
+            client.node, client.config = object(), root / 'operator.json'
+            reader = TenantJournalReader(client, root / 'pages', count)
+
+            def page(owner, *args, **kwargs):
+                owner.calls += 1
+                last = owner.calls == count
+                expected = ('audit', 'query', '--scope', 'tenant', '--page-size', '128', '--from-unix-millis', '900')
+                self.assertEqual(args, expected if owner.calls == 1 else (*expected, '--page-token', str(owner.calls - 1)))
+                records = []
+                if owner.calls == 1:
+                    records.append({'sequence': '1', 'acceptedAtUnixMillis': '900',
+                                    'data': {'attempt': {'identities': {'capability': identity}}}})
+                if last:
+                    records.append({'sequence': str(count), 'data': {'outcome': {'identities': {'capability': identity},
+                                    'attemptSequence': '1', 'result': 'AUDIT_OPERATION_RESULT_UNKNOWN',
+                                    'reason': 'mutation-uncertain'}}})
+                return {'category': 'success', 'data': {'records': records,
+                        'coverage': {'epoch': 'same-install', 'retainedFloor': '1', 'highWatermark': str(count),
+                                     'scanned': '1', 'stop': 'AUDIT_PAGE_STOP_END' if last else 'AUDIT_PAGE_STOP_BYTE_LIMIT'},
+                        'page': {'nextPageToken': None if last else str(owner.calls)}}}
+
+            with patch.object(Client, 'call', page):
+                first = drain.start_journal(reader, '900')
+                self.assertEqual(drain.read_journal(reader, process, count, float('inf'), first_page=first),
+                                 ([('1', '900')], [('1', 'AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain')]))
+            self.assertEqual(reader.control_attempts, count)
+            self.assertEqual(client.control_attempts, 0)
+            self.assertLess(reader.retained, 4 * 1024 * 1024)
+
     def test_large_audit_pages_are_returned_intact_while_only_their_receipts_accumulate(self):
         from tools.build_snapshot import canonical, digest
         from tools.phase2_operator_process import Client
@@ -26,36 +105,43 @@ class DrainAuditCursor(unittest.TestCase):
         identity = {'rootActivation': 'original', 'operation': 'read', 'publication': 'sha256:' + 'a' * 64}
         records = [{'sequence': str(i + 1), 'data': {'attempt': {'identities': {'capability': identity}}}}
                    for i in range(128)]
-        coverage = {'epoch': 'tenant-epoch', 'highWatermark': '256', 'retainedFloor': '1', 'scanned': '128',
-                    'stop': 'AUDIT_PAGE_STOP_RECORD_LIMIT'}
-        reply = {'category': 'success', 'data': {'records': records, 'coverage': coverage,
-                                                'page': {'nextPageToken': 'next'}}}
-        full_size = len(json.dumps(reply).encode())
-        calls = 4 * 1024 * 1024 // full_size + 1
-        self.assertLess(calls, MAX_CALLS - 2)
+        from tools.qualify_java_standard_socket import AuditPageRecordingClient
 
-        def respond(client, *args, **kwargs):
-            client.calls += 1
-            return reply
+        for client_type, schema in (
+            (ReachabilityClient, 'latent.stream-reachability.audit-page.v1'),
+            (AuditPageRecordingClient, 'latent.authoring-control.audit-page.v1'),
+        ):
+            with self.subTest(schema=schema):
+                coverage = {'epoch': 'tenant-epoch', 'highWatermark': '256', 'retainedFloor': '1', 'scanned': '128',
+                            'stop': 'AUDIT_PAGE_STOP_RECORD_LIMIT'}
+                reply = {'category': 'success', 'data': {'records': records, 'coverage': coverage,
+                                                        'page': {'nextPageToken': 'next'}}}
+                full_size = len(json.dumps(reply).encode())
+                calls = 4 * 1024 * 1024 // full_size + 1
+                self.assertLess(calls, MAX_CALLS - 2)
 
-        with TemporaryDirectory() as tmp, patch.object(Client, 'call', respond):
-            root = Path(tmp)
-            client = ReachabilityClient('unused', root, None, float('inf'), evidence=root / 'evidence')
-            for _ in range(calls):
-                self.assertIs(client.call('audit', 'query', '--scope', 'tenant', '--page-size', '128'), reply)
-            self.assertGreater(calls * full_size, 4 * 1024 * 1024)
-            self.assertLess(client.retained, 256 * 1024)
-            retained = json.loads((client.evidence / f'{calls:03}.json').read_bytes())
-            self.assertEqual(retained, {'schemaVersion': 'latent.stream-reachability.audit-page.v1',
-                'responseDigest': digest(canonical(reply)), 'coverage': coverage,
-                'returnedRecords': len(records), 'hasNextPage': True})
-            self.assertEqual(client.calls, client.control_attempts)
+                def respond(client, *args, **kwargs):
+                    client.calls += 1
+                    return reply
 
-            for args, category, codes in ((('capability', 'list'), 'success', (0,)),
-                                          (('audit', 'query', '--scope', 'tenant'), 'platform-failure', (4,))):
-                reply = {'category': category, 'data': {}}
-                self.assertIs(client.call(*args, codes=codes), reply)
-                self.assertEqual(json.loads((client.evidence / f'{client.calls:03}.json').read_bytes()), reply)
+                with TemporaryDirectory() as tmp, patch.object(Client, 'call', respond):
+                    root = Path(tmp)
+                    client = client_type('unused', root, None, float('inf'), evidence=root / 'evidence')
+                    for _ in range(calls):
+                        self.assertIs(client.call('audit', 'query', '--scope', 'tenant', '--page-size', '128'), reply)
+                    self.assertGreater(calls * full_size, 4 * 1024 * 1024)
+                    self.assertLess(client.retained, 256 * 1024)
+                    retained = json.loads((client.evidence / f'{calls:03}.json').read_bytes())
+                    self.assertEqual(retained, {'schemaVersion': schema,
+                        'responseDigest': digest(canonical(reply)), 'coverage': coverage,
+                        'returnedRecords': len(records), 'hasNextPage': True})
+                    self.assertEqual(client.calls, client.control_attempts)
+
+                    for args, category, codes in ((('capability', 'list'), 'success', (0,)),
+                                                  (('audit', 'query', '--scope', 'tenant'), 'platform-failure', (4,))):
+                        reply = {'category': category, 'data': {}}
+                        self.assertIs(client.call(*args, codes=codes), reply)
+                        self.assertEqual(json.loads((client.evidence / f'{client.calls:03}.json').read_bytes()), reply)
 
     def test_freezes_the_held_call_before_following_its_original_audit_cursor(self):
         from tools import stream_reachability_drain as drain
@@ -87,7 +173,7 @@ class DrainAuditCursor(unittest.TestCase):
             return {'data': first}
 
         client = SimpleNamespace(call=before_signal)
-        snapshot, observed = drain.snapshot_pending_stream(client, {'name': 'guest'}, process, float('inf'))
+        snapshot, observed = drain.snapshot_pending_stream(client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
         self.assertEqual(observed, usage)
         self.assertEqual(len(calls), 1)
 
@@ -211,6 +297,21 @@ class ArchiveMetadata:
 
 
 class StreamOperatorNode(unittest.TestCase):
+    def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
+        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
+
+        counters = dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1")
+        usage = {"unavailable": [], "counters": counters, "streamWaitingReads": "1",
+                 "streamQuarantinedConnections": "0"}
+        self.assertTrue(stream_state(usage, 1))
+        counters["io_staged_bytes"] = "0"
+        self.assertFalse(stream_state(usage, 1))
+        counters.update(dict.fromkeys(counters, "0"))
+        usage["streamWaitingReads"] = "0"
+        self.assertTrue(stream_state(usage, 0))
+        counters["broker_buffer_bytes"] = "32"
+        self.assertFalse(stream_state(usage, 0))
+
     def test_authentic_frontend_receipt_and_fixed_origin_do_not_relabel_process_double_as_node(self):
         record = products.manifest(FIXTURE.read_bytes())
         self.assertEqual(record['sourceCommit'], products.SOURCE)

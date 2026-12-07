@@ -200,6 +200,33 @@ as unsupported. The signed programme exercised sixteen calls with twenty-one
 primary requests, one POST mutation and zero alternate-origin contacts.
 [Signed redirect and accounting results](../testing/evidence/c-libfetch-relative-redirect-2026-12-04.json)
 
+The typed profile accepts credentials from the configured provider. A URL user
+or password, a netrc descriptor or an application authentication callback yields
+`FETCH_PROTO` and `ENOTSUP` before dispatch. The signed client sent an ordinary
+eight-byte `fetchReqHTTP` POST with its media type, one Content-Length and
+the provider's Authorization header. The peer committed the body once. Libfetch
+reported the 307 redirect to the application and a subsequent GET succeeded.
+[Signed requests and owner measurements](../testing/evidence/c-libfetch-protected-request-framing-2026-12-06.json)
+
+Two ordinary `fetchGet` calls can keep separate response streams open in one
+invocation. Each needs its own outbound request grant. The caller can read the
+second binary body first, then read or close the first `FILE *`. With one
+request available, the second open reports `FETCH_MEMORY` and `ENOMEM`, and
+the first stream stays readable. Two held bodies used 41,116 broker buffer
+bytes in the signed fixture, compared with 20,558 for one held body.
+[Signed simultaneous response measurements](../testing/evidence/c-libfetch-concurrent-response-owners-2026-12-07.json)
+
+Two tenants can use the same compiled libfetch component on one execution
+cell. Each needs its own publication, runtime grants and typed HTTP provider
+binding. The two providers in the signed run used separate credential files
+and HTTP origins. After one tenant abandoned a response, the other read its
+own two-byte binary payload. A 2 MiB activation failed before contact, and
+the other tenant then read its own payload under its original 32 MiB limit.
+Both installations passed ten invocations. Each peer accepted only its tenant's
+requests, and every invocation finished with zero measured physical owners
+and active provider counters.
+[Signed two-tenant results](../testing/evidence/c-libfetch-two-tenant-bodies-2026-12-07.json)
+
 `fetchTimeout` selects a request timeout in whole seconds. A timeout after
 the peer received the request and before response headers arrived returned
 `FETCH_UNKNOWN` and `EIO`. The client made one request and the provider
@@ -323,6 +350,44 @@ once after resumption. When it rejected the redelivery, `curl_easy_pause`
 returned `CURLE_WRITE_ERROR`. The progress callback then requested cancellation
 and `curl_easy_perform` returned `CURLE_ABORTED_BY_CALLBACK`.
 [Signed and native callback results](../testing/evidence/c-libcurl-response-callbacks-2026-12-06.json)
+
+### Request body copies and the activation memory limit
+
+Libcurl's `CURLOPT_POSTFIELDS` borrows the caller's buffer until the transfer
+finishes or the application replaces it. `CURLOPT_COPYPOSTFIELDS` allocates
+its own copy when the option is set. Both buffers draw on the activation's
+memory budget before any request reaches the peer.
+
+With a 32 MiB activation limit, libcurl copied a 4 MiB buffer and accepted an
+8 MiB borrowed buffer. Replacing either with a four-byte copied POST body sent
+one request and returned HTTP 201. Copying that same 8 MiB buffer exhausted the
+activation's memory budget before dispatch. The caller received
+`resource-exhausted` for `memory-bytes` and the peer received zero requests.
+A fresh activation then sent the four-byte body successfully.
+
+On stock Linux with a 32 MiB data limit, the 8 MiB copy succeeded. The 18 MiB
+copy returned `CURLE_OUT_OF_MEMORY`, and the same handle then sent a small POST.
+On the signed node the 18 MiB case reached the activation memory limit before
+dispatch. After each of the 8 MiB and 18 MiB copy failures, an independently
+signed pthread application acquired the same single cell and returned its
+initial counter. Both calls left zero queued activations and stream owners.
+[Stock and signed memory measurements](../testing/evidence/c-libcurl-copy-memory-limits-2026-12-06.json)
+
+### Returning with an accepted HTTP worker
+
+An activation that returns from its C export drains pthreads it already
+accepted. A worker can finish its pending HTTP call, run its write callback
+with the original userdata and release its easy handle. Place that state
+in storage that outlives the returning C frame. A new pthread requested
+during drain receives `EAGAIN`.
+
+Two signed nodes ran the same libcurl worker with three caller lifetimes.
+The caller that joined the worker allowed a nested pthread to run. When the
+caller returned an application success or error immediately, the accepted
+worker still read all four response bytes, closed the connection and updated
+the original result before delivery. The subsequent independent tenant
+received its own initial state on the same cell.
+[Signed root outcomes and stock pthread comparison](../testing/evidence/c-libcurl-pending-root-drain-2026-12-06.json)
 
 ## 2. Build and package the project
 

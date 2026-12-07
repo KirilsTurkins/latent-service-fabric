@@ -101,6 +101,14 @@ mod tests {
     use latent_executor::GuestOutcome;
 
     fn mapped(trap_code: &str, metadata: Metadata) -> latent_core::PlatformError {
+        mapped_diagnostic(trap_code, metadata, None)
+    }
+
+    fn mapped_diagnostic(
+        trap_code: &str,
+        metadata: Metadata,
+        diagnostic: Option<latent_core::diagnostic::ActivationDiagnostic>,
+    ) -> latent_core::PlatformError {
         let consumption = BudgetConsumption {
             cpu_fuel: 17,
             peak_memory_bytes: 23,
@@ -114,7 +122,7 @@ mod tests {
                     message: "guest execution failed".into(),
                     guest_backtrace: vec!["private-backtrace".into()],
                     metadata,
-                    diagnostic: None,
+                    diagnostic,
                 },
                 consumption: consumption.clone(),
             }),
@@ -139,6 +147,19 @@ mod tests {
         assert_eq!(error.details[0].fields["cell_id"], "cell-test");
         assert!(!format!("{error:?}").contains("private"));
         error
+    }
+
+    #[test]
+    fn runtime_refusal_keeps_original_owner_counts_through_guest_trap_mapping() {
+        use latent_core::diagnostic::ActivationDiagnostic;
+
+        let original = ActivationDiagnostic::runtime_owners_at_refusal([1, 0, 0, 1, 0, 0, 1]);
+        let error = mapped_diagnostic(
+            "runtime-lifecycle-unproven",
+            Metadata::new(),
+            Some(original.clone()),
+        );
+        assert_eq!(ActivationDiagnostic::from_error(&error), Some(original));
     }
 
     #[test]

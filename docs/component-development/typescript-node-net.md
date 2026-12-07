@@ -57,6 +57,23 @@ on the rebuilt component covered the published client, paused delivery,
 cancellation and post-root cleanup.
 [Socket results and per-invocation resource use](../testing/evidence/typescript-socket-connect-admission-2026-11-24.json)
 
+A socket can pipe incoming bytes into a writable stream. `socket.pipe(target)`
+returns the target and ends it at socket EOF. With `{end: false}` the caller
+ends the target. A write that returns false pauses the socket until every
+backpressured target drains. `socket.unpipe(target)` detaches one registration,
+and `socket.unpipe()` detaches all current targets. Each activation can accept
+16 pipe registrations, including registrations that a user-supplied writable
+has already removed.
+
+The signed pipe fixture sent two bytes through a Transform with a one-byte
+high-water mark. The peer received one acknowledgement after the socket paused.
+A second case detached a PassThrough after its first byte and kept the primary
+target open after EOF. The two cases used about 1.44 and 1.45 billion fuel
+under a two-billion request. The same signed component exhausted a one-billion
+request and released its owners before both successful calls. The original
+sixteen socket cases retain their one-billion limit.
+[Stock and signed pipe results](../testing/evidence/typescript-socket-pipes-2026-12-06.json)
+
 The source implementation supports `Socket`, `connect`/`createConnection`,
 connection and data events, copied Buffer chunks, pause/resume, serialized
 writes, backpressure, writable readiness after zero progress, timeout events,
@@ -388,6 +405,14 @@ histories. That original six-case programme does not qualify automatic close dra
 npm clients, full Node stream compatibility, a minimum profile, whole #745 AC7,
 whole cost, the production kernel provider or production enablement.
 
+The installed `is-port-reachable` client held its original permitted read
+while the operator changed credentials. That read committed once. A subsequent
+read was interrupted by a provider drain, and the same publication succeeded
+after restart. Two signed runs used 39 and 607 tenant journal pages respectively.
+Both retained zero stream owners after retirement. The parked-memory workload
+ran on its own installation with the same guest, node and journal limits.
+[Original call, restart and audit observations](../testing/evidence/typescript-signed-handoff-and-dense-drain-2026-12-07.json)
+
 ## Run the signed reachability example on a standalone node
 
 The `stream-reachability` template calls the published `is-port-reachable@4.0.0`
@@ -470,3 +495,5 @@ records the selected npm source, signed publication and native executable
 digests. The granted peer received one connection. The alternate peer and
 the revoked destination received zero. The node reported zero outstanding
 stream owners and zero quarantined connections before deployment cleanup.
+
+The same drain programme measures the installed node before its first guest call, after warm-up, during a pending socket read and after returning peer EOF. The read stays pending across both authenticated provider samples around the OS measurement. On two installations it held two I/O buffers, 32,768 staged bytes, 6,144 bytes of I/O metadata and 16,512 broker-buffer bytes. Those live charges returned to zero after the same call completed. The guest's invocation peak was 14,541,258 bytes. The separately recorded process RSS, proportional set size and private pages include the entire node. Resolving the SpiderMonkey allocator, garbage collector and individual native allocations still requires engine measurements. [Two installed-node measurements and original build identities](../testing/evidence/typescript-signed-parked-socket-memory-2026-12-07.json)

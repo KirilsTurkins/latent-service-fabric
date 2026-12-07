@@ -17,6 +17,8 @@
           "sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c",
           "tools/c_guest/standard_facilities.py",
           "tools/c_libfetch_redirect_qualification.py",
+          "tools/c_http_body_tenants.py",
+          "tools/c_libcurl_tenant_recovery.py",
           "tools/c_libfetch_stat_control.py",
           "tools/tests/test_c_libfetch_redirect.py",
           "tools/tests/fixtures/c-libfetch-redirect/**",
@@ -33,7 +35,7 @@
   "requiredJobs": [
     "signed-redirect"
   ],
-  "reviewReason": "Verify one independently authorized libfetch redirect with signed components, finite per-call budgets and fixed peer evidence.",
+  "reviewReason": "Run typed C response-body recovery with two separately admitted tenants and retain their signed observations in the existing job.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-libfetch-relative-redirect.yml"
 }

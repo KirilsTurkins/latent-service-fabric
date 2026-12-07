@@ -32,6 +32,9 @@
           "crates/latent-wasmtime/examples/typescript_runtime_probe/**",
           "tools/typescript_guest/**",
           "tools/qualify_typescript_nodemailer_streams.py",
+          "tools/qualify_typescript_socket_pipes.py",
+          "tools/qualify_stream_reachability.py",
+          "tools/stream_reachability_*.py",
           "tools/fixtures/typescript-nodemailer-mime/**",
           "tools/typescript_capsule.py",
           "tools/typescript*dependencies.py",
@@ -180,6 +183,9 @@
           "crates/latent-wasmtime/examples/typescript_runtime_probe/**",
           "tools/typescript_guest/**",
           "tools/qualify_typescript_nodemailer_streams.py",
+          "tools/qualify_typescript_socket_pipes.py",
+          "tools/qualify_stream_reachability.py",
+          "tools/stream_reachability_*.py",
           "tools/fixtures/typescript-nodemailer-mime/**",
           "tools/typescript_capsule.py",
           "tools/typescript*dependencies.py",
@@ -386,7 +392,7 @@
     "source-splicer",
     "standard-clocks"
   ],
-  "reviewReason": "Run the released Nodemailer byte encoders in the signed runtime job using the existing native executable, engine and compiler inputs.",
+  "reviewReason": "Use the same socket qualification source paths for pull requests and development pushes.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }

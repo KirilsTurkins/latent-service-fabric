@@ -202,7 +202,7 @@ class ManagedWorkContractTests(unittest.TestCase):
             value['generatedHelperCount'] = 118
             value['unchangedOriginalMethods'] = 44698
             value['finiteWaitObservation'] = task_wait.FINITE_OBSERVATION
-            value['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.MONITOR_WAIT_EXPECTED)
+            value['aggregateTaskWait'] = copy.deepcopy(aggregate_task_wait.TIMED_EVENT_EXPECTED)
             value['outputDigest'] = digest(b'explicit-managed-tool-control')
             write_json(arguments[-1], value)
         control.run_tool = run

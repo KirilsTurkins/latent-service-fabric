@@ -1,0 +1,611 @@
+{
+  "observedOn": "2026-12-06",
+  "sourceCommit": "b99298c7263151444f276fea156d31c3411635c2",
+  "sources": {
+    "tools/fixtures/java-angus-socket/CapturedMailBuffer.java": {
+      "sha256": "sha256:239e73db39dfc7d000c594c09860262f3c3cdf169f6378bd15f52a8064a1e275",
+      "bytes": 3603
+    },
+    "tools/fixtures/java-angus-socket/SocketSchedulerCost.java": {
+      "sha256": "sha256:5e8a832788c7b3ff583b0e0f39f4fd2c9aa5aac7e1a7d8391c39f263284c39ab",
+      "bytes": 1786
+    },
+    "tools/java_standard_socket_fixture.py": {
+      "sha256": "sha256:3322365912865b6210e3c5019b45bec2fc8fc03c31968d33dea10afa1b8ff40b",
+      "bytes": 10808
+    },
+    "tools/java_angus_socket_reference.py": {
+      "sha256": "sha256:178e51f5b6dce49ae2454558531bbbeac5cacc9787eaae8fc3b66ea76e22e6e8",
+      "bytes": 3086
+    },
+    "tools/qualify_java_standard_socket.py": {
+      "sha256": "sha256:173b36388b51dcf06500435b956bceee9777a5801012763b2bbb8924e532806d",
+      "bytes": 31091
+    }
+  },
+  "normalEntryPoint": "tools/qualify_java_standard_socket.py",
+  "jdk": {
+    "version": "25.0.5.1",
+    "java": {
+      "sha256": "sha256:119be7dc09c11c805f4face21d268d4b05f807a56d5c6fca1956fc35f6d2c35b",
+      "bytes": 16264
+    }
+  },
+  "libraries": {
+    "jakarta.activation:jakarta.activation-api:2.1.4": {
+      "digest": "sha256:c9db52100ce6c8aac95cc39075f95720d2e561b11f8051b81c121ad4effd7004",
+      "size": 67380
+    },
+    "jakarta.mail:jakarta.mail-api:2.1.5": {
+      "digest": "sha256:aa493753acb7a8c45ba8f4c9cf1230a74e20237056dd5b5c8bc86c583e8cfa0e",
+      "size": 237267
+    },
+    "org.eclipse.angus:angus-activation:2.0.3": {
+      "digest": "sha256:a6bd35c538cf90fff941ad6258c40c08fca0b5c9c3f536c657114f27ce0527a7",
+      "size": 26729
+    },
+    "org.eclipse.angus:angus-mail:2.0.5": {
+      "digest": "sha256:b4d8c30d35f455def6c7a05fe595a1e62ea2b80cac3efec1e9ccf4118b23168a",
+      "size": 501288
+    }
+  },
+  "build": {
+    "component": "sha256:a2c0e61a397505d404c76838f315633e2c8f3544a08f461cc6ffaafb3210d56e",
+    "bytes": 15638350,
+    "parameters": {
+      "compiler": "teavm-c",
+      "entryPoint": "dev.latent.app.Capsule",
+      "target": "wasm32-wasip1",
+      "bindings": "lsf-java-wit-v1",
+      "optimization": "O2",
+      "javaHeapBytes": 4194304
+    },
+    "observation": {
+      "sha256": "sha256:759266c72582b7aa79e17fe99e320cdf9655cd1d6a1a195f7e5f40a341231ed2",
+      "bytes": 4135
+    }
+  },
+  "native": {
+    "latent": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+    "latentd": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+    "capsule_authoring": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461"
+  },
+  "socketProfile": {
+    "profile": "java-net-socket-tcp-v1",
+    "transport": "tcp",
+    "interface": "latent:network/streams@0.1.0",
+    "maximumTransferBytes": 16384,
+    "simultaneousOperationsPerSocket": 2,
+    "operationsPerDirection": 1,
+    "implicitGrant": false,
+    "stringHostConstructor": "publication-scoped-endpoint",
+    "resolvedSocketAddress": "numeric-ipv4",
+    "sourceDigest": "sha256:b619c38dda3241a66c84ee9108f676cc59891a2d795801791b34017d85aca072",
+    "substitutionDigest": "sha256:4c242dece86ed068de595d0b98b5bd69e8f64c385136e46b25fb0a5de057bd9d"
+  },
+  "workloads": {
+    "numeric": {
+      "component": "sha256:1e7d6f31b217b50daf7ce91452b6433285d64198cf28d771bd2f5121174c6add",
+      "primaryCases": 20,
+      "foreignCases": 0,
+      "permittedContacts": 11,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "hostname": {
+      "component": "sha256:737781aeea46224f982552a7e2a71a82be92b08a32bbd820690fddc4d92f4800",
+      "primaryCases": 12,
+      "foreignCases": 0,
+      "permittedContacts": 5,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "mail": {
+      "component": "sha256:a2c0e61a397505d404c76838f315633e2c8f3544a08f461cc6ffaafb3210d56e",
+      "primaryCases": 13,
+      "foreignCases": 4,
+      "permittedContacts": 8,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    },
+    "mail-pressure": {
+      "component": "sha256:a2c0e61a397505d404c76838f315633e2c8f3544a08f461cc6ffaafb3210d56e",
+      "primaryCases": 4,
+      "foreignCases": 3,
+      "permittedContacts": 2,
+      "alternateContacts": 0,
+      "cleanShutdown": true
+    }
+  },
+  "reference": {
+    "value": "queued-live/retired-cleared/262144/33423360",
+    "events": [
+      "connected",
+      "duplex-writer-46",
+      "duplex-reply-47",
+      "duplex-peer-eof"
+    ]
+  },
+  "signed": {
+    "case": "mail-cost-gc-scheduled",
+    "result": [
+      {
+        "ok": "queued-live/retired-cleared/262144/33423360"
+      }
+    ],
+    "exitCode": 0,
+    "consumption": {
+      "blobReadBytes": "0",
+      "blobWriteBytes": "0",
+      "childCalls": 0,
+      "cpuFuel": "84493644",
+      "effectCount": 0,
+      "logBytes": "0",
+      "outboundRequests": 1,
+      "peakMemoryBytes": "14776854",
+      "stateReadBytes": "0",
+      "stateWriteBytes": "0",
+      "wallTimeMicros": "5900575"
+    },
+    "peerEvents": [
+      "connected",
+      "duplex-writer-46",
+      "duplex-reply-47",
+      "duplex-peer-eof"
+    ],
+    "alternateContacts": 0,
+    "idleCounters": {
+      "broker_sessions": "0",
+      "broker_handles": "0",
+      "broker_calls": "0",
+      "broker_results": "0",
+      "broker_buffer_bytes": "0",
+      "pool_active_connections": "0",
+      "pool_connecting_connections": "0",
+      "pool_pending_requests": "0",
+      "pool_running_requests": "0",
+      "pool_workers": "0",
+      "pool_cleanup_jobs": "0",
+      "io_calls": "0",
+      "io_occupied_running_slots": "0",
+      "io_queued_calls": "0",
+      "io_staged_bytes": "0",
+      "io_result_bytes": "0",
+      "io_buffers": "0",
+      "io_streams": "0"
+    },
+    "streamQuarantinedConnections": "0",
+    "unknownAuditOutcomes": "0",
+    "cost": {
+      "retainedApplicationBytes": 262144,
+      "clientElapsedNanos": 5914409506,
+      "before": {
+        "rssBytes": 1111093248,
+        "highWaterRssBytes": 1963118592,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      },
+      "after": {
+        "rssBytes": 1111252992,
+        "highWaterRssBytes": 1963118592,
+        "threads": 8,
+        "handles": 26,
+        "tcpConnections": 0,
+        "processes": 1
+      }
+    },
+    "committedStreamOperations": [
+      "connect",
+      "write",
+      "read",
+      "close"
+    ],
+    "streamAuditCoverage": {
+      "pages": 43,
+      "scanned": 834,
+      "retainedFloor": 1,
+      "highWatermark": 834,
+      "recordLimit": 4096
+    },
+    "pendingRead": {
+      "waitingReads": 1,
+      "connections": 1,
+      "nodeProcessTree": {
+        "rssBytes": 1116872704,
+        "highWaterRssBytes": 1963118592,
+        "threads": 8,
+        "handles": 28,
+        "tcpConnections": 2,
+        "processes": 1
+      }
+    }
+  },
+  "observations": "Two weak-reference witnesses cleared after independent collections. The queued application retained its 262144-byte capture and verified all bytes after a parked read. The capture cleared after task completion and executor shutdown. Process RSS and activation memory use different meters.",
+  "auditPageQualification": {
+    "sourceCommit": "b870c9e2ee68a3be1c23cdc084b5964c9f8fa3b7",
+    "nativeSources": {
+      "git": "b2d3a571137e3c7750f502b6a63d326cc3117a90",
+      "tree": "d58cff5ecc2bd9cbbcc1d6142234f6b8f86f9607"
+    },
+    "installations": [
+      {
+        "profile": "numeric",
+        "primaryCases": 20,
+        "foreignRecoveryCases": 0,
+        "permittedContacts": 11,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:b24e07d04fb7fa553093b8e0e31cb8bd6328b3aeee9ff1edc3169317d72ebd1b",
+          "bytes": 18815
+        },
+        "completeAuditQueries": []
+      },
+      {
+        "profile": "named",
+        "primaryCases": 12,
+        "foreignRecoveryCases": 0,
+        "permittedContacts": 5,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:77e97b0cbd8598d1a7c15e640e02eb3b6060959bfdda3a648a7bb43a9bccf42d",
+          "bytes": 12439
+        },
+        "completeAuditQueries": [
+          {
+            "case": "address-untimed",
+            "coverage": {
+              "pages": 4,
+              "scanned": 124,
+              "retainedFloor": 1,
+              "highWatermark": 124,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-timed",
+            "coverage": {
+              "pages": 4,
+              "scanned": 168,
+              "retainedFloor": 1,
+              "highWatermark": 168,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-scoped",
+            "coverage": {
+              "pages": 4,
+              "scanned": 208,
+              "retainedFloor": 1,
+              "highWatermark": 208,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-alias",
+            "coverage": {
+              "pages": 1,
+              "scanned": 220,
+              "retainedFloor": 1,
+              "highWatermark": 220,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "address-unresolved",
+            "coverage": {
+              "pages": 1,
+              "scanned": 230,
+              "retainedFloor": 1,
+              "highWatermark": 230,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          }
+        ]
+      },
+      {
+        "profile": "mail",
+        "primaryCases": 13,
+        "foreignRecoveryCases": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:bec775974115a172dadf67921ac69deb4563b45213cb76b7dd7ef1ae597635fb",
+          "bytes": 22150
+        },
+        "completeAuditQueries": [
+          {
+            "case": "mail-missing",
+            "coverage": {
+              "pages": 1,
+              "scanned": 18,
+              "retainedFloor": 1,
+              "highWatermark": 18,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-local-first",
+            "coverage": {
+              "pages": 6,
+              "scanned": 84,
+              "retainedFloor": 1,
+              "highWatermark": 84,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-local-repeat",
+            "coverage": {
+              "pages": 6,
+              "scanned": 147,
+              "retainedFloor": 1,
+              "highWatermark": 147,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-direct",
+            "coverage": {
+              "pages": 7,
+              "scanned": 228,
+              "retainedFloor": 1,
+              "highWatermark": 228,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-scheduled",
+            "coverage": {
+              "pages": 7,
+              "scanned": 308,
+              "retainedFloor": 1,
+              "highWatermark": 308,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-cost-gc-scheduled",
+            "coverage": {
+              "pages": 35,
+              "scanned": 725,
+              "retainedFloor": 1,
+              "highWatermark": 725,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-echo",
+            "coverage": {
+              "pages": 3,
+              "scanned": 753,
+              "retainedFloor": 1,
+              "highWatermark": 753,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-denied",
+            "coverage": {
+              "pages": 1,
+              "scanned": 765,
+              "retainedFloor": 1,
+              "highWatermark": 765,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-lost",
+            "coverage": {
+              "pages": 3,
+              "scanned": 793,
+              "retainedFloor": 1,
+              "highWatermark": 793,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-write-budget",
+            "coverage": {
+              "pages": 3,
+              "scanned": 823,
+              "retainedFloor": 1,
+              "highWatermark": 823,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-read-close",
+            "coverage": {
+              "pages": 4,
+              "scanned": 865,
+              "retainedFloor": 1,
+              "highWatermark": 865,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-fresh",
+            "coverage": {
+              "pages": 3,
+              "scanned": 897,
+              "retainedFloor": 1,
+              "highWatermark": 897,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-revoked",
+            "coverage": {
+              "pages": 1,
+              "scanned": 897,
+              "retainedFloor": 1,
+              "highWatermark": 897,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          }
+        ]
+      },
+      {
+        "profile": "mail-pressure",
+        "primaryCases": 4,
+        "foreignRecoveryCases": 3,
+        "permittedContacts": 2,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "observation": {
+          "sha256": "sha256:d6179511e7b29871832667028ab69fb2a985fd1575ebe284f12653c412107c63",
+          "bytes": 10470
+        },
+        "completeAuditQueries": [
+          {
+            "case": "mail-missing",
+            "coverage": {
+              "pages": 1,
+              "scanned": 18,
+              "retainedFloor": 1,
+              "highWatermark": 18,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "0"
+          },
+          {
+            "case": "mail-write-deadline",
+            "coverage": {
+              "pages": 6,
+              "scanned": 82,
+              "retainedFloor": 1,
+              "highWatermark": 82,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-fresh",
+            "coverage": {
+              "pages": 3,
+              "scanned": 115,
+              "retainedFloor": 1,
+              "highWatermark": 115,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          },
+          {
+            "case": "mail-revoked",
+            "coverage": {
+              "pages": 1,
+              "scanned": 115,
+              "retainedFloor": 1,
+              "highWatermark": 115,
+              "recordLimit": 4096
+            },
+            "unknownOutcomes": "1"
+          }
+        ]
+      }
+    ]
+  },
+  "dedicatedAuditObservation": {
+    "observedOn": "2026-12-07",
+    "sourceCommit": "e185173f6487fdc3869131816c83be5a69b0b509",
+    "previousHostedJob": 146307565028,
+    "previousHostedArtifact": 16017574341,
+    "previousHostedGcSnapshot": {
+      "pages": 156,
+      "scanned": 3891,
+      "retainedFloor": 1,
+      "highWatermark": 3891,
+      "recordLimit": 4096
+    },
+    "programmeDeadlineSeconds": 400,
+    "managementControlLimit": 384,
+    "auditReceiptBytesLimit": 4194304,
+    "regressionSnapshotPages": 386,
+    "signedInstallations": [
+      {
+        "nodeResult": "sha256:ee906f79c09227b840735497c230277ad011e0de1bda6d36e7054025c594f816",
+        "component": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+        "primaryCalls": 14,
+        "independentTenantCalls": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "journal": {
+          "pages": 69,
+          "maximumPages": 4097,
+          "retainedBytes": 41615,
+          "controlAttempts": 124
+        },
+        "gcCase": {
+          "result": [
+            {
+              "ok": "queued-live/retired-cleared/262144/33423360"
+            }
+          ],
+          "originalSnapshot": {
+            "pages": 22,
+            "scanned": 577,
+            "retainedFloor": 1,
+            "highWatermark": 577,
+            "recordLimit": 4096
+          },
+          "cpuFuel": "45961479"
+        }
+      },
+      {
+        "nodeResult": "sha256:73731fbdbecd5a1180582fac26aa4052977dafa33a674301e8d9f3f87444762d",
+        "component": "sha256:17f7977937a4643403f24c0f78af9dfc02067a29c935fe64018331b0aa7479c7",
+        "primaryCalls": 14,
+        "independentTenantCalls": 4,
+        "permittedContacts": 8,
+        "alternateContacts": 0,
+        "cleanShutdown": true,
+        "journal": {
+          "pages": 73,
+          "maximumPages": 4097,
+          "retainedBytes": 44031,
+          "controlAttempts": 121
+        },
+        "gcCase": {
+          "result": [
+            {
+              "ok": "queued-live/retired-cleared/262144/33423360"
+            }
+          ],
+          "originalSnapshot": {
+            "pages": 23,
+            "scanned": 625,
+            "retainedFloor": 1,
+            "highWatermark": 625,
+            "recordLimit": 4096
+          },
+          "cpuFuel": "46014774"
+        }
+      }
+    ]
+  }
+}

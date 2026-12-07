@@ -105,6 +105,17 @@ class CStreamProfile(unittest.TestCase):
             without_adapter['sdk-lock.json'] = json.dumps(lock).encode()
             c_capsule_project.validate(without_adapter)
 
+    def test_selected_threaded_libc_owns_the_termination_symbol_across_dependency_objects(self):
+        facilities = standard_facilities
+        for profile in facilities.SUPPORTED:
+            with self.subTest(profile=profile):
+                flags = facilities.compiler_defines(profile, (), linked_trap=True)
+                self.assertEqual(flags.count('abort=__lsf_c_abort'), 1)
+                for symbol in ('abort', '__lsf_c_abort'):
+                    with self.assertRaises(ValueError):
+                        facilities.compiler_defines(profile, (symbol + '=foreign',), linked_trap=True)
+        self.assertNotIn('abort=__lsf_c_abort', facilities.compiler_defines(facilities.DEFAULT, ()))
+
     def test_compiler_owns_the_selected_symbols_and_refuses_unthreaded_before_generation(self):
         facilities = standard_facilities
         selected = facilities.compiler_defines(facilities.STREAM_PROFILE, ('CUSTOM=1',))

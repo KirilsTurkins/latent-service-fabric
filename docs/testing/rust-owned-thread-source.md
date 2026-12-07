@@ -8,6 +8,15 @@ the same `latent-component-threading/rust-thread-worker-u64-catalogue` Cargo
 feature. The operator selects `rust-context40-sync-cooperative-v1` on the node.
 The builder retains the project's own memory, time and capability limits.
 
+An outside library uses `std::thread::Builder::spawn_scoped` with an explicit
+join and `Scope::spawn` with an implicit join. The workers borrow disjoint
+mutable slices from the caller and rendezvous over a zero-capacity channel.
+The library verifies its thread-local destructor has run when the explicit
+join returns. Two independently captured packages produced the same values
+on stock Rust and on two fresh signed calls per package. Each of the fourteen
+signed calls in the two runs physically retired under the original project
+limits. [Scoped worker results](evidence/rust-scoped-worker-borrows-2026-12-06.json)
+
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual

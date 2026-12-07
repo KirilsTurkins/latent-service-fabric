@@ -72,6 +72,12 @@ class CTimedRuntime(unittest.TestCase):
                 if isinstance(value, ast.FunctionDef) and value.name == name), include_attributes=False)
         self.assertEqual(function(node, 'run'), function(original, 'run'))
 
+    def test_shared_readers_need_two_concurrent_timer_owners(self):
+        mode = fixture.RWLOCKS[0]
+        self.assertEqual(fixture.observation(f'timed:{mode}:2:4:3:6000000', mode)['overlappingReaders'], 2)
+        with self.assertRaisesRegex(ValueError, 'rwlock-original-owners'):
+            fixture.observation(f'timed:{mode}:1:4:3:6000000', mode)
+
     def test_timer_result_requires_same_closed_mode_real_positive_owner_counts_and_canonical_numbers(self):
         for mode in (*fixture.MODES, fixture.SELECT_MODE, *fixture.SEMAPHORES):
             timers = 2 if 'broadcast' in mode else 1
@@ -110,7 +116,7 @@ class CTimedRuntime(unittest.TestCase):
                 patch.object(node, 'invoke_timed', side_effect=invoke), \
                 patch.object(node, 'selected_revision', return_value={'double': True}):
             record = node.programme(None, None, None, None, target, Path(directory))
-        self.assertEqual(len(record['outcomes']), 41)
+        self.assertEqual(len(record['outcomes']), 49)
         self.assertEqual(record['originalThirtySixOutcomePrefix'], 36)
         self.assertEqual(record['originalTwentyOutcomePrefix'], 20)
         self.assertEqual([mode for mode, _ in invoked[:18]], [
@@ -120,7 +126,7 @@ class CTimedRuntime(unittest.TestCase):
         self.assertEqual([mode for mode, _ in invoked[18:30]], list(fixture.MODES))
         self.assertEqual(invoked[30], ('timed-sleep-c11', 'c-thread-fresh-timed'))
         self.assertEqual(invoked[31], (fixture.SELECT_MODE, 'c-thread-timed-select'))
-        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES)])
+        self.assertEqual(invoked[32:], [(mode, 'c-thread-' + mode) for mode in (*fixture.READY_JOINS, *fixture.SEMAPHORES, *fixture.RWLOCKS, *fixture.mailbox.CASES)])
         self.assertEqual(len(denied), 5)
         for index, missing in enumerate(original.IMPORTS):
             self.assertEqual(deployments[index], [row for row in grants if row['capability'] != missing])

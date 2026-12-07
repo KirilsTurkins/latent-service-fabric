@@ -179,9 +179,23 @@ native contract. JVM checks alone are not signed-node or browser proof.
 ## Standard sockets and published mail libraries
 
 The runtime supports numeric IPv4 `InetAddress` values built from dotted
-decimal text or four bytes. `getAddress()` returns a fresh byte array.
-The loopback value is local to the guest. Hostname connections use their
-explicit stream grant, and the guest has no ambient machine identity.
+decimal text or four bytes. `InetAddress.getAddress()` returns a fresh byte
+array, and `getAllByName` returns a fresh array for a numeric address or
+the guest loopback default. Link-local, private and multicast scope tests
+inspect those four bytes locally.
+
+A resolved `InetSocketAddress` retains one address object. `getAddress()`
+returns that object, or `null` for an unresolved endpoint. The original
+hostname remains available through `getHostName()` and `getHostString()`.
+These accessors perform no reverse lookup. Only the original resolved
+endpoint can connect using its hostname grant. Constructing another endpoint
+from the returned `InetAddress` uses numeric connect authority.
+
+The mail qualification records the node's resident, proportional, private
+and shared memory before, during and after a parked read when the operating
+system exposes those measurements. The signed invocation also reports its
+own peak memory. A 2 MiB caller budget exercises refusal on the same
+publication, followed by a separate tenant in the original cell.
 
 The signed socket qualification builds the published Angus Mail 2.0.5
 `WriteTimeoutSocket`. Its ordinary constructor owns the scheduled executor

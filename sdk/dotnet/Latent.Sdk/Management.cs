@@ -714,6 +714,23 @@ public sealed record PublicationRef(
     string Id,
     string Tenant);
 
+/// <summary>Transport-neutral RuntimeOwnerCounts; see the shared client profile for authority and lifetime rules.</summary>
+/// <param name="Tasks">The exact tasks value with preserved presence.</param>
+/// <param name="Executors">The exact executors value with preserved presence.</param>
+/// <param name="QueuedWork">The exact queued_work value with preserved presence.</param>
+/// <param name="Waits">The exact waits value with preserved presence.</param>
+/// <param name="Timers">The exact timers value with preserved presence.</param>
+/// <param name="Results">The exact results value with preserved presence.</param>
+/// <param name="Native">The exact native value with preserved presence.</param>
+public sealed record RuntimeOwnerCounts(
+    uint Tasks,
+    uint Executors,
+    uint QueuedWork,
+    uint Waits,
+    uint Timers,
+    uint Results,
+    uint Native);
+
 /// <summary>Transport-neutral ActivationDiagnostic; see the shared client profile for authority and lifetime rules.</summary>
 /// <param name="SchemaVersion">The exact schema_version value with preserved presence.</param>
 /// <param name="Stage">The exact stage value with preserved presence.</param>
@@ -725,6 +742,7 @@ public sealed record PublicationRef(
 /// <param name="FixedBytes">The exact fixed_bytes value with preserved presence.</param>
 /// <param name="LiftingFuel">The exact lifting_fuel value with preserved presence.</param>
 /// <param name="LiftMultiplier">The exact lift_multiplier value with preserved presence.</param>
+/// <param name="OutstandingOwners">The exact outstanding_owners value with preserved presence.</param>
 public sealed record ActivationDiagnostic(
     uint SchemaVersion,
     DiagnosticStage Stage,
@@ -735,7 +753,47 @@ public sealed record ActivationDiagnostic(
     ulong? CalculatedRequirement,
     ulong? FixedBytes,
     ulong? LiftingFuel,
-    ulong? LiftMultiplier);
+    ulong? LiftMultiplier,
+    RuntimeOwnerCounts? OutstandingOwners)
+{
+    /// <summary>Constructs the previous shape with the new observations absent.</summary>
+    /// <param name="SchemaVersion">The original schema_version value.</param>
+    /// <param name="Stage">The original stage value.</param>
+    /// <param name="Reason">The original reason value.</param>
+    /// <param name="Profile">The original profile value.</param>
+    /// <param name="ProfileDigest">The original profile_digest value.</param>
+    /// <param name="ConfiguredBound">The original configured_bound value.</param>
+    /// <param name="CalculatedRequirement">The original calculated_requirement value.</param>
+    /// <param name="FixedBytes">The original fixed_bytes value.</param>
+    /// <param name="LiftingFuel">The original lifting_fuel value.</param>
+    /// <param name="LiftMultiplier">The original lift_multiplier value.</param>
+    public ActivationDiagnostic(uint SchemaVersion, DiagnosticStage Stage, DiagnosticReason Reason, DiagnosticProfile? Profile, string? ProfileDigest, ulong? ConfiguredBound, ulong? CalculatedRequirement, ulong? FixedBytes, ulong? LiftingFuel, ulong? LiftMultiplier) : this(SchemaVersion, Stage, Reason, Profile, ProfileDigest, ConfiguredBound, CalculatedRequirement, FixedBytes, LiftingFuel, LiftMultiplier, null) { }
+
+    /// <summary>Deconstructs the original fields.</summary>
+    /// <param name="SchemaVersion">The original schema_version value.</param>
+    /// <param name="Stage">The original stage value.</param>
+    /// <param name="Reason">The original reason value.</param>
+    /// <param name="Profile">The original profile value.</param>
+    /// <param name="ProfileDigest">The original profile_digest value.</param>
+    /// <param name="ConfiguredBound">The original configured_bound value.</param>
+    /// <param name="CalculatedRequirement">The original calculated_requirement value.</param>
+    /// <param name="FixedBytes">The original fixed_bytes value.</param>
+    /// <param name="LiftingFuel">The original lifting_fuel value.</param>
+    /// <param name="LiftMultiplier">The original lift_multiplier value.</param>
+    public void Deconstruct(out uint SchemaVersion, out DiagnosticStage Stage, out DiagnosticReason Reason, out DiagnosticProfile? Profile, out string? ProfileDigest, out ulong? ConfiguredBound, out ulong? CalculatedRequirement, out ulong? FixedBytes, out ulong? LiftingFuel, out ulong? LiftMultiplier)
+    {
+        SchemaVersion = this.SchemaVersion;
+        Stage = this.Stage;
+        Reason = this.Reason;
+        Profile = this.Profile;
+        ProfileDigest = this.ProfileDigest;
+        ConfiguredBound = this.ConfiguredBound;
+        CalculatedRequirement = this.CalculatedRequirement;
+        FixedBytes = this.FixedBytes;
+        LiftingFuel = this.LiftingFuel;
+        LiftMultiplier = this.LiftMultiplier;
+    }
+}
 
 /// <summary>Transport-neutral TransactionStagingWitness; see the shared client profile for authority and lifetime rules.</summary>
 /// <param name="SchemaVersion">The exact schema_version value with preserved presence.</param>

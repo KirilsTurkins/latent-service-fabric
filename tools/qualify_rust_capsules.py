@@ -120,14 +120,17 @@ def guide_steps(article: str) -> list[str]:
     return [step[0] for step in steps]
 
 
+def read_authoring_guide(source: Path, language: str) -> bytes:
+    # The C and Java tutorials include their optional library and runtime profiles.
+    limit = 65536 if language in {"c", "java"} else 32768
+    return read_file(source, limit)
+
+
 def guide(output: Path, environment: dict[str, str], language="rust"):
     """Execute the six printed tutorial steps with the built tools."""
     output = fresh(output)
     source = ROOT / f"docs/component-development/{language}-authoring.md"
-    before = source.read_bytes()
-    # The Java guide also documents the bounded activation compiler profiles.
-    if len(before) > (65536 if language == "java" else 32768):
-        raise ValueError("authoring guide byte limit")
+    before = read_authoring_guide(source, language)
     blocks = guide_steps(before.decode().replace("\r\n", "\n"))
     script = output / "guide.sh"
     script.write_text("\n".join(blocks), encoding="utf-8")
@@ -146,7 +149,7 @@ def guide(output: Path, environment: dict[str, str], language="rust"):
         actual = json.loads(base64.b64decode(payload["data"], validate=True))
         if value["category"] != category or not value["outcomeKnown"] or actual != expected:
             raise ValueError("printed authoring guide result mismatch")
-    if source.read_bytes() != before:
+    if read_authoring_guide(source, language) != before:
         raise ValueError("authoring guide changed during execution")
     result = {"status": "passed", "sourceDigest": digest(before), "bashSteps": len(blocks), "commands": commands.records}
     write_json(output / "guide.json", result)

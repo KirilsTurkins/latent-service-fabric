@@ -347,15 +347,6 @@ void __lsf_c_thread_body(struct lsf_c_thread *thread) {
      */
 }
 
-static int root_has_live_children(struct lsf_c_thread *root) {
-    unsigned visited=0;
-    for (struct lsf_c_thread *thread=root->next;thread!=NULL;thread=thread->next) {
-        require(++visited<=RECORD_LIMIT);
-        if (thread->phase!=LSF_C_FRAMES_EXITED) return 1;
-    }
-    return 0;
-}
-
 void __lsf_c_root_finish(struct lsf_c_thread *root) {
     require(current()==root && root->api==LSF_C_ROOT && !root->closing);
     root->closing=1;

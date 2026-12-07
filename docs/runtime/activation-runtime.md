@@ -81,6 +81,15 @@ workers occupy one Task slot each. In the native-stack profile the count
 excludes physical stacks retained for later cleanup. An earlier guest trap
 keeps its own terminal diagnostic.
 
+For a retained activation, run `latent activation tree <activation-id>` with
+the original tenant's credentials. In the JSON response, `diagnostic.outstandingOwners`
+contains the counts for `tasks`, `executors`, `queuedWork`, `waits`, `timers`,
+`results` and `native` at the instant retirement was refused. Their sum equals
+`calculatedRequirement`. A history entry written by an older node can have only
+the total. The SDK compatibility report displays each nonzero count from the
+same activation and service. These counts describe the logical refusal before
+physical cleanup, which has its own lifecycle.
+
 Native memory remains charged until its actual owner drops, including after a
 frozen terminal report. Trap cleanup follows the existing Store destruction and
 quarantine ownership boundary.

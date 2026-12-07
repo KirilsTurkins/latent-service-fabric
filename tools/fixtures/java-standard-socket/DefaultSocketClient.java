@@ -37,7 +37,8 @@ public final class DefaultSocketClient {
             if (mode.equals("factory-staged")) {
                 if (socket.isConnected() || socket.isBound()) throw new IllegalStateException("premature connection");
                 var endpoint = new InetSocketAddress(address, port);
-                if (!endpoint.getHostString().equals("peer.sdk.test")) throw new IllegalStateException("lost label");
+                if (endpoint.getAddress() != address || !endpoint.getHostName().equals("peer.sdk.test")
+                        || !endpoint.getHostString().equals("peer.sdk.test")) throw new IllegalStateException("lost address");
                 socket.connect(endpoint, 750);
             }
             socket.getOutputStream().write(42);

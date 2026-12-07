@@ -1,0 +1,374 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "e492cb5a1b388849a63ec970c11483d3a541f8f5",
+  "profile": "c-context144-sync-cooperative-v1",
+  "scenario": "Two captured source libraries exchange 32 mutex-protected updates over 16 round trips. Both callers poll bounded ordinary mutex operations. The single-thread control runs the same arithmetic.",
+  "sources": {
+    "sdk/c-guest/runtime/threads.c": {
+      "sha256": "sha256:a164349a7c603c12d8e6b4b96a5d7fb02404d6d06360e3dbf7ef2f38e22e5f3e",
+      "bytes": 19277
+    },
+    "sdk/c-guest/runtime/synchronization.c": {
+      "sha256": "sha256:95183159ef7ab3193d0a1f5ff040dcf8466ab6bd35fe4fdd7f6b16cd2dd4e6d4",
+      "bytes": 59623
+    },
+    "sdk/c-guest/runtime/thread-abi.json": {
+      "sha256": "sha256:843d4851a15719455a3ace5affc3a2245739f824e398f1348718029ea80624aa",
+      "bytes": 8317
+    },
+    "tools/fixtures/c-mutex-mailbox/session.h": {
+      "sha256": "sha256:81b18d1404e35681fefe52096c392822600a29dddbe6e20878e6bfbd97bceb0d",
+      "bytes": 26
+    },
+    "tools/fixtures/c-mutex-mailbox/reference.c": {
+      "sha256": "sha256:6f1129e700d80bd6c795840d3a200a046c56f47902a754187c7f2de5f2edb771",
+      "bytes": 219
+    },
+    "tools/fixtures/c-mutex-mailbox/mailbox.h": {
+      "sha256": "sha256:52ac3cd03ecca2851f43b7161434d32b6d909870ba226bf4da8a6808c98ce600",
+      "bytes": 46
+    },
+    "tools/fixtures/c-mutex-mailbox/session.c": {
+      "sha256": "sha256:0c3b6939f72abb45fefb418ef59591a2e8bd0e50e47b5d27ec9255b9adc15ef4",
+      "bytes": 267
+    },
+    "tools/fixtures/c-mutex-mailbox/mailbox.c": {
+      "sha256": "sha256:d6bb31e057af9b9ac3969d7deb71c365e8faea236750ae65e9f738dc2e4a992f",
+      "bytes": 3136
+    }
+  },
+  "stock": {
+    "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "executable": {
+      "sha256": "sha256:79717538e2610a71046c3b6d89243566d803308248953758f9ba0f5758bde1b0",
+      "bytes": 17176
+    },
+    "values": {
+      "scheduling-solo": 16232,
+      "scheduling-pthread": 65069,
+      "scheduling-c11": 24574
+    }
+  },
+  "capturedSourceLibraries": [
+    {
+      "id": "outside/298bb0ba90fcd8a2/1",
+      "treeDigest": "sha256:f1026a12b8306b5d2f5d7a43b02159777bcfe3ef358f45e5bec95446bd3334f2",
+      "dependencies": [],
+      "files": [
+        {
+          "path": "mailbox.c",
+          "size": 3136,
+          "digest": "sha256:d6bb31e057af9b9ac3969d7deb71c365e8faea236750ae65e9f738dc2e4a992f"
+        },
+        {
+          "path": "mailbox.h",
+          "size": 46,
+          "digest": "sha256:52ac3cd03ecca2851f43b7161434d32b6d909870ba226bf4da8a6808c98ce600"
+        }
+      ]
+    },
+    {
+      "id": "outside/7c877e3866154f81/1",
+      "treeDigest": "sha256:b89d06d47d2489e2cfcc7c125648ffb90f37f9c2fc2a0e4c23c1d9b405ef3e6f",
+      "dependencies": [
+        "outside/298bb0ba90fcd8a2/1"
+      ],
+      "files": [
+        {
+          "path": "session.c",
+          "size": 267,
+          "digest": "sha256:0c3b6939f72abb45fefb418ef59591a2e8bd0e50e47b5d27ec9255b9adc15ef4"
+        },
+        {
+          "path": "session.h",
+          "size": 26,
+          "digest": "sha256:81b18d1404e35681fefe52096c392822600a29dddbe6e20878e6bfbd97bceb0d"
+        }
+      ]
+    }
+  ],
+  "component": {
+    "sha256": "sha256:cff0cfc9a39ae9cc98f2be0ebef8d0fd817940aa713f885e025e7f2d1eddd390",
+    "bytes": 125165
+  },
+  "buildObservation": {
+    "sha256": "sha256:98352107c677e082d9f5001ff64c6d484e52f8aa4ed1230c9d8fc292cb2e24c5",
+    "bytes": 9855
+  },
+  "originalSDKLock": {
+    "sha256": "sha256:425ece098cd49909ebe388ad1ffebee92e900d891e112369c72ed0ff44fa9889",
+    "bytes": 13536
+  },
+  "dependencyLock": {
+    "sha256": "sha256:bc12fdf49461fd5afd0235c3f05fd0e244bc8bda3b1651198777087eb700a052",
+    "bytes": 1718
+  },
+  "compilerInputs": {
+    "sha256": "sha256:718c9f9e2a925809c456eca96d38b1b39831409cd06b82168ae8a0cb3735333c",
+    "bytes": 3830349
+  },
+  "dependencyObjects": [
+    {
+      "source": {
+        "name": "mailbox.c",
+        "digest": "sha256:d6bb31e057af9b9ac3969d7deb71c365e8faea236750ae65e9f738dc2e4a992f",
+        "size": 3136
+      },
+      "object": {
+        "name": "dependency-0000.o",
+        "digest": "sha256:b49fef2f3ca6e2477a04777bb12ed832e7ef730a1f6deff4ef207704b9caff61",
+        "size": 8886
+      }
+    },
+    {
+      "source": {
+        "name": "session.c",
+        "digest": "sha256:0c3b6939f72abb45fefb418ef59591a2e8bd0e50e47b5d27ec9255b9adc15ef4",
+        "size": 267
+      },
+      "object": {
+        "name": "dependency-0001.o",
+        "digest": "sha256:724d0c6885fbc373057c8611515635ee4bc9598d610d2e15055b525cc12b0896",
+        "size": 1427
+      }
+    }
+  ],
+  "native": {
+    "latent": {
+      "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+      "bytes": 79517248
+    },
+    "latentd": {
+      "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+      "bytes": 220806016
+    },
+    "capsule_contracts": {
+      "sha256": "sha256:605c7107702e9ceef325f77120cb489eff06f180998724d7d95128e285cff521",
+      "bytes": 18358128
+    },
+    "capsule_authoring": {
+      "sha256": "sha256:733af857099a0a396c5c307f177489cc012c13957125f8f81aa18528f9194461",
+      "bytes": 29395640
+    },
+    "package": {
+      "sha256": "sha256:5619bcd5b8f5be955e5365cbda5028f90f9c18af2a5e03a7c7a39580022e1b4e",
+      "bytes": 22342568
+    }
+  },
+  "activationLimits": {
+    "tasks": 8,
+    "executors": 2,
+    "queuedWork": 8,
+    "waits": 16,
+    "timers": 8,
+    "results": 8,
+    "nativeOwners": 8
+  },
+  "originalSource": "cc0881ed7248eee2e8cd139facbf349e614cdeed",
+  "originalComponent": {
+    "sha256": "sha256:cdeeb0ae89504a2cd4491061eca474f8add5ac6776f7d45169d52ff6e2217803",
+    "bytes": 124759
+  },
+  "originalOutcome": {
+    "case": "scheduling-pthread",
+    "exitCode": 3,
+    "value": [
+      {
+        "err": "mailbox did not progress"
+      }
+    ],
+    "processReaped": true,
+    "receipt": {
+      "sha256": "sha256:048c295f343e13a1f7eeb22d66222c99e65eb0ef59f7de6b718e718566627198",
+      "bytes": 1245
+    },
+    "cpuFuel": 41586623,
+    "peakGuestBytes": 8082018,
+    "wallTimeMicros": 105676,
+    "outboundRequests": 0
+  },
+  "signedInstallations": [
+    {
+      "signedProgramme": {
+        "sha256": "sha256:1a534b94963d724c67dcea49e8256086324e6e2bb64a1ef13e11f9433b6d9785",
+        "bytes": 39778
+      },
+      "totalInvocations": 49,
+      "calls": [
+        {
+          "case": "scheduling-solo",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "16232"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:1164adb6a9f09f9c524b32732071d723eb9127a3dd15f7211094e6a36a8a2623",
+            "bytes": 1225
+          },
+          "cpuFuel": 31817,
+          "peakGuestBytes": 2521895,
+          "wallTimeMicros": 3280,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 16232,
+            "logicalWorkers": 0
+          }
+        },
+        {
+          "case": "scheduling-pthread",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "65069"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:cfdf147b6aad8864f4798bfedeec263cec94171d19794d0ec82ab6200ad23092",
+            "bytes": 1234
+          },
+          "cpuFuel": 1363241,
+          "peakGuestBytes": 4915163,
+          "wallTimeMicros": 13325,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 65069,
+            "logicalWorkers": 1
+          }
+        },
+        {
+          "case": "scheduling-c11",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "24574"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:c56f459c11df4acc632780eb47a60e899b094aa7b73ddc6a2e374361e1f7d027",
+            "bytes": 1226
+          },
+          "cpuFuel": 1376282,
+          "peakGuestBytes": 4894367,
+          "wallTimeMicros": 11388,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 24574,
+            "logicalWorkers": 1
+          }
+        }
+      ],
+      "cleanShutdown": true
+    },
+    {
+      "signedProgramme": {
+        "sha256": "sha256:3110b14a91063d4bf6df3b217ea997c8d40b0f772cd58a952a0ea668a752f00b",
+        "bytes": 39772
+      },
+      "totalInvocations": 49,
+      "calls": [
+        {
+          "case": "scheduling-solo",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "16232"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:9d3b19505cdbd5f418e0ce9feadae958e215e7bd2bb3b74daaac44f622ea0745",
+            "bytes": 1225
+          },
+          "cpuFuel": 31817,
+          "peakGuestBytes": 2521895,
+          "wallTimeMicros": 3297,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 16232,
+            "logicalWorkers": 0
+          }
+        },
+        {
+          "case": "scheduling-pthread",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "65069"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:6a2e82b1dc6eaf0da8e2366f7539f55f76968e4138ded7410e02240f0de65372",
+            "bytes": 1234
+          },
+          "cpuFuel": 1363241,
+          "peakGuestBytes": 4915172,
+          "wallTimeMicros": 13982,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 65069,
+            "logicalWorkers": 1
+          }
+        },
+        {
+          "case": "scheduling-c11",
+          "exitCode": 0,
+          "value": [
+            {
+              "ok": "24574"
+            }
+          ],
+          "processReaped": true,
+          "receipt": {
+            "sha256": "sha256:ec3d3d67133255a1210990344bb76b0f61d3fe6ef3f7c3a3caee036c64b3c4ed",
+            "bytes": 1226
+          },
+          "cpuFuel": 1376282,
+          "peakGuestBytes": 4904707,
+          "wallTimeMicros": 14694,
+          "outboundRequests": 0,
+          "retirement": {
+            "physicalOwnersAfter": 0,
+            "activeProviderCountersAfter": 0
+          },
+          "sourceAssertions": {
+            "rounds": 16,
+            "checksum": 24574,
+            "logicalWorkers": 1
+          }
+        }
+      ],
+      "cleanShutdown": true
+    }
+  ]
+}

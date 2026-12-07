@@ -6,6 +6,29 @@
 
 static void profile_vectors(void) {
     {
+        latent_profile_activation_diagnostic value = (latent_profile_activation_diagnostic){.schema_version = 1U, .stage = ((latent_profile_diagnostic_stage)(7)), .reason = ((latent_profile_diagnostic_reason)(27)), .has_configured_bound = true, .configured_bound = UINT64_C(0), .has_calculated_requirement = true, .calculated_requirement = UINT64_C(9), .has_outstanding_owners = true, .outstanding_owners = (latent_profile_runtime_owner_counts){.tasks = 2U, .executors = 1U, .queued_work = 1U, .waits = 2U, .timers = 1U, .results = 1U, .native = 1U}};
+        assert((value.schema_version == 1U) && "diagnostic-original-outstanding-runtime-owners.schema_version");
+        assert((value.stage == 7) && "diagnostic-original-outstanding-runtime-owners.stage");
+        assert((value.reason == 27) && "diagnostic-original-outstanding-runtime-owners.reason");
+        assert((!(value.has_profile)) && "diagnostic-original-outstanding-runtime-owners.profile.presence");
+        assert((!(value.has_profile_digest)) && "diagnostic-original-outstanding-runtime-owners.profile_digest.presence");
+        assert((value.has_configured_bound) && "diagnostic-original-outstanding-runtime-owners.configured_bound.presence");
+        assert((value.configured_bound == UINT64_C(0)) && "diagnostic-original-outstanding-runtime-owners.configured_bound");
+        assert((value.has_calculated_requirement) && "diagnostic-original-outstanding-runtime-owners.calculated_requirement.presence");
+        assert((value.calculated_requirement == UINT64_C(9)) && "diagnostic-original-outstanding-runtime-owners.calculated_requirement");
+        assert((!(value.has_fixed_bytes)) && "diagnostic-original-outstanding-runtime-owners.fixed_bytes.presence");
+        assert((!(value.has_lifting_fuel)) && "diagnostic-original-outstanding-runtime-owners.lifting_fuel.presence");
+        assert((!(value.has_lift_multiplier)) && "diagnostic-original-outstanding-runtime-owners.lift_multiplier.presence");
+        assert((value.has_outstanding_owners) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.presence");
+        assert((value.outstanding_owners.tasks == 2U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.tasks");
+        assert((value.outstanding_owners.executors == 1U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.executors");
+        assert((value.outstanding_owners.queued_work == 1U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.queued_work");
+        assert((value.outstanding_owners.waits == 2U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits");
+        assert((value.outstanding_owners.timers == 1U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers");
+        assert((value.outstanding_owners.results == 1U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results");
+        assert((value.outstanding_owners.native == 1U) && "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
+    }
+    {
         latent_profile_activation_diagnostic value = (latent_profile_activation_diagnostic){.schema_version = 1U, .stage = ((latent_profile_diagnostic_stage)(3)), .reason = ((latent_profile_diagnostic_reason)(1))};
         assert((value.schema_version == 1U) && "diagnostic-absent-profile-and-bound.schema_version");
         assert((value.stage == 3) && "diagnostic-absent-profile-and-bound.stage");
@@ -17,6 +40,7 @@ static void profile_vectors(void) {
         assert((!(value.has_fixed_bytes)) && "diagnostic-absent-profile-and-bound.fixed_bytes.presence");
         assert((!(value.has_lifting_fuel)) && "diagnostic-absent-profile-and-bound.lifting_fuel.presence");
         assert((!(value.has_lift_multiplier)) && "diagnostic-absent-profile-and-bound.lift_multiplier.presence");
+        assert((!(value.has_outstanding_owners)) && "diagnostic-absent-profile-and-bound.outstanding_owners.presence");
     }
     {
         latent_profile_activation_diagnostic value = (latent_profile_activation_diagnostic){.schema_version = 1U, .stage = ((latent_profile_diagnostic_stage)(2147483647)), .reason = ((latent_profile_diagnostic_reason)(-1)), .has_profile = true, .profile = ((latent_profile_diagnostic_profile)(999)), .has_profile_digest = true, .profile_digest = PROFILE_TEXT("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), .has_configured_bound = true, .configured_bound = UINT64_C(0), .has_calculated_requirement = true, .calculated_requirement = UINT64_C(18446744073709551615), .has_fixed_bytes = true, .fixed_bytes = UINT64_C(9223372036854775808), .has_lifting_fuel = true, .lifting_fuel = UINT64_C(0), .has_lift_multiplier = true, .lift_multiplier = UINT64_C(18446744073709551615)};
@@ -38,6 +62,7 @@ static void profile_vectors(void) {
         assert((value.lifting_fuel == UINT64_C(0)) && "diagnostic-unknown-enums-and-present-zero.lifting_fuel");
         assert((value.has_lift_multiplier) && "diagnostic-unknown-enums-and-present-zero.lift_multiplier.presence");
         assert((value.lift_multiplier == UINT64_C(18446744073709551615)) && "diagnostic-unknown-enums-and-present-zero.lift_multiplier");
+        assert((!(value.has_outstanding_owners)) && "diagnostic-unknown-enums-and-present-zero.outstanding_owners.presence");
     }
     {
         latent_profile_inspect_activation_tree_request value = (latent_profile_inspect_activation_tree_request){.activation_id = PROFILE_TEXT("activation-a")};
@@ -130,6 +155,7 @@ static void profile_vectors(void) {
         assert((!(value.nodes[0].diagnostic.has_fixed_bytes)) && "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.fixed_bytes.presence");
         assert((!(value.nodes[0].diagnostic.has_lifting_fuel)) && "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lifting_fuel.presence");
         assert((!(value.nodes[0].diagnostic.has_lift_multiplier)) && "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.lift_multiplier.presence");
+        assert((!(value.nodes[0].diagnostic.has_outstanding_owners)) && "activation-tree-failed-preparation-before-guest.nodes.0.diagnostic.outstanding_owners.presence");
         assert((value.nodes[0].principal_kind.length == 7) && "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind.length");
         assert((memcmp(value.nodes[0].principal_kind.data, "service", 7) == 0) && "activation-tree-failed-preparation-before-guest.nodes.0.principal_kind");
         assert((value.nodes[0].has_caller_service) && "activation-tree-failed-preparation-before-guest.nodes.0.caller_service.presence");
@@ -1529,6 +1555,7 @@ static void profile_vectors(void) {
         assert((!(value.candidates[0].preparation.diagnostic.has_fixed_bytes)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.fixed_bytes.presence");
         assert((!(value.candidates[0].preparation.diagnostic.has_lifting_fuel)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lifting_fuel.presence");
         assert((!(value.candidates[0].preparation.diagnostic.has_lift_multiplier)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.lift_multiplier.presence");
+        assert((!(value.candidates[0].preparation.diagnostic.has_outstanding_owners)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.diagnostic.outstanding_owners.presence");
         assert((!(value.candidates[0].preparation.has_profile)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.profile.presence");
         assert((!(value.candidates[0].preparation.has_engine_version)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_version.presence");
         assert((!(value.candidates[0].preparation.has_engine_configuration_digest)) && "target-inspection-future-states-remain-descriptive.candidates.0.preparation.engine_configuration_digest.presence");

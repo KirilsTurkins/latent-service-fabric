@@ -1,0 +1,545 @@
+{
+  "observedOn": "2026-12-07",
+  "sourceCommit": "9bd3ba9118f5b9483226083448fa2ac557ea778f",
+  "sources": {
+    ".github/workflows/c-libfetch-relative-redirect.yml": {
+      "sha256": "sha256:ec823964bed37cffb01573fd274d593767c4a7ac3db9cd578837a62041b638fe",
+      "bytes": 6298
+    },
+    "sdk/c-guest/runtime-fixtures/libfetch/redirect-probe.c": {
+      "sha256": "sha256:09647fb9b1e42d22043008523580c61146972877417900de3d8c1485a2d11ee7",
+      "bytes": 5954
+    },
+    "sdk/c-guest/src/libfetch/http.c": {
+      "sha256": "sha256:efe5e61a8446c1e61500b07fcf07706e274d9fbf3262d8ca4a5c3fcad2a9f171",
+      "bytes": 29478
+    },
+    "tools/c_libfetch_redirect_qualification.py": {
+      "sha256": "sha256:88b4ca83dcf57ca56e0f745949e5a5b62ae60ab91bf820b118c68351665a6b66",
+      "bytes": 22338
+    },
+    "tools/c_http_body_tenants.py": {
+      "sha256": "sha256:5deb26c53b81fe7564dc0e3199f8159570ba2a2ae6e5807989aea5d104c08cb3",
+      "bytes": 10225
+    },
+    "tools/c_thread_runtime_node.py": {
+      "sha256": "sha256:57cafc1f8c20b342a373b264e7357d7c1bce8f2177a2b169f0835220f0e6993f",
+      "bytes": 59113
+    },
+    "tools/c_libcurl_tenant_recovery.py": {
+      "sha256": "sha256:2af517b23317f60cfa5d99478658bb44ea7b17ecb4ab94759e088f3caca41bda",
+      "bytes": 4851
+    }
+  },
+  "component": {
+    "sha256": "sha256:958791b7fbcf2bba7f3c4624f2dc289073e681a869a677088ee55f158eb82aa6",
+    "bytes": 135134
+  },
+  "buildObservation": {
+    "sha256": "sha256:b24644ec420b98d6b88f7351e2a8199eb10ac9a353aa75be7aa17eb7342bf2aa",
+    "bytes": 6180
+  },
+  "originalProgramme": {
+    "cases": 26,
+    "peer": {
+      "requests": 28,
+      "alternate": 0,
+      "mutations": 2,
+      "openAfterStop": 0
+    },
+    "record": {
+      "sha256": "sha256:6ca3ea8cf0d967f3fba5e8daaf92d038200aaaafc7a2e5783ca3c9639b4b2efd",
+      "bytes": 89692
+    }
+  },
+  "installations": [
+    {
+      "record": {
+        "sha256": "sha256:8ea6f954631a2b6cba7978bdbb1bc9069e9cc7afd146815fe6e0da85ec88f8d3",
+        "bytes": 41128
+      },
+      "native": {
+        "latentd": {
+          "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+          "bytes": 220806016
+        },
+        "latent": {
+          "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+          "bytes": 79517248
+        }
+      },
+      "publications": {
+        "examples": "publication:sha256:e0c1f5ddd85f47b9838a7fda0d67b3163e39b10a7dc61bff21e24c3b062eed44",
+        "foreign": "publication:sha256:baeeb3c49c1cd6cbf309688c19bfed61570effee398c7f9d23709df8e3596d26"
+      },
+      "signedBuildObservation": {
+        "sha256": "sha256:35740318eb69b2f2e405df74d322dcf30304448ec7c256ce636ac78390a47d42",
+        "bytes": 5359
+      },
+      "peers": {
+        "examples": {
+          "requests": 6,
+          "mutations": 0
+        },
+        "foreign": {
+          "requests": 5,
+          "mutations": 0
+        }
+      },
+      "cases": [
+        {
+          "tenant": "examples",
+          "case": "missing-grant",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "foreign",
+          "case": "missing-grant",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2849711,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "fresh-body",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:00e2"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838463,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "foreign",
+          "case": "limited-memory",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 2097152,
+          "peakMemoryBytes": 11052,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "fresh-body",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:a100"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838436,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-one-request",
+          "exitCode": 3,
+          "result": [
+            {
+              "err": "second-refused-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2844854,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 1,
+            "bodyGates": 1,
+            "providerCounters": {
+              "io_calls": 1,
+              "io_streams": 1,
+              "broker_handles": 2,
+              "broker_buffer_bytes": 20558
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2854494,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2849742,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2851883,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        }
+      ]
+    },
+    {
+      "record": {
+        "sha256": "sha256:2868a1f345dbdc89b558e4ad76a42fafef3e7949c0ca9fe4c9a79911e5e68d4c",
+        "bytes": 41128
+      },
+      "native": {
+        "latentd": {
+          "sha256": "sha256:0090dc2559a19c0aea4e07e5b4f794c721373e9d46a28c21eb37bc19e421cb44",
+          "bytes": 220806016
+        },
+        "latent": {
+          "sha256": "sha256:43f911b26e9dfcefd009706a77ee4ddf3f6ad174dfb66c402b69c58afdb5d1cb",
+          "bytes": 79517248
+        }
+      },
+      "publications": {
+        "examples": "publication:sha256:e0c1f5ddd85f47b9838a7fda0d67b3163e39b10a7dc61bff21e24c3b062eed44",
+        "foreign": "publication:sha256:baeeb3c49c1cd6cbf309688c19bfed61570effee398c7f9d23709df8e3596d26"
+      },
+      "signedBuildObservation": {
+        "sha256": "sha256:57cae3819375c1f03fb30a0d156e5694e2bd559a8495acf4ae6d3006fabdd314",
+        "bytes": 5359
+      },
+      "peers": {
+        "examples": {
+          "requests": 6,
+          "mutations": 0
+        },
+        "foreign": {
+          "requests": 5,
+          "mutations": 0
+        }
+      },
+      "cases": [
+        {
+          "tenant": "examples",
+          "case": "missing-grant",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "foreign",
+          "case": "missing-grant",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 0,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2849711,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "fresh-body",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:00e2"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838463,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "foreign",
+          "case": "limited-memory",
+          "exitCode": 4,
+          "result": null,
+          "memoryLimit": 2097152,
+          "peakMemoryBytes": 11052,
+          "outboundRequests": 0,
+          "peerConnections": 0,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "fresh-body",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "body:a100"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2838436,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-one-request",
+          "exitCode": 3,
+          "result": [
+            {
+              "err": "second-refused-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2844854,
+          "outboundRequests": 1,
+          "peerConnections": 1,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 1,
+            "bodyGates": 1,
+            "providerCounters": {
+              "io_calls": 1,
+              "io_streams": 1,
+              "broker_handles": 2,
+              "broker_buffer_bytes": 20558
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2851898,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "foreign",
+          "case": "paired-abandon",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "first-abandoned-second-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2852336,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        },
+        {
+          "tenant": "examples",
+          "case": "paired-complete",
+          "exitCode": 0,
+          "result": [
+            {
+              "ok": "second-then-first-complete"
+            }
+          ],
+          "memoryLimit": 33554432,
+          "peakMemoryBytes": 2854477,
+          "outboundRequests": 2,
+          "peerConnections": 2,
+          "otherTenantPeerConnections": 0,
+          "physicalOwnersAfter": 0,
+          "activeProviderCountersAfter": 0,
+          "whileBodiesHeld": {
+            "openPeerConnections": 2,
+            "bodyGates": 2,
+            "providerCounters": {
+              "io_calls": 2,
+              "io_streams": 2,
+              "broker_handles": 3,
+              "broker_buffer_bytes": 41116
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

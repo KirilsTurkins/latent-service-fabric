@@ -1,0 +1,309 @@
+{
+  "sourceCommit": "1fefb4476ccc1aebf249c9b1d14f762d5a56c9a6",
+  "environment": {
+    "platform": "x86_64-linux-gnu",
+    "node": "v24.22.3",
+    "executionEngine": "Wasmtime component engine 48.0.11"
+  },
+  "sources": {
+    "tools/typescript_guest/node_net.mjs": {
+      "sha256": "sha256:ff780a7830813264ebf5d2841f8fafad6a62ac61cd381d7c2d0963008a7b04ba",
+      "bytes": 54231
+    },
+    "tools/typescript_guest/borrow_signed_controls.py": {
+      "sha256": "sha256:524868ae4f741df899c24482d2f6cee78db785a147ab8e0d47aa0c98152a0574",
+      "bytes": 49468
+    },
+    "tools/typescript_guest/socket_pipe_reference.mjs": {
+      "sha256": "sha256:e95c276098b097b72599037fc54050fb2128fc647fb262b94ab9592778c533b2",
+      "bytes": 1264
+    },
+    "sdk/typescript-guest/probes/node-net/pipe.ts": {
+      "sha256": "sha256:ef240924d9dced13a3215edfdd7931621f0b8d4daf67dcbccf4b0bd606b95972",
+      "bytes": 2288
+    },
+    "sdk/typescript-guest/probes/node-net/main.ts": {
+      "sha256": "sha256:8b93b6997b71d7df7d1318c36a56b32bc247d1e5fd69f49dabd068fda554acce",
+      "bytes": 14666
+    },
+    "sdk/typescript-guest/runtime/net.d.ts": {
+      "sha256": "sha256:6c54dbabbbd46ab4e0a03b77a1ddd34bd48b252a327cba55ed32f6bba2450aa5",
+      "bytes": 5226
+    },
+    "crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs": {
+      "sha256": "sha256:ef29f7bb460cc787a343452a81be760c6394bf2881a4d01c8d0546448f3eb3a2",
+      "bytes": 40893
+    }
+  },
+  "components": {
+    "pipe": {
+      "component.wasm": {
+        "sha256": "sha256:a05dbfdf3af887281f3a4dd6792f64ca5e870326330b1c48f9f428980e7a1a6d",
+        "bytes": 14375814
+      },
+      "build-observation.json": {
+        "sha256": "sha256:1760a4ea4a9c206a13ffcf5952d83da7a60c6bc59cfa5ca1b9576ff1195d83d4",
+        "bytes": 4210
+      },
+      "typescript-net-selection.json": {
+        "sha256": "sha256:f37aba38472e61b69ed33f3ed5ba9bdc3ef5a31565d9f38b83332c8aa6791417",
+        "bytes": 1526
+      },
+      "standard-runtime-selection.json": {
+        "sha256": "sha256:aa0ab9fcc4948ba3f3ab0c17a8ec4bf9d23975a25b103fb48b2d3e287e89bdd3",
+        "bytes": 4126
+      }
+    },
+    "original": {
+      "component.wasm": {
+        "sha256": "sha256:1944929f1da9814874a61a76ab505f57dab587f430fd83f8369447a2e631e5c2",
+        "bytes": 12607520
+      },
+      "build-observation.json": {
+        "sha256": "sha256:13dcab4d3ad8a292dd397fbe31d740e97dc7e03e062e9abb1a19b38f07781bf7",
+        "bytes": 4843
+      },
+      "typescript-net-selection.json": {
+        "sha256": "sha256:f37aba38472e61b69ed33f3ed5ba9bdc3ef5a31565d9f38b83332c8aa6791417",
+        "bytes": 1526
+      },
+      "standard-runtime-selection.json": {
+        "sha256": "sha256:32a748307bb1f092e4a35660024f6a84dc62be8406936148afdbe233205b98dc",
+        "bytes": 4749
+      }
+    }
+  },
+  "stock": {
+    "end": {
+      "guestResult": "node-net:pipe:end",
+      "acknowledgement": 110,
+      "peerConnections": 1
+    },
+    "detach": {
+      "guestResult": "node-net:pipe:detach",
+      "acknowledgement": 110,
+      "peerConnections": 1
+    }
+  },
+  "transformFuelGrant": 2000000000,
+  "originalFuelGrant": 1000000000,
+  "signedPipe": {
+    "detach": {
+      "acknowledgement": 110,
+      "case": "node-net-pipe-detach",
+      "cpuFuel": 1452273946,
+      "guestResult": "node-net:pipe:detach",
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12044820,
+      "peerConnections": 1,
+      "postRoot": {
+        "activeActivations": 0,
+        "io": {
+          "buffers": 0,
+          "calls": 0,
+          "metadataBytes": 0,
+          "queued": 0,
+          "resultBytes": 0,
+          "running": 0,
+          "stagedBytes": 0,
+          "streams": 0
+        },
+        "kernelRetirementQualified": false,
+        "liveInstances": 0,
+        "liveStores": 0,
+        "poolConnections": 0,
+        "poolRunningRequests": 0,
+        "queuedActivations": 0,
+        "stage": "node-net-pipe-detach",
+        "stream": {
+          "acceptedWriteBytes": 0,
+          "connections": 0,
+          "deliveredReadBytes": 0,
+          "inputBudgetBytes": 0,
+          "owners": 0,
+          "pendingOperations": 0,
+          "retainedChunks": 0,
+          "retired": false
+        }
+      }
+    },
+    "end": {
+      "acknowledgement": 110,
+      "case": "node-net-pipe-end",
+      "cpuFuel": 1440810795,
+      "guestResult": "node-net:pipe:end",
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12044802,
+      "peerConnections": 1,
+      "postRoot": {
+        "activeActivations": 0,
+        "io": {
+          "buffers": 0,
+          "calls": 0,
+          "metadataBytes": 0,
+          "queued": 0,
+          "resultBytes": 0,
+          "running": 0,
+          "stagedBytes": 0,
+          "streams": 0
+        },
+        "kernelRetirementQualified": false,
+        "liveInstances": 0,
+        "liveStores": 0,
+        "poolConnections": 0,
+        "poolRunningRequests": 0,
+        "queuedActivations": 0,
+        "stage": "node-net-pipe-end",
+        "stream": {
+          "acceptedWriteBytes": 0,
+          "connections": 0,
+          "deliveredReadBytes": 0,
+          "inputBudgetBytes": 0,
+          "owners": 0,
+          "pendingOperations": 0,
+          "retainedChunks": 0,
+          "retired": false
+        }
+      }
+    },
+    "limited": {
+      "cpuFuel": 1000000000,
+      "dimension": "cpu-fuel",
+      "outboundRequests": 1,
+      "peakMemoryBytes": 12044826,
+      "peerBytes": [
+        110
+      ],
+      "peerConnections": 1,
+      "postRoot": {
+        "activeActivations": 0,
+        "io": {
+          "buffers": 0,
+          "calls": 0,
+          "metadataBytes": 0,
+          "queued": 0,
+          "resultBytes": 0,
+          "running": 0,
+          "stagedBytes": 0,
+          "streams": 0
+        },
+        "kernelRetirementQualified": false,
+        "liveInstances": 0,
+        "liveStores": 0,
+        "poolConnections": 0,
+        "poolRunningRequests": 0,
+        "queuedActivations": 0,
+        "stage": "node-net-pipe-limited",
+        "stream": {
+          "acceptedWriteBytes": 0,
+          "connections": 0,
+          "deliveredReadBytes": 0,
+          "inputBudgetBytes": 0,
+          "owners": 0,
+          "pendingOperations": 0,
+          "retainedChunks": 0,
+          "retired": false
+        }
+      }
+    },
+    "referenceProfile": {
+      "activationRuntimeProfile": "activation-owned-v1",
+      "name": "node-net-reference-t32-q32-n128-v1",
+      "preparation": {
+        "backend": "wasmtime-component-phase-1",
+        "componentDigest": "sha256:a05dbfdf3af887281f3a4dd6792f64ca5e870326330b1c48f9f428980e7a1a6d",
+        "cpuFeatureSet": "host-baseline",
+        "engineConfigurationDigest": "blake3:e8da0386a9a08ed263c4901205c32648c19078b52fe394b1ddc44e74209a6f36",
+        "engineVersion": "48.0.11",
+        "publication": "publication:sha256:ee02b7970e18b8cf89e3f0df6af56304923ca97a5548bdf65200c6099d0d185c",
+        "release": "sha256:a05dbfdf3af887281f3a4dd6792f64ca5e870326330b1c48f9f428980e7a1a6d",
+        "targetTriple": "x86_64-unknown-linux-gnu"
+      },
+      "runtimeLimits": {
+        "executors": 2,
+        "native": 128,
+        "queuedWork": 32,
+        "results": 8,
+        "tasks": 32,
+        "timers": 8,
+        "waits": 8
+      },
+      "runtimeLimitsConfiguration": "RuntimeLimits { tasks: 32, executors: 2, queued_work: 32, waits: 8, timers: 8, results: 8, native_owners: 128 }"
+    }
+  },
+  "originalNetwork": {
+    "baseCases": [
+      {
+        "case": "node-net-echo",
+        "status": "succeeded",
+        "outboundRequests": 1,
+        "cpuFuel": 623573683,
+        "peakMemoryBytes": 9955707
+      },
+      {
+        "case": "node-net-sibling",
+        "status": "succeeded",
+        "outboundRequests": 2,
+        "cpuFuel": 818045232,
+        "peakMemoryBytes": 12171591
+      },
+      {
+        "case": "node-net-denied",
+        "status": "succeeded",
+        "outboundRequests": 0,
+        "cpuFuel": 89182372,
+        "peakMemoryBytes": 9804237
+      },
+      {
+        "case": "node-net-destroy",
+        "status": "succeeded",
+        "outboundRequests": 2,
+        "cpuFuel": 724345239,
+        "peakMemoryBytes": 12163104
+      },
+      {
+        "case": "node-net-unclosed",
+        "status": "failed-with-unclosed-stream-owners",
+        "outboundRequests": 2,
+        "cpuFuel": 627375007,
+        "peakMemoryBytes": 12165142
+      },
+      {
+        "case": "node-net-fresh",
+        "status": "succeeded",
+        "outboundRequests": 1,
+        "cpuFuel": 623573683,
+        "peakMemoryBytes": 9955713
+      },
+      {
+        "case": "node-net-published-granted",
+        "status": "succeeded",
+        "outboundRequests": 1,
+        "cpuFuel": 484102700,
+        "peakMemoryBytes": 9962772
+      },
+      {
+        "case": "node-net-published-denied",
+        "status": "succeeded",
+        "outboundRequests": 0,
+        "cpuFuel": 126939876,
+        "peakMemoryBytes": 9821469
+      }
+    ],
+    "additionalResults": [
+      "ORIGINAL_ERROR",
+      "FAILURE",
+      "PAUSED_PAYLOAD",
+      "SHARED_WRITE",
+      "ADDRESS_LITERALS",
+      "TERMINAL_WRITE",
+      "ASYNC_ITERATION",
+      "ENCODED_READ"
+    ],
+    "signedOutput": {
+      "sha256": "sha256:dc70d911e77c1b8ec93a1f275779d05f004e84caaca4a85bb194b1481820fb0b",
+      "bytes": 61588
+    }
+  },
+  "scope": "Two finite TCP-to-writable transformations and a lower-budget invocation on the same component. Sixteen original signed socket controls run on their own component with their original budget. All peers use loopback and an explicitly granted development stream provider."
+}

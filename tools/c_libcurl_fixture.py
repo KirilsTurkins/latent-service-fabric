@@ -49,7 +49,7 @@ def create(project: Path, *, named_ipv4=False, guest_tls=False) -> Path:
                          cpuFuel=1_000_000_000, logBytes=4096, outboundRequests=4 if named_ipv4 else 2)
     (project / 'capsule-project.json').write_bytes(canonical(cfg) + b'\n')
     (project / 'src/main.c').write_bytes(read_file(ROOT / 'tools/fixtures/c-libcurl/main.c', 262144))
-    headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'http-receive.h', 'socket-select.h', 'multi-http.h', 'threaded-http.h')
+    headers = ('named-ipv4-cases.h', 'smtp-transfer.h') if named_ipv4 else ('http-upload.h', 'http-receive.h', 'http-allocation.h', 'socket-select.h', 'multi-http.h', 'threaded-http.h')
     if guest_tls:
         headers += ('tls-peer.h', 'tls-transfer.h', 'tls-pair.h')
     for header in headers:
@@ -71,6 +71,8 @@ def capture(project: Path, archive: Path, configured: Path, *, tls_dependencies=
     if runtime not in (standard_facilities.NAMED_IPV4_PROFILE, standard_facilities.NONBLOCKING_STDIO_PROFILE):
         raise ValueError('c-libcurl-stream-profile')
     with_tls = tls_dependencies is not None
+    if with_tls == (b'#define CURL_DISABLE_COOKIES 1' in configuration.splitlines()):
+        raise ValueError('c-libcurl-in-memory-cookie-configuration')
     if with_tls != (b'#define USE_MBEDTLS 1' in configuration.splitlines()):
         raise ValueError('c-libcurl-guest-tls-configuration')
     sources = compile_inputs(configured, named_ipv4=runtime == standard_facilities.NAMED_IPV4_PROFILE,

@@ -12,6 +12,7 @@
 #else
 #include "http-upload.h"
 #include "http-receive.h"
+#include "http-allocation.h"
 #include "socket-select.h"
 #include "multi-http.h"
 #include "threaded-http.h"
@@ -25,7 +26,7 @@ static bool tls_case(probe_string_t *input, probe_string_t *value, probe_string_
     size_t length = input->len;
     char pair = 0;
     if (length && data[0] == '^') {
-        if (length < 4 || data[1] == 0 || !strchr("rcfad", data[1])) goto invalid;
+        if (length < 4 || data[1] == 0 || !strchr(LSF_TLS_PAIR_MODES, data[1])) goto invalid;
         pair = data[1];
         ++data;
         --length;
@@ -160,6 +161,15 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     if (end > start) port = parse_port(input->ptr + start, end - start);
     probe_string_free(input);
 #ifdef LSF_C_NAMED_IPV4
+    if (port && mode == 'U') {
+        int renamed = rename("session-a", "session-b");
+        int rename_error = errno;
+        errno = 0;
+        int removed = unlink("session-a");
+        bool closed = renamed == -1 && rename_error == ENOTSUP && removed == -1 && errno == ENOTSUP;
+        probe_string_dup(closed ? value : error, closed ? "closed-file-operations" : "unexpected-file-result");
+        return closed;
+    }
     if (port && port <= 65535 && mode && strchr("STXA", mode)) {
         const char *host = mode == 'X' ? "denied.test" : mode == 'T' ? "second.test" : "mail.test";
         char url[96];
@@ -181,6 +191,18 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
     }
     const char *modes = "emhfpatdrnqx";
 #else
+    if (port && mode && strchr("ONG", mode)) {
+        char url[64];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/drain", port);
+        probe_string_t *result = mode == 'G' ? error : value;
+        probe_string_dup(result, ROOT_RESULT_TEMPLATE);
+        if (!start_root_request(url, mode == 'O', result->ptr)) {
+            probe_string_free(result);
+            probe_string_dup(error, "root-worker-refused");
+            return false;
+        }
+        return mode != 'G';
+    }
     if (port && fast_port && mode && strchr("PEB", mode)) {
         char held_origin[64], fast_origin[64], result[96];
         snprintf(held_origin, sizeof(held_origin), "http://127.0.0.1:%u/threads/", port);
@@ -202,6 +224,13 @@ bool exports_examples_greeting_api_greet(probe_string_t *input, probe_string_t *
         const char *reason = socket_selection(url);
         probe_string_dup(reason ? error : value, reason ? reason : "fast-then-held-and-eof");
         return reason == NULL;
+    }
+    if (port && port <= 65535 && mode && strchr("YHQR", mode)) {
+        char url[64], result[96];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%u/submit", port);
+        bool ok = http_copy_under_limit(url, mode, result, sizeof(result));
+        probe_string_dup(ok ? value : error, ok ? result : "copy-under-limit-failed");
+        return ok;
     }
     if (port && port <= 65535 && (mode == 'D' || mode == 'F')) {
         char url[64], result[96];

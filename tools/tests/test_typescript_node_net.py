@@ -60,6 +60,78 @@ function fixture(overrides={}) {
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_pipe_waits_for_each_pressured_writable_and_forwards_original_bytes(self):
+        self.javascript("""
+const {Writable} = await import('node:stream');
+const {once} = await import('node:events');
+let readCalls = 0;
+const f = fixture({read() { return settled(++readCalls < 3 ? f.chunk : undefined); },
+                   chunkBytes() { return settled(Uint8Array.of(64 + readCalls)); }});
+const socket = new f.net.Socket();
+const gates = [], holds = [], chunks = [[], []];
+const sinks = chunks.map((received, index) => {
+  const started = deferred(); gates.push(started.promise);
+  return new Writable({highWaterMark:1, write(chunk, _encoding, done) {
+    received.push(...chunk);
+    if (received.length === 1) { holds[index] = done; started.resolve(); }
+    else done();
+  }});
+});
+const events = [], finished = sinks.map((sink, i) => {
+  sink.on('pipe', source => { assert.equal(source, socket); events.push('pipe' + i); });
+  sink.on('unpipe', source => { assert.equal(source, socket); events.push('unpipe' + i); });
+  return once(sink, 'finish');
+});
+const closed = new Promise((ok, fail) => { socket.on('error', fail); socket.once('close', ok); });
+for (const sink of sinks) assert.equal(socket.pipe(sink), sink);
+socket.connect(2525, 'localhost');
+await Promise.all(gates);
+assert.equal(socket.isPaused(), true); assert.equal(readCalls, 1);
+holds[0](); await turn(); assert.equal(socket.isPaused(), true); assert.equal(readCalls, 1);
+holds[1]();
+await Promise.all([...finished, closed]);
+assert.deepEqual(chunks, [[65,66],[65,66]]); assert.equal(readCalls,3);
+assert.equal(socket.bytesRead,2); assert.equal(f.drops,2);
+assert.deepEqual(events,['pipe0','pipe1','unpipe0','unpipe1']);
+assert.equal(socket.listenerCount('data'),0);
+""")
+
+    def test_unpipe_preserves_destination_identity_error_and_registration_limits(self):
+        self.javascript("""
+const {PassThrough} = await import('node:stream');
+const f = fixture(), source = new f.net.Socket(), sink = new PassThrough();
+const events = [];
+sink.on('pipe', s => { assert.equal(s,source); events.push('pipe'); });
+sink.on('unpipe', s => { assert.equal(s,source); events.push('unpipe'); });
+source.pipe(sink); source.pipe(sink);
+assert.equal(source.unpipe(sink),source); assert.equal(source.listenerCount('data'),1);
+assert.equal(source.unpipe(),source); assert.equal(source.listenerCount('data'),0);
+assert.deepEqual(events,['pipe','pipe','unpipe','unpipe']);
+const first = new PassThrough(), failure = Error('write refused');
+source.pipe(first); assert.throws(() => first.emit('error',failure), value => value === failure);
+assert.equal(source.listenerCount('data'),0);
+const second = new PassThrough(); let delivered = 0;
+second.once('error', value => {
+  assert.equal(value,failure); assert.equal(source.listenerCount('data'),0); ++delivered;
+});
+source.pipe(second); second.emit('error',failure); assert.equal(delivered,1);
+for (let i=4; i<16; ++i) {source.pipe(sink);source.unpipe(sink);}
+const another = new f.net.Socket(); let recorded = false;
+assert.throws(() => another.pipe(new PassThrough().on('pipe',()=>{recorded=true;})),
+              value => value.code === 'ERR_LSF_RESOURCE_EXHAUSTED');
+assert.equal(recorded,false); assert.deepEqual(f.calls,[]);
+const reentrant = fixture(), detached = new reentrant.net.Socket(), writable = new PassThrough();
+Object.defineProperty(writable, 'writableNeedDrain', {get() { detached.unpipe(writable); return false; }});
+assert.equal(detached.pipe(writable), writable);
+assert.equal(detached.listenerCount('data'), 0); assert.equal(detached.isPaused(), true);
+const g = fixture(), empty = new g.net.Socket(), opened = new PassThrough();
+let detach = 0; opened.once('unpipe',() => { ++detach; });
+empty.pipe(opened,{end:false});
+const closed = new Promise((ok,fail) => { empty.on('error',fail);empty.once('close',ok); });
+empty.connect(2525,'localhost');await closed;
+assert.equal(detach,1);assert.equal(opened.writableEnded,false);opened.end();
+""")
+
     def test_encoded_data_and_iterators_match_node_across_incomplete_characters(self):
         self.javascript("""
 const {StringDecoder} = await import('node:string_decoder');
@@ -1557,6 +1629,60 @@ assert.equal(watched,1);assert.equal(finished,1);assert.equal(borrowed,1);assert
 assert.equal(released,false);assert.equal(cancelAck,false);assert.equal(mutatorCalls,0);
 ack.resolve();await release;await cancel;assert.equal(released,true);assert.equal(cancelAck,true);
 """, parser=True)
+
+    def test_iterator_can_return_to_a_live_socket_and_resume_from_the_next_chunk(self):
+        self.javascript(r"""
+const payloads = [Uint8Array.of(97), Uint8Array.of(98)];
+let optionsRead = 0, drops = 0;
+const f = fixture({read() {
+  const bytes = payloads.shift();
+  return settled(bytes && {bytes, [Symbol.dispose]() { ++drops; }});
+}, chunkBytes: chunk => settled(chunk.bytes)});
+const socket = new f.net.Socket(), closed = deferred();
+socket.once('close', closed.resolve);
+for (const options of [null, 1, [], false]) {
+  assert.throws(() => socket.iterator(options), e => e instanceof TypeError && e.code === 'ERR_INVALID_ARG_TYPE');
+}
+const first = socket.iterator({get destroyOnReturn() { ++optionsRead; return false; }});
+socket.connect(12345, 'localhost');
+assert.equal((await first.next()).value.toString(), 'a');
+assert.equal(optionsRead, 0);
+assert.deepEqual(await first.return('first'), {value:'first', done:true});
+assert.equal(optionsRead, 1); assert.equal(socket.destroyed, false);
+assert.deepEqual(await first.next(), {value:undefined, done:true});
+const second = socket.iterator();
+assert.equal((await second.next()).value.toString(), 'b');
+assert.deepEqual(await second.next(), {value:undefined, done:true});
+await closed.promise;
+assert.equal(await socket[Symbol.asyncDispose](), undefined);
+assert.equal(socket.bytesRead, 2); assert.equal(drops, 2); f.transport.assertEmpty();
+""")
+
+    def test_async_disposal_stays_pending_until_the_consuming_close_releases_its_borrow(self):
+        self.javascript(r"""
+const entered = deferred(), logical = deferred(), released = deferred();
+const f = fixture({close() {
+  entered.resolve();
+  return {promise:logical.promise, borrowReleased:released.promise, cancel(){return Promise.resolve();}};
+}});
+const socket = new f.net.Socket(), ready = deferred();
+const events = []; socket.on('error', e => events.push(e.code));
+socket.once('connect', ready.resolve); socket.connect(12345, 'localhost'); await ready.promise;
+let finished = false;
+const first = socket[Symbol.asyncDispose]().then(value => { finished = true; return value; });
+const second = assert.rejects(socket[Symbol.asyncDispose](), e => e.name === 'AbortError' && e.code === 'ABORT_ERR');
+await entered.promise; assert.equal(socket.destroyed, true); assert.equal(finished, false);
+logical.resolve({}); await turn(); assert.equal(finished, false);
+released.resolve(); assert.equal(await first, undefined); await second;
+assert.deepEqual(events, ['ABORT_ERR']);
+await assert.rejects(socket[Symbol.asyncDispose](), e => e.code === 'ABORT_ERR');
+f.transport.assertEmpty();
+const original = new Error('ordinary connection closed');
+const rejected = new f.net.Socket(); rejected.on('error', () => {}); rejected.destroy(original);
+await assert.rejects(rejected[Symbol.asyncDispose](), e => e === original);
+const early = new f.net.Socket(); early.destroy();
+await assert.rejects(early[Symbol.asyncDispose](), e => e.code === 'ERR_STREAM_PREMATURE_CLOSE');
+""")
 
     def test_async_iterator_pulls_acknowledged_buffers_in_order_and_reaches_eof(self):
         self.javascript(r"""

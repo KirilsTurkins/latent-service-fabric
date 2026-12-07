@@ -114,13 +114,16 @@ frame-restoration path; a Task completing after the entry check may still enter
 that path. CLR and isolated emitted-helper controls cover this distinction;
 they are not signed-component qualification.
 
-The aggregate-managed profile also supports ordinary
-`ManualResetEventSlim.Wait()` and zero-time event queries using the existing
-bounded wait frame and admitted sibling work. It rewrites the two underlying
-BCL Wait methods for all their callers within that profile. Positive-timeout
-event waits and infinite waits with cancellable tokens retain the original WASI
-refusal. The BCL's async-enumerable caller, WaitHandle and general Monitor.Wait
-are not qualified. The selected signed `manual-reset-sibling` probe submits its
+In the aggregate-managed profile, all six public
+`ManualResetEventSlim.Wait` overloads use the same validated entry.
+A pending wait keeps its event, timeout, cancellation token and observed
+result together until the caller's execution context has been restored.
+Zero-time queries and already-signalled events return before allocating
+that state. The original aggregate wait frame owns the wake timer and
+restores the outer wait after nested dispatch.
+[Compiler and CLR reference results](../../docs/testing/evidence/dotnet-finite-event-waits-reference-2026-12-07.json)
+
+The selected signed `manual-reset-sibling` probe submits its
 setter from a live queued waiter, rejects an eager setter before `Wait()`, and
 requires the setter to observe an unset event on the waiter's same managed
 thread between arming the witness and returning from `Wait()`. There is no

@@ -1,0 +1,48 @@
+"""Select the installed socket programme when this PR's compiled tree also identifies its head."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+
+
+SOCKET_PATHS = (
+    '.github/workflows/typescript-guest.yml',
+    'tools/typescript_guest/stream_ci.py',
+    'tools/typescript_guest/node_net*.mjs',
+    'tools/qualify_stream_reachability.py',
+    'tools/stream_reachability_*.py',
+    'tools/qualify_typescript_socket_pipes.py',
+    'tools/qualify_typescript_nodemailer_streams.py',
+    'sdk/typescript-guest/templates/stream-reachability.ts',
+    'crates/latent-wasmtime/tests/typescript_import_borrow_release/node_net.rs',
+)
+
+
+def selected(root: Path, head: str) -> bool:
+    if re.fullmatch(r'[0-9a-f]{40}', head) is None:
+        raise ValueError('invalid pull request head')
+
+    def revision(ref):
+        return subprocess.check_output(['git', 'rev-parse', '--verify', ref], cwd=root,
+                                       text=True, timeout=15).strip()
+
+    if revision('HEAD^2') != head:
+        raise ValueError('checkout does not contain this pull request head')
+    if revision('HEAD^{tree}') != revision('HEAD^2^{tree}'):
+        return False
+    change = subprocess.run(['git', 'diff', '--quiet', 'HEAD^1', 'HEAD', '--', *SOCKET_PATHS],
+                            cwd=root, timeout=30)
+    if change.returncode not in (0, 1):
+        change.check_returncode()
+    return change.returncode == 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('head')
+    args = parser.parse_args()
+    print('qualify=' + str(selected(Path.cwd(), args.head)).lower())
+
+
+if __name__ == '__main__':
+    main()

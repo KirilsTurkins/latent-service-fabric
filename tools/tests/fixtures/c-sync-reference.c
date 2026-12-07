@@ -81,7 +81,15 @@ static void park(struct lsf_c_token token) {
 }
 static void wake(struct lsf_c_token token) { require(token.id);++wakes; }
 #define RECORD_LIMIT 32u
+static unsigned checkpoint_calls,expect_checkpoint;
+static uint32_t observe_mutex_checkpoint(void) {
+    require(expect_checkpoint && active==&root);
+    ++checkpoint_calls;
+    return 0;
+}
+#define lsf_c_thread_yield() observe_mutex_checkpoint()
 #include "synchronization.c"
+#undef lsf_c_thread_yield
 uint32_t __lsf_c_sync_suspend(void) {
     ++suspends;require(on_suspend!=NULL);
     void (*function)(void)=on_suspend;on_suspend=NULL;callback(function);return cancelled_suspend;
@@ -101,6 +109,7 @@ static void reset(void) {
         .phase=LSF_C_RUNNING,.high=65536,.stack_allocation=&mutex,.tls_allocation=&condition};
     root.next=&child;
     active=&root;live=admissions=returns=parks=wakes=suspends=resumes=0;
+    sync_public_releases=checkpoint_calls=expect_checkpoint=0;
     capacity=1;on_park=on_suspend=on_admit=NULL;observed=0;source_errno=37;released=freed=cancelled_suspend=0;
     memset(&mutex,0,sizeof(mutex));memset(&condition,0,sizeof(condition));
 }
@@ -284,6 +293,34 @@ static int join_wait_refusal_cannot_publish_or_release(void) {
     CHECK(!child.joiner && !root.waiting_for && !returns && !live);
     CHECK(!released && !freed && !parks && !suspends);return 0;
 }
+static int only_completed_public_releases_can_schedule(void) {
+    reset();
+    pthread_mutexattr_t attr;uint32_t type=PTHREAD_MUTEX_RECURSIVE;memcpy(&attr,&type,4);
+    CHECK(pthread_mutex_init(&mutex,&attr)==0);
+    root.next=NULL;
+    for (unsigned i=0;i<80u;++i) {
+        CHECK(pthread_mutex_lock(&mutex)==0 && pthread_mutex_unlock(&mutex)==0);
+    }
+    CHECK(!sync_public_releases && !checkpoint_calls);
+    root.next=&child;
+    for (unsigned i=0;i<63u;++i) {
+        CHECK(pthread_mutex_lock(&mutex)==0 && pthread_mutex_unlock(&mutex)==0);
+    }
+    CHECK(sync_public_releases==63u && !checkpoint_calls);
+    CHECK(pthread_mutex_unlock(&mutex)==EPERM);
+    CHECK(pthread_mutex_lock(&mutex)==0 && pthread_mutex_lock(&mutex)==0);
+    CHECK(pthread_mutex_unlock(&mutex)==0 && sync_public_releases==63u);
+    CHECK(__pthread_mutex_unlock(&mutex)==0 && sync_public_releases==63u);
+    CHECK(pthread_mutex_lock(&mutex)==0);
+    expect_checkpoint=1;CHECK(pthread_mutex_unlock(&mutex)==0);expect_checkpoint=0;
+    CHECK(checkpoint_calls==1u && !sync_public_releases);
+    child.phase=LSF_C_FRAMES_EXITED;
+    for (unsigned i=0;i<64u;++i) {
+        CHECK(pthread_mutex_lock(&mutex)==0 && pthread_mutex_unlock(&mutex)==0);
+    }
+    CHECK(checkpoint_calls==1u && !sync_public_releases && !admissions && source_errno==37);
+    return 0;
+}
 static int reference_cases(void) {
     int (*cases[])(void)={lazy_fast_path,recursive_errorcheck_and_identity,
         refused_wait_keeps_original_lock,actual_queue_handoff_at_suspend_port,
@@ -295,10 +332,10 @@ static int reference_cases(void) {
         join_wait_refusal_cannot_publish_or_release,once_no_child_and_mixed_public_apis,
         once_completion_during_wait_admission,once_notification_during_park,
         once_notification_after_suspend,once_wakes_two_original_wait_owners,
-        once_malformed_control_and_wait_refusal};
+        once_malformed_control_and_wait_refusal,only_completed_public_releases_can_schedule};
     for (unsigned index=0;index<sizeof(cases)/sizeof(cases[0]);++index) {
         case_index=index+1;if (cases[index]()) return (int)index+1;
     }
-    printf("PASS:19 serialized production-source cases; no engine/ledger qualification\n");return 0;
+    printf("PASS:20 serialized production-source cases; no engine/ledger qualification\n");return 0;
 }
 void lsf_test_entry(void) { ExitProcess((unsigned)reference_cases()); }

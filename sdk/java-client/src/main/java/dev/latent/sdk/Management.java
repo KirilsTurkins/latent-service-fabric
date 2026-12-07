@@ -372,6 +372,15 @@ public final class Management {
             String id,
             String tenant) { }
 
+    public record RuntimeOwnerCounts(
+            int tasks,
+            int executors,
+            int queuedWork,
+            int waits,
+            int timers,
+            int results,
+            int nativeOwners) { }
+
     public record ActivationDiagnostic(
             int schemaVersion,
             DiagnosticStage stage,
@@ -382,7 +391,12 @@ public final class Management {
             Optional<Long> calculatedRequirement,
             Optional<Long> fixedBytes,
             Optional<Long> liftingFuel,
-            Optional<Long> liftMultiplier) { }
+            Optional<Long> liftMultiplier,
+            Optional<RuntimeOwnerCounts> outstandingOwners) {
+        public ActivationDiagnostic(int schemaVersion, DiagnosticStage stage, DiagnosticReason reason, Optional<DiagnosticProfile> profile, Optional<String> profileDigest, Optional<Long> configuredBound, Optional<Long> calculatedRequirement, Optional<Long> fixedBytes, Optional<Long> liftingFuel, Optional<Long> liftMultiplier) {
+            this(schemaVersion, stage, reason, profile, profileDigest, configuredBound, calculatedRequirement, fixedBytes, liftingFuel, liftMultiplier, Optional.empty());
+        }
+    }
 
     public record TransactionStagingWitness(
             int schemaVersion,

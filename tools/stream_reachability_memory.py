@@ -1,0 +1,71 @@
+"""Measure one signed socket client's cold, parked and retired node and provider costs."""
+import socket
+import time
+
+from tools.phase2_operator_process import require
+from tools.rust_capsule_node import finish_call, start_call
+from tools.stream_reachability_drain import node_usage
+
+
+# These live byte and handle counters belong to the installed node's existing ledgers.
+# The operating system independently observes resident and shared memory.
+STREAM_OWNERS = ("stream_owners", "stream_connections", "stream_pending_operations", "stream_retained_chunks")
+IO_CAPACITY = ("io_buffers", "io_metadata_bytes", "io_staged_bytes", "broker_buffer_bytes")
+COUNTERS = (*STREAM_OWNERS, *IO_CAPACITY, "stream_maintenance_owners", "io_result_bytes",
+            "broker_metadata_bytes", "pool_metadata_bytes")
+
+
+def stream_state(usage, expected):
+    require(not usage["unavailable"], "stream-memory-provider-counters")
+    counters = usage["counters"]
+    return (int(usage["streamWaitingReads"]) == expected
+            and int(usage["streamQuarantinedConnections"]) == 0
+            and all(int(counters[key]) == expected for key in STREAM_OWNERS)
+            and all(int(counters[key]) > 0 if expected else int(counters[key]) == 0 for key in IO_CAPACITY))
+
+
+def observe(probe, client, target, phase, expected):
+    before = node_usage(client, target)
+    require(stream_state(before, expected), "stream-memory-before-" + phase)
+    sample = probe.sample(root_residency=True)
+    after = node_usage(client, target)
+    require(stream_state(after, expected), "stream-memory-after-" + phase)
+    root = next(row for row in sample["processTree"] if row["processId"] == probe.pid)
+    require(root["rssBytes"] > 0 and root["highWaterRssBytes"] >= root["rssBytes"],
+            "stream-memory-real-node")
+    return {"phase": phase, "node": sample["identity"], "beginNanos": sample["beganMonotonicNanos"],
+            "endNanos": sample["finishedMonotonicNanos"], "rootRssBytes": root["rssBytes"],
+            "rootHighWaterRssBytes": root["highWaterRssBytes"], "rootRollup": root["residency"],
+            "threads": root["threads"], "processGroup": sample["metrics"],
+            "waitingReads": int(after["streamWaitingReads"]), "quarantined": int(after["streamQuarantinedConnections"]),
+            "counters": {key: int(after["counters"][key]) for key in COUNTERS}}
+
+
+def parked_call(probe, client, target, template, listener, idle_seconds, revision):
+    port = listener.getsockname()[1]
+    process = start_call(client, target, template, "reachable", [port], "stream-memory-parked")
+    try:
+        listener.settimeout(min(60, client.deadline - time.monotonic()))
+        with listener.accept()[0] as peer:
+            peer.settimeout(idle_seconds)
+            require(peer.recv(1) == b"", "stream-memory-local-half-close")
+            until = min(client.deadline, time.monotonic() + idle_seconds)
+            while not stream_state(node_usage(client, target), 1):
+                require(time.monotonic() < until and not process.owner.exited(), "stream-memory-pending-read")
+                client.cancellation.check()
+                time.sleep(0.005)
+            parked = observe(probe, client, target, "parked", 1)
+            require(not process.owner.exited() and time.monotonic() < until, "stream-memory-original-read")
+            peer.shutdown(socket.SHUT_WR)
+        result = finish_call(client, process)
+    finally:
+        process.close()
+    data = result["response"]["data"]
+    consumption = data["consumption"]
+    require(result["processReaped"] and result["exitCode"] == 0 and result["response"]["outcomeKnown"]
+            and result["decoded"] == [True] and result["decoded"][0] is True and data["resolvedRevision"] == revision
+            and int(consumption["outboundRequests"]) == 1 and int(consumption["peakMemoryBytes"]) > 0
+            and int(consumption["cpuFuel"]) > 0, "stream-memory-original-signed-result")
+    retired = observe(probe, client, target, "retired", 0)
+    return parked, retired, {"activation": result["activation"], "resolvedRevision": revision,
+                             "peerContacts": 1, "reachable": True, "consumption": consumption}

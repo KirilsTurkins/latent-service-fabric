@@ -10,6 +10,9 @@ static union { pthread_cond_t pthread; cnd_t c11; } timed_condition;
 static unsigned timed_c11, timed_kind, timed_children_count, timed_select;
 static bool timed_semaphore, timed_semaphore_notify;
 static sem_t timed_permits;
+enum timed_rw_mode { RW_NONE, RW_SHARED, RW_WRITER, RW_READ_TIMEOUT, RW_WRITE_TIMEOUT, RW_MIXED_EXPIRY };
+static enum timed_rw_mode timed_rw;
+static pthread_rwlock_t timed_rwlock;
 #define timed_sibling fixture_counter_read(2)
 #define timed_completed fixture_counter_read(3)
 static latent_runtime_activation_observation_t timed_snapshot;
@@ -98,6 +101,73 @@ static void timed_semaphore_worker(unsigned slot) {
     }
 }
 
+static void timed_observe_two_rw_waiters(void) {
+    latent_runtime_activation_error_t error = 255;
+    for (unsigned attempt = 0; attempt < 512; ++attempt) {
+        require(latent_runtime_activation_observe(&timed_snapshot, &error));
+        require(timed_snapshot.tasks == 4 && timed_snapshot.results == 3 &&
+                timed_snapshot.native_owners == 8 && timed_snapshot.native_memory_bytes > 0 &&
+                timed_snapshot.stale_wakes == 0 && timed_snapshot.timers <= 2);
+        if (timed_snapshot.timers == 2 && timed_snapshot.waits >= 3 &&
+                timed_snapshot.parked_tasks == 3) {
+            fixture_counter_set(2, 1);
+            return;
+        }
+        thrd_yield();
+    }
+    __builtin_trap();
+}
+
+static void timed_rwlock_worker(unsigned slot) {
+    if (timed_rw == RW_SHARED || timed_rw == RW_MIXED_EXPIRY) {
+        if (slot == 2) {
+            timed_observe_two_rw_waiters();
+            return;
+        }
+        struct timespec deadline = timed_deadline(CLOCK_REALTIME,
+            timed_rw == RW_MIXED_EXPIRY && slot == 0 ? 600 : 2400);
+        if (timed_rw == RW_SHARED) {
+            require(pthread_rwlock_timedrdlock(&timed_rwlock, &deadline) == 0 && errno == 37);
+            fixture_counter_add(3);
+            /* Both readers must own the lock before either can release it. */
+            while (timed_completed != 2) thrd_yield();
+        } else if (slot == 0) {
+            struct timespec now;
+            require(pthread_rwlock_timedrdlock(&timed_rwlock, &deadline) == ETIMEDOUT && errno == 37);
+            require(clock_gettime(CLOCK_REALTIME, &now) == 0 && timed_compare(now, deadline));
+            require(timed_sibling == 1 && timed_completed == 0);
+            fixture_counter_set(3, 1);
+            return;
+        } else {
+            require(pthread_rwlock_timedwrlock(&timed_rwlock, &deadline) == 0 && errno == 37);
+            require(timed_completed == 1);
+            fixture_counter_set(3, 2);
+        }
+        require(pthread_rwlock_unlock(&timed_rwlock) == 0);
+        return;
+    }
+    if (slot == 0) {
+        bool reader = timed_rw == RW_READ_TIMEOUT;
+        struct timespec deadline = timed_deadline(CLOCK_REALTIME, timed_rw == RW_WRITER ? 1800 : 350);
+        fixture_counter_set(3, 1);
+        int status = reader ? pthread_rwlock_timedrdlock(&timed_rwlock, &deadline)
+                            : pthread_rwlock_timedwrlock(&timed_rwlock, &deadline);
+        require(errno == 37 && timed_completed == 2 && timed_sibling == 1);
+        if (timed_rw == RW_WRITER) {
+            require(status == 0 && pthread_rwlock_tryrdlock(&timed_rwlock) == EBUSY);
+            require(pthread_rwlock_unlock(&timed_rwlock) == 0);
+        } else {
+            struct timespec now;
+            require(status == ETIMEDOUT && clock_gettime(CLOCK_REALTIME, &now) == 0 &&
+                    timed_compare(now, deadline));
+        }
+    } else {
+        timed_observe_single_timer();
+        fixture_counter_set(2, 1);
+        fixture_counter_set(3, 2);
+    }
+}
+
 static void *timed_worker(void *opaque) {
     struct argument *argument = opaque;
     volatile unsigned frame = 0x7194;
@@ -106,7 +176,9 @@ static void *timed_worker(void *opaque) {
     require(!pthread_equal(pthread_self(), root_id) && pthread_getspecific(key) == NULL);
     local += argument->slot + 1; errno = argument->api == 1 ? 37 : 41;
     require(pthread_setspecific(key, (void *)(uintptr_t)1) == 0); FIXTURE_ENTER();
-    if (timed_semaphore) {
+    if (timed_rw != RW_NONE) {
+        timed_rwlock_worker(argument->slot);
+    } else if (timed_semaphore) {
         timed_semaphore_worker(argument->slot);
     } else if (timed_kind == 0) { /* Sleep or select parks one child while its sibling runs. */
         if (argument->slot == 0) {
@@ -296,18 +368,33 @@ static unsigned timed_validation(void) {
 static bool timed_children(probe_string_t *input, probe_string_t *result, probe_string_t *error) {
     if (mode(input, "timed-join-ready-pthread")) return join_ready_under_pressure(input, result, false);
     if (mode(input, "timed-join-ready-c11")) return join_ready_under_pressure(input, result, true);
+    timed_rw = mode(input, "timed-rwlock-shared-handoff") ? RW_SHARED
+        : mode(input, "timed-rwlock-writer-handoff") ? RW_WRITER
+        : mode(input, "timed-rwlock-read-timeout") ? RW_READ_TIMEOUT
+        : mode(input, "timed-rwlock-write-timeout") ? RW_WRITE_TIMEOUT
+        : mode(input, "timed-rwlock-expiry-before-writer") ? RW_MIXED_EXPIRY : RW_NONE;
     timed_semaphore_notify = mode(input, "timed-semaphore-post");
     timed_semaphore = timed_semaphore_notify || mode(input, "timed-semaphore-timeout");
     timed_select = mode(input, "timed-select");
     timed_c11 = mode(input, "timed-sleep-c11") || mode(input, "timed-mutex-timeout-c11")
         || mode(input, "timed-mutex-notify-c11") || mode(input, "timed-condition-notify-c11")
         || mode(input, "timed-condition-timeout-c11") || mode(input, "timed-condition-broadcast-c11");
-    timed_kind = timed_select || timed_semaphore || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
+    timed_kind = timed_select || timed_semaphore || timed_rw != RW_NONE || mode(input, "timed-sleep") || mode(input, "timed-sleep-c11") ? 0
         : mode(input, "timed-mutex-timeout") || mode(input, "timed-mutex-timeout-c11") ? 1
         : mode(input, "timed-mutex-notify") || mode(input, "timed-mutex-notify-c11") ? 2
         : mode(input, "timed-condition-notify") || mode(input, "timed-condition-notify-c11") ? 3
         : mode(input, "timed-condition-broadcast") || mode(input, "timed-condition-broadcast-c11") ? 5 : 4;
-    timed_children_count = timed_kind == 5 ? 3 : 2;
+    timed_children_count = timed_kind == 5 || timed_rw == RW_SHARED || timed_rw == RW_MIXED_EXPIRY ? 3 : 2;
+    if (timed_rw != RW_NONE) {
+        const struct timespec invalid = {0, 1000000000L}, expired = {0, 0};
+        require(pthread_rwlock_init(&timed_rwlock, NULL) == 0);
+        require(pthread_rwlock_timedwrlock(&timed_rwlock, &invalid) == 0);
+        require(pthread_rwlock_unlock(&timed_rwlock) == 0);
+        require(pthread_rwlock_timedrdlock(&timed_rwlock, &invalid) == 0);
+        require(pthread_rwlock_timedwrlock(&timed_rwlock, &invalid) == EINVAL);
+        require(pthread_rwlock_timedwrlock(&timed_rwlock, &expired) == ETIMEDOUT);
+        require(pthread_rwlock_unlock(&timed_rwlock) == 0 && errno == 23);
+    }
     if (timed_semaphore) {
         const struct timespec invalid = {0, 1000000000L}, expired = {0, 0};
         require(sem_init(&timed_permits, 0, 1) == 0);
@@ -333,6 +420,10 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         require(pthread_cond_init(&timed_condition.pthread, NULL) == 0);
     }
     if (timed_kind == 1) timed_lock();
+    if (timed_rw == RW_SHARED || timed_rw == RW_READ_TIMEOUT || timed_rw == RW_MIXED_EXPIRY)
+        require(pthread_rwlock_wrlock(&timed_rwlock) == 0);
+    if (timed_rw == RW_WRITER || timed_rw == RW_WRITE_TIMEOUT)
+        require(pthread_rwlock_rdlock(&timed_rwlock) == 0);
     for (unsigned slot = 0; slot < timed_children_count; ++slot) {
         struct argument *argument = &arguments[slot]; argument->slot = slot;
         argument->api = timed_c11 ? 2 : 1;
@@ -344,11 +435,29 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
     }
     /* Handoff mode must join the waiter, leaving the holder independently
      * eligible. All other modes first join the actual timed consumer. */
-    unsigned first = timed_kind == 2 ? 1 : 0;
-    if (timed_c11) { join_c11(first); join_c11(1 - first); }
-    else { join_pthread(first); join_pthread(1 - first); }
-    if (timed_children_count == 3) {
-        if (timed_c11) join_c11(2); else join_pthread(2);
+    if (timed_rw == RW_MIXED_EXPIRY) {
+        join_pthread(0);
+        join_pthread(2);
+        require(timed_completed == 1 && pthread_rwlock_unlock(&timed_rwlock) == 0);
+        join_pthread(1);
+    } else if (timed_rw == RW_SHARED || timed_rw == RW_WRITER) {
+        unsigned observer = timed_rw == RW_SHARED ? 2 : 1;
+        join_pthread(observer);
+        require(timed_sibling == 1 && pthread_rwlock_unlock(&timed_rwlock) == 0);
+        join_pthread(0);
+        if (timed_rw == RW_SHARED) join_pthread(1);
+    } else {
+        unsigned first = timed_kind == 2 ? 1 : 0;
+        if (timed_c11) { join_c11(first); join_c11(1 - first); }
+        else { join_pthread(first); join_pthread(1 - first); }
+        if (timed_children_count == 3) {
+            if (timed_c11) join_c11(2); else join_pthread(2);
+        }
+        if (timed_rw != RW_NONE) require(pthread_rwlock_unlock(&timed_rwlock) == 0);
+    }
+    if (timed_rw != RW_NONE) {
+        require(pthread_rwlock_trywrlock(&timed_rwlock) == 0);
+        require(pthread_rwlock_unlock(&timed_rwlock) == 0 && pthread_rwlock_destroy(&timed_rwlock) == 0);
     }
     if (timed_kind == 1) timed_unlock();
     require(entered == timed_children_count && destructed == timed_children_count && timed_sibling == 1);
@@ -360,7 +469,7 @@ static bool timed_children(probe_string_t *input, probe_string_t *result, probe_
         require(sem_destroy(&timed_permits) == 0);
         errno = 23;
     }
-    require(timed_completed == (timed_select || timed_semaphore ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
+    require(timed_completed == (timed_select || timed_semaphore || timed_rw != RW_NONE ? 2u : timed_kind == 0 ? 0u : timed_kind == 5 ? 2u : 1u));
     if (timed_c11) { mtx_destroy(&timed_gate.c11); cnd_destroy(&timed_condition.c11); }
     else {
         require(pthread_mutex_destroy(&timed_gate.pthread) == 0);

@@ -93,7 +93,7 @@ def run(output, zig, node):
     before = {name: identity(ROOT / name, 1024 * 1024) for name in SOURCES}
     tools = {name: identity(path) for name, path in (('zig', zig), ('node', node))}
     report = {'schemaVersion': 'latent.c.serialized-sync-source-controls.v1', 'status': 'failed',
-        'source': before, 'tools': tools, 'commands': [], 'cases': 19,
+        'source': before, 'tools': tools, 'commands': [], 'cases': 20,
         'canonicalAndBrokerPorts': 'explicit-serialized-and-jspi-doubles',
         'actualGuestExecuted': False, 'actualCanonicalWaitExecuted': False,
         'actualOriginalLedgerExecuted': False, 'signedQualification': False}
@@ -195,7 +195,7 @@ def run(output, zig, node):
             '-Wl,--max-memory=4194304', '-I', output, '-I', runtime,
             ROOT / (FIXTURE + 'c'), '-o', output / 'reference.wasm'])
         stdout = command([node, '--max-old-space-size=64', ROOT / (FIXTURE + 'cjs'), output / 'reference.wasm'])
-        require(stdout == b'PASS:19 serialized production-source cases; no engine/ledger qualification\n',
+        require(stdout == b'PASS:20 serialized production-source cases; no engine/ledger qualification\n',
             'c-sync-exact-source-control-result')
         exports = ('__stack_pointer', 'setup', 'set_scenario', 'root_pointer', 'first_pointer',
             'second_pointer', 'start_root', 'start_first', 'start_second', 'read_flag',

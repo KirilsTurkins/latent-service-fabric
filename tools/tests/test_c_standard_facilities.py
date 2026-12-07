@@ -375,8 +375,8 @@ class StandardFacilities(unittest.TestCase):
                              selected in facilities.NONBLOCKING_PROFILES)
             self.assertEqual('-DLSF_C_NAMED_IPV4=1' in command, selected == facilities.NAMED_IPV4_PROFILE)
             for value in closed_defines:
-                expected = (selected in facilities.FETCH_PROFILES or
-                            (selected in facilities.STREAM_PROFILES and value == 'abort=__lsf_c_abort'))
+                # Every invocation above selects the cooperative profile and the SDK termination trap.
+                expected = selected in facilities.FETCH_PROFILES or value == 'abort=__lsf_c_abort'
                 self.assertEqual('-D' + value in command, expected)
         self.assertEqual(set(compiler.materials), set(port_pins[0]) | set(port_pins[1]))
         for pins in port_pins:

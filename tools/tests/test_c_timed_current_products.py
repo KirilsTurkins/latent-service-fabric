@@ -46,6 +46,10 @@ class CurrentTimedProducts(unittest.TestCase):
         self.assertEqual(workflow['on']['push']['branches'], ['feat/c-owned-timers-20261022',
                          'fix/c-timed-current-native-20261108'])
         self.assertIn('workflow_dispatch', workflow['on'])
+        self.assertEqual(workflow['on']['pull_request']['branches'], ['development'])
+        self.assertTrue(all(any(fnmatch.fnmatchcase('tools/fixtures/c-mutex-mailbox/' + name, pattern)
+                                for pattern in workflow['on']['pull_request']['paths'])
+                            for name in ('mailbox.c', 'session.c', 'reference.c')))
         self.assertFalse(workflow['concurrency']['cancel-in-progress'])
         steps = workflow['jobs']['ordinary-c-threads']['steps']
         artifacts = [step for step in steps if step.get('name') ==
@@ -56,7 +60,10 @@ class CurrentTimedProducts(unittest.TestCase):
         self.assertEqual(artifacts[0]['with']['if-no-files-found'], 'error')
         self.assertIn('c-thread-native/native-binaries/**', artifacts[0]['with']['path'])
         commands = [step.get('run', '') for step in steps]
-        self.assertEqual(sum('--produce-current' in command for command in commands), 1)
+        producers = [step for step in steps if '--produce-current' in step.get('run', '')]
+        self.assertEqual([step['if'] for step in producers],
+                         ["github.event_name != 'pull_request'", "github.event_name == 'pull_request'"])
+        self.assertIn('github.event.pull_request.head.sha', producers[1]['run'])
         self.assertFalse(any('--current-prepared' in command for command in commands))
         self.assertEqual(len(timed.timed.MODES), 12)
 
@@ -72,7 +79,7 @@ class CurrentTimedProducts(unittest.TestCase):
                     patch.object(producer, 'materials', return_value={}), \
                     patch.object(timed, 'materials', return_value={}), \
                     patch.object(current, 'committed_materials'), \
-                    patch.object(current, 'historical_coverage'), \
+                    patch.object(current, 'verify_coverage'), \
                     patch.object(producer, 'qualify', side_effect=lambda *a: events.append(('produce', a))), \
                     patch.object(timed, '_qualify', side_effect=lambda *a, **k: events.append(('consume', a, k)) or {'status': 'passed'}):
                 self.assertEqual(timed.qualify_current(prepared, output, head)['status'], 'passed')
@@ -92,7 +99,7 @@ class CurrentTimedProducts(unittest.TestCase):
                     patch.object(producer, 'materials', return_value={}), \
                     patch.object(timed, 'materials', return_value={}), \
                     patch.object(current, 'committed_materials'), \
-                    patch.object(current, 'historical_coverage'), \
+                    patch.object(current, 'verify_coverage'), \
                     patch.object(producer, 'qualify', side_effect=ValueError('producer-failed')), \
                     patch.object(timed, '_qualify') as consumer:
                 with self.assertRaises(ValueError):
@@ -136,17 +143,19 @@ class CurrentTimedProducts(unittest.TestCase):
             authenticated = Path(directory) / 'authenticated'
             with patch.object(current, 'native_evidence', return_value=({'compiledSource': head}, proof, {})), \
                     patch.object(timed, 'materials', return_value={}), \
-                    patch.object(timed.timed, 'prepare', side_effect=ValueError('later-failure')):
+                    patch.object(timed.timed.mailbox, 'reference', side_effect=ValueError('later-failure')):
                 with self.assertRaises(ValueError):
                     timed._qualify(Path(directory) / 'native', authenticated, current=True)
             self.assertTrue(current.read_json(authenticated / 'FAILED.json')['nativeProductsCurrentSourceVerified'])
 
     def test_current_inventory_retains_all_historical_controls_and_material_paths(self):
-        observed = current.historical_coverage(producer.materials(producer.ROOT))
+        head = current._git('rev-parse', 'HEAD').decode('ascii').strip()
+        paths = producer.materials(producer.ROOT)
+        observed = current.verify_coverage(head, paths)
         self.assertEqual(observed, {'controls': 177, 'materials': 148})
         controls = {stage: (package, needle, list(cases))
                     for stage, package, needle, cases in producer.CONTROLS}
-        self.assertEqual(sum(len(row[2]) for row in controls.values()), 262)
+        self.assertEqual(sum(len(row[2]) for row in controls.values()), 263)
         stage = next(stage for stage in controls if stage == 'actual-runtime-timer-strong-weak-owner')
         damaged = list(producer.CONTROLS)
         index = next(index for index, row in enumerate(damaged) if row[0] == stage)
@@ -154,10 +163,15 @@ class CurrentTimedProducts(unittest.TestCase):
         damaged[index] = (*old[:3], tuple(case for case in old[3]
             if case != 'activation_runtime::tests::continuations_require_live_original_generation_before_any_admission'))
         with patch.object(producer, 'CONTROLS', tuple(damaged)), self.assertRaises(WorkflowError):
-            current.historical_coverage(producer.materials(producer.ROOT))
-        paths = producer.materials(producer.ROOT)
-        del paths['tools/phase3_resource_identity.py']
-        with self.assertRaises(WorkflowError): current.historical_coverage(paths)
+            current.verify_coverage(head, paths)
+        for name in ('tools/phase3_resource_identity.py', 'api/proto/latent/control/v1/node.proto'):
+            with self.subTest(name=name):
+                missing = {key: value for key, value in paths.items() if key != name}
+                with self.assertRaisesRegex(WorkflowError, 'committed-material-inventory'):
+                    current.verify_coverage(head, missing)
+                # Replacing a required file with an unrelated one leaves the count unchanged.
+                with self.assertRaisesRegex(WorkflowError, 'committed-material-inventory'):
+                    current.verify_coverage(head, {**missing, 'unrelated-material': paths[name]})
 
     def test_command_handoff_requires_exact_discovery_execution_and_log_identity(self):
         head = 'a' * 40
@@ -200,7 +214,7 @@ class CurrentTimedProducts(unittest.TestCase):
         source = {'sha256': 'sha256:' + 'b' * 64, 'files': 1, 'bytes': 5}
         head = 'a' * 40
         materials = {f'material-{index}': {'bytes': 1, 'sha256': 'sha256:' + 'c' * 64}
-                     for index in range(151)}
+                     for index in range(3)}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); (root / 'native-binaries').mkdir()
             binaries = {}
@@ -212,7 +226,7 @@ class CurrentTimedProducts(unittest.TestCase):
             record = {'schemaVersion': 'latent.host-codec.native-products.v1', 'status': 'passed',
                 'sourceRevision': head, 'source': source, 'materials': materials,
                 'compiler': 'rustc 1.97.1 (test release)', 'products': binaries, 'commands': [],
-                'controlCount': 262, 'nativeCohort': producer.NATIVE_COHORT,
+                'controlCount': 263, 'nativeCohort': producer.NATIVE_COHORT,
                 'wasmtimeAllocationCohort': producer.codec_wasmtime.COHORT,
                 'controls': {stage: list(cases) for stage, _, _, cases in producer.CONTROLS},
                 'profile': 'normal-managed-guest-default-features', 'signedQualification': False,
@@ -222,7 +236,7 @@ class CurrentTimedProducts(unittest.TestCase):
             write_json(root / 'native-products.json', record)
             with patch.object(current, 'current_source', return_value=(head, source)), \
                     patch.object(producer, 'materials', return_value=materials), \
-                    patch.object(current, 'historical_coverage', return_value={'controls': 177, 'materials': 148}), \
+                    patch.object(current, 'verify_coverage', return_value={'controls': 177, 'materials': 148}), \
                     patch.object(current, 'committed_materials'), \
                     patch.object(current, '_commands'):
                 before, proof, products = current.native_evidence(root)

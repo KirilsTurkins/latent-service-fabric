@@ -86,7 +86,7 @@
         "with": {
           "if-no-files-found": "warn",
           "name": "signed-c-libfetch-redirect-${{ github.run_id }}",
-          "path": "${{ runner.temp }}/c-libfetch-redirect/node/signed.json\n${{ runner.temp }}/c-libfetch-redirect/node/FAILED.json\n${{ runner.temp }}/c-libfetch-redirect/node/controls/c-redirect-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/failed-peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/retirement-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/BUILD-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/build-observation.json\n${{ runner.temp }}/c-libfetch-redirect/build/component.wasm\n${{ runner.temp }}/c-libfetch-redirect/project/capsule-project.json",
+          "path": "${{ runner.temp }}/c-libfetch-redirect/node/signed.json\n${{ runner.temp }}/c-libfetch-redirect/node/FAILED.json\n${{ runner.temp }}/c-libfetch-redirect/tenants/signed.json\n${{ runner.temp }}/c-libfetch-redirect/tenants/FAILED.json\n${{ runner.temp }}/c-libfetch-redirect/tenants/failed-peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/controls/c-redirect-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/failed-peer-*.json\n${{ runner.temp }}/c-libfetch-redirect/node/retirement-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/BUILD-*.json\n${{ runner.temp }}/c-libfetch-redirect/build/build-observation.json\n${{ runner.temp }}/c-libfetch-redirect/build/component.wasm\n${{ runner.temp }}/c-libfetch-redirect/project/capsule-project.json",
           "retention-days": 7
         }
       }
@@ -95,7 +95,7 @@
   },
   "jobId": "signed-redirect",
   "kind": "job",
-  "reviewReason": "Verify one independently authorized libfetch redirect with signed components, finite per-call budgets and fixed peer evidence.",
+  "reviewReason": "Run typed C response-body recovery with two separately admitted tenants and retain their signed observations in the existing job.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/c-libfetch-relative-redirect.yml"
 }

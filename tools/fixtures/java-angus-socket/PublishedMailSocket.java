@@ -66,7 +66,46 @@ public final class PublishedMailSocket {
         }
     }
 
+    private static int initializations;
+
+    private static final class Deferred {
+        static final int marker = ++initializations;
+    }
+
+    private static String linkedTypes() throws ClassNotFoundException {
+        ClassLoader loader = ClassLoader.getSystemClassLoader();
+        try {
+            ClassLoader absentLoader = null;
+            absentLoader.loadClass(Deferred.class.getName());
+            throw new IllegalStateException("null class loader accepted");
+        } catch (NullPointerException expected) {
+            // An instance method requires a receiver even for an already linked type.
+        }
+        Class<?> nested = loader.loadClass(Deferred.class.getName());
+        Class<?> mail = loader.loadClass(WriteTimeoutSocket.class.getName());
+        if (nested != Deferred.class || mail != WriteTimeoutSocket.class || initializations != 0)
+            throw new IllegalStateException("unexpected linked class or early initialization");
+        for (String missing : new String[] {"outside.mail.Absent", "[Ljava.lang.String;"}) {
+            try {
+                loader.loadClass(missing);
+                throw new IllegalStateException("unexpected class for " + missing);
+            } catch (ClassNotFoundException expected) {
+                if (!missing.equals(expected.getMessage())) throw expected;
+            }
+        }
+        try {
+            loader.loadClass(null);
+            throw new IllegalStateException("null class name accepted");
+        } catch (NullPointerException expected) {
+            // Accessing a static field now initializes the already loaded type.
+        }
+        if (Deferred.marker != 1 || initializations != 1)
+            throw new IllegalStateException("linked class initialization count");
+        return "linked mail and application types";
+    }
+
     public static String run(String mode, String host, int port) throws Exception {
+        if ("linked-types".equals(mode)) return linkedTypes();
         if (mode.startsWith("cost-")) return SocketSchedulerCost.run(mode, host, port);
         if ("read-close".equals(mode)) return closeDuringRead(host, port);
         if ("write-deadline".equals(mode)) return expireWrite(host, port);

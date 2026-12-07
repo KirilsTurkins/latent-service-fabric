@@ -71,6 +71,7 @@ fn activation_tree_preserves_future_enums_numeric_presence_and_history_gaps() {
     assert_eq!(diagnostic["configuredBound"], "0");
     assert_eq!(diagnostic["calculatedRequirement"], u64::MAX.to_string());
     assert!(diagnostic["fixedBytes"].is_null());
+    assert!(diagnostic.get("outstandingOwners").is_none());
     let gap = response::activation_tree(proto::InspectActivationTreeResponse {
         schema_version: 1,
         page: Some(proto::PageResponse::default()),
@@ -83,6 +84,59 @@ fn activation_tree_preserves_future_enums_numeric_presence_and_history_gaps() {
     assert_eq!(gap["historyAvailable"], false);
     assert_eq!(gap["cursorExpired"], true);
     assert_eq!(gap["externalCompletion"], "unknown");
+}
+
+#[test]
+fn activation_tree_reports_original_bucket_counts_for_a_retirement_refusal() {
+    let diagnostic = proto::ActivationDiagnostic {
+        schema_version: 1,
+        stage: 7,
+        reason: 27,
+        configured_bound: Some(0),
+        calculated_requirement: Some(4),
+        outstanding_owners: Some(proto::RuntimeOwnerCounts {
+            tasks: 1,
+            waits: 2,
+            native: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let reply = proto::InspectActivationTreeResponse {
+        schema_version: 1,
+        history_available: true,
+        retained_history_only: true,
+        page: Some(proto::PageResponse::default()),
+        nodes: vec![proto::ActivationTreeNode {
+            activation_id: "original".into(),
+            root_activation_id: "original".into(),
+            phase: "terminal".into(),
+            principal_kind: "service".into(),
+            terminal_state: Some("guest-trap".into()),
+            diagnostic: Some(diagnostic),
+            diagnostic_is_terminal: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    bounds::checked(&reply, 64 * 1024).unwrap();
+    let mut invalid = reply.clone();
+    invalid.nodes[0]
+        .diagnostic
+        .as_mut()
+        .unwrap()
+        .calculated_requirement = Some(3);
+    assert!(bounds::checked(&invalid, 64 * 1024).is_err());
+    let value = response::activation_tree(reply).unwrap().data;
+    let node = &value["nodes"][0];
+    assert_eq!(node["diagnosticIsTerminal"], true);
+    assert_eq!(node["diagnostic"]["calculatedRequirement"], "4");
+    assert_eq!(
+        node["diagnostic"]["outstandingOwners"],
+        serde_json::json!({
+            "tasks": 1, "executors": 0, "queuedWork": 0, "waits": 2, "timers": 0, "results": 0, "native": 1
+        })
+    );
 }
 
 #[test]

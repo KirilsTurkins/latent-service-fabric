@@ -61,7 +61,10 @@ static void wake(struct lsf_c_token token) {
     ++wakes;
 }
 static int runtime_error(unsigned value) { if (value==2) return EAGAIN;__builtin_trap(); }
+/* This control has no runnable-sibling scheduler. Unexpected dispatch fails the control. */
+#define lsf_c_thread_yield() (__builtin_trap(), 1u)
 #include "synchronization.c"
+#undef lsf_c_thread_yield
 
 uint32_t __lsf_c_sync_suspend(void) {
     ++suspends;require(on_suspend!=NULL);void (*callback)(void)=on_suspend;on_suspend=NULL;

@@ -9,12 +9,13 @@ const REFERENCE_PROFILE: &str = "node-net-reference-t32-q32-n128-v1";
 async fn configured_socket(
     root: &Path,
     port: u16,
+    source: &[u8],
 ) -> (Fixture, latent_core::ResourceBudget, Value) {
     let prepared =
         std::path::PathBuf::from(std::env::var_os("LSF_TYPESCRIPT_BORROW_FIXTURE").unwrap());
     assert_eq!(
         read(&prepared.join("project/src/main.ts"), 256 * 1024),
-        MAIN
+        source
     );
     assert_eq!(
         read(&prepared.join("project/wit/world.wit"), 256 * 1024),
@@ -45,6 +46,7 @@ async fn configured_socket(
     assert_eq!(selected["pausedEndRead"], "one-window-until-resume");
     assert_eq!(selected["maximumTransferWindowBytes"], 16 * 1024);
     assert_eq!(selected["maximumPendingIteratorRequests"], 16);
+    assert_eq!(selected["maximumPipeRegistrations"], 16);
     assert_eq!(selected["maximumDecoderCarryBytes"], 3);
     assert_eq!(
         selected["readEncodings"],
@@ -167,7 +169,7 @@ pub(super) async fn run() {
     let port = listener.local_addr().unwrap().port();
     let denied_port = alternate.local_addr().unwrap().port();
     let directory = tempfile::tempdir().unwrap();
-    let (mut f, budget, reference) = configured_socket(directory.path(), port).await;
+    let (mut f, budget, reference) = configured_socket(directory.path(), port, MAIN).await;
     let observer = f.backend.arm_development_trap_observation().unwrap();
     for (index, (mode, label)) in [
         (0, "node-net-echo"),
@@ -699,6 +701,89 @@ fn public_unknown_failure(error: &latent_core::PlatformError) -> Value {
     json!({"code":code,"kind":kind.wire_name(),"phase":phase,"message":error.message})
 }
 
+pub(super) async fn pipes() {
+    const SOURCE: &[u8] =
+        include_bytes!("../../../../sdk/typescript-guest/probes/node-net/pipe.ts");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (mut f, budget, reference) = configured_socket(directory.path(), port, SOURCE).await;
+    let limited = pipe_fuel_limit(&f, &listener, &budget).await;
+    let automatic_end = read_exchange(&f, &listener, &budget, 15).await;
+    let detached = read_exchange(&f, &listener, &budget, 16).await;
+    let retained = read_exchange(&f, &listener, &budget, 17).await;
+    let disposed = read_exchange(&f, &listener, &budget, 18).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 5);
+    f.streams.take().unwrap().shutdown().await;
+    println!(
+        "TYPESCRIPT_NODE_NET_PIPE {}",
+        json!({"end":automatic_end,"detach":detached,"retained":retained,"disposed":disposed,
+            "limited":limited,"referenceProfile":reference})
+    );
+}
+
+async fn pipe_fuel_limit(
+    f: &Fixture,
+    listener: &TcpListener,
+    package_budget: &latent_core::ResourceBudget,
+) -> Value {
+    let name = "node-net-pipe-limited";
+    let mut request = f.request(name, 15);
+    request.target.contract = ContractId(CONTRACT.into());
+    request.input =
+        serde_json::to_vec(&json!([15, listener.local_addr().unwrap().port()])).unwrap();
+    request.budget = package_budget.clone();
+    assert_eq!(request.budget.cpu_fuel, 2_000_000_000);
+    request.budget.cpu_fuel = 1_000_000_000;
+    let invocation = f.manager.start(request).unwrap();
+    let peer = async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        socket.write_all(b"a").await.unwrap();
+        let mut received = Vec::new();
+        // One optional acknowledgement and one terminal read bound this peer.
+        let mut byte = [0];
+        match socket.read(&mut byte).await {
+            Ok(1) => {
+                assert_eq!(&byte, b"n");
+                received.push(byte[0]);
+                let _ = socket.write_all(b"b").await;
+                let _ = socket.shutdown().await;
+                eof(&mut socket).await;
+            }
+            Ok(0) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
+            other => panic!("unexpected pipe peer result: {other:?}"),
+        }
+        received
+    };
+    let (receipt, received) = tokio::time::timeout(
+        Duration::from_millis(package_budget.wall_time_limit_millis.unwrap()),
+        async { tokio::join!(invocation, peer) },
+    )
+    .await
+    .expect("limited pipe must retire under its original deadline");
+    let ActivationOutcome::Failed {
+        error, consumption, ..
+    } = receipt.outcome
+    else {
+        panic!("lower-fuel pipe did not exhaust its request");
+    };
+    assert_eq!(error.code, PlatformErrorCode::ResourceExhausted);
+    assert!(error
+        .details
+        .iter()
+        .any(|d| d.kind == "activation.fuel-exhausted"
+            && d.fields
+                .get("dimension")
+                .is_some_and(|value| value == "cpu-fuel")));
+    assert_eq!(consumption.cpu_fuel, 1_000_000_000);
+    assert_eq!(consumption.outbound_requests, 1);
+    idle(f, name).await;
+    json!({"dimension":"cpu-fuel","cpuFuel":consumption.cpu_fuel,
+        "peakMemoryBytes":consumption.peak_memory_bytes,"outboundRequests":consumption.outbound_requests,
+        "peerConnections":1,"peerBytes":received,"postRoot":sample(f,name)})
+}
+
 async fn read_exchange(
     f: &Fixture,
     listener: &TcpListener,
@@ -710,6 +795,10 @@ async fn read_exchange(
         12 => ("node-net-iterator-break", "node-net:async-iteration:break"),
         13 => ("node-net-text-events", "node-net:text:events"),
         14 => ("node-net-text-iterator", "node-net:text:iterator"),
+        15 => ("node-net-pipe-end", "node-net:pipe:end"),
+        16 => ("node-net-pipe-detach", "node-net:pipe:detach"),
+        17 => ("node-net-retained-iterator", "node-net:iterator:retained"),
+        18 => ("node-net-disposed-iterator", "node-net:iterator:disposed"),
         _ => unreachable!("unknown read exchange"),
     };
     let mut request = f.request(name, mode);
@@ -727,12 +816,12 @@ async fn read_exchange(
     };
     let peer = async {
         let (mut socket, _) = listener.accept().await.unwrap();
-        if mode == 12 {
+        if matches!(mode, 12 | 18) {
             socket.write_all(b"x").await.unwrap();
             eof(&mut socket).await;
             None
         } else {
-            let (first, last): (&[u8], &[u8]) = if mode == 11 {
+            let (first, last): (&[u8], &[u8]) = if matches!(mode, 11 | 15..=17) {
                 (b"a", b"b")
             } else {
                 (b"A\xe2", b"\x82\xac\xf0\x9f\x98\x80\xe2\x82")

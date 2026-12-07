@@ -19,7 +19,10 @@ static int acquire(unsigned kind,const struct lsf_c_token *parent,struct lsf_c_t
 static void settle(struct lsf_c_token *v){require(v->id&&live);--live;++settled;*v=(struct lsf_c_token){0};}
 static void park(struct lsf_c_token v){require(v.id);++parked;}
 static void wake(struct lsf_c_token v){require(v.id);++woken;}
+/* This control has no runnable-sibling scheduler. Unexpected dispatch fails the control. */
+#define lsf_c_thread_yield() (__builtin_trap(), 1u)
 #include "synchronization.c"
+#undef lsf_c_thread_yield
 void setup(void){
  root=(struct lsf_c_thread){.low=0x100000,.high=0x110000,.phase=LSF_C_RUNNING,.canonical_id=10,.task={1,1}};
  first=(struct lsf_c_thread){.low=0x200000,.high=0x210000,.phase=LSF_C_RUNNING,.canonical_id=11,.task={1,2}};

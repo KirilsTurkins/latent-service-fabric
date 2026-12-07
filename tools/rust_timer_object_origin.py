@@ -30,26 +30,44 @@ def caller_roots(library: graph.Library, scope: str, suffixes: tuple[str, ...]):
 
 
 def registered_callbacks(manifest: dict, std_library: str) -> dict:
-    """Bind the two original callback-address relocations to the same std constructor."""
+    """Locate both callback addresses at the registration site in the captured std archive."""
     nodes = manifest['nodes']
-    def function(suffix):
-        candidates = [row for row in nodes if row['kind'] == 0 and row['object'].startswith(std_library + '/')
-                      and row['originalSymbol'].endswith('lsf7runtime12timer_driver' + suffix)]
-        graph.require(len(candidates) == 1, 'rust-timer-original-driver-symbol')
-        return candidates[0]
-
-    constructor = function('6create')
+    library = std_library + '/'
+    owner_id = None
     offsets = {}
     for role, suffix, results in (('progress', '8progress', [0x7f]), ('release', '7release', [])):
-        target = function(suffix)
+        targets = [row for row in nodes if row['kind'] == 0 and row['object'].startswith(library)
+                   and row['originalSymbol'].endswith('lsf7runtime12timer_driver' + suffix)]
+        graph.require(len(targets) == 1, 'rust-timer-original-driver-symbol')
+        target = targets[0]
         graph.require(tuple(map(tuple, target['signature'])) == ((0x7f,), tuple(results)),
                       'rust-timer-original-driver-signature')
-        uses = [(row['id'], ref) for row in nodes for ref in row['references']
+        uses = [(row, ref) for row in nodes for ref in row['references']
                 if ref['referent'].get('node') == target['id']]
-        graph.require(len(uses) == 1 and uses[0][0] == constructor['id'] and uses[0][1]['kind'] == 1,
+        graph.require(len(uses) == 1, 'rust-timer-original-driver-registration')
+        owner, relocation = uses[0]
+        graph.require(owner['kind'] == 0 and owner['object'].startswith(library)
+                      and (owner['originalSymbol'].endswith('lsf7runtime12timer_driver6create')
+                           or owner['originalSymbol'] == '__lsf_rust_timer_create')
+                      and relocation['kind'] == 1
+                      and (owner_id is None or owner_id == owner['id']),
                       'rust-timer-original-driver-registration')
-        offsets[role] = uses[0][1]['offset']
+        owner_id = owner['id']
+        offsets[role] = relocation['offset']
     graph.require(len(set(offsets.values())) == 2, 'rust-timer-original-driver-registration')
+    if owner['originalSymbol'] == '__lsf_rust_timer_create':
+        # The optimized PAL inlines timer_platform::register into the exported
+        # constructor. Both callback addresses feed the immediately following
+        # call to the original executor_root::register in the same std archive.
+        register = [row['id'] for row in nodes if row['kind'] == 0 and row['object'].startswith(library)
+                    and row['originalSymbol'].endswith('lsf7runtime13executor_root8register')]
+        graph.require(len(register) == 1, 'rust-timer-original-root-registration')
+        refs = sorted(owner['references'], key=lambda row: row['offset'])
+        index = next(i for i, ref in enumerate(refs) if ref['offset'] == offsets['progress'])
+        graph.require(index + 2 < len(refs) and refs[index + 1]['offset'] == offsets['release']
+                      and refs[index + 2]['kind'] == 0
+                      and refs[index + 2]['referent'].get('node') == register[0],
+                      'rust-timer-original-root-registration')
     return offsets
 
 

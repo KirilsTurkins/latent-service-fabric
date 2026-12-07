@@ -6,7 +6,7 @@ from tools import c_thread_runtime_fixture as original
 from tools.c_guest import standard_facilities
 from tools.c_guest.threading import IMPORTS as THREAD_IMPORTS
 from tools.rust_capsule_project import read_file, snapshot
-from tools import c_capsule_project
+from tools import c_capsule_project, c_mutex_mailbox_fixture as mailbox
 
 ROOT = original.ROOT
 FIXTURE = original.FIXTURE
@@ -17,6 +17,8 @@ MODES = tuple('timed-' + name + suffix for name in (
 SELECT_MODE = 'timed-select'
 READY_JOINS = ('timed-join-ready-pthread', 'timed-join-ready-c11')
 SEMAPHORES = ('timed-semaphore-post', 'timed-semaphore-timeout')
+RWLOCKS = ('timed-rwlock-shared-handoff', 'timed-rwlock-writer-handoff',
+           'timed-rwlock-read-timeout', 'timed-rwlock-write-timeout', 'timed-rwlock-expiry-before-writer')
 
 
 def prepare(directory: Path) -> Path:
@@ -25,12 +27,18 @@ def prepare(directory: Path) -> Path:
     config = json.loads(read_file(project / 'capsule-project.json'))
     config['runtimeProfile'] = standard_facilities.PROFILE
     (project / 'capsule-project.json').write_text(json.dumps(config, sort_keys=True, indent=2) + '\n')
+    mailbox.install(project)
     c_capsule_project.validate(snapshot(project))
     return project
 
 
 def observation(value, mode):
-    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES) or type(value) is not str or len(value) > 160:
+    if mode in mailbox.CASES:
+        checksum = mailbox.expected(mode)
+        if value != str(checksum):
+            raise ValueError('c-mutex-mailbox-checksum')
+        return {'rounds': 16, 'checksum': checksum, 'logicalWorkers': int(mode != 'scheduling-solo')}
+    if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
     if mode in READY_JOINS:
         limit = original.LIMITS['waits']
@@ -52,6 +60,13 @@ def observation(value, mode):
     if not (minimum <= timers <= original.LIMITS['timers'] and 2 <= waits <= original.LIMITS['waits']
             and 2 <= parked <= 3 and 0 < memory <= 32 * 1024 * 1024):
         raise ValueError('c-timed-real-owner-witness')
+    if mode in RWLOCKS:
+        concurrent = mode == 'timed-rwlock-shared-handoff'
+        two_waiters = concurrent or mode == 'timed-rwlock-expiry-before-writer'
+        if timers != (2 if two_waiters else 1) or parked != (3 if two_waiters else 2):
+            raise ValueError('c-timed-rwlock-original-owners')
+        return {'timers': timers, 'waits': waits, 'parkedTasks': parked, 'nativeMemoryBytes': memory,
+                'overlappingReaders': 2 if concurrent else 0, 'lockDestroyedAfterJoin': True}
     if mode in SEMAPHORES:
         if timers != 1:
             raise ValueError('c-timed-semaphore-exact-timer')

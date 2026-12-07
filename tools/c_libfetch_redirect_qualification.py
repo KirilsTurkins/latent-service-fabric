@@ -47,7 +47,17 @@ CASES = (
     ('second-redirect', 'get', 307, 'redirect-refused', 2),
     ('post', 'post', 307, 'redirect-refused', 1),
     ('see-other', 'get', 303, 'redirect-refused', 1),
+    ('application-user', 'application-user', 302, 'unsupported-application-credentials', 0),
+    ('application-password', 'application-password', 302, 'unsupported-application-credentials', 0),
+    ('application-netrc', 'application-netrc', 302, 'unsupported-application-credentials', 0),
+    ('application-auth', 'application-auth', 302, 'unsupported-application-credentials', 0),
+    ('body-framing', 'post-framed', 307, 'redirect-refused', 1),
     ('fresh', 'get', 302, 'body:ok', 2),
+    ('paired-complete', 'paired-read', 200, 'second-then-first-complete', 2),
+    ('paired-abandon', 'paired-abandon', 200, 'first-abandoned-second-complete', 2),
+    ('paired-one-request', 'paired-read', 200, 'second-refused-first-complete', 1),
+    ('limited-memory', 'get', 200, None, 0),
+    ('fresh-after-limited-memory', 'get', 200, 'body:ok', 1),
 )
 FIRST = b'/conformance/redirect'
 FINAL = b'/conformance/json'
@@ -56,10 +66,22 @@ FINAL = b'/conformance/json'
 class RedirectPeer(Peer):
     case = None
     status = 0
+    post_framing = None
+    response_body = b'ok'
 
     def _complete_request(self, stream, record):
         path = record.parser.path
         body = record.parser.body
+        if self.case == 'body-framing':
+            headers = record.parser.headers
+            require(body == b'sdk-body' and headers.get(b'content-type') == b'application/octet-stream'
+                    and self.post_framing is None, 'c-libfetch-typed-post-original-body')
+            content_length = headers.get(b'content-length')
+            transfer_encoding = headers.get(b'transfer-encoding')
+            require((content_length == b'8' and transfer_encoding is None) or
+                    (content_length is None and transfer_encoding == b'chunked'), 'c-libfetch-typed-post-framing')
+            self.post_framing = {'bodyBytes': len(body), 'contentType': 'application/octet-stream',
+                                 'framing': 'content-length' if content_length is not None else 'chunked'}
         record.observation.update(state='request-complete', bodyBytes=len(body),
                                   bodySha256='sha256:' + hashlib.sha256(body).hexdigest())
         self._event('request-complete', record, bodyBytes=len(body))
@@ -67,8 +89,15 @@ class RedirectPeer(Peer):
             self.mutations += 1
             record.observation['mutationCommitted'] = True
             self._event('mutation-committed', record, total=self.mutations)
+        if self.case.startswith('paired-'):
+            require(path == FINAL and record.parser.method == b'GET', 'libfetch-pair-authorized-get')
+            record.output = head(200, 4)
+            record.suffix = b'A\0a\xff' if record.identity == self.first_paired_request else b'B\xffb\0'
+            record.phase = 'sending-prefix'
+            self._set_events(stream, record, selectors.EVENT_READ | selectors.EVENT_WRITE)
+            return
         if path == FINAL and self.case != 'second-redirect':
-            record.output = head(200, 2) + (b'' if record.parser.method == b'HEAD' else b'ok')
+            record.output = head(200, len(self.response_body)) + (b'' if record.parser.method == b'HEAD' else self.response_body)
         else:
             location = FINAL
             if self.case == 'absolute-other-origin':
@@ -93,13 +122,18 @@ class RedirectPeer(Peer):
         self._set_events(stream, record, selectors.EVENT_READ | selectors.EVENT_WRITE)
 
 
-def install(client, node, target, peer):
-    grants = owner.install(client, node, target)
-    descriptor, = [v for v in node.startup_record['providers'] if v['capability'] == owner.HTTP]
-    require(descriptor['tenant'] == 'examples' and descriptor['service'] == 'http-host'
+def install(client, node, target, peer, *, tenant='examples'):
+    from tools.resource_tenant_node import SUBJECTS
+    require(tenant in SUBJECTS, 'c-redirect-known-tenant')
+    primary = tenant == 'examples'
+    grants = owner.install(client, node, target, tenant=tenant, subject=SUBJECTS[tenant],
+                           provider_service='c-runtime-host' if primary else 'foreign-runtime')
+    descriptor, = [v for v in node.startup_record['providers'] if v['capability'] == owner.HTTP
+                   and v['tenant'] == tenant]
+    require(descriptor['service'] == ('http-host' if primary else 'foreign-http')
             and descriptor['profile'] == 'bounded-streaming-http-identity-v1'
             and descriptor['configurationEpoch'] == '1', 'c-redirect-installed-http-provider')
-    policy(client, 'provider-binding', 'http-installed', {'formatVersion': 1, 'tenant': 'examples',
+    policy(client, 'provider-binding', 'http-installed', {'formatVersion': 1, 'tenant': tenant,
         'capability': owner.HTTP, 'providerProfile': descriptor['profile'],
         'configurationDigest': descriptor['configurationDigest'], 'configurationEpoch': 1,
         'restriction': {'operations': []}})
@@ -113,27 +147,53 @@ def install(client, node, target, peer):
     rules = []
     for index, (origin, methods, paths) in enumerate(resources):
         rules.append({'id': 'libfetch-redirect-' + str(index), 'effect': 'allow',
-            'principals': [{'kind': 'administrator', 'subject': 'workflow-operator'}],
+            'principals': [{'kind': 'administrator', 'subject': SUBJECTS[tenant]}],
             'services': [target['service']], 'publications': [target['publication']],
             'capability': owner.HTTP, 'operations': owner.HTTP_OPS,
             'resources': {'kind': 'http', 'origins': [origin], 'methods': methods,
                           'paths': paths, 'pathPrefixes': []},
             'ceiling': {'operations': 64, 'inputBytes': 65536, 'outputBytes': 262144,
                         'wallTimeMillis': 5000}})
-    policy(client, 'policy', 'redirect-allow', {'formatVersion': 1, 'tenant': 'examples', 'rules': rules})
+    policy(client, 'policy', 'redirect-allow', {'formatVersion': 1, 'tenant': tenant, 'rules': rules})
     return grants, [*grants, {'capability': owner.HTTP, 'policy': 'redirect-allow'}]
 
 
-def cell(client, probe, target, peer, output, scenario):
+def release_paired_bodies(peer, client, target, case, required):
+    gates = sorted(peer.gates(), key=lambda gate: gate.request)
+    if len(gates) != required:
+        return None
+    require(all(gate.phase == 'body' for gate in gates), 'libfetch-pair-original-body-gates')
+    usage = owner.usage(client, target, idle=False)['nodeUsage']['counters']
+    observed = {key: int(usage[key]) for key in ('io_calls', 'io_streams', 'broker_handles', 'broker_buffer_bytes')}
+    require(observed['io_calls'] == observed['io_streams'] == required and
+            len(peer.clients) == required and observed['broker_buffer_bytes'] > 0,
+            'libfetch-pair-live-provider-owners')
+    connections = len(peer.clients)
+    for gate in reversed(gates):
+        if case != 'paired-abandon' or gate != gates[0]:
+            peer.release(gate)
+    return {'openPeerConnections': connections, 'bodyGates': len(gates), 'providerCounters': observed}
+
+
+def cell(client, probe, target, peer, output, scenario, *, activation_prefix='c-redirect-', observe_retirement=owner.retire):
     case, mode, peer.status, expected, contacts = scenario
     peer.case = case
     before = peer.observation()
     validate(before)
-    activation = 'c-redirect-' + case.lower()
-    first = 'commit-pending' if mode == 'post' else 'redirect'
+    activation = activation_prefix + case.lower()
+    post = mode in ('post', 'post-framed')
+    paired = mode.startswith('paired-')
+    first = 'commit-pending' if post else 'redirect'
+    if paired or mode == 'body-hex' or case in ('limited-memory', 'fresh-after-limited-memory'):
+        first = 'domain-json'
+    if paired:
+        peer.first_paired_request = before['acceptedConnections'] + 1
+    overlap = None
     invocation = target
-    if case == 'one-request-budget':
+    if case in ('one-request-budget', 'paired-one-request'):
         invocation = {**target, 'budget': {**target['budget'], 'outboundRequests': 1}}
+    if case == 'limited-memory':
+        invocation = {**target, 'budget': {**target['budget'], 'memoryBytes': 2 * 1024 * 1024}}
     process = owner.start_http_call(client, invocation, mode + '\n' + peer.url(first), activation)
     deadline = min(client.deadline, time.monotonic() + 10)
     failed = False
@@ -143,17 +203,26 @@ def cell(client, probe, target, peer, output, scenario):
             require(time.monotonic() < deadline, 'c-redirect-invocation-deadline')
             process.drain()
             peer.poll(0.01)
+            if paired and overlap is None:
+                overlap = release_paired_bodies(peer, client, target, case, contacts)
         row = owner.finish_call(client, process)
         response = row['response']
         require(row['processReaped'] and response['outcomeKnown'], 'c-redirect-original-call-outcome')
         consumption = response['data']['consumption']
-        if case == 'missing-grant':
+        if case == 'limited-memory':
+            require(row['exitCode'] == 4 and row['decoded'] is None and response['error']['code'] == 'resource-exhausted'
+                    and response['data']['resolvedRevision'] == owner.selected_revision(client, target)
+                    and 0 < owner.integer(consumption['peakMemoryBytes']) <= invocation['budget']['memoryBytes']
+                    and owner.integer(consumption['outboundRequests']) == 0,
+                    'libfetch-original-memory-refusal-before-contact')
+        elif case == 'missing-grant':
             require(row['exitCode'] == 4 and row['decoded'] is None
                     and response['error']['code'] == 'permission-denied'
                     and all(owner.integer(consumption[k]) == 0 for k in ('cpuFuel', 'peakMemoryBytes', 'outboundRequests')),
                     'c-redirect-no-grant-no-guest')
         else:
-            positive = expected in ('body:ok', 'head:2')
+            positive = mode == 'body-hex' or expected in (
+                'body:ok', 'head:2', 'second-then-first-complete', 'first-abandoned-second-complete')
             require(row['exitCode'] == (0 if positive else 3)
                     and row['decoded'] == [{'ok' if positive else 'err': expected}],
                     'c-redirect-guest-outcome-' + case)
@@ -168,22 +237,30 @@ def cell(client, probe, target, peer, output, scenario):
         validate(observed)
         change = delta(before, observed)
         write_json(output / ('peer-' + activation + '.json'), change)
-        expected_paths = ([first, 'domain-json'][:contacts])
-        method = 'HEAD' if mode == 'head' else 'POST' if mode == 'post' else 'GET'
+        expected_paths = [first, 'domain-json'][:contacts]
+        if paired:
+            require(overlap is not None, 'libfetch-pair-physical-observation')
+            writes = [row['responseBytesWritten'] for row in change['requests']]
+            header_bytes = len(head(200, 4))
+            expected_writes = [header_bytes + 4] * contacts
+            if case == 'paired-abandon':
+                expected_writes[0] = header_bytes
+            require(writes == expected_writes, 'libfetch-pair-original-response-bytes')
+        method = 'HEAD' if mode == 'head' else 'POST' if post else 'GET'
         require(change['acceptedConnections'] == change['startedRequests'] == contacts
                 and [q['vector'] for q in change['requests']] == expected_paths
                 and all(q['role'] == 'primary' and q['method'] == method and q['authorizationPresent']
                         and not q['cookiePresent'] and not q['proxyAuthorizationPresent'] for q in change['requests'])
-                and change['committedMutations'] == int(case == 'post')
+                and change['committedMutations'] == int(post)
                 and change['connectionBoundRejections'] == change['rejectedRequests'] == 0,
                 'c-redirect-exact-authenticated-peer-contacts-' + case)
         require(owner.integer(consumption['outboundRequests']) == contacts, 'c-redirect-separate-request-budget-' + case)
-        retirement = owner.retire(client, probe, target, output, activation)
+        retirement = observe_retirement(client, probe, target, output, activation)
         peer.poll(0.03)
         require_zero_contact(observed, peer.observation())
         return {'case': case, 'method': method, 'exitCode': row['exitCode'], 'decoded': row['decoded'],
-                'consumption': consumption, 'revision': response['data'].get('resolvedRevision'),
-                'peer': change, 'retirement': retirement}
+                'consumption': consumption, 'invocationMemoryLimit': invocation['budget']['memoryBytes'], 'revision': response['data'].get('resolvedRevision'),
+                'peer': change, 'retirement': retirement, **({'responseOwners': overlap} if paired else {})}
     except BaseException:
         failed = True
         write_json(output / ('failed-peer-' + activation + '.json'), peer.observation())
@@ -243,6 +320,11 @@ def run(artifact, native, output):
                 require(target['grants'] == grants, 'c-redirect-explicit-installed-grants')
                 for case in cases:
                     record['cases'].append(cell(client, probe, target, peer, output, case))
+            # Both simultaneous replies must carry their own live broker buffer credit.
+            buffers = {row['case']: row['responseOwners']['providerCounters']['broker_buffer_bytes']
+                       for row in record['cases'] if 'responseOwners' in row}
+            require(min(buffers['paired-complete'], buffers['paired-abandon']) >= 2 * buffers['paired-one-request'],
+                    'libfetch-pair-original-buffer-credit')
             delete_all(client, [target['name']])
             sample(client, probe, 'after-redirect-deletes', 0)
             stop(client, node)
@@ -251,6 +333,8 @@ def run(artifact, native, output):
             validate(end)
             require(end['openConnections'] == end['listeningOrigins'] == 0 and
                     end['startedRequests'] == sum(c[4] for c in CASES), 'c-redirect-signed-complete-contact-total')
+            require(peer.post_framing is not None, 'c-libfetch-typed-framing-observed')
+            record['postFraming'] = peer.post_framing
             record['peer'] = {'requests': end['startedRequests'], 'alternate': sum(r['role'] == 'secondary' for r in end['requests']),
                               'mutations': end['committedMutations'], 'openAfterStop': end['openConnections']}
             cancellation.check()
@@ -287,3 +371,5 @@ if __name__ == '__main__':
     installed = {n: getattr(args, n.replace('-', '_')).resolve(strict=True) for n in ('zig', 'wit-bindgen', 'wasm-tools')}
     build(output / 'project', output / 'build', native, installed)
     run(output / 'build', native, output / 'node')
+    from tools import c_http_body_tenants
+    c_http_body_tenants.run(output / 'build', native, output / 'tenants')

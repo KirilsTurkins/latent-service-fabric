@@ -7,6 +7,8 @@ on:
       - '.github/workflows/c-timed-runtime.yml'
       - 'tools/qualify_c_timed_runtime.py'
       - 'tools/c_timed_runtime_*.py'
+      - 'tools/c_mutex_mailbox_fixture.py'
+      - 'tools/fixtures/c-mutex-mailbox/**'
       - 'tools/c_timed_source_controls.py'
       - 'tools/tests/fixtures/c-timed-broadcast-source.*'
       - 'tools/tests/fixtures/c-timed-deadline-source.*'
@@ -153,6 +155,20 @@ on:
       - 'tools/tests/test_host_codec_retirement_native_products.py'
       - 'tools/toolchain.toml'
       - 'tools/transaction_guest_project.py'
+  pull_request:
+    branches: [development]
+    paths:
+      - '.github/workflows/c-timed-runtime.yml'
+      - 'sdk/c-guest/runtime/synchronization.c'
+      - 'sdk/c-guest/runtime/threads.c'
+      - 'sdk/c-guest/runtime/thread-abi.json'
+      - 'tools/c_guest/compiler.py'
+      - 'tools/c_guest/standard_facilities.py'
+      - 'tools/fixtures/c-thread-runtime/**'
+      - 'tools/fixtures/c-mutex-mailbox/**'
+      - 'tools/c_mutex_mailbox_fixture.py'
+      - 'tools/c_timed_runtime_*.py'
+      - 'tools/qualify_c_timed_runtime.py'
   workflow_dispatch:
 
 permissions:
@@ -165,7 +181,8 @@ concurrency:
 
 jobs:
   ordinary-c-threads:
-    name: One captured C component and 39 signed lifecycle, timer and join cases
+    name: Signed C thread lifecycles, timers and mutex scheduling
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -173,6 +190,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -230,15 +248,22 @@ jobs:
           sudo apt-get install --yes bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build current native products and execute all thirty-six C lifecycle and timer cases
+        if: github.event_name != 'pull_request'
         run: >-
           python3 -B tools/qualify_c_timed_runtime.py
           --produce-current "$RUNNER_TEMP/c-thread-native" --source-commit "${{ github.sha }}"
+          --output "$RUNNER_TEMP/c-thread-runtime"
+      - name: Build the reviewed C source and execute its signed workloads
+        if: github.event_name == 'pull_request'
+        run: >-
+          python3 -B tools/qualify_c_timed_runtime.py
+          --produce-current "$RUNNER_TEMP/c-thread-native" --source-commit "${{ github.event.pull_request.head.sha || github.sha }}"
           --output "$RUNNER_TEMP/c-thread-runtime"
       - name: Retain bounded public build, invocation and cleanup evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: c-timed-runtime-${{ github.sha }}
+          name: c-timed-runtime-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             ${{ runner.temp }}/c-thread-runtime/*.json
             ${{ runner.temp }}/c-thread-runtime/build/*.json
@@ -265,7 +290,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: c-timed-native-products-${{ github.sha }}
+          name: c-timed-native-products-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/c-thread-native/native-binaries/**
           if-no-files-found: error
           retention-days: 7

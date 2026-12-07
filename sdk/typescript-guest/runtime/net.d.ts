@@ -5,6 +5,9 @@
  * custom lookup, family fallback, proxy or arbitrary socket options.
  */
 import type {Buffer} from 'node:buffer';
+declare global {
+  interface SymbolConstructor { readonly asyncDispose: unique symbol; }
+}
 type BufferEncoding = NonNullable<Parameters<Buffer['toString']>[0]>;
 export interface SocketOptions {allowHalfOpen?: boolean; highWaterMark?: number;}
 export interface TcpConnectOptions {host?: string; port: number | string;}
@@ -14,17 +17,30 @@ export interface SocketError extends Error {
   nativeAcceptedPrefixBytes?: number; nativeMayHaveApplied?: boolean;
   cause?: unknown;
 }
+export interface SocketPipeDestination {
+  write(chunk: Uint8Array | string): boolean;
+  end(): unknown;
+  on(event: 'drain' | 'finish' | 'close', listener: () => void): unknown;
+  prependListener(event: 'error', listener: (error: Error) => void): unknown;
+  removeListener(event: 'drain' | 'finish' | 'close' | 'error', listener: (...args: any[]) => void): unknown;
+  emit(event: 'pipe' | 'unpipe', source: Socket<Buffer | string>, info?: {hasUnpiped: boolean}): boolean;
+  listenerCount(event: 'error'): number;
+}
 export interface SocketEvents<Chunk extends Buffer | string = Buffer> {
   connect: []; ready: []; data: [Chunk]; drain: []; end: []; finish: [];
   error: [Error]; close: [boolean]; timeout: [];
+  pipe: [Socket<Buffer | string>]; unpipe: [Socket<Buffer | string>, {hasUnpiped: boolean}?];
 }
 export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIterable<Chunk> {
   [Symbol.asyncIterator](): AsyncIterableIterator<Chunk>;
+  iterator(options?: {destroyOnReturn?: boolean}): AsyncIterableIterator<Chunk>;
+  [Symbol.asyncDispose](): Promise<void>;
   constructor(options?: SocketOptions);
   connect(options: TcpConnectOptions, listener?: () => void): this;
   connect(port: number | string, host?: string, listener?: () => void): this;
   connect(port: number | string, listener?: () => void): this;
   on<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
+  prependListener<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
   addListener<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
   once<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
   off<K extends keyof SocketEvents<Chunk>>(event: K, listener: (...args: SocketEvents<Chunk>[K]) => void): this;
@@ -39,6 +55,8 @@ export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIter
   end(data: string, encoding: BufferEncoding, callback?: () => void): this;
   destroy(error?: Error): this;
   cork(): void; uncork(): void;
+  pipe<T extends SocketPipeDestination>(destination: T, options?: {end?: boolean}): T;
+  unpipe(destination?: SocketPipeDestination): this;
   pause(): this; resume(): this; isPaused(): boolean;
   setEncoding(encoding?: BufferEncoding | null): Socket<string>;
   readonly readableEncoding: BufferEncoding | null;
