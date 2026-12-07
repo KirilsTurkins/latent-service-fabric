@@ -93,6 +93,8 @@ def create(directory: Path, template: str, name: str | None = None, *, threading
     limits.update(cpuFuel=100_000_000, memoryBytes=4_194_304, wallTimeLimitMillis=1000, logBytes=0)
     if template == "http-status":
         limits.update(cpuFuel=1_000_000_000, memoryBytes=16_777_216, wallTimeLimitMillis=5000, outboundRequests=1)
+    if runtime_profile is not None and runtime_profile in standard_facilities.STREAM_PROFILES:
+        limits['outboundRequests'] = 2 if runtime_profile == standard_facilities.NAMED_IPV4_PROFILE else 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
     if selected_threading:
