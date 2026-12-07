@@ -1,0 +1,188 @@
+"""Report signed standard-socket results from the existing language workflow jobs at one commit."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import zipfile
+
+if __package__ in ('', None):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import sdk_network_cases as cases
+from tools.build_process import run_bounded_result
+from tools.rust_capsule_project import decode_json
+
+REPOSITORY = 'KirilsTurkins/latent-service-fabric'
+API = 'repos/' + REPOSITORY + '/actions/'
+MAX_ARCHIVE = 32 * 1024 * 1024
+MAX_MEMBER = 2 * 1024 * 1024
+CHECKOUT = re.compile(rb'(?m)^[^\n]*\[command\][^\n]*git log -1 --format=%H\r?\n[0-9T:.\-]+Z ([0-9a-f]{40})\r?$')
+
+# The C workflow builds both C and Rust clients against its installed provider.
+OWNERS = {
+    'c-stream-authority': ('Signed C standard sockets and canonical stream grants',
+                           'c-stream-authority', (cases.c, cases.rust)),
+    'go-smtp-tls-runtime': ('Actual ordinary SMTP and verified guest TLS over declared TCP',
+                            'go-smtp-tls-runtime', (cases.go,)),
+    'java-standard-socket': ('Ordinary Java Socket against the installed TCP provider',
+                             'java-standard-socket', (cases.java,)),
+    'dotnet-standard-socket': ('NativeAOT TcpClient against the installed TCP provider',
+                               'dotnet-standard-socket', (cases.dotnet,)),
+    'typescript-guest': ('Published TCP client with an authenticated standalone grant',
+                         'signed-stream-reachability', (cases.typescript,)),
+}
+
+
+def sha(data):
+    return 'sha256:' + hashlib.sha256(data).hexdigest()
+
+
+def api(route, maximum=2 * 1024 * 1024):
+    result = run_bounded_result(['gh', 'api', API + route], Path.cwd(), os.environ, 150, maximum)
+    if result.returncode:
+        raise ValueError('GitHub API request failed for ' + route.split('?')[0])
+    return result.stdout
+
+
+def collection(data, key):
+    rows = data[key]
+    cases.require(isinstance(rows, list) and data['total_count'] == len(rows) <= 100,
+                  'incomplete GitHub ' + key)
+    return rows
+
+
+def only(rows, reason):
+    cases.require(len(rows) == 1, reason)
+    return rows[0]
+
+
+def source_checkout(log, commit):
+    first = CHECKOUT.search(log)
+    cases.require(first is not None and first.group(1).decode('ascii') == commit,
+                  'the job checkout differs from the requested commit')
+
+
+class Reports:
+    def __init__(self, archive):
+        self.archive = archive
+        self.members = {}
+        self.read_digests = {}
+        rows = archive.infolist()
+        cases.require(len(rows) <= 8192, 'excessive artifact members')
+        for row in rows:
+            cases.require(row.filename not in self.members, 'duplicate artifact member')
+            self.members[row.filename] = row
+
+    def read(self, name):
+        row = self.members.get(name)
+        cases.require(row is not None and 0 < row.file_size <= MAX_MEMBER, 'missing or excessive member ' + name)
+        with self.archive.open(row) as source:
+            data = source.read(MAX_MEMBER + 1)
+        cases.require(len(data) == row.file_size, 'incomplete artifact member ' + name)
+        self.read_digests[name] = sha(data)
+        return decode_json(data)
+
+
+def inspect_run(run, commit):
+    job_name, artifact_prefix, readers = OWNERS[Path(run['path']).stem]
+    cases.require(run['repository']['full_name'] == REPOSITORY and run['head_sha'] == commit,
+                  'workflow belongs to a different source')
+    cases.require(run['status'] == 'completed' and run['conclusion'] == 'success', 'workflow has not passed')
+    cases.require(run['event'] in ('pull_request', 'workflow_dispatch'), 'unexpected workflow trigger')
+    run_id, attempt = run['id'], run['run_attempt']
+    jobs = collection(json.loads(api(f'runs/{run_id}/attempts/{attempt}/jobs?per_page=100')), 'jobs')
+    matches = [row for row in jobs if row['name'] == job_name]
+    programme = {'workflow': run['path'], 'run': run_id, 'attempt': attempt, 'runUrl': run['html_url']}
+    if not matches:
+        return {**programme, 'status': 'not-run'}
+    job = only(matches, 'ambiguous signed job')
+    cases.require(job['run_id'] == run_id and job['status'] == 'completed', 'original signed job is incomplete')
+    programme.update(job=job['id'], jobUrl=job['html_url'])
+    if job['conclusion'] == 'skipped':
+        return {**programme, 'status': 'not-run'}
+    cases.require(job['conclusion'] == 'success', 'original signed job has not passed')
+    log = api('jobs/' + str(job['id']) + '/logs', 32 * 1024 * 1024)
+    source_checkout(log, commit)
+    artifacts = collection(json.loads(api(f'runs/{run_id}/artifacts?per_page=100')), 'artifacts')
+    artifact = only([row for row in artifacts if row['name'] == artifact_prefix + '-' + commit],
+                    'source-specific signed artifact not found')
+    produced = datetime.fromisoformat(artifact['created_at'])
+    cases.require(not artifact['expired'] and artifact['workflow_run']['id'] == run_id
+                  and artifact['workflow_run']['head_sha'] == commit
+                  and datetime.fromisoformat(job['started_at']) <= produced <= datetime.fromisoformat(job['completed_at'])
+                  and 0 < artifact['size_in_bytes'] <= MAX_ARCHIVE, 'artifact differs from the original job attempt')
+    data = api('artifacts/' + str(artifact['id']) + '/zip', MAX_ARCHIVE)
+    cases.require(len(data) == artifact['size_in_bytes'] and sha(data) == cases.digest(artifact['digest']),
+                  'artifact size or digest differs from GitHub')
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        reports = Reports(archive)
+        observations = {}
+        for reader in readers:
+            variants = reader(reports.read)
+            if len(variants) > 1:
+                cases.require(len({v['coordinate'] for v in variants}) == len(variants),
+                              'outside library coordinates did not vary')
+            observations[reader.__name__] = variants
+    return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
+            'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
+            'members': reports.read_digests, 'languages': observations}
+
+
+def collect(commit, run_ids):
+    cases.require(re.fullmatch(r'[0-9a-f]{40}', commit) is not None, 'expected a full source commit')
+    cases.require(len(run_ids) <= len(OWNERS) and len(set(run_ids)) == len(run_ids), 'duplicate or excessive run IDs')
+    selected = {}
+    for run_id in run_ids:
+        cases.require(type(run_id) is int and run_id > 0, 'invalid run ID')
+        run = json.loads(api('runs/' + str(run_id)))
+        owner = Path(run['path']).stem
+        cases.require(run['id'] == run_id and owner in OWNERS and run['path'] == '.github/workflows/' + owner + '.yml'
+                      and owner not in selected and run['head_sha'] == commit, 'unexpected workflow or source commit')
+        selected[owner] = run
+    report = {'schemaVersion': 'latent.sdk.signed-network-programmes.v1', 'repository': REPOSITORY,
+              'commit': commit, 'programmes': {}, 'languages': {}}
+    for owner, (_, _, readers) in OWNERS.items():
+        run = selected.get(owner)
+        programme = {'workflow': '.github/workflows/' + owner + '.yml', 'status': 'not-run'}
+        if run is not None:
+            cases.require(run['repository']['full_name'] == REPOSITORY and
+                          run['event'] in ('pull_request', 'workflow_dispatch'), 'unexpected source or workflow trigger')
+            programme.update(run=run['id'], attempt=run['run_attempt'], runUrl=run['html_url'])
+            if run['status'] != 'completed':
+                programme['status'] = 'in-progress'
+            elif run['conclusion'] != 'success':
+                programme.update(status='workflow-failed', conclusion=run['conclusion'])
+            else:
+                programme = inspect_run(run, commit)
+        report['programmes'][owner] = programme
+        for reader in readers:
+            report['languages'][reader.__name__] = {'status': programme['status'], 'workflow': owner,
+                                                     'run': run['id'] if run is not None else None}
+    report['complete'] = all(row['status'] == 'passed' for row in report['languages'].values())
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--commit', required=True)
+    parser.add_argument('--run', action='append', type=int, default=[], help='An existing signed workflow run ID')
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    report = collect(args.commit, args.run)
+    with args.output.open('x', encoding='utf-8') as output:
+        json.dump(report, output, indent=2)
+        output.write('\n')
+    for language, row in report['languages'].items():
+        print(language, row['status'])
+    return 0 if report['complete'] else 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

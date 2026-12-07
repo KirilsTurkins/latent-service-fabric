@@ -1,0 +1,155 @@
+"""Read the installed socket programmes' own build, grant, peer and retirement observations."""
+import re
+
+DIGEST = re.compile(r'sha256:[0-9a-f]{64}')
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def digest(value):
+    require(isinstance(value, str) and DIGEST.fullmatch(value), 'missing original SHA-256 identity')
+    return value
+
+
+def zero(value):
+    return (type(value) is int and value == 0) or value == '0'
+
+
+def by_case(rows):
+    require(isinstance(rows, list) and 0 < len(rows) <= 256, 'missing or excessive signed cases')
+    indexed = {row['case']: row for row in rows}
+    require(len(indexed) == len(rows), 'duplicate signed case')
+    return indexed
+
+
+def observation(component, rows, granted, denied, cleanup):
+    require(granted in rows and denied in rows and cleanup is True, 'incomplete signed socket programme')
+    return {'componentDigest': digest(component), 'signedCaseCount': len(rows),
+            'permittedCase': granted, 'deniedCase': denied, 'cleanShutdown': cleanup}
+
+
+def build(read, directory, component):
+    finished = read(directory + '/BUILD-COMPLETE.json')
+    require(finished['packageAssembled'] is True and finished['componentDigest'] == component,
+            'signed component differs from the original assembled build')
+    return digest(finished['observationDigest'])
+
+
+def c(read):
+    result = read('c-hiredis/qualification.json')
+    require(result['status'] == 'passed' and len(result['libraries']) == 2, 'missing hiredis builds')
+    observations = []
+    for index, library in enumerate(result['libraries']):
+        signed = library['signed']
+        rows = by_case(signed['cases'])
+        granted, denied = rows['echo'], rows['alternate']
+        require(signed['status'] == 'passed' and zero(signed['alternateContacts'])
+                and granted['peer']['command'] == 'ECHO' and granted['peer']['reply'] is True
+                and granted['consumption']['outboundRequests'] == 1 and denied['peer'] is None
+                and zero(denied['consumption']['outboundRequests']) and bool(rows['fresh']['peer'])
+                and all(zero(v['streamOwners']) and zero(v['quarantined']) for v in rows.values()),
+                'hiredis peer, grant or retirement observations differ')
+        component = signed['component']['sha256']
+        observations.append({**observation(component, rows, 'echo', 'alternate', signed['cleanShutdown']),
+                             'buildObservation': build(read, f'c-hiredis/client-{index}/authoring', component),
+                             'coordinate': library['captured']['coordinate'], 'clientVersion': library['release']['version'],
+                             'upstreamSource': digest(library['release']['archive']),
+                             'captureDigest': digest(library['captured']['lockDigest'])})
+    return observations
+
+
+def rust(read):
+    observations = []
+    for name in ('first', 'renamed'):
+        base = 'rust-wasi-smtp/' + name
+        result = read(base + '/result.json')
+        signed = result['signed']
+        rows = by_case(signed['cases'])
+        granted, denied = rows['accepted'], rows['alternate-port']
+        require(signed['status'] == 'passed' and zero(signed['alternateContacts'])
+                and granted['peer']['confirmed'] is True and granted['peer']['deliveries'] == 1
+                and granted['outboundRequests'] == 1 and denied['peer'] is None
+                and zero(denied['outboundRequests']) and rows['fresh-delivery']['peer']['confirmed'] is True
+                and all(zero(v['finalOwners']) and zero(v['quarantined']) for v in rows.values()),
+                'lettre peer, grant or retirement observations differ')
+        component = signed['component']['sha256']
+        observations.append({**observation(component, rows, 'accepted', 'alternate-port', signed['cleanShutdown']),
+                             'buildObservation': build(read, base + '/authoring', component),
+                             'coordinate': result['library']['package'],
+                             'clientVersion': result['library']['registry']['lettre'][0],
+                             'captureDigest': digest(result['library']['candidateDigest'])})
+    return observations
+
+
+def go(read):
+    summary = read('outside/result.json')
+    require(summary['status'] == 'passed', 'outside Go SMTP qualification failed')
+    observations = []
+    for name in ('original', 'renamed'):
+        signed = read('outside/' + name + '-signed/result.json')
+        rows = by_case(signed['cases'])
+        granted, denied = rows['delivery-accepted'], rows['alternate']
+        component = signed['componentDigest']
+        compiler = signed['compile']
+        require(signed['status'] == 'passed' and zero(signed['alternateConnections'])
+                and zero(signed['streamOwners']) and zero(signed['quarantinedConnections'])
+                and granted['peerContacts'] == [1, 0] and denied['peerContacts'] == [0, 0]
+                and granted['consumption']['outboundRequests'] == 1 and zero(denied['consumption']['outboundRequests'])
+                and rows['delivery-fresh']['peerContacts'] == [1, 0] and signed['deploymentDeleted'] is True
+                and compiler['authoringPackageAssembled'] is True and compiler['componentDigest'] == component,
+                'Go SMTP build, peer, grant or retirement observations differ')
+        observations.append({**observation(component, rows, 'delivery-accepted', 'alternate', signed['cleanShutdown']),
+                             'buildObservation': digest(compiler['authoringObservationDigest']),
+                             'coordinate': summary['variants'][name]['library']['module'],
+                             'sourceDigest': digest(compiler['sourceDigest'])})
+    return observations
+
+
+def java(read):
+    signed = read('node/mail/result.json')
+    rows = by_case(signed['cases'])
+    granted, denied = rows['mail-echo'], rows['mail-denied']
+    require(signed['status'] == 'passed' and zero(signed['alternateContacts'])
+            and 'connected' in granted['peerEvents'] and 'mail-echo-eof' in granted['peerEvents']
+            and granted['consumption']['outboundRequests'] == 1 and denied['peerEvents'] == []
+            and zero(denied['consumption']['outboundRequests']) and 'connected' in rows['mail-fresh']['peerEvents']
+            and all(zero(v['streamQuarantinedConnections']) and all(zero(n) for n in v['idleCounters'].values())
+                    for v in rows.values()), 'Angus peer, grant or retirement observations differ')
+    component = signed['component']
+    return [{**observation(component, rows, 'mail-echo', 'mail-denied', signed['cleanShutdown']),
+             'buildObservation': build(read, 'mail-authoring', component),
+             'profile': signed['profile']['profile'], 'sourceDigest': digest(signed['profile']['sourceDigest'])}]
+
+
+def dotnet(read):
+    signed = read('dotnet-mailkit-host/qualification.json')
+    rows = by_case(signed['signed'])
+    granted, denied = rows['message-accepted'], rows['alternate']
+    require(signed['missingGrant'] == signed['revokedGrant'] == 'permission-denied'
+            and granted['peer']['contacts'] == 1 and granted['outboundRequests'] == 1
+            and zero(denied['outboundRequests']) and denied.get('peer') is None and rows['fresh']['outboundRequests'] == 1
+            and all(zero(v['streamOwnersAfter']) and zero(v['quarantinedAfter']) for v in rows.values()),
+            'MailKit peer, grant or retirement observations differ')
+    component = signed['component']
+    return [{**observation(component, rows, 'message-accepted', 'alternate', signed['cleanShutdown']),
+             'buildObservation': build(read, 'dotnet-mailkit-host/authoring', component),
+             'packageDigest': digest(signed['packages']['mailkit']['digest'])}]
+
+
+def typescript(read):
+    signed = read('result/result.json')
+    rows = by_case(signed['cases'])
+    granted, denied = rows['granted'], rows['alternate-port']
+    require(signed['status'] == 'passed' and signed['sourcePackage'].startswith('is-port-reachable@')
+            and granted['reachable'] is True and granted['peerContacts'] == 1
+            and denied['reachable'] is False and zero(denied['peerContacts'])
+            and signed['revoked'] == 'permission-denied' and zero(signed['streamOwners'])
+            and zero(signed['quarantinedConnections']) and signed['deploymentDeleted'] is True
+            and signed['drain']['restarted']['reachable'] is True and signed['drain']['restarted']['peerContacts'] == 1,
+            'npm socket peer, grant or retirement observations differ')
+    component = signed['componentDigest']
+    return [{**observation(component, rows, 'granted', 'alternate-port', signed['cleanShutdown']),
+             'buildObservation': build(read, 'artifact', component), 'coordinate': signed['sourcePackage']}]
