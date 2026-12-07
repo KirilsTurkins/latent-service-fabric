@@ -184,6 +184,10 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
     if (length > maxQueuedBytes) throw error('ERR_INVALID_ARG_TYPE', 'write');
     return length;
   }
+  // A socket-enabled realm exposes the same non-registry key to every dependency.
+  if (Symbol.asyncDispose === undefined)
+    Object.defineProperty(Symbol, 'asyncDispose', {value: Symbol('Symbol.asyncDispose')});
+
   class Socket {
     #token; #listeners = new Map(); #writes = []; #dataAdmission;
     #endCallbacks; #nextEndCallback = 0; #endFailureQueued = false; #endWriteGate;
@@ -1015,7 +1019,7 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
         else waiter.resolve();
       }
     }
-    #asyncDispose() {
+    [Symbol.asyncDispose]() {
       if (this.#notificationDone) {
         const failure = this.#disposalResult(undefined);
         return failure === undefined ? ReadPromise.resolve() : ReadPromise.reject(failure);
@@ -1032,13 +1036,6 @@ export function createNodeNetModule(transport, Buffer, snapshotActive, target = 
           this.#settleDisposals(true, cause);
         }
       });
-    }
-    static {
-      if (typeof Symbol.asyncDispose === 'symbol') {
-        Object.defineProperty(this.prototype, Symbol.asyncDispose, {
-          configurable: true, writable: true, value() { return this.#asyncDispose(); },
-        });
-      }
     }
     #notifyClose() {
       if (this.#notificationQueued) return;

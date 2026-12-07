@@ -5,6 +5,9 @@
  * custom lookup, family fallback, proxy or arbitrary socket options.
  */
 import type {Buffer} from 'node:buffer';
+declare global {
+  interface SymbolConstructor { readonly asyncDispose: unique symbol; }
+}
 type BufferEncoding = NonNullable<Parameters<Buffer['toString']>[0]>;
 export interface SocketOptions {allowHalfOpen?: boolean; highWaterMark?: number;}
 export interface TcpConnectOptions {host?: string; port: number | string;}
@@ -30,6 +33,8 @@ export interface SocketEvents<Chunk extends Buffer | string = Buffer> {
 }
 export class Socket<Chunk extends Buffer | string = Buffer> implements AsyncIterable<Chunk> {
   [Symbol.asyncIterator](): AsyncIterableIterator<Chunk>;
+  iterator(options?: {destroyOnReturn?: boolean}): AsyncIterableIterator<Chunk>;
+  [Symbol.asyncDispose](): Promise<void>;
   constructor(options?: SocketOptions);
   connect(options: TcpConnectOptions, listener?: () => void): this;
   connect(port: number | string, host?: string, listener?: () => void): this;
