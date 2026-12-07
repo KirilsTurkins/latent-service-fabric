@@ -14,6 +14,7 @@ from tools.go_guest.runtime import replace_once
 from tools.go_guest.activation import MANAGED_PROFILE, STACK_PROFILE
 
 IDENTITY = 'latent:network/streams@0.1.0'
+RUNTIME_PROFILES = (MANAGED_PROFILE, STACK_PROFILE)
 PREIMAGES = {
     'Connect': '33762dda2aa61bd50f5fb2ed3134ec829232d92412fa3ac59aef3966a367ffa9',
     'Read': '820dff7524049f3767737c3e4b7d99f92e347cc2dacf98b93eb697ddfe808de6',
@@ -39,7 +40,7 @@ def selected(module: Path, runtime_profile: str) -> bool:
         imported.append(path)
     if not imported:
         return False
-    if runtime_profile not in (MANAGED_PROFILE, STACK_PROFILE):
+    if runtime_profile not in RUNTIME_PROFILES:
         raise ValueError('go-network-requires-managed-v5-or-v7')
     if len(imported) != 1 or imported[0].parent.name != 'latent_network_streams':
         raise ValueError('go-network-generated-package-identity')

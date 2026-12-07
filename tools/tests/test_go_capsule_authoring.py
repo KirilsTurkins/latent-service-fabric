@@ -1,6 +1,8 @@
 """Go project capture is independent; real compiler/node behavior is in CI."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -12,6 +14,31 @@ from tools.go_guest.sdk import install, CAPABILITIES, explicit_resource_owners
 
 
 class GoAuthoringTests(unittest.TestCase):
+    def test_installed_generator_creates_a_standard_network_project(self):
+        from tools.dev_tool_distribution import recipe
+        from tools.go_guest import network_context
+        from tools.go_guest.activation import MANAGED_PROFILE, STACK_PROFILE
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            toolkit = root / "toolkit"
+            recipe(toolkit, "go")
+            app = root / "client"
+            subprocess.run([sys.executable, "-I", "-B", str(toolkit / "recipe/tools/go_capsule.py"),
+                            "new", str(app), "--standard-net"], cwd=root, check=True)
+            files = snapshot(app)
+            project, _lock, _pins = validate(files)
+            self.assertEqual(project["runtimeProfile"], STACK_PROFILE)
+            self.assertEqual(project["limits"]["outboundRequests"], 1)
+            self.assertIn(network_context.IDENTITY.encode(), files["wit/world.wit"])
+            self.assertEqual(files["wit/deps/network/package.wit"], files["vendor/lsf/wit/platform/network/package.wit"])
+            http = create(root / "both", "http-status", standard_net=True, runtime_profile=MANAGED_PROFILE)
+            self.assertEqual(validate(snapshot(http))[0]["limits"]["outboundRequests"], 2)
+            with self.assertRaisesRegex(ValueError, "managed-v5-or-v7"):
+                create(root / "incompatible", "greeting", standard_net=True, runtime_profile="go-component-async-v1")
+            with self.assertRaisesRegex(ValueError, "strict transaction"):
+                create(root / "strict", "transactional-aggregate", standard_net=True)
+
     def test_runtime_transformation_material_captures_all_bytes_above_control_document_size(self):
         from tools.go_capsule_build import runtime_transformations_material
         from tools.rust_capsule_project import digest, MAX_FILE

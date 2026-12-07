@@ -166,6 +166,8 @@ def recipe(payload: Path, language: str, *, rust_http_runtime: bool = False, rus
         names.update(c_capsule_project.authoring_inputs(ROOT))
     if language in {"java", "dotnet", "go", "typescript"}:
         names.add("tools/dev_managed_tools.py")
+    if language == "go":
+        names.update(go_capsule_project.authoring_inputs(ROOT))
     if language == "typescript":
         from tools.typescript_guest import runtime_profile, splicer_input
         from tools.typescript_guest.activation_engine import engine_input_paths
