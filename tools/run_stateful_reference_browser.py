@@ -20,6 +20,8 @@ from tools.phase2_operator_process import Process, require, write_json
 from tools.rust_capsule_project import fresh
 from tools.stateful_reference_conductor import Backend, attest_originals, decode, prepare_frontend, regular, select
 from tools.stateful_reference_deployment import HOST
+from tools.stateful_reference_browser_protocol import BrowserEvidence, BrowserProtocolError, read_message
+from tools.stateful_reference_browser_retirement import finalize
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("rust", "c", "typescript", "go", "java", "dotnet")
@@ -71,6 +73,8 @@ def run(source: Path, output: Path) -> dict:
               "coreBrowserQualified": False, "phase4ApplicationQualified": False,
               "source": [], "selections": [], "originals": [], "passed": False}
     browser = None
+    completed, primary_error = False, None
+    stage, active_language = "source-attestation", None
     with owned_cancellation() as cancellation:
         operator = RecordingClient(Path(inputs["cli"]), output, cancellation, deadline, evidence,
                                    phase4=True, profile=None)
@@ -85,6 +89,7 @@ def run(source: Path, output: Path) -> dict:
         backends = {}
         try:
             for plan in plans:
+                active_language = plan["language"]
                 require(set(plan["entities"]) == {"alice", "bob"}, "two-distinct-app-entity-publications")
                 pair = {}
                 for entity in ("alice", "bob"):
@@ -102,6 +107,9 @@ def run(source: Path, output: Path) -> dict:
             browser_inputs = dict(inputs["browser"], scope=scope,
                                   schemaVersion="latent.stateful-reference.browser-input.v1")
             browser_inputs["backends"] = [backends[language]["alice"].observation() for language in languages]
+            protocol = BrowserEvidence(scope, browser_inputs["backends"],
+                                       browser_inputs["frontend"]["client"]["digest"])
+            stage, active_language = "browser-startup", None
             path = output / "browser-inputs.json"
             write_json(path, browser_inputs)
             path.chmod(0o600)
@@ -110,10 +118,9 @@ def run(source: Path, output: Path) -> dict:
             browser_deadline = min(deadline, time.monotonic() + 240)
             for plan in plans:
                 language = plan["language"]
-                waiting = browser.line(browser_deadline)
+                active_language, stage = language, "backend-selection"
+                waiting = protocol.waiting(read_message(browser, browser_deadline))
                 evidence.record("browser-" + language + "-waiting", waiting)
-                require(waiting == {"event": "waiting", "phase": "backend-selected", "language": language},
-                        "original-browser-selection-phase")
                 pair = backends[language]
                 selections = []
                 for entity in ("alice", "bob"):
@@ -126,44 +133,43 @@ def run(source: Path, output: Path) -> dict:
                 require(time.monotonic() < deadline and not browser.owner.exited(),
                         "original-live-browser-leader")
                 browser_deadline = min(deadline, time.monotonic() + 240)
+                stage = "browser-journey"
                 os.kill(browser.owner.process.pid, signal.SIGUSR1)
-                complete = browser.line(browser_deadline)
+                complete = protocol.complete(read_message(browser, browser_deadline))
                 evidence.record("browser-" + language + "-complete", complete)
-                require(complete.get("event") == "complete" and complete.get("phase") == "backend-browser"
-                        and complete.get("language") == language, "actual-browser-backend-completion")
                 report["selections"].append({"language": language, "selected": selections,
                                              "preparedFrontend": frontend,
                                              "browserOriginalCommandIds": complete["originalCommandIds"]})
-            observed = browser.line(browser_deadline)
+            stage = "browser-receipt"
+            observed = protocol.receipt(read_message(browser, browser_deadline))
             evidence.record("browser-receipt", observed)
-            require(observed.get("schemaVersion") == "latent.stateful-reference.browser.v1"
-                    and observed.get("passed") is True and observed.get("scope") == scope
-                    and observed.get("transport") == "real-node-http"
-                    and observed.get("responseLoss") == "actual-terminal-reply-then-abort"
-                    and [row["language"] for row in observed["observations"]] == languages,
-                    "actual-browser-receipt-contract")
+            stage = "browser-retirement"
             actual = browser.complete(browser_deadline)
             require(actual.returncode == 0, "actual-browser-exit")
+            require(actual.stdout == b"", "browser-unexpected-trailing-output")
+            require(browser.owner.finished is True, "browser-process-not-reaped")
+            stage = "original-attestation"
             user.calls = operator.calls  # One evidence ordinal space for both profiles.
             for observation in observed["observations"]:
+                active_language = observation["language"]
                 report["originals"].append({"language": observation["language"],
                     "records": attest_originals(user, backends[observation["language"]]["alice"], observation)})
-            report.update(passed=True, coreBrowserQualified=True, browser=observed,
+            report.update(browser=observed,
                           qualificationBoundary="real common browser flow and current original-command/effect association")
+            completed = True
         except BaseException as error:
-            report["failureType"] = type(error).__name__
+            primary_error = error
+            report.update(failureType=type(error).__name__, failureStage=stage,
+                          failureLanguage=active_language, retryAuthorized=False)
+            if type(error) is BrowserProtocolError:
+                report["failureCode"] = str(error)  # Only this module's fixed reason tokens.
             raise
         finally:
-            if browser is not None:
-                browser.close()
-                evidence.write("browser.stdout", bytes(browser.buffers[0]))
-                evidence.write("browser.stderr", bytes(browser.buffers[1]))
-                report["browserProcessReaped"] = browser.closed and browser.owner.finished
-            report["evidence"] = evidence.summary()
             report["remainingApplicationGates"] = ["transactional-inbox-real-broker", "restart-before-dispatch",
                 "policy-blocked-and-uncertain-reconciliation", "schema-rollout-and-retention", "physical-dormancy",
                 "packaged-create-build-sign-admit-run-cleanup"]
-            write_json(output / "receipt.json", report)
+            finalize(browser, report, evidence, output / "receipt.json", write_json,
+                     completed=completed, primary_error=primary_error)
     return report
 
 
