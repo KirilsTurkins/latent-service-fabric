@@ -711,11 +711,14 @@ pub(super) async fn pipes() {
     let limited = pipe_fuel_limit(&f, &listener, &budget).await;
     let automatic_end = read_exchange(&f, &listener, &budget, 15).await;
     let detached = read_exchange(&f, &listener, &budget, 16).await;
-    assert_eq!(f.backend.resource_snapshot().stores_created, 3);
+    let retained = read_exchange(&f, &listener, &budget, 17).await;
+    let disposed = read_exchange(&f, &listener, &budget, 18).await;
+    assert_eq!(f.backend.resource_snapshot().stores_created, 5);
     f.streams.take().unwrap().shutdown().await;
     println!(
         "TYPESCRIPT_NODE_NET_PIPE {}",
-        json!({"end":automatic_end,"detach":detached,"limited":limited,"referenceProfile":reference})
+        json!({"end":automatic_end,"detach":detached,"retained":retained,"disposed":disposed,
+            "limited":limited,"referenceProfile":reference})
     );
 }
 
@@ -794,6 +797,8 @@ async fn read_exchange(
         14 => ("node-net-text-iterator", "node-net:text:iterator"),
         15 => ("node-net-pipe-end", "node-net:pipe:end"),
         16 => ("node-net-pipe-detach", "node-net:pipe:detach"),
+        17 => ("node-net-retained-iterator", "node-net:iterator:retained"),
+        18 => ("node-net-disposed-iterator", "node-net:iterator:disposed"),
         _ => unreachable!("unknown read exchange"),
     };
     let mut request = f.request(name, mode);
@@ -811,12 +816,12 @@ async fn read_exchange(
     };
     let peer = async {
         let (mut socket, _) = listener.accept().await.unwrap();
-        if mode == 12 {
+        if matches!(mode, 12 | 18) {
             socket.write_all(b"x").await.unwrap();
             eof(&mut socket).await;
             None
         } else {
-            let (first, last): (&[u8], &[u8]) = if matches!(mode, 11 | 15 | 16) {
+            let (first, last): (&[u8], &[u8]) = if matches!(mode, 11 | 15..=17) {
                 (b"a", b"b")
             } else {
                 (b"A\xe2", b"\x82\xac\xf0\x9f\x98\x80\xe2\x82")

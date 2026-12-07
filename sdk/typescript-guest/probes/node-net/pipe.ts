@@ -49,9 +49,43 @@ async function pipeSocket(port: number, leaveOpen: boolean): Promise<string> {
   return leaveOpen ? 'node-net:pipe:detach' : 'node-net:pipe:end';
 }
 
+async function retainSocket(port: number, dispose: boolean): Promise<string> {
+  const socket = new Socket();
+  let originalError: Error | undefined;
+  socket.on('error', cause => { originalError = cause; });
+  const closed = new Promise<boolean>(resolve => socket.once('close', resolve));
+  socket.connect(port, '127.0.0.1');
+  let first = '';
+  for await (const chunk of socket.iterator({destroyOnReturn: false})) {
+    first += chunk.toString();
+    break;
+  }
+  if (first !== (dispose ? 'x' : 'a') || socket.destroyed || !socket.writable)
+    throw new Error('node-net:iterator-did-not-retain');
+  if (dispose) {
+    await socket[Symbol.asyncDispose]();
+    if (!socket.destroyed || !(await closed) ||
+        (originalError as (Error & {code?: string}) | undefined)?.code !== 'ABORT_ERR')
+      throw new Error('node-net:dispose-before-close');
+    let repeated: unknown;
+    try { await socket[Symbol.asyncDispose](); } catch (cause) { repeated = cause; }
+    if (repeated !== originalError || socket.bytesRead !== 1 || socket.bytesWritten !== 0)
+      throw new Error('node-net:dispose-error-identity');
+    return 'node-net:iterator:disposed';
+  }
+  socket.write('n');
+  let second = '';
+  for await (const chunk of socket.iterator()) second += chunk.toString();
+  if (second !== 'b' || await closed || socket.bytesRead !== 2 || socket.bytesWritten !== 1 || originalError)
+    throw new Error('node-net:iterator-second-reader');
+  await socket[Symbol.asyncDispose]();
+  return 'node-net:iterator:retained';
+}
+
 export const api = {
   run(mode: number, port: number): Promise<string> {
     if (mode === 15 || mode === 16) return pipeSocket(port, mode === 16);
+    if (mode === 17 || mode === 18) return retainSocket(port, mode === 18);
     throw new Error('node-net:unknown-pipe-mode');
   },
 };
