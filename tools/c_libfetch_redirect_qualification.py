@@ -175,7 +175,7 @@ def release_paired_bodies(peer, client, target, case, required):
     return {'openPeerConnections': connections, 'bodyGates': len(gates), 'providerCounters': observed}
 
 
-def cell(client, probe, target, peer, output, scenario, *, activation_prefix='c-redirect-', population=1):
+def cell(client, probe, target, peer, output, scenario, *, activation_prefix='c-redirect-', observe_retirement=owner.retire):
     case, mode, peer.status, expected, contacts = scenario
     peer.case = case
     before = peer.observation()
@@ -255,7 +255,7 @@ def cell(client, probe, target, peer, output, scenario, *, activation_prefix='c-
                 and change['connectionBoundRejections'] == change['rejectedRequests'] == 0,
                 'c-redirect-exact-authenticated-peer-contacts-' + case)
         require(owner.integer(consumption['outboundRequests']) == contacts, 'c-redirect-separate-request-budget-' + case)
-        retirement = owner.retire(client, probe, target, output, activation, population=population)
+        retirement = observe_retirement(client, probe, target, output, activation)
         peer.poll(0.03)
         require_zero_contact(observed, peer.observation())
         return {'case': case, 'method': method, 'exitCode': row['exitCode'], 'decoded': row['decoded'],
