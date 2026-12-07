@@ -163,7 +163,8 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/path.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/stream-promises.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/stream.d.ts",
-                     "vendor/lsf/sdk/typescript-guest/runtime/text.ts"])
+                     "vendor/lsf/sdk/typescript-guest/runtime/text.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/tls.d.ts"])
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/buffer.d.ts"],
                                  (project.ROOT / "sdk/typescript-guest/runtime/buffer.d.ts").read_bytes())
                 self.assertEqual(files["vendor/lsf/sdk/typescript-guest/runtime/buffer-globals.d.ts"],

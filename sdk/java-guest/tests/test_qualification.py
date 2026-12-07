@@ -977,8 +977,9 @@ class CompletableModelIntegrity(unittest.TestCase):
             "actual-generated-callbacks=28;application-identity")
         fields = ("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;"
             "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;delayed-command-and-delegate;models=9")
-        for observed in ("", reviewed, fields.replace("models=7", "models=6"),
-                         fields.replace("models=7", "models=8"),
+        for observed in ("", reviewed, fields.replace("models=9", "models=8"),
+                         fields.replace("models=9", "models=10"),
+                         fields.replace("delayed-command-and-delegate;", ""),
                          fields.replace("deadline-target-and-handle;", ""),
                          fields.replace("declared-and-inherited-types;", "declared-types;"),
                          fields.replace("closed-read-write-references;", ""),
