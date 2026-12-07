@@ -10,7 +10,7 @@ from tools.dotnet_task_runtime_probe import OPERATIONS
 from tools.phase2_operator_process import require
 from tools.qualify_c_stream_authority import install_policy
 
-MODES = ('constructor', 'rearm', 'context', 'periodic-cancel', 'periodic-coalesce')
+MODES = ('constructor', 'rearm', 'context', 'periodic-cancel', 'periodic-coalesce', 'wait-timeout', 'wait-cancel')
 COMPLETED = 'one cancellation callback on the original connection'
 CONTEXT = 'tasks=A/B/empty, callbacks=B/A, caller=root'
 
@@ -42,7 +42,9 @@ def reference(dotnet, binary, name, exchange):
                                              text=True, timeout=16).strip()
             expected = {'smtp': 'accepted NOOP and QUIT', 'context': CONTEXT,
                         'periodic-cancel': 'cancelled one waiter, resumed and disposed',
-                        'periodic-coalesce': 'coalesced ticks and disposed pending waiter'}.get(mode, COMPLETED)
+                        'periodic-coalesce': 'coalesced ticks and disposed pending waiter',
+                        'wait-timeout': 'one wait timed out, original reply received',
+                        'wait-cancel': 'one wait cancelled, original reply received'}.get(mode, COMPLETED)
             require(result == expected,
                     'managed-socket-stock-' + mode)
             cases[mode] = {'result': result, 'commands' if mode == 'smtp' else 'observation': observed.result(timeout=12)}
