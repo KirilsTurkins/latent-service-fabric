@@ -59,6 +59,17 @@ def publication(client, tenant, package, component):
     return path, target
 
 
+def retire_both(client, probe, target, output, activation):
+    # The single-cell inventory covers both deployments. Provider counters are
+    # queried through the credentials of the tenant whose request just ended.
+    physical = sample(client, probe, 'after-' + activation, 2)
+    require(len(physical['inventory']['cellCapacity']) == 1, 'libfetch-original-execution-cell')
+    providers = owner.usage(client, target, idle=True)
+    write_json(output / ('retirement-' + activation + '.json'), {'physical': physical, 'providerUsage': providers})
+    return {'activation': activation, 'dormantDeployments': 2, 'physicalOwnersAfter': 0,
+            'activeProviderCountersAfter': 0}
+
+
 def run(artifact, native, output):
     from tools import c_libfetch_redirect_qualification as redirects
     output = fresh(output)
@@ -129,7 +140,7 @@ def run(artifact, native, output):
                 scenario = (case, 'body-hex', 200, 'body:' + peers[tenant].response_body.hex(), 1) \
                     if case == 'fresh-body' else cases[case]
                 row = redirects.cell(operators[tenant], probe, targets[tenant], peers[tenant], output, scenario,
-                                     activation_prefix=f'c-body-{ordinal}-{tenant}-', population=2)
+                                     activation_prefix=f'c-body-{ordinal}-{tenant}-', observe_retirement=retire_both)
                 peers[other].poll(0.01)
                 require_zero_contact(before, peers[other].observation())
                 record['cases'].append({'tenant': tenant, 'otherPeerContacts': 0, **row})
