@@ -138,6 +138,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
         allowed.duplex_written.clear()
         allowed.duplex_release.clear()
     cost_before = recovery.process_metrics(probe) if cost_case and probe is not None else None
+    provider_before = recovery.provider_cost(tenants.provider_idle(client, target)) if cost_case else None
     started = time.monotonic_ns() if cost_case else None
     if duplex_gate or case == 'mail-read-close':
         process = start_call(client, target, 'greeting', 'greet', [argument], 'java-socket-' + case)
@@ -152,6 +153,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                     overlap = {'waitingReads': 1, 'connections': 1}
                     if probe is not None:
                         overlap['nodeProcessTree'] = recovery.process_metrics(probe)
+                        if held_cost:
+                            overlap['provider'] = recovery.provider_cost(usage)
                     if case == 'duplex':
                         overlap['writerByteReceived'] = 46
                     break
@@ -216,7 +219,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                 'java-scheduler-cost-real-observation-' + case)
         size = 256 * 1024 if case == 'mail-cost-gc-scheduled' else 32 * 1024
         observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
-                               'before': cost_before, 'after': recovery.process_metrics(probe)}
+                               'before': cost_before, 'after': recovery.process_metrics(probe),
+                               'providerBefore': provider_before, 'providerAfter': recovery.provider_cost(usage)}
     if case == 'queued-reads' or case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
@@ -367,6 +371,9 @@ def installed_programme(artifact, native, output, *, hostname=False, published_m
             mode = 'cost-gc-scheduled'
             observe('mail-' + mode, allowed.port, [{'ok': fixture.cost_value(mode)}], fixture.COST_CASES[mode])
             foreign.resource_case((allowed, alternate), 'after-collected-mail-buffer', 'text')
+            observations['memoryRefusal'] = recovery.memory_refusal(
+                client, target, (allowed, alternate), 'mail-' + mode + '/' + str(allowed.port), 2 * 1024 * 1024)
+            foreign.resource_case((allowed, alternate), 'after-original-memory-refusal', 'independent')
             observe('mail-gc-fresh', allowed.port, [{'ok': 'echoed'}], echo)
         elif published_mail:
             observe('mail-linked-types', allowed.port, [{'ok': 'linked mail and application types'}])
@@ -470,6 +477,7 @@ def execute(artifact, native, output, *, hostname=False, published_mail=False, w
     record = {**regular, 'cases': rows,
               'permittedContacts': regular['permittedContacts'] + collected['permittedContacts'],
               'alternateContacts': regular['alternateContacts'] + collected['alternateContacts'],
+              'memoryRefusal': collected['memoryRefusal'],
               'installations': {name: {key: result[key] for key in ('publication', 'journal', 'auditObservation',
                                                                      'cleanShutdown', 'foreignRecovery')}
                                 for name, result in installations.items()}}

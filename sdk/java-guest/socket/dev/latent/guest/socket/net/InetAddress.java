@@ -28,6 +28,10 @@ public final class InetAddress {
         return new InetAddress((int) value, null);
     }
 
+    public static InetAddress[] getAllByName(String name) throws UnknownHostException {
+        return new InetAddress[] {getByName(name)};
+    }
+
     public static InetAddress getByAddress(String label, byte[] bytes) throws UnknownHostException {
         if (bytes == null || bytes.length != 4) throw new UnknownHostException("IPv4 address requires four bytes");
         int value = ((bytes[0] & 255) << 24) | ((bytes[1] & 255) << 16)
@@ -47,6 +51,18 @@ public final class InetAddress {
     public String getCanonicalHostName() { return getHostAddress(); }
     public boolean isAnyLocalAddress() { return value == 0; }
     public boolean isLoopbackAddress() { return (value >>> 24) == 127; }
+    public boolean isLinkLocalAddress() { return (value >>> 16) == 0xa9fe; }
+    public boolean isSiteLocalAddress() {
+        return (value >>> 24) == 10 || (value >>> 20) == 0xac1 || (value >>> 16) == 0xc0a8;
+    }
+    public boolean isMulticastAddress() { return (value >>> 28) == 0xe; }
+    public boolean isMCNodeLocal() { return false; }
+    public boolean isMCLinkLocal() { return (value >>> 8) == 0xe00000; }
+    public boolean isMCSiteLocal() { return (value >>> 16) == 0xefff; }
+    public boolean isMCOrgLocal() { return (value >>> 18) == (0xefc00000 >>> 18); }
+    public boolean isMCGlobal() {
+        return isMulticastAddress() && (value >>> 24) < 239 && !isMCLinkLocal();
+    }
     @Override public int hashCode() { return value; }
     @Override public boolean equals(Object other) { return other instanceof InetAddress addr && addr.value == value; }
     @Override public String toString() { return (label == null ? "" : label) + "/" + getHostAddress(); }

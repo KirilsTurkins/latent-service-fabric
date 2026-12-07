@@ -23,9 +23,11 @@ public final class HostnameClient {
         var named = new InetSocketAddress(host, port);
         var numeric = new InetSocketAddress("127.0.0.1", port);
         if (!named.equals(numeric)) throw new IOException("unexpected resolved address");
+        var copy = new InetSocketAddress(named.getAddress(), port);
+        if (!copy.equals(numeric) || !host.equals(copy.getHostString())) throw new IOException("copied endpoint value");
         try (Socket other = new Socket()) {
             try {
-                other.connect(numeric);
+                other.connect(copy);
                 throw new IOException("numeric address gained hostname authority");
             } catch (java.net.SocketException denied) {
                 if (!denied.getMessage().contains("Denied")) throw denied;
@@ -37,11 +39,17 @@ public final class HostnameClient {
     private static int connect(InetSocketAddress address, String host, int port, int timeout) throws IOException {
         try (Socket socket = new Socket()) {
             if (address.isUnresolved()) {
+                if (address.getAddress() != null || !host.equals(address.getHostName()))
+                    throw new IOException("lost unresolved hostname");
                 try { socket.connect(address, timeout); }
                 catch (UnknownHostException expected) { return -1; }
                 throw new IOException("connected an unresolved address");
             }
             var numeric = new InetSocketAddress("127.0.0.1", port);
+            var value = address.getAddress();
+            if (value == null || value != address.getAddress() || !host.equals(value.getHostName())
+                    || !host.equals(address.getHostName()) || !value.equals(numeric.getAddress()))
+                throw new IOException("lost resolved address value");
             if (!address.equals(numeric) || address.hashCode() != numeric.hashCode()
                     || !host.equals(address.getHostString()) || address.getPort() != port
                     || !address.toString().equals(host + "/127.0.0.1:" + port))
