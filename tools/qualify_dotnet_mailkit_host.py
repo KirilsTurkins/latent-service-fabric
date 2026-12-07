@@ -36,6 +36,8 @@ from tools.java_http_release_preparation import prepare as prepare_release
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
+from tools.sdk_client_residency import ReplyGate, measured_read
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_build import Commands
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
@@ -231,6 +233,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             time.monotonic() + 300, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
+        probe = Probe(node, file_identity(native / 'latentd')) if not managed else None
         package = signed / manifest['metadata']['name']
         result = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                              '--operation-id', 'mailkit-publish', '--expected-generation', '0')
@@ -274,13 +277,15 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
         for label, argument, expected in scenarios:
+            gate = ReplyGate() if label == 'message-accepted' and probe is not None else None
+            measurement = None
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
                 if managed and label in managed_socket.MODES:
                     future = worker.submit(managed_socket.observe_peer, peers[0], label)
                 elif label in MESSAGES:
-                    future = worker.submit(message_exchange, peers[0], label, NAME)
+                    future = worker.submit(message_exchange, peers[0], label, NAME, gate=gate)
                 elif label == 'write-deadline':
                     future = worker.submit(stalled_write, peers[0], drain)
                 elif label == 'deadline':
@@ -288,7 +293,11 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 elif label in ('allowed', 'unbuffered', 'fresh'):
                     future = worker.submit(exchange, peers[0])
                 try:
-                    row = call(client, target, 'greeting', 'greet', [argument], 'mailkit-' + label)
+                    key = 'mailkit-' + label
+                    if gate is None:
+                        row = call(client, target, 'greeting', 'greet', [argument], key)
+                    else:
+                        row, measurement = measured_read(client, target, argument, key, probe, gate)
                 finally:
                     drain.set()
                 write_json(output / (label + '-invocation.json'), row)
@@ -320,6 +329,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             rows.append({'case': label, 'value': row['decoded'], 'commands': commands, 'outboundRequests': consumption['outboundRequests'],
                          'cpuFuel': int(consumption['cpuFuel']), 'peakGuestBytes': int(consumption['peakMemoryBytes']),
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
+            if measurement is not None:
+                rows[-1]['nodeProcessTree'] = measurement
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
@@ -362,6 +373,8 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
     result = {'component': component['sha256'], 'componentBytes': component['bytes'], 'publication': publication,
               'preparation': preparation, 'frameworks': passports, 'signed': rows, 'missingGrant': 'permission-denied',
               'revokedGrant': 'permission-denied', 'cleanShutdown': True}
+    if probe is not None:
+        result['nodeExecutable'] = probe.identity['executableSha256']
     if foreign is not None:
         result['foreignRecovery'] = foreign
     if managed:

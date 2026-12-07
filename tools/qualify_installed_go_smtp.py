@@ -27,6 +27,9 @@ from tools.installed_smtp_rotation import adopt_generation, control_result, orig
 from tools.outbound_stream_fixture import SmtpPeer
 from tools.phase2_operator_process import WorkflowError, read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
+from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
+from tools.sdk_client_residency import connected_sample, idle_sample
 from tools.qualify_go_published_smtp import LIBRARIES, SMTP_VERSION
 from tools.rust_capsule_node import RecordingClient, configure, delete_all, deploy, finish_call, start_call
 from tools.rust_capsule_project import ROOT, fresh
@@ -121,8 +124,9 @@ def step_peers(selector, peers, timeout):
         peer.check()
 
 
-def invoke(client, target, selector, peers, destination, label, mode, *, tls=None, on_accept=None):
+def invoke(client, target, selector, peers, destination, label, mode, *, tls=None, on_accept=None, probe=None):
     address = json.dumps({'address': '127.0.0.1:' + str(destination), **(tls or {})})
+    measurement = {'before': idle_sample(probe, client, target)} if probe is not None else None
     process = start_call(client, target, 'go-standard-network', 'run', [mode, address], 'smtp-' + label)
     before = [peer.attempts for peer in peers]
     control = None
@@ -132,6 +136,9 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
             process.drain()
             require(time.monotonic() < until, 'installed-smtp-invocation-deadline')
             step_peers(selector, peers, 0.01)
+            if measurement is not None and 'pendingRead' not in measurement and peers[0].attempts == before[0] + 1:
+                # This same thread drives the local peer. Its next reply waits until the sample finishes.
+                measurement.update(connected_sample(probe, client, target, process, min(until, time.monotonic() + 4)))
             if on_accept is not None and control is None and peers[0].attempts == before[0] + 1:
                 control = on_accept(process)
         result = finish_call(client, process)
@@ -150,6 +157,9 @@ def invoke(client, target, selector, peers, destination, label, mode, *, tls=Non
            'errorCode': (response.get('error') or {}).get('code'), 'peerOwnership': ownership,
            'consumption': response['data'].get('consumption', {}),
            'peerContacts': [peer.attempts - count for peer, count in zip(peers, before)]}
+    if measurement is not None:
+        require('pendingRead' in measurement, 'installed-smtp-original-memory-observation')
+        row['nodeProcessTree'] = {**measurement, 'after': idle_sample(probe, client, target), 'peerAccepted': True}
     if on_accept is not None:
         require(control is not None, 'installed-smtp-original-peer-accepted')
         row['providerControl'] = control
@@ -214,6 +224,7 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
                                  invocation_timeout_millis=120000, control_timeout_millis=125000)
         node = connect(client, node_binary, node_dir, config, 'examples', 0)
         owners.callback(node.close)
+        probe = Probe(node, file_identity(node_binary)) if outside_module is not None else None
         package = signed / manifest['metadata']['name']
         published = client.call('release', 'publish-package', package / 'package', '--evidence', package / 'evidence/index.json',
                                 '--operation-id', 'installed-smtp-publish', '--expected-generation', '0')
@@ -255,7 +266,8 @@ def run(fixture, cli, node_binary, signer, output, *, guest_starttls=False, rota
 
         def observe(label, port, expected_value, error, contacts, mode=0, tls=None, on_accept=None):
             started = time.time_ns() // 1_000_000
-            row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept)
+            row = invoke(client, target, selector, peers, port, label, mode, tls=tls, on_accept=on_accept,
+                         probe=probe if label == 'delivery-accepted' else None)
             finished = time.time_ns() // 1_000_000
             intervals.append((label, started, finished))
             report['cases'].append(row)

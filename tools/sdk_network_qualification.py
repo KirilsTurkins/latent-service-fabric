@@ -187,6 +187,7 @@ def collect(commit, run_ids):
                 for entries in programme.get('languages', {}).values() for variant in entries]
     report['costCoverage'] = {'installedClients': len(variants),
                               'sourceResolution': sum(row['sourceResolution'] is not None for row in variants),
+                              'nodeResidency': sum(row['nodeResidency'] is not None for row in variants),
                               'componentBytes': sum(row['buildCosts']['componentBytes'] is not None for row in variants),
                               'authoringSeconds': sum(row['buildCosts']['authoringSeconds'] is not None for row in variants),
                               'releasePreparation': sum(row['releasePreparation'] is not None for row in variants)}

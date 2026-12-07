@@ -20,6 +20,8 @@ from tools.installed_smtp_rotation import original_stream_operations
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
 from tools.phase3_resource_identity import file_identity
+from tools.phase3_resource_os import Probe
+from tools.sdk_client_residency import ReplyGate, measured_read
 from tools.java_http_release_preparation import prepare
 from tools.resource_tenant_node import require_denied_before_guest
 from tools.rust_capsule_node import RecordingClient, call, delete_all, deploy, selected_revision
@@ -91,6 +93,7 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             time.monotonic() + 210, evidence=output / 'controls', invocation_timeout_millis=120000)
         node = connect(client, native / 'latentd', work / 'node', config, 'examples', 0)
         owners.callback(node.close)
+        probe = Probe(node, file_identity(native / 'latentd')) if tls_materials is None else None
         package = signed / manifest['metadata']['name']
         result = client.call('release', 'publish-package', package / 'package', '--evidence',
             package / 'evidence/index.json', '--operation-id', 'rust-smtp-publish', '--expected-generation', '0')
@@ -111,8 +114,14 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                 {'component': component['sha256'], 'publication': publication},
                 argument_prefix='resources:', activation_prefix='rust-smtp-foreign-')
 
-        def invoke(label, endpoint, *, before_guest=False, reference=None, pending=None):
-            row = call(client, target, 'greeting', 'greet', ['smtp:' + str(endpoint['port'])], 'rust-smtp-' + label)
+        def invoke(label, endpoint, *, before_guest=False, reference=None, pending=None, gate=None):
+            argument = 'smtp:' + str(endpoint['port'])
+            key = 'rust-smtp-' + label
+            measurement = None
+            if gate is None:
+                row = call(client, target, 'greeting', 'greet', [argument], key)
+            else:
+                row, measurement = measured_read(client, target, argument, key, probe, gate)
             data = row['response']['data']
             if before_guest:
                 require_denied_before_guest(row)
@@ -139,6 +148,8 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                 'peer': peer, 'outboundRequests': int(usage['outboundRequests']), 'cpuFuel': int(usage['cpuFuel']),
                 'peakMemoryBytes': int(usage['peakMemoryBytes']), 'wallTimeMicros': int(usage['wallTimeMicros']),
                 'finalOwners': 0, 'quarantined': 0})
+            if measurement is not None:
+                rows[-1]['nodeProcessTree'] = measurement
             return row
 
         invoke('no-stream-grant', endpoints[0], before_guest=True)
@@ -162,8 +173,11 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
             for (label, disposition, arguments), native_row in zip(cases, stock['cases'], strict=True):
                 require(label == native_row['case'], 'rust-smtp-original-case-order')
                 peer_settings = {'greeting': b'EHLO [127.0.0.1]', 'message': TLS_MESSAGE} if tls_materials else {}
+                gate = ReplyGate() if label == 'accepted' and probe is not None else None
+                if gate is not None:
+                    peer_settings['gate'] = gate
                 pending = pool.submit(*arguments, **peer_settings)
-                row = invoke(label, endpoints[0], reference=native_row, pending=pending)
+                row = invoke(label, endpoints[0], reference=native_row, pending=pending, gate=gate)
                 if disposition in ('lost', 'response-lost'):
                     details = lost_journal(client, row)
                     rows[-1]['journal'] = details
@@ -175,13 +189,15 @@ def run(artifact: Path, native: Path, output: Path, stock, *, tls_materials=None
                     recovery.observe(peers, 'after-certificate-refusal', 'independent', RESOURCE_VALUES['rust']['independent'])
         operator.revoke()
         invoke('revoked', endpoints[0], before_guest=True)
-        foreign = {}
+        details = {}
         if recovery is not None:
             recovery.observe(peers, 'after-stream-revocation', 'binary', RESOURCE_VALUES['rust']['binary'])
-            foreign['foreignRecovery'] = recovery.finish()
+            details['foreignRecovery'] = recovery.finish()
         audit_cleanup_ready(client, expected_unknown_outcomes=unknown)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'rust-smtp-clean-node-shutdown')
+    if probe is not None:
+        details['nodeExecutable'] = probe.identity['executableSha256']
     return {'status': 'passed', 'component': component, 'preparation': preparation, 'cases': rows, 'allowedContacts': sum(row['outboundRequests'] for row in rows),
-            'alternateContacts': 0, 'cleanShutdown': True, **foreign}
+            'alternateContacts': 0, 'cleanShutdown': True, **details}

@@ -14,6 +14,9 @@ on:
       - 'tools/qualify_go_outside_smtp.py'
       - 'tools/qualify_go_published_smtp.py'
       - 'tools/sdk_resolution_cost.py'
+      - 'tools/sdk_client_residency.py'
+      - 'tools/sdk_network_residency.py'
+      - 'tools/phase3_resource_os.py'
       - 'tools/qualify_installed_go_smtp.py'
   workflow_dispatch:
     inputs:
