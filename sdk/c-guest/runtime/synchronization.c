@@ -182,11 +182,31 @@ static int sync_lock(void *object) {
     /* Admission may await, so retry the actual mutex after it returns. */
     error=sync_lock_with_wait(object,&node);sync_end(&node);return error;
 }
-static int sync_unlock(void *object) {
+static int root_has_live_children(struct lsf_c_thread *root) {
+    unsigned visited=0;
+    for (struct lsf_c_thread *thread=root->next;thread!=NULL;thread=thread->next) {
+        require(++visited<=RECORD_LIMIT);
+        if (thread->phase!=LSF_C_FRAMES_EXITED) return 1;
+    }
+    return 0;
+}
+
+/* Shared only by the logical threads of this unshared Store. Count completed
+ * public releases. Internal condition-wait transitions and partial recursive
+ * releases must finish without this scheduling point. */
+static unsigned sync_public_releases;
+static void sync_release_checkpoint(struct lsf_c_thread *caller) {
+    if (caller->root->next==NULL || ++sync_public_releases<64u) return;
+    sync_public_releases=0;
+    if (root_has_live_children(caller->root))
+        require(lsf_c_thread_yield()==0 && current()==caller);
+}
+static int sync_release_mutex(void *object,int public_release) {
     if (object==NULL) return EINVAL;
     struct sync_mutex value=sync_mutex_read(object);
     if (!sync_mutex_valid(value)) return EINVAL;
-    if (value.owner!=sync_identity()) return EPERM;
+    struct lsf_c_thread *caller=current();
+    if (value.owner!=(uint32_t)(uintptr_t)caller) return EPERM;
     __atomic_signal_fence(__ATOMIC_RELEASE);
     if (value.count>1) { --value.count;sync_mutex_write(object,value);return 0; }
     struct sync_wait *next=value.head;
@@ -198,8 +218,10 @@ static int sync_unlock(void *object) {
     } else { value.owner=0;value.count=0; }
     sync_mutex_write(object,value);
     if (next) sync_notify(next);
+    if (public_release) sync_release_checkpoint(caller);
     return 0;
 }
+static int sync_unlock(void *object) { return sync_release_mutex(object,0); }
 static int sync_mutex_init(void *object,uint32_t type) {
     if (object==NULL || type>PTHREAD_MUTEX_ERRORCHECK) return EINVAL;
     sync_mutex_write(object,(struct sync_mutex){.type=type});return 0;
@@ -221,7 +243,9 @@ int pthread_mutex_lock(pthread_mutex_t *object) { return __pthread_mutex_lock(ob
 int __pthread_mutex_trylock(pthread_mutex_t *object) { int saved=errno,error=sync_try(object,0);errno=saved;return error; }
 int pthread_mutex_trylock(pthread_mutex_t *object) { return __pthread_mutex_trylock(object); }
 int __pthread_mutex_unlock(pthread_mutex_t *object) { int saved=errno,error=sync_unlock(object);errno=saved;return error; }
-int pthread_mutex_unlock(pthread_mutex_t *object) { return __pthread_mutex_unlock(object); }
+int pthread_mutex_unlock(pthread_mutex_t *object) {
+    int saved=errno,error=sync_release_mutex(object,1);errno=saved;return error;
+}
 int pthread_mutex_destroy(pthread_mutex_t *object) { int saved=errno,error=sync_mutex_destroy(object);errno=saved;return error; }
 int pthread_mutex_timedlock(pthread_mutex_t *restrict object,const struct timespec *restrict deadline) {
 #if LSF_C_TIMED_CLOCK
@@ -244,7 +268,7 @@ int mtx_init(mtx_t *object,int type) {
 }
 int mtx_lock(mtx_t *object) { int saved=errno,error=sync_lock(object);errno=saved;return error?thrd_error:thrd_success; }
 int mtx_trylock(mtx_t *object) { int saved=errno,error=sync_try(object,0);errno=saved;return !error?thrd_success:error==EBUSY?thrd_busy:thrd_error; }
-int mtx_unlock(mtx_t *object) { int saved=errno,error=sync_unlock(object);errno=saved;return error?thrd_error:thrd_success; }
+int mtx_unlock(mtx_t *object) { int saved=errno,error=sync_release_mutex(object,1);errno=saved;return error?thrd_error:thrd_success; }
 void mtx_destroy(mtx_t *object) { int saved=errno;(void)sync_mutex_destroy(object);errno=saved; }
 int mtx_timedlock(mtx_t *restrict object,const struct timespec *restrict deadline) {
 #if LSF_C_TIMED_CLOCK
