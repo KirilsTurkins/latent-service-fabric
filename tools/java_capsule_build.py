@@ -15,7 +15,7 @@ from tools import (guest_compatibility_build, guest_resources, guest_dependency_
                    guest_authoring_frontend, java_http_client, java_server_source, server_source)
 from tools.java_capsule_project import (ACTIVATION_PROFILE, ACTIVATION_PROFILES, FIBER_IO_PROFILE,
                                         selected_runtime_profile, validate)
-from tools.java_guest.compiler import Compiler
+from tools.java_guest.compiler import Compiler, DEFAULT_HEAP_BYTES
 from tools.java_guest import compiler_diagnostics, c_failure_context
 from tools.java_guest import resources as java_resources
 from tools.application_dependencies import prepare, verify_inputs
@@ -231,6 +231,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                     "capturedSource": str(temporary / "compiled/project/src/main/java"),
                     "requestedSource": str(project_path / "src")})
                 profile_selection = {"activation_profile": True} if runtime_profile in ACTIVATION_PROFILES else {}
+                if "managedHeapBytes" in project:
+                    profile_selection["managed_heap_bytes"] = project["managedHeapBytes"]
                 if failure_contexts: profile_selection['failure_contexts'] = failure_contexts
                 if runtime_profile == FIBER_IO_PROFILE: profile_selection['fiber_io_profile'] = True
                 if server_plan is not None:
@@ -400,7 +402,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                "repositoryTrust": "operator-asserted", "capture": "explicit-input-files"},
                     "componentDigest": digest(component), "componentSize": len(component), "materials": sorted(materials, key=lambda row: row["name"]),
                     "parameters": {"compiler": "teavm-c", "entryPoint": "dev.latent.app.Capsule", "target": "wasm32-wasip1",
-                                   "bindings": "lsf-java-wit-v1", "optimization": "O2", "javaHeapBytes": 4_194_304},
+                                   "bindings": "lsf-java-wit-v1", "optimization": "O2", "javaHeapBytes": project.get("managedHeapBytes", DEFAULT_HEAP_BYTES)},
                     "startedAt": started, "finishedAt": finished, "reproducibility": "not-checked", "hermetic": False,
                     "dependencyCompleteness": "declared-inputs-incomplete"})
                 guest_compatibility_context_build.finish(output, files, source_inputs, component, materials)

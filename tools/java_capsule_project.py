@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import tomllib
 
-from tools.java_guest.compiler import sdk_snapshot
+from tools.java_guest.compiler import MEBIBYTE, heap_mebibytes, sdk_snapshot
 from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
     fresh, inventory, read_file, snapshot)
 
@@ -14,6 +14,18 @@ ACTIVATION_PROFILE = "teavm-activation-fibers-v1"
 FIBER_IO_PROFILE = "teavm-activation-fibers-io-v1"
 ACTIVATION_PROFILES = (ACTIVATION_PROFILE, FIBER_IO_PROFILE)
 SOCKET_ADDRESSES = ("numeric-ipv4", "publication-scoped-named-ipv4")
+
+
+EXCEPTION_RESERVATION = 4 * MEBIBYTE
+
+
+def validate_managed_heap(project: dict) -> None:
+    if "managedHeapBytes" in project:
+        value = project["managedHeapBytes"]
+        heap_mebibytes(value)
+        if value > project["limits"]["memoryBytes"] - EXCEPTION_RESERVATION:
+            raise ValueError("TeaVM managed heap and exception reservation exceed the invocation memory budget")
+
 
 
 def selected_runtime_profile(project: dict, requested: str | None = None) -> str | None:
@@ -61,7 +73,7 @@ def runtime_wit(source: bytes, world: str, *, additional_imports: tuple[str, ...
 
 def create(directory: Path, template: str, name: str | None = None, *,
            event_profile: str | None = None, runtime_profile: str | None = None,
-           socket_addresses: str | None = None) -> Path:
+           socket_addresses: str | None = None, managed_heap_bytes: int | None = None) -> Path:
     if template not in AUTHORING_TEMPLATES:
         raise ValueError("unknown Java capsule template")
     if event_profile is not None and (template != "transactional-aggregate"
@@ -110,6 +122,9 @@ def create(directory: Path, template: str, name: str | None = None, *,
         limits["outboundRequests"] = 2 if socket_addresses == "publication-scoped-named-ipv4" else 1
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
+    if managed_heap_bytes is not None:
+        project["managedHeapBytes"] = managed_heap_bytes
+        validate_managed_heap(project)
     if runtime_profile is not None:
         project["runtimeProfile"] = runtime_profile
     lock = {"formatVersion": 1, "language": "java", "sdk": json.loads(inventory(vendor)),
@@ -194,7 +209,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("incomplete Java capsule project")
     project, lock = (decode_json(files[name]) for name in ("capsule-project.json", "sdk-lock.json"))
     required = {"formatVersion", "name", "version", "tenant", "service", "world", "limits"}
-    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile"}
+    if (not isinstance(project, dict) or not required <= project.keys() <= required | {"server", "httpClient", "runtimeProfile", "managedHeapBytes"}
             or type(project["formatVersion"]) is not int or project["formatVersion"] != 1):
         raise ValueError("unsupported Java capsule project format")
     selected_runtime_profile(project)
@@ -235,6 +250,7 @@ def validate(files: dict[str, bytes]) -> tuple[dict, dict, dict]:
         raise ValueError("explicit closed invocation budget required")
     if any(type(value) is not int or not 0 <= value < 2**64 for value in limits.values()):
         raise ValueError("Java invocation budgets require finite unsigned full-width integers")
-    if not limits["cpuFuel"] or limits["memoryBytes"] <= 4_194_304 or not limits["wallTimeLimitMillis"]:
+    if not limits["cpuFuel"] or limits["memoryBytes"] <= EXCEPTION_RESERVATION or not limits["wallTimeLimitMillis"]:
         raise ValueError("positive fuel, wall-time and memory above the charged exception reservation required")
+    validate_managed_heap(project)
     return project, lock, pins

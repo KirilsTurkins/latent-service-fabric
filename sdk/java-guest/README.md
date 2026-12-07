@@ -359,7 +359,11 @@ An operator must enable `engine.javaGuest: true`. It installs a separately
 identified bounded engine/cache/AOT profile, rejects pooling and mixed renderer
 profiles, and does not raise operator limits. Other nodes keep exceptions and
 Wasm GC support disabled. The TeaVM managed heap inside linear memory starts at
-1 MiB and can grow to 4 MiB. Under the activation fiber profile, standard
+1 MiB and can grow to 4 MiB by default. Set `managedHeapBytes` in the capsule
+project, or pass `new --managed-heap-bytes`, to select a different ceiling in
+whole MiB. The ceiling and the exception reservation must fit the declared
+invocation memory budget. Wasm stacks, static data and native allocations
+consume the same total budget. Under the activation fiber profile, standard
 `Runtime.maxMemory()` reports this ceiling. `Runtime.totalMemory()` and
 `Runtime.freeMemory()` report the collector's current capacity and free space.
 The Angus socket qualification samples all three around a 256 KiB array
@@ -376,7 +380,7 @@ deadline; warm activation timings are measured separately. The node defaults
 are unchanged, and the qualification retains its 100 ms deadline/cancel cases.
 Marshalling payloads are capped at 8 MiB, non-byte lists at 65536 items, graph
 depth at 32, imports at 256 and exports at 64. These protocol limits do not
-promise every maximum-size value fits the 4 MiB managed heap. Allocation failure
+promise every maximum-size value fits the selected managed heap. Allocation failure
 is bounded and terminal. A Java `OutOfMemoryError` is a guest trap; an aggregate
 host memory/fuel denial is resource exhaustion. Fresh calls receive new Stores
 and static state. Only shared bounded compiled images may outlive activations.

@@ -43,6 +43,17 @@ def source_module(path: Path):
     return module
 
 
+MEBIBYTE = 1024 * 1024
+DEFAULT_HEAP_BYTES = 4 * MEBIBYTE
+MAX_LINEAR_MEMORY = 64 * MEBIBYTE
+
+
+def heap_mebibytes(value: int) -> int:
+    if type(value) is not int or not MEBIBYTE <= value <= MAX_LINEAR_MEMORY or value % MEBIBYTE:
+        raise ValueError("TeaVM managedHeapBytes must be a whole MiB between 1 and 64 MiB")
+    return value // MEBIBYTE
+
+
 def sdk_snapshot(root: Path) -> dict:
     # Exact production compiler inputs; never capture local feasibility build
     # output, Gradle caches, Python bytecode, or unreferenced diagnostic sources.
@@ -339,7 +350,8 @@ class Compiler:
                 activation_profile: bool = False, server_profile: bool = False, fiber_io_profile: bool = False,
                 server_bridge: bytes | None = None, http_client_profile: bool = False,
                 http_client_phase_profile: bool = False,
-                processor_stage=None, failure_contexts: tuple[str, ...] = ()) -> tuple[Path, dict]:
+                processor_stage=None, failure_contexts: tuple[str, ...] = (),
+                managed_heap_bytes: int | None = None) -> tuple[Path, dict]:
         c_failure_context.selection(failure_contexts)
         if type(activation_profile) is not bool:
             raise ValueError("Java activation profile requires an explicit boolean selection")
@@ -402,7 +414,11 @@ class Compiler:
             path.write_bytes(read_file(self.sdk / "feasibility" / name))
         # Build script is owned by the SDK; applications supply Java and WIT,
         # never arbitrary Gradle plugins or unrecorded repository dependencies.
-        (project / "build.gradle").write_bytes(read_file(self.sdk / "compiler.gradle"))
+        gradle_source = read_file(self.sdk / "compiler.gradle")
+        if managed_heap_bytes is not None:
+            maximum = heap_mebibytes(managed_heap_bytes)
+            gradle_source += f"\nteavm {{ c {{ maxHeapSize = {maximum} }} }}\n".encode("ascii")
+        (project / "build.gradle").write_bytes(gradle_source)
         # Only already captured, selected JAR bytes enter this owned file-based
         # classpath. No application repository, plugin or processor is installed.
         for index, jar in enumerate(application_classpath):
@@ -600,7 +616,7 @@ class Compiler:
                  *(["-DLSF_JAVA_ACTIVATION_PROFILE=1"] if activation_profile else []),
                  "-DLSF_TEAVM_WASM=1", "-DTEAVM_CUSTOM_LOG=1", "-mllvm", "-wasm-enable-sjlj", "-lsetjmp",
                  "-mllvm", "-wasm-use-legacy-eh=false", "-mexec-model=reactor", "-Wl,--no-entry",
-                 "-Wl,--export-memory", "-Wl,-z,stack-size=65536", "-Wl,--max-memory=67108864",
+                 "-Wl,--export-memory", "-Wl,-z,stack-size=65536", f"-Wl,--max-memory={MAX_LINEAR_MEMORY}",
                  "-include", self.sdk / "runtime/native.h",
                  "-I", destination / "bindings", "-I", self.sdk / "runtime", "-iquote", generated,
                  generated / "all.c", destination / "bindings/bridge.c", self.sdk / "feasibility/platform.c",
