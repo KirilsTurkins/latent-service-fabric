@@ -60,6 +60,84 @@ function fixture(overrides={}) {
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_graceful_destruction_flushes_corked_writes_and_listeners_in_stock_order(self):
+        self.javascript("""
+const real = await import('node:net');
+const server = real.createServer({allowHalfOpen:true});
+const peerBytes = deferred(); let accepts = 0;
+server.on('connection', peer => {
+  ++accepts; const chunks = [];
+  peer.on('data', chunk => chunks.push(chunk));
+  peer.on('error', peerBytes.reject);
+  peer.on('end', () => { peerBytes.resolve(chunks.map(x => x.toString()).join('')); peer.end(); });
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+async function exercise(Socket, port) {
+  const socket = new Socket({allowHalfOpen:true}), trace = [], closed = deferred();
+  socket.on('error', closed.reject);
+  socket.on('finish', () => trace.push('finish'));
+  socket.on('close', hadError => { assert.equal(hadError, false); trace.push('close'); closed.resolve(); });
+  socket.connect(port, '127.0.0.1'); socket.cork();
+  for (const piece of ['first-', 'second'])
+    socket.write(piece, err => { assert.ifError(err); trace.push(piece); });
+  assert.equal(socket.destroySoon(), undefined);
+  assert.equal(socket.destroySoon(), undefined);
+  assert.equal(socket.writableEnded, true); assert.equal(socket.writableFinished, false);
+  assert.equal(socket.writableCorked, 0); assert.equal(socket.destroyed, false);
+  assert.equal(socket.listenerCount('finish'), 3);
+  await closed.promise;
+  assert.equal(socket.bytesWritten, 12); assert.equal(socket.writableFinished, true);
+  assert.equal(socket.writableLength, 0); assert.equal(socket.listenerCount('finish'), 1);
+  return trace;
+}
+try {
+  const stock = await exercise(real.Socket, server.address().port);
+  assert.equal(await peerBytes.promise, 'first-second'); assert.equal(accepts, 1);
+  const bytes = []; const f = fixture({write(_, chunk) { bytes.push(...chunk); return settled(chunk.length); }});
+  assert.deepEqual(await exercise(f.net.Socket, 2525), stock);
+  assert.deepEqual(stock, ['first-', 'second', 'finish', 'close']);
+  assert.equal(String.fromCharCode(...bytes), 'first-second');
+  assert.deepEqual(f.calls, ['connect','shutdown','close']); f.transport.assertEmpty();
+} finally { await new Promise(resolve => server.close(resolve)); }
+""")
+
+    def test_unconnected_graceful_finish_is_deferred_bounded_and_owns_no_transport(self):
+        self.javascript("""
+const real = await import('node:net');
+async function exercise(Socket) {
+  const socket = new Socket({allowHalfOpen:true}), trace = [], done = deferred();
+  socket.on('error', done.reject);
+  socket.on('finish', () => trace.push('finish')); socket.on('close', () => {trace.push('close'); done.resolve()});
+  socket.end(value => {assert.ifError(value);trace.push('one')});
+  socket.end(value => {assert.ifError(value);trace.push('two')});
+  assert.equal(socket.writableFinished, false); assert.equal(socket.destroySoon(), undefined);
+  await done.promise;
+  assert.equal(socket.writableFinished, true); assert.equal(socket.bytesWritten, 0);
+  return trace;
+}
+const f = fixture();
+assert.deepEqual(await exercise(f.net.Socket), await exercise(real.Socket));
+assert.deepEqual(f.calls, []); f.transport.assertEmpty();
+async function premature(Socket) {
+  const socket = new Socket(), trace = [], done = deferred();
+  socket.once('error', value => trace.push('error:' + value.code)); socket.once('close', done.resolve);
+  const observe = label => error => { trace.push(label + ':' + error.code); assert.equal(socket.destroyed, true); };
+  assert.equal(socket.end('data', observe('first')), socket);
+  assert.equal(socket.writable, false); assert.equal(socket.writableEnded, false);
+  socket.end(observe('again')); await done.promise;
+  assert.equal(socket.writableFinished, false); return trace;
+}
+assert.deepEqual(await premature(f.net.Socket), await premature(real.Socket));
+assert.deepEqual(f.calls, []);
+let called = 0; const sockets = Array.from({length:9}, () => new f.net.Socket());
+for (const socket of sockets.slice(0, 8)) socket.end(() => ++called);
+assert.throws(() => sockets[8].end(() => ++called), /RESOURCE_EXHAUSTED/);
+assert.equal(sockets[8].writableEnded, false);
+await turn(); assert.equal(called, 8);
+sockets[8].end(() => ++called); await turn(); assert.equal(called, 9);
+assert.deepEqual(f.calls, []); f.transport.assertEmpty();
+""")
+
     def test_pipe_waits_for_each_pressured_writable_and_forwards_original_bytes(self):
         self.javascript("""
 const {Writable} = await import('node:stream');
@@ -2005,6 +2083,8 @@ assert.throws(privateTransport.assertEmpty,/unclosed/);
 const socket: Socket = net.createConnection({host:'127.0.0.1',port:12345});
 socket.on('connect',()=>socket.write('hello',error=>{if(error)socket.destroy(error);else socket.end()}));
 socket.on('data',chunk=>{const copy:string=chunk.toString('utf8');if(copy==='done')socket.destroy()});
+const finishWriting:()=>void=()=>socket.destroySoon();
+void finishWriting;
 const closed:Promise<void>=new Promise(resolve=>socket.once('close',hadError=>{if(!hadError)resolve()}));
 void closed;
 """

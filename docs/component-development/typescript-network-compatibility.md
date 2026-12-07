@@ -68,6 +68,12 @@ AbortSignal implementation, cleanup owner or capability declaration. The idle
 clock is now admitted before a connect reserves its socket, rather than being
 silently deferred until connection success.
 
+### Flushing a socket before destruction
+
+Call `socket.destroySoon()` to finish writing, wait for the queued writes and then destroy the connection. It returns `undefined`. A pending connection or corked write keeps its original order, and the peer receives the queued bytes before EOF. On a socket whose writable side has already finished, destruction starts immediately.
+
+A new socket can finish an empty writable side before its first connection. Its callbacks and `finish` event run asynchronously. A new socket passed to `destroySoon()` closes without opening a connection.
+
 ### Retaining a socket between iterators
 
 Use `socket.iterator({destroyOnReturn: false})` to leave the connection open
