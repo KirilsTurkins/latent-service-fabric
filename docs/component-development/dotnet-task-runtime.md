@@ -13,6 +13,8 @@ cell, queue and reserved quota. [Signed PeriodicTimer observations](../testing/e
 
 With `dotnet-managed-tcp-v1`, a periodic waiter can share an open `NetworkStream` with its caller. A cancelled wait reports its original token and the same timer can deliver another tick after rearming. Several elapsed periods leave one tick available. Disposing the timer completes its pending wait with `false`. Each signed invocation sent its acknowledgements on the original connection and released its stream owner. [Stock and signed socket results](../testing/evidence/dotnet-periodic-socket-waits-2026-12-06.json)
 
+An ordinary `Task.WaitAsync` can set a shorter deadline on a task or cancel an individual waiter. In the managed TCP profile, a second waiter and the original task both received the real peer reply after the first waiter timed out or reported its cancellation token. Each call used one connection, and a separately signed tenant ran on the same cell after each outcome. [Stock and signed Task.WaitAsync results](../testing/evidence/dotnet-task-wait-socket-replies-2026-12-07.json)
+
 Ordinary `Monitor.Wait` on the selected NativeAOT profile releases all recursive
 acquisitions while it waits. A queued task can take the same lock and call
 `Pulse` or `PulseAll`. The waiting caller reacquires its original lock depth
