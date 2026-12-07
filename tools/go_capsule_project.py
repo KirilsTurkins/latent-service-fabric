@@ -6,18 +6,50 @@ from pathlib import Path
 import re
 import tomllib
 
-from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, TUTORIALS, decode_json, digest,
-    fresh, inventory, read_file, snapshot)
+from tools.rust_capsule_project import (ROOT, AUTHORING_TEMPLATES, TEMPLATES, decode_json, digest,
+    fresh, inventory, read_file, snapshot, template_source)
 
 RUNTIME_IMPORTS = ("latent:clock/monotonic@0.1.0", "latent:clock/wall@0.1.0", "latent:random/random@0.1.0")
 
 
+def sdk_inputs(root: Path) -> dict[str, bytes]:
+    vendor = {}
+    for folder in ("sdk/go-guest/runtime", "sdk/go-guest/runtime-deps", "sdk/go-guest/ownership",
+                   "sdk/go-guest/capabilities", "wit/platform"):
+        vendor.update({folder + "/" + path: data for path, data in snapshot(root / folder).items()})
+    for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE",
+                 "sdk/go-guest/toolchain.lock.json"):
+        vendor[path] = read_file(root / path)
+    return vendor
+
+
+def authoring_inputs(root: Path) -> dict[str, bytes]:
+    files = sdk_inputs(root)
+    for template in AUTHORING_TEMPLATES:
+        world = template_source(root, template).relative_to(root) / "world.wit"
+        source = "sdk/go-guest/templates/" + template + ".go"
+        files[world.as_posix()] = read_file(root / world)
+        files[source] = read_file(root / source)
+    for path in ("sdk/profile/transaction-requirements-v1.json",
+                 "examples/rust-capsules/transactional-aggregate/state-schema.json", "examples/echo-contract/capsule.json"):
+        files[path] = read_file(root / path)
+    return files
+
+
 def create(directory: Path, template: str, name: str | None = None, *, runtime_profile: str | None = None,
-           event_profile: str | None = None) -> Path:
+           event_profile: str | None = None, standard_net: bool = False) -> Path:
     if event_profile is not None and (template != "transactional-aggregate" or not isinstance(event_profile, str)
             or re.fullmatch(r"js-window-v1:[0-9a-f]{64}", event_profile) is None):
         raise ValueError("explicit Go transaction event profile required")
-    from tools.go_guest.activation import PROFILES
+    from tools.go_guest import network_context
+    from tools.go_guest.activation import PROFILES, STACK_PROFILE
+    if standard_net:
+        if template == "transactional-aggregate":
+            raise ValueError("the strict transaction template does not admit outbound TCP")
+        if runtime_profile is None:
+            runtime_profile = STACK_PROFILE
+        if runtime_profile not in network_context.RUNTIME_PROFILES:
+            raise ValueError("go-network-requires-managed-v5-or-v7")
     if runtime_profile is not None and (not isinstance(runtime_profile, str)
             or runtime_profile not in {'go-component-async-v1', *PROFILES}):
         raise ValueError('go-runtime-profile-not-installed')
@@ -27,19 +59,14 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
     name = name or "my-" + template
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("use a lowercase kebab-case capsule name, at most 64 bytes")
-    source = (ROOT / "tools/toolchain-smoke/examples" / ("tutorial_" + template.replace("-", "_"))
-              if template in TUTORIALS else ROOT / "examples/rust-capsules" / template)
-    vendor = {}
-    for folder in ("sdk/go-guest/runtime", "sdk/go-guest/runtime-deps", "sdk/go-guest/ownership",
-                   "sdk/go-guest/capabilities", "wit/platform"):
-        vendor.update({folder + "/" + path: data for path, data in snapshot(ROOT / folder).items()})
-    for path in ("Cargo.toml", "tools/toolchain.toml", "LICENSE", "NOTICE",
-                 "sdk/go-guest/toolchain.lock.json"):
-        vendor[path] = read_file(ROOT / path)
+    source = template_source(ROOT, template)
+    vendor = sdk_inputs(ROOT)
     world = read_file(source / "world.wit").decode()
     if world.count("world service {") != 1:
         raise ValueError("Go template world drift")
     runtime_imports = (*RUNTIME_IMPORTS, 'latent:runtime/activation@0.1.0') if activation else RUNTIME_IMPORTS
+    if standard_net:
+        runtime_imports = (network_context.IDENTITY, *runtime_imports)
     world = world.replace("world service {", "world service {\n" +
                           "\n".join("    import " + value + ";" for value in runtime_imports))
     if activation:
@@ -51,13 +78,20 @@ def create(directory: Path, template: str, name: str | None = None, *, runtime_p
                   "go.mod": vendor["sdk/go-guest/runtime-deps/go.mod"],
                   "go.sum": vendor["sdk/go-guest/runtime-deps/go.sum"],
                   "wit/world.wit": world.encode(), ".gitignore": b"/target/\n"})
-    for package in ("clock", "random") + (("activation-runtime",) if activation else ()) + (("http-v2",) if template == "http-status" else ()):
+    packages = ["clock", "random"]
+    if activation:
+        packages.append("activation-runtime")
+    if template == "http-status":
+        packages.append("http-v2")
+    if standard_net:
+        packages.append("network")
+    for package in packages:
         files.update({"wit/deps/" + package + "/" + path: data
                       for path, data in snapshot(ROOT / "wit/platform" / package).items()})
     limits = json.loads(read_file(ROOT / "examples/echo-contract/capsule.json"))["execution"]["limits"]
     limits.update(cpuFuel=1_000_000_000, memoryBytes=67_108_864, wallTimeLimitMillis=120000, logBytes=0)
-    if template == "http-status":
-        limits.update(outboundRequests=1)
+    if template == "http-status" or standard_net:
+        limits["outboundRequests"] = int(template == "http-status") + int(standard_net)
     project = {"formatVersion": 1, "name": name, "version": "1.0.0", "tenant": "examples",
                "service": "examples/" + name, "world": f"examples:{template}/service@1.0.0", "limits": limits}
     if runtime_profile is not None:

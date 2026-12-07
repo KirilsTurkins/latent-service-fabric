@@ -25,28 +25,17 @@ from tools.phase2_operator_process import read_json, require, stopped_record, wr
 from tools.phase2_operator_scenario import NODE_ID, connect, stop
 from tools.qualify_installed_go_smtp import file_digest, node_configuration, operator
 from tools.rust_capsule_node import RecordingClient, delete_all, deploy, finish_call, start_call
-from tools.rust_capsule_project import digest, snapshot
+from tools.rust_capsule_project import digest
 
 SERVICE = 'examples/my-greeting'
 WIDTH = {'small': 256, 'large': 16 * 1024}
 
 
 def build_application(output, native, offline_cache):
-    project = create(output / 'project', 'greeting', runtime_profile=PROFILE)
+    project = create(output / 'project', 'greeting', standard_net=True)
     source = (ROOT / 'tools/fixtures/go-stream-read-buffers/main.go').read_bytes()
     (project / 'src/main.go').write_bytes(source)
     world = project / 'wit/world.wit'
-    original = world.read_text()
-    require(original.count('world service {') == 1, 'go-window-project-world')
-    world.write_text(original.replace('world service {', 'world service {\n    import latent:network/streams@0.1.0;'))
-    for name, raw in snapshot(ROOT / 'wit/platform/network').items():
-        target = project / 'wit/deps/network' / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(raw)
-    descriptor = project / 'capsule-project.json'
-    selection = read_json(descriptor)
-    selection['limits']['outboundRequests'] = 1
-    descriptor.write_text(json.dumps(selection, indent=2) + '\n', encoding='utf-8')
     lock = project / 'sdk-lock.json'
     inputs = read_json(lock)
     inputs['template'] = {'name': 'go-stream-read-buffers', 'sourceDigest': digest(source),
