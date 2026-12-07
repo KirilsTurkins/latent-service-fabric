@@ -171,6 +171,10 @@ def main() -> int:
     parser.add_argument('--rust-http-runtime', type=Path,
                         help='Assembly-only capture of prepared standard WASI HTTP inputs; '
                              'no installed-build qualification or node authority')
+    parser.add_argument('--rust-socket-runtime', type=Path, action='append', default=[],
+                        help='Include a prepared Rust WASIp2 socket provider. Repeat for both profiles.')
+    parser.add_argument('--rust-socket-wasi-sdk', type=Path,
+                        help='Include pinned WASI SDK 29 target C tools for captured Cargo build scripts.')
     parser.add_argument('--java-compiler-input', type=Path, default=os.environ.get('LSF_DEV_JAVA_COMPILER_INPUT'),
                         help='Verified prepared compiler inputs for the normal Java bundle; not an application option')
     args = parser.parse_args()
@@ -178,6 +182,14 @@ def main() -> int:
             'typescript-runtime-inputs-require-typescript-builder')
     require(args.rust_http_runtime is None or args.language == 'rust',
             'rust-http-runtime-requires-rust-builder')
+    require(not args.rust_socket_runtime or args.language == 'rust',
+            'rust-socket-runtime-requires-rust-builder')
+    require(args.rust_socket_wasi_sdk is None or args.rust_socket_runtime,
+            'rust-target-c-requires-socket-profile')
+    socket_providers = {}
+    if args.rust_socket_runtime:
+        from tools import dev_rust_socket_runtime
+        socket_providers = dev_rust_socket_runtime.sources(args.rust_socket_runtime)
     require(args.java_compiler_input is None or args.language == 'java',
             'java-compiler-input-requires-java-builder')
     java_profile = None
@@ -304,12 +316,20 @@ def main() -> int:
         upstream.update(dev_typescript_distribution.SOURCES)
     if args.rust_http_runtime is not None:
         from tools.dev_rust_http_runtime import prepare
-        from tools.dotnet_guest.composer import selection
         executables.update(prepare(payload, args.rust_http_runtime))
+    if socket_providers:
+        executables.update(dev_rust_socket_runtime.prepare(payload, socket_providers, run))
+    if args.rust_socket_wasi_sdk is not None:
+        dev_rust_socket_runtime.prepare_target_c(payload, args.rust_socket_wasi_sdk)
+        upstream['wasi-sdk'] = managed.SOURCES['wasi-sdk']
+    if args.rust_http_runtime is not None or socket_providers:
+        from tools.dotnet_guest.composer import selection
         composer = selection(ROOT / 'sdk/dotnet-guest')
-        upstream['rust-http-composer'] = {'url': composer['url'], 'version': composer['version'],
+        name = 'rust-http-composer' if args.rust_http_runtime is not None else 'rust-socket-composer'
+        upstream[name] = {'url': composer['url'], 'version': composer['version'],
             'sha256': composer['digest'], 'maximum': composer['size']}
-    distribution.recipe(payload, args.language, rust_http_runtime=args.rust_http_runtime is not None)
+    distribution.recipe(payload, args.language, rust_http_runtime=args.rust_http_runtime is not None,
+                        rust_socket_profiles=tuple(socket_providers), rust_socket_target_c=args.rust_socket_wasi_sdk is not None)
     for name in executables:
         (payload / name).chmod(0o700)
     run("python-version", payload / "sdk/bin/python", "-I", "-B", "-c", "import sys; assert sys.version_info[:3] == (3, 13, 17)")
