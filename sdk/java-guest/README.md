@@ -250,6 +250,18 @@ withdraws its outstanding deadlines. The first pending deadline creates a
 single managed scheduled pool for the activation. Its queue, workers and timers
 use the same limits and retirement rules as explicit scheduled work.
 
+Both `CompletableFuture.delayedExecutor` overloads use that scheduler. Each
+`execute` call starts its own delay. When the delay expires, the timer worker
+submits the command to the selected executor. The two-argument overload uses
+the activation's default async pool. A caller can reuse the same delayed
+executor for later submissions.
+
+The signed workload also parks twelve ordinary Java threads and collects the
+heap while their stack-local arrays remain reachable. A node configured for
+eight tasks admitted seven workers alongside the root. A sixteen-task node
+ran all twelve workers using the same signed component and memory grant.
+[Reference and signed results](../../docs/testing/evidence/java-delayed-executors-and-parked-stacks-2026-12-07.json)
+
 The socket workload compares expiry, a fallback value racing a longer timeout,
 and early completion and cancellation against the stock JDK over one TCP
 connection per call.

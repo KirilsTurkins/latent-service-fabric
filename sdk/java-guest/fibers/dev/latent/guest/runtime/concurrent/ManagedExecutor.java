@@ -598,92 +598,101 @@ final class ManagedExecutor extends AbstractExecutorService implements Activatio
         return null;
     }
 
+    private Item claimNext(Worker worker) {
+        Item item;
+        synchronized (this) {
+            Activation.Lease firstLease = worker.firstLease; worker.firstLease = null;
+            item = firstLease == null ? null : reserved(firstLease);
+            if (firstLease != null && item == null) {
+                Activation.fenceUncertainCompletion();
+                throw new IllegalStateException("activation-executor-handoff-lost");
+            }
+            if (item == null) {
+                long idleStart = System.nanoTime();
+                while (queue.isEmpty() && worker.firstLease == null && !shutdown && !retiring) {
+                    long remaining = expireIdle ? 60_000_000_000L - (System.nanoTime() - idleStart) : 0;
+                    if (expireIdle && remaining <= 0) return null;
+                    if (cached) registerIdle(worker);
+                    try {
+                        if (expireIdle) wait(remaining / 1_000_000, (int)(remaining % 1_000_000));
+                        else wait();
+                    } catch (InterruptedException wake) {
+                        if (interrupting && worker.firstLease == null) return null;
+                    } finally { if (cached) unregisterIdle(worker); }
+                }
+                firstLease = worker.firstLease; worker.firstLease = null;
+                item = firstLease == null ? null : reserved(firstLease);
+                if (firstLease != null && item == null) {
+                    Activation.fenceUncertainCompletion();
+                    throw new IllegalStateException("activation-executor-handoff-lost");
+                }
+            }
+            if (item != null) {
+                if (retiring) {
+                    item.transferState = QUARANTINED;
+                    Activation.fenceUncertainCompletion();
+                    return null;
+                }
+                item.transferState = CLAIMED;
+                running++;
+                try { closeQueued(item.queued); }
+                catch (Throwable uncertain) { item.transferState = QUARANTINED; throw uncertain; }
+                unlinkReserved(item);
+            } else {
+                if (queue.isEmpty()) return null;
+                long first = worker.first; worker.first = 0;
+                item = removePreferred(first);
+                if (item == null) item = queue.removeFirst();
+                boolean transferring = item.transferState == TRANSFERRING;
+                if (transferring) item.transferState = CLAIMING;
+                running++;
+                try { closeQueued(item.queued); }
+                catch (Throwable uncertain) {
+                    if (transferring) item.transferState = QUARANTINED;
+                    throw uncertain;
+                }
+                if (transferring) { item.transferState = CLAIMED; unlinkReserved(item); }
+            }
+        }
+        return item;
+    }
+
+    private void runItem(Item item, Thread current) {
+        try {
+            // Startup hooks, idle waits, or host settlement may consume
+            // the stop wakeup. Recheck after clearing a non-stop flag so
+            // a concurrent shutdownNow cannot lose its interruption.
+            if ((interrupting || (Thread.interrupted() && interrupting)) && !current.isInterrupted())
+                current.interrupt();
+        } catch (Throwable error) {
+            // Application Thread hooks can throw before the callback.
+            // Queue settlement already succeeded: keep this exact Item
+            // and its Result/action custody, without retrying that lease
+            // or pretending the accepted callback physically completed.
+            synchronized (this) {
+                item.transferState = QUARANTINED;
+                item.nextReserved = reservedFirsts; reservedFirsts = item;
+                Activation.fenceUncertainCompletion();
+            }
+            throw error;
+        }
+        try { item.command.run(); }
+        finally {
+            try {
+                if (item.futureAccepted) ((FutureTask<?>)item.command).removeQueueCopy(false);
+            } finally {
+                try { CompletableFuture.removedFromQueue(item.command, item.actionAccepted, false); }
+                finally { synchronized (this) { running--; pendingWork--; notifyAll(); } }
+            }
+        }
+    }
+
     private void work(Worker worker) {
         Thread current = Thread.currentThread();
         try {
-            while (true) {
-                Item item;
-                synchronized (this) {
-                    Activation.Lease firstLease = worker.firstLease; worker.firstLease = null;
-                    item = firstLease == null ? null : reserved(firstLease);
-                    if (firstLease != null && item == null) {
-                        Activation.fenceUncertainCompletion();
-                        throw new IllegalStateException("activation-executor-handoff-lost");
-                    }
-                    if (item == null) {
-                        long idleStart = System.nanoTime();
-                        while (queue.isEmpty() && worker.firstLease == null && !shutdown && !retiring) {
-                            long remaining = expireIdle ? 60_000_000_000L - (System.nanoTime() - idleStart) : 0;
-                            if (expireIdle && remaining <= 0) return;
-                            if (cached) registerIdle(worker);
-                            try {
-                                if (expireIdle) wait(remaining / 1_000_000, (int)(remaining % 1_000_000));
-                                else wait();
-                            } catch (InterruptedException wake) {
-                                if (interrupting && worker.firstLease == null) return;
-                            } finally { if (cached) unregisterIdle(worker); }
-                        }
-                        firstLease = worker.firstLease; worker.firstLease = null;
-                        item = firstLease == null ? null : reserved(firstLease);
-                        if (firstLease != null && item == null) {
-                            Activation.fenceUncertainCompletion();
-                            throw new IllegalStateException("activation-executor-handoff-lost");
-                        }
-                    }
-                    if (item != null) {
-                        if (retiring) {
-                            item.transferState = QUARANTINED;
-                            Activation.fenceUncertainCompletion();
-                            return;
-                        }
-                        item.transferState = CLAIMED;
-                        running++;
-                        try { closeQueued(item.queued); }
-                        catch (Throwable uncertain) { item.transferState = QUARANTINED; throw uncertain; }
-                        unlinkReserved(item);
-                    } else {
-                        if (queue.isEmpty()) return;
-                        long first = worker.first; worker.first = 0;
-                        item = removePreferred(first);
-                        if (item == null) item = queue.removeFirst();
-                        boolean transferring = item.transferState == TRANSFERRING;
-                        if (transferring) item.transferState = CLAIMING;
-                        running++;
-                        try { closeQueued(item.queued); }
-                        catch (Throwable uncertain) {
-                            if (transferring) item.transferState = QUARANTINED;
-                            throw uncertain;
-                        }
-                        if (transferring) { item.transferState = CLAIMED; unlinkReserved(item); }
-                    }
-                }
-                try {
-                    // Startup hooks, idle waits, or host settlement may consume
-                    // the stop wakeup. Recheck after clearing a non-stop flag so
-                    // a concurrent shutdownNow cannot lose its interruption.
-                    if ((interrupting || (Thread.interrupted() && interrupting)) && !current.isInterrupted())
-                        current.interrupt();
-                } catch (Throwable error) {
-                    // Application Thread hooks can throw before the callback.
-                    // Queue settlement already succeeded: keep this exact Item
-                    // and its Result/action custody, without retrying that lease
-                    // or pretending the accepted callback physically completed.
-                    synchronized (this) {
-                        item.transferState = QUARANTINED;
-                        item.nextReserved = reservedFirsts; reservedFirsts = item;
-                        Activation.fenceUncertainCompletion();
-                    }
-                    throw error;
-                }
-                try { item.command.run(); }
-                finally {
-                    try {
-                        if (item.futureAccepted) ((FutureTask<?>)item.command).removeQueueCopy(false);
-                    } finally {
-                        try { CompletableFuture.removedFromQueue(item.command, item.actionAccepted, false); }
-                        finally { synchronized (this) { running--; pendingWork--; notifyAll(); } }
-                    }
-                }
+            Item item;
+            while ((item = claimNext(worker)) != null) {
+                runItem(item, current);
                 Activation.checkpoint();
             }
         } finally {
