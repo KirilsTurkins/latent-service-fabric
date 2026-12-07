@@ -31,6 +31,7 @@ from tools.dotnet_guest.compiler import Compiler
 from tools.dotnet_guest.project import create
 from tools.dotnet_guest.runtime import ACTIVATION, CLOCK, MANAGED_SOCKET_PROFILE, NONBLOCKING, RANDOM, SOCKET_PROFILE, STREAM, WALL
 from tools.go_standard_http_node import audit_cleanup_ready
+from tools.installed_smtp_rotation import original_stream_operations
 from tools.java_http_release_preparation import prepare as prepare_release
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
@@ -150,6 +151,32 @@ def deadline_exchange(listener):
     return {'request': 'RTU', 'reply': 'GPI', 'elapsedSeconds': elapsed}
 
 
+def configure_receiver(listener, *, write_pressure):
+    # Bound queued payload on loopback before the peer can fill the transfer budget.
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024 if write_pressure else 4096)
+    if write_pressure and sys.platform == 'linux':
+        listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, 1024)
+
+
+def verify_write_deadline_audit(journal):
+    writes = [event for event in journal['events'] if event['operation'] == 'write']
+    attempts = [event['sequence'] for event in writes if event['kind'] == 'attempt']
+    outcomes = [event for event in writes if event['kind'] == 'outcome']
+    require(len(attempts) >= 2 and attempts == [event['attemptSequence'] for event in outcomes]
+            and all(int(event['sequence']) > int(event['attemptSequence']) for event in outcomes),
+            'networkstream-original-write-attempts-settled')
+    require(all(event['result'] == 'AUDIT_OPERATION_RESULT_COMMITTED' and event['reason'] == 'committed'
+                for event in outcomes[:-1]), 'networkstream-original-write-prefix-committed')
+    last = outcomes[-1]
+    result = (last['result'], last['reason'])
+    allowed = {('AUDIT_OPERATION_RESULT_COMMITTED', 'committed'): 0,
+               ('AUDIT_OPERATION_RESULT_NOT_STARTED', 'not-started'): 0,
+               ('AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain'): 1}
+    require(result in allowed and journal['scopeUnknownOutcomes'] == allowed[result],
+            'networkstream-original-final-write-accounted')
+    return allowed[result]
+
+
 def stalled_write(listener, drain):
     require(select.select([listener], [], [], 12)[0] == [listener], 'networkstream-stalled-contact')
     connection, _ = listener.accept()
@@ -180,7 +207,7 @@ def stock_exchange(dotnet, binary):
     results = {}
     for mode in ('direct', 'buffered', 'plain', 'deadline', 'write', *MESSAGES):
         with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            configure_receiver(listener, write_pressure=True)
             drain = Event()
             exchange_result = (peer.submit(message_exchange, listener, mode, NAME) if mode in MESSAGES else
                                peer.submit(stalled_write, listener, drain) if mode == 'write' else
@@ -213,6 +240,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
     passports = {key: read_json(artifact / (key + '-framework.json')) for key in ('network-properties', 'dns-host-name')}
     require(all(row['selection']['guestHostName'] == NAME for row in passports.values()), 'mailkit-framework-host-name')
     rows = []
+    uncertain_writes = 0
     with ExitStack() as owners:
         work = Path(owners.enter_context(tempfile.TemporaryDirectory(prefix='mailkit-signed-')))
         signed = work / 'signed'
@@ -220,7 +248,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                    else ['demo-sign', signed, artifact])
         subprocess.run([native / 'capsule_authoring', *signing], check=True, capture_output=True, timeout=90)
         peers = [owners.enter_context(socket.create_server(('127.0.0.1', 0), backlog=3)) for _ in range(2)]
-        peers[0].setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        configure_receiver(peers[0], write_pressure=not managed)
         endpoints = [{'host': '127.0.0.1', 'port': peer.getsockname()[1], 'transport': 'tcp'} for peer in peers]
         config = installed(work / 'node', signed, native, endpoints, service, language='dotnet',
                            nonblocking=True, maximum_transfer_bytes=65536, managed_tasks=managed,
@@ -272,6 +300,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                                           ('alternate', 'message:' + str(endpoints[1]['port']), None),
                                           ('fresh', 'stream:' + str(endpoints[0]['port']), NAME + ' ' + stock['result']))
         for label, argument, expected in scenarios:
+            started_millis = time.time_ns() // 1_000_000
             with ThreadPoolExecutor(1) as worker:
                 future = None
                 drain = Event()
@@ -320,6 +349,11 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                          'streamOwnersAfter': current['counters']['stream_owners'], 'quarantinedAfter': current['streamQuarantinedConnections']})
             if label in ('deadline', 'write-deadline') or label in MESSAGES or managed and label in managed_socket.MODES:
                 rows[-1]['peer'] = peer_result
+            if label == 'write-deadline':
+                journal = original_stream_operations(client, 'mailkit-write-deadline', started_millis,
+                                                     time.time_ns() // 1_000_000, operations=('write',), page_size=64)
+                uncertain_writes = verify_write_deadline_audit(journal)
+                rows[-1]['writeAudit'] = journal
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
                                                     *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
@@ -353,7 +387,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
             secondary.run(peers, 'after-original-revocation', 'clear')
             secondary.run(peers, 'fresh-after-disposed-timer', 'fresh')
             foreign = secondary.finish()
-        audit_cleanup_ready(client)
+        audit_cleanup_ready(client, expected_unknown_outcomes=uncertain_writes)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'mailkit-clean-shutdown')
