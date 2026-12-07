@@ -10,6 +10,8 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 | `tcp_send_capacity_precedes_allocation` | Repeated TCP send-buffer allocations exhaust the socket's prepaid budget. An additional request never enters the allocator. Releasing a packet restores exactly one pair of allocations. |
 | `loopback_send_uses_prepaid_buffers` | A real TCP send and receive transfer bytes on loopback. The send path prepays its fast-clone slab object and linear head. Both generations reach the final free hooks. |
 | `virtio_xmit_releases_tracked_frame` (Q35) | One interface sends a charged fast-clone SKB and data head. The second interface receives the original payload. Both charges retire at their allocator free hooks after the virtio transmit descriptor completes. |
+| `packet_list_releases_full_and_partial_bulk` | Linux frees a 17-packet list in two slab batches. The observer retains each generation across the allocator call and discharges both packet headers and data heads. |
+| `napi_cache_retains_header_until_slab_bulk_free` | A real NAPI poll consumes a tracked packet. Its head is freed immediately. The header stays charged in the per-CPU cache until Linux returns the upper half to the slab allocator. |
 
 The hooks are compiled under `CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST`. A pre-free hook captures the generation before the allocator releases storage. The completion hook uses that copied token. Unregistered sockets and buffers never enter the table. The test owns its loopback network and uses conservative per-kind charge sizes.
 
@@ -24,7 +26,7 @@ TMPDIR="$PWD/uml-tmp" ./linux kunit.filter_glob=lsf-stream-lifetime \
   kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
 ```
 
-All five cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
+All seven cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
 
 ## Run the prebuilt Q35 kernel
 
@@ -40,7 +42,7 @@ qemu-system-x86_64 -machine q35,accel=tcg -nodefaults -m 1024 \
   -device virtio-net-pci,netdev=peer,disable-legacy=on,romfile=,mac=52:54:00:12:34:57
 ```
 
-The serial console reports six cases. The Q35-specific case requires the Intel Q35 host bridge, a bound modern virtio-net PCI function and delivery of the test payload on the second interface.
+The serial console reports eight cases. The Q35-specific case requires the Intel Q35 host bridge, a bound modern virtio-net PCI function and delivery of the test payload on the second interface.
 
 ## Rebuild from source
 

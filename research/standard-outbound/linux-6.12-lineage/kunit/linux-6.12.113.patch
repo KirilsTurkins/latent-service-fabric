@@ -94,6 +94,72 @@
  }
  
  void skb_release_head_state(struct sk_buff *skb)
+@@ -1240,6 +1265,17 @@
+ 
+ #define KFREE_SKB_BULK_SIZE	16
+ 
++static inline void skb_headers_free_bulk(unsigned int count, void **objects)
++{
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++	BUILD_BUG_ON(KFREE_SKB_BULK_SIZE > LSF_KUNIT_SKB_BULK_MAX);
++	BUILD_BUG_ON(NAPI_SKB_CACHE_HALF > LSF_KUNIT_SKB_BULK_MAX);
++	lsf_kunit_free_skb_bulk(net_hotdata.skbuff_cache, count, objects);
++#else
++	kmem_cache_free_bulk(net_hotdata.skbuff_cache, count, objects);
++#endif
++}
++
+ struct skb_free_array {
+ 	unsigned int skb_count;
+ 	void *skb_array[KFREE_SKB_BULK_SIZE];
+@@ -1259,8 +1295,7 @@
+ 	sa->skb_array[sa->skb_count++] = skb;
+ 
+ 	if (unlikely(sa->skb_count == KFREE_SKB_BULK_SIZE)) {
+-		kmem_cache_free_bulk(net_hotdata.skbuff_cache, KFREE_SKB_BULK_SIZE,
+-				     sa->skb_array);
++		skb_headers_free_bulk(KFREE_SKB_BULK_SIZE, sa->skb_array);
+ 		sa->skb_count = 0;
+ 	}
+ }
+@@ -1284,7 +1319,7 @@
+ 	}
+ 
+ 	if (sa.skb_count)
+-		kmem_cache_free_bulk(net_hotdata.skbuff_cache, sa.skb_count, sa.skb_array);
++		skb_headers_free_bulk(sa.skb_count, sa.skb_array);
+ }
+ EXPORT_SYMBOL(kfree_skb_list_reason);
+ 
+@@ -1450,6 +1485,18 @@
+ 	kfree_skbmem(skb);
+ }
+ 
++#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
++unsigned int lsf_kunit_napi_header_count(void)
++{
++	unsigned int count;
++
++	local_lock_nested_bh(&napi_alloc_cache.bh_lock);
++	count = this_cpu_ptr(&napi_alloc_cache)->skb_count;
++	local_unlock_nested_bh(&napi_alloc_cache.bh_lock);
++	return count;
++}
++#endif
++
+ static void napi_skb_cache_put(struct sk_buff *skb)
+ {
+ 	struct napi_alloc_cache *nc = this_cpu_ptr(&napi_alloc_cache);
+@@ -1466,8 +1513,7 @@
+ 			kasan_mempool_unpoison_object(nc->skb_cache[i],
+ 						kmem_cache_size(net_hotdata.skbuff_cache));
+ 
+-		kmem_cache_free_bulk(net_hotdata.skbuff_cache, NAPI_SKB_CACHE_HALF,
+-				     nc->skb_cache + NAPI_SKB_CACHE_HALF);
++		skb_headers_free_bulk(NAPI_SKB_CACHE_HALF, nc->skb_cache + NAPI_SKB_CACHE_HALF);
+ 		nc->skb_count = NAPI_SKB_CACHE_HALF;
+ 	}
+ 	local_unlock_nested_bh(&napi_alloc_cache.bh_lock);
 --- a/net/ipv4/inet_timewait_sock.c
 +++ b/net/ipv4/inet_timewait_sock.c
 @@ -14,6 +14,9 @@
