@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from tools.dotnet_guest.runtime import ACTIVATION, WALL
+from tools.dotnet_mailkit_message_peer import MESSAGES, message_exchange
 from tools.dotnet_task_runtime_probe import OPERATIONS
 from tools.phase2_operator_process import require
 from tools.qualify_c_stream_authority import install_policy
@@ -88,29 +89,51 @@ def observe_peer(listener, mode):
     return {'request': 'O' + marker.decode('ascii') + 'F', 'reply': 'GPA', 'elapsedSeconds': elapsed}
 
 
+def apm_peer(listener):
+    require(select.select([listener], [], [], 12)[0] == [listener], 'managed-apm-contact')
+    connection, _ = listener.accept()
+    with connection:
+        connection.settimeout(8)
+        require(connection.recv(1) == b'P', 'managed-apm-original-stream')
+        connection.sendall(b'A')
+        require(connection.recv(1) == b'', 'managed-apm-close')
+    return {'request': 'P', 'reply': 'A'}
+
+
 def reference(dotnet, binary, name, exchange):
     cases = {}
-    for mode in ('smtp', *MODES):
+    for mode in ('smtp', 'smtp-host', 'apm', *MESSAGES, *MODES):
         with socket.create_server(('127.0.0.1', 0), backlog=3) as listener, ThreadPoolExecutor(1) as peer:
-            observed = (peer.submit(exchange, listener) if mode == 'smtp'
-                        else peer.submit(observe_peer, listener, mode))
-            result = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), name, mode],
+            smtp = mode in ('smtp', 'smtp-host')
+            if smtp:
+                observed = peer.submit(exchange, listener)
+            elif mode in MESSAGES:
+                observed = peer.submit(message_exchange, listener, mode, name)
+            elif mode == 'apm':
+                observed = peer.submit(apm_peer, listener)
+            else:
+                observed = peer.submit(observe_peer, listener, mode)
+            operation = 'host-message' if mode in MESSAGES else mode
+            result = subprocess.check_output([dotnet, binary, str(listener.getsockname()[1]), name, operation],
                                              text=True, timeout=16).strip()
-            expected = {'smtp': 'accepted NOOP and QUIT', 'context': CONTEXT,
+            expected = {'smtp': 'accepted NOOP and QUIT', 'smtp-host': 'accepted NOOP and QUIT',
+                        'apm': 'callback and state preserved', 'context': CONTEXT,
                         'periodic-cancel': 'cancelled one waiter, resumed and disposed',
                         'periodic-coalesce': 'coalesced ticks and disposed pending waiter',
                         'wait-timeout': 'one wait timed out, original reply received',
                         'wait-cancel': 'one wait cancelled, original reply received',
-                        **ASYNC_CANCELLATION, **HEAP_CAPTURES, **EVENT_WAITS, **SEMAPHORE_WAITS}.get(mode, COMPLETED)
+                        **MESSAGES, **ASYNC_CANCELLATION, **HEAP_CAPTURES, **EVENT_WAITS, **SEMAPHORE_WAITS}.get(mode, COMPLETED)
             require(result == expected,
                     'managed-socket-stock-' + mode)
-            cases[mode] = {'result': result, 'commands' if mode == 'smtp' else 'observation': observed.result(timeout=12)}
+            cases[mode] = {'result': result, 'commands' if smtp else 'observation': observed.result(timeout=12)}
     return dict(cases['smtp'], entryPoints=cases)
 
 
 def scenarios(port, alternate, stock):
     return [('allowed', f'smtp:{port}', stock['result']),
-            *((mode, f'{mode}:{port}', stock['entryPoints'][mode]['result']) for mode in MODES),
+            *((mode, f'{mode}:{port}', stock['entryPoints'][mode]['result']) for mode in ('smtp-host', 'apm', *MODES)),
+            *((case, f'host-message:{port}', stock['entryPoints'][case]['result']) for case in MESSAGES),
+            ('denied-host', f'host-message:{alternate}', None), ('denied-apm', f'apm:{alternate}', None),
             ('alternate', f'rearm:{alternate}', None), ('fresh', f'smtp:{port}', stock['result'])]
 
 

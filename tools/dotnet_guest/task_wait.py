@@ -135,13 +135,16 @@ def validate_receipt(value: dict, *, finite: bool = False, managed: bool = False
                 or type(value.get('outputDigest')) is not str
                 or re.fullmatch(r'sha256:[0-9a-f]{64}', value['outputDigest']) is None):
             raise ValueError('task-wait-aggregate-managed-and-output-identities')
+        socket_apm = 'managedSocketApm' in value
+        if socket_apm:
+            fixed['managedSocketApm'] = 'original-TaskToAsyncResult-Begin'
         monitor_wait = value['aggregateTaskWait']['patch'] in (
             aggregate_task_wait.MONITOR_WAIT_EXPECTED['patch'], aggregate_task_wait.TIMED_EVENT_EXPECTED['patch'])
         wait_any = monitor_wait or value['aggregateTaskWait']['patch'] == aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED['patch']
         event_context = wait_any or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_CONTEXT_EXPECTED['patch']
         event_wait = event_context or value['aggregateTaskWait']['patch'] == aggregate_task_wait.EVENT_WAIT_EXPECTED['patch']
         fixed.update(generatedHelperCount=95 + int(prefetched) + 9*int(reset_dispatch) + 2*int(inline_pop) + int(inline_primary) + 3*int(fault_holder) + 4*int(event_context) + 2*int(monitor_wait),
-            unchangedOriginalMethods=44709 - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder) - int(wait_any) - 4*int(monitor_wait),
+            unchangedOriginalMethods=44709 - int(socket_apm) - int(inline_pop) - 2*int(event_wait) - 3*int(fault_holder) - int(wait_any) - 4*int(monitor_wait),
             timerDriverScheduledToFire='positive-batch-detachment-before-original-enumerator',
             aggregateTaskWait=value['aggregateTaskWait'])
     if 'finiteWaitObservation' in value:
@@ -280,9 +283,13 @@ def prepare(sdk: Path, tools: Path, packages: Path, dotnet: Path, declared: list
     captured = inventory(snapshot(sdk / 'tools/http-errors'))
     target = read_file(sdk / 'tools/http-errors/TaskWait.targets', http_errors.MAX_RECEIPT)
     targets.write_bytes(target)
+    socket_apm = managed and {runtime.STREAM, runtime.NONBLOCKING} <= set(declared)
+    selector = '--aggregate-task-wait' if managed else '--finite-task-wait' if finite else '--task-wait'
     run('task-wait-rewrite', dotnet, tools / 'http-errors/HttpErrors.dll',
-        '--aggregate-task-wait' if managed else '--finite-task-wait' if finite else '--task-wait', source, assembly, receipt)
+        '--managed-socket-task-wait' if socket_apm else selector, source, assembly, receipt)
     result = json.loads(read_file(receipt, http_errors.MAX_RECEIPT))
+    if socket_apm != ('managedSocketApm' in result):
+        raise ValueError('task-wait-managed-socket-APM-selection')
     if managed:
         from tools.dotnet_guest import aggregate_task_wait
         if result.get('aggregateTaskWait', {}).get('patch') != aggregate_task_wait.TIMED_EVENT_EXPECTED['patch']:

@@ -302,7 +302,7 @@ class Compiler:
         self.guest_host_ports = []
         if {runtime.STREAM, runtime.NONBLOCKING} <= set(declared):
             from tools.dotnet_guest.standard_socket import prepare as prepare_standard_socket, prepare_guest_host
-            self.socket_port = prepare_standard_socket(self, project, output)
+            self.socket_port = prepare_standard_socket(self, project, output, managed=managed)
             if guest_host_name is not None:
                 self.guest_host_ports = prepare_guest_host(self, project, output, guest_host_name)
         elif guest_host_name is not None:

@@ -6,12 +6,13 @@ import xml.etree.ElementTree as XML
 
 from tools.build_observation import file_identity
 from tools.dotnet_guest import http_errors
-from tools.dotnet_guest.runtime import SOCKET_PROFILE
+from tools.dotnet_guest.runtime import MANAGED_SOCKET_PROFILE, SOCKET_PROFILE
 from tools.rust_capsule_project import digest, inventory, read_file, snapshot, write_json
 
 ORIGINAL = 'sha256:6229c25341bef165bcb0123e4f6c9c46dd3694e875959a34459de993ac62c3b8'
 ASSEMBLY = 'System.Net.Sockets.dll'
 PATCH = 'latent.dotnet.wasi-standard-socket.v4'
+MANAGED_PATCH = 'latent.dotnet.wasi-managed-standard-socket.v1'
 
 
 @dataclass
@@ -31,6 +32,7 @@ class Port:
     evidence_file: str = 'standard-socket-framework.json'
     public_name: str | None = None
     added_methods: dict | None = None
+    profile: str = SOCKET_PROFILE
 
     def recheck(self):
         for path in self.originals:
@@ -63,17 +65,19 @@ class Port:
                 matches.append(digest(raw))
         if len(matches) != 1:
             raise ValueError('dotnet-socket-ilc-reference-not-observed')
-        patch = {'name': self.patch_name, 'profile': SOCKET_PROFILE,
+        patch = {'name': self.patch_name, 'profile': self.profile,
                  'original': file_identity(self.originals[0], 'dotnet-wasi-socket-framework'), 'selected': self.selected,
                  'selection': {'sourceCaptureDigest': self.source_digest, 'targetsDigest': self.targets_digest,
                      'methods': self.methods, 'unchangedMethods': self.unchanged, 'nativeAotResponse': matches[0]}}
         if self.public_name is not None:
-            patch['selection'].update(guestHostName=self.public_name, addedMethods=self.added_methods)
+            patch['selection']['guestHostName'] = self.public_name
+        if self.added_methods is not None:
+            patch['selection']['addedMethods'] = self.added_methods
         write_json(evidence / self.evidence_file, patch)
         return patch
 
 
-def prepare(compiler, project, output):
+def prepare(compiler, project, output, *, managed=False):
     inputs = tuple(compiler.package_cache / http_errors.PACKAGE / folder / ASSEMBLY for folder in ('lib', 'native-hidden'))
     for path in inputs:
         http_errors.require_digest(path, ORIGINAL, 'socket-framework')
@@ -83,11 +87,15 @@ def prepare(compiler, project, output):
     source = compiler.sdk / 'tools/http-errors'
     targets.write_bytes(read_file(source / targets.name))
     compiler.run('standard-socket-framework', compiler.dotnet, compiler.http_error_tools / 'http-errors/HttpErrors.dll',
-                 '--standard-socket', inputs[0], assembly, result)
+                 '--managed-standard-socket' if managed else '--standard-socket', inputs[0], assembly, result)
     proof = json.loads(read_file(result, http_errors.MAX_RECEIPT))
     selected = file_identity(assembly, 'dotnet-standard-socket-derived')
-    if (set(proof) != {'original', 'derived', 'methods', 'unchangedMethods'} or proof['original'] != ORIGINAL
-            or proof['derived'] != selected['digest'] or type(proof['methods']) is not dict or len(proof['methods']) != 33
+    expected = {'original', 'derived', 'methods', 'unchangedMethods'}
+    if managed:
+        expected.add('addedMethods')
+    if (set(proof) != expected or proof['original'] != ORIGINAL or proof['derived'] != selected['digest']
+            or type(proof['methods']) is not dict or len(proof['methods']) != (39 if managed else 33)
+            or managed and (type(proof['addedMethods']) is not dict or len(proof['addedMethods']) != 2)
             or type(proof['unchangedMethods']) is not int or proof['unchangedMethods'] <= 0):
         raise ValueError('dotnet-socket-framework-rewrite-receipt')
     retained = compiler.commands.output / ('derived-standard-socket-' + ASSEMBLY)
@@ -97,7 +105,9 @@ def prepare(compiler, project, output):
         compiler.isolation.protect_inputs(assembly, targets)
     references = bind_framework(project, owned, inputs, assembly, targets, 'LsfStandardSocket')
     port = Port(inputs, assembly, retained, selected, targets, digest(read_file(targets)), references,
-                proof['methods'], proof['unchangedMethods'], digest(inventory(snapshot(source))))
+                proof['methods'], proof['unchangedMethods'], digest(inventory(snapshot(source))),
+                patch_name=MANAGED_PATCH if managed else PATCH, added_methods=proof.get('addedMethods'),
+                profile=MANAGED_SOCKET_PROFILE if managed else SOCKET_PROFILE)
     port.recheck()
     return port
 
