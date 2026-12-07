@@ -1,7 +1,7 @@
 import base64
 import json
 
-from generate import ROOT, camel, pascal, snake, type_name
+from generate import ROOT, camel, java_field, pascal, snake, type_name
 
 
 LANGUAGES = ("rust", "go", "ts", "java", "dotnet", "c")
@@ -39,7 +39,9 @@ def qualified(kind, language):
 
 
 def field_name(name, language):
-    if language in ("java", "ts"):
+    if language == "java":
+        return java_field(name)
+    if language == "ts":
         return camel(name)
     if language in ("go", "dotnet"):
         return pascal(name)

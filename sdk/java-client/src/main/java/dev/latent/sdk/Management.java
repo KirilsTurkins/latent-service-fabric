@@ -379,7 +379,7 @@ public final class Management {
             int waits,
             int timers,
             int results,
-            int native) { }
+            int nativeOwners) { }
 
     public record ActivationDiagnostic(
             int schemaVersion,

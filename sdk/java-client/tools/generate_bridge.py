@@ -11,7 +11,7 @@ SDK = ROOT / "sdk/java-client"
 CONTRACT = json.loads((ROOT / "sdk/profile/contract.json").read_text(encoding="utf-8"))
 PROFILE = json.loads((ROOT / "sdk/profile/client-profile.json").read_text(encoding="utf-8"))
 sys.path.insert(0, str(ROOT / "sdk/profile"))
-from generate import read_contract
+from generate import java_field, read_contract
 
 SOURCE_PROFILE, SOURCE_MESSAGES, SOURCE_ENUMS = read_contract()
 if (CONTRACT["operations"] != SOURCE_PROFILE["operations"] or CONTRACT["messages"] != SOURCE_MESSAGES
@@ -32,10 +32,6 @@ for source, names in PROFILE["sources"].items():
 
 def upper(name):
     return "".join(part.title() for part in name.split("_"))
-
-
-def lower(name):
-    return name.split("_")[0] + "".join(part.title() for part in name.split("_")[1:])
 
 
 def converted(kind, value, outbound, invocation=False):
@@ -67,10 +63,10 @@ def generate():
                   "        budget.enter(depth);", f"        var result = {wire}.newBuilder();"]
         groups = sorted({field["oneof"] for field in fields if "oneof" in field})
         for group in groups:
-            count = " + ".join(f"(value.{lower(field['name'])}().isPresent() ? 1 : 0)" for field in fields if field.get("oneof") == group)
+            count = " + ".join(f"(value.{java_field(field['name'])}().isPresent() ? 1 : 0)" for field in fields if field.get("oneof") == group)
             lines.append(f'        if ({count} > 1) throw new IllegalArgumentException("contradictory oneof");')
         for field in fields:
-            kind, accessor, setter = field["type"], f"value.{lower(field['name'])}()", upper(field["name"])
+            kind, accessor, setter = field["type"], f"value.{java_field(field['name'])}()", upper(field["name"])
             if field.get("map"):
                 lines.append(f"        result.putAll{setter}(budget.map({accessor}));")
             elif field.get("repeated"):

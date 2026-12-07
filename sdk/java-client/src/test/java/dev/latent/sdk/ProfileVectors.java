@@ -32,7 +32,7 @@ final class ProfileVectors {
             check(value.outstandingOwners().get().waits() == Integer.parseUnsignedInt("2"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.waits");
             check(value.outstandingOwners().get().timers() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.timers");
             check(value.outstandingOwners().get().results() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.results");
-            check(value.outstandingOwners().get().native() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
+            check(value.outstandingOwners().get().nativeOwners() == Integer.parseUnsignedInt("1"), "diagnostic-original-outstanding-runtime-owners.outstanding_owners.native");
         }
         {
             Management.ActivationDiagnostic value = new Management.ActivationDiagnostic(Integer.parseUnsignedInt("1"), new Management.DiagnosticStage(3), new Management.DiagnosticReason(1), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());

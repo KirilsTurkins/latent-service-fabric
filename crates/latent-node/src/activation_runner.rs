@@ -662,20 +662,17 @@ pub(crate) fn map_execution_outcome(
             details.extend(diagnostics::currentness_detail(&trap));
             details.extend(diagnostics::trap_kind_detail(&trap));
             details.extend(diagnostics::host_failure_detail(&trap));
-            details.extend(
-                trap.diagnostic
-                    .as_ref()
-                    .map(latent_core::diagnostic::ActivationDiagnostic::detail),
-            );
-            failure(
-                PlatformError {
-                    code: PlatformErrorCode::GuestTrap,
-                    message: bounded_text(&trap.message, MAX_DIAGNOSTIC_BYTES),
-                    retryable: false,
-                    details,
-                },
-                consumption,
-            )
+            let error = PlatformError {
+                code: PlatformErrorCode::GuestTrap,
+                message: bounded_text(&trap.message, MAX_DIAGNOSTIC_BYTES),
+                retryable: false,
+                details,
+            };
+            let error = match trap.diagnostic {
+                Some(diagnostic) => diagnostic.attach(error),
+                None => error,
+            };
+            failure(error, consumption)
         }
         Ok(GuestOutcome::Interrupted {
             kind,

@@ -25,6 +25,12 @@ def camel(value):
     return result[:1].lower() + result[1:]
 
 
+def java_field(name):
+    # A Java record declares an accessor with the field's name. The protobuf
+    # getter for the same field is prefixed with get and remains legal.
+    return "nativeOwners" if name == "native" else camel(name)
+
+
 def blocks(text, keyword):
     for match in re.finditer(r"\b" + keyword + r"\s+(\w+)\s*\{", text):
         start = match.end()
@@ -253,11 +259,11 @@ def java_models(profile, messages, enums):
     for name, fields in messages.items():
         omitted = profile.get("legacy_constructors", {}).get(name, [])
         output += [f"    public record {name}("]
-        output += [f"            {type_name(field, 'java', enums)} {camel(field['name'])}{',' if position < len(fields) - 1 else (') {' if omitted else ') { }')}" for position, field in enumerate(fields)]
+        output += [f"            {type_name(field, 'java', enums)} {java_field(field['name'])}{',' if position < len(fields) - 1 else (') {' if omitted else ') { }')}" for position, field in enumerate(fields)]
         for missing in range(len(omitted), 0, -1):
             retained = fields[:-missing]
-            arguments = ", ".join(f"{type_name(field, 'java', enums)} {camel(field['name'])}" for field in retained)
-            values = ", ".join([camel(field["name"]) for field in retained] + ["Optional.empty()"] * missing)
+            arguments = ", ".join(f"{type_name(field, 'java', enums)} {java_field(field['name'])}" for field in retained)
+            values = ", ".join([java_field(field["name"]) for field in retained] + ["Optional.empty()"] * missing)
             output += [f"        public {name}({arguments}) {{", f"            this({values});", "        }"]
         if omitted:
             output += ["    }"]
