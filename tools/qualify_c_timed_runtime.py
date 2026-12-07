@@ -33,7 +33,7 @@ MATERIALS = ('tools/qualify_c_timed_runtime.py', 'tools/c_timed_runtime_fixture.
     'tools/tests/test_c_timed_current_products.py',
     'tools/guest_runtime_profiles.py', '.github/workflows/c-timed-runtime.yml',
     'tools/c_mutex_mailbox_fixture.py', *('tools/fixtures/c-mutex-mailbox/' + name for name in
-        ('mailbox.c', 'mailbox.h', 'session.c', 'session.h', 'reference.c')),
+        ('mailbox.c', 'mailbox.h', 'polling.c', 'session.c', 'session.h', 'reference.c')),
     fixture.FIXTURE + 'timing.h', 'tools/c_timed_source_controls.py',
     'tools/tests/fixtures/c-timed-broadcast-source.c',
     'tools/tests/fixtures/c-timed-broadcast-source.cjs',
