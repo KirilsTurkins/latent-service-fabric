@@ -15,7 +15,7 @@ import org.teavm.parsing.substitution.DefaultSubstituteClassNameMapping;
 public final class CompletableFutureFieldModelControl {
     private static final String STANDARD = RuntimeSubstitution.STANDARD;
     private static final String SDK = RuntimeSubstitution.SDK;
-    private static final List<String> HELPERS = List.of("Action", "Aggregate", "DefaultExecutor");
+    private static final List<String> HELPERS = List.of("Action", "Aggregate", "DefaultExecutor", "DeadlineCompletion");
     private static void require(boolean condition, String reason) {
         if (!condition) throw new AssertionError(reason);
     }
@@ -103,8 +103,13 @@ public final class CompletableFutureFieldModelControl {
         FieldReader declared = field(source, new FieldReference(STANDARD + "CompletableFuture", "dependents"));
         require(declared != null && declared.getType().equals(ValueType.object("java.util.ArrayList")),
             "field-control-actual-declared-type");
+        FieldReader target = field(source, new FieldReference(SDK + "CompletableFuture$DeadlineCompletion", "target"));
+        FieldReader handle = field(source, new FieldReference(SDK + "CompletableFuture$DeadlineCompletion", "handle"));
+        require(target != null && target.getType().equals(ValueType.object(STANDARD + "CompletableFuture"))
+                && handle != null && handle.getType().equals(ValueType.object(STANDARD + "ScheduledFuture")),
+                "field-control-deadline-target-and-original-timer-handle");
         require(field(source, new FieldReference(SDK + "CompletableFuture$Aggregate", "absentControlField")) == null,
             "field-control-absent-field-has-no-fallback");
-        System.out.println("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;closed-read-write-references;absent-no-fallback;models=6");
+        System.out.println("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=" + models.size());
     }
 }

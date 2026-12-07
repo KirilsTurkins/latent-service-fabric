@@ -526,7 +526,7 @@ def completable_model_control(compiler: Compiler, output: Path) -> dict:
                  "-d", output, *sources)
     expected = ("COMPLETABLE_FUTURE_MODEL_CONTROL PASS actual-missing-class-negative;canonical-api-and-helper-identities;"
         "resolved-reference-closure;unsupported-no-fallback;result-settlement-fence;queued-settlement-fence;"
-        "actual-coroutine-monitors=29;owned-callback-bodies=33;bodies=205;actual-generated-callbacks=28;application-identity")
+        "actual-coroutine-monitors=33;owned-callback-bodies=37;bodies=214;actual-generated-callbacks=28;application-identity")
     observed = compiler.run("completable-model-control", "java", "-Xmx256m", "-cp",
                             str(output) + os.pathsep + classpath,
                             "dev.latent.guest.runtime.compiler.CompletableFutureModelControl").strip()
@@ -535,10 +535,10 @@ def completable_model_control(compiler: Compiler, output: Path) -> dict:
                           str(output) + os.pathsep + classpath,
                           "dev.latent.guest.runtime.compiler.CompletableFutureFieldModelControl").strip()
     if fields != ("COMPLETABLE_FUTURE_FIELD_MODEL_CONTROL PASS declared-and-inherited-types;"
-                  "closed-read-write-references;absent-no-fallback;models=6"):
+                  "closed-read-write-references;absent-no-fallback;deadline-target-and-handle;models=7"):
         raise ValueError("Java CompletableFuture field model control did not complete")
-    return {"status": "actual-locked-classlib-model-passed", "modelFingerprintVersion": 6, "modelMethodBodies": 205,
-            "coroutineMonitorBodies": 29, "ownedCallbackBodies": 33, "actualGeneratedCallbacks": 28,
+    return {"status": "actual-locked-classlib-model-passed", "modelFingerprintVersion": 7, "modelMethodBodies": 214,
+            "coroutineMonitorBodies": 33, "ownedCallbackBodies": 37, "actualGeneratedCallbacks": 28,
             "jarDigests": identities,
             "fieldReferences": "actual-declared-and-inherited-types-passed",
             "portOrApplicationClassesInitialized": False, "actualGuestBindingsUsed": False}
