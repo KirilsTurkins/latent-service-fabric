@@ -23,7 +23,7 @@ from tools.outbound_stream_operator import CAPABILITY, PROFILE
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import NODE_ID, TOKEN, connect, stop
 from tools.phase3_resource_os import Probe
-from tools.rust_capsule_node import AuditPageRecordingClient, call, configure, delete_all, deploy
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, call, configure, delete_all, deploy
 from tools.rust_capsule_project import ROOT, fresh
 from tools.stream_reachability_credentials import ManagementHandoff
 from tools.stream_reachability_drain import drain_pending_read, wait_after_stop
@@ -256,12 +256,15 @@ def run(artifact, cli, node_binary, signer, output, *, drain_provider=False):
                 "parkedInvocation": invocation, "scope": "owned node process and installed provider",
                 "unavailable": ["SpiderMonkey allocator and GC heap breakdown", "native allocator retention"]}
             write_json(output / "resource-measurements.json", report["resourceMeasurements"])
+            reader = TenantJournalReader(client, work / "journal-pages", read_json(settings)["audit"]["records"])
             report["managementHandoff"] = handoff.adopt_during_read(
-                client, policy, state, target, TEMPLATE, allowed, usage,
+                client, reader, policy, state, target, TEMPLATE, allowed, usage,
                 read_json(output / "granted.json")["resolvedRevision"])
             no_contact(allowed)
             no_contact(alternate)
-            report["drain"] = drain_pending_read(client, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["drain"] = drain_pending_read(client, reader, node, settings, provider, target, TEMPLATE, allowed, output)
+            report["auditObservation"] = {"pages": reader.control_attempts, "maximumPages": reader.maximum_calls,
+                                          "retainedBytes": reader.retained, "controlAttempts": client.control_attempts}
             no_contact(allowed)
             no_contact(alternate)
             original_endpoint = node.startup_record["endpoint"]

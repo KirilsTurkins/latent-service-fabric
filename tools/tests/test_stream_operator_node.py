@@ -56,6 +56,46 @@ class DrainAuditCursor(unittest.TestCase):
                     reader.call(*query)
                 self.assertEqual(reader.control_attempts, count + 1)
 
+    def test_filtered_drain_continuations_preserve_the_original_read_past_the_control_allowance(self):
+        from tools import stream_reachability_drain as drain
+        from tools.phase2_operator_process import Client
+        from tools.rust_capsule_node import MAX_CALLS, RecordingClient, TenantJournalReader
+
+        count = MAX_CALLS + 2
+        process = SimpleNamespace(authoring_activation='held')
+        identity = {'rootActivation': 'held', 'capability': drain.CAPABILITY, 'operation': 'read'}
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            client = RecordingClient('unused', root, None, float('inf'), evidence=root / 'controls')
+            client.node, client.config = object(), root / 'operator.json'
+            reader = TenantJournalReader(client, root / 'pages', count)
+
+            def page(owner, *args, **kwargs):
+                owner.calls += 1
+                last = owner.calls == count
+                expected = ('audit', 'query', '--scope', 'tenant', '--page-size', '128', '--from-unix-millis', '900')
+                self.assertEqual(args, expected if owner.calls == 1 else (*expected, '--page-token', str(owner.calls - 1)))
+                records = []
+                if owner.calls == 1:
+                    records.append({'sequence': '1', 'acceptedAtUnixMillis': '900',
+                                    'data': {'attempt': {'identities': {'capability': identity}}}})
+                if last:
+                    records.append({'sequence': str(count), 'data': {'outcome': {'identities': {'capability': identity},
+                                    'attemptSequence': '1', 'result': 'AUDIT_OPERATION_RESULT_UNKNOWN',
+                                    'reason': 'mutation-uncertain'}}})
+                return {'category': 'success', 'data': {'records': records,
+                        'coverage': {'epoch': 'same-install', 'retainedFloor': '1', 'highWatermark': str(count),
+                                     'scanned': '1', 'stop': 'AUDIT_PAGE_STOP_END' if last else 'AUDIT_PAGE_STOP_BYTE_LIMIT'},
+                        'page': {'nextPageToken': None if last else str(owner.calls)}}}
+
+            with patch.object(Client, 'call', page):
+                first = drain.start_journal(reader, '900')
+                self.assertEqual(drain.read_journal(reader, process, count, float('inf'), first_page=first),
+                                 ([('1', '900')], [('1', 'AUDIT_OPERATION_RESULT_UNKNOWN', 'mutation-uncertain')]))
+            self.assertEqual(reader.control_attempts, count)
+            self.assertEqual(client.control_attempts, 0)
+            self.assertLess(reader.retained, 4 * 1024 * 1024)
+
     def test_large_audit_pages_are_returned_intact_while_only_their_receipts_accumulate(self):
         from tools.build_snapshot import canonical, digest
         from tools.phase2_operator_process import Client
@@ -133,7 +173,7 @@ class DrainAuditCursor(unittest.TestCase):
             return {'data': first}
 
         client = SimpleNamespace(call=before_signal)
-        snapshot, observed = drain.snapshot_pending_stream(client, {'name': 'guest'}, process, float('inf'))
+        snapshot, observed = drain.snapshot_pending_stream(client, SimpleNamespace(call=before_signal), {'name': 'guest'}, process, float('inf'))
         self.assertEqual(observed, usage)
         self.assertEqual(len(calls), 1)
 
