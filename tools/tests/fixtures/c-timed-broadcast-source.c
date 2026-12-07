@@ -30,7 +30,10 @@ static void settle(struct lsf_c_token *value) { (void)value;__builtin_trap(); }
 static void park(struct lsf_c_token value) { (void)value;__builtin_trap(); }
 static void wake(struct lsf_c_token value) { (void)value;__builtin_trap(); }
 static int runtime_error(uint8_t value) { (void)value;__builtin_trap(); }
+/* This control has no runnable-sibling scheduler. Unexpected dispatch fails the control. */
+#define lsf_c_thread_yield() (__builtin_trap(), 1u)
 #include "synchronization.c"
+#undef lsf_c_thread_yield
 
 static pthread_cond_t condition;
 static pthread_mutex_t gate;

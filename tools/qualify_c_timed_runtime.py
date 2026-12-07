@@ -32,6 +32,8 @@ MATERIALS = ('tools/qualify_c_timed_runtime.py', 'tools/c_timed_runtime_fixture.
     'tools/phase3_resource_identity.py', 'tools/java_replay_materials.py',
     'tools/tests/test_c_timed_current_products.py',
     'tools/guest_runtime_profiles.py', '.github/workflows/c-timed-runtime.yml',
+    'tools/c_mutex_mailbox_fixture.py', *('tools/fixtures/c-mutex-mailbox/' + name for name in
+        ('mailbox.c', 'mailbox.h', 'session.c', 'session.h', 'reference.c')),
     fixture.FIXTURE + 'timing.h', 'tools/c_timed_source_controls.py',
     'tools/tests/fixtures/c-timed-broadcast-source.c',
     'tools/tests/fixtures/c-timed-broadcast-source.cjs',
@@ -139,6 +141,7 @@ def _qualify(prepared, output, *, current=False):
                       consumerNativeSource=source_proof['consumerNativeSource'],
                       nativeSourceCompatibility=source_proof, materials=materials())
         stage = 'normal-selected-c-application'
+        record['stockMutexMailbox'] = timed.mailbox.reference(output)
         application = timed.prepare(output / 'application')
         source = inventory(snapshot(application))
         stage = 'one-normal-captured-selected-c-build'
@@ -152,7 +155,7 @@ def _qualify(prepared, output, *, current=False):
                 and record['node']['programme']['originalSeventeenOutcomePrefix'] == 17
                 and record['node']['programme']['originalTwentyOutcomePrefix'] == 20
                 and record['node']['programme']['originalThirtySixOutcomePrefix'] == 36
-                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES) + len(timed.RWLOCKS),
+                and len(record['node']['programme']['outcomes']) == 37 + len(timed.READY_JOINS) + len(timed.SEMAPHORES) + len(timed.RWLOCKS) + len(timed.mailbox.CASES),
                 'c-timed-all-original-twenty-and-sixteen-timed-outcomes')
         require(record['node']['programme']['outcomes'][36]['mode'] == timed.SELECT_MODE
                 and record['node']['programme']['descriptorFreeSelectTimerCaseQualified'] is True,
@@ -160,7 +163,12 @@ def _qualify(prepared, output, *, current=False):
         tail = record['node']['programme']['outcomes'][37:]
         joined_end = len(timed.READY_JOINS)
         semaphore_end = joined_end + len(timed.SEMAPHORES)
-        completed, semaphores, rwlocks = tail[:joined_end], tail[joined_end:semaphore_end], tail[semaphore_end:]
+        rwlock_end = semaphore_end + len(timed.RWLOCKS)
+        completed, semaphores, rwlocks = tail[:joined_end], tail[joined_end:semaphore_end], tail[semaphore_end:rwlock_end]
+        mailbox = tail[rwlock_end:]
+        require([row['mode'] for row in mailbox] == list(timed.mailbox.CASES)
+                and all(row['witness']['checksum'] == record['stockMutexMailbox'][row['mode']] for row in mailbox),
+                'c-mutex-mailbox-signed-and-stock-match')
         require([row['mode'] for row in rwlocks] == list(timed.RWLOCKS)
                 and all(row['witness']['lockDestroyedAfterJoin'] for row in rwlocks)
                 and rwlocks[0]['witness']['overlappingReaders'] == 2, 'c-timed-rwlock-live-shared-and-exclusive')

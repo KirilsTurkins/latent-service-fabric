@@ -6,7 +6,7 @@ from tools import c_thread_runtime_fixture as original
 from tools.c_guest import standard_facilities
 from tools.c_guest.threading import IMPORTS as THREAD_IMPORTS
 from tools.rust_capsule_project import read_file, snapshot
-from tools import c_capsule_project
+from tools import c_capsule_project, c_mutex_mailbox_fixture as mailbox
 
 ROOT = original.ROOT
 FIXTURE = original.FIXTURE
@@ -27,11 +27,17 @@ def prepare(directory: Path) -> Path:
     config = json.loads(read_file(project / 'capsule-project.json'))
     config['runtimeProfile'] = standard_facilities.PROFILE
     (project / 'capsule-project.json').write_text(json.dumps(config, sort_keys=True, indent=2) + '\n')
+    mailbox.install(project)
     c_capsule_project.validate(snapshot(project))
     return project
 
 
 def observation(value, mode):
+    if mode in mailbox.CASES:
+        checksum = mailbox.expected(mode)
+        if value != str(checksum):
+            raise ValueError('c-mutex-mailbox-checksum')
+        return {'rounds': 16, 'checksum': checksum, 'logicalWorkers': int(mode != 'scheduling-solo')}
     if type(mode) is not str or mode not in (*MODES, SELECT_MODE, *READY_JOINS, *SEMAPHORES, *RWLOCKS) or type(value) is not str or len(value) > 160:
         raise ValueError('c-timed-observation-mode')
     if mode in READY_JOINS:

@@ -95,7 +95,7 @@
     "rwlock": "selected source only: default attributes, recursive shared readers and exclusive writers with admitted Wait owners; reader priority can starve writers. Timed readers and writers use the original Wait and Timer for an absolute realtime deadline. A clock-free profile returns ENOTSUP on contention",
     "semaphore": "selected source only: unnamed process-local counting semaphores with admitted Wait owners; sem_timedwait takes an immediately available permit without a clock and uses an owned absolute realtime wait in a standard-clock profile; process-shared and named semaphores are not supported",
     "barrier": "selected source only: reusable process-local pthread barriers with 1..33 participants and admitted Wait owners; process sharing returns ENOTSUP",
-    "cpuCheckpointsAndAtomics": "not implemented; current transform rejects actual atomics",
+    "cpuCheckpointsAndAtomics": "After 64 completed public pthread or C11 mutex releases, the cooperative runtime gives other runnable logical threads a scheduling opportunity. Recursive decrements and internal condition-wait releases are excluded. Other CPU loops and Wasm atomic instructions remain outside this subset",
     "setjmpLongjmp": "not supported by selected continuation ABI",
     "registryRecords": 32,
     "registryLimitIsRuntimeTaskCeiling": false,

@@ -46,6 +46,10 @@ class CurrentTimedProducts(unittest.TestCase):
         self.assertEqual(workflow['on']['push']['branches'], ['feat/c-owned-timers-20261022',
                          'fix/c-timed-current-native-20261108'])
         self.assertIn('workflow_dispatch', workflow['on'])
+        self.assertEqual(workflow['on']['pull_request']['branches'], ['development'])
+        self.assertTrue(all(any(fnmatch.fnmatchcase('tools/fixtures/c-mutex-mailbox/' + name, pattern)
+                                for pattern in workflow['on']['pull_request']['paths'])
+                            for name in ('mailbox.c', 'session.c', 'reference.c')))
         self.assertFalse(workflow['concurrency']['cancel-in-progress'])
         steps = workflow['jobs']['ordinary-c-threads']['steps']
         artifacts = [step for step in steps if step.get('name') ==
@@ -56,7 +60,10 @@ class CurrentTimedProducts(unittest.TestCase):
         self.assertEqual(artifacts[0]['with']['if-no-files-found'], 'error')
         self.assertIn('c-thread-native/native-binaries/**', artifacts[0]['with']['path'])
         commands = [step.get('run', '') for step in steps]
-        self.assertEqual(sum('--produce-current' in command for command in commands), 1)
+        producers = [step for step in steps if '--produce-current' in step.get('run', '')]
+        self.assertEqual([step['if'] for step in producers],
+                         ["github.event_name != 'pull_request'", "github.event_name == 'pull_request'"])
+        self.assertIn('github.event.pull_request.head.sha', producers[1]['run'])
         self.assertFalse(any('--current-prepared' in command for command in commands))
         self.assertEqual(len(timed.timed.MODES), 12)
 
