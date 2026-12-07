@@ -40,6 +40,9 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         scoped = commands.run('native-scoped-borrowed-workers', binary, 'scoped').decode().strip()
         require(scoped == 'joined=17, samples=[7, 10, 24], TLS drops=1', 'rust-scoped-worker-reference-result')
         record['scopedWorkerResult'] = scoped
+        progress = commands.run('native-guard-progress', binary, 'guard-progress').decode().strip()
+        require(progress == 'mutex=32, rwlock=32', 'rust-guard-progress-reference-result')
+        record['guardProgress'] = progress
     return record
 
 
@@ -88,11 +91,12 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             commands.run(stage, sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', application,
                 '--offline', '--repository', 'https://example.org/' + name, '--output', package,
                 '--packager', tools['package'], '--contracts-tool', tools['capsule_contracts'],
-                '--standard-runtime', work / 'std')
+                '--standard-runtime', work / 'std', '--rust-bin', rust_bin)
             stage = 'signed-node'
             scoped = native_reference.get('scopedWorkerResult') if native_reference else None
-            node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped)
-            require(node['status'] == 'passed' and len(node['programme']) == (7 if scoped else 5),
+            node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped,
+                              guard_progress=native_reference.get('guardProgress') if native_reference else None)
+            require(node['status'] == 'passed' and len(node['programme']) == (8 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,

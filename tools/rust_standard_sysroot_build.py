@@ -140,7 +140,7 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
     if threads:
         from tools import rust_standard_thread_profile as thread_profile
         source.tls.tool_pins(inputs)
-        selected.update(thread_profile.complete_overlay(original, inputs))
+        selected.update(thread_profile.complete_overlay(original, inputs, guard_progress=not timers))
         if timers:
             from tools import rust_standard_timer_profile as timer
             selected.update(timer.sysroot_overlay(selected, inputs))
