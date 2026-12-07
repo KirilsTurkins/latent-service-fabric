@@ -21,8 +21,7 @@ def stream_state(usage, expected):
     return (int(usage["streamWaitingReads"]) == expected
             and int(usage["streamQuarantinedConnections"]) == 0
             and all(int(counters[key]) == expected for key in STREAM_OWNERS)
-            and all((int(counters[key]) > 0) == bool(expected) for key in IO_CAPACITY)
-            and all(int(counters[key]) >= 0 for key in IO_CAPACITY))
+            and all(int(counters[key]) > 0 if expected else int(counters[key]) == 0 for key in IO_CAPACITY))
 
 
 def observe(probe, client, target, phase, expected):

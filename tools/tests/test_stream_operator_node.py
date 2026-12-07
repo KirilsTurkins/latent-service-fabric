@@ -17,21 +17,6 @@ FIXTURE = Path(__file__).parent / 'fixtures/stream-operator-frontend-380-build.j
 
 
 class DrainAuditCursor(unittest.TestCase):
-    def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
-        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
-
-        counters = dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1")
-        usage = {"unavailable": [], "counters": counters, "streamWaitingReads": "1",
-                 "streamQuarantinedConnections": "0"}
-        self.assertTrue(stream_state(usage, 1))
-        counters["io_staged_bytes"] = "0"
-        self.assertFalse(stream_state(usage, 1))
-        counters.update(dict.fromkeys(counters, "0"))
-        usage["streamWaitingReads"] = "0"
-        self.assertTrue(stream_state(usage, 0))
-        counters["broker_buffer_bytes"] = "32"
-        self.assertFalse(stream_state(usage, 0))
-
     def test_dense_frozen_journal_has_its_own_shared_read_only_allowance(self):
         from tools.installed_smtp_rotation import original_stream_operations
         from tools.phase2_operator_process import Client
@@ -272,6 +257,21 @@ class ArchiveMetadata:
 
 
 class StreamOperatorNode(unittest.TestCase):
+    def test_parked_read_requires_charged_io_and_retirement_releases_it(self):
+        from tools.stream_reachability_memory import IO_CAPACITY, STREAM_OWNERS, stream_state
+
+        counters = dict.fromkeys((*STREAM_OWNERS, *IO_CAPACITY), "1")
+        usage = {"unavailable": [], "counters": counters, "streamWaitingReads": "1",
+                 "streamQuarantinedConnections": "0"}
+        self.assertTrue(stream_state(usage, 1))
+        counters["io_staged_bytes"] = "0"
+        self.assertFalse(stream_state(usage, 1))
+        counters.update(dict.fromkeys(counters, "0"))
+        usage["streamWaitingReads"] = "0"
+        self.assertTrue(stream_state(usage, 0))
+        counters["broker_buffer_bytes"] = "32"
+        self.assertFalse(stream_state(usage, 0))
+
     def test_authentic_frontend_receipt_and_fixed_origin_do_not_relabel_process_double_as_node(self):
         record = products.manifest(FIXTURE.read_bytes())
         self.assertEqual(record['sourceCommit'], products.SOURCE)
