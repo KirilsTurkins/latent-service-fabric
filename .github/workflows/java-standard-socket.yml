@@ -133,6 +133,8 @@ jobs:
             ${{ runner.temp }}/java-standard-socket/node/mail/*.json
             ${{ runner.temp }}/java-standard-socket/node/mail/gc/*.json
             ${{ runner.temp }}/java-standard-socket/node/mail-pressure/*.json
+            ${{ runner.temp }}/java-standard-socket/node/future-deadlines/*.json
+            ${{ runner.temp }}/java-standard-socket/future-authoring/BUILD-*.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/BUILD-*.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/java-socket-profile.json
             ${{ runner.temp }}/java-standard-socket/mail-authoring/application-dependencies.json
