@@ -178,10 +178,17 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
     require(row['processReaped'] and response['outcomeKnown'] and revision['releaseDigest'] == component
             and response['data']['resolvedRevision'] == revision, 'java-socket-signed-revision-' + case)
     consumption = response['data']['consumption']
+    comparison = row['decoded']
+    heap = None
+    if case == 'mail-cost-gc-scheduled' and row['exitCode'] == 0:
+        require(len(comparison) == 1 and isinstance(comparison[0].get('ok'), str), 'java-managed-heap-result')
+        raw = comparison[0]['ok']
+        heap = fixture.managed_heap_observation(raw, verify_capture=True)
+        comparison = [{'ok': raw.partition('|')[0]}]
     if entry in ('missing', 'revoked', 'named-missing', 'named-revoked', 'mail-missing', 'mail-revoked'):
         tenants.require_denied_before_guest(row)
     else:
-        matches = (row['decoded'] == expected and row['exitCode'] == (3 if expected and 'err' in expected[0] else 0)
+        matches = (comparison == expected and row['exitCode'] == (3 if expected and 'err' in expected[0] else 0)
                    and 0 < int(consumption['cpuFuel']) <= 1_000_000_000
                    and 0 < int(consumption['peakMemoryBytes']) <= 64 * 1024 * 1024)
         if not matches:
@@ -189,7 +196,7 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
                 'case': case, 'component': component, 'exitCode': row['exitCode'],
                 'category': response['category'], 'errorCode': (response.get('error') or {}).get('code'),
                 'pendingReadObserved': overlap is not None, 'controlCalls': client.calls,
-                'expectedResultMatched': row['decoded'] == expected, 'result': row['decoded'],
+                'expectedResultMatched': comparison == expected, 'result': row['decoded'],
                 'consumption': consumption, 'peerEvents': allowed.events[start:], 'alternateContacts': len(alternate.events)})
             journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                                  time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
@@ -222,6 +229,8 @@ def invoke(client, reader, target, component, allowed, alternate, case, port, ex
         observation['cost'] = {'retainedApplicationBytes': size, 'clientElapsedNanos': elapsed,
                                'before': cost_before, 'after': recovery.process_metrics(probe),
                                'providerBefore': provider_before, 'providerAfter': recovery.provider_cost(usage)}
+        if heap is not None:
+            observation['cost']['managedHeap'] = heap
     if case == 'queued-reads' or case.startswith(('address-', 'mail-')):
         journal = original_stream_operations(reader, 'java-socket-' + case, start_millis,
                                              time.time_ns() // 1_000_000 + 1, operations=stream.NAMED_OPERATIONS,
@@ -556,7 +565,15 @@ def main():
         check = {'values': result, 'write-deadline': pressure}.get(case, mail_result)
         label = 'values' if case == 'values' else 'mail-' + case
         guest = next(row for row in check['cases'] if row['case'] == label)
-        require(next(iter(guest['result'][0].values())) == stock['value'] and guest['peerEvents'] == stock['events'],
+        actual = next(iter(guest['result'][0].values()))
+        reference_value = stock['value']
+        if case == 'cost-gc-scheduled':
+            require(guest['cost']['managedHeap'] == fixture.managed_heap_observation(actual)
+                    and stock['managedHeap'] == fixture.managed_heap_observation(reference_value),
+                    'java-stock-and-signed-managed-heap-measurements')
+            actual = actual.partition('|')[0]
+            reference_value = reference_value.partition('|')[0]
+        require(actual == reference_value and guest['peerEvents'] == stock['events'],
                 'java-mail-stock-and-signed-agreement-' + case)
     write_json(output / 'node/published-mail-reference.json', reference)
     write_json(output / 'node/hostname.json', named)

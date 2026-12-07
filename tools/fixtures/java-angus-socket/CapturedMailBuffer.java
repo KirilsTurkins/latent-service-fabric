@@ -12,6 +12,26 @@ import org.eclipse.angus.mail.util.WriteTimeoutSocket;
 final class CapturedMailBuffer {
     private CapturedMailBuffer() {}
 
+    private static final class HeapSamples {
+        final Runtime runtime = Runtime.getRuntime();
+        final long maximum = runtime.maxMemory();
+        final long[] totals = new long[4];
+        final long[] free = new long[4];
+
+        void sample(int index) {
+            totals[index] = runtime.totalMemory();
+            free[index] = runtime.freeMemory();
+        }
+
+        String measurements() {
+            StringBuilder values = new StringBuilder().append(maximum);
+            for (int i = 0; i < free.length; i++) {
+                values.append('/').append(totals[i]).append('/').append(free[i]);
+            }
+            return values.toString();
+        }
+    }
+
     private static final class Gate {
         private boolean open;
 
@@ -48,8 +68,10 @@ final class CapturedMailBuffer {
         if (witness.get() != null) throw new IllegalStateException("collection was not observed");
     }
 
-    private static Pending submit(ScheduledExecutorService executor, Gate gate, String host, int port) {
+    private static Pending submit(ScheduledExecutorService executor, Gate gate, String host, int port, HeapSamples heap) {
+        heap.sample(0);
         byte[] retained = new byte[256 * 1024];
+        heap.sample(1);
         // The byte pattern repeats every 256 entries. Copying initialized bytes
         // keeps the queued buffer identical across different host CPU speeds.
         for (int i = 0; i < 256; i++) retained[i] = (byte)(31 * i + 7);
@@ -69,14 +91,15 @@ final class CapturedMailBuffer {
         return new Pending(result, observer);
     }
 
-    private static WeakReference<byte[]> runWorker(String host, int port) throws Exception {
+    private static WeakReference<byte[]> runWorker(String host, int port, HeapSamples heap) throws Exception {
         var executor = Executors.newSingleThreadScheduledExecutor();
         Gate gate = new Gate();
         try {
-            Pending pending = submit(executor, gate, host, port);
+            Pending pending = submit(executor, gate, host, port, heap);
             try {
                 collect();
                 if (pending.bytes.get() == null) throw new IllegalStateException("queued capture lost");
+                heap.sample(2);
             } finally {
                 gate.release();
             }
@@ -91,9 +114,11 @@ final class CapturedMailBuffer {
     }
 
     static String run(String host, int port) throws Exception {
-        WeakReference<byte[]> bytes = runWorker(host, port);
+        HeapSamples heap = new HeapSamples();
+        WeakReference<byte[]> bytes = runWorker(host, port, heap);
         collect();
         if (bytes.get() != null) throw new IllegalStateException("completed capture retained");
-        return "queued-live/retired-cleared/262144/33423360";
+        heap.sample(3);
+        return "queued-live/retired-cleared/262144/33423360|" + heap.measurements();
     }
 }
