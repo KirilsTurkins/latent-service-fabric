@@ -45,7 +45,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
             runtime = sysroot.build(archive, work / 'std', rust_bin, threads=True)
             stage = 'offline-sdk-http-adapter'
             try:
-                http = rust_wasi_http_inputs.install(work / 'http')
+                http = rust_wasi_http_inputs.install(work / 'http', rust_bin=rust_bin)
             except Exception:
                 failure = work / 'http/INSTALL-FAILED.json'
                 if failure.is_file():
@@ -63,7 +63,7 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path):
             base = (sys.executable, '-B', ROOT / 'tools/rust_capsule.py', 'build', app, '--offline',
                     '--repository', 'https://example.org/independent-clients', '--packager', native['package'],
                     '--contracts-tool', native['capsule_contracts'], '--standard-runtime', work / 'std',
-                    '--http-runtime', http)
+                    '--http-runtime', http, '--rust-bin', rust_bin)
             stage = 'explicit-executable-approval'
             denied = work / 'approval'
             try:

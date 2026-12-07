@@ -17,12 +17,20 @@ on stock Rust and on two fresh signed calls per package. Each of the fourteen
 signed calls in the two runs physically retired under the original project
 limits. [Scoped worker results](evidence/rust-scoped-worker-borrows-2026-12-06.json)
 
+Ordinary `Mutex` and `RwLock` guards now provide a cooperative scheduling
+point after Rust has updated poison state, released the lock, and woken its
+waiters. The owned-thread runtime checks its published child records every 64
+guard releases. A private dependency alternated 32 mutex turns and 32 write-lock
+turns between two scoped threads. Its spin loops have no explicit yield. Stock
+Rust and the signed capsule returned the same result. All eight signed calls
+retired their physical owners. [Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
+
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual
 encoded component. It derives the packaged async WIT from that component.
 Applications outside the verified ABI retain their ordinary linked core and a
-compatibility report. Plain thread-only applications and CPU checkpoints have separate qualification requirements.
+compatibility report. Pure computation that never releases a supported guard still requires a separate progress mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a

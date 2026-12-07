@@ -29,6 +29,8 @@ WORKER_U64_ROOT_SYMBOLS = (
     '_RNvMs1_NtCshE7ulslybXJ_16futures_executor11thread_poolNtB5_10ThreadPool3new')
 
 
+GUARD_BODY = 'sha256:2a1d1686caec6a21f3b6d875a47eb1be5f93c8076cc98c19668d02411aae2b5f'
+GUARD_GRAPH = 'sha256:26e2ca51918caabdc71a824745050b828ec89ba9d48a9f520add81ee70a503a5'
 TIMER_BODY = 'sha256:880f176a0081054d6c295e64e99016e13a395a484d27c50ce0d6e409581c3f9f'
 TIMER_GRAPH = 'sha256:88b885969cc4da7115b4261e13e67a86867051d205c95b03976636cb558e8862'
 IDLE_TIMER_BODY = 'sha256:6265ebb32d8777b9ed4be6089c13aa93941196f4ed62301349c2fa40d2928553'
@@ -37,20 +39,23 @@ IDLE_TIMER_GRAPH = 'sha256:7770bd3aa01ddfb8923be352fcf82100908f9b147b64fece71146
 
 def reviewed_roots(manifest: dict) -> None:
     """Bind the host generator to reviewed roots and their original referents."""
-    timer_graphs = {TIMER_BODY: TIMER_GRAPH, IDLE_TIMER_BODY: IDLE_TIMER_GRAPH}
-    expected = timer_graphs.get(manifest.get('originalBodyImageDigest'))
+    body = manifest.get('originalBodyImageDigest')
+    reviewed = {TIMER_BODY: TIMER_GRAPH, IDLE_TIMER_BODY: IDLE_TIMER_GRAPH, GUARD_BODY: GUARD_GRAPH}
+    expected = reviewed.get(body)
     if expected is not None:
         # The independent application captures agree on every host record, including
         # the seven private crate roots, relocation addends and original callees.
         records = {key: manifest[key] for key in ('nodes', 'roots')}
         descriptor = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
-        graph.require(len(manifest['roots']) == 19 and graph.digest(descriptor) == expected,
-                      'rust-host-catalogue-reviewed-timer-graph')
-        return
+        if body != GUARD_BODY:
+            graph.require(len(manifest['roots']) == 19 and graph.digest(descriptor) == expected,
+                          'rust-host-catalogue-reviewed-timer-graph')
+            return
+        graph.require(graph.digest(descriptor) == expected, 'rust-host-catalogue-reviewed-guard-graph')
     nodes = {row['id']: row for row in manifest['nodes']}
     actual = {(row['export'], nodes.get(row['node'], {}).get('originalSymbol'))
               for row in manifest['roots']}
-    private = (WORKER_U64_ROOT_SYMBOLS if manifest.get('originalBodyImageDigest') == WORKER_U64_BODY
+    private = (WORKER_U64_ROOT_SYMBOLS if body in (WORKER_U64_BODY, GUARD_BODY)
                else ADDITIONAL_ROOT_SYMBOLS)
     expected = {(name, name) for name in ROOT_EXPORTS} | {(None, name) for name in private}
     graph.require(len(manifest['roots']) == len(actual) == len(expected) == 11
@@ -185,7 +190,7 @@ def rust_records(image: bytes, manifest: dict) -> bytes:
     """Emit borrowed immutable typed records; no runtime JSON/global cache."""
     reviewed_roots(manifest)
     body = manifest['originalBodyImageDigest']
-    membership = {WORKER_U64_BODY: (1236, 5414), TIMER_BODY: (1447, 6492),
+    membership = {WORKER_U64_BODY: (1236, 5414), GUARD_BODY: (1240, 5440), TIMER_BODY: (1447, 6492),
                   IDLE_TIMER_BODY: (1459, 6579)}
     expected_nodes, expected_edges = membership.get(body, (1221, 5246))
     graph.require(manifest['originalBodyImageDigest'] == graph.digest(image)
@@ -232,6 +237,18 @@ def rust_records(image: bytes, manifest: dict) -> bytes:
         'pub(super) const BODY_DIGEST: &str = ' + quoted(manifest['originalBodyImageDigest']) + ';',
         'pub(super) static ROOTS: &[Root] = &[',
     ]
+    if body == GUARD_BODY:
+        # The same exported wrapper in both worker ABIs calls commit_prepared.
+        # Its target length distinguishes them independently of final function indices.
+        nodes = manifest['nodes']
+        commit = next(row for row in manifest['roots'] if row['export'] == '__lsf_rust_pool_commit')
+        calls = [(ref, nodes[ref['referent']['node']]) for ref in nodes[commit['node']]['references']
+                 if ref['kind'] == 0 and 'node' in ref['referent']]
+        [(operand, target_node)] = [(ref, callee) for ref, callee in calls
+                                    if callee['originalSymbol'].endswith('executor_root15commit_prepared')]
+        begin = operand['offset']
+        selector = (begin, begin + operand['extent'], target_node['bodyBytes'])
+        lines.insert(-1, 'pub(super) const COMMIT_CALLEE: (usize, usize, usize) = ' + str(selector) + ';')
     for row in manifest['roots']:
         export = 'None' if row['export'] is None else 'Some(' + quoted(row['export']) + ')'
         lines.append('Root { node: ' + str(row['node']) + ', export: ' + export + ' },')

@@ -3,4 +3,3 @@
     pub(crate) fn can_schedule_child(&self) -> bool {
         self.records.iter().flatten().any(|row| matches!(row.phase, Phase::Ready | Phase::Running))
     }
-

@@ -216,7 +216,7 @@ def adapter_path_flags(root: Path, cargo_home: Path, target: Path) -> str:
     return '\x1f'.join(flags)
 
 
-def install(directory: Path):
+def install(directory: Path, *, rust_bin: Path | None = None):
     # Refuse before creating output, running tools, or fetching a composer.
     require(sys.platform == 'linux' and platform.machine() in {'x86_64', 'AMD64'},
         'installer-linux-x86-64-only')
@@ -233,7 +233,7 @@ def install(directory: Path):
         source = inventory(before)
         (directory / 'source-inputs.json').write_bytes(source)
         toolchain = tomllib.loads(before['tools/toolchain.toml'].decode())
-        tools, _ = resolve_tools(toolchain, ROOT, environment)
+        tools, _ = resolve_tools(toolchain, ROOT, environment, installed=rust_bin)
         tools_before = {name: _identity(path, name, 256 * 1024 * 1024)
             for name, path in tools.items()}
         stage = 'tool-versions'
