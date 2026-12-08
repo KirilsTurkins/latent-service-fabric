@@ -4,6 +4,7 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 
 | Kernel case | What keeps the owner charged |
 | --- | --- |
+| `userspace_tcp_fd_outlives_close` (UML) | An unprivileged process uses a prepaid socket for a loopback TCP exchange. It duplicates the descriptor, closes the original, sends a request and receives the reply and EOF. A kernel reference retains the socket charge across the final descriptor close. |
 | `socket_and_packet_final_frees` | References to the socket, packet and data head survive socket close. Dropping the last references discharges their individual generations. |
 | `last_clone_releases_shared_head_and_pair` | An SKB clone holds the shared data head and fast-clone slab pair until the last clone releases them. |
 | `timewait_outlives_the_connected_socket` | A real loopback TCP connection enters TIME_WAIT through FIN processing. The successor remains charged after the connected socket is freed, until its kernel timer expires and its slab allocation is released. |
@@ -29,7 +30,7 @@ TMPDIR="$PWD/uml-tmp" ./linux kunit.filter_glob=lsf-stream-lifetime \
   kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
 ```
 
-All ten cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
+All eleven cases and their enclosing suite report `ok` in the kernel's KTAP output. The kernel embeds the userspace client. It runs under UID and GID 65534 during the exchange. This run observed two prepaid transmit allocations and an 8,192-byte socket charge after all file references closed. The final kernel reference released the charge. The archive includes the kernel configuration, boot log, license and source overlay. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-lifetime-2026-12-08.json)
 
 ## Run the prebuilt Q35 kernel
 
