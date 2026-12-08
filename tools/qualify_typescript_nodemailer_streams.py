@@ -35,6 +35,7 @@ ENTRIES = {
     'mime-funcs/index.js': 'sha256:d05613464f8dfb91a544fa61a07a18ba5da3f5c989ae8e311909480ab72e5f79',
     'mime-funcs/mime-types.js': 'sha256:44f91f610dccc452d10a0b19dcc0a34b9efd564a54ef36b62fa7fc9839c00cac',
     'shared/objects.js': 'sha256:c9b2591c189c9b37c428eb10fd7176639279f8bb2d6835f86acf4436ba6de145',
+    'dkim/relaxed-body.js': 'sha256:9c6329dd8ff0b4e6ab4bb473cc49971e4bfa9e52629d6238fbf8cbd2dc84e780',
     'smtp-connection/data-stream.js': 'sha256:dd38616960acd6f1e1295b031953033bb3c19dbeaac77523b42c2c8f37ab6ec5',
     'base64/index.js': 'sha256:01e37e5a7c0688e501dcf04862bd4d150aed33748432d43eff5037b4c6b4a8b5',
     'qp/index.js': 'sha256:24d08a19a3e406c4195fb8e564f8af0666aee702b9a83a1bfdef7e5bf3d76032',
@@ -49,6 +50,8 @@ CASES = (
     ('promise-mail-variadic', 11, 0), ('promise-mail-array', 11, 1),
     ('promise-abort-before', 12, 0), ('promise-abort-pending', 12, 1),
     ('promise-end-false', 13, 0), ('promise-upstream-error', 14, 0), ('shared-observer-limit', 15, 0),
+    ('dkim-body-split', 16, 0), ('dkim-body-joined', 16, 1), ('dkim-empty', 16, 2),
+    ('hash-hmac-and-kdf', 17, 0), ('crypto-stream', 18, 0), ('random-without-capability', 19, 0),
     ('fresh', 0, 0),
 )
 
@@ -127,6 +130,14 @@ def reference(app, out):
             and rows['promise-upstream-error'] == {'message': 'mail bytes failed', 'closed': [True] * 3}
             and rows['shared-observer-limit'] == {'result': 'accepted'}, 'mime-stock-promise-lifecycle')
     closure.check_unchanged()
+    import base64
+    import hashlib
+    canonical = b'Meeting notes\r\nAgenda items\r\n'
+    require(rows['dkim-body-split'] == rows['dkim-body-joined']
+            and rows['dkim-body-split']['canonical'] == canonical.decode()
+            and rows['dkim-body-split']['digest'] == base64.b64encode(hashlib.sha256(canonical).digest()).decode()
+            and rows['dkim-empty']['digest'] == base64.b64encode(hashlib.sha256(b'').digest()).decode()
+            and rows['random-without-capability']['status'] == 'available', 'mime-stock-dkim-and-crypto')
     write_json(out / 'stock-results.json', rows)
     return rows
 
@@ -141,6 +152,8 @@ def expected_guest(label, mode, stock):
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'seen': count, 'callbacks': count}
     if mode == 6:
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'size': 64, 'last': 63}
+    if mode == 19:
+        return {'empty': 0, 'status': 'ERR_LSF_RANDOM_UNAVAILABLE'}
     return stock[label]
 
 
