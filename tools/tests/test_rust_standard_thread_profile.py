@@ -64,7 +64,10 @@ class StandardThreadSource(unittest.TestCase):
                 self.assertEqual(after.replace(branch, needle, 1), before)
             elif name in profile.GUARDS:
                 self.assertEqual(after.count(profile.GUARD_CHECKPOINT), len(profile.GUARDS[name]))
-                self.assertEqual(after.replace(profile.GUARD_CHECKPOINT, b''), before)
+                self.assertTrue(after.endswith(profile.PROBE_ERROR))
+                original_locations = after.removesuffix(profile.PROBE_ERROR).replace(profile.GUARD_CHECKPOINT, b'')
+                self.assertEqual(original_locations.count(b'Err(lsf_contended_probe())'), len(profile.BUSY_PROBES[name]))
+                self.assertEqual(original_locations.replace(b'Err(lsf_contended_probe())', b'Err(TryLockError::WouldBlock)'), before)
             elif name != profile.LIFECYCLE:
                 selected = ('cfg_select! {\n    ' + profile.SELECTOR + ' => {\n        '
                             + profile.BRANCHES[name] + '\n    }\n').encode()

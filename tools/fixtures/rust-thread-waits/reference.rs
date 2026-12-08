@@ -3,11 +3,16 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("guard-progress") {
+    let argument = std::env::args().nth(1);
+    if let Some(kind @ ("try-lock" | "try-read" | "try-write")) = argument.as_deref() {
+        println!("{}", application_dependency::contended_probe(kind));
+        return;
+    }
+    if argument.as_deref() == Some("guard-progress") {
         println!("{}", application_dependency::guard_progress());
         return;
     }
-    if std::env::args().nth(1).as_deref() == Some("scoped") {
+    if argument.as_deref() == Some("scoped") {
         println!("{}", application_dependency::scoped_workers());
         return;
     }
