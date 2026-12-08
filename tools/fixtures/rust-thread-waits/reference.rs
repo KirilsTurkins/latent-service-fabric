@@ -8,6 +8,11 @@ fn main() {
         println!("{}", application_dependency::contended_probe(kind));
         return;
     }
+    if let Some(kind @ ("park-empty" | "park-held")) = argument.as_deref() {
+        let bytes = if kind == "park-held" { 2 * 1024 * 1024 } else { 0 };
+        println!("{}", application_dependency::parked_capacity(bytes));
+        return;
+    }
     if argument.as_deref() == Some("guard-progress") {
         println!("{}", application_dependency::guard_progress());
         return;
