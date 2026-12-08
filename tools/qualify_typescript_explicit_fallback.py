@@ -20,7 +20,7 @@ from tools.rust_capsule_build import Commands
 from tools.rust_capsule_project import ROOT, fresh, inventory, read_json, snapshot, write_json
 from tools.typescript_explicit_fallback_fixture import project
 from tools.typescript_explicit_fallback_node import run
-from tools.typescript_guest.build import RECIPE
+from tools.typescript_guest.build import MAX_COMPILER_SOURCE_FILES, RECIPE
 from tools.typescript_guest.compiler import Compiler
 
 MATERIALS = tuple(dict.fromkeys((*SHARED_MATERIALS, *RECIPE,
@@ -30,7 +30,7 @@ MATERIALS = tuple(dict.fromkeys((*SHARED_MATERIALS, *RECIPE,
 
 
 def materials():
-    require(len(MATERIALS) == len(set(MATERIALS)) <= 256, 'typescript-fallback-material-count-bound')
+    require(len(MATERIALS) == len(set(MATERIALS)) <= MAX_COMPILER_SOURCE_FILES, 'typescript-fallback-material-count-bound')
     rows = {name: file_identity(ROOT / name, 1024**2) for name in MATERIALS}
     require(sum(row['bytes'] for row in rows.values()) <= 16 * 1024**2, 'typescript-fallback-material-byte-bound')
     return rows
