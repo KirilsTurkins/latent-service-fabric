@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-08",
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "component": {
+    "digest": "sha256:0d58b565fbffd8c81139e73487bfe6bee140004343739b230dfc1beca1508b02",
+    "bytes": 8073565
+  },
+  "privateCoreLib": {
+    "name": "task-wait-derived-corelib",
+    "digest": "sha256:5efde1e566e05394d156c0fc710f91c32986bf74ec1a3134120b663e50af1b81",
+    "size": 5636096
+  },
+  "managedPatch": "latent.dotnet.managed-accepted-work.v17",
+  "generatedHelpers": 119,
+  "compiler": {
+    "name": "dotnet-http-errors-tool",
+    "digest": "sha256:ea448a5da76e792d01980fad2d966ae0c5847cb899d095e50bbc4ffd0b685e29",
+    "size": 373760
+  },
+  "synchronousTableSlots": 0,
+  "physicalSlotsAfterFirstProducer": {
+    "owners": 32,
+    "queue": 64,
+    "requiredContinuations": 32,
+    "timers": 32
+  },
+  "signedCases": [
+    "allowed",
+    "smtp-host",
+    "apm",
+    "constructor",
+    "rearm",
+    "context",
+    "periodic-cancel",
+    "periodic-coalesce",
+    "wait-timeout",
+    "wait-cancel",
+    "cancel-async-reentrant",
+    "cancel-async-errors",
+    "cancel-async-linked",
+    "heap-empty",
+    "heap-held",
+    "event-timeout",
+    "event-cancel",
+    "event-nested",
+    "semaphore-handoff",
+    "semaphore-timeout",
+    "semaphore-cancel",
+    "recipient-rejected",
+    "message-rejected",
+    "reply-lost",
+    "message-accepted",
+    "denied-host",
+    "denied-apm",
+    "alternate",
+    "fresh"
+  ],
+  "stockReferenceCases": [
+    "smtp",
+    "smtp-host",
+    "apm",
+    "recipient-rejected",
+    "message-rejected",
+    "reply-lost",
+    "message-accepted",
+    "constructor",
+    "rearm",
+    "context",
+    "periodic-cancel",
+    "periodic-coalesce",
+    "wait-timeout",
+    "wait-cancel",
+    "cancel-async-reentrant",
+    "cancel-async-errors",
+    "cancel-async-linked",
+    "heap-empty",
+    "heap-held",
+    "event-timeout",
+    "event-cancel",
+    "event-nested",
+    "semaphore-handoff",
+    "semaphore-timeout",
+    "semaphore-cancel"
+  ],
+  "allRequestsRetiredStreams": true,
+  "cleanShutdown": true,
+  "managedStateControls": {
+    "passed": 258,
+    "included": [
+      "synchronous-work-tables-stay-empty",
+      "first-producer-publishes-all-work-tables"
+    ]
+  }
+}

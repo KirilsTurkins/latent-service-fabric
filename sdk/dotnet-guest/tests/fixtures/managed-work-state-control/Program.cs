@@ -6,6 +6,7 @@ internal static class StateControl
     internal static readonly Queue<Action> Work = new();
     internal static bool FailQueueAllocation;
     internal static readonly OutOfMemoryException QueueAllocationFailure = new("control-queue-allocation-failed");
+    internal static Action? WorkTableCallback;
     internal static Action? QueueAllocationCallback;
     internal static Action? RecordAllocationCallback;
     internal static object? ContextOwnerForControl;
@@ -2279,6 +2280,37 @@ internal static class StateControl
         Begin();
         switch (name)
         {
+            case "synchronous-work-tables-stay-empty":
+                Need(ManagedWorkRuntime.TableSlots == 0);
+                ManagedWorkRuntime.Schedule(Task.CompletedTask);
+                ManagedWorkRuntime.RequiredTransport(Task.CompletedTask);
+                ManagedWorkRuntime.Completed(Task.CompletedTask);
+                Need(ManagedWorkRuntime.TableSlots == 0);
+                Finish();
+                break;
+            case "first-producer-publishes-all-work-tables": {
+                var accepted = Pending();
+                int originalOwners = Owners.Count;
+                WorkTableCallback = () => {
+                    Need(ManagedWorkRuntime.TableSlots == 0);
+                    var other = Pending();
+                    try { ManagedWorkRuntime.Schedule(other.Task); }
+                    catch (InvalidOperationException failure) when (failure.Message == "managed-work-admission-in-progress")
+                    {
+                        Need(Owners.Count == originalOwners && ManagedWorkRuntime.TableSlots == 0);
+                        throw new OutOfMemoryException("first-table-control");
+                    }
+                    throw new Exception("reentered table allocation");
+                };
+                try { ManagedWorkRuntime.Schedule(accepted.Task); }
+                catch (OutOfMemoryException failure) when (failure.Message == "first-table-control") { }
+                Need(WorkTableCallback is null && Owners.Count == originalOwners && ManagedWorkRuntime.TableSlots == 0);
+                ManagedWorkRuntime.Schedule(accepted.Task);
+                Need(ManagedWorkRuntime.TableSlots == 160 && Owners.Count == originalOwners + 1);
+                Complete(accepted);
+                Finish();
+                break;
+            }
             case "inline-primary-owner-retained": {
                 Limits[0] = 2;
                 var task = new Task(() => { }); ManagedWorkRuntime.Continuation(task);

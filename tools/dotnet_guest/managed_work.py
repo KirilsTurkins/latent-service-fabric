@@ -298,10 +298,18 @@ FAULT_HOLDER_REWRITE_RECEIPT = {**INLINE_PRIMARY_REWRITE_RECEIPT,
     'faultProducerCustody': 'per-task-through-original-schedule-sync-and-inline-finally'}
 
 
+LAZY_TABLE_REWRITE_RECEIPT = {**FAULT_HOLDER_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v17',
+    'copiedRegistryMethods': 73,
+    'tableAllocation': 'first-admitted-producer-under-original-native-reservation'}
+
+
 def validate_rewrite(value: dict) -> None:
     if type(value) is not dict:
         raise ValueError('dotnet-managed-work-rewrite-receipt')
-    expected_receipt = (FAULT_HOLDER_REWRITE_RECEIPT
+    expected_receipt = (LAZY_TABLE_REWRITE_RECEIPT
+        if value.get('patch') == LAZY_TABLE_REWRITE_RECEIPT['patch']
+        else FAULT_HOLDER_REWRITE_RECEIPT
         if value.get('patch') == FAULT_HOLDER_REWRITE_RECEIPT['patch']
         else INLINE_PRIMARY_REWRITE_RECEIPT
         if value.get('patch') == INLINE_PRIMARY_REWRITE_RECEIPT['patch']

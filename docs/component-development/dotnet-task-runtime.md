@@ -222,6 +222,16 @@ the integrated source. The identified historical native binaries are reused;
 this does not claim a rebuilt current host. Complete simultaneous reset/dispose
 races, shutdown/tenant fencing and managed CPU scheduling remain separate.
 
+A synchronous managed activation keeps the root registration and uses the CLR's
+shared empty arrays for scheduler storage. The first task, queued item, required
+continuation or timer allocates 32 owner slots, 64 queue slots, 32 continuation
+slots and 32 timer slots under the existing native reservation. The runtime
+publishes the four arrays together. If allocation fails, the activation can
+retry without exposing an incomplete table. The managed socket profile passed
+29 signed calls, including timer rearming, cancellation, semaphore handoff,
+MailKit delivery and fresh invocation after refusal.
+[Managed storage and signed workloads](../testing/evidence/dotnet-managed-lazy-work-tables-2026-12-08.json)
+
 An ordinary `Task.Run` can retain a managed array while a TCP peer holds its
 reply. On two signed NativeAOT installations, the 256 KiB array survived a
 collection while the task was waiting. After the same task finished, its
