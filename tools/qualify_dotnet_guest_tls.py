@@ -1,5 +1,7 @@
 """Compare stock .NET and a signed NativeAOT SslStream on direct TLS and STARTTLS."""
 import argparse
+import hashlib
+import ssl
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,8 +23,16 @@ from tools.rust_capsule_project import ROOT, fresh
 FIXTURE = ROOT / 'tools/fixtures/dotnet-standard-tls'
 
 
+def peer_pin(directory, pki):
+    der = ssl.PEM_cert_to_DER_cert((pki / 'server.pem').read_text(encoding='ascii'))
+    pin = hashlib.sha256(der).hexdigest().upper()
+    (directory / 'PeerPin.cs').write_text('namespace StandardNetworking;\ninternal static class PeerPin { '
+        'internal const string Sha256 = "' + pin + '"; }\n', encoding='ascii')
+
+
 def stock(dotnet, work, pki, port):
     path = fresh(work / 'stock')
+    peer_pin(path, pki)
     shutil.copyfile(ROOT / 'sdk/dotnet-guest/global.json', path / 'global.json')
     for name in ('Stock.cs', 'Exchange.cs'):
         shutil.copyfile(FIXTURE / name, path / name)
@@ -67,6 +77,7 @@ def main():
         tls_certificates(work, dns_names=(shared.HOST,))
         app = project.create(work / 'application', 'greeting', name='dotnet-tls-client',
                              runtime_profile=SOCKET_PROFILE, tls_ca=work / 'ca.der')
+        peer_pin(app / 'src', work)
         for name in ('Main.cs', 'Exchange.cs'):
             shutil.copyfile(FIXTURE / name, app / 'src' / name)
         artifact = build(app, output / 'authoring', args.native / 'capsule_contracts', args.native / 'package',

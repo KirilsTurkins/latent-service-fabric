@@ -81,7 +81,7 @@ class Port:
         if read_file(self.targets, MAXIMUM) != self.target_bytes:
             raise ValueError('managed-entropy-target-drift')
 
-    def finish(self, project, output):
+    def finish(self, project, output, *, composed_framework=None):
         self.recheck()
         expected = {str(path) for path in self.identities}
         references = read_file(self.references, MAXIMUM).decode('utf-8-sig').splitlines()
@@ -89,6 +89,13 @@ class Port:
                 or any(Path(path).name == 'System.Security.Cryptography.dll' and path not in expected
                        for path in references)):
             raise ValueError('managed-entropy-reference-binding')
+        selected_references = expected
+        if composed_framework is not None:
+            path, identity = composed_framework
+            if (path.name != 'System.Security.Cryptography.dll' or path in self.identities
+                    or file_identity(path, 'standard-rng-composed-framework', MAXIMUM)['digest'] != identity):
+                raise ValueError('managed-entropy-composed-reference-drift')
+            selected_references = {name for name in expected if Path(name).name != path.name} | {str(path)}
         matched = []
         responses = list((project / 'obj').rglob('*.rsp'))
         if len(responses) > 64:
@@ -103,13 +110,15 @@ class Port:
                         if line.startswith('-r:') and Path(line[3:].strip('"')).name in {
                             'System.Security.Cryptography.dll', 'Lsf.StandardEntropy.dll'}]
             if selected:
-                if len(selected) != 2 or set(selected) != expected:
+                if len(selected) != 2 or set(selected) != selected_references:
                     raise ValueError('managed-entropy-native-reference-drift')
                 matched.append({'digest': digest(body), 'size': len(body)})
         if len(matched) != 1:
             raise ValueError('managed-entropy-native-reference-not-observed')
         result = {**self.evidence, 'nativeAotReferenceBinding': matched,
                   'referenceListDigest': digest(read_file(self.references, MAXIMUM))}
+        if composed_framework is not None:
+            result['composedFramework'] = file_identity(composed_framework[0], 'standard-rng-composed-framework', MAXIMUM)
         write_json(output / 'managed-entropy-port.json', result)
         return result
 

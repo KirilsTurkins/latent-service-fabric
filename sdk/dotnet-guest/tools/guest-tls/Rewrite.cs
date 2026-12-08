@@ -3,7 +3,7 @@ using Mono.Cecil.Cil;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-internal static class Rewrite
+internal static partial class Rewrite
 {
     private const string Expected = "cc7c586ae911b6955f59066c0232e15d37be642f0989b3a0bd85716e68417dca";
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
@@ -134,6 +134,7 @@ internal static class Rewrite
 
     public static int Main(string[] args)
     {
+        if (args.Length == 7 && args[0] == "certificate") return RewriteCertificate(args[1..]);
         if (args.Length != 4) return 2;
         var (original, helperFile, output, receipt) = (args[0], args[1], args[2], args[3]);
         Require(Hash(original) == Expected && !File.Exists(output));

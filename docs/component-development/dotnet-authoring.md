@@ -102,8 +102,8 @@ The profile accepts IPv4 addresses through the ordinary `TcpClient.Connect(strin
 `TcpClient.Connect(IPAddress[], port)` and socket overloads. A numeric port still needs its
 destination grant. The socket adapter parses dotted IPv4 locally. A name such as
 `localhost` returns the WASI access-denied error without a DNS query. The .NET 10
-name-resolution API exposes that refusal as `SocketError`. TLS and UDP need additional
-runtime support. The build records the selected framework methods and the
+name-resolution API exposes that refusal as `SocketError`. Applications that need TLS can enable the trust-anchor profile described below.
+UDP remains outside this stream profile. The build records the selected framework methods and the
 public and private assembly inputs in `standard-socket-framework.json`.
 The signed qualification includes a split reply held until the original read
 waits for more data, a subsequent fresh connection and grant revocation.
@@ -190,6 +190,10 @@ reads and writes use the granted endpoint. The signed client delivered the
 message, reported SMTP 550 and 554 refusals and surfaced a lost final reply
 without resending. A denied port failed before the peer saw a connection.
 [Stock and signed host-and-port delivery](../testing/evidence/dotnet-mailkit-default-host-delivery-2026-12-07.json)
+
+To send the same message over TLS, create the socket project with `--tls-ca public-root.der` and supply the pinned Mbed TLS source at build time. MailKit 5 can open a direct connection using `SecureSocketOptions.SslOnConnect` or upgrade an existing stream with `SecureSocketOptions.StartTls`. The latter accepts the server name separately from the numeric transport address. Both modes validate the server name and chain before sending the message. The signed client completed each delivery and rejected a different server name before sending any encrypted SMTP command. [Stock and signed secure MailKit deliveries](../testing/evidence/dotnet-mailkit-tls-2026-12-08.json)
+
+The certificate passed to a `RemoteCertificateValidationCallback` exposes the peer's public DER, serial number, validity period and SHA-256 or SHA-384 fingerprint. The callback receives the authenticated leaf and a null `X509Chain`. Applications can use the leaf to apply an additional pin. [Signed certificate pin and TLS results](../testing/evidence/dotnet-sslstream-2026-12-08.json)
 
 ## 2. Build and package the project
 

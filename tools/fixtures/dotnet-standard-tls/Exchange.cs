@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
@@ -35,7 +36,10 @@ public static class SecureExchange
         var options = new SslClientAuthenticationOptions {
             TargetHost = peerName,
             EnabledSslProtocols = mode == "direct" ? SslProtocols.Tls13 : SslProtocols.Tls12,
-            CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+            RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+                errors == SslPolicyErrors.None && certificate is X509Certificate2 leaf &&
+                leaf.GetCertHashString(HashAlgorithmName.SHA256) == PeerPin.Sha256
         };
         if (stockRoot != null) {
             var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust,
@@ -45,6 +49,10 @@ public static class SecureExchange
         }
         try { stream.AuthenticateAsClient(options); }
         catch (AuthenticationException) { return "TLS peer rejected"; }
+        if (stream.RemoteCertificate is not X509Certificate2 peer || peer.HasPrivateKey || peer.Version != 3 ||
+            peer.NotBefore >= peer.NotAfter || peer.GetSerialNumberString() != peer.SerialNumber ||
+            peer.RawDataMemory.Span.Length != peer.GetRawCertData().Length)
+            throw new InvalidDataException("Unexpected public certificate.");
         byte[] ping = Encoding.ASCII.GetBytes("ping\n");
         stream.Write(ping, 0, ping.Length);
         return (stream.SslProtocol == SslProtocols.Tls13 ? "TLSv1.3:" : "TLSv1.2:") + Line(stream);

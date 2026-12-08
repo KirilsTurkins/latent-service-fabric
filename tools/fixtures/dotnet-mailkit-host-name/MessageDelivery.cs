@@ -11,7 +11,7 @@ namespace OrdinaryMail;
 
 public static class MessageDelivery
 {
-    private const string Source =
+    public const string Source =
         "From: Sender <sender@example.test>\r\n" +
         "To: Recipient <recipient@example.test>\r\n" +
         "Date: Fri, 4 Dec 2026 12:00:00 +0000\r\n" +
