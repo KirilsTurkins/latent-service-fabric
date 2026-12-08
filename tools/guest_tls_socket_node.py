@@ -113,15 +113,16 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
                                                 service, hostname=hostname)
         grant = sockets.operator('grant', grant_args)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
+        journal_records = read_json(config)['audit']['records']
         rows = []
         for i, (mode, name, expected) in enumerate(cases):
             start = time.time_ns() // 1_000_000
             row, passed = invoke(client, target, i, mode, host, name, port, expected)
             write_json(output / ('case-' + str(i) + '.json'), row)
             if not passed:
-                journal = original_stream_operations(TenantJournalReader(client, work / 'journal', 4096),
+                journal = original_stream_operations(TenantJournalReader(client, work / 'journal', journal_records),
                     row['activation'], start, time.time_ns() // 1_000_000 + 1,
-                    operations=sockets.stream.NAMED_OPERATIONS, page_size=128, record_limit=4096)
+                    operations=sockets.stream.NAMED_OPERATIONS, page_size=128, record_limit=journal_records)
                 write_json(output / ('case-' + str(i) + '-journal.json'), journal)
             require(passed, 'guest-tls-' + mode + '-' + str(i))
             # Each independent exchange starts with the previous activation and
