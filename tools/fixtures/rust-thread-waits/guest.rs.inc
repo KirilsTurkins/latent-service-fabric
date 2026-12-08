@@ -10,6 +10,9 @@
         let value = result_receive.recv().map_err(|e| e.to_string())?;
         return Ok(format!("outside-timed-workers:{value}"));
     }
+    if matches!(name.as_str(), "try-lock" | "try-read" | "try-write") {
+        return Ok(application_dependency::contended_probe(&name));
+    }
     if name == "guard-progress" {
         return Ok(application_dependency::guard_progress());
     }

@@ -1,0 +1,66 @@
+{
+  "status": "passed",
+  "sysroot": "sha256:cdacac11e0ca22a74336291ba525ebf3211e003f34ac097085d24151b130c048",
+  "project": "outside-timed-workers",
+  "outsideCrate": {
+    "package": "timed-workers-9b4b17e14a303a35",
+    "version": "1.0.0",
+    "artifact": "timed-workers-9b4b17e14a303a35/1.0.0/b8459278ee2aa623",
+    "original": {
+      "digest": "sha256:ce942133ccc4ec5f9f09d022b71dc5bd5dc65b3b823f2d7b1b7c271eabb2c84a",
+      "size": 234
+    },
+    "source": "sha256:562094bc56148c000020fb150506cf3c387b4c85e1fb2a1732984794c37b0ac1"
+  },
+  "compiledComponent": {
+    "formatVersion": 1,
+    "profile": "rust-standard-owned-thread-v1",
+    "sourceDigest": "sha256:dba0c7c3ae10cd9385d1860af2a8ddf16c1f723909d3af3621af955a6f69f0bb",
+    "originalCoreDigest": "sha256:ab8d14d2af5328dae3c0c04696085b4846d19252444066d077f62f8ed49f291c",
+    "derivedCoreDigest": "sha256:c2b072516682ef81df8206ef9fd4927a8dd3c8363ef162d31bb179178d4c14ad",
+    "normalComponentDigest": "sha256:89b1fb2d5e5bbebe9cbdab73be5ad5f68b65dd3fbbc6dfd261b4e3c8264149ae",
+    "componentDigest": "sha256:512f2d00b049656d89b3df5760fc1ac19538c9ace9bbb414c0e4e2d0727d11ce",
+    "authority": "none"
+  },
+  "signedInvocations": 11,
+  "retiredInvocations": 11,
+  "sharedTurnInterval": 64,
+  "results": [
+    {
+      "operation": "guard-progress",
+      "stockRust": "mutex=32, rwlock=32",
+      "signedResult": "mutex=32, rwlock=32",
+      "cpuFuel": 2171970,
+      "peakMemoryBytes": 5689162,
+      "physicalRetirementObserved": true,
+      "availableCellsAfter": 1
+    },
+    {
+      "operation": "try-lock",
+      "stockRust": "try-lock: owner released after 128 or more busy probes",
+      "signedResult": "try-lock: owner released after 128 or more busy probes",
+      "cpuFuel": 221260,
+      "peakMemoryBytes": 5689086,
+      "physicalRetirementObserved": true,
+      "availableCellsAfter": 1
+    },
+    {
+      "operation": "try-read",
+      "stockRust": "try-read: owner released after 128 or more busy probes",
+      "signedResult": "try-read: owner released after 128 or more busy probes",
+      "cpuFuel": 248379,
+      "peakMemoryBytes": 5689086,
+      "physicalRetirementObserved": true,
+      "availableCellsAfter": 1
+    },
+    {
+      "operation": "try-write",
+      "stockRust": "try-write: owner released after 128 or more busy probes",
+      "signedResult": "try-write: owner released after 128 or more busy probes",
+      "cpuFuel": 257794,
+      "peakMemoryBytes": 5689101,
+      "physicalRetirementObserved": true,
+      "availableCellsAfter": 1
+    }
+  ]
+}

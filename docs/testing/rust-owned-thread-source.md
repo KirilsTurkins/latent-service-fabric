@@ -27,12 +27,21 @@ retired their physical owners. A separate signed application used the same stand
 with two default HTTP worker pools, completed four requests to a real peer, and shut down cleanly.
 [Lock progress results](evidence/rust-standard-lock-guard-progress-2026-12-08.json)
 
+A failed public `Mutex::try_lock`, `RwLock::try_read` or `RwLock::try_write`
+now counts toward the same 64-operation turn. The checkpoint runs after the
+platform probe has returned. In each stock and signed workload, a worker
+repeated the ordinary nonblocking call while its sibling held a conflicting
+guard. The sibling resumed after at least 128 busy results, released the guard
+and let the worker acquire it. The standalone node retired all eleven
+invocations and returned its cell to service.
+[Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
+
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual
 encoded component. It derives the packaged async WIT from that component.
 Applications outside the verified ABI retain their ordinary linked core and a
-compatibility report. Pure computation that never releases a supported guard still requires a separate progress mechanism.
+compatibility report. Pure computation outside the supported synchronization operations still requires a separate progress mechanism.
 
 The outside project `neighbourhood-quantities` builds through the published
 `futures-executor` thread-pool API. Two default pools exchange 83 over a

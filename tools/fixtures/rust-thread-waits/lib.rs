@@ -131,3 +131,45 @@ pub fn guard_progress() -> String {
     });
     format!("mutex={}, rwlock={}", mutex.into_inner().unwrap(), shared.into_inner().unwrap())
 }
+
+/// Exercise one failed nonblocking std operation while another thread owns the lock.
+pub fn contended_probe(kind: &str) -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, RwLock, TryLockError, TryLockResult};
+
+    const REQUIRED_MISSES: usize = 128;
+
+    fn exercise<H, G>(held: H, probe: impl Fn() -> TryLockResult<G> + Sync) {
+        let misses = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let observer = scope.spawn(|| {
+                for _ in 0..1_000_000 {
+                    match probe() {
+                        Ok(_) => return,
+                        Err(TryLockError::WouldBlock) => { misses.fetch_add(1, Ordering::Release); }
+                        Err(TryLockError::Poisoned(_)) => panic!("unexpected poisoned probe"),
+                    }
+                }
+                panic!("try-lock did not allow its owner to resume");
+            });
+            let turn = Mutex::new(());
+            for _ in 0..1_000_000 {
+                if misses.load(Ordering::Acquire) >= REQUIRED_MISSES { break; }
+                drop(turn.lock().unwrap());
+            }
+            assert!(misses.load(Ordering::Acquire) >= REQUIRED_MISSES);
+            drop(held);
+            observer.join().unwrap();
+        });
+    }
+
+    let mutex = Mutex::new(());
+    let rwlock = RwLock::new(());
+    match kind {
+        "try-lock" => exercise(mutex.lock().unwrap(), || mutex.try_lock()),
+        "try-read" => exercise(rwlock.write().unwrap(), || rwlock.try_read()),
+        "try-write" => exercise(rwlock.read().unwrap(), || rwlock.try_write()),
+        _ => panic!("unknown contention workload"),
+    }
+    format!("{kind}: owner released after {REQUIRED_MISSES} or more busy probes")
+}

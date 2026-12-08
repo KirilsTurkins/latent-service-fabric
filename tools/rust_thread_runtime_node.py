@@ -150,7 +150,8 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
 
 
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
-               scoped_result: str | None = None, guard_progress: str | None = None, runtime_limits=None, programme=CASES):
+               scoped_result: str | None = None, guard_progress: str | None = None,
+               contended_probes: dict | None = None, runtime_limits=None, programme=CASES):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -175,6 +176,8 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                   for argument, activation, code, result in programme)
     if guard_progress is not None:
         cases += (('guard-progress', 'guard-release-sibling-progress', 0, guard_progress),)
+    if contended_probes:
+        cases += tuple((kind, kind + '-sibling-progress', 0, result) for kind, result in contended_probes.items())
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))

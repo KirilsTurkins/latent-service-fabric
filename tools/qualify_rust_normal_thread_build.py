@@ -43,6 +43,12 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
         progress = commands.run('native-guard-progress', binary, 'guard-progress').decode().strip()
         require(progress == 'mutex=32, rwlock=32', 'rust-guard-progress-reference-result')
         record['guardProgress'] = progress
+        probes = {}
+        for kind in ('try-lock', 'try-read', 'try-write'):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
+            probes[kind] = value
+        record['contendedProbes'] = probes
     return record
 
 
@@ -95,8 +101,9 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             stage = 'signed-node'
             scoped = native_reference.get('scopedWorkerResult') if native_reference else None
             node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped,
-                              guard_progress=native_reference.get('guardProgress') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (8 if scoped else 5),
+                              guard_progress=native_reference.get('guardProgress') if native_reference else None,
+                              contended_probes=native_reference.get('contendedProbes') if native_reference else None)
+            require(node['status'] == 'passed' and len(node['programme']) == (11 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,

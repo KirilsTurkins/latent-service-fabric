@@ -24,12 +24,22 @@ GUARDS = {
     'std/src/sync/poison/mutex.rs': ('MutexGuard', 'MappedMutexGuard'),
     'std/src/sync/poison/rwlock.rs': ('RwLockReadGuard', 'RwLockWriteGuard', 'MappedRwLockReadGuard', 'MappedRwLockWriteGuard'),
 }
+BUSY_PROBES = {
+    'std/src/sync/poison/mutex.rs': ('try_lock',),
+    'std/src/sync/poison/rwlock.rs': ('try_read', 'try_write'),
+}
 ORIGINALS.update({
     'std/src/sync/poison/mutex.rs': '5e45f2804aaee6b2dd24af91b471757cd15010058b03b39b4cbba90809e3fb8c',
     'std/src/sync/poison/rwlock.rs': 'fa19fbb8f0cd3c55f83f5f90d682821455170eccda1f3ef90088f02e04aaa81a',
 })
 GUARD_CHECKPOINT = ('        #[cfg(' + SELECTOR + ')]\n'
                     '        crate::sys::thread::lsf::runtime::after_guard_release();\n').encode()
+PROBE_ERROR = ("\n#[inline]\n"
+               "fn lsf_contended_probe<T>() -> TryLockError<T> {\n"
+               "    #[cfg(" + SELECTOR + ")]\n"
+               "    crate::sys::thread::lsf::runtime::after_contended_probe();\n"
+               "    TryLockError::WouldBlock\n"
+               "}\n").encode()
 SOURCES={
  'std/src/sys/thread_local/key/lsf.rs':'sdk/rust-standard-runtime/thread_tls.rs',
  'std/src/sys/thread/lsf.rs':'sdk/rust-standard-runtime/thread.rs',
@@ -108,7 +118,7 @@ def overlay(original,runtime,*,tls_reference,target=TARGET,rust=RUST,guard_progr
   raw=original[name]
   require(type(raw)is bytes and hashlib.sha256(raw).hexdigest()==wanted,'rust-thread-upstream-selector-preimage')
   if name in GUARDS:
-   selected[name]=guard_releases(raw, GUARDS[name]) if guard_progress else raw
+   selected[name]=guard_probes(guard_releases(raw, GUARDS[name]), BUSY_PROBES[name]) if guard_progress else raw
    continue
   if name==LIFECYCLE:
    selected[name]=packet_lifecycle(raw)
@@ -122,6 +132,21 @@ def overlay(original,runtime,*,tls_reference,target=TARGET,rust=RUST,guard_progr
   selected[name]=raw.replace(needle,branch,1)
  for target_path,source_path in SOURCES.items():selected[target_path]=runtime[source_path]
  return selected
+
+def guard_probes(raw, probes):
+    """Offer a turn after observing contention, before returning the original WouldBlock."""
+    busy = b'                Err(TryLockError::WouldBlock)'
+    for name in probes:
+        anchor = ('    pub fn ' + name + '(&self) -> TryLockResult<').encode()
+        require(raw.count(anchor) == 1, 'rust-thread-public-try-lock')
+        begin = raw.index(anchor)
+        end = raw.index(b'\n    }\n', begin)
+        body = raw[begin:end]
+        require(body.count(busy) == 1, 'rust-thread-original-would-block')
+        # Keep upstream source locations for unrelated panics and caller tracking.
+        raw = raw[:begin] + body.replace(busy, b'                Err(lsf_contended_probe())') + raw[end:]
+    return raw + PROBE_ERROR
+
 
 def guard_releases(raw, guards):
     """The public guard has finished poison handling, release and waiter handoff."""
