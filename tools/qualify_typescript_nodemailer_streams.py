@@ -61,8 +61,16 @@ def application(directory):
     project['world'] = 'examples:mime-encoders/service@1.0.0'
     project['limits']['outboundRequests'] = 0
     (app / 'capsule-project.json').write_text(json.dumps(project, indent=2) + '\n', encoding='utf-8')
+    capture_nodemailer(app)
+    return app
+
+
+def capture_nodemailer(app):
     edit(app, 'add', identity='nodemailer', version='10.6.3')
-    (app / 'package-lock.json').write_bytes(read_file(FIXTURE / 'application-native-lock.json'))
+    lock = read_json(FIXTURE / 'application-native-lock.json')
+    name = read_json(app / 'package.json')['name']
+    lock['name'] = lock['packages']['']['name'] = name
+    write_json(app / 'package-lock.json', lock)
     candidate = app / 'target/npm-review.json'
     candidate.parent.mkdir(exist_ok=True)
     acquired = resolve(app, candidate)
@@ -71,7 +79,6 @@ def application(directory):
             'mime-original-release-required')
     review(app, candidate, digest(read_file(candidate)))
     require(status(app)['status'] == 'verified', 'mime-reviewed-package-closure')
-    return app
 
 
 def reference(app, out):

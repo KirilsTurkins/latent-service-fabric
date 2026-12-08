@@ -11,6 +11,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools import guest_tls_socket_node as shared
+from tools.application_dependencies import prepare
+from tools.qualify_typescript_nodemailer_streams import capture_nodemailer
 from tools.phase2_operator_process import require
 from tools.run_oci_registry_tests import tls_certificates
 from tools.rust_capsule_node import call
@@ -20,8 +22,11 @@ from tools.typescript_guest import build, project
 FIXTURE = ROOT / 'tools/fixtures/typescript-standard-tls'
 
 
-def stock_node(node, work, pki, port):
-    # Node 24 executes the exact application TypeScript after erasing types.
+def stock_node(node, work, pki, port, app):
+    # Execute the same captured library and application source in stock Node.
+    closure = prepare(app, work, work, 'typescript')
+    require(closure is not None, 'typescript-tls-stock-mail-package')
+    work = work / 'dependencies/npm'
     program = work / 'exchange.mts'
     shutil.copyfile(FIXTURE / 'exchange.ts', program)
     launcher = work / 'reference.mjs'
@@ -41,9 +46,9 @@ def signed_case(client, target, i, mode, host, name, port, expected):
     return row, row.get('exitCode') == 0 and row.get('decoded') == [expected]
 
 
-def execute(artifact, native, node, pki, output):
+def execute(artifact, native, node, pki, output, app):
     return shared.execute(artifact, native, pki, output, language='typescript', reference_name='stockNode', hostname=False,
-        reference=lambda work, port: stock_node(node, work, pki, port), invoke=signed_case)
+        reference=lambda work, port: stock_node(node, work, pki, port, app), invoke=signed_case)
 
 
 def main():
@@ -70,6 +75,7 @@ def main():
                 work, args.prepare_with_bindgen, download, archive)
         tls_certificates(work, dns_names=(shared.HOST,))
         app = project.create(work / 'application', 'tcp-client', tls_ca=work / 'ca.der')
+        capture_nodemailer(app)
         shutil.copyfile(FIXTURE / 'world.wit', app / 'wit/world.wit')
         for name in ('main.ts', 'exchange.ts'):
             shutil.copyfile(FIXTURE / name, app / 'src' / name)
@@ -78,7 +84,7 @@ def main():
             runtime_engine=args.runtime_engine, runtime_engine_receipt=args.runtime_engine_receipt,
             runtime_splicer=args.runtime_splicer, runtime_splicer_receipt=args.runtime_splicer_receipt,
             guest_tls_tools=tls_tools)
-        execute(artifact, args.native, args.node, work, output / 'node')
+        execute(artifact, args.native, args.node, work, output / 'node', app)
 
 
 if __name__ == '__main__':

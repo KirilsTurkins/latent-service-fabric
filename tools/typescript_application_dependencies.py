@@ -243,6 +243,20 @@ def fetch_environment(owned: Path, registries: dict, *, project: Path | None = N
     return environment
 
 
+def npm_entrypoint(launcher: Path) -> Path:
+    if os.name == 'nt':
+        return launcher.parent / 'node_modules/npm/bin/npm-cli.js'
+    if launcher.is_symlink():
+        return launcher.resolve(strict=True)
+    # SDK extraction materializes the Node distribution's bin/npm symlink as a
+    # regular file. Its relative ../lib/cli.js import needs the original location.
+    packaged = launcher.parent.parent / 'lib/node_modules/npm/bin/npm-cli.js'
+    if packaged.is_file() and launcher.is_file() and launcher.stat().st_size == packaged.stat().st_size:
+        if launcher.stat().st_size <= 65536 and launcher.read_bytes() == packaged.read_bytes():
+            return packaged
+    return launcher.resolve(strict=True)
+
+
 def resolve(project: Path, candidate: Path, *, node: Path | None = None, npm: Path | None = None,
             selected: dict | None = None, registry_config: Path | None = None) -> dict:
     from tools.typescript_dependency_authoring import transaction
@@ -276,7 +290,7 @@ def _resolve(owner: Path, project: Path, private: Path, sdk, candidate: Path, *,
     node = regular_path(node or Path(shutil.which('node') or 'missing-node')).resolve(strict=True)
     if npm is None:
         located = Path(shutil.which('npm') or 'missing-npm')
-        npm = (located.parent / 'node_modules/npm/bin/npm-cli.js' if os.name == 'nt' else located.resolve(strict=True))
+        npm = npm_entrypoint(located)
     npm = regular_path(npm).resolve(strict=True)
     node_before, npm_before = file_identity(node, 'npm-node'), file_identity(npm, 'npm-cli')
     registry_bytes = None

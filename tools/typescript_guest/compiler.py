@@ -148,7 +148,8 @@ class Compiler:
             self.tools = staged
             self.recipe = isolated_workspace / "compiler-recipe"
             self.recipe.mkdir()
-            for name in ("node_path.mjs", "stream_builtin.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
+            for name in ("node_path.mjs", "url_builtin.mjs", "node_url.mjs", "node_querystring.mjs", "url_codec.mjs",
+                         "url_punycode.mjs", "stream_builtin.mjs", "stream_ticks.mjs", "byte_transforms.mjs", "stream-sources.json", "bundle.mjs", "componentize.mjs", "signed64.mjs", "resources.mjs", "source_splicer.mjs", "async_waiters.mjs", "import_cancellation.mjs", "borrow_probe.mjs", "fetch.mjs", "console.mjs", "activation_module.mjs", "entropy.mjs", "clock_app.mjs", "node_buffer.mjs", "buffer_builtin.mjs", "buffer_globals.mjs", "buffer_global_initializer.mjs", "node_net.mjs", "node_net_transport.mjs", "node_net_bindings.mjs", "net_builtin.mjs"):
                 (self.recipe / name).write_bytes(read_file(ROOT / "tools/typescript_guest" / name))
         modules = self.tools / "node_modules"
         self.jco = modules / "@bytecodealliance/jco/dist/jco.js"
@@ -408,7 +409,7 @@ class Compiler:
             console_configuration = console_profile.configuration({}, application_graph, application_world, standard)
             for directory in (generated, second):
                 (directory/'console-runtime-globals.d.ts').write_bytes(declaration)
-        from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile
+        from tools.typescript_guest import buffer_profile, net_profile, path_profile, stream_profile, url_profile
         buffer_declaration = read_file(ROOT/buffer_profile.DECLARATION)
         for directory in (generated, second):
             (directory/'buffer-runtime.d.ts').write_bytes(buffer_declaration)
@@ -419,6 +420,7 @@ class Compiler:
         if self.runtime_profile == runtime.IMPORT_PROFILE:
             stream_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
+        url_profile.declarations((generated, second), paths, ROOT)
         if guest_tls:
             tls_decl = read_file(ROOT / tls_profile.DECLARATION)
             if read_file(work / 'vendor/lsf' / tls_profile.DECLARATION) != tls_decl:
@@ -512,6 +514,7 @@ class Compiler:
         command.run("typecheck", self.node, self.tsc, "--project", work / "tsconfig.json")
         stream_profile.save(bundled, ROOT, work, output)
         path_profile.save(bundled, ROOT, work, output)
+        url_profile.save(bundled, ROOT, work, output)
         net_selection = net_profile.selected(bundled, net_profile.identities(ROOT))
         if net_selection is not None:
             if borrow_probe or read_file(work/'vendor/lsf'/net_profile.DECLARATION) != net_declaration:

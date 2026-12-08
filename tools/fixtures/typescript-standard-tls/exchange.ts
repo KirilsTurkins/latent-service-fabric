@@ -1,8 +1,27 @@
 import { connect as tlsConnect } from 'node:tls';
 import type { ConnectionOptions } from 'node:tls';
 import { Socket } from 'node:net';
+import {parse as parseMailUrl, resolve as resolveMailUrl} from 'nodemailer/lib/shared/url.js';
+import nodeUrl, {URL, URLSearchParams} from 'node:url';
+import querystring from 'querystring';
 
 export function exchange(mode: string, host: string, peer: string, port: number): Promise<string> {
+  // Use the published mail client's address parser to select the actual peer.
+  const link = parseMailUrl('smtp://' + host + ':' + port + '/?tls=' + encodeURIComponent(peer), true);
+  const target = new URL(resolveMailUrl('https://mail.example.test/config/', '../delivery?mode=' + mode));
+  const parsed = nodeUrl.parse('/delivery?tag=one&tag=two', true);
+  const query = querystring.parse(querystring.stringify({tag: ['one', 'two'], name: 'caf\u00e9'}));
+  const unicode = nodeUrl.domainToUnicode(nodeUrl.domainToASCII('b\u00fccher.example'));
+  const parameters = new URLSearchParams(target.search);
+  if (link.hostname !== host || Number(link.port) !== port || typeof link.query !== 'object' ||
+      link.query === null || link.query.tls !== peer ||
+      nodeUrl.urlToHttpOptions(target).path !== '/delivery?mode=' + mode || parameters.get('mode') !== mode ||
+      typeof parsed.query !== 'object' || parsed.query === null || !Array.isArray(parsed.query.tag) || parsed.query.tag.join(',') !== 'one,two' ||
+      !Array.isArray(query.tag) || query.tag.join(',') !== 'one,two' || query.name !== 'caf\u00e9' ||
+      unicode !== 'b\u00fccher.example') throw new Error('Mail client URL and query processing failed');
+  host = link.hostname;
+  port = Number(link.port);
+  peer = link.query.tls;
   return new Promise((resolve, reject) => {
     function handshake(options: ConnectionOptions) {
       const version = mode === 'direct' ? 'TLSv1.3' : 'TLSv1.2';
