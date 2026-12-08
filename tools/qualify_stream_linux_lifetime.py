@@ -25,6 +25,7 @@ def overlay(source):
             (MATERIALS / 'admission.h', 'include/net/lsf_stream_lineage_admission.h'),
             (SUITE / 'observer.h', 'include/net/lsf_stream_lifetime_kunit.h'),
             (SUITE / 'userspace-test.inc', 'net/core/lsf_stream_lifetime_userspace.inc'),
+            (SUITE / 'userspace-observation.h', 'net/core/userspace-observation.h'),
             (SUITE / 'lifetime.c', 'net/core/lsf_stream_lifetime_kunit.c')):
         destination = source / relative
         with original.open('rb') as src, destination.open('xb') as target:

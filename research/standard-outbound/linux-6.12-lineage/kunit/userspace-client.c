@@ -2,14 +2,45 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <grp.h>
+#include <errno.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
+#include "userspace-observation.h"
 #include <unistd.h>
 
 /* The boot image supplies the already-owned TCP descriptor before exec. */
-enum { issued_socket = 3 };
+enum { issued_socket = 3, observer_fd = 4 };
 
-int main(void)
+static int observe_retirement(void)
+{
+    struct lsf_socket_observation held, retired;
+    struct pollfd interest = { .fd = observer_fd, .events = POLLIN };
+
+    if (ioctl(observer_fd, LSF_SOCKET_OBSERVE, &held) || held.drained || held.live_allocations != 1 ||
+        held.charged_bytes != 8192 || !held.owner_generation || !held.socket_generation || held.reserved)
+        return 10;
+    if (poll(&interest, 1, 4000) != 1 || interest.revents != POLLIN)
+        return 11;
+    if (ioctl(observer_fd, LSF_SOCKET_OBSERVE, &retired) || retired.drained != 1 ||
+        retired.live_allocations || retired.charged_bytes || retired.reserved ||
+        retired.owner_generation != held.owner_generation || retired.socket_generation != held.socket_generation ||
+        retired.final_frees != held.final_frees + 1)
+        return 12;
+    return 0;
+}
+
+static int observe_stale(void)
+{
+    struct lsf_socket_observation value;
+    struct pollfd interest = { .fd = observer_fd, .events = POLLIN };
+
+    return ioctl(observer_fd, LSF_SOCKET_OBSERVE, &value) == -1 && errno == ESTALE &&
+           poll(&interest, 1, 0) == 1 && interest.revents == POLLERR ? 0 : 13;
+}
+
+int main(int argc, char **argv)
 {
     struct sockaddr_in local = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
     socklen_t address_size = sizeof(local);
@@ -23,6 +54,14 @@ int main(void)
         setresuid(65534, 65534, 65534) || getuid() != 65534 ||
         geteuid() != 65534 || getgid() != 65534 || getgroups(0, NULL) != 0)
         return 1;
+    if (argc != 2)
+        return 8;
+    if (!strcmp(argv[1], "wait"))
+        return observe_retirement();
+    if (!strcmp(argv[1], "stale"))
+        return observe_stale();
+    if (strcmp(argv[1], "exchange"))
+        return 9;
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener < 0 || bind(listener, (struct sockaddr *)&local, sizeof(local)) ||
         listen(listener, 1) || getsockname(listener, (struct sockaddr *)&local, &address_size))
