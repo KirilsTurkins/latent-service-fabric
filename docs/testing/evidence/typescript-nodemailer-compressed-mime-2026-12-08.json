@@ -1,0 +1,88 @@
+{
+  "stockNode": "24.22.3",
+  "package": "nodemailer@10.6.3",
+  "packageArchive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "dkimSource": "sha256:9c6329dd8ff0b4e6ab4bb473cc49971e4bfa9e52629d6238fbf8cbd2dc84e780",
+  "component": "sha256:2fe4a64a2739968b86b3b14556ca249637e8e96a7c78a84c1ab8cd99e00c3a2e",
+  "compression": {
+    "release": "pako@3.0.3",
+    "upstreamCommit": "d0101a9cf08e5260d962e47d1a095f530231e61d",
+    "integrity": "sha512-tmrebBBYI5FOw8QICGwJNqE8fotC8R+gwcxOvoFNv+GKehOI6Lc6YBolNcQNnC4v96l1wt7rh102ifD4kVeZAQ==",
+    "original": "sha256:45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d"
+  },
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:clock/wall@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "cases": [
+    {
+      "case": "zlib-formats",
+      "stockAndSigned": {
+        "gzip": "Meeting notes\r\n",
+        "wrapped": "Meeting notes\r\n",
+        "raw": "Meeting notes\r\n",
+        "auto": "Meeting notes\r\n",
+        "reopened": [
+          "Mail",
+          "Mail",
+          "Mail"
+        ]
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "compressed-dkim-members",
+      "stockAndSigned": {
+        "text": "Meeting notes\r\nAgenda items\r\n",
+        "hash": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM="
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "compressed-dkim-joined",
+      "stockAndSigned": {
+        "text": "Meeting notes\r\nAgenda items\r\n",
+        "hash": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM="
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "compressed-dkim-bytewise",
+      "stockAndSigned": {
+        "text": "Meeting notes\r\nAgenda items\r\n",
+        "hash": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM="
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "zlib-refusals",
+      "stockAndSigned": {
+        "crc": "Z_DATA_ERROR",
+        "adler": "Z_DATA_ERROR",
+        "truncated": "Z_BUF_ERROR",
+        "limited": "ERR_BUFFER_TOO_LARGE"
+      },
+      "outboundRequests": 0
+    },
+    {
+      "case": "fresh",
+      "stockAndSigned": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundRequests": 0
+    }
+  ],
+  "cleanShutdown": true
+}

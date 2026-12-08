@@ -10,6 +10,7 @@ import {posix} from 'path/posix';
 import DataStream from 'nodemailer/lib/smtp-connection/data-stream.js';
 import RelaxedBody from 'nodemailer/lib/dkim/relaxed-body.js';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -235,6 +236,53 @@ async function hashStream() {
   return {digest};
 }
 
+const firstMember = Buffer.from('1f8b08000000000002fff34d4d2dc9cc4b57c8cb2f492de6e5020002a046d90f000000', 'hex');
+const secondMember = Buffer.from('1f8b08000000000002ff734c4fcd4b4954c82c49cd2de6e50200839673b30e000000', 'hex');
+const wrapped = Buffer.from('789cf34d4d2dc9cc4b57c8cb2f492de6e502002d08052a', 'hex');
+const rawDeflate = Buffer.from('f34d4d2dc9cc4b57c8cb2f492de6e50200', 'hex');
+
+function compressionFormats() {
+  const part = new Uint8Array([0, 77, 97, 105, 108, 255]).subarray(1, 5);
+  const wrappedText = zlib.inflateSync(wrapped).toString();
+  return {gzip: zlib.gunzipSync(firstMember).toString(), wrapped: wrappedText,
+    raw: zlib.inflateRawSync(rawDeflate).toString(), auto: zlib.unzipSync(wrapped).toString(),
+    reopened: [zlib.gunzipSync(zlib.gzipSync(part)), zlib.inflateSync(zlib.deflateSync(part)),
+      zlib.inflateRawSync(zlib.deflateRawSync(part))].map(chunk => chunk.toString())};
+}
+
+async function compressedMail(layout: number) {
+  const decoder = zlib.createUnzip({chunkSize: 64, writableHighWaterMark: 1});
+  const canonical = new RelaxedBody({debug: true});
+  let text = '', hash = '';
+  canonical.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+  canonical.on('hash', (value: string) => { hash = value; });
+  const result = runPipeline(decoder, canonical);
+  const both = Buffer.concat([firstMember, secondMember]);
+  if (layout === 0) { decoder.write(firstMember); decoder.end(secondMember); }
+  else if (layout === 1) decoder.end(both);
+  else {
+    for (const byte of both) {
+      if (!decoder.write(Buffer.from([byte]))) await once(decoder, 'drain');
+    }
+    decoder.end();
+  }
+  await result;
+  return {text, hash};
+}
+
+function compressionErrors() {
+  const badCrc = Buffer.from(firstMember), badAdler = Buffer.from(wrapped);
+  badCrc[badCrc.length - 8] ^= 1;
+  badAdler[badAdler.length - 1] ^= 1;
+  function code(operation: () => unknown) {
+    try { operation(); return 'accepted'; }
+    catch (error) { return (error as {code: string}).code; }
+  }
+  return {crc: code(() => zlib.gunzipSync(badCrc)), adler: code(() => zlib.inflateSync(badAdler)),
+    truncated: code(() => zlib.gunzipSync(firstMember.subarray(0, firstMember.length - 2))),
+    limited: code(() => zlib.unzipSync(firstMember, {maxOutputLength: 4}))};
+}
+
 function entropyAvailability() {
   const empty = crypto.randomBytes(0).length;
   try { return {empty, status: crypto.randomBytes(8).length === 8 ? 'available' : 'invalid-length'}; }
@@ -243,6 +291,9 @@ function entropyAvailability() {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 20) return JSON.stringify(compressionFormats());
+    if (mode === 21) return JSON.stringify(await compressedMail(layout));
+    if (mode === 22) return JSON.stringify(compressionErrors());
     if (mode === 16) return JSON.stringify(await dkimBody(layout));
     if (mode === 17) return JSON.stringify(digestAlgorithms());
     if (mode === 18) return JSON.stringify(await hashStream());

@@ -52,7 +52,8 @@ CASES = (
     ('promise-end-false', 13, 0), ('promise-upstream-error', 14, 0), ('shared-observer-limit', 15, 0),
     ('dkim-body-split', 16, 0), ('dkim-body-joined', 16, 1), ('dkim-empty', 16, 2),
     ('hash-hmac-and-kdf', 17, 0), ('crypto-stream', 18, 0), ('random-without-capability', 19, 0),
-    ('fresh', 0, 0),
+    ('zlib-formats', 20, 0), ('compressed-dkim-members', 21, 0), ('compressed-dkim-joined', 21, 1),
+    ('compressed-dkim-bytewise', 21, 2), ('zlib-refusals', 22, 0), ('fresh', 0, 0),
 )
 
 
@@ -129,6 +130,14 @@ def reference(app, out):
     require(rows['promise-end-false'] == {'value': 'first second', 'open': True, 'ended': True}
             and rows['promise-upstream-error'] == {'message': 'mail bytes failed', 'closed': [True] * 3}
             and rows['shared-observer-limit'] == {'result': 'accepted'}, 'mime-stock-promise-lifecycle')
+    formats = rows['zlib-formats']
+    require(formats == {**dict.fromkeys(('gzip', 'wrapped', 'raw', 'auto'), 'Meeting notes\r\n'),
+                        'reopened': ['Mail'] * 3}, 'mime-stock-zlib-formats')
+    require(rows['compressed-dkim-members'] == rows['compressed-dkim-joined'] == rows['compressed-dkim-bytewise']
+            and rows['compressed-dkim-members']['text'] == 'Meeting notes\r\nAgenda items\r\n'
+            and rows['zlib-refusals'] == {'crc': 'Z_DATA_ERROR', 'adler': 'Z_DATA_ERROR',
+                                          'truncated': 'Z_BUF_ERROR', 'limited': 'ERR_BUFFER_TOO_LARGE'},
+            'mime-stock-compressed-messages')
     closure.check_unchanged()
     import base64
     import hashlib
