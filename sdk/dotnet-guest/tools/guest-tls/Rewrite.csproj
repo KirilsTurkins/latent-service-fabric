@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Rewrite.cs" />
+    <Compile Include="RewriteCertificate.cs" />
     <Reference Include="Mono.Cecil"><HintPath>$(LsfCecilPath)</HintPath></Reference>
   </ItemGroup>
 </Project>

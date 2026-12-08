@@ -396,9 +396,11 @@ class Compiler:
             self.generated_materials.extend((port["derived"],
                 file_identity(command.output / "noncrypto-entropy-port.json", "noncrypto-entropy-port")))
         if self.managed_entropy_port is not None:
-            entropy_receipt = self.managed_entropy_port.finish(project, command.output)
+            composed = (self.tls_port.crypto, self.tls_port.files[self.tls_port.crypto]) if self.tls_port else None
+            entropy_receipt = self.managed_entropy_port.finish(project, command.output, composed_framework=composed)
             self.compiler_patches.append({"name": entropy_receipt["patch"], "profile": entropy_receipt["profile"],
-                "original": entropy_receipt["frameworkInputs"][0], "selected": entropy_receipt["derived"],
+                "original": entropy_receipt["frameworkInputs"][0],
+                "selected": entropy_receipt.get("composedFramework", entropy_receipt["derived"]),
                 "selection": {key: entropy_receipt[key] for key in ("sourceCaptureDigest", "targetsDigest", "helper",
                     "replaced", "unchangedMethods", "nativeAotReferenceBinding", "namedAlgorithmFactorySupported")}})
             self.generated_materials.extend((entropy_receipt["helper"], entropy_receipt["derived"],

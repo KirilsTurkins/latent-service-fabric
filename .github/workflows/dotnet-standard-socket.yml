@@ -15,6 +15,8 @@ on:
       - 'tools/guest_tls_library.py'
       - 'tools/guest_tls_socket_node.py'
       - 'tools/qualify_dotnet_guest_tls.py'
+      - 'tools/qualify_dotnet_mailkit_tls.py'
+      - 'tools/fixtures/dotnet-mailkit-tls/**'
       - 'tools/fixtures/dotnet-standard-tls/**'
       - 'tools/toolchain-smoke/examples/dotnet_socket_runtime.rs'
       - 'tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs'
@@ -57,6 +59,8 @@ on:
       - 'tools/guest_tls_library.py'
       - 'tools/guest_tls_socket_node.py'
       - 'tools/qualify_dotnet_guest_tls.py'
+      - 'tools/qualify_dotnet_mailkit_tls.py'
+      - 'tools/fixtures/dotnet-mailkit-tls/**'
       - 'tools/fixtures/dotnet-standard-tls/**'
       - 'tools/toolchain-smoke/examples/dotnet_socket_runtime.rs'
       - 'tools/toolchain-smoke/examples/dotnet_managed_socket_runtime.rs'
@@ -165,17 +169,27 @@ jobs:
           python3 -B tools/qualify_dotnet_standard_socket.py
           --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools"
           --output "$RUNNER_TEMP/dotnet-standard-socket"
+      - name: Acquire the pinned MailKit packages for all three clients
+        run: |
+          python3 - <<'PY_PACKAGES'
+          import os
+          from pathlib import Path
+          from tools.qualify_dotnet_mailkit_host import acquire
+          packages = Path(os.environ['RUNNER_TEMP']) / 'mailkit-packages'
+          packages.mkdir()
+          acquire(packages, None)
+          PY_PACKAGES
       - name: Run released MailKit with the configured guest host name
         run: >-
-          python3 -B tools/qualify_dotnet_mailkit_host.py
+          python3 -B tools/qualify_dotnet_mailkit_host.py --packages "$RUNNER_TEMP/mailkit-packages"
           --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools"
           --output "$RUNNER_TEMP/dotnet-mailkit-host"
       - name: Run stock and signed CLR cancellation callbacks over the open TCP stream
         run: >-
-          python3 -B tools/qualify_dotnet_mailkit_host.py --managed
+          python3 -B tools/qualify_dotnet_mailkit_host.py --packages "$RUNNER_TEMP/mailkit-packages" --managed
           --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools"
           --output "$RUNNER_TEMP/dotnet-managed-socket"
-      - name: Run stock and signed SslStream over TLS and STARTTLS
+      - name: Run stock .NET and signed MailKit over direct TLS and STARTTLS
         shell: bash
         run: |
           set -euo pipefail
@@ -183,6 +197,9 @@ jobs:
           curl --fail --location --retry 2 --max-time 120 \
             https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o "$archive"
           python3 -B tools/qualify_dotnet_guest_tls.py --output "$RUNNER_TEMP/dotnet-guest-tls" \
+            --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools" \
+            --dotnet "$(command -v dotnet)" --guest-tls-source "$archive"
+          python3 -B tools/qualify_dotnet_mailkit_tls.py --packages "$RUNNER_TEMP/mailkit-packages" --output "$RUNNER_TEMP/dotnet-mailkit-tls" \
             --native "$RUNNER_TEMP/dotnet-socket-native" --tools "$RUNNER_TEMP/dotnet-socket-tools" \
             --dotnet "$(command -v dotnet)" --guest-tls-source "$archive"
       - name: Retain the component identity, compiler selection and signed outcomes
@@ -207,6 +224,9 @@ jobs:
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/*-framework.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/BUILD-*.json
             ${{ runner.temp }}/dotnet-mailkit-host/authoring/application-dependencies.json
+            ${{ runner.temp }}/dotnet-mailkit-tls/node/result.json
+            ${{ runner.temp }}/dotnet-mailkit-tls/verified-nuget.json
+            ${{ runner.temp }}/dotnet-mailkit-tls/authoring/standard-tls-framework.json
             ${{ runner.temp }}/dotnet-guest-tls/node/result.json
             ${{ runner.temp }}/dotnet-guest-tls/authoring/standard-tls-framework.json
             ${{ runner.temp }}/dotnet-managed-socket/qualification.json

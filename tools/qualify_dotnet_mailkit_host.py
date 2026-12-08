@@ -109,9 +109,13 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
                  '-p:RestoreConfigFile=' + str(stock / 'NuGet.Config'), '-p:RestorePackagesPath=' + str(work / 'packages'),
                  '-nodeReuse:false')
     compiler.check_unchanged()
+    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output)
+    return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
+
+
+def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None):
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
-    candidate = work / 'mailkit-candidate.json'
-    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=compiler.dotnet, tools=tools, policy={'sources': [
+    lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=dotnet, tools=tools, policy={'sources': [
         {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
     require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
@@ -120,7 +124,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
     if resolution_output is not None:
         write_json(resolution_output, candidate_cost(candidate, elapsed))
-    return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
+    return captured
 
 
 def exchange(listener):

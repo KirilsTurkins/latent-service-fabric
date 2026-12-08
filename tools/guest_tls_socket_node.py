@@ -60,13 +60,14 @@ def peer(pki):
             worker.join(5)
 
 
-def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST):
+def execute(artifact, native, pki, output, *, language, reference_name, reference, invoke, hostname, connect_host=HOST,
+            cases=CASES, peer_factory=peer):
     output = fresh(output)
     component = sockets.identity(artifact / 'component.wasm')
     cli, binary, signer = (native / name for name in ('latent', 'latentd', 'capsule_authoring'))
     with tempfile.TemporaryDirectory(prefix='lsf-signed-tls-') as name, owned_cancellation() as cancel, ExitStack() as owners:
         work = Path(name)
-        port, exchanges = owners.enter_context(peer(pki))
+        port, exchanges = owners.enter_context(peer_factory(pki))
         stock = reference(work, port)
         signed = work / 'signed'
         subprocess.run([signer, 'demo-sign-neutral-resources', signed, artifact], check=True,
@@ -112,7 +113,7 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         grant = sockets.operator('grant', grant_args)
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         rows = []
-        for i, (mode, name, expected) in enumerate(CASES):
+        for i, (mode, name, expected) in enumerate(cases):
             row, passed = invoke(client, target, i, mode, host, name, port, expected)
             write_json(output / ('case-' + str(i) + '.json'), row)
             require(passed, 'guest-tls-' + mode + '-' + str(i))

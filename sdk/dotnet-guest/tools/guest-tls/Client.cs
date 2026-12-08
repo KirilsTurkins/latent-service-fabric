@@ -20,6 +20,8 @@ public sealed unsafe class Client
     private bool Closed => Volatile.Read(ref disposed) != 0;
     private string target = string.Empty;
     private X509Certificate2? peer;
+    private SslProtocols protocol;
+    private TlsCipherSuite cipher;
 
     public Client(object sender, Stream wire, bool leaveOpen, RemoteCertificateValidationCallback? validation,
                   LocalCertificateSelectionCallback? selection, EncryptionPolicy policy)
@@ -52,10 +54,17 @@ public sealed unsafe class Client
     public int ReadTimeout { get => wire.ReadTimeout; set => wire.ReadTimeout = value; }
     public int WriteTimeout { get => wire.WriteTimeout; set => wire.WriteTimeout = value; }
     public string TargetHostName => target;
-    public SslProtocols SslProtocol { get { Ready(); return Native.Version(session) switch { 0x0303 => SslProtocols.Tls12, 0x0304 => SslProtocols.Tls13, _ => throw new AuthenticationException("Unknown TLS version.") }; } }
-    public TlsCipherSuite NegotiatedCipherSuite { get { Ready(); return (TlsCipherSuite)Native.Cipher(session); } }
+    public SslProtocols SslProtocol { get { Ready(); return protocol; } }
+    public TlsCipherSuite NegotiatedCipherSuite { get { Ready(); return cipher; } }
     public X509Certificate? LocalCertificate { get { Ready(); return null; } }
-    public X509Certificate? RemoteCertificate { get { Ready(); return PeerCertificate(); } }
+    public X509Certificate? RemoteCertificate
+    {
+        get {
+            Enter();
+            try { Ready(); return PeerCertificate(); }
+            finally { Exit(); }
+        }
+    }
 
     private X509Certificate2 PeerCertificate()
     {
@@ -86,6 +95,7 @@ public sealed unsafe class Client
         authenticated = false;
         if (handle != 0) Native.Free(handle);
         incoming = outgoing = null;
+        peer = null;
     }
 
     public void AuthenticateAsClient(string targetHost) =>
@@ -131,6 +141,12 @@ public sealed unsafe class Client
             if (session == 0) throw new AuthenticationException("Unable to initialize the TLS client.");
             try {
                 Pump(Native.Action.Handshake, Span<byte>.Empty);
+                protocol = Native.Version(session) switch {
+                    0x0303 => SslProtocols.Tls12,
+                    0x0304 => SslProtocols.Tls13,
+                    _ => throw new AuthenticationException("Unknown TLS version.")
+                };
+                cipher = (TlsCipherSuite)Native.Cipher(session);
                 if (validation != null && !validation(sender, PeerCertificate(), null, SslPolicyErrors.None))
                     throw new AuthenticationException("The certificate validation callback rejected the peer.");
                 authenticated = true;

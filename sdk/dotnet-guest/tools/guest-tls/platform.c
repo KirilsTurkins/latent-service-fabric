@@ -2,6 +2,8 @@
 #include "client.h"
 #include "ca.h"
 #include <mbedtls/entropy.h>
+#include <mbedtls/x509_crt.h>
+#include <psa/crypto.h>
 #include <mbedtls/platform_time.h>
 #include <stdint.h>
 #include <time.h>
@@ -42,4 +44,56 @@ lsf_tls_client *lsf_dotnet_tls_open(const unsigned char *name, size_t length, un
         return NULL;
     }
     return client;
+}
+
+struct lsf_certificate_info {
+    int32_t version, serial_offset, serial_size;
+    int32_t not_before[6], not_after[6];
+};
+
+static void calendar(int32_t values[6], const mbedtls_x509_time *source) {
+    values[0] = source->year;
+    values[1] = source->mon;
+    values[2] = source->day;
+    values[3] = source->hour;
+    values[4] = source->min;
+    values[5] = source->sec;
+}
+
+/* Return offsets into the caller's validated DER. The parser borrows the
+ * input for this call and releases all of its native storage before return. */
+int lsf_dotnet_x509_parse(const unsigned char *der, size_t length, struct lsf_certificate_info *info) {
+    if (!der || !info || !length || length > 65536) return 0;
+    mbedtls_x509_crt cert;
+    mbedtls_x509_crt_init(&cert);
+    int ok = mbedtls_x509_crt_parse_der_nocopy(&cert, der, length) == 0 &&
+             cert.raw.p == der && cert.raw.len == length && cert.serial.len > 0;
+    if (ok) {
+        size_t offset = (size_t)(cert.serial.p - der);
+        ok = offset <= length && cert.serial.len <= length - offset;
+        if (ok) {
+            info->version = cert.version;
+            info->serial_offset = (int32_t)offset;
+            info->serial_size = (int32_t)cert.serial.len;
+            calendar(info->not_before, &cert.valid_from);
+            calendar(info->not_after, &cert.valid_to);
+        }
+    }
+    mbedtls_x509_crt_free(&cert);
+    return ok;
+}
+
+int lsf_dotnet_x509_fingerprint(const unsigned char *der, size_t length, unsigned bits,
+                                unsigned char *result, size_t capacity) {
+    if (!der || !length || length > 65536 || !result) return 0;
+    psa_algorithm_t algorithm;
+    switch (bits) {
+    case 256: algorithm = PSA_ALG_SHA_256; break;
+    case 384: algorithm = PSA_ALG_SHA_384; break;
+    default: return 0;
+    }
+    size_t written = 0;
+    return capacity == bits / 8 && psa_crypto_init() == PSA_SUCCESS &&
+           psa_hash_compute(algorithm, der, length, result, capacity, &written) == PSA_SUCCESS &&
+           written == capacity;
 }

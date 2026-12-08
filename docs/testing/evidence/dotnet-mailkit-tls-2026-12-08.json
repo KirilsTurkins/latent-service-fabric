@@ -1,0 +1,67 @@
+{
+  "component": "sha256:e99ea0fa3617386b2335e99883d4563813fa85314e651e28232f8431820c76ac",
+  "stockMailKit": [
+    "accepted queued sdk-1",
+    "accepted queued sdk-1",
+    "TLS peer rejected"
+  ],
+  "signedComponent": [
+    "accepted queued sdk-1",
+    "accepted queued sdk-1",
+    "TLS peer rejected"
+  ],
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "packages": {
+    "mailkit": {
+      "digest": "sha256:1807e35af3a3ebe25e28a26c67303fb8d381d8fc9e2c5e9c3eef67db45f1cf99",
+      "size": 6551006
+    },
+    "mimekit.core": {
+      "digest": "sha256:cdb6cb8d07b3f08fc229133eff3159d48489a9320faf28d01ab05c75294cfc28",
+      "size": 8637112
+    }
+  },
+  "tls": {
+    "release": "mbedtls-3.6.8",
+    "archive": "sha256:bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+    "engineDigest": "sha256:58b96fb54f3eae970829d990b07976a0080746d3a0221ef4ff35b2e3022f76c2",
+    "trustAnchorDigest": "sha256:5472e14de3ad14b44ad7ad4186d4038fe4f139e5e1d22b111dfdefc7ad576210",
+    "nativeObject": "sha256:b4b55654c41488e96f14b9b9f635dec997ad275b9486393d90c224d167b79d63",
+    "derivedFramework": "sha256:41ad69189d0f5c8ea6fe2b5e0bf10de9de293f2436b05d6b29c69bfd6819ece4",
+    "publicCertificate": {
+      "original": "sha256:7264a768f8e344533902eb61582fef1f737699bd5f11305b7f752193c809b8b4",
+      "composedFrom": "sha256:0e876616590dcce7d78456c55414768e0514f8fbab561608ff8b975117cf00f7",
+      "derived": "sha256:8376831a232d0034b09403d5e744cf8237a2abc2060e17d6aeb5079019c17cc5"
+    }
+  },
+  "cases": [
+    {
+      "mode": "direct-tls13",
+      "result": "accepted queued sdk-1",
+      "outboundRequests": 1,
+      "cpuFuel": 143036714,
+      "peakMemoryBytes": 62644730
+    },
+    {
+      "mode": "smtp-starttls12",
+      "result": "accepted queued sdk-1",
+      "outboundRequests": 1,
+      "cpuFuel": 141057709,
+      "peakMemoryBytes": 60125594
+    },
+    {
+      "mode": "wrong-peer-name",
+      "result": "TLS peer rejected",
+      "outboundRequests": 1,
+      "cpuFuel": 66858643,
+      "peakMemoryBytes": 62644722
+    }
+  ],
+  "acceptedMessagesPerRuntime": 2,
+  "authenticatedVersionsPerRuntime": [
+    "TLSv1.3",
+    "TLSv1.2"
+  ],
+  "smtpApplicationBytesAfterRejectedUpgrade": 0,
+  "cleanNodeShutdown": true
+}
