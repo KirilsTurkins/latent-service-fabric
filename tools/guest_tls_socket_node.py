@@ -12,11 +12,12 @@ import time
 from tools import qualify_java_standard_socket as sockets, resource_tenant_node as tenants
 from tools.build_process_signals import owned_cancellation
 from tools.java_checkpoint_gc_fixture import ACTIVATION, CLOCKS
+from tools.installed_smtp_rotation import original_stream_operations
 from tools.java_http_release_preparation import prepare
 from tools.java_resource_runtime_node import OPERATIONS, _grant
 from tools.phase2_operator_process import read_json, require, stopped_record, write_json
 from tools.phase2_operator_scenario import connect, stop
-from tools.rust_capsule_node import AuditPageRecordingClient, delete_all, deploy
+from tools.rust_capsule_node import AuditPageRecordingClient, TenantJournalReader, delete_all, deploy
 from tools.rust_capsule_project import fresh
 
 HOST = 'mail.capsule.test'
@@ -114,12 +115,22 @@ def execute(artifact, native, pki, output, *, language, reference_name, referenc
         target = deploy(client, manifest, publication, grants=[*target['grants'], grant], generation=str(target['generation']))
         rows = []
         for i, (mode, name, expected) in enumerate(cases):
+            start = time.time_ns() // 1_000_000
             row, passed = invoke(client, target, i, mode, host, name, port, expected)
             write_json(output / ('case-' + str(i) + '.json'), row)
+            if not passed:
+                journal = original_stream_operations(TenantJournalReader(client, work / 'journal', 4096),
+                    row['activation'], start, time.time_ns() // 1_000_000 + 1,
+                    operations=sockets.stream.NAMED_OPERATIONS, page_size=128, record_limit=4096)
+                write_json(output / ('case-' + str(i) + '-journal.json'), journal)
             require(passed, 'guest-tls-' + mode + '-' + str(i))
+            # Each independent exchange starts with the previous activation and
+            # its durable stream outcomes retired, including a failed handshake.
+            if language == 'typescript':
+                sockets.audit_cleanup_ready(client)
+            tenants.provider_idle(client, target)
             rows.append(expected)
         require(exchanges == ['TLSv1.3', 'TLSv1.2'] * 2, 'guest-tls-authenticated-application-records')
-        tenants.provider_idle(client, target)
         delete_all(client, [target['name']])
         stop(client, node)
         require(stopped_record(node)['record']['clean'], 'guest-tls-node-shutdown')
