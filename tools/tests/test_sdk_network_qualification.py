@@ -76,6 +76,42 @@ class NetworkQualificationTests(unittest.TestCase):
                 qualification.inspect_run(run, commit)
         self.assertEqual(read.call_count, 3)
 
+    def test_tls_reports_require_the_stock_and_signed_certificate_refusal(self):
+        from tools import sdk_network_tls
+        path = 'tls/node/result.json'
+        accepted = ['TLSv1.3:pong', 'TLSv1.2:pong', 'TLS peer rejected']
+        for last in ('TLS peer rejected', 'TLSv1.3:pong'):
+            with self.subTest(last=last), io.BytesIO() as data:
+                with zipfile.ZipFile(data, 'w') as archive:
+                    archive.writestr(path, json.dumps({'component': 'sha256:' + 'a' * 64, 'stockNode': accepted,
+                                                       'signedComponent': [*accepted[:2], last]}))
+                with zipfile.ZipFile(data) as archive:
+                    reports = qualification.Reports(archive)
+                    if last == accepted[-1]:
+                        client, = sdk_network_tls.observations('typescript', reports)
+                        self.assertEqual(client['exchanges'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']})
+                        self.assertEqual(client['verifiedRefusals'], ['wrong-hostname'])
+                        self.assertIn(path, reports.read_digests)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'stock and signed TLS'):
+                            sdk_network_tls.observations('typescript', reports)
+
+    def test_java_reports_keep_the_original_paths_in_both_upload_layouts(self):
+        for prefixes in ([''], ['java-standard-socket/'], ['', 'java-standard-socket/']):
+            with self.subTest(prefixes=prefixes), io.BytesIO() as data:
+                with zipfile.ZipFile(data, 'w') as archive:
+                    for prefix in prefixes:
+                        archive.writestr(prefix + 'node/mail/result.json', '{}')
+                with zipfile.ZipFile(data) as archive:
+                    reports = qualification.Reports(archive)
+                    if len(prefixes) == 2:
+                        with self.assertRaisesRegex(ValueError, 'ambiguous programme root'):
+                            reports.read_programme('java-standard-socket', 'node/mail/result.json')
+                    else:
+                        read = reports.read_programme('java-standard-socket', 'node/mail/result.json')
+                        self.assertEqual(read('node/mail/result.json'), {})
+                        self.assertEqual(list(reports.read_digests), [prefixes[0] + 'node/mail/result.json'])
+
     def test_duplicate_members_and_incomplete_inventories_are_rejected(self):
         buffer = io.BytesIO()
         with warnings.catch_warnings(), zipfile.ZipFile(buffer, 'w') as archive:
