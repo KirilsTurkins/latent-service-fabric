@@ -1,5 +1,14 @@
 # Ordinary managed tasks without HTTP authority
 
+In the managed TCP profile, each queued worker gets its own original
+`ThreadLocal<T>` values and finalization state. The storage is allocated on
+first use and follows the worker through CLR cleanup. Running a captured
+`ExecutionContext` inside another worker preserves that worker's thread-local
+values. Inline tasks keep the current worker's storage. Stock .NET and the
+signed NativeAOT component exercised nested workers, collection, tracked
+values, retry after a value factory threw, and disposal.
+[Signed ThreadLocal results](../testing/evidence/dotnet-logical-threadlocal-2026-12-08.json)
+
 In the managed TCP profile, a public `SpinWait.SpinUntil` can hand execution
 to a queued sibling after the caller's predicate returns false. The sibling
 runs with its captured execution context and can wait for work it queues
@@ -307,8 +316,7 @@ relabel this historical CLR reference or its v1 candidate.
 
 [#746](https://github.com/KirilsTurkins/latent-service-fabric/issues/746) remains
 open. This finite queue/join programme does not establish compiler-safe CPU
-preemption without yields, general Thread behavior, logical
-ThreadLocal isolation, complete periodic/reset/disposal races, accepted background
+preemption without yields, general Thread behavior, complete periodic/reset/disposal races, accepted background
 work after root return, cross-tenant late-wake fences, or complete queue/GC/stack
 admission and exhaustion costs. Standard sockets/DNS/TLS retain their separate
 authority and qualification gates. No full CLR, multicore or transactional

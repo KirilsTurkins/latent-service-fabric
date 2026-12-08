@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-08",
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "component": "sha256:4eceaf07a037cafb9438a8617fb111a86efbe00d17bff923cb02c973d46a902a",
+  "componentBytes": 8153433,
+  "privateCoreLib": {
+    "original": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+    "derived": "sha256:9afe995f1664a02accda6213d14a00183db75d7db5bced99bc9426f3ccc32ac0",
+    "patch": "latent.dotnet.managed-accepted-work.v19"
+  },
+  "qualifiedInvocations": 17,
+  "stock": {
+    "threadlocal-nested": "independent root and nested thread-local values",
+    "threadlocal-factory": "thread-local factory retried and disposal preserved"
+  },
+  "signed": [
+    {
+      "case": "threadlocal-nested",
+      "value": [
+        {
+          "ok": "independent root and nested thread-local values"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52522794,
+      "peakGuestBytes": 62775854,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.09122125400000414
+      }
+    },
+    {
+      "case": "threadlocal-factory",
+      "value": [
+        {
+          "ok": "thread-local factory retried and disposal preserved"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52287408,
+      "peakGuestBytes": 62775862,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.08109631399997852
+      }
+    }
+  ],
+  "cleanShutdown": true
+}

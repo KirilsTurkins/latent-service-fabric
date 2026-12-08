@@ -435,32 +435,49 @@ internal sealed class ManagedWorkHooks
             && originalStart.Offset < trackedCall.Offset && trackedCall.Offset < directCall.Offset);
         var previous = new VariableDefinition(module.TypeSystem.Object);
         var ticket = new VariableDefinition(module.TypeSystem.Object);
-        dispatch.Body.InitLocals = true; dispatch.Body.Variables.Add(previous); dispatch.Body.Variables.Add(ticket);
+        var returned = new VariableDefinition(module.TypeSystem.Boolean);
+        dispatch.Body.InitLocals = true;
+        dispatch.Body.Variables.Add(previous); dispatch.Body.Variables.Add(ticket); dispatch.Body.Variables.Add(returned);
         var il = dispatch.Body.GetILProcessor();
         // The exact ticket lives in this Dispatch invocation, including nested
         // invocations. Enter/Exit surround both original execution branches.
-        Before(dispatch, originalStart, Instruction.Create(OpCodes.Ldloc, dispatch.Body.Variables[2]),
-            Instruction.Create(OpCodes.Call, Hook("BeginDispatch")), Instruction.Create(OpCodes.Stloc, ticket),
+        Before(dispatch, originalStart, Instruction.Create(OpCodes.Ldc_I4_0), Instruction.Create(OpCodes.Stloc, returned),
+            Instruction.Create(OpCodes.Ldloc, dispatch.Body.Variables[2]), Instruction.Create(OpCodes.Call, Hook("BeginDispatch")), Instruction.Create(OpCodes.Stloc, ticket),
             Instruction.Create(OpCodes.Ldloc, dispatch.Body.Variables[2]), Instruction.Create(OpCodes.Ldloc, ticket),
             Instruction.Create(OpCodes.Call, Hook("EnterDispatch")), Instruction.Create(OpCodes.Stloc, previous));
         trackedCall.Next.OpCode = OpCodes.Leave; trackedCall.Next.Operand = resume;
+        foreach (var call in new[] { trackedCall, directCall })
+        {
+            var success = Instruction.Create(OpCodes.Ldc_I4_1);
+            il.InsertAfter(call, success);
+            il.InsertAfter(success, Instruction.Create(OpCodes.Stloc, returned));
+        }
         var cleanup = Instruction.Create(OpCodes.Ldloc, ticket);
         il.InsertBefore(resume, Instruction.Create(OpCodes.Leave, resume));
         il.InsertBefore(resume, cleanup);
-        il.InsertBefore(resume, Instruction.Create(OpCodes.Call, Hook("ResetStarting")));
         il.InsertBefore(resume, Instruction.Create(OpCodes.Ldloc, previous));
-        il.InsertBefore(resume, Instruction.Create(OpCodes.Call, Hook("Exit")));
-        il.InsertBefore(resume, Instruction.Create(OpCodes.Ldloc, ticket));
-        il.InsertBefore(resume, Instruction.Create(OpCodes.Call, Hook("ResetReady")));
+        il.InsertBefore(resume, Instruction.Create(OpCodes.Ldloc, returned));
+        il.InsertBefore(resume, Instruction.Create(OpCodes.Call, Hook("EndWorkerDispatch")));
         il.InsertBefore(resume, Instruction.Create(OpCodes.Endfinally));
         dispatch.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Finally) {
             TryStart = originalStart, TryEnd = cleanup, HandlerStart = cleanup, HandlerEnd = resume,
         });
         // Reset can run user AsyncLocal notifications. Any exception before
         // this point retains the original ticket and owner without retry.
-        Before(dispatch, threadReset.Next, Instruction.Create(OpCodes.Ldloc, ticket),
+        var afterReset = threadReset.Next;
+        Before(dispatch, afterReset, Instruction.Create(OpCodes.Ldloc, ticket),
             Instruction.Create(OpCodes.Call, Hook("ResetFinished")), Instruction.Create(OpCodes.Ldloc, ticket),
             Instruction.Create(OpCodes.Call, Hook("DispatchReturned")));
+        // Original AsyncLocal reset notifications still execute on this worker.
+        // Restore the caller even if the CLR reset or acknowledgement throws.
+        var restoreWorker = Instruction.Create(OpCodes.Ldloc, ticket);
+        il.InsertBefore(afterReset, Instruction.Create(OpCodes.Leave, afterReset));
+        il.InsertBefore(afterReset, restoreWorker);
+        il.InsertBefore(afterReset, Instruction.Create(OpCodes.Call, Hook("RestoreWorker")));
+        il.InsertBefore(afterReset, Instruction.Create(OpCodes.Endfinally));
+        dispatch.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Finally) {
+            TryStart = resume, TryEnd = restoreWorker, HandlerStart = restoreWorker, HandlerEnd = afterReset,
+        });
         changed.Add(dispatch);
     }
 
@@ -742,6 +759,40 @@ internal sealed class ManagedWorkHooks
         changed.Add(callback);
     }
 
+    private void ThreadLocalSlots()
+    {
+        var local = Type("System.Threading.ThreadLocal`1");
+        var fields = local.Fields.Where(field => field.CustomAttributes.Any(attribute =>
+            attribute.AttributeType.FullName == "System.ThreadStaticAttribute")).ToArray();
+        Need(fields.Length == 2 && fields.Any(field => field.Name == "ts_slotArray") &&
+             fields.Any(field => field.Name == "ts_finalizationHelper"));
+        int reads = 0, writes = 0;
+        foreach (var method in local.Methods.Where(candidate => candidate.HasBody))
+        {
+            var il = method.Body.GetILProcessor();
+            foreach (var site in method.Body.Instructions.ToArray())
+            {
+                if (site.Operand is not FieldReference field || field.DeclaringType.GetElementType() != local ||
+                    !fields.Any(definition => definition.Name == field.Name)) continue;
+                Need(site.OpCode == OpCodes.Ldsfld || site.OpCode == OpCodes.Stsfld);
+                bool write = site.OpCode == OpCodes.Stsfld;
+                if (write) ++writes; else ++reads;
+                // Keep the original generic field reference and GC type. A
+                // worker write returns the physical thread's unchanged value.
+                site.OpCode = OpCodes.Ldsfld;
+                var cursor = site;
+                void Emit(Instruction next) { il.InsertAfter(cursor, next); cursor = next; }
+                Emit(Instruction.Create(OpCodes.Ldtoken, field.DeclaringType));
+                Emit(Instruction.Create(field.Name == "ts_slotArray" ? OpCodes.Ldc_I4_2 : OpCodes.Ldc_I4_3));
+                Emit(Instruction.Create(OpCodes.Call, Hook(write ? "WriteThreadLocal" : "ReadThreadLocal")));
+                Emit(Instruction.Create(OpCodes.Castclass, field.FieldType));
+                if (write) Emit(Instruction.Create(OpCodes.Stsfld, field));
+                changed.Add(method);
+            }
+        }
+        Need(reads == 5 && writes == 3);
+    }
+
     private void SpinUntilHook()
     {
         var spin = Type("System.Threading.SpinWait");
@@ -828,7 +879,7 @@ internal sealed class ManagedWorkHooks
 
     internal (MethodDefinition[] Changed, MethodDefinition[] Added) Install(IReadOnlyDictionary<string, string> originalBodies)
     {
-        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings(); SpinUntilHook();
+        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings(); SpinUntilHook(); ThreadLocalSlots();
         foreach (var method in changed) Widen(method);
         return (changed.ToArray(), added.ToArray());
     }
