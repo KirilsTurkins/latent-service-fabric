@@ -16,7 +16,7 @@ from tools.rust_capsule_project import (ROOT, checked_path, digest, fresh, inven
     read_file, read_json, snapshot, write_json)
 from tools.typescript_guest.compiler import Compiler
 from tools.typescript_guest.project import validate
-from tools.typescript_guest import buffer_profile, crypto_profile, net_profile, path_profile, stream_profile, standard_global_types, url_profile, zlib_profile, runtime_profile as runtime
+from tools.typescript_guest import buffer_profile, crypto_profile, fs_profile, net_profile, path_profile, stream_profile, standard_global_types, url_profile, zlib_profile, runtime_profile as runtime
 from tools.application_dependencies import prepare
 from tools.typescript_application_dependencies import source_snapshot, bundle_configuration
 
@@ -69,7 +69,7 @@ RECIPE += ('tools/typescript_guest/node_buffer.mjs', 'tools/typescript_guest/buf
            'tools/typescript_guest/buffer_profile.py', 'sdk/typescript-guest/runtime/buffer.d.ts')
 RECIPE += ('tools/typescript_guest/standard_global_types.py',)
 RECIPE += tuple(buffer_profile.GLOBAL_RECIPE.values())
-RECIPE += net_profile.RECIPE + stream_profile.RECIPE + path_profile.RECIPE + url_profile.RECIPE + crypto_profile.RECIPE + zlib_profile.RECIPE
+RECIPE += net_profile.RECIPE + stream_profile.RECIPE + path_profile.RECIPE + url_profile.RECIPE + crypto_profile.RECIPE + zlib_profile.RECIPE + fs_profile.RECIPE
 
 
 def runtime_package_sources(original: dict[str, bytes], selected: dict,
@@ -123,6 +123,7 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                                                          exclude_when_captured=('node_modules',))
         files = observed.files
         project, lock, pins = validate(files)
+        selected_resources = guest_resources.select(files)
         source_inputs = inventory(files)
         guest_tls = None
         extra_recipe = ()
@@ -200,7 +201,8 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 write_json(output / "compiler-containment.json", compiler.isolation.receipt)
             stage = "compile"
             component_path, generated = compiler.compile(work, project["world"], temporary / "compiled",
-                application_modules=application_modules, **({'guest_tls': guest_tls} if guest_tls else {}))
+                application_modules=application_modules, **({'guest_tls': guest_tls} if guest_tls else {}),
+                **({'packaged_files': selected_resources} if selected_resources is not None and runtime_profile == runtime.IMPORT_PROFILE else {}))
             package_project = project
             package_sources = files
             runtime_assets = ()
@@ -271,11 +273,14 @@ def build(project_path: Path, output: Path, contracts_tool: Path, packager: Path
                 temporary/'compiled', output, compiler.standard_global_types_receipt)
             runtime_assets += type_assets
             runtime_materials.extend(type_materials)
-            if crypto_assets or zlib_assets:
+            fs_assets, fs_materials = fs_profile.retain(temporary/'compiled', output, ROOT, selected_resources)
+            runtime_assets += fs_assets
+            runtime_materials.extend(fs_materials)
+            if crypto_assets or zlib_assets or fs_assets:
                 # A profile with crypto, streams and TLS can exceed the compiler's
                 # eight additional layers. Keep the module receipts in one signed
                 # asset and their individual identities in the build provenance.
-                grouped = (*stream_assets, *path_assets, *url_assets, *crypto_assets, *zlib_assets)
+                grouped = (*stream_assets, *path_assets, *url_assets, *crypto_assets, *zlib_assets, *fs_assets)
                 group_name = 'typescript-node-module-selections.json'
                 write_json(output / group_name, {'schemaVersion': 'latent.typescript.node-module-selections.v1',
                     'selections': {name: read_json(output / name) for name, _, _ in grouped}})

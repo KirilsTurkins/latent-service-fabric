@@ -159,6 +159,7 @@ class TypeScriptAuthoringTests(unittest.TestCase):
                      "vendor/lsf/sdk/typescript-guest/runtime/buffer.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/crypto.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/events.d.ts",
+                     "vendor/lsf/sdk/typescript-guest/runtime/fs.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/net.d.ts",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-crypto-notices.txt",
                      "vendor/lsf/sdk/typescript-guest/runtime/node-stream-notices.txt",

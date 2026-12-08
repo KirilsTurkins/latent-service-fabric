@@ -11,6 +11,7 @@ import DataStream from 'nodemailer/lib/smtp-connection/data-stream.js';
 import RelaxedBody from 'nodemailer/lib/dkim/relaxed-body.js';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -283,6 +284,56 @@ function compressionErrors() {
     limited: code(() => zlib.unzipSync(firstMember, {maxOutputLength: 4}))};
 }
 
+const attachmentPath = 'attachments/meeting.bin';
+
+async function fileAttachment(layout: number) {
+  const stream = fs.createReadStream(attachmentPath, layout ? {start: 1, end: 6, highWaterMark: 2} : {highWaterMark: 1});
+  const encoder = new Base64();
+  let encoded = '', opens = 0, ready = 0;
+  stream.once('open', () => ++opens);
+  stream.once('ready', () => ++ready);
+  encoder.on('data', (value: Buffer) => { encoded += value.toString(); });
+  const closed = once(stream, 'close'), ended = once(encoder, 'end');
+  stream.pipe(encoder);
+  await Promise.all([closed, ended]);
+  return {encoded, bytes: stream.bytesRead, opens, ready, closed: stream.fd === null};
+}
+
+function fileDescriptor() {
+  const fd = fs.openSync(attachmentPath, 'r');
+  const buf = Buffer.alloc(4);
+  const first = fs.readSync(fd, buf, 0, 2, null);
+  fs.readSync(fd, buf, 0, 4, 2);
+  const at = buf.toString('hex'), next = fs.readFileSync(fd).toString('hex');
+  fs.closeSync(fd);
+  let closed = '';
+  try { fs.readSync(fd, buf, 0, 1, null); } catch (error) { closed = (error as {code: string}).code; }
+  const value = fs.readFileSync(attachmentPath);
+  value[0] = 99;
+  return {first, at, next, reopened: fs.readFileSync(attachmentPath, 'hex'), closed, available: fs.existsSync(attachmentPath)};
+}
+
+async function missingAttachment() {
+  const path = 'attachments/missing.bin';
+  let sync = '';
+  try { fs.readFileSync(path); } catch (error) { sync = (error as {code: string}).code; }
+  const stream = fs.createReadStream(path);
+  const [err] = await once(stream, 'error');
+  const callback = await new Promise(resolve => fs.readFile(path, error => resolve((error as Error & {code: string}).code)));
+  return {sync, stream: err.code, callback};
+}
+
+function descriptorLimit() {
+  const fds: number[] = [];
+  let failure = '';
+  try { while (fds.length < 33) fds.push(fs.openSync(attachmentPath)); }
+  catch (error) { failure = (error as {code: string}).code; }
+  finally { for (const fd of fds) fs.closeSync(fd); }
+  const fresh = fs.openSync(attachmentPath);
+  fs.closeSync(fresh);
+  return {opened: fds.length, failure, reusable: true};
+}
+
 function entropyAvailability() {
   const empty = crypto.randomBytes(0).length;
   try { return {empty, status: crypto.randomBytes(8).length === 8 ? 'available' : 'invalid-length'}; }
@@ -291,6 +342,10 @@ function entropyAvailability() {
 
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 23) return JSON.stringify(await fileAttachment(layout));
+    if (mode === 24) return JSON.stringify(fileDescriptor());
+    if (mode === 25) return JSON.stringify(await missingAttachment());
+    if (mode === 26) return JSON.stringify(descriptorLimit());
     if (mode === 20) return JSON.stringify(compressionFormats());
     if (mode === 21) return JSON.stringify(await compressedMail(layout));
     if (mode === 22) return JSON.stringify(compressionErrors());

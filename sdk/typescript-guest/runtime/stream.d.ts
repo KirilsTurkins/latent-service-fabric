@@ -10,6 +10,18 @@ interface TransformOptions {
   transform?(chunk: Buffer, encoding: string, callback: Done): void;
   flush?(callback: Done): void;
 }
+export class Readable extends EventEmitter {
+  constructor(options?: {highWaterMark?: number; encoding?: BufferEncoding; autoDestroy?: boolean});
+  _read(size: number): void;
+  push(chunk: Uint8Array | string | null, encoding?: BufferEncoding): boolean;
+  pipe<T extends Duplex>(destination: T, options?: {end?: boolean}): T;
+  pause(): this;
+  resume(): this;
+  read(size?: number): Buffer | null;
+  destroy(error?: Error): this;
+  readonly destroyed: boolean;
+  readonly readableEnded: boolean;
+}
 export class Duplex extends EventEmitter {
   constructor(options?: {allowHalfOpen?: boolean; readableHighWaterMark?: number; writableHighWaterMark?: number});
   _read(size: number): void;

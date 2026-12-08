@@ -53,7 +53,9 @@ CASES = (
     ('dkim-body-split', 16, 0), ('dkim-body-joined', 16, 1), ('dkim-empty', 16, 2),
     ('hash-hmac-and-kdf', 17, 0), ('crypto-stream', 18, 0), ('random-without-capability', 19, 0),
     ('zlib-formats', 20, 0), ('compressed-dkim-members', 21, 0), ('compressed-dkim-joined', 21, 1),
-    ('compressed-dkim-bytewise', 21, 2), ('zlib-refusals', 22, 0), ('fresh', 0, 0),
+    ('compressed-dkim-bytewise', 21, 2), ('zlib-refusals', 22, 0),
+    ('file-attachment-bytewise', 23, 0), ('file-attachment-range', 23, 1),
+    ('file-descriptor-position', 24, 0), ('file-missing', 25, 0), ('file-capacity', 26, 0), ('fresh', 0, 0),
 )
 
 
@@ -65,6 +67,11 @@ def application(directory):
     project['world'] = 'examples:mime-encoders/service@1.0.0'
     project['limits']['outboundRequests'] = 0
     (app / 'capsule-project.json').write_text(json.dumps(project, indent=2) + '\n', encoding='utf-8')
+    content = app / 'assets'
+    content.mkdir()
+    (content / 'meeting.bin').write_bytes(bytes((0, 255, 13, 10, 65, 66, 67, 128, 9)))
+    write_json(app / 'capsule-resources.json', {'schemaVersion': 'lsf.packaged-resources.v1', 'resources': [
+        {'path': 'attachments/meeting.bin', 'source': 'assets/meeting.bin', 'mediaType': 'application/octet-stream'}]})
     capture_nodemailer(app)
     return app
 
@@ -90,6 +97,9 @@ def reference(app, out):
     closure = prepare(app, work, work, 'typescript')
     require(closure is not None, 'mime-stock-captured-inputs')
     entry = work / 'dependencies/npm'
+    attachments = entry / 'attachments'
+    attachments.mkdir()
+    (attachments / 'meeting.bin').write_bytes(read_file(app / 'assets/meeting.bin'))
     (entry / 'main.mts').write_bytes(read_file(app / 'src/main.ts'))
     runner = entry / 'compare.mjs'
     runner.write_text("import {api} from './main.mts';\nconst rows = {};\n" +
@@ -138,6 +148,12 @@ def reference(app, out):
             and rows['zlib-refusals'] == {'crc': 'Z_DATA_ERROR', 'adler': 'Z_DATA_ERROR',
                                           'truncated': 'Z_BUF_ERROR', 'limited': 'ERR_BUFFER_TOO_LARGE'},
             'mime-stock-compressed-messages')
+    require(rows['file-descriptor-position'] == {'first': 2, 'at': '0d0a4142', 'next': '0d0a4142438009',
+                'reopened': '00ff0d0a4142438009', 'closed': 'EBADF', 'available': True}
+            and rows['file-missing'] == {'sync': 'ENOENT', 'stream': 'ENOENT', 'callback': 'ENOENT'}
+            and rows['file-capacity'] == {'opened': 33, 'failure': '', 'reusable': True}
+            and rows['file-attachment-bytewise']['encoded'] == 'AP8NCkFCQ4AJ'
+            and rows['file-attachment-range']['encoded'] == '/w0KQUJD', 'mime-stock-packaged-file-semantics')
     closure.check_unchanged()
     import base64
     import hashlib
@@ -161,6 +177,8 @@ def expected_guest(label, mode, stock):
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'seen': count, 'callbacks': count}
     if mode == 6:
         return {'overflow': 'ERR_LSF_RESOURCE_EXHAUSTED', 'size': 64, 'last': 63}
+    if mode == 26:
+        return {'opened': 32, 'failure': 'EMFILE', 'reusable': True}
     if mode == 19:
         return {'empty': 0, 'status': 'ERR_LSF_RANDOM_UNAVAILABLE'}
     return stock[label]

@@ -24,6 +24,26 @@ function admitWrite(stream, chunk, encoding) {
       size(chunk, encoding) > maximumBytes - stream.writableLength) exhausted();
 }
 
+function admitRead(stream, chunk, encoding) {
+  if (chunk != null && !stream.destroyed) {
+    const bytes = size(chunk, encoding);
+    if (bytes > maximumBytes - stream.readableLength ||
+        (bytes > 0 && stream._readableState.buffer.length >= maximumRecords)) exhausted();
+  }
+}
+
+export class Readable extends Stream.Readable {
+  constructor(options) {
+    if (options?.objectMode) throw new TypeError('Node readable profile requires byte streams');
+    super(options);
+    byteStreams.add(this);
+  }
+  push(chunk, encoding) {
+    admitRead(this, chunk, encoding);
+    return super.push(chunk, encoding);
+  }
+}
+
 function boundedBytes(Base) {
   return class extends Base {
     constructor(options) {
@@ -41,11 +61,7 @@ function boundedBytes(Base) {
       return super.end(chunk, ...rest);
     }
     push(chunk, encoding) {
-      if (chunk != null && !this.destroyed) {
-        const bytes = size(chunk, encoding);
-        if (bytes > maximumBytes - this.readableLength ||
-            (bytes > 0 && this._readableState.buffer.length >= maximumRecords)) exhausted();
-      }
+      admitRead(this, chunk, encoding);
       return super.push(chunk, encoding);
     }
   };
