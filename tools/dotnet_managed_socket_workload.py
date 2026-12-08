@@ -57,6 +57,8 @@ SEMAPHORE_WAITS = {
 }
 
 SPIN_WAITS = {
+    'threadlocal-nested': 'independent root and nested thread-local values',
+    'threadlocal-factory': 'thread-local factory retried and disposal preserved',
     'spin-worker': 'queued worker published',
     'spin-nested': 'nested queued workers published',
     'spin-conditions': 'zero timeout, deadline and original predicate exception',
@@ -86,7 +88,7 @@ def observe_peer(listener, mode):
         marker = b'Q' if mode in ASYNC_CANCELLATION else b'T'
         require(connection.recv(1) == marker, 'managed-socket-callback')
         elapsed = time.monotonic() - started
-        if mode not in ASYNC_CANCELLATION and mode not in ('semaphore-handoff', 'spin-worker', 'spin-nested'):
+        if mode not in ASYNC_CANCELLATION and mode not in ('semaphore-handoff', 'spin-worker', 'spin-nested', 'threadlocal-nested', 'threadlocal-factory'):
             require(0.15 <= elapsed < 8, 'managed-socket-finite-cancellation')
         connection.sendall(b'P')
         require(connection.recv(1) == b'F', 'managed-socket-task-resumed')
