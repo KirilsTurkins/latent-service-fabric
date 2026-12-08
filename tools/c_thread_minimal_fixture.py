@@ -12,6 +12,8 @@ TIMED_BASE_SHA256='952ea08c07bee537511a0746c572367879029e2c2576a65b43af00b764453
 MAILBOX_BASE_SHA256='f84d8528e7a74ba81a4f61532644c4ec3f669f2dd6f9fae9656dd0446b1128f7'
 # The cooperative polling variant extends only the optional mailbox block.
 POLL_MAILBOX_BASE_SHA256='3ff0fba9cfa7ef5e2ebbe491cbeb9bc9f08249fbc6a3b26ca400ec409443c450'
+# Captured libraries own the case names for this application layout.
+LIBRARY_CASES_BASE_SHA256='3bd8c9e375cef03bb2b41b47217f8959a4e05eaa257fcd1dce3ff0f61a9376f2'
 MODES=('application-error','minimal-c11','minimal-pthread','c11','pthread')
 FUNCTIONS=b"""
 /* Diagnostic-only child bodies: no TLS/key/errno/self-join/observe assertions.
@@ -62,7 +64,8 @@ CASES=b"""
 """
 
 def selected_source(raw):
-    if type(raw) is not bytes or hashlib.sha256(raw).hexdigest() not in (BASE_SHA256,TIMED_BASE_SHA256,MAILBOX_BASE_SHA256,POLL_MAILBOX_BASE_SHA256):
+    if type(raw) is not bytes or hashlib.sha256(raw).hexdigest() not in (
+            BASE_SHA256, TIMED_BASE_SHA256, MAILBOX_BASE_SHA256, POLL_MAILBOX_BASE_SHA256, LIBRARY_CASES_BASE_SHA256):
         raise ValueError('c-minimal-original-main-preimage')
     first=b'static int c11_worker(void *argument) { return (int)(uintptr_t)worker(argument); }\n'
     second=b'    unsigned children = 1;\n'

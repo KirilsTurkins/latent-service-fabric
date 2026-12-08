@@ -1,0 +1,139 @@
+{
+  "date": "2026-12-08",
+  "platform": "Linux x86_64, private standalone node",
+  "component": {
+    "sha256": "sha256:af7a07f97d05e149803941967783f2c89ee1dfc0b7f989d68d1058d4ae3f5ff4",
+    "bytes": 138715
+  },
+  "compiler": {
+    "name": "zig",
+    "digest": "sha256:2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
+    "size": 172641672
+  },
+  "profile": "c-context144-sync-cooperative-v1",
+  "originalCore": "sha256:cab1d9eb7a4016f8d2d04735344567c48f9fcb2c903faf509bc4a1816881ea47",
+  "derivedCore": "sha256:462a9365d2bb3dca4b0520fbac5970b8dd254c83010d30fd8d303be3120a8222",
+  "privateAtomicObject": {
+    "name": "c11-atomics.o",
+    "digest": "sha256:8a670081d17e26d197b7a05e078097db535493495feaaebee7235cc8285f1f41",
+    "size": 8096
+  },
+  "dependencyLock": "sha256:9000eb2880068516556a49ae9b258d7a6b62a6e2b7956f876b4db017a8dd126c",
+  "capturedObjects": [
+    {
+      "source": {
+        "name": "mailbox.c",
+        "digest": "sha256:d6bb31e057af9b9ac3969d7deb71c365e8faea236750ae65e9f738dc2e4a992f",
+        "size": 3136
+      },
+      "object": {
+        "name": "dependency-0000.o",
+        "digest": "sha256:82ef77bf92d67bc23f2a402ecc47ee9607d04a9ecf1a30db0d861d4bc5487088",
+        "size": 9046
+      }
+    },
+    {
+      "source": {
+        "name": "polling.c",
+        "digest": "sha256:7dc4e89c28ea4bf22d8b183c8e816185596b604cc1b063f0d061a4bbfe838d41",
+        "size": 4327
+      },
+      "object": {
+        "name": "dependency-0001.o",
+        "digest": "sha256:5d5a5f0398e8d52dc659ad64137cc5edf87e2c4b23e895c39095809b56e6ae4e",
+        "size": 10704
+      }
+    },
+    {
+      "source": {
+        "name": "atomics.c",
+        "digest": "sha256:d3c1f766d0c6aeecc098e332325761722c3a850c13b25693e90b54ddc020edc4",
+        "size": 2522
+      },
+      "object": {
+        "name": "dependency-0002.o",
+        "digest": "sha256:87f7bd168f36ac7266dce927e81c08dfb9e6194a52bbae668e48636e512a47af",
+        "size": 6341
+      }
+    },
+    {
+      "source": {
+        "name": "session.c",
+        "digest": "sha256:ed0f6d3f0e3bd9b593697f1fcdd49e0cc5c878b0ed3ad252217bd91348014246",
+        "size": 937
+      },
+      "object": {
+        "name": "dependency-0003.o",
+        "digest": "sha256:f86822bea365157d8d1cdb78ed73940872530449917cffda78a5c7dd6258caf0",
+        "size": 3462
+      }
+    }
+  ],
+  "native": {
+    "latent": {
+      "sha256": "sha256:d6bf7fbc19a747f8e995d586287d303d8c674e57be1f9fac401441d795022b38",
+      "bytes": 77158280
+    },
+    "latentd": {
+      "sha256": "sha256:42a2c1e1fae50c9011d97aded50e5b1d5d78aa30e069de9adc112f64eeb7f6aa",
+      "bytes": 217433648
+    }
+  },
+  "stock": {
+    "atomic-solo": 18662,
+    "atomic-publish": 35346,
+    "atomic-cas": 60372
+  },
+  "signedCalls": [
+    {
+      "activation": "c-thread-atomic-solo",
+      "mode": "atomic-solo",
+      "exitCode": 0,
+      "witness": {
+        "rounds": 32,
+        "checksum": 18662,
+        "sharedObject": "C11 atomic int and unsigned int",
+        "workers": 0
+      },
+      "retirement": {
+        "activation": "c-thread-atomic-solo",
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0
+      }
+    },
+    {
+      "activation": "c-thread-atomic-publish",
+      "mode": "atomic-publish",
+      "exitCode": 0,
+      "witness": {
+        "rounds": 32,
+        "checksum": 35346,
+        "sharedObject": "C11 atomic int and unsigned int",
+        "workers": 1
+      },
+      "retirement": {
+        "activation": "c-thread-atomic-publish",
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0
+      }
+    },
+    {
+      "activation": "c-thread-atomic-cas",
+      "mode": "atomic-cas",
+      "exitCode": 0,
+      "witness": {
+        "rounds": 32,
+        "checksum": 60372,
+        "sharedObject": "C11 atomic int and unsigned int",
+        "workers": 1
+      },
+      "retirement": {
+        "activation": "c-thread-atomic-cas",
+        "physicalOwnersAfter": 0,
+        "activeProviderCountersAfter": 0
+      }
+    }
+  ],
+  "cleanShutdown": true,
+  "scope": "Signed and unsigned C11 int load, store, exchange, fetch-add and compare-exchange on private activation memory. Two-thread cases publish 32 updates while checking TLS and errno."
+}

@@ -202,6 +202,18 @@ static void sync_scheduling_checkpoint(struct lsf_c_thread *caller,unsigned *cou
     if (root_has_live_children(caller->root))
         require(lsf_c_thread_yield()==0 && current()==caller);
 }
+#if defined(LSF_C11_INT_ATOMICS)
+static unsigned sync_atomic_accesses;
+
+void __lsf_c11_atomic_checkpoint(void) {
+    struct lsf_c_thread *caller=lsf_c_context_get();
+    if (caller==NULL || caller->root==NULL || caller->root->next==NULL) return;
+    int saved=errno;
+    sync_scheduling_checkpoint(current(),&sync_atomic_accesses);
+    errno=saved;
+}
+#endif
+
 static int sync_release_mutex(void *object,int public_release) {
     if (object==NULL) return EINVAL;
     struct sync_mutex value=sync_mutex_read(object);
