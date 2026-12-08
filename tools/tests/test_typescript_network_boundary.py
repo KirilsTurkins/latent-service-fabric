@@ -794,6 +794,27 @@ def compiler_controls(frontend: Path) -> dict:
             self.assertIn('standard-node-network-module-unavailable:node:' + canonical, message)
             self.assertIn('typescript-network-compatibility.md', message)
         captured = {**configuration, 'moduleRoot': 'node_modules'}
+        optional = work / 'node_modules/optional-transports'
+        optional.mkdir(parents=True, exist_ok=True)
+        (optional / 'package.json').write_text('{"name":"optional-transports","type":"module","exports":"./index.js"}')
+        library = optional / 'index.js'
+        library.write_text("import http from 'node:http'; import https from 'https';\n"
+                           "export const local = value => value + 1;\n"
+                           "export const fetchUrl = url => (url.startsWith('https:') ? https : http).get(url);")
+        contents, observation = bundle('captured-esm-unused-transport',
+            "import {local} from 'optional-transports'; export const answer=local(41);", captured)
+        self.assertEqual(observation['eliminatedNodeBuiltinImports'], ['node:http', 'node:https'])
+        self.assertNotIn("'node:http'", contents)
+        source = "import {fetchUrl} from 'optional-transports'; export {fetchUrl};"
+        self.assertIn('standard-runtime-module-not-installed:', bundle('captured-esm-live-transport',
+                                                                       source, captured, passed=False))
+        library.write_text("import 'node:http'; export const local=1;")
+        self.assertIn('standard-runtime-module-not-installed:', bundle('captured-esm-side-effect-transport',
+                       "import {local} from 'optional-transports'; export {local};", captured, passed=False))
+        (work / 'src/optional.js').write_text("import http from 'node:http'; export const local=1; "
+                                              "export const remote=url => http.get(url);")
+        self.assertIn('standard-runtime-module-not-installed:', bundle('application-owned-unused-transport',
+                       "export {local} from './optional.js';", captured, passed=False))
         packages = work/'node_modules'
         sources = {
             'outer/package.json': {'name': 'outer', 'type': 'module', 'main': './index.js',

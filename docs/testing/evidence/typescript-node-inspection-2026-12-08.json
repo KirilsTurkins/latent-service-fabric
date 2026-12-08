@@ -1,0 +1,34 @@
+{
+  "schemaVersion": "latent.typescript.node-util-qualification.v1",
+  "upstream": "node-inspect-extracted@3.3.6",
+  "commit": "8f87130c795868e43d21f1e8e7d49be5fe410261",
+  "implementation": "sha256:b915aeee67b6879099861a3587da63336f281c70a12f6e229a1fce0a5caaf0eb",
+  "component": "sha256:e26929b085a12f39e50b9a91a771baec9195341c970084ecaa4e435b676135d9",
+  "stockNode": "24.22.3",
+  "inspection": {
+    "format": "mail delivered 2 [\"to\"] %",
+    "cycle": "<ref *1> { recipients: [ 'Ada', 'Jo' ], self: [Circular *1] }",
+    "typed": "Uint8Array(3) [ 0, 7, 255 ]",
+    "collections": "Map(2) { 'a' => 1, 'b' => 2 }",
+    "custom": "mail-detail",
+    "value": "1.25 17 42n"
+  },
+  "signed": [
+    {
+      "case": "formatted-delivery",
+      "matchesStock": true,
+      "outboundRequests": 0,
+      "effects": 0,
+      "peakMemoryBytes": 19969024
+    },
+    {
+      "case": "fresh",
+      "matchesStock": true,
+      "outboundRequests": 0,
+      "effects": 0,
+      "peakMemoryBytes": 18289184
+    }
+  ],
+  "missingRuntimeGrant": "permission-denied",
+  "cleanShutdown": true
+}
