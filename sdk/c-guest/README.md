@@ -48,6 +48,13 @@ Ordinary libc clock, entropy and stdio ports have their own
 [standard-facility contract](../../docs/component-development/c-standard-facilities.md)
 and current capability grants.
 
+A captured dependency can run recurring callbacks on a pthread using absolute
+`CLOCK_MONOTONIC` condition deadlines. A sleeping worker can be cancelled or
+rearmed by its caller. The signed library completed three ticks, cancelled an
+armed second tick, and restarted an armed timer before completing. Each
+invocation joined its worker and released its task, timer and native owners.
+[Recurring callback results](../../docs/testing/evidence/c-recurring-dependency-timers-2026-12-08.json)
+
 ## Owners and asynchronous calls
 
 Development's [libfetch profile](../../docs/component-development/c-authoring.md#ordinary-libfetch-http-profile)

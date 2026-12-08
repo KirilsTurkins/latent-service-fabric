@@ -178,8 +178,8 @@ def run_source_checkpoints(client, node, probe, manifest, target, output):
     grants = install(client, node, target)
     target = deploy(client, manifest, target['publication'], generation=str(target['generation']), grants=grants)
     rows = [invoke_timed(client, probe, target, output, mode, 'c-thread-' + mode)
-            for mode in fixture.mailbox.CHECKPOINT_CASES]
-    return {'status': 'passed', 'outcomes': rows}
+            for mode in (*fixture.mailbox.CHECKPOINT_CASES, *fixture.mailbox.PERIODIC_CASES)]
+    return {'status': 'passed', 'outcomes': rows, 'recurringPosixDependencyCallbacksQualified': True}
 
 
 def run(artifact: Path, native: dict, output: Path, *, source_checkpoints=False):
