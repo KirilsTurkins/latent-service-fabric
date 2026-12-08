@@ -258,7 +258,7 @@ class Compiler:
     def compile_private_atomics(self, destination: Path):
         source = self.sdk / 'runtime/atomics.c'
         target = destination / 'c11-atomics.o'
-        # This translation unit contains only int/unsigned int operations on
+        # This translation unit uses Clang atomic operations on
         # private Store memory. Scheduling and TLS stay in the regular PAL.
         flags = ['cc', '-std=c11', '-target', 'wasm32-wasi', '-O2', '-Wall', '-Wextra', '-Werror',
                  '-mno-atomics', '-fno-lto']

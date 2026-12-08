@@ -103,13 +103,16 @@ blocks on a held lock parks with one admitted Wait. Unlock hands the lock to
 the first queued caller for that lock. A failed `pthread_spin_trylock` returns
 `EBUSY` and gives runnable siblings the same opportunity as other busy probes.
 
-A cooperative C capsule can use the standard `atomic_int` and `atomic_uint`
-load, store, exchange, fetch-add and compare-exchange functions. Acquire/release
-polling gives runnable siblings a turn at least once per 64 such accesses while a
-child is live. Each operation runs to completion on the activation's private
-memory and preserves the caller's `errno` and thread-local state. The compiler
-records the private Clang object alongside the original SDK inputs. [Signed and
-stock C11 exchanges](../../docs/testing/evidence/c11-atomic-handoffs-2026-12-08.json)
+The cooperative C profile supports standard atomic loads, stores, exchange and
+compare-exchange on Boolean and integer objects, the five integer fetch
+operations, and `atomic_flag` test-and-set and clear. The integer types span
+`char` through `long long`, their unsigned variants and compatible typedefs.
+Published code can use the regular `<stdatomic.h>` macros with either default
+or explicit memory orders. A live child gets a scheduling opportunity at
+least every 64 accesses. The private-memory operation then runs to completion.
+The captured compiler records the Clang object used for these operations.
+[Signed integer, Boolean and flag results](../../docs/testing/evidence/c11-integer-and-flag-handoffs-2026-12-08.json)
+[Signed publication and compare-exchange results](../../docs/testing/evidence/c11-atomic-handoffs-2026-12-08.json)
 
 New numeric stream projects request one outbound operation. The named IPv4
 profile requests two for a lookup followed by a connection. The operator
