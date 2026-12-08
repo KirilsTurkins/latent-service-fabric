@@ -24,6 +24,7 @@ def overlay(source):
     for original, relative in ((MATERIALS / 'lineage.h', 'include/net/lsf_stream_lineage_core.h'),
             (MATERIALS / 'admission.h', 'include/net/lsf_stream_lineage_admission.h'),
             (SUITE / 'observer.h', 'include/net/lsf_stream_lifetime_kunit.h'),
+            (SUITE / 'userspace-test.inc', 'net/core/lsf_stream_lifetime_userspace.inc'),
             (SUITE / 'lifetime.c', 'net/core/lsf_stream_lifetime_kunit.c')):
         destination = source / relative
         with original.open('rb') as src, destination.open('xb') as target:
@@ -38,6 +39,15 @@ Q35_DEVICE = ('-machine q35,accel=tcg -netdev hubport,id=isolated,hubid=0 '
               '-device virtio-net-pci,netdev=rx,disable-legacy=on,romfile=,mac=52:54:00:12:34:58')
 
 
+def userspace_initramfs(directory):
+    root = fresh(directory)
+    executable = root / 'lsf-stream-client'
+    subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-s',
+                    str(SUITE / 'userspace-client.c'), '-o', str(executable)], check=True, timeout=60)
+    executable.chmod(0o755)
+    return root
+
+
 def kernel(build, machine):
     return build / ('arch/x86/boot/bzImage' if machine == 'q35' else 'linux')
 
@@ -49,6 +59,10 @@ def run(source, build, log, jobs, *, machine='uml'):
                '--kunitconfig=' + str(SUITE / 'kunitconfig')]
     if machine == 'q35':
         command.extend(['--kunitconfig=' + str(SUITE / 'q35.kunitconfig'), '--qemu_args=' + Q35_DEVICE])
+    else:
+        root = userspace_initramfs(build.parent / 'userspace-initramfs')
+        command.extend(['--kunitconfig=' + str(SUITE / 'userspace.kunitconfig'),
+                        f'--kconfig_add=CONFIG_INITRAMFS_SOURCE="{root}"'])
     command.append('lsf-stream-lifetime')
     with log.open('xb') as output:
         subprocess.run(command, cwd=source, check=True, timeout=3600, stdout=output,
@@ -62,6 +76,8 @@ def run(source, build, log, jobs, *, machine='uml'):
     cases += ('packet_list_releases_full_and_partial_bulk', 'napi_cache_retains_header_until_slab_bulk_free')
     cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     cases += ('dns_reply_outlives_resolver_socket',)
+    if machine == 'uml':
+        cases += ('userspace_tcp_fd_outlives_close',)
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')

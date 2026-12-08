@@ -1128,6 +1128,10 @@ static void dns_reply_outlives_resolver_socket(struct kunit *test)
     KUNIT_EXPECT_TRUE(test, held.drained);
 }
 
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+#include "lsf_stream_lifetime_userspace.inc"
+#endif
+
 static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
@@ -1143,6 +1147,9 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(fragment_page_outlives_receive_cache),
     KUNIT_CASE(fragment_page_outlives_packet_clones),
     KUNIT_CASE(dns_reply_outlives_resolver_socket),
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    KUNIT_CASE(userspace_tcp_fd_outlives_close),
+#endif
     {}
 };
 
