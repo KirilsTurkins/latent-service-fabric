@@ -408,6 +408,7 @@ class Compiler:
         standard_facilities.selected_profile({'runtimeProfile': runtime_profile})
         selected_standard({'languageStandard': language_standard})
         threaded = threading_profile != 'single-threaded'
+        checkpoint_sources = ()
         use_closed_headers = closed_headers.selected({'headerProfile': header_profile,
                                                        'threadingProfile': threading_profile})
         if use_closed_headers:
@@ -476,6 +477,15 @@ class Compiler:
                 self.select_threading_barrier_inputs()
                 defines = threading.barrier_defines(defines)
             ports = threading.captured_optional_ports(runtime)
+            if any(value.split('=', 1)[0] == 'LSF_C_SOURCE_CHECKPOINTS' for value in defines):
+                raise ValueError('c-threading-reserved-checkpoint-define')
+            if threading_profile == threading.SOURCE_CHECKPOINT_PROFILE:
+                if self.isolation is None or ports.get('sourceCheckpoints') != threading.SOURCE_CHECKPOINTS:
+                    raise ValueError('c-source-checkpoints-require-captured-runtime-and-isolation')
+                # Generated bindings, libc and the SDK PAL finish their internal operations atomically.
+                # All other C here comes from the authenticated application or its dependency roots.
+                checkpoint_sources = tuple(path for path in sources if not path.is_relative_to(self.sdk))
+                defines = (*defines, 'LSF_C_SOURCE_CHECKPOINTS=1')
             if 'intAtomics' in ports:
                 if any(value.split('=', 1)[0] == 'LSF_C11_INT_ATOMICS' for value in defines):
                     raise ValueError('c-threading-compiler-owned-atomic-profile')
@@ -564,8 +574,9 @@ class Compiler:
                 observed.extend(self.isolation.observe_inputs(depfile))
             self.isolation.receipt["preprocessorInputs"] = sorted(
                 {row["path"]: row for row in observed}.values(), key=lambda row: row["path"])
-        dependency_objects = []
-        if dependency_sources:
+        dependency_objects, application_objects = [], []
+        application_checkpoints = tuple(path for path in checkpoint_sources if path not in captured)
+        if dependency_sources or application_checkpoints:
             # Captured third-party source keeps visible warnings, without
             # imposing the SDK/application's warning-as-error policy on it.
             # Fresh objects use the same target, optimization, headers and thread ABI;
@@ -575,24 +586,39 @@ class Compiler:
             if trap:
                 link_inputs.append(self.sdk / 'src/trap.c')
             options = self.translation_options(command, link_inputs)
-            options.remove('-Werror')
-            rows, replacements, total = [], {}, 0
+            if checkpoint_sources:
+                options.append(threading.SOURCE_CHECKPOINT_FLAG)
+            application_options = options
+            dependency_options = [option for option in options if option != '-Werror']
+            rows, application_rows, replacements, total = [], [], {}, 0
             object_budget = (8 if len(dependency_sources) > 256 else 4) * 1024 * 1024
-            for ordinal, source in enumerate(dependency_sources):
-                target = destination / f'dependency-{ordinal:04}.o'
+            for ordinal, source in enumerate((*dependency_sources, *application_checkpoints)):
+                dependency = source in captured
+                target = destination / (f'dependency-{ordinal:04}.o' if dependency else f'application-{ordinal:04}.o')
                 if target.exists() or target.is_symlink():
                     raise ValueError('C dependency object output must be fresh')
-                self.run('zig', *options, '-c', str(source), '-o', str(target))
+                flags = dependency_options if dependency else application_options
+                self.run('zig', *flags, '-c', str(source), '-o', str(target))
                 identity = file_identity(target, target.name, 4 * 1024 * 1024)
                 total += identity['size']
                 if total > object_budget:
                     raise ValueError('C dependency object byte limit exceeded')
-                rows.append({'source': file_identity(source, source.name, MAX_DEPENDENCY_SOURCE_BYTES), 'object': identity})
+                observed_row = {'source': file_identity(source, source.name, MAX_DEPENDENCY_SOURCE_BYTES), 'object': identity}
                 replacements[str(source)] = str(target)
-                dependency_objects.append(target)
+                if dependency:
+                    rows.append(observed_row)
+                    dependency_objects.append(target)
+                else:
+                    application_rows.append(observed_row)
+                    application_objects.append(target)
             command = [replacements.get(value, value) for value in command]
-            self.isolation.receipt['dependencyCompilation'] = {
-                'warningPolicy': 'visible-warnings-without-werror', 'objects': rows}
+            if rows:
+                self.isolation.receipt['dependencyCompilation'] = {
+                    'warningPolicy': 'visible-warnings-without-werror', 'objects': rows}
+            if checkpoint_sources:
+                self.isolation.receipt['sourceCheckpoints'] = {
+                    'profile': threading.SOURCE_CHECKPOINTS, 'flag': threading.SOURCE_CHECKPOINT_FLAG,
+                    'applicationObjects': application_rows, 'dependencyObjects': [row['object']['digest'] for row in rows]}
         # Preserve the global 256-argument subprocess bound. Only the new
         # larger captured-source path uses response files; existing inputs
         # retain their original direct linker argv and ordering.
@@ -662,11 +688,13 @@ class Compiler:
                 'publicExport': public, 'finalComponent': component}
         self.check_unchanged()
         if self.compiler_edges is not None:
-            link_inputs = [*([header_object] if header_object else []), *sources, *dependency_objects, *static_libraries,
+            link_inputs = [*(p for p in (header_object, atomic_object) if p is not None),
+                           *sources, *dependency_objects, *application_objects, *static_libraries,
                            generated / 'probe.c', generated / 'probe_component_type.o']
             if trap:
                 link_inputs.append(self.sdk / 'src/trap.c')
-            self.observe_compiler_edges(command, destination, link_inputs, dependency_sources=dependency_sources)
+            self.observe_compiler_edges(command, destination, link_inputs, dependency_sources=dependency_sources,
+                                        checkpoint_sources=checkpoint_sources)
         return component, lock
 
     def _dependency_link_responses(self, command, objects, destination):
@@ -724,7 +752,7 @@ class Compiler:
             options.append(value); at += 1
         return options
 
-    def observe_compiler_edges(self, original, destination, link_inputs, *, dependency_sources=()):
+    def observe_compiler_edges(self, original, destination, link_inputs, *, dependency_sources=(), checkpoint_sources=()):
         """Passive per-TU O2 metadata under this original finite compiler owner.
 
         Keep each TU's original compile options and warning policy. Remove its
@@ -739,6 +767,9 @@ class Compiler:
                 source = self.compiler_edge_sources[name]
                 unit_options = [value for value in options
                                 if value != '-Werror' or source not in dependency_sources]
+                if source in checkpoint_sources:
+                    from tools.c_guest.threading import SOURCE_CHECKPOINT_FLAG
+                    unit_options.append(SOURCE_CHECKPOINT_FLAG)
                 witness = destination / ('compiler-edge-%04d.ll' % index)
                 # Zig's IR-only driver adds an otherwise unused -c internally.
                 # Keep that bounded warning visible without making it fatal;

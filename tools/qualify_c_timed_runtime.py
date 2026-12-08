@@ -33,7 +33,8 @@ MATERIALS = ('tools/qualify_c_timed_runtime.py', 'tools/c_timed_runtime_fixture.
     'tools/tests/test_c_timed_current_products.py',
     'tools/guest_runtime_profiles.py', '.github/workflows/c-timed-runtime.yml',
     'tools/c_mutex_mailbox_fixture.py', *('tools/fixtures/c-mutex-mailbox/' + name for name in
-        ('mailbox.c', 'mailbox.h', 'polling.c', 'session.c', 'session.h', 'reference.c')),
+        ('mailbox.c', 'mailbox.h', 'polling.c', 'atomics.c', 'integer-handoff.c', 'compiled-progress.c',
+         'session.c', 'session.h', 'reference.c')),
     fixture.FIXTURE + 'timing.h', 'tools/c_timed_source_controls.py',
     'tools/tests/fixtures/c-timed-broadcast-source.c',
     'tools/tests/fixtures/c-timed-broadcast-source.cjs',
@@ -195,6 +196,15 @@ def _qualify(prepared, output, *, current=False):
                 and all(row['witness']['joinedWaits'] == fixture.LIMITS['waits']
                         and row['witness']['releasedWaits'] == 0 for row in completed),
                 'c-completed-joins-preserve-all-wait-owners')
+        if current:
+            stage = 'compiled-source-checkpoints'
+            cpu_project = timed.prepare(output / 'checkpoint-application', source_checkpoints=True)
+            cpu_artifact = compiler.build(cpu_project, output / 'checkpoint-build', native['capsule_contracts'],
+                                          native['package'], 'https://github.com/KirilsTurkins/latent-service-fabric')
+            cpu = node.run(cpu_artifact, native, output / 'checkpoint-node', source_checkpoints=True)
+            require(all(row['witness']['checksum'] == record['stockMutexMailbox'][row['mode']]
+                        for row in cpu['programme']['outcomes']), 'c-captured-source-checkpoint-progress')
+            record['sourceCheckpoints'] = cpu['programme']
         stage = 'unchanged-source-tools-products-and-original-build'
         require(time.monotonic() - started <= 1100
                 and source_identity(ROOT) == source_proof['consumerNativeSource']

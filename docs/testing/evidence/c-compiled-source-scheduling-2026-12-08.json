@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "latent.c.compiler-source-checkpoints.v1",
+  "compiler": "Zig 0.16.0 / Clang 21.1.0",
+  "profile": "clang-coverage-edge-cooperative-v1",
+  "compilerFlag": "-fsanitize-coverage=trace-pc,edge,no-prune",
+  "applicationObjects": 1,
+  "capturedDependencyObjects": 6,
+  "component": {
+    "sha256": "sha256:bc63842a3cb9e75b591ea689b2dec86f67bbbf4f3c43f04493bc638caf3d3bbf",
+    "bytes": 196735
+  },
+  "cases": [
+    {
+      "mode": "compiled-cpu-rendezvous",
+      "stockChecksum": 57484,
+      "signedChecksum": 57484,
+      "phases": 4,
+      "computeChunkIterations": 262144,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    {
+      "mode": "compiled-callback-rendezvous",
+      "stockChecksum": 9821,
+      "signedChecksum": 9821,
+      "phases": 4,
+      "computeChunkIterations": 262144,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    }
+  ]
+}

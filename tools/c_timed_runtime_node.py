@@ -174,7 +174,15 @@ def programme(client, node, probe, manifest, target, output):
         'waitForPollPendingClaimed': False, 'nativeObserverChanged': False}
 
 
-def run(artifact: Path, native: dict, output: Path):
+def run_source_checkpoints(client, node, probe, manifest, target, output):
+    grants = install(client, node, target)
+    target = deploy(client, manifest, target['publication'], generation=str(target['generation']), grants=grants)
+    rows = [invoke_timed(client, probe, target, output, mode, 'c-thread-' + mode)
+            for mode in fixture.mailbox.CHECKPOINT_CASES]
+    return {'status': 'passed', 'outcomes': rows}
+
+
+def run(artifact: Path, native: dict, output: Path, *, source_checkpoints=False):
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 8 * 1024**2)
     before = {name: file_identity(path) for name, path in native.items()}
@@ -216,7 +224,8 @@ def run(artifact: Path, native: dict, output: Path):
             publication = published['data']['operation']['publication']['id']
             target = deploy(client, source / 'deployment.json', publication)
             stage = 'ordinary-c-thread-lifecycle'
-            record['programme'] = programme(client, node, probe, source / 'deployment.json', target, output)
+            execute = run_source_checkpoints if source_checkpoints else programme
+            record['programme'] = execute(client, node, probe, source / 'deployment.json', target, output)
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'c-thread-after-deletes', 0)
             stop(client, node)
