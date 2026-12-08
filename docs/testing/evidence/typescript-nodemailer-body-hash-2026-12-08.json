@@ -1,0 +1,196 @@
+{
+  "status": "passed",
+  "stockNode": "24.22.3",
+  "package": "nodemailer@10.6.3",
+  "archive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "dkimSource": "sha256:9c6329dd8ff0b4e6ab4bb473cc49971e4bfa9e52629d6238fbf8cbd2dc84e780",
+  "component": "sha256:7b7c89d3fac127cb942cbb4f35bd7693521557eab4ccb1a7df09e56a6e595a3c",
+  "cryptography": {
+    "package": "@noble/hashes@1.8.0",
+    "integrity": "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==",
+    "originalSources": {
+      "_blake.js": "220f7ae8e2aaa0f38f7b1c38028dd5301c2fd6ecf94dc36b003aa74e9edc9c74",
+      "_md.js": "cefb1557e7715cb2117c83f82ef3e3175c7e0391c80bd5795b2d4effc45fc582",
+      "_u64.js": "e48c0cfc10810439a4807b46db136ce603a3fa09b62584f513ef2f3ca496af54",
+      "blake2.js": "7eafe6544bf1409dd46e60d9ac3bd8206c5d8e30eb2f4d70e8a606d4c963e5c0",
+      "hkdf.js": "4bdbfb687cfb409aaffb80a6223fc718bbab79ef083fd6191a6e063d68ddd16a",
+      "hmac.js": "a330af1af3fb00ebdbba2f023dd5e023aa367669081cd51c7d172eb499533d0b",
+      "legacy.js": "4906186a82438392443e3ac2a59d0acbbec2bee2595d048c8d8c0dd6584d4bdb",
+      "pbkdf2.js": "dab190f2112ba5fdef75fe027aecc1183a79bad3cdffdf42014c40ecc75bbf78",
+      "sha2.js": "e729088b82e5450bff54c3a0013582aa42e1fe8f58dd31f5967f6ebe34c52299",
+      "sha3.js": "0260b46f92a3a94c7179958600d7f92469ef2c8f5d2e966bd9a838ff815713e9",
+      "utils.js": "4cf4c1e05affedcb4fd584a43d76ae1a3711e34a36e2251b90c27e33ecc74fad"
+    }
+  },
+  "imports": [
+    "latent:clock/monotonic@0.1.0",
+    "latent:clock/wall@0.1.0",
+    "latent:runtime/activation@0.1.0"
+  ],
+  "cases": [
+    {
+      "case": "dkim-body-split",
+      "stock": {
+        "digest": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM=",
+        "canonical": "Meeting notes\r\nAgenda items\r\n",
+        "transmitted": "Meeting  notes \t\r\nAgenda\titems\r\n\r\n",
+        "bytes": 34
+      },
+      "signed": {
+        "digest": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM=",
+        "canonical": "Meeting notes\r\nAgenda items\r\n",
+        "transmitted": "Meeting  notes \t\r\nAgenda\titems\r\n\r\n",
+        "bytes": 34
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "dkim-body-joined",
+      "stock": {
+        "digest": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM=",
+        "canonical": "Meeting notes\r\nAgenda items\r\n",
+        "transmitted": "Meeting  notes \t\r\nAgenda\titems\r\n\r\n",
+        "bytes": 34
+      },
+      "signed": {
+        "digest": "ucscNSVVj90AqJ8ydLE7lDQDDJbT/bYtE4YdLel97kM=",
+        "canonical": "Meeting notes\r\nAgenda items\r\n",
+        "transmitted": "Meeting  notes \t\r\nAgenda\titems\r\n\r\n",
+        "bytes": 34
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "dkim-empty",
+      "stock": {
+        "digest": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+        "canonical": "",
+        "transmitted": "",
+        "bytes": 0
+      },
+      "signed": {
+        "digest": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+        "canonical": "",
+        "transmitted": "",
+        "bytes": 0
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "hash-hmac-and-kdf",
+      "stock": {
+        "digests": [
+          "3917aaaaa61d81deb93ef1c27ec647f126fb932894b7caa9df286193",
+          "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
+          "86229dc6d2ffbeac7380744154aa700291c064352a0dbdc77b9ed3f2c8e1dac4dc325867d39ddff1d2629b7a393d47f6",
+          "27864cc5219a951a7a6e52b8c8dddf6981d098da1658d96258c870b2c88dfbcb51841aea172a28bafa6a79731165584677066045c959ed0f9929688d04defc29",
+          "223939084d4d75703b15e335cd705980902cb0a5e9b56970ae8c5baf1955b418",
+          "fd1780a6fc9ee0dab26ceb4b3941ab03e66ccd970d1db91612c66df4515b0a0a",
+          "5f76d39b042c1b6000041e7ba3746c8f1d4707425c571cebd70cab0f87317eff",
+          "79f901da2609f020adadbf2e5f68a16c8c3f7d57",
+          "7037807198c22a7d2b0807371d763779a84fdfcf",
+          "5289df737df57326fcdd22597afb1fac"
+        ],
+        "included": true,
+        "left": "e29db4c3d5e8cd4ff46d6c113340ce5271f642dbc4b340bbff2404ed332385ee",
+        "right": "fe504b805b777b4316668cb717f63c00e20c8c3f0d984f3454440b029b48e180",
+        "signature": "ea171f1661977993c86f930fdd60a8d1",
+        "repeatedMac": "",
+        "hkdf": "1c4b56499eb58fecb533dc150510cbcb56f7dfb633f7bc2d",
+        "pbkdf": "a4189d503ee111b736bc6c4ef496d2728e6a457dddf81716"
+      },
+      "signed": {
+        "digests": [
+          "3917aaaaa61d81deb93ef1c27ec647f126fb932894b7caa9df286193",
+          "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
+          "86229dc6d2ffbeac7380744154aa700291c064352a0dbdc77b9ed3f2c8e1dac4dc325867d39ddff1d2629b7a393d47f6",
+          "27864cc5219a951a7a6e52b8c8dddf6981d098da1658d96258c870b2c88dfbcb51841aea172a28bafa6a79731165584677066045c959ed0f9929688d04defc29",
+          "223939084d4d75703b15e335cd705980902cb0a5e9b56970ae8c5baf1955b418",
+          "fd1780a6fc9ee0dab26ceb4b3941ab03e66ccd970d1db91612c66df4515b0a0a",
+          "5f76d39b042c1b6000041e7ba3746c8f1d4707425c571cebd70cab0f87317eff",
+          "79f901da2609f020adadbf2e5f68a16c8c3f7d57",
+          "7037807198c22a7d2b0807371d763779a84fdfcf",
+          "5289df737df57326fcdd22597afb1fac"
+        ],
+        "included": true,
+        "left": "e29db4c3d5e8cd4ff46d6c113340ce5271f642dbc4b340bbff2404ed332385ee",
+        "right": "fe504b805b777b4316668cb717f63c00e20c8c3f0d984f3454440b029b48e180",
+        "signature": "ea171f1661977993c86f930fdd60a8d1",
+        "repeatedMac": "",
+        "hkdf": "1c4b56499eb58fecb533dc150510cbcb56f7dfb633f7bc2d",
+        "pbkdf": "a4189d503ee111b736bc6c4ef496d2728e6a457dddf81716"
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "crypto-stream",
+      "stock": {
+        "digest": "ec3e07a13f583ac11c5bc27e2fa553feaf0d894b67c697d083861d58e5f6b5f9"
+      },
+      "signed": {
+        "digest": "ec3e07a13f583ac11c5bc27e2fa553feaf0d894b67c697d083861d58e5f6b5f9"
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "random-without-capability",
+      "stock": {
+        "empty": 0,
+        "status": "available"
+      },
+      "signed": {
+        "empty": 0,
+        "status": "ERR_LSF_RANDOM_UNAVAILABLE"
+      },
+      "outboundCalls": 0
+    },
+    {
+      "case": "fresh",
+      "stock": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "signed": {
+        "text": "AAECAwcJDQog\r\nLj1+f/7/",
+        "callbacks": [
+          0,
+          1,
+          2,
+          3,
+          "end"
+        ],
+        "events": [
+          "end",
+          "finish"
+        ]
+      },
+      "outboundCalls": 0
+    }
+  ],
+  "cleanShutdown": true,
+  "tlsWithDeclaredEntropy": {
+    "component": "sha256:27dae44b167eea791c18c061b31ad0769d4080b949f8be8a844582ecbb6a6fb0",
+    "randomBytes": 8,
+    "version4Uuid": true,
+    "stock": [
+      "TLSv1.3:pong",
+      "TLSv1.2:pong",
+      "TLS peer rejected"
+    ],
+    "signed": [
+      "TLSv1.3:pong",
+      "TLSv1.2:pong",
+      "TLS peer rejected"
+    ]
+  }
+}

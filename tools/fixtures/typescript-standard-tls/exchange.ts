@@ -4,9 +4,12 @@ import { Socket } from 'node:net';
 import {parse as parseMailUrl, resolve as resolveMailUrl} from 'nodemailer/lib/shared/url.js';
 import nodeUrl, {URL, URLSearchParams} from 'node:url';
 import querystring from 'querystring';
+import {randomBytes, randomUUID} from 'node:crypto';
 
 export function exchange(mode: string, host: string, peer: string, port: number): Promise<string> {
   // Use the published mail client's address parser to select the actual peer.
+  if (randomBytes(8).length !== 8 || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(randomUUID()))
+    throw new Error('Random provider did not return the required mail identity');
   const link = parseMailUrl('smtp://' + host + ':' + port + '/?tls=' + encodeURIComponent(peer), true);
   const target = new URL(resolveMailUrl('https://mail.example.test/config/', '../delivery?mode=' + mode));
   const parsed = nodeUrl.parse('/delivery?tag=one&tag=two', true);

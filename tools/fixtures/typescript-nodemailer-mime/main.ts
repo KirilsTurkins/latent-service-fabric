@@ -8,6 +8,8 @@ import { detectMimeType, encodeWord } from 'nodemailer/lib/mime-funcs';
 import path from 'node:path';
 import {posix} from 'path/posix';
 import DataStream from 'nodemailer/lib/smtp-connection/data-stream.js';
+import RelaxedBody from 'nodemailer/lib/dkim/relaxed-body.js';
+import crypto from 'node:crypto';
 
 type Done = (error?: Error | null, data?: Uint8Array | string) => void;
 
@@ -195,8 +197,56 @@ async function observerCapacity() {
   return {overflow, callbacks, listenersRestored};
 }
 
+async function dkimBody(layout: number) {
+  const stream = new RelaxedBody({debug: true});
+  let digest = '', canonical = '', transmitted = '';
+  stream.on('hash', (value: string, body: Buffer) => { digest = value; canonical = body.toString('utf8'); });
+  stream.on('data', (chunk: Buffer) => { transmitted += chunk.toString('utf8'); });
+  const closed = once(stream, 'close');
+  const chunks = ['Meeting  ', 'notes \t\r', '\nAgenda\t', 'items\r\n', '\r\n'];
+  if (layout === 0) for (const chunk of chunks) stream.write(Buffer.from(chunk));
+  if (layout === 1) stream.write(Buffer.from(chunks.join('')));
+  stream.end();
+  await closed;
+  return {digest, canonical, transmitted, bytes: stream.byteLength};
+}
+
+function digestAlgorithms() {
+  const input = new Uint8Array([99, 1, 2, 3, 98]).subarray(1, 4);
+  const names = ['sha224', 'sha256', 'sha384', 'sha512', 'sha512-256', 'sha3-256', 'blake2s256', 'ripemd160', 'sha1', 'md5'];
+  const branch = crypto.createHash('sha256').update('prefix');
+  const mac = crypto.createHmac('md5', 'published reference key').update(input);
+  const signature = mac.digest('hex');
+  return {digests: names.map(name => crypto.hash(name, input)), included: names.every(name => crypto.getHashes().includes(name)),
+    left: branch.copy().update('left').digest('hex'), right: branch.update('right').digest('hex'),
+    signature, repeatedMac: mac.digest('hex'),
+    hkdf: Buffer.from(crypto.hkdfSync('sha256', input, 'signed-fixture', 'info', 24)).toString('hex'),
+    pbkdf: crypto.pbkdf2Sync('public fixture', input, 8, 24, 'sha512').toString('hex')};
+}
+
+async function hashStream() {
+  const stream = crypto.createHash('sha256');
+  let digest = '';
+  stream.on('data', (chunk: Buffer) => { digest += chunk.toString('hex'); });
+  const closed = once(stream, 'close');
+  stream.write(Buffer.from('stream-'));
+  stream.end(Buffer.from('digest'));
+  await closed;
+  return {digest};
+}
+
+function entropyAvailability() {
+  const empty = crypto.randomBytes(0).length;
+  try { return {empty, status: crypto.randomBytes(8).length === 8 ? 'available' : 'invalid-length'}; }
+  catch (error) { return {empty, status: (error as {code: string}).code}; }
+}
+
 export const api = {
   async run(mode: number, layout: number): Promise<string> {
+    if (mode === 16) return JSON.stringify(await dkimBody(layout));
+    if (mode === 17) return JSON.stringify(digestAlgorithms());
+    if (mode === 18) return JSON.stringify(await hashStream());
+    if (mode === 19) return JSON.stringify(entropyAvailability());
     if (mode === 11) return JSON.stringify(await promisedMail(layout));
     if (mode === 12) return JSON.stringify(await promisedAbort(layout));
     if (mode === 13) return JSON.stringify(await promisedOpenDestination());
