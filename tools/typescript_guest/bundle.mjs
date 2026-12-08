@@ -13,7 +13,7 @@ import { cryptoBuiltin } from './crypto_builtin.mjs';
 import { optionalBuiltinImports } from './optional_builtin_imports.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
 
-const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath] = process.argv.slice(2);
+const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath, optimizerPath] = process.argv.slice(2);
 const { build } = await import(pathToFileURL(esbuildPath));
 const project = await realpath(projectPath);
 const imports = new Set(JSON.parse(await readFile(importsPath, 'utf8')));
@@ -277,7 +277,6 @@ if (parserPath) {
     bufferGlobal.verify(result.metafile, name);
   }
 }
-const eliminatedBuiltins = optionalBuiltins.verify(result.metafile);
 const inputs = [];
 let total = 0;
 if (bufferBackend.selection().length && !Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-buffer:node:buffer'))
@@ -311,7 +310,9 @@ const application = result.outputFiles.find(file => file.path === resolve(output
 if (!application || application.contents.byteLength > 32 * 1024 * 1024) throw new Error('bundle-output-limit');
 const outputName = Object.keys(result.metafile.outputs).find(name => resolve(project, name) === application.path);
 const netModules = standardNet ? netBackend.selection(result.metafile, outputName) : [];
-let applicationText = application.text, deferred;
+const {optimized, observation: eliminatedBuiltins} = await optionalBuiltins.finish(result.outputFiles,
+  application, result.metafile.outputs[outputName], optimizerPath, guard, footer);
+let applicationText = optimized?.text ?? application.text, deferred;
 if (standardConsole) {
   const { parse } = await import(pathToFileURL(parserPath));
   if (!applicationText.startsWith(guard) || !applicationText.endsWith(footer + '\n')) {
@@ -364,8 +365,10 @@ if (parserPath) {
 }
 for (const file of result.outputFiles) {
   let contents = file.path === application.path ? new TextEncoder().encode(applicationText) : file.contents;
+  if (optimized && file.path === application.path + '.map')
+    contents = new TextEncoder().encode(JSON.stringify(optimized.map));
   if (standardConsole && file.path === application.path + '.map') {
-    const map = JSON.parse(file.text), lines = map.mappings.split(';');
+    const map = optimized?.map ?? JSON.parse(file.text), lines = map.mappings.split(';');
     const offset = guard.split('\n').length - 1;
     for (const line of deferred.erasedLines) lines[offset + line] = '';
     lines.splice(offset, 0, ...Array(deferred.lineShift).fill(''));

@@ -42,6 +42,8 @@ RECIPE += borrow_probe_profile.RECIPE
 RECIPE += guest_compatibility_build.RECIPE
 RECIPE += guest_compatibility_context_build.RECIPE
 RECIPE += ('tools/guest_runtime_receipts.py',)
+from tools.typescript_guest import rollup_tool
+RECIPE += rollup_tool.RECIPE
 RECIPE += guest_resources.RECIPE
 RECIPE += guest_dependency_inputs.RECIPE
 RECIPE += guest_authoring_frontend.RECIPE
