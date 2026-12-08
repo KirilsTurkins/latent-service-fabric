@@ -76,6 +76,7 @@ public static partial class ManagedWorkRuntime
     private static (ulong Generation, ulong Id) storage;
     private static bool closing;
     private static bool installed;
+    private static bool allocatingTables;
     // Nonnegative in-flight count; -1 records untracked startup activity.
     private static int admissions;
     // Erased by the compiler unless the source-control fixture supplies it.
@@ -84,6 +85,7 @@ public static partial class ManagedWorkRuntime
     static partial void RequiredResultPublishedControl();
     static partial void RequiredResultReservedControl();
     static partial void StartupAllocationControl();
+    static partial void WorkTableAllocationControl();
     static partial void StartupRootPublishedControl();
 
     public static void Install(
@@ -143,11 +145,10 @@ public static partial class ManagedWorkRuntime
             nativeKnown = true;
             if (admissions != 0) throw new InvalidOperationException("managed-work-untracked-startup-work");
             StartupAllocationControl();
-            records = new Record?[MaximumRecords];
-            queued = new Queued?[MaximumQueued];
-            required = new Required?[MaximumRecords];
-            timers = new TimerOwner?[MaximumRecords];
-            records[0] = startupRoot;
+            records = Array.Empty<Record?>();
+            queued = Array.Empty<Queued?>();
+            required = Array.Empty<Required?>();
+            timers = Array.Empty<TimerOwner?>();
             current = new AsyncLocal<Record?>(ContextChanged);
             try { startupReady = ReadySource(); } catch { admissions = -1; throw; }
             if (startupReady || admissions != 0)
@@ -263,9 +264,43 @@ public static partial class ManagedWorkRuntime
         return result;
     }
 
+    // The original native reservation covers the full set. A synchronous
+    // activation keeps only its root and the CLR's shared empty arrays.
+    private static void EnsureWorkTables()
+    {
+        if (records!.Length != 0) return;
+        var activation = root;
+        if (!installed || activation is null || !activation.Active || storage == default)
+            throw new InvalidOperationException("managed-work-finalization-uncertain");
+        if (allocatingTables || admissions == int.MaxValue)
+            throw new InvalidOperationException("managed-work-admission-in-progress");
+        allocatingTables = true;
+        admissions++;
+        try
+        {
+            WorkTableAllocationControl();
+            var owners = new Record?[MaximumRecords];
+            var queue = new Queued?[MaximumQueued];
+            var continuations = new Required?[MaximumRecords];
+            var timerOwners = new TimerOwner?[MaximumRecords];
+            owners[0] = activation;
+            // Publish the fully allocated set together. The final assignment
+            // also marks it available. No allocation or callback follows it.
+            queued = queue;
+            required = continuations;
+            timers = timerOwners;
+            records = owners;
+        }
+        finally
+        {
+            admissions--;
+            allocatingTables = false;
+        }
+    }
+
     private static int FreeRecord()
     {
-        for (int i = 1; i < MaximumRecords; i++) if (records![i] is null) return i;
+        for (int i = 1; i < records!.Length; i++) if (records![i] is null) return i;
         throw new InvalidOperationException("managed-work-record-limit");
     }
 
@@ -280,6 +315,7 @@ public static partial class ManagedWorkRuntime
         try
         {
             created = false;
+            EnsureWorkTables();
             // Allocation may reenter and fill a slot or admit this same item.
             RecordAllocationControl();
             var owner = new Record { Primary = item, Completion = completion };
@@ -447,7 +483,7 @@ public static partial class ManagedWorkRuntime
             if (reserve is not null) { admissions = -1; throw new InvalidOperationException("managed-work-untracked-startup-work"); }
             return;
         }
-        for (int i = 0; i < MaximumRecords; i++)
+        for (int i = 0; i < required!.Length; i++)
             if (required![i] is { } existing && ReferenceEquals(existing.Task, task))
             {
                 existing.Transport |= transport;
@@ -458,7 +494,8 @@ public static partial class ManagedWorkRuntime
         if (owner is null || !owner.Active || owner.Result)
             throw new InvalidOperationException("managed-work-transport-parent");
         if (ReferenceEquals(owner.Completion, task)) return;
-        for (int i = 0; i < MaximumRecords; i++)
+        EnsureWorkTables();
+        for (int i = 0; i < required!.Length; i++)
         {
             if (required![i] is null)
             {
@@ -485,12 +522,13 @@ public static partial class ManagedWorkRuntime
         {
             // Allocation can run finalizers. Scan only after it, then reserve the
             // selected slot before any user-supplied captured-context accessor.
+            EnsureWorkTables();
             QueueAllocationControl();
             var pending = new Queued { Item = item, State = 5 };
             if (!installed || !ReferenceEquals(root, activation) || !activation.Active)
                 throw new InvalidOperationException("managed-work-activation-changed");
             int index = -1;
-            for (int i = 0; i < MaximumQueued; i++)
+            for (int i = 0; i < queued!.Length; i++)
             {
                 if (queued![i] is { } existing && ReferenceEquals(existing.Item, item))
                 {
@@ -552,7 +590,7 @@ public static partial class ManagedWorkRuntime
                         // This owner has never been logically active. Settle it
                         // once; keep both records if that outcome is uncertain.
                         int slot = -1;
-                        for (int i = 1; i < MaximumRecords; i++)
+                        for (int i = 1; i < records!.Length; i++)
                             if (ReferenceEquals(records![i], owner)) { slot = i; break; }
                         if (slot >= 0)
                             try
@@ -602,7 +640,7 @@ public static partial class ManagedWorkRuntime
             return;
         }
         int index = -1;
-        for (int i = 0; i < MaximumQueued; i++)
+        for (int i = 0; i < queued!.Length; i++)
             if (ReferenceEquals(queued![i], pending)) { index = i; break; }
         if (index < 0) throw new InvalidOperationException("managed-work-queue-ticket");
         if (outcome == 2)
@@ -661,7 +699,7 @@ public static partial class ManagedWorkRuntime
         foreach (var existing in queued!)
             if (existing is not null && ReferenceEquals(existing.Item, item) && (existing.State & 1) != 0)
                 throw new InvalidOperationException("managed-work-queue-uncertain");
-        for (int i = 0; i < MaximumQueued; i++)
+        for (int i = 0; i < queued!.Length; i++)
             if (queued![i] is { } pending && ReferenceEquals(pending.Item, item)
                 && (pending.State & 12) == 0)
             {
@@ -743,7 +781,7 @@ public static partial class ManagedWorkRuntime
                         catch (Exception) { return null; }
                     }
                     else
-                        for (int i = 0; i < MaximumQueued; i++)
+                        for (int i = 0; i < queued!.Length; i++)
                             if (queued![i] is null) { queued[i] = pending; return pending; }
                 }
                 return null;
@@ -771,7 +809,7 @@ public static partial class ManagedWorkRuntime
         if (ticket is null) return;
         var pending = ticket as Queued ?? throw new InvalidOperationException("managed-work-inline-ticket");
         int index = -1;
-        for (int i = 0; i < MaximumQueued; i++)
+        for (int i = 0; i < queued!.Length; i++)
             if (ReferenceEquals(queued![i], pending)) { index = i; break; }
         if (index < 0)
         {
@@ -967,7 +1005,7 @@ public static partial class ManagedWorkRuntime
         if (!installed) { if (reserve is not null) admissions = -1; return; }
         var pending = ticket as Queued ?? throw new InvalidOperationException("managed-work-dispatch-ticket");
         int index = -1;
-        for (int i = 0; i < MaximumQueued; i++)
+        for (int i = 0; i < queued!.Length; i++)
             if (ReferenceEquals(queued![i], pending)) { index = i; break; }
         if (index < 0 || pending.State != 8) throw new InvalidOperationException("managed-work-dispatch-ticket");
         var owner = pending.Owner;
@@ -1030,7 +1068,7 @@ public static partial class ManagedWorkRuntime
     private static bool HasRequired(Record owner)
     {
         bool found = false;
-        for (int i = 0; i < MaximumRecords; i++)
+        for (int i = 0; i < required!.Length; i++)
         {
             var pending = required![i];
             if (pending is null || !ReferenceEquals(pending.Owner, owner)) continue;
@@ -1182,7 +1220,7 @@ public static partial class ManagedWorkRuntime
                     }
                     settle!(owner.Token.Generation, owner.Token.Id);
                 }
-                for (int i = 1; i < MaximumRecords; i++)
+                for (int i = 1; i < records!.Length; i++)
                     if (ReferenceEquals(records![i], owner)) { records[i] = null; return; }
                 throw new InvalidOperationException("managed-work-missing-record");
             }
@@ -1205,7 +1243,7 @@ public static partial class ManagedWorkRuntime
         if (!owner.Root) owner.Active = false;
         settle!(owner.Token.Generation, owner.Token.Id);
         owner.Active = false;
-        for (int i = 1; i < MaximumRecords; i++)
+        for (int i = 1; i < records!.Length; i++)
             if (ReferenceEquals(records![i], owner)) { records[i] = null; return; }
         if (!owner.Root) throw new InvalidOperationException("managed-work-missing-record");
     }
@@ -1224,7 +1262,7 @@ public static partial class ManagedWorkRuntime
                     throw new InvalidOperationException("managed-work-inline-uncertain");
             Task? pending = null;
             bool active = false;
-            for (int i = 0; i < MaximumRecords; i++)
+            for (int i = 0; i < records!.Length; i++)
             {
                 var work = required![i];
                 if (work is not null)
@@ -1255,7 +1293,7 @@ public static partial class ManagedWorkRuntime
             else DispatchOnce();
         }
         AggregateException? failure = null;
-        for (int i = 1; i < MaximumRecords; i++)
+        for (int i = 1; i < records!.Length; i++)
             if (records![i] is { Result: true, Completion: { } task } owner)
             {
                 var original = task.Exception;

@@ -101,6 +101,24 @@ internal sealed class ManagedWorkCopy
 
     private MethodReference Method(MethodReference source)
     {
+        if (source is GenericInstanceMethod empty && empty.Name == "Empty" && empty.DeclaringType.FullName == "System.Array"
+            && !empty.HasThis && !empty.HasParameters && empty.GenericArguments.Count == 1
+            && empty.ElementMethod.ReturnType is ArrayType { IsVector: true, ElementType: GenericParameter { Position: 0, Type: GenericParameterType.Method } })
+        {
+            var element = types.Values.Single(type => type.FullName == empty.GenericArguments[0].FullName
+                && type.DeclaringType?.FullName == Registry);
+            var definition = core["System.Array"].Methods.Single(method => method.Name == "Empty"
+                && method.IsPublic && method.IsStatic && !method.HasParameters && method.GenericParameters.Count == 1
+                && method.ReturnType is ArrayType { IsVector: true, ElementType: GenericParameter { Position: 0, Type: GenericParameterType.Method } });
+            // Preserve the MemberRef's positional !!0 return signature when
+            // binding it to CoreLib's definition, whose parameter is named T.
+            var member = target.ImportReference(empty.ElementMethod);
+            member.DeclaringType = definition.DeclaringType;
+            member.ReturnType = new ArrayType(member.GenericParameters[0]);
+            var emptyArray = new GenericInstanceMethod(member);
+            emptyArray.GenericArguments.Add(element);
+            return emptyArray;
+        }
         Need(source is not GenericInstanceMethod && !source.HasGenericParameters);
         if (methodNames.TryGetValue(source.FullName, out var copied)) return copied;
         var declaring = Type(source.DeclaringType);
@@ -190,7 +208,7 @@ internal sealed class ManagedWorkCopy
                 methodNames.Add(method.FullName, result);
             }
         }
-        Need(methods.Count is >= 24 and <= 72 && fields.Count is >= 24 and <= 64);
+        Need(methods.Count is >= 24 and <= 73 && fields.Count is >= 24 and <= 64);
         foreach (var (original, copied) in methods)
         {
             if (!original.HasBody)

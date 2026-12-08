@@ -52,6 +52,7 @@ public static partial class ManagedWorkRuntime
         try
         {
             var parent = Parent();
+            EnsureWorkTables();
             TimerAllocationControl();
             var owner = new Record { Primary = item, Timer = true };
             TimerAllocationControl();
@@ -76,7 +77,7 @@ public static partial class ManagedWorkRuntime
                 return;
             }
             int slot = -1;
-            for (int i = 0; i < MaximumRecords; i++)
+            for (int i = 0; i < timers!.Length; i++)
                 if (timers![i] is null) { slot = i; break; }
             if (slot < 0) throw new InvalidOperationException("managed-timer-record-limit");
             timers![slot] = timer;
@@ -177,7 +178,7 @@ public static partial class ManagedWorkRuntime
         // this token; the timer record still retains its physical custody.
         timer.Owner.Active = false;
         settle!(timer.Owner.Token.Generation, timer.Owner.Token.Id);
-        for (int i = 0; i < MaximumRecords; i++)
+        for (int i = 0; i < timers!.Length; i++)
             if (ReferenceEquals(timers![i], timer)) { timers[i] = null; return; }
         throw new InvalidOperationException("managed-timer-missing-record");
     }

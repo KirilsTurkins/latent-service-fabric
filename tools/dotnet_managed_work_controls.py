@@ -53,6 +53,7 @@ ROOT_SETTLEMENT_CASES = (
     'root-context-clear-failure-fences-finalization',
     'storage-and-context-clear-fail-fences-finalization')
 CASES = (
+    'synchronous-work-tables-stay-empty', 'first-producer-publishes-all-work-tables',
     'startup-preinstall-producers-unchanged', 'startup-native-refusal-settles-root',
     'startup-pre-root-allocation-failure',
     'startup-readiness-failure-before-install', 'startup-readiness-failure-before-root',
