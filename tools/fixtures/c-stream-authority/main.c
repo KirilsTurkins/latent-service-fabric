@@ -69,6 +69,7 @@ static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, cha
     int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) return false;
     bool ok = false;
+    int alias = -1;
     const char *stage = "descriptor-flags";
     int observed = 0;
     short first = 0, second = 0;
@@ -81,7 +82,11 @@ static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, cha
         goto done;
     }
     if (connected < 0 && errno != EINPROGRESS) goto done;
-    struct pollfd completion[2] = {{.fd = fd, .events = POLLOUT}, {.fd = fd, .events = POLLIN}};
+    stage = "duplicate-connecting-socket";
+    alias = dup(fd);
+    if (alias < 0 || fcntl(alias, F_GETFD) != 0 || fcntl(alias, F_GETFL) != (O_RDWR | O_NONBLOCK))
+        goto done;
+    struct pollfd completion[2] = {{.fd = fd, .events = POLLOUT}, {.fd = alias, .events = POLLIN}};
     stage = "completion-poll";
     observed = poll(completion, 2, 2000);
     first = completion[0].revents;
@@ -106,17 +111,22 @@ static bool nonblocking_exchange(uint16_t port, bool denied, bool libc_read, cha
     char data[4];
     if (recv(fd, data, sizeof(data), 0) != -1 || errno != EAGAIN) goto done;
     stage = "per-call-would-block";
-    if (fcntl(fd, F_SETFL, 0) || fcntl(fd, F_GETFL) != O_RDWR ||
+    if (fcntl(alias, F_SETFL, 0) || fcntl(fd, F_GETFL) != O_RDWR ||
         recv(fd, data, sizeof(data), MSG_DONTWAIT) != -1 || errno != EAGAIN ||
         fcntl(fd, F_SETFL, O_NONBLOCK)) goto done;
     stage = "send";
     if (send(fd, "PING", 4, MSG_NOSIGNAL) != 4) goto done;
     stage = "duplicate-read-poll";
     struct pollfd watches[3] = {{.fd = fd, .events = POLLIN}, {.fd = -1, .events = POLLOUT},
-                                {.fd = fd, .events = POLLRDNORM | POLLRDBAND | POLLPRI}};
+                                {.fd = alias, .events = POLLRDNORM | POLLRDBAND | POLLPRI}};
     if (poll(watches, 3, 2000) != 2 || !(watches[0].revents & POLLIN) || watches[1].revents ||
         !(watches[2].revents & POLLRDNORM) || (watches[2].revents & (POLLPRI | POLLRDBAND)) ||
         (POLLIN != POLLRDNORM && (watches[2].revents & POLLIN))) goto done;
+    stage = "retire-original-descriptor";
+    if (close(fd) || fcntl(fd, F_GETFD) != -1 || errno != EBADF) goto done;
+    fd = alias;
+    alias = -1;
+    idle.fd = fd;
     stage = "read";
     size_t used = 0;
     while (used < sizeof(data)) {
@@ -142,6 +152,7 @@ done:
         snprintf(diagnostic, capacity, "%s errno=%d stream=%d poll=%d/%d/%d",
                  stage, failure, code, observed, (int)first, (int)second);
     }
+    if (alias >= 0 && close(alias)) ok = false;
     return close(fd) == 0 && ok;
 }
 #endif

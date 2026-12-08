@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-08",
+  "runtimeProfile": "c-stream-nonblocking-stdio-v2",
+  "component": {
+    "sha256": "sha256:8c0817f1fdeb446115a04579c6a613474448e74021ec6931bb197db4bbb58c90",
+    "bytes": 138742
+  },
+  "publication": "publication:sha256:dcb078d940e5243885de0f9b73e0a553e78299fb827ecba76ef1ac0d3a5562a7",
+  "signedInvocations": 19,
+  "aliasExchanges": [
+    {
+      "case": "nonblocking-exchange",
+      "result": [
+        {
+          "ok": "nonblocking-pong-and-eof"
+        }
+      ],
+      "peerContacts": 1,
+      "outboundRequests": 1
+    },
+    {
+      "case": "fresh-nonblocking-exchange",
+      "result": [
+        {
+          "ok": "nonblocking-pong-and-eof"
+        }
+      ],
+      "peerContacts": 1,
+      "outboundRequests": 1
+    }
+  ],
+  "alternateContacts": 0,
+  "cleanShutdown": true
+}

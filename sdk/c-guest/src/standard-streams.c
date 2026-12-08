@@ -24,10 +24,11 @@ enum { FIRST_FD = 3, SLOT_COUNT = 8, MAX_TRANSFER = 16384, MAX_INACTIVE_POLL_FDS
        MAX_VECTOR_IOVECS = 16, MAX_VECTOR_TRANSFER = 4096 };
 
 /* Static storage belongs to this component instance's charged linear memory.
- * A busy slot cannot be closed or reused across a suspended canonical call.
+ * Descriptor aliases share one open socket, including its in-flight call.
+ * The final reference holds its socket slot until the provider returns.
  */
-struct descriptor {
-    bool allocated;
+struct stream_socket {
+    unsigned references;
     bool busy;
     bool has_connection;
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
@@ -36,7 +37,6 @@ struct descriptor {
     int socket_error;
     latent_network_nonblocking_streams_own_connect_attempt_t attempt;
 #endif
-    bool close_on_exec;
     bool write_shut;
     bool failed;
     bool has_error;
@@ -45,7 +45,12 @@ struct descriptor {
     latent_network_streams_own_connection_t connection;
     latent_network_streams_stream_error_t last_error;
 };
-static struct descriptor descriptors[SLOT_COUNT];
+static struct stream_socket sockets[SLOT_COUNT];
+struct fd_entry {
+    struct stream_socket *socket;
+    bool close_on_exec;
+};
+static struct fd_entry descriptors[SLOT_COUNT];
 
 static int fail(int code) { errno = code; return -1; }
 
@@ -62,10 +67,9 @@ int __lsf_c_closed_unlink(const char *path) {
 }
 #endif
 
-static struct descriptor *find_descriptor(int fd) {
+static struct stream_socket *find_descriptor(int fd) {
     if (fd < FIRST_FD || fd >= FIRST_FD + SLOT_COUNT) return NULL;
-    struct descriptor *slot = &descriptors[fd - FIRST_FD];
-    return slot->allocated ? slot : NULL;
+    return descriptors[fd - FIRST_FD].socket;
 }
 
 static int error_number(latent_network_streams_error_code_t code) {
@@ -82,20 +86,20 @@ static int error_number(latent_network_streams_error_code_t code) {
     }
 }
 
-static void record_failure(struct descriptor *slot, latent_network_streams_stream_error_t error) {
+static void record_failure(struct stream_socket *slot, latent_network_streams_stream_error_t error) {
     slot->last_error = error;
     slot->has_error = true;
     slot->failed = true;
 }
 
-static int failed_call(struct descriptor *slot, latent_network_streams_stream_error_t error) {
+static int failed_call(struct stream_socket *slot, latent_network_streams_stream_error_t error) {
     record_failure(slot, error);
     slot->busy = false;
     return fail(error_number(error.code));
 }
 
 int lsf_stream_last_error(int fd, struct lsf_stream_error *out) {
-    struct descriptor *slot = find_descriptor(fd);
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (!out) return fail(EINVAL);
     if (!slot->has_error) return fail(ENOENT);
@@ -107,12 +111,12 @@ int lsf_stream_last_error(int fd, struct lsf_stream_error *out) {
     return 0;
 }
 
-static latent_network_streams_borrow_connection_t borrow(struct descriptor *slot) {
+static latent_network_streams_borrow_connection_t borrow(struct stream_socket *slot) {
     return latent_network_streams_borrow_connection(slot->connection);
 }
 
-static struct descriptor *ready_descriptor(int fd) {
-    struct descriptor *slot = find_descriptor(fd);
+static struct stream_socket *ready_descriptor(int fd) {
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) { errno = EBADF; return NULL; }
     if (slot->busy) { errno = EBUSY; return NULL; }
     if (!slot->has_connection) { errno = ENOTCONN; return NULL; }
@@ -125,7 +129,7 @@ enum attempt_state { ATTEMPT_ERROR = -1, ATTEMPT_PENDING, ATTEMPT_READY, ATTEMPT
 
 /* The caller owns the slot across both guarded imports. Finishing consumes
  * the original connect attempt on either outcome and never opens a socket. */
-static enum attempt_state refresh_attempt(struct descriptor *slot) {
+static enum attempt_state refresh_attempt(struct stream_socket *slot) {
     latent_network_nonblocking_streams_connect_status_t status;
     latent_network_streams_stream_error_t error;
     if (!latent_network_nonblocking_streams_get_connect_status(
@@ -152,6 +156,12 @@ static enum attempt_state refresh_attempt(struct descriptor *slot) {
 }
 #endif
 
+static int free_fd(int minimum) {
+    for (int fd = minimum < FIRST_FD ? FIRST_FD : minimum; fd < FIRST_FD + SLOT_COUNT; ++fd)
+        if (!descriptors[fd - FIRST_FD].socket) return fd;
+    return fail(EMFILE);
+}
+
 int __lsf_c_net_socket(int domain, int type, int protocol) {
     if (domain != AF_INET) return fail(EAFNOSUPPORT);
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
@@ -161,21 +171,39 @@ int __lsf_c_net_socket(int domain, int type, int protocol) {
     bool close_on_exec = type == (SOCK_STREAM | SOCK_CLOEXEC);
     if ((type != SOCK_STREAM && !close_on_exec) || (protocol != 0 && protocol != IPPROTO_TCP))
         return fail(ENOTSUP);
+    int fd = free_fd(FIRST_FD);
+    if (fd < 0) return -1;
     for (int index = 0; index < SLOT_COUNT; ++index) {
-        struct descriptor *slot = &descriptors[index];
-        if (!slot->allocated) {
-            *slot = (struct descriptor){ .allocated = true, .close_on_exec = close_on_exec };
+        struct stream_socket *slot = &sockets[index];
+        if (!slot->references) {
+            *slot = (struct stream_socket){ .references = 1 };
+            descriptors[fd - FIRST_FD] = (struct fd_entry){slot, close_on_exec};
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
             slot->nonblocking = nonblocking;
 #endif
-            return FIRST_FD + index;
+            return fd;
         }
     }
     return fail(EMFILE);
 }
 
+static int duplicate_at_least(struct stream_socket *socket, int minimum, bool close_on_exec) {
+    if (minimum < 0 || minimum >= FIRST_FD + SLOT_COUNT) return fail(EINVAL);
+    if (socket->busy) return fail(EBUSY);
+    int target = free_fd(minimum);
+    if (target < 0) return -1;
+    ++socket->references;
+    descriptors[target - FIRST_FD] = (struct fd_entry){socket, close_on_exec};
+    return target;
+}
+
+int __lsf_c_net_dup(int fd) {
+    struct stream_socket *socket = find_descriptor(fd);
+    return socket ? duplicate_at_least(socket, FIRST_FD, false) : fail(EBADF);
+}
+
 int __lsf_c_net_fcntl(int fd, int command, ...) {
-    struct descriptor *slot = find_descriptor(fd);
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (command == F_GETFL) {
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
@@ -183,7 +211,14 @@ int __lsf_c_net_fcntl(int fd, int command, ...) {
 #endif
         return O_RDWR;
     }
-    if (command == F_GETFD) return slot->close_on_exec ? FD_CLOEXEC : 0;
+    if (command == F_DUPFD || command == F_DUPFD_CLOEXEC) {
+        va_list arguments;
+        va_start(arguments, command);
+        int minimum = va_arg(arguments, int);
+        va_end(arguments);
+        return duplicate_at_least(slot, minimum, command == F_DUPFD_CLOEXEC);
+    }
+    if (command == F_GETFD) return descriptors[fd - FIRST_FD].close_on_exec ? FD_CLOEXEC : 0;
     if (command == F_SETFL) {
         va_list arguments;
         va_start(arguments, command);
@@ -204,15 +239,14 @@ int __lsf_c_net_fcntl(int fd, int command, ...) {
         int flags = va_arg(arguments, int);
         va_end(arguments);
         if (flags & ~FD_CLOEXEC) return fail(ENOTSUP);
-        slot->close_on_exec = (flags & FD_CLOEXEC) != 0;
+        descriptors[fd - FIRST_FD].close_on_exec = (flags & FD_CLOEXEC) != 0;
         return 0;
     }
-    /* Descriptor duplication and other commands are unavailable. */
     return fail(ENOTSUP);
 }
 
 int __lsf_c_net_getsockopt(int fd, int level, int option, void *value, socklen_t *length) {
-    struct descriptor *slot = find_descriptor(fd);
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     bool fixed_nodelay = level == IPPROTO_TCP && option == TCP_NODELAY;
     bool supported = fixed_nodelay || (level == SOL_SOCKET && option == SO_TYPE);
@@ -288,7 +322,7 @@ static size_t decimal_octet(char *out, uint8_t value) {
 }
 
 int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length) {
-    struct descriptor *slot = find_descriptor(fd);
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (slot->busy) return fail(EBUSY);
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
@@ -367,7 +401,7 @@ int __lsf_c_net_connect(int fd, const struct sockaddr *address, socklen_t length
 }
 
 int __lsf_c_net_getpeername(int fd, struct sockaddr *address, socklen_t *length) {
-    struct descriptor *slot = find_descriptor(fd);
+    struct stream_socket *slot = find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (!slot->has_connection) return fail(ENOTCONN);
     if (slot->failed) return fail(EIO);
@@ -395,7 +429,7 @@ int __lsf_c_net_bind(int fd, const struct sockaddr *address, socklen_t length) {
 }
 
 ssize_t __lsf_c_net_send(int fd, const void *buffer, size_t length, int flags) {
-    struct descriptor *slot = ready_descriptor(fd);
+    struct stream_socket *slot = ready_descriptor(fd);
     if (!slot) return -1;
     /* This adapter never raises SIGPIPE; NOSIGNAL needs no new action. */
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
@@ -438,7 +472,7 @@ ssize_t __lsf_c_net_send(int fd, const void *buffer, size_t length, int flags) {
 }
 
 ssize_t __lsf_c_net_recv(int fd, void *buffer, size_t length, int flags) {
-    struct descriptor *slot = ready_descriptor(fd);
+    struct stream_socket *slot = ready_descriptor(fd);
     if (!slot) return -1;
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
     if (flags & ~MSG_DONTWAIT) return fail(ENOTSUP);
@@ -516,7 +550,7 @@ static int vector_descriptor(int fd,int writing) {
 #else
     (void)writing;
 #endif
-    struct descriptor *slot=find_descriptor(fd);
+    struct stream_socket *slot=find_descriptor(fd);
     if (!slot) return fail(EBADF);
     if (slot->busy) return fail(EBUSY);
     if (slot->failed) return fail(EIO);
@@ -581,7 +615,7 @@ ssize_t __lsf_c_net_readv(int fd,const struct iovec *vectors,int count) {
 }
 
 int __lsf_c_net_shutdown(int fd, int how) {
-    struct descriptor *slot = ready_descriptor(fd);
+    struct stream_socket *slot = ready_descriptor(fd);
     if (!slot) return -1;
     /* The v1 provider's BOTH stops the transport; it does not implement a
      * POSIX receive shutdown or preserve buffered input for later reads. */
@@ -597,30 +631,66 @@ int __lsf_c_net_shutdown(int fd, int how) {
     return 0;
 }
 
-int __lsf_c_net_close(int fd) {
-#if defined(LSF_C_STREAM_STDIO) && LSF_C_STREAM_STDIO
-    /* Match the existing stdio adapter, which does not close the log sink. */
-    if (fd == 1 || fd == 2) return fail(ENOTSUP);
-#endif
-    struct descriptor *slot = find_descriptor(fd);
-    if (!slot) return fail(EBADF);
-    if (slot->busy) return fail(EBUSY);
+/* Only the last reference calls the provider. Keep references nonzero across
+ * that call so a concurrent socket() cannot reuse its storage. */
+static int release_socket(struct stream_socket *slot) {
+    if (slot->references > 1) {
+        --slot->references;
+        return 0;
+    }
 #if defined(LSF_C_STREAM_NONBLOCKING) && LSF_C_STREAM_NONBLOCKING
     if (slot->connecting) {
         latent_network_streams_stream_error_t error;
         slot->busy = true;
         bool cancelled = latent_network_nonblocking_streams_cancel_connect(slot->attempt, &error);
-        *slot = (struct descriptor){0};
+        *slot = (struct stream_socket){0};
         return cancelled ? 0 : fail(error_number(error.code));
     }
 #endif
-    if (!slot->has_connection) { *slot = (struct descriptor){0}; return 0; }
+    if (!slot->has_connection) { *slot = (struct stream_socket){0}; return 0; }
     latent_network_streams_observation_t observation;
     latent_network_streams_stream_error_t error;
     slot->busy = true;
     bool closed = latent_network_streams_close(slot->connection, &observation, &error);
-    *slot = (struct descriptor){0};
+    *slot = (struct stream_socket){0};
     return closed ? 0 : fail(error_number(error.code));
+}
+
+int __lsf_c_net_close(int fd) {
+#if defined(LSF_C_STREAM_STDIO) && LSF_C_STREAM_STDIO
+    if (fd == 1 || fd == 2) return fail(ENOTSUP);
+#endif
+    struct stream_socket *slot = find_descriptor(fd);
+    if (!slot) return fail(EBADF);
+    if (slot->busy) return fail(EBUSY);
+    int result = release_socket(slot);
+    descriptors[fd - FIRST_FD] = (struct fd_entry){0};
+    return result;
+}
+
+int __lsf_c_net_dup2(int fd, int target) {
+    struct stream_socket *source = find_descriptor(fd);
+    if (!source || target < 0 || target >= FIRST_FD + SLOT_COUNT) return fail(EBADF);
+    if (target < FIRST_FD) return fail(ENOTSUP);
+    if (fd == target) return target;
+    struct fd_entry *entry = &descriptors[target - FIRST_FD];
+    struct stream_socket *previous = entry->socket;
+    if (source->busy || (previous && previous->busy)) return fail(EBUSY);
+
+    /* Publish the replacement before a final close can suspend. Any later
+     * user of target sees the new socket, and no intervening open can take it. */
+    if (source != previous) {
+        ++source->references;
+        *entry = (struct fd_entry){source, false};
+        if (previous) {
+            int saved_errno = errno;
+            (void)release_socket(previous);
+            errno = saved_errno;
+        }
+    } else {
+        entry->close_on_exec = false;
+    }
+    return target;
 }
 
 extern int net_original_poll(struct pollfd *, nfds_t, int) __asm__("poll");
@@ -653,7 +723,7 @@ int __lsf_c_net_select(int nfds, fd_set *readfds, fd_set *writefds,
         select_collect(writefds, nfds, &selected, false) ||
         select_collect(errorfds, nfds, &selected, true)) return -1;
     if (selected < 0) return fail(ENOTSUP);
-    struct descriptor *slot = ready_descriptor(selected);
+    struct stream_socket *slot = ready_descriptor(selected);
     if (!slot) return -1;
     bool want_read = readfds && FD_ISSET(selected, readfds);
     bool want_write = writefds && FD_ISSET(selected, writefds);
