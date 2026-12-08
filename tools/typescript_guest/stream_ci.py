@@ -8,6 +8,8 @@ import subprocess
 SOCKET_PATHS = (
     '.github/workflows/typescript-guest.yml',
     'tools/typescript_guest/stream_ci.py', 'tools/typescript_guest/optional_builtin_imports.mjs',
+    'tools/typescript_guest/optimize_optional_builtins.mjs', 'tools/typescript_guest/rollup_tool.py',
+    'sdk/typescript-guest/ports/rollup/**',
     'tools/typescript_guest/node_net*.mjs', 'tools/typescript_guest/node_tls.mjs',
     'tools/typescript_guest/tls_profile.py', 'tools/qualify_typescript_guest_tls.py',
     'tools/typescript_guest/node-inspect-*.mjs', 'tools/typescript_guest/util_profile.py',

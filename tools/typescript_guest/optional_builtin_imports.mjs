@@ -1,6 +1,7 @@
 // Compilers can discard an unused standard library binding from captured ESM. A
 // live import still requires an installed runtime implementation.
 import {readFile, realpath, stat} from 'node:fs/promises';
+import {optimizeOptionalBuiltins} from './optimize_optional_builtins.mjs';
 import {extname, isAbsolute, relative, resolve, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -48,14 +49,24 @@ export function optionalBuiltinImports(project, configuration, parserPath) {
       considered.set(original, refusal.errors[0]);
       return {path: original, external: true, sideEffects: false};
     },
-    verify(meta) {
-      for (const file of Object.values(meta.outputs)) {
-        for (const edge of file.imports ?? []) {
-          const refusal = considered.get(edge.path);
-          if (refusal) throw new Error([refusal.text, ...(refusal.notes ?? []).map(note => note.text)].join('\n'));
-        }
+    async finish(files, application, row, tool, guard, footer) {
+      const imports = row.imports ?? [];
+      const remaining = imports.filter(edge => considered.has(edge.path));
+      function refuse(path) {
+        const error = considered.get(path);
+        throw new Error([error.text, ...(error.notes ?? []).map(note => note.text)].join('\n'));
       }
-      return considered.size ? {eliminatedNodeBuiltinImports: [...considered.keys()].sort()} : {};
+      let optimized;
+      if (remaining.length) {
+        if (!tool) refuse(remaining[0].path);
+        const map = files.find(file => file.path === application.path + '.map');
+        optimized = await optimizeOptionalBuiltins(tool, application, map, imports, considered, guard, footer);
+        for (const edge of remaining) if (optimized.imports.has(edge.path)) refuse(edge.path);
+        row.imports = imports.filter(edge => optimized.imports.has(edge.path));
+      }
+      const observation = considered.size ? {eliminatedNodeBuiltinImports: [...considered.keys()].sort()} : {};
+      if (optimized) observation.optionalBuiltinOptimizer = '@rollup/wasm-node@4.70.0';
+      return {optimized, observation};
     },
   };
 }

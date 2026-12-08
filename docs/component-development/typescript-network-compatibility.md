@@ -474,3 +474,9 @@ notice in `typescript-util-selection.json`.
 
 The [signed formatting results](../testing/evidence/typescript-node-inspection-2026-12-08.json)
 compare the values with stock Node and include a fresh MIME transfer.
+
+## Optional Node modules in installed dependencies
+
+Some mail libraries export both local text processing and optional network or file operations from the same ES module. The compiler tracks bound imports in the captured dependency tree. If esbuild retains references attached to an unused function, the host compiler invokes Rollup 4.70.0 on the already resolved module graph. The SDK keeps the original module initializers and composes the TypeScript source map. An exported function that still uses an unavailable service fails to build.
+
+The signed offline workload executes Nodemailer's original Unicode and ASCII domain conversion with an outbound budget of zero. A second capsule uses the same published function in direct TLS and STARTTLS exchanges. [Signed domain and socket results](../testing/evidence/typescript-nodemailer-domains-2026-12-08.json)
