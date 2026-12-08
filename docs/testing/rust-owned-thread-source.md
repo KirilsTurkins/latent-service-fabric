@@ -36,6 +36,17 @@ and let the worker acquire it. The standalone node retired all eleven
 invocations and returned its cell to service.
 [Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
 
+The owned-thread build also recognizes `std::hint::spin_loop` and completed
+empty or full public channel probes. A captured crate alternated 16 turns per
+thread using only atomic loads, stores and the standard processor hint. Separate
+workers observed at least 128 empty `try_recv` or `try_iter` results, or 128 full
+`try_send` results, before their sibling advanced. A full bounded channel returned
+the original boxed value at the same address each time. The checkpoint runs after
+the channel has released its private guards. The pinned core hint stays in the
+allocator, thread-ID generator and internal channel backoff. All four cases
+matched stock Rust and all 23 signed calls retired.
+[Signed spin and channel results](evidence/rust-spin-and-channel-progress-2026-12-08.json)
+
 A worker kept a 2,097,152-byte vector across a channel rendezvous and read it
 after its sibling released it. The stock and signed programs returned the same
 capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
