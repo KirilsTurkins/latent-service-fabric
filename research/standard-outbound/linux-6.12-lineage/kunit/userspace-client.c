@@ -31,6 +31,25 @@ static int observe_retirement(void)
     return 0;
 }
 
+static int observe_timewait(void)
+{
+    struct lsf_socket_observation held, retired;
+    struct pollfd interest = { .fd = observer_fd, .events = POLLIN };
+
+    if (ioctl(observer_fd, LSF_SOCKET_OBSERVE, &held) || held.drained ||
+        held.live_allocations != 1 || held.charged_bytes != 2048 ||
+        !held.owner_generation || !held.socket_generation || held.reserved || !held.final_frees)
+        return 14;
+    if (poll(&interest, 1, 75000) != 1 || interest.revents != POLLIN)
+        return 15;
+    if (ioctl(observer_fd, LSF_SOCKET_OBSERVE, &retired) || retired.drained != 1 ||
+        retired.live_allocations || retired.charged_bytes || retired.reserved ||
+        retired.owner_generation != held.owner_generation || retired.socket_generation != held.socket_generation ||
+        retired.final_frees != held.final_frees + 1)
+        return 16;
+    return 0;
+}
+
 static int observe_stale(void)
 {
     struct lsf_socket_observation value;
@@ -47,7 +66,7 @@ int main(int argc, char **argv)
     const char request[] = "owned socket";
     const char reply[] = "accepted";
     char buffer[sizeof(request)];
-    int listener, peer, copy;
+    int listener, peer, copy, active;
 
     alarm(10);
     if (setgroups(0, NULL) || setresgid(65534, 65534, 65534) ||
@@ -60,7 +79,12 @@ int main(int argc, char **argv)
         return observe_retirement();
     if (!strcmp(argv[1], "stale"))
         return observe_stale();
-    if (strcmp(argv[1], "exchange"))
+    if (!strcmp(argv[1], "wait-timewait")) {
+        alarm(80);
+        return observe_timewait();
+    }
+    active = !strcmp(argv[1], "exchange-active");
+    if (!active && strcmp(argv[1], "exchange"))
         return 9;
     listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener < 0 || bind(listener, (struct sockaddr *)&local, sizeof(local)) ||
@@ -76,11 +100,13 @@ int main(int argc, char **argv)
         recv(peer, buffer, sizeof(request), MSG_WAITALL) != sizeof(request) ||
         memcmp(buffer, request, sizeof(request)))
         return 5;
+    if (active && (shutdown(copy, SHUT_WR) || recv(peer, buffer, 1, 0) != 0))
+        return 17;
     if (send(peer, reply, sizeof(reply), MSG_NOSIGNAL) != sizeof(reply) || shutdown(peer, SHUT_WR) ||
         recv(copy, buffer, sizeof(reply), MSG_WAITALL) != sizeof(reply) ||
         memcmp(buffer, reply, sizeof(reply)) || recv(copy, buffer, 1, 0) != 0)
         return 6;
-    if (shutdown(copy, SHUT_WR) || recv(peer, buffer, 1, 0) != 0 || close(copy) || close(peer))
+    if ((!active && (shutdown(copy, SHUT_WR) || recv(peer, buffer, 1, 0) != 0)) || close(copy) || close(peer))
         return 7;
     return 0;
 }

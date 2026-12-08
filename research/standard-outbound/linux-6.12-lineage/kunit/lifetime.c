@@ -37,24 +37,49 @@ static DECLARE_WAIT_QUEUE_HEAD(observer_events);
 static unsigned int frees;
 static struct page *watched_fragment_page;
 static DECLARE_COMPLETION(timewait_created);
-static struct lsf_token timewait_reservation;
+#define TIMEWAIT_ALLOWANCE 2048U
+static unsigned int timewait_allocations, timewait_refusals;
 
-void lsf_kunit_timewait_birth(const struct sock *sk, const struct inet_timewait_sock *tw)
+struct inet_timewait_sock *lsf_kunit_timewait_alloc(const struct sock *sk)
 {
+    struct kmem_cache *slab = sk->sk_prot_creator->twsk_prot->twsk_slab;
+    const struct lsf_allocation_cost cost = { LSF_TIMEWAIT, TIMEWAIT_ALLOWANCE };
+    struct inet_timewait_sock *tw;
+    struct lsf_bundle bundle;
     unsigned long flags;
-    struct lsf_token *socket_token = &watched_socket;
-    u64 cookie = atomic64_read(&tw->tw_cookie);
+    u64 cookie;
 
     spin_lock_irqsave(&observer_lock, flags);
-    if (timewait_reservation.generation && socket_token->address == (unsigned long)sk &&
-        socket_token->cookie == cookie &&
-        lsf_birth_commit(&lineage, &timewait_reservation, (unsigned long)tw, cookie)) {
-        timewait_reservation = lsf_empty_token();
-        complete(&timewait_created);
+    cookie = atomic64_read(&sk->sk_cookie);
+    if (watched_socket.address != (unsigned long)sk || watched_socket.cookie != cookie) {
+        spin_unlock_irqrestore(&observer_lock, flags);
+        return kmem_cache_alloc(slab, GFP_ATOMIC);
     }
+    if (kmem_cache_size(slab) > cost.bytes ||
+        !lsf_bundle_prepare(&lineage, admission, watched_socket, LSF_CONSTRUCT_TIMEWAIT,
+                            &cost, 1, &bundle)) {
+        ++timewait_refusals;
+        spin_unlock_irqrestore(&observer_lock, flags);
+        return NULL;
+    }
+    ++timewait_allocations;
     spin_unlock_irqrestore(&observer_lock, flags);
-}
 
+    /* inet_twsk_alloc copies the original cookie into this successor before
+     * publishing it. The reservation belongs to this allocator invocation. */
+    tw = kmem_cache_alloc(slab, GFP_ATOMIC);
+    spin_lock_irqsave(&observer_lock, flags);
+    if (!tw || !lsf_bundle_commit(&lineage, &bundle, 0, (unsigned long)tw, cookie)) {
+        lsf_bundle_uncertain(&lineage, &bundle);
+        spin_unlock_irqrestore(&observer_lock, flags);
+        if (tw)
+            kmem_cache_free(slab, tw);
+        return NULL;
+    }
+    complete(&timewait_created);
+    spin_unlock_irqrestore(&observer_lock, flags);
+    return tw;
+}
 
 struct lsf_token lsf_kunit_before_free(unsigned int kind, const void *address, u64 cookie)
 {
@@ -217,7 +242,7 @@ static bool begin_owner(unsigned int test_id)
     spin_lock_irqsave(&observer_lock, flags);
     reinit_completion(&drained);
     reinit_completion(&timewait_created);
-    timewait_reservation = lsf_empty_token();
+    timewait_allocations = timewait_refusals = 0;
     watched_socket = lsf_empty_token();
     prepay_sends = false;
     WRITE_ONCE(watched_fragment_page, NULL);
@@ -349,9 +374,8 @@ static void timewait_outlives_the_connected_socket(struct kunit *test)
     struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
     struct socket *listener, *client, *peer;
     struct net_device *lo = init_net.loopback_dev;
-    struct lsf_token root, child;
+    struct lsf_token root;
     struct counts counts;
-    unsigned long flags;
     int err;
 
     KUNIT_ASSERT_TRUE(test, begin_owner(3));
@@ -371,10 +395,6 @@ static void timewait_outlives_the_connected_socket(struct kunit *test)
     KUNIT_ASSERT_EQ(test, kernel_connect(client, (struct sockaddr *)&addr, sizeof(addr), 0), 0);
     KUNIT_ASSERT_EQ(test, kernel_accept(listener, &peer, 0), 0);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_socket, peer), 0);
-    KUNIT_ASSERT_TRUE(test, reserve(root, LSF_TIMEWAIT, 2048, &child));
-    spin_lock_irqsave(&observer_lock, flags);
-    timewait_reservation = child;
-    spin_unlock_irqrestore(&observer_lock, flags);
     KUNIT_ASSERT_TRUE(test, begin_drain());
     /* Ordinary FIN processing creates the real TIME_WAIT successor. Its
      * independent reference, death-row timer and allocator run unchanged. */
@@ -387,12 +407,38 @@ static void timewait_outlives_the_connected_socket(struct kunit *test)
     counts = snapshot();
     KUNIT_EXPECT_EQ(test, counts.frees, 1U);
     KUNIT_EXPECT_EQ(test, counts.live, 1U);
-    KUNIT_EXPECT_EQ(test, counts.bytes, child.bytes);
+    KUNIT_EXPECT_EQ(test, counts.bytes, (u64)TIMEWAIT_ALLOWANCE);
     KUNIT_EXPECT_FALSE(test, counts.drained);
     KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, 75 * HZ), 0UL);
     counts = snapshot();
     KUNIT_EXPECT_EQ(test, counts.frees, 2U);
+    KUNIT_EXPECT_EQ(test, timewait_allocations, 1U);
+    KUNIT_EXPECT_EQ(test, timewait_refusals, 0U);
     KUNIT_EXPECT_TRUE(test, counts.drained);
+}
+
+static void tcp_timewait_capacity_precedes_allocation(struct kunit *test)
+{
+    struct inet_timewait_sock *tw;
+    struct lsf_token root;
+    struct socket *socket;
+    struct counts counts;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(15));
+    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SOCKET, LSF_TCP_BYTES, &root));
+    socket = tcp_socket(test);
+    KUNIT_ASSERT_NOT_NULL(test, socket);
+    KUNIT_ASSERT_TRUE(test, track(&root, socket->sk, sock_gen_cookie(socket->sk)));
+    tw = inet_twsk_alloc(socket->sk, &sock_net(socket->sk)->ipv4.tcp_death_row, TCP_TIME_WAIT);
+    KUNIT_ASSERT_PTR_EQ(test, tw, NULL);
+    counts = snapshot();
+    KUNIT_EXPECT_EQ(test, timewait_allocations, 0U);
+    KUNIT_EXPECT_EQ(test, timewait_refusals, 1U);
+    KUNIT_EXPECT_EQ(test, counts.live, 1U);
+    KUNIT_EXPECT_EQ(test, counts.bytes, root.bytes);
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    kunit_release_action(test, release_socket, socket);
+    KUNIT_EXPECT_NE(test, wait_for_completion_timeout(&drained, 5 * HZ), 0UL);
 }
 
 /* This is the original TCP send allocator. Only the selected test socket
@@ -1148,6 +1194,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
     KUNIT_CASE(timewait_outlives_the_connected_socket),
+    KUNIT_CASE(tcp_timewait_capacity_precedes_allocation),
     KUNIT_CASE(tcp_send_capacity_precedes_allocation),
     KUNIT_CASE(loopback_send_uses_prepaid_buffers),
 #ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
@@ -1161,6 +1208,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(dns_reply_outlives_resolver_socket),
 #ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
     KUNIT_CASE(userspace_tcp_fd_outlives_close),
+    KUNIT_CASE(userspace_tcp_active_close_waits_for_timewait),
 #endif
     {}
 };

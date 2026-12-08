@@ -1,0 +1,22 @@
+{
+  "kernelRelease": "6.12.113",
+  "machine": "x86_64 UML",
+  "uid": 65534,
+  "gid": 65534,
+  "transport": "loopback TCP",
+  "casesPassed": 13,
+  "activeClose": {
+    "prepaidTimewaitAllocations": 1,
+    "chargedBytesAfterSocketFree": 2048,
+    "observer": "poll on original allocation observer",
+    "finalFreesAfterKernelTimer": 1,
+    "liveAllocationsAfterTimer": 0
+  },
+  "fullOwner": {
+    "allocatorEntries": 0,
+    "refusedSuccessors": 1,
+    "liveAllocationsAfterSocketFree": 0
+  },
+  "kernelSha256": "7d17105cb9403e82475623cf866a679ca865ca2018f542452fb645e478049acd",
+  "archiveSha256": "2303233134bc11be6405dcd679b0126f73d68a683263661b3a47a612792c2043"
+}
