@@ -59,6 +59,9 @@ def recipe(*, threads=False, single_root=False, tcp=False, timers=False):
     if timers:
         from tools import rust_standard_timer_profile as timer
         runtime += ('tools/rust_standard_timer_profile.py', *timer.PAL_SOURCES)
+    else:
+        from tools import rust_standard_polling_profile as polling
+        runtime += polling.RECIPE
     return tuple(dict.fromkeys(runtime))
 
 
@@ -144,6 +147,9 @@ def build(archive: Path, output: Path, rust_bin: Path, *, logging=False, entropy
         if timers:
             from tools import rust_standard_timer_profile as timer
             selected.update(timer.sysroot_overlay(selected, inputs))
+        else:
+            from tools import rust_standard_polling_profile as polling
+            selected.update(polling.overlay(original, inputs))
     if single_root:
         from tools import rust_single_root_std
         selected.update(rust_single_root_std.overlay(original))

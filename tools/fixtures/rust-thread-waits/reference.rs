@@ -13,6 +13,10 @@ fn main() {
         println!("{}", application_dependency::parked_capacity(bytes));
         return;
     }
+    if let Some(kind @ ("spin-hint" | "try-recv-empty" | "try-iter-empty" | "try-send-full")) = argument.as_deref() {
+        println!("{}", application_dependency::polling_workers(kind));
+        return;
+    }
     if argument.as_deref() == Some("guard-progress") {
         println!("{}", application_dependency::guard_progress());
         return;

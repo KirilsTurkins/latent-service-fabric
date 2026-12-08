@@ -269,3 +269,99 @@ pub fn sequential_worker_starts() -> String {
     }
     format!("joined={joined}, refused=none")
 }
+
+/// Exercise completed std operations in an ordinary dependency. The atomics
+/// publish progress only. None of the loops calls a scheduler API.
+pub fn polling_workers(kind: &str) -> String {
+    use std::sync::mpsc::{TryRecvError, TrySendError};
+
+    const SAMPLES: usize = 128;
+
+    fn wait_until(test: impl Fn() -> bool) {
+        for _ in 0..10_000_000 {
+            if test() {
+                return;
+            }
+            std::hint::spin_loop();
+        }
+        panic!("sibling did not resume");
+    }
+
+    let observed = AtomicUsize::new(0);
+    match kind {
+        "spin-hint" => {
+            thread::scope(|scope| {
+                let child = scope.spawn(|| {
+                    for round in 0..16 {
+                        wait_until(|| observed.load(Ordering::Acquire) == round * 2 + 1);
+                        observed.store(round * 2 + 2, Ordering::Release);
+                    }
+                });
+                for round in 0..16 {
+                    wait_until(|| observed.load(Ordering::Acquire) == round * 2);
+                    observed.store(round * 2 + 1, Ordering::Release);
+                }
+                child.join().unwrap();
+            });
+            assert_eq!(observed.load(Ordering::Relaxed), 32);
+        }
+        "try-recv-empty" | "try-iter-empty" => {
+            let (send, receive) = mpsc::channel();
+            let counter = &observed;
+            thread::scope(|scope| {
+                let child = scope.spawn(move || {
+                    for _ in 0..10_000_000 {
+                        let next = if kind == "try-iter-empty" {
+                            receive.try_iter().next()
+                        } else {
+                            match receive.try_recv() {
+                                Ok(value) => Some(value),
+                                Err(TryRecvError::Empty) => None,
+                                Err(TryRecvError::Disconnected) => panic!("early channel close"),
+                            }
+                        };
+                        if let Some(value) = next {
+                            assert_eq!(value, 73);
+                            return;
+                        }
+                        counter.fetch_add(1, Ordering::Release);
+                    }
+                    panic!("empty probes did not let the sender run");
+                });
+                wait_until(|| observed.load(Ordering::Acquire) >= SAMPLES);
+                send.send(73).unwrap();
+                child.join().unwrap();
+            });
+        }
+        "try-send-full" => {
+            let (send, receive) = mpsc::sync_channel(1);
+            send.send(Box::new(19)).unwrap();
+            let counter = &observed;
+            thread::scope(|scope| {
+                let child = scope.spawn(move || {
+                    let mut pending = Box::new(73);
+                    let identity = std::ptr::from_ref(&*pending);
+                    for _ in 0..10_000_000 {
+                        match send.try_send(pending) {
+                            Ok(()) => return,
+                            Err(TrySendError::Full(value)) => {
+                                assert_eq!(std::ptr::from_ref(&*value), identity);
+                                pending = value;
+                                counter.fetch_add(1, Ordering::Release);
+                            }
+                            Err(TrySendError::Disconnected(_)) => panic!("early channel close"),
+                        }
+                    }
+                    panic!("full probes did not let the receiver run");
+                });
+                wait_until(|| observed.load(Ordering::Acquire) >= SAMPLES);
+                assert_eq!(*receive.recv().unwrap(), 19);
+                child.join().unwrap();
+                assert_eq!(*receive.recv().unwrap(), 73);
+                assert_eq!(receive.try_recv(), Err(TryRecvError::Disconnected));
+            });
+        }
+        _ => unreachable!(),
+    }
+    format!("{kind}: independently scheduled")
+}
