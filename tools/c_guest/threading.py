@@ -41,6 +41,7 @@ SPIN_SYMBOLS = ('pthread_spin_init', 'pthread_spin_destroy', 'pthread_spin_lock'
                 'pthread_spin_trylock', 'pthread_spin_unlock')
 SPIN_PORT = 'c-cooperative-private-spinlock-v1'
 ATOMIC_PORT = 'c11-int-atomics'
+INTEGER_ATOMIC_PORT = 'c11-integer-and-flag-atomics'
 BARRIER_SYMBOLS = ('pthread_barrier_init', 'pthread_barrier_destroy', 'pthread_barrier_wait')
 BARRIER_PORT = 'c-cooperative-barrier-v1'
 YIELD_SYMBOLS = ('thrd_yield',)
@@ -165,7 +166,9 @@ def captured_optional_ports(runtime):
             {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT},
             {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT, 'spinlock': SPIN_PORT},
             {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT,
-             'spinlock': SPIN_PORT, 'intAtomics': ATOMIC_PORT}):
+             'spinlock': SPIN_PORT, 'intAtomics': ATOMIC_PORT},
+            {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT,
+             'spinlock': SPIN_PORT, 'intAtomics': INTEGER_ATOMIC_PORT}):
         raise ValueError('c-threading-invalid-optional-ports')
     return ports
 
