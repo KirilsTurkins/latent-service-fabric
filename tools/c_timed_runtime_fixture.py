@@ -49,10 +49,13 @@ def prepare(directory: Path, *, source_checkpoints=False) -> Path:
 
 
 def observation(value, mode):
-    if mode in (*mailbox.CASES, *mailbox.CHECKPOINT_CASES):
+    if mode in (*mailbox.CASES, *mailbox.CHECKPOINT_CASES, *mailbox.PERIODIC_CASES):
         checksum = mailbox.expected(mode)
         if value != str(checksum):
             raise ValueError('c-mutex-mailbox-checksum')
+        if mode in mailbox.PERIODIC_CASES:
+            return {'callbacks': 1 if mode == 'periodic-library-stop' else 3, 'checksum': checksum,
+                    'clock': 'CLOCK_MONOTONIC', 'joinedWorker': True}
         if mode in mailbox.CHECKPOINT_CASES:
             return {'phases': 4, 'checksum': checksum, 'workers': 1, 'computeChunkIterations': 262144}
         if mode in mailbox.INTEGER_ATOMIC_CASES:

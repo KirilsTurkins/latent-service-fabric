@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-08",
+  "threadingProfile": "c-context144-sync-cooperative-source-checkpoints-v1",
+  "runtimeProfile": "c-standard-clock-entropy-v1",
+  "component": {
+    "sha256": "sha256:2e1461f5b485d5d63a64dd98aa441077014b99a347718e3988bac3efd2201ed9",
+    "bytes": 199530
+  },
+  "stockChecksums": {
+    "periodic-library-ticks": 18,
+    "periodic-library-stop": 1,
+    "periodic-library-rearm": 18
+  },
+  "signed": {
+    "periodic-library-ticks": {
+      "callbacks": 3,
+      "checksum": 18,
+      "clock": "CLOCK_MONOTONIC",
+      "joinedWorker": true,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    "periodic-library-stop": {
+      "callbacks": 1,
+      "checksum": 1,
+      "clock": "CLOCK_MONOTONIC",
+      "joinedWorker": true,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    },
+    "periodic-library-rearm": {
+      "callbacks": 3,
+      "checksum": 18,
+      "clock": "CLOCK_MONOTONIC",
+      "joinedWorker": true,
+      "physicalOwnersAfter": 0,
+      "activeProviderCountersAfter": 0
+    }
+  }
+}
