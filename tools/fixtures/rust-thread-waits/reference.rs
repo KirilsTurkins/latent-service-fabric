@@ -17,6 +17,11 @@ fn main() {
         println!("{}", application_dependency::guard_progress());
         return;
     }
+    if let Some(kind @ ("child-mutex" | "child-write" | "child-read")) = argument.as_deref() {
+        application_dependency::worker_owned_probe(kind);
+        println!("{kind}: child-owned guard released");
+        return;
+    }
     if argument.as_deref() == Some("scoped") {
         println!("{}", application_dependency::scoped_workers());
         return;
