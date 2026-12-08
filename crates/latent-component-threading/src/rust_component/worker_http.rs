@@ -6,7 +6,7 @@ use super::RustComponentRoutingReceipt;
 mod current {
     use super::super::{
         MAX_COMPONENT_BYTES, MAX_ORIGINAL_BYTES, RustComponentRoutingReceipt,
-        compare_combined_encoded_main, derive_worker_http_core, header, section,
+        compare_combined_encoded_main, header, require_combined_wit, section,
     };
     use crate::rust_original_delta;
     use sha2::{Digest, Sha256};
@@ -123,7 +123,13 @@ mod current {
             return Err("rust-worker-http-main-bound");
         }
         let original = rust_original_delta::reconstruct(component, delta)?;
-        let (derived, proof) = derive_worker_http_core(&original)?;
+        require_combined_wit(&original)?;
+        let (derived, proof) = crate::rust_objects::derive_combined_preview_core(
+            &original,
+            super::super::PUBLIC,
+            super::super::POST,
+            crate::admission::returns_start_error(main),
+        )?;
         if guard_shell && !proof.uses_guard_progress() {
             return Err("rust-worker-http-guard-shell-source");
         }

@@ -247,3 +247,25 @@ pub fn worker_owned_probe(kind: &str) {
         worker.join().unwrap();
     });
 }
+
+/// Finish every child before asking the platform for the next physical stack.
+pub fn sequential_worker_starts() -> String {
+    let mut joined = 0;
+    for sequence in 0..16 {
+        let start = || thread::Builder::new().spawn(move || sequence);
+        match start() {
+            Ok(worker) => {
+                assert_eq!(worker.join().unwrap(), sequence);
+                joined += 1;
+            }
+            Err(error) => {
+                let retry = match start() {
+                    Err(refused) => format!("{:?}", refused.kind()),
+                    Ok(worker) => format!("joined-{}", worker.join().unwrap()),
+                };
+                return format!("joined={joined}, refused={:?}, retry={retry}", error.kind());
+            }
+        }
+    }
+    format!("joined={joined}, refused=none")
+}
