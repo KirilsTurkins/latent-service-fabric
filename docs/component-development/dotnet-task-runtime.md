@@ -1,5 +1,14 @@
 # Ordinary managed tasks without HTTP authority
 
+In the managed TCP profile, a public `SpinWait.SpinUntil` can hand execution
+to a queued sibling after the caller's predicate returns false. The sibling
+runs with its captured execution context and can wait for work it queues
+itself. The caller retains its context and live objects across collection.
+Stock .NET and the signed component agreed on zero timeout, finite expiry
+and propagation of the original predicate exception. The signed workloads
+used an open TCP connection throughout each wait and released every stream
+owner afterward. [Signed SpinUntil results](../testing/evidence/dotnet-spin-until-2026-12-08.json)
+
 An ordinary `System.Threading.PeriodicTimer` can start disabled, accept a new
 period, and deliver its next tick to a pending caller. Cancelling one wait
 returns its original cancellation token. The next wait can still receive a

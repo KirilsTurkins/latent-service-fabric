@@ -1304,6 +1304,29 @@ public static partial class ManagedWorkRuntime
         current!.Value = root;
     }
 
+    // SpinUntil calls this only after a public predicate returned false and its
+    // zero-timeout branch was ruled out. Keep the current execution context
+    // and the original task/queue tokens while the CLR dispatches other work.
+    public static bool SpinUntilTurn()
+    {
+        if (!installed || closing || queued is null || current?.Value is not { Active: true, Result: false }
+            || (resetTop is not null && (resetTop.State & 33) != 0))
+            return false;
+
+        bool userWork = false;
+        int activeDispatches = 0;
+        foreach (var frame in queued)
+        {
+            if (frame is null) continue;
+            if ((frame.State & 8) != 0) activeDispatches++;
+            else if (frame.State == 0 && frame.Owner.Active && !frame.Owner.Result && !Maintenance(frame.Item))
+                userWork = true;
+        }
+        if (!userWork || activeDispatches >= 32 || !ReadySource()) return false;
+        DispatchOnce();
+        return true;
+    }
+
     public static void EnsureJoinReady()
     {
         if (!installed && reserve is not null)

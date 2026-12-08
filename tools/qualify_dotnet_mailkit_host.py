@@ -74,7 +74,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     sources = ([FIXTURE / 'Delivery.cs', FIXTURE / 'MessageDelivery.cs', managed_fixture / 'TimedExchange.cs', managed_fixture / 'ContextExchange.cs',
                 managed_fixture / 'PeriodicExchange.cs', managed_fixture / 'WaitExchange.cs',
                 managed_fixture / 'AsyncCancellationExchange.cs', managed_fixture / 'HeapExchange.cs',
-                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs',
+                managed_fixture / 'EventWaitExchange.cs', managed_fixture / 'SemaphoreExchange.cs', managed_fixture / 'SpinExchange.cs',
                 managed_fixture / 'ApmExchange.cs'] if managed else
                [FIXTURE / name for name in ('Delivery.cs', 'Deadlines.cs', 'MessageDelivery.cs')])
     entry = (managed_fixture if managed else FIXTURE) / 'Main.cs'
@@ -379,7 +379,7 @@ def run(artifact, native, output, stock, *, managed=False, recovery_artifact=Non
                 rows[-1]['writeAudit'] = journal
             if secondary is not None and label in ('wait-timeout', 'wait-cancel', *managed_socket.ASYNC_CANCELLATION,
                                                     *managed_socket.HEAP_CAPTURES, *managed_socket.EVENT_WAITS,
-                                                    *managed_socket.SEMAPHORE_WAITS):
+                                                    *managed_socket.SEMAPHORE_WAITS, *managed_socket.SPIN_WAITS):
                 secondary.run(peers, 'after-original-' + label, 'fresh')
             if managed and label == 'heap-held':
                 limit = 2 * 1024 * 1024

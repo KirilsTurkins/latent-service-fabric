@@ -22,6 +22,7 @@ public class ApiExportsImpl : IApiExports
                 "wait-timeout" or "wait-cancel" => WaitExchange.Run(parts[0], port),
                 "event-timeout" or "event-cancel" or "event-nested" => EventWaitExchange.Run(parts[0], port),
                 "semaphore-handoff" or "semaphore-timeout" or "semaphore-cancel" => SemaphoreExchange.Run(parts[0], port),
+                "spin-worker" or "spin-nested" or "spin-conditions" => SpinExchange.Run(parts[0], port),
                 "heap-empty" or "heap-held" => HeapExchange.Run(parts[0], port),
                 "cancel-async-reentrant" or "cancel-async-errors" or "cancel-async-linked" => AsyncCancellationExchange.Run(parts[0], port),
                 "constructor" or "rearm" => TimedExchange.Run(parts[0], port),
