@@ -63,6 +63,12 @@ const cryptoBackend = cryptoBuiltin(resolve(dirname(esbuildPath), '../..'),
   await readFile(new URL('./node_crypto.mjs', import.meta.url), 'utf8'),
   JSON.parse(await readFile(new URL('./crypto-sources.json', import.meta.url), 'utf8')),
   configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1', standardEntropy);
+const fsNamespace = 'lsf-owned-node-fs';
+const fsTable = 'lsf-internal:packaged-files';
+const packagedFiles = configuration.standardFsResources;
+if (packagedFiles !== undefined && (packagedFiles.profile !== 'lsf-node-packaged-fs-v1' ||
+    configuration.runtimeProfile !== 'spidermonkey-activation-promises-clocks-imports-v1'))
+  throw new Error('packaged-fs-requires-activation-runtime');
 const zlibNamespace = 'lsf-owned-node-zlib';
 const zlibEngine = 'lsf-internal:zlib-engine';
 const zlibOriginal = '45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d';
@@ -161,6 +167,13 @@ const options = {
       if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
           (args.path === 'zlib' || args.path === 'node:zlib'))
         return {path: 'node:zlib', namespace: zlibNamespace, sideEffects: false};
+      if (packagedFiles && (args.path === 'node:fs' || args.path === 'fs'))
+        return {path: 'node:fs', namespace: fsNamespace, sideEffects: false};
+      if (args.path === fsTable) {
+        if (!packagedFiles || args.namespace !== fsNamespace || args.importer !== 'node:fs')
+          return {errors: [{text: 'compiler-private-packaged-file-table'}]};
+        return {path: fsTable, namespace: fsNamespace};
+      }
       if (args.path === zlibEngine) {
         if (args.namespace !== zlibNamespace || args.importer !== 'node:zlib')
           return {errors: [{text: 'compiler-private-zlib-engine'}]};
@@ -189,6 +202,16 @@ const options = {
         return { errors: [{ text: 'only captured relative modules and declared WIT imports are supported' }] };
       }
       return undefined;
+    });
+    builder.onLoad({filter: /.*/, namespace: fsNamespace}, async args => {
+      if (args.path === 'node:fs')
+        return {contents: await readFile(new URL('./node_fs.mjs', import.meta.url)), loader: 'js'};
+      if (args.path !== fsTable || packagedFiles.bytes > 16 * 1024 * 1024)
+        throw new Error('typescript-packaged-fs-embedded-byte-limit');
+      const module = await readFile(resolve(dirname(output), 'packaged-fs.mjs'));
+      if ('sha256:' + createHash('sha256').update(module).digest('hex') !== packagedFiles.moduleDigest)
+        throw new Error('typescript-packaged-fs-bytes-changed');
+      return {contents: module, loader: 'js'};
     });
     builder.onLoad({filter: /.*/, namespace: zlibNamespace}, async args => {
       if (args.path === 'node:zlib')
@@ -256,6 +279,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
   }
   if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
   if (name === 'lsf-owned-node-path:node:path') continue;
+  if (packagedFiles && (name === fsNamespace + ':node:fs' || name === fsNamespace + ':' + fsTable)) continue;
   if (name === zlibNamespace + ':node:zlib' || name === zlibNamespace + ':' + zlibEngine) continue;
   if (streamBackend.owns(name) || urlBackend.owns(name) || cryptoBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
@@ -344,6 +368,7 @@ await writeFile(output + '.inputs.json', JSON.stringify({
   ...streamBackend.observation(),
   ...urlBackend.observation(),
   ...cryptoBackend.observation(result.metafile),
+  ...(Object.hasOwn(result.metafile.inputs, fsNamespace + ':node:fs') ? {standardFsDigest: packagedFiles.moduleDigest} : {}),
   ...(Object.hasOwn(result.metafile.inputs, zlibNamespace + ':node:zlib') ? {standardZlibSource: zlibOriginal} : {}),
   ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {
     standardPathProfile: 'lsf-node-posix-lexical-v1',
