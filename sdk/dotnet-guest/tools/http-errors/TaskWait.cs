@@ -434,8 +434,8 @@ internal static class TaskWait
             }
             var generatedHelpers = Methods(module).Where(item => !originalMap.ContainsKey(item.Key))
                 .ToDictionary(item => item.Value.FullName, item => BodyIdentity(item.Value));
-            Require(generatedHelpers.Count == (aggregateSelected ? 125 : managedSelected ? 115 : finiteSelected ? 11 : 9)
-                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 53 : managedSelected ? 36 : 4) + (socketApm ? 1 : 0));
+            Require(generatedHelpers.Count == (aggregateSelected ? 126 : managedSelected ? 116 : finiteSelected ? 11 : 9)
+                && timerMethods.Length == 3 && modifiedBodies.Count == (aggregateSelected ? 58 : managedSelected ? 41 : 4) + (socketApm ? 1 : 0));
             module.Write(output, new WriterParameters { WriteSymbols = false, DeterministicMvid = true });
             using (var written = ModuleDefinition.ReadModule(output))
             {
@@ -461,7 +461,7 @@ internal static class TaskWait
                 Require(addedFields.Contains("System.Int32 System.Threading.Tasks.Task::LsfFaultProducers") == managedSelected &&
                     addedFields.Contains("System.Boolean Lsf.CompilerOwned.ManagedWorkRuntime::allocatingTables") == managedSelected &&
                     addedFields.Contains("Lsf.CompilerOwned.ManagedWorkRuntime/Queued Lsf.CompilerOwned.ManagedWorkRuntime::workerTop") == managedSelected &&
-                    addedFields.Count == (aggregateSelected ? 69 : managedSelected ? 61 : 5) && fields.Count == originalFields.Count + addedFields.Count &&
+                    addedFields.Count == (aggregateSelected ? 70 : managedSelected ? 62 : 5) && fields.Count == originalFields.Count + addedFields.Count &&
                     fields.Except(addedFields).ToHashSet().SetEquals(originalFields) && addedFields.IsSubsetOf(fields));
             }
             Require(FileDigest(original, 8 * 1024 * 1024) == SourceDigest);

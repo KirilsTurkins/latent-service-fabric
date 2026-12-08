@@ -1,5 +1,14 @@
 # Ordinary managed tasks without HTTP authority
 
+A library polling an empty `SemaphoreSlim.CurrentCount` can run a queued producer
+during its CPU loop. The managed TCP profile checks for ready work after 64 empty
+reads. The original volatile load supplies each result. A zero-time `Wait` uses
+the original CoreLib permit acquisition with its caller's cancellation token,
+including the integer and `TimeSpan.Zero` overloads. The SDK workload packs a
+standalone NuGet library and runs its single and nested producers with the same
+source on stock .NET and through the signed node job.
+[Polling library](../../tools/fixtures/dotnet-managed-socket/polling/WorkSignals.cs)
+
 In the managed TCP profile, each queued worker gets its own original
 `ThreadLocal<T>` values and finalization state. The storage is allocated on
 first use and follows the worker through CLR cleanup. Running a captured

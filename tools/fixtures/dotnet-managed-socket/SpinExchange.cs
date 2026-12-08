@@ -145,7 +145,11 @@ public static class SpinExchange
         if (stream.ReadByte() != 'G') throw new IOException("Missing peer greeting");
 
         string result;
-        if (operation == "threadlocal-nested") {
+        if (operation is "acquire-worker" or "acquire-nested") {
+            if (!Example.WorkSignals.WorkSignals.Run(operation == "acquire-nested"))
+                throw new InvalidOperationException("Dependency CPU loop lost its context, checksum or permit");
+            result = operation == "acquire-nested" ? "nested producer completed during CPU polling" : "producer completed during CPU polling";
+        } else if (operation == "threadlocal-nested") {
             ThreadLocalWorkers();
             result = "independent root and nested thread-local values";
         } else if (operation == "threadlocal-factory") {

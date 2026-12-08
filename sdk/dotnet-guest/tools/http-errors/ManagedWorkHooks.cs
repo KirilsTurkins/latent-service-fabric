@@ -793,6 +793,43 @@ internal sealed class ManagedWorkHooks
         Need(reads == 5 && writes == 3);
     }
 
+    private void SemaphoreCountHook()
+    {
+        var semaphore = Type("System.Threading.SemaphoreSlim");
+        var getter = semaphore.Methods.Single(method => method.Name == "get_CurrentCount");
+        var code = getter.Body.Instructions;
+        Need(getter.IsPublic && !getter.IsStatic && getter.ReturnType.MetadataType == MetadataType.Int32 &&
+            code.Count == 4 && code[0].OpCode == OpCodes.Ldarg_0 && code[1].OpCode == OpCodes.Volatile &&
+            code[2].OpCode == OpCodes.Ldfld && code[2].Operand is FieldReference field &&
+            field.DeclaringType == semaphore && field.Name == "m_currentCount" && code[3].OpCode == OpCodes.Ret);
+        var originalReturn = code[3];
+        Before(getter, originalReturn, Instruction.Create(OpCodes.Dup), Instruction.Create(OpCodes.Brtrue, originalReturn),
+            Instruction.Create(OpCodes.Call, Hook("EmptySemaphoreRead")));
+        changed.Add(getter);
+
+        // A zero-time wait only attempts the original atomic acquisition.
+        // Leave timed and indefinite blocking on the platform's original path.
+        var ticks = Type("System.TimeSpan").Methods.Single(method => method.Name == "get_Ticks");
+        var probes = semaphore.Methods.Where(method => method.Name == "Wait" && method.ReturnType.MetadataType == MetadataType.Boolean).ToArray();
+        Need(probes.Length == 4);
+        foreach (var probe in probes)
+        {
+            var body = probe.Body.Instructions;
+            Need(body[0].OpCode == OpCodes.Call && body[0].Operand is MethodReference platform &&
+                platform.FullName == "System.Boolean System.OperatingSystem::IsWasi()" &&
+                body[1].OpCode == OpCodes.Brfalse_S && body[1].Operand == body[4] && body[3].OpCode == OpCodes.Throw);
+            var zero = Instruction.Create(OpCodes.Brfalse, body[4]);
+            if (probe.Parameters[0].ParameterType.MetadataType == MetadataType.Int32)
+                Before(probe, body[0], Instruction.Create(OpCodes.Ldarg_1), zero);
+            else
+            {
+                Need(probe.Parameters[0].ParameterType.FullName == "System.TimeSpan");
+                Before(probe, body[0], Instruction.Create(OpCodes.Ldarga, probe.Parameters[0]), Instruction.Create(OpCodes.Call, ticks), zero);
+            }
+            changed.Add(probe);
+        }
+    }
+
     private void SpinUntilHook()
     {
         var spin = Type("System.Threading.SpinWait");
@@ -879,7 +916,7 @@ internal sealed class ManagedWorkHooks
 
     internal (MethodDefinition[] Changed, MethodDefinition[] Added) Install(IReadOnlyDictionary<string, string> originalBodies)
     {
-        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings(); SpinUntilHook(); ThreadLocalSlots();
+        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings(); SpinUntilHook(); ThreadLocalSlots(); SemaphoreCountHook();
         foreach (var method in changed) Widen(method);
         return (changed.ToArray(), added.ToArray());
     }
