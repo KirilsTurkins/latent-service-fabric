@@ -1,0 +1,23 @@
+{
+  "kernelRelease": "6.12.113",
+  "machine": "x86_64 UML",
+  "uid": 65534,
+  "gid": 65534,
+  "transport": "loopback TCP",
+  "casesPassed": 11,
+  "ownerGenerationAndSocketGenerationStableAcrossPoll": true,
+  "lastSocketReferenceChargedBytes": 8192,
+  "finalSocketRelease": {
+    "additionalFrees": 1,
+    "liveAllocations": 0,
+    "chargedBytes": 0,
+    "drained": true,
+    "poll": "POLLIN"
+  },
+  "afterOwnerReplacement": {
+    "ioctl": "ESTALE",
+    "poll": "POLLERR"
+  },
+  "kernelSha256": "a0870667b93f0de241272bf185f2ab383ee8e2d7dfd94ed5a1cd2a7e325bb92c",
+  "archiveSha256": "aaf910e39b2de02b2d5cc7cd8b698b27441429555d6a57797a8ec34d311ae645"
+}

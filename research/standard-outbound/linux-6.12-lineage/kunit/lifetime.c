@@ -2,6 +2,7 @@
 #include <kunit/test.h>
 #include <linux/completion.h>
 #include <linux/net.h>
+#include <linux/poll.h>
 #include <linux/unaligned.h>
 #ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
 #include <linux/delay.h>
@@ -30,6 +31,9 @@ static bool prepay_sends;
 static unsigned int allocator_entries, refused_sends;
 static struct lsf_key owner;
 static DECLARE_COMPLETION(drained);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+static DECLARE_WAIT_QUEUE_HEAD(observer_events);
+#endif
 static unsigned int frees;
 static struct page *watched_fragment_page;
 static DECLARE_COMPLETION(timewait_created);
@@ -96,8 +100,12 @@ static void complete_free_locked(struct lsf_token token)
 {
     if (lsf_post_free(&lineage, token)) {
         ++frees;
-        if (lsf_mechanism_drained(&lineage, owner))
+        if (lsf_mechanism_drained(&lineage, owner)) {
             complete(&drained);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+            wake_up_interruptible_poll(&observer_events, EPOLLIN | EPOLLRDNORM);
+#endif
+        }
     }
 }
 
@@ -217,6 +225,10 @@ static bool begin_owner(unsigned int test_id)
     ok = lsf_owner_admit(&lineage, scope, LSF_TCP_BYTES, &owner) &&
          lsf_admission_capture(&lineage, owner, scope, &admission);
     spin_unlock_irqrestore(&observer_lock, flags);
+#ifdef CONFIG_LSF_STREAM_LIFETIME_USERSPACE_KUNIT_TEST
+    if (ok)
+        wake_up_interruptible_poll(&observer_events, EPOLLERR);
+#endif
     return ok;
 }
 

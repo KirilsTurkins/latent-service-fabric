@@ -5,6 +5,7 @@ Build and boot the pinned Linux 6.12.113 release as an unprivileged process on x
 | Kernel case | What keeps the owner charged |
 | --- | --- |
 | `userspace_tcp_fd_outlives_close` (UML) | An unprivileged process uses a prepaid socket for a loopback TCP exchange. It duplicates the descriptor, closes the original, sends a request and receives the reply and EOF. A kernel reference retains the socket charge across the final descriptor close. |
+| `userspace_tcp_fd_outlives_close` observer (UML) | A second unprivileged process reads the original owner and socket generations through an inherited read-only descriptor. Its `poll` wakes on final release. After the next owner starts, the old descriptor returns `ESTALE` and `POLLERR`. [Userspace results](../../../../docs/testing/evidence/linux-userspace-socket-observation-2026-12-08.json) |
 | `socket_and_packet_final_frees` | References to the socket, packet and data head survive socket close. Dropping the last references discharges their individual generations. |
 | `last_clone_releases_shared_head_and_pair` | An SKB clone holds the shared data head and fast-clone slab pair until the last clone releases them. |
 | `timewait_outlives_the_connected_socket` | A real loopback TCP connection enters TIME_WAIT through FIN processing. The successor remains charged after the connected socket is freed, until its kernel timer expires and its slab allocation is released. |
