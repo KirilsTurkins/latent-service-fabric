@@ -63,6 +63,14 @@
         }
       },
       {
+        "name": "Read the profiling engine linked from this run's SpiderMonkey build",
+        "uses": "actions/download-artifact",
+        "with": {
+          "name": "typescript-heap-engine-${{ github.sha }}",
+          "path": "${{ runner.temp }}/heap-engine"
+        }
+      },
+      {
         "name": "Install the normal compiler and isolated frontend",
         "run": "python3 -m pip install --requirement tools/requirements.lock\nsudo apt-get update\nsudo apt-get install --yes bubblewrap\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\npython3 tools/typescript_capsule.py install-tools \"$RUNNER_TEMP/frontend\"\n"
       },
@@ -84,13 +92,18 @@
         "shell": "bash"
       },
       {
+        "id": "measure-signed-heap",
+        "name": "Measure live SpiderMonkey allocations across a suspended Promise",
+        "run": "python3 tools/qualify_typescript_heap.py signed --engine \"$RUNNER_TEMP/heap-engine\" \\\n  --source-splicer-build \"$RUNNER_TEMP/splicer\" --tools \"$RUNNER_TEMP/frontend\" \\\n  --native \"$RUNNER_TEMP/stream-native\" --output \"$RUNNER_TEMP/heap\"\n"
+      },
+      {
         "if": "always()",
         "name": "Retain the public guest results and compiler inputs",
         "uses": "actions/upload-artifact",
         "with": {
           "if-no-files-found": "warn",
           "name": "signed-stream-reachability-${{ github.event.pull_request.head.sha || github.sha }}",
-          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/tls/authoring/typescript-tls-selection.json\n${{ runner.temp }}/tls/node/result.json\n${{ runner.temp }}/tls/node/case-*.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/application-dependencies.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
+          "path": "${{ runner.temp }}/result/*.json\n${{ runner.temp }}/tls/authoring/typescript-tls-selection.json\n${{ runner.temp }}/tls/node/result.json\n${{ runner.temp }}/tls/node/case-*.json\n${{ runner.temp }}/heap/node/result.json\n${{ runner.temp }}/heap/profiling/profiling-source.json\n${{ runner.temp }}/artifact/BUILD-COMPLETE.json\n${{ runner.temp }}/artifact/build-observation.json\n${{ runner.temp }}/artifact/application-dependencies.json\n${{ runner.temp }}/artifact/source-inputs.json\n${{ runner.temp }}/artifact/package-source.json\n${{ runner.temp }}/artifact/package-inputs.json\n${{ runner.temp }}/artifact/capsule.json\n${{ runner.temp }}/artifact/deployment.json\n${{ runner.temp }}/artifact/contracts.json\n${{ runner.temp }}/artifact/wit-lock.json\n${{ runner.temp }}/artifact/compatibility-report.json\n${{ runner.temp }}/artifact/typescript-runtime-selection.json\n${{ runner.temp }}/artifact/typescript-entropy-selection.json\n${{ runner.temp }}/artifact/typescript-buffer-selection.json\n${{ runner.temp }}/artifact/typescript-net-selection.json\n${{ runner.temp }}/artifact/wit/**/*.wit\n${{ runner.temp }}/artifact/bundle-selected-inputs.json\n${{ runner.temp }}/artifact/component.wasm\n",
           "retention-days": 7
         }
       }
@@ -99,7 +112,7 @@
   },
   "jobId": "signed-stream-reachability",
   "kind": "job",
-  "reviewReason": "Qualify direct TLS, STARTTLS and rejection on the same source-built Node socket client toolchain.",
+  "reviewReason": "Exercise standard guest sockets, TLS and captured Promise memory on the source-built engine.",
   "schemaVersion": "latent.ci.contracts.v1",
   "workflow": ".github/workflows/typescript-guest.yml"
 }
