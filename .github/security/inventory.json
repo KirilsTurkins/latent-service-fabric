@@ -345,14 +345,14 @@
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tools/guest-tls/GuestTls.csproj",
       "reason": "The managed SslStream client uses the pinned .NET 10 reference assemblies.",
-      "sha256": "9838ebf94c71641956a9486a5dce5b7c34a690bea366b8a70e02744edb861213"
+      "sha256": "1a06b0e3b3a27e480367af8487dfe0ccc34c94413f81d1d0a2ae9ffac916b4c6"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tools/guest-tls",
       "kind": "no-external-packages",
       "path": "sdk/dotnet-guest/tools/guest-tls/Rewrite.csproj",
       "reason": "The SslStream compiler uses the Mono.Cecil assembly from the scanned Microsoft.NET.ILLink.Tasks 10.0.0 package.",
-      "sha256": "4372bfbfd240babbad29eea69c4b24a314e74b5fb597cf908e809c31b1e2f393"
+      "sha256": "6e1326525ae6e33ba48cb09935bbeca2687910d8d016cbd565822f24f983cb5f"
     },
     {
       "absent_when_directory_missing": "sdk/dotnet-guest/tools/managed-entropy",

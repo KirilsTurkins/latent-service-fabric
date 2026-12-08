@@ -8,7 +8,7 @@ pub(crate) mod model;
 mod signer;
 mod validate;
 
-pub use codec::{UnverifiedProvenance, inspect_provenance};
+pub use codec::{inspect_provenance, UnverifiedProvenance};
 pub use evidence::{ProvenanceEvidence, ProvenanceEvidenceRef};
 pub use limits::ProvenanceLimits;
 pub use model::{

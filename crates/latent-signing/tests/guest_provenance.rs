@@ -316,10 +316,11 @@ fn java_recipe_and_every_observed_compiler_input_are_closed() {
             .as_array_mut()
             .unwrap()
             .retain(|item| item["name"] != material["name"]);
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&changed).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&changed).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
     for key in [
         "compiler",
@@ -332,10 +333,11 @@ fn java_recipe_and_every_observed_compiler_input_are_closed() {
     ] {
         let mut changed = original.clone();
         changed["parameters"][key] = "unreviewed".into();
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&changed).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&changed).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
     let mut changed = original;
     changed["parameters"]["javaHeapBytes"] = 8_388_608.into();
@@ -589,11 +591,9 @@ fn go_capsules_require_source_bound_go_builder_approval_and_closed_runtime_claim
     let value = standalone_go();
     let evidence = signed(&signer, &value);
     let mut policy = policy_value(&public);
-    assert!(
-        verifier(&policy)
-            .verify_package(&subject(), evidence.as_ref(), NOW)
-            .is_err()
-    );
+    assert!(verifier(&policy)
+        .verify_package(&subject(), evidence.as_ref(), NOW)
+        .is_err());
     policy["requirements"][0]["buildType"] = GO_CAPSULE_BUILD_TYPE.into();
     policy["requirements"][0]["sourceRevision"] = value.source.revision.clone().into();
     policy["requirements"][0]["sourceSnapshotDigest"] = value.source.snapshot_digest.clone().into();
@@ -609,18 +609,20 @@ fn go_capsules_require_source_bound_go_builder_approval_and_closed_runtime_claim
     ] {
         let mut changed = original.clone();
         changed["parameters"][field] = invalid.into();
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&changed).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&changed).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
     for field in ["locked", "ambientWasi"] {
         let mut changed = original.clone();
         changed["parameters"][field] = (field != "locked").into();
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&changed).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&changed).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
     for tool in ["go", "componentize-go", "dependency-lock", "package-inputs"] {
         let mut changed = original.clone();
@@ -628,10 +630,11 @@ fn go_capsules_require_source_bound_go_builder_approval_and_closed_runtime_claim
             .as_array_mut()
             .unwrap()
             .retain(|m| m["name"] != tool);
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&changed).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&changed).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
 }
 
@@ -679,10 +682,11 @@ fn typescript_capsules_have_a_closed_separately_approved_compiler_profile() {
     ] {
         let mut invalid = encoded.clone();
         invalid["parameters"][field] = "different".into();
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&invalid).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&invalid).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
     let mut ambient = encoded.clone();
     ambient["parameters"]["ambientWasi"] = true.into();
@@ -703,10 +707,11 @@ fn typescript_capsules_have_a_closed_separately_approved_compiler_profile() {
             .as_array_mut()
             .unwrap()
             .retain(|row| row["name"] != name);
-        assert!(
-            decode_build_observation(&serde_json::to_vec(&invalid).unwrap(), Default::default())
-                .is_err()
-        );
+        assert!(decode_build_observation(
+            &serde_json::to_vec(&invalid).unwrap(),
+            Default::default()
+        )
+        .is_err());
     }
 }
 
