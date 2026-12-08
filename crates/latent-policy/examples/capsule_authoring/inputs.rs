@@ -1,19 +1,20 @@
 use std::{collections::BTreeMap, path::Path};
 
-use latent_artifacts::package::{artifact_blob_digest, decode_wit_lock, LayerRole, PackageLimits};
+use latent_artifacts::package::{LayerRole, PackageLimits, artifact_blob_digest, decode_wit_lock};
 use latent_packaging::{
-    build_package_with_sbom, decode_package_source, read_package_file, read_package_input,
     PackageBundle, PackageInput, PackagingLimits, SbomDependencyCompleteness, SbomDigestScope,
-    SbomEntryKind, SbomEntryOrigin, SbomInventory, SbomInventoryEntry,
+    SbomEntryKind, SbomEntryOrigin, SbomInventory, SbomInventoryEntry, build_package_with_sbom,
+    decode_package_source, read_package_file, read_package_input,
 };
 use latent_signing::{
-    decode_build_observation, BuildObservation, BuildRecipe, ProvenanceLimits, C_GUEST_BUILD_TYPE,
-    DOTNET_CAPSULE_BUILD_TYPE, GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE,
-    RUST_CAPSULE_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_V2_BUILD_TYPE,
+    BuildObservation, BuildRecipe, C_GUEST_BUILD_TYPE, DOTNET_CAPSULE_BUILD_TYPE,
+    GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE, ProvenanceLimits, RUST_CAPSULE_BUILD_TYPE,
+    RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_V2_BUILD_TYPE, RUST_WASI_SOCKET_V3_BUILD_TYPE,
     RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
-    TYPESCRIPT_CAPSULE_BUILD_TYPE,
+    RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE, TYPESCRIPT_CAPSULE_BUILD_TYPE,
+    decode_build_observation,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::{Result, TENANT};
 
@@ -118,7 +119,9 @@ fn load_tenant(root: &Path, tenant: Option<&str>) -> Result<Build> {
             | RUST_WASI_SOCKET_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
             | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_V3_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE
             | C_GUEST_BUILD_TYPE
             | GO_CAPSULE_BUILD_TYPE
             | TYPESCRIPT_CAPSULE_BUILD_TYPE
@@ -417,38 +420,40 @@ mod tests {
             "operations": [{"operation": "query", "mode": "fresh-query", "inputFormat": "lsf-wit-values-v1", "resultFormat": "lsf-wit-values-v1"}]
         });
         let encoded = serde_json::to_vec(&value).unwrap();
-        assert!(validate_transaction_binding(
-            &encoded,
-            "examples/transaction-rust-aggregate",
-            "transaction-rust-aggregate"
-        )
-        .is_ok());
-        assert!(validate_transaction_binding(
-            &encoded,
-            "examples/other",
-            "transaction-rust-aggregate"
-        )
-        .is_err());
-        assert!(validate_transaction_binding(
-            &encoded,
-            "examples/transaction-rust-aggregate",
-            "other"
-        )
-        .is_err());
+        assert!(
+            validate_transaction_binding(
+                &encoded,
+                "examples/transaction-rust-aggregate",
+                "transaction-rust-aggregate"
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_transaction_binding(&encoded, "examples/other", "transaction-rust-aggregate")
+                .is_err()
+        );
+        assert!(
+            validate_transaction_binding(&encoded, "examples/transaction-rust-aggregate", "other")
+                .is_err()
+        );
         let mut wrong = value;
         wrong["hostAbiDigest"] = json!(format!("sha256:{}", "0".repeat(64)));
-        assert!(validate_transaction_binding(
-            &serde_json::to_vec(&wrong).unwrap(),
-            "examples/transaction-rust-aggregate",
-            "transaction-rust-aggregate"
-        )
-        .is_err());
-        assert!(validate_transaction_binding(
-            b"{}",
-            "examples/transaction-rust-aggregate",
-            "transaction-rust-aggregate"
-        )
-        .is_err());
+        assert!(
+            validate_transaction_binding(
+                &serde_json::to_vec(&wrong).unwrap(),
+                "examples/transaction-rust-aggregate",
+                "transaction-rust-aggregate"
+            )
+            .is_err()
+        );
+        assert!(
+            validate_transaction_binding(
+                b"{}",
+                "examples/transaction-rust-aggregate",
+                "transaction-rust-aggregate"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -458,13 +463,15 @@ mod tests {
             "profileId":"lsf.java.httpserver.buffered.v1","profileDigest":artifact_blob_digest(profile).as_str(),
             "componentDigest":"component-identity","sourceDigest":"source-identity", "authority":"none",
             "lifecycle":"fresh-activation", "export":{"contract":"latent:web/application@0.1.0","function":"handle"}});
-        assert!(shared_server_metadata(
-            profile,
-            &serde_json::to_vec(&declaration).unwrap(),
-            "component-identity",
-            "source-identity"
-        )
-        .is_ok());
+        assert!(
+            shared_server_metadata(
+                profile,
+                &serde_json::to_vec(&declaration).unwrap(),
+                "component-identity",
+                "source-identity"
+            )
+            .is_ok()
+        );
         for (key, wrong) in [
             ("schemaVersion", "future"),
             ("language", "rust"),
@@ -490,13 +497,15 @@ mod tests {
         }
         let mut invalid = declaration;
         invalid["export"]["contract"] = json!("not:web/application@0.1.0");
-        assert!(shared_server_metadata(
-            profile,
-            &serde_json::to_vec(&invalid).unwrap(),
-            "component-identity",
-            "source-identity"
-        )
-        .is_err());
+        assert!(
+            shared_server_metadata(
+                profile,
+                &serde_json::to_vec(&invalid).unwrap(),
+                "component-identity",
+                "source-identity"
+            )
+            .is_err()
+        );
         assert!(shared_server_metadata(b"{}", b"{}", "component", "source").is_err());
         assert!(shared_server_metadata(&vec![b' '; 65537], b"{}", "component", "source").is_err());
     }

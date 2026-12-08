@@ -1,9 +1,10 @@
 use super::{
-    BuildObservation, BuildRecipe, ProvenanceLimits, C_GUEST_BUILD_TYPE, DOTNET_CAPSULE_BUILD_TYPE,
-    GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE, PROVENANCE_BUILD_TYPE, RUST_CAPSULE_BUILD_TYPE,
-    RUST_GUEST_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE, RUST_WASI_SOCKET_V2_BUILD_TYPE,
+    BuildObservation, BuildRecipe, C_GUEST_BUILD_TYPE, DOTNET_CAPSULE_BUILD_TYPE,
+    GO_CAPSULE_BUILD_TYPE, JAVA_CAPSULE_BUILD_TYPE, PROVENANCE_BUILD_TYPE, ProvenanceLimits,
+    RUST_CAPSULE_BUILD_TYPE, RUST_GUEST_BUILD_TYPE, RUST_WASI_SOCKET_BUILD_TYPE,
+    RUST_WASI_SOCKET_V2_BUILD_TYPE, RUST_WASI_SOCKET_V3_BUILD_TYPE,
     RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE, RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
-    TYPESCRIPT_CAPSULE_BUILD_TYPE,
+    RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE, TYPESCRIPT_CAPSULE_BUILD_TYPE,
 };
 use crate::{SignatureFailure, SignatureResult};
 use std::collections::BTreeSet;
@@ -157,7 +158,9 @@ pub(crate) fn validate_observation(
         RUST_WASI_SOCKET_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
             | RUST_WASI_SOCKET_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_V3_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE
     ) {
         validate_wasi_socket_materials(value)?;
     }
@@ -168,7 +171,9 @@ pub(crate) fn validate_observation(
         | RUST_WASI_SOCKET_BUILD_TYPE
         | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
         | RUST_WASI_SOCKET_V2_BUILD_TYPE
-        | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE => &[
+        | RUST_WASI_SOCKET_V3_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+        | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE => &[
             "dependency-lock",
             "cargo",
             "rustc",
@@ -245,6 +250,14 @@ fn validate_wasi_socket_materials(value: &BuildObservation) -> SignatureResult<(
             "sha256:920d8753864c4aa1926dc39fde969eb4cb1f6af947ee844fbe012ac0f7106cdc",
             154_958,
         ),
+        RUST_WASI_SOCKET_V3_BUILD_TYPE => (
+            "sha256:e67e5b0731082d8383dfc2d8773bafc7515d720201bb1050f1ef303375a68fbf",
+            150_601,
+        ),
+        RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE => (
+            "sha256:508c740de8e1f0d0fd748c70de0014bcfb9cc7d92e47302824ff242799a9332c",
+            155_188,
+        ),
         _ => return Err(SignatureFailure::UnsupportedProfile.into()),
     };
     for (name, digest, size) in [
@@ -303,7 +316,9 @@ fn validate_recipe(build_type: &str, parameters: &BuildRecipe) -> SignatureResul
             | RUST_WASI_SOCKET_BUILD_TYPE
             | RUST_WASI_SOCKET_WALL_ENTROPY_BUILD_TYPE
             | RUST_WASI_SOCKET_V2_BUILD_TYPE
-            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE,
+            | RUST_WASI_SOCKET_V3_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V2_BUILD_TYPE
+            | RUST_WASI_SOCKET_WALL_ENTROPY_V3_BUILD_TYPE,
             BuildRecipe::RustCapsule(p),
         ) => {
             let target = if build_type != RUST_CAPSULE_BUILD_TYPE {
