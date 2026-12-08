@@ -382,10 +382,11 @@ handoff. This is a local input fence, not a remote compare-and-swap or a guarant
 that unrelated files cannot change after the check.
 
 The owning Linux x86-64 node built with `development-outbound-streams` supports
-protected reload. Keep the same owned configuration path and change only the
-stream limits and a strictly newer `identity.epoch`. Every other field remains
-bound to startup, including destinations, DNS/address constraints, tenant,
-credentials, consumer bindings and provider identity. Replacement files must
+protected reload. Use the same owned configuration path with a strictly newer
+`identity.epoch`. The new epoch can change stream limits and the digest of an existing
+host TLS trust root. The node binds each root to its original file, destination and
+server name. It also binds DNS/address constraints, tenant, credentials, consumer
+bindings and provider identity to startup. Replacement files must
 still satisfy the original protected ownership, single-link, mode, input-size
 and closed-type checks. `SIGHUP` reopens and validates that file before rotating
 the actual provider. Before reading, the owner reserves six finite 1 MiB scratch
@@ -429,8 +430,15 @@ latent-dev stream-operator prepare-rotation \
   --output /private/operator/rotation-candidate.json --development-profile
 ```
 
-Only epoch and limits change in the candidate; all other configuration fields,
-credentials, destinations, DNS/address constraints and bindings stay exact.
+For a host TLS certificate rollover, add an optional array named `trustUpdates`.
+Each entry names the installed `host` and `port`, the existing `expectedSha256`
+and the replacement `newSha256`. Write both digests as `sha256:` followed
+by 64 lowercase hexadecimal digits. The operator matches all entries against
+the base file before applying them. Stage each replacement public DER certificate
+at its original protected path before signaling the node. An installation that
+loads host TLS validates the staged bytes against the new digest before it
+retires the old generation. Host TLS installation still requires its platform
+accounting qualification.
 The command uses the same protected-input, create-only output, selected-binary
 identity, bounded `check-config`, source snapshot rechecks and redacted failure
 rules as initial preparation. The rechecked sources are the base and rotation

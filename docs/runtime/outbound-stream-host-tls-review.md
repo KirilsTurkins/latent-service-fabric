@@ -62,10 +62,13 @@ their selected language profile. Stream authority never grants secret reads.
 Use the existing protected secrets provider with independently scoped tenant,
 service, publication and secret-reference grants; opaque stream providers do
 not inject protocol credentials. Trust or secret rotation fences old generations
-and retains physical charges without migrating authenticated sessions. The
-current protected node reload permits only stream epoch/limits; trust identity
-changes require an explicit new protected startup, preventing implicit authority
-migration until a separately reviewed finite trust-rotation operation exists.
+and retains physical charges through cleanup. A protected reload can replace an
+existing root digest in a strictly newer provider epoch. The root file, endpoint,
+TLS server name and address constraints stay bound to the startup configuration.
+The certificate rollover test establishes a new TLS connection on the original
+endpoint, transfers data with the new certificate and rejects the previous one.
+See the [operator procedure](outbound-stream-operator.md) for staging the protected
+DER file and preparing a rotation record.
 
 The source prepares real positive transfer, wrong-hostname, protected root
 hash/link/mode failure, stalled handshake and live generation retirement tests.

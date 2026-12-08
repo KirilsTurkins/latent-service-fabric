@@ -143,14 +143,14 @@ def configure(settings, installation, bindings, *, development_profile=False):
             and 0 < len(configuration["destinations"]) <= MAXIMUM_DESTINATIONS, "stream-operator-destination-bound")
     for destination in configuration["destinations"]:
         require(isinstance(destination, dict) and "endpoint" in destination, "stream-operator-destination-shape")
-        endpoint(destination["endpoint"])
+        _installation_endpoint(destination)
     _validate_schema(providers, "node-providers.schema.json")
     require(len(encode(result)) <= 65536, "stream-operator-node-configuration-byte-bound")
     return result
 
 
 def rotate_configuration(settings, rotation, *, development_profile=False):
-    """Prepare only the epoch/limits change accepted by the protected reload owner.
+    """Prepare a new epoch with bounded limits and optional existing trust-pin updates.
 
     The epoch belongs to this supplied file; live currentness still requires the
     actual node owner. This neither replaces that file nor rotates any provider.
@@ -183,11 +183,13 @@ def rotate_configuration(settings, rotation, *, development_profile=False):
         require(limits["idleTimeoutMillis"] <= limits["absoluteTimeoutMillis"],
                 "stream-operator-rotation-deadlines")
     for destination in installed["configuration"]["destinations"]:
-        endpoint(destination["endpoint"])
+        _installation_endpoint(destination)
     result = copy.deepcopy(settings)
     selected = result["providers"]["outboundStreams"]
     selected["identity"]["epoch"] = rotation["newEpoch"]
     selected["configuration"]["limits"] = copy.deepcopy(rotation["limits"])
+    if "trustUpdates" in rotation:
+        _rotate_trust_pins(selected["configuration"]["destinations"], rotation["trustUpdates"])
     require(len(encode(result)) <= 65536, "stream-operator-node-configuration-byte-bound")
     return result
 
@@ -296,12 +298,13 @@ def _token(value):
     return value
 
 
-def endpoint(value):
+def endpoint(value, *, allow_host_tls=False):
     members(value, {"host", "port", "transport"})
     host = value["host"]
     require(isinstance(host, str) and 0 < len(host) <= 253
             and type(value["port"]) is int and 1 <= value["port"] <= 65535
-            and value["transport"] == "tcp", "stream-operator-unsupported-endpoint")
+            and (value["transport"] == "tcp" or (allow_host_tls and value["transport"] == "host-tls")),
+            "stream-operator-unsupported-endpoint")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
@@ -315,6 +318,45 @@ def endpoint(value):
                 and not getattr(address, "ipv4_mapped", None),
                 "stream-operator-noncanonical-host")
     return dict(value)
+
+
+def _installation_endpoint(destination):
+    tls = destination.get("tls")
+    selected = endpoint(destination["endpoint"], allow_host_tls=isinstance(tls, dict))
+    if selected["transport"] == "host-tls":
+        require(tls.get("serverName") == selected["host"], "stream-operator-tls-hostname")
+        roots = tls.get("roots")
+        require(isinstance(roots, list) and 1 <= len(roots) <= 8, "stream-operator-tls-roots")
+        for field in ("file", "sha256"):
+            require(all(isinstance(root, dict) and isinstance(root.get(field), str) for root in roots)
+                    and len({root[field] for root in roots}) == len(roots), "stream-operator-tls-roots")
+    return selected
+
+
+def _rotate_trust_pins(destinations, updates):
+    # Match the entire record against the original pins before applying any change.
+    targets = {}
+    for destination in destinations:
+        selected = destination["endpoint"]
+        if selected["transport"] == "host-tls":
+            key = selected["host"], selected["port"]
+            require(key not in targets, "stream-operator-ambiguous-trust-endpoint")
+            targets[key] = destination["tls"]["roots"]
+    changes = {}
+    for update in updates:
+        key = update["host"], update["port"]
+        expected, replacement = update["expectedSha256"], update["newSha256"]
+        require(type(update["port"]) is int and key in targets
+                and any(root["sha256"] == expected for root in targets[key]),
+                "stream-operator-trust-base-mismatch")
+        require(expected != replacement and (key, expected) not in changes,
+                "stream-operator-conflicting-trust-update")
+        changes[key, expected] = replacement
+    for key, roots in targets.items():
+        pins = [changes.get((key, root["sha256"]), root["sha256"]) for root in roots]
+        require(len(set(pins)) == len(pins), "stream-operator-duplicate-trust-pin")
+        for root, pin in zip(roots, pins):
+            root["sha256"] = pin
 
 
 def _selected_endpoints(destination, destinations):
