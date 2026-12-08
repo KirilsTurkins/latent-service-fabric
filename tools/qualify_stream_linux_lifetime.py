@@ -56,7 +56,7 @@ def kernel(build, machine):
 def run(source, build, log, jobs, *, machine='uml'):
     arch = 'x86_64' if machine == 'q35' else 'um'
     command = [sys.executable, 'tools/testing/kunit/kunit.py', 'run', '--arch=' + arch,
-               '--jobs=' + str(jobs), '--timeout=150', '--build_dir=' + str(build),
+               '--jobs=' + str(jobs), '--timeout=210', '--build_dir=' + str(build),
                '--kunitconfig=' + str(SUITE / 'kunitconfig')]
     if machine == 'q35':
         command.extend(['--kunitconfig=' + str(SUITE / 'q35.kunitconfig'), '--qemu_args=' + Q35_DEVICE])
@@ -70,7 +70,8 @@ def run(source, build, log, jobs, *, machine='uml'):
                        stderr=subprocess.STDOUT, env={**os.environ, 'TMPDIR': str(build.parent)})
     serial = (build / 'test.log').read_text(encoding='utf-8', errors='replace')
     cases = ('socket_and_packet_final_frees', 'last_clone_releases_shared_head_and_pair',
-             'timewait_outlives_the_connected_socket', 'tcp_send_capacity_precedes_allocation',
+             'timewait_outlives_the_connected_socket', 'tcp_timewait_capacity_precedes_allocation',
+             'tcp_send_capacity_precedes_allocation',
              'loopback_send_uses_prepaid_buffers')
     if machine == 'q35':
         cases += ('virtio_xmit_releases_tracked_frame', 'virtio_receive_page_survives_driver_removal')
@@ -78,7 +79,7 @@ def run(source, build, log, jobs, *, machine='uml'):
     cases += ('fragment_page_outlives_receive_cache', 'fragment_page_outlives_packet_clones')
     cases += ('dns_reply_outlives_resolver_socket',)
     if machine == 'uml':
-        cases += ('userspace_tcp_fd_outlives_close',)
+        cases += ('userspace_tcp_fd_outlives_close', 'userspace_tcp_active_close_waits_for_timewait')
     if 'ok 1 lsf-stream-lifetime' not in serial or any(
             'ok ' + str(index) + ' ' + case not in serial for index, case in enumerate(cases, 1)):
         raise ValueError('Linux did not report every TCP allocation and lifetime case')

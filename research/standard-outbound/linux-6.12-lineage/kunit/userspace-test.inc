@@ -137,7 +137,7 @@ static void release_client_file(void *file)
     __fput_sync(file);
 }
 
-static void userspace_tcp_fd_outlives_close(struct kunit *test)
+static void userspace_tcp_close(struct kunit *test, bool active)
 {
     struct net_device *lo = init_net.loopback_dev;
     struct pending_retirement retirement;
@@ -149,7 +149,7 @@ static void userspace_tcp_fd_outlives_close(struct kunit *test)
     struct sock *sk;
     int err;
 
-    KUNIT_ASSERT_TRUE(test, begin_owner(13));
+    KUNIT_ASSERT_TRUE(test, begin_owner(active ? 16 : 13));
     rtnl_lock();
     err = dev_change_flags(lo, lo->flags | IFF_UP, NULL);
     rtnl_unlock();
@@ -163,14 +163,16 @@ static void userspace_tcp_fd_outlives_close(struct kunit *test)
     sk = socket->sk;
     KUNIT_ASSERT_LE(test, kmem_cache_size(sk->sk_prot->slab), root.bytes);
     KUNIT_ASSERT_TRUE(test, track(&root, sk, sock_gen_cookie(sk)));
-    sock_hold(sk);
-    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_sock_ref, sk), 0);
+    if (!active) {
+        sock_hold(sk);
+        KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_sock_ref, sk), 0);
+    }
     enable_send_accounting();
 
     observer = open_observer(root);
     KUNIT_ASSERT_NOT_ERR_OR_NULL(test, observer);
     KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_client_file, observer), 0);
-    KUNIT_ASSERT_EQ(test, run_client("exchange", file, observer), 0);
+    KUNIT_ASSERT_EQ(test, run_client(active ? "exchange-active" : "exchange", file, observer), 0);
     KUNIT_ASSERT_TRUE(test, begin_drain());
     kunit_release_action(test, release_client_file, file);
     rcu_barrier();
@@ -178,6 +180,20 @@ static void userspace_tcp_fd_outlives_close(struct kunit *test)
     KUNIT_EXPECT_GT(test, counts.allocator_entries, 0U);
     KUNIT_EXPECT_EQ(test, counts.refused_sends, 0U);
     KUNIT_EXPECT_EQ(test, counts.live, 1U);
+    if (active) {
+        KUNIT_ASSERT_EQ(test, timewait_allocations, 1U);
+        KUNIT_ASSERT_EQ(test, timewait_refusals, 0U);
+        KUNIT_ASSERT_EQ(test, counts.bytes, (u64)TIMEWAIT_ALLOWANCE);
+        KUNIT_ASSERT_FALSE(test, counts.drained);
+        KUNIT_ASSERT_EQ(test, run_client("wait-timewait", NULL, observer), 0);
+        counts = snapshot();
+        KUNIT_EXPECT_EQ(test, counts.bytes, 0ULL);
+        KUNIT_EXPECT_EQ(test, counts.frees, 2U + 2 * counts.allocator_entries);
+        KUNIT_EXPECT_TRUE(test, counts.drained);
+        kunit_info(test, "userspace TCP active close retained %u TIME_WAIT bytes until the kernel timer released its successor",
+                   TIMEWAIT_ALLOWANCE);
+        return;
+    }
     KUNIT_EXPECT_EQ(test, counts.bytes, root.bytes);
     KUNIT_EXPECT_FALSE(test, counts.drained);
     kunit_info(test, "userspace TCP closed all descriptors; retained socket bytes=%llu, transmit allocations=%u",
@@ -203,4 +219,14 @@ static void userspace_tcp_fd_outlives_close(struct kunit *test)
     KUNIT_EXPECT_EQ(test, run_client("stale", NULL, observer), 0);
     KUNIT_EXPECT_TRUE(test, begin_drain());
     kunit_info(test, "userspace observed held and retired allocation generations; retired descriptor refused the new owner");
+}
+
+static void userspace_tcp_fd_outlives_close(struct kunit *test)
+{
+    userspace_tcp_close(test, false);
+}
+
+static void userspace_tcp_active_close_waits_for_timewait(struct kunit *test)
+{
+    userspace_tcp_close(test, true);
 }

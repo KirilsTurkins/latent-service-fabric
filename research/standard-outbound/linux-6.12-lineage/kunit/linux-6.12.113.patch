@@ -187,16 +187,19 @@
  	module_put(owner);
  }
  
-@@ -208,6 +217,9 @@
- 		refcount_set(&tw->tw_refcnt, 0);
+@@ -177,8 +186,12 @@
+ 	    READ_ONCE(dr->sysctl_max_tw_buckets))
+ 		return NULL;
  
- 		__module_get(tw->tw_prot->owner);
 +#ifdef CONFIG_LSF_STREAM_LIFETIME_KUNIT_TEST
-+		lsf_kunit_timewait_birth(sk, tw);
++	tw = lsf_kunit_timewait_alloc(sk);
++#else
+ 	tw = kmem_cache_alloc(sk->sk_prot_creator->twsk_prot->twsk_slab,
+ 			      GFP_ATOMIC);
 +#endif
- 	}
+ 	if (tw) {
+ 		const struct inet_sock *inet = inet_sk(sk);
  
- 	return tw;
 --- a/net/core/Makefile
 +++ b/net/core/Makefile
 @@ -45,3 +45,5 @@
