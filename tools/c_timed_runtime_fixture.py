@@ -34,11 +34,14 @@ def stock_clock_sleeps(output: Path):
     return observed
 
 
-def prepare(directory: Path) -> Path:
+def prepare(directory: Path, *, source_checkpoints=False) -> Path:
     project = original.prepare(directory)
     (project / 'src/timing.h').write_bytes(read_file(ROOT / (FIXTURE + 'timing.h')))
     config = json.loads(read_file(project / 'capsule-project.json'))
     config['runtimeProfile'] = standard_facilities.PROFILE
+    if source_checkpoints:
+        from tools.c_guest.threading import SOURCE_CHECKPOINT_PROFILE
+        config['threadingProfile'] = SOURCE_CHECKPOINT_PROFILE
     (project / 'capsule-project.json').write_text(json.dumps(config, sort_keys=True, indent=2) + '\n')
     mailbox.install(project)
     c_capsule_project.validate(snapshot(project))
@@ -46,10 +49,12 @@ def prepare(directory: Path) -> Path:
 
 
 def observation(value, mode):
-    if mode in mailbox.CASES:
+    if mode in (*mailbox.CASES, *mailbox.CHECKPOINT_CASES):
         checksum = mailbox.expected(mode)
         if value != str(checksum):
             raise ValueError('c-mutex-mailbox-checksum')
+        if mode in mailbox.CHECKPOINT_CASES:
+            return {'phases': 4, 'checksum': checksum, 'workers': 1, 'computeChunkIterations': 262144}
         if mode in mailbox.INTEGER_ATOMIC_CASES:
             return {'rounds': 32, 'checksum': checksum, 'workers': int(mode != 'atomic-integer-widths'),
                     'sharedObject': {'atomic-integer-widths': 'C11 integer and Boolean operations',

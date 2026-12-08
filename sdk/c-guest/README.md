@@ -103,6 +103,21 @@ blocks on a held lock parks with one admitted Wait. Unlock hands the lock to
 the first queued caller for that lock. A failed `pthread_spin_trylock` returns
 `EBUSY` and gives runnable siblings the same opportunity as other busy probes.
 
+Projects with CPU-bound C dependencies can select
+`--threading-profile c-context144-sync-cooperative-source-checkpoints-v1`.
+Clang instruments application and captured dependency translation units at
+control-flow edges. Every 256 edges, the runtime checks for live sibling work
+and yields through the existing canonical thread scheduler. The compiler builds
+libc, generated bindings and the SDK's synchronization and allocation code
+outside this instrumentation. The activation retains the current stack, thread
+identity and thread-local `errno` across each switch. The compiler records the
+application objects, dependency objects and instrumentation flag in
+`compiler-inputs.json`.
+
+The signed workload completed four handoffs while executing ordinary arithmetic
+loops, both directly and through an indirect callback. Stock C and the capsule
+produced the same checksums. [Compiled C scheduling results](../../docs/testing/evidence/c-compiled-source-scheduling-2026-12-08.json)
+
 The cooperative C profile supports standard atomic loads, stores, exchange and
 compare-exchange on Boolean and integer objects, the five integer fetch
 operations, and `atomic_flag` test-and-set and clear. The integer types span

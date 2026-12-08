@@ -8,7 +8,10 @@ from tools.rust_capsule_project import read_file, read_json
 
 PROFILE = 'c-context144-sync-cooperative-v1'
 LARGE_LIBRARY_PROFILE = 'c-context144-sync-cooperative-large-library-v1'
-PROFILES = (PROFILE, LARGE_LIBRARY_PROFILE)
+SOURCE_CHECKPOINT_PROFILE = 'c-context144-sync-cooperative-source-checkpoints-v1'
+SOURCE_CHECKPOINTS = 'clang-coverage-edge-cooperative-v1'
+SOURCE_CHECKPOINT_FLAG = '-fsanitize-coverage=trace-pc,edge,no-prune'
+PROFILES = (PROFILE, LARGE_LIBRARY_PROFILE, SOURCE_CHECKPOINT_PROFILE)
 DEFAULT = 'single-threaded'
 IMPORTS = ('latent:runtime/activation@0.1.0', 'latent:runtime-native/threads@0.1.0')
 RECIPE = ('tools/c_guest/threading.py',)
@@ -168,7 +171,9 @@ def captured_optional_ports(runtime):
             {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT,
              'spinlock': SPIN_PORT, 'intAtomics': ATOMIC_PORT},
             {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT,
-             'spinlock': SPIN_PORT, 'intAtomics': INTEGER_ATOMIC_PORT}):
+             'spinlock': SPIN_PORT, 'intAtomics': INTEGER_ATOMIC_PORT},
+            {'rwlock': RWLOCK_PORT, 'semaphore': SEMAPHORE_PORT, 'barrier': BARRIER_PORT,
+             'spinlock': SPIN_PORT, 'intAtomics': INTEGER_ATOMIC_PORT, 'sourceCheckpoints': SOURCE_CHECKPOINTS}):
         raise ValueError('c-threading-invalid-optional-ports')
     return ports
 
@@ -231,7 +236,7 @@ def selected(project):
 
 
 def bind_command(profile):
-    if profile == PROFILE:
+    if profile in (PROFILE, SOURCE_CHECKPOINT_PROFILE):
         return '--c-thread-bind-v1'
     if profile == LARGE_LIBRARY_PROFILE:
         return '--c-thread-bind-large-library-v1'
