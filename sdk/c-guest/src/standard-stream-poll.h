@@ -5,8 +5,8 @@
 enum { MAX_POLL_TARGETS = 2, MAX_POLL_WATCHES = 8, MAX_POLL_INTERVAL_MS = 10000 };
 
 struct stream_poll {
-    struct descriptor *slots[MAX_POLL_WATCHES];
-    struct descriptor *owners[MAX_POLL_TARGETS];
+    struct stream_socket *slots[MAX_POLL_WATCHES];
+    struct stream_socket *owners[MAX_POLL_TARGETS];
     nfds_t indices[MAX_POLL_WATCHES];
     short requested[MAX_POLL_WATCHES];
     short returned[MAX_INACTIVE_POLL_FDS];
@@ -21,7 +21,7 @@ static int collect_poll(struct stream_poll *polling, const struct pollfd *fds, n
         if (item.fd < 0) continue;
         /* The stream adapter does not observe the separate libc stdio handles. */
         if (item.fd < FIRST_FD) return fail(ENOTSUP);
-        struct descriptor *slot = find_descriptor(item.fd);
+        struct stream_socket *slot = find_descriptor(item.fd);
         if (!slot) {
             polling->returned[i] = POLLNVAL;
             polling->immediate = true;
@@ -88,7 +88,7 @@ static int observe_poll(struct stream_poll *polling, int timeout) {
         size_t entries[MAX_POLL_WATCHES];
         size_t used = 0;
         for (size_t n = 0; n < polling->entries; ++n) {
-            struct descriptor *slot = polling->slots[n];
+            struct stream_socket *slot = polling->slots[n];
             if (slot->socket_error) {
                 polling->returned[polling->indices[n]] |= POLLERR;
                 polling->immediate = true;
@@ -144,7 +144,7 @@ static int observe_poll(struct stream_poll *polling, int timeout) {
         bool changed = false;
         for (size_t i = 0; i < used; ++i) {
             size_t n = entries[i];
-            struct descriptor *slot = polling->slots[n];
+            struct stream_socket *slot = polling->slots[n];
             if (watches[i].target.tag == LATENT_NETWORK_NONBLOCKING_STREAMS_WATCH_TARGET_CONNECTING) {
                 if (!(events[i] & LATENT_NETWORK_NONBLOCKING_STREAMS_EVENTS_CONNECT_COMPLETE)) continue;
                 if (slot->connecting) {

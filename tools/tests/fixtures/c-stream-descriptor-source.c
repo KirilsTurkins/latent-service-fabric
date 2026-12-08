@@ -313,6 +313,24 @@ __attribute__((export_name("descriptor_flags_controls"))) int descriptor_flags_c
     CHECK(__lsf_c_net_close(second)==0);
     CHECK(__lsf_c_net_close(marked)==0);
 
+    int source=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);CHECK(source==3);
+    int alias=dup(source), high=fcntl(source,F_DUPFD_CLOEXEC,7);
+    CHECK(alias==4 && high==7 && fcntl(alias,F_GETFD)==0 && fcntl(high,F_GETFD)==FD_CLOEXEC);
+    CHECK(fcntl(source,F_GETFD)==FD_CLOEXEC && dup2(high,high)==high && fcntl(high,F_GETFD)==FD_CLOEXEC);
+    int other=socket(AF_INET,SOCK_STREAM,0);CHECK(other==5);
+    CHECK(dup2(high,other)==other && fcntl(other,F_GETFD)==0);
+    CHECK(dup2(alias,high)==high && fcntl(high,F_GETFD)==0 && fcntl(source,F_GETFD)==FD_CLOEXEC);
+    CHECK(fcntl(source,F_DUPFD,8)==8 && fcntl(source,F_DUPFD,8)==9 && fcntl(source,F_DUPFD,8)==10);
+    CHECK(fcntl(source,F_DUPFD,8)==-1 && lsf_test_errno==EMFILE);
+    CHECK(fcntl(source,F_DUPFD,-1)==-1 && lsf_test_errno==EINVAL);
+    CHECK(fcntl(source,F_DUPFD,11)==-1 && lsf_test_errno==EINVAL);
+    CHECK(dup2(-1,high)==-1 && lsf_test_errno==EBADF && fcntl(high,F_GETFD)==0);
+    CHECK(dup2(source,1)==-1 && lsf_test_errno==ENOTSUP);
+    CHECK(dup2(source,11)==-1 && lsf_test_errno==EBADF);
+    CHECK(close(source)==0 && close(alias)==0 && close(other)==0 && close(high)==0);
+    CHECK(close(8)==0 && close(9)==0 && close(10)==0);
+    CHECK(dup(source)==-1 && lsf_test_errno==EBADF);
+
     int reused=__lsf_c_net_socket(AF_INET,SOCK_STREAM,0);CHECK(reused==3);
     CHECK(__lsf_c_net_fcntl(reused,F_GETFD)==0);
     CHECK(__lsf_c_net_socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0)==-1 &&

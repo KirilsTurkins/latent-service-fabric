@@ -54,7 +54,7 @@ RECIPE = ('tools/c_guest/standard_facilities.py',)
 FETCH_CLOSED_SYMBOLS = ('open', 'close', 'fstat', 'mmap', 'munmap', 'realpath',
                         'getcwd', 'glob', 'globfree', 'abort', 'exit')
 STREAM_SYMBOLS = ('socket', 'connect', 'bind', 'send', 'recv', 'read', 'write', 'shutdown', 'close', 'poll',
-                  'fcntl', 'getsockopt', 'setsockopt', 'getpeername')
+                  'fcntl', 'getsockopt', 'setsockopt', 'getpeername', 'dup', 'dup2')
 STREAM_HEADER = 'include/lsf/standard-streams.h'
 RESOLVER_SOURCE = 'standard-resolver.c'
 SDK_SOURCE_PREFIX = 'vendor/lsf/sdk/c-guest/src/'
@@ -91,7 +91,7 @@ def compiler_defines(profile, defines, *, numeric_resolver=False, linked_trap=Fa
     if profile in STREAM_PROFILES:
         reserved = {'LSF_C_STREAM_NETWORK', 'LSF_C_STREAM_STDIO', 'LSF_C_STREAM_NONBLOCKING', 'LSF_C_NAMED_IPV4', 'LSF_C_NAMED_IPV4_H', '__lsf_c_resolve_named_ipv4', 'LSF_C_STANDARD_STREAMS_H', 'MSG_NOSIGNAL', 'POLLPRI', 'POLLRDBAND',
                     'POLLWRBAND', 'SO_KEEPALIVE', 'SOL_IP', 'abort', '__lsf_c_abort', 'net_stdio_write',
-                    '__lsf_c_stdio_initialize', *STREAM_SYMBOLS,
+                    '__lsf_c_stdio_initialize', 'F_DUPFD', 'F_DUPFD_CLOEXEC', *STREAM_SYMBOLS,
                     *('__imported_wasi_snapshot_preview1_' + name for name in
                       ('fd_write', 'fd_fdstat_get', 'fd_seek', 'fd_close')),
                     *('__lsf_c_net_' + name for name in STREAM_SYMBOLS)}

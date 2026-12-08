@@ -290,6 +290,14 @@ For applications that also use the bounded log-backed standard output, select
 This separate profile imports the existing log capability in addition to the
 stream, clock and entropy capabilities; the operator must explicitly grant
 each one and provide a nonzero `logBytes` budget. It does not grant authority.
+Socket descriptors support `dup`, `dup2`, `F_DUPFD` and `F_DUPFD_CLOEXEC`.
+Each descriptor has its own close-on-exec flag. Aliases share nonblocking
+mode, connection progress, readiness, shutdown and the byte stream. Closing
+the last alias closes the provider connection. A replacement with `dup2`
+becomes visible before the previous socket finishes closing. An in-flight
+provider operation can return `EBUSY` on close or duplication. Targets 0
+through 2 are reserved for standard I/O. [Signed descriptor-sharing results](../../docs/testing/evidence/c-socket-descriptor-aliases-2026-12-08.json)
+
 Standard output and error use descriptors 1 and 2 and the existing bounded,
 UTF-8 log implementation; socket descriptors remain 3 through 10. Selected-source
 `write` routes those standard descriptors to that implementation and socket
