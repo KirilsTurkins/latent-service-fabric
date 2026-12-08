@@ -419,10 +419,10 @@ class Compiler:
             (directory/'net-runtime.d.ts').write_bytes(net_declaration)
         paths = {}
         if self.runtime_profile == runtime.IMPORT_PROFILE:
-            stream_profile.declarations((generated, second), paths, ROOT)
+            stream_profile.declarations((generated, second), paths, ROOT, work / "vendor/lsf")
             crypto_profile.declarations((generated, second), paths, ROOT)
             zlib_profile.declarations((generated, second), paths, ROOT)
-            if packaged_files is not None:
+            if packaged_files is not None and (work / "vendor/lsf" / fs_profile.DECLARATION).is_file():
                 fs_profile.declarations((generated, second), paths, ROOT)
         path_profile.declarations((generated, second), paths, ROOT)
         url_profile.declarations((generated, second), paths, ROOT)
