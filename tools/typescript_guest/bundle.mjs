@@ -8,6 +8,7 @@ import { bufferBuiltin, BUFFER_IMPLEMENTATION, BUFFER_PROFILE } from './buffer_b
 import { bufferGlobalReferences, bufferGlobalBuiltin, BUFFER_GLOBAL_PROFILE, BUFFER_GLOBAL_PRIVATE } from './buffer_globals.mjs';
 import { netBuiltin, NET_PROFILE, NET_PRIVATE } from './net_builtin.mjs';
 import { streamBuiltin } from './stream_builtin.mjs';
+import { urlBuiltin } from './url_builtin.mjs';
 import { borrowProbeConfiguration, borrowProbeBuiltin } from './borrow_probe.mjs';
 
 const [esbuildPath, projectPath, input, output, importsPath, configurationPath, parserPath] = process.argv.slice(2);
@@ -45,6 +46,7 @@ const streamBackend = streamBuiltin(resolve(dirname(esbuildPath), '../..'),
 if (Object.keys(configuration).some(name => name.startsWith('standardPath')))
   throw new Error('application-cannot-override-standard-path-backend');
 const pathSource = await readFile(new URL('./node_path.mjs', import.meta.url), 'utf8');
+const urlBackend = urlBuiltin();
 const captured = !!configuration.moduleRoot;
 const borrowProbe = borrowProbeConfiguration(configuration, imports);
 const phaseFetch = configuration.standardFetchProfile === 'lsf-fetch-phase-buffered-v2';
@@ -148,6 +150,8 @@ const options = {
       }
       if (standardTls && (args.path === 'tls' || args.path === 'node:tls'))
         return {path: 'node:tls', namespace: 'lsf-owned-node-tls', sideEffects: false};
+      const ownedUrl = urlBackend.resolve(args);
+      if (ownedUrl) return ownedUrl;
       const ownedStream = streamBackend.resolve(args);
       if (ownedStream) return ownedStream;
       const ownedNet = netBackend.resolve(args);
@@ -168,6 +172,7 @@ const options = {
       }
       return undefined;
     });
+    builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-url' }, args => urlBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-stream' }, args => streamBackend.load(args));
     builder.onLoad({ filter: /^node:path$/, namespace: 'lsf-owned-node-path' },
       () => ({contents: pathSource, loader: 'js'}));
@@ -223,7 +228,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
   }
   if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
   if (name === 'lsf-owned-node-path:node:path') continue;
-  if (streamBackend.owns(name)) continue;
+  if (streamBackend.owns(name) || urlBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;
   const path = await realpath(resolve(project, name));
@@ -308,6 +313,7 @@ for (const file of result.outputFiles) {
 await writeFile(output + '.inputs.json', JSON.stringify({
   ...result.metafile, capturedInputs: inputs, selection: configuration,
   ...streamBackend.observation(),
+  ...urlBackend.observation(),
   ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {
     standardPathProfile: 'lsf-node-posix-lexical-v1',
     standardPathSourceDigest: 'sha256:' + createHash('sha256').update(pathSource).digest('hex'),

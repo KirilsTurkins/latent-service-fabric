@@ -1,0 +1,43 @@
+{
+  "status": "passed",
+  "component": "sha256:9856e4d0541ffbe2c0609e0e2b32cee101a4481cb6484aa1776751d2006eab16",
+  "stockNode": "24.22.3",
+  "package": "nodemailer@10.6.3",
+  "archive": "sha256:f5ba09e7ff0194271f034df3fd157b52447754dbe3229f335b48bc5ea7de7001",
+  "capturedReleaseFiles": {
+    "dist/esm/punycode/index.js": "sha256:b6ff42bda2f95617684c828c68dd17618af1a3b4ce541f442dadf919da907a97",
+    "dist/esm/shared/url.js": "sha256:327b913e718728dfc5f6b99df7e52469351ca90f98391580378d6726cf3f2a3d"
+  },
+  "nodeModules": [
+    "querystring",
+    "url"
+  ],
+  "sourceRelease": "node@24.22.3",
+  "originalNodeSources": {
+    "lib/url.js": "sha256:0a53e0c4e8bfb5946380577bf9d5ae9c227ad54ae738f5bd5e4a5e8682921f38",
+    "lib/querystring.js": "sha256:513ace4440c97fcaf3da958598be85f136eb044c6045b06dcac945395c4a7b56",
+    "lib/internal/querystring.js": "sha256:92d0cbd561d7cce93936b083d56d2a41063d177f3aa6772ae2c1871f160163d1",
+    "lib/internal/url.js": "sha256:06de7fd12795785d16dd716c2cb7d61db3198a799230ddfe3ae86249472f73c9",
+    "lib/punycode.js": "sha256:c5c75d5f31323affefa3595e63b3c50bca8bf7a2766936699e20460398e61717"
+  },
+  "cases": [
+    {
+      "mode": "direct",
+      "stock": "TLSv1.3:pong",
+      "signed": "TLSv1.3:pong",
+      "cpuFuel": 2066249868
+    },
+    {
+      "mode": "starttls",
+      "stock": "TLSv1.2:pong",
+      "signed": "TLSv1.2:pong",
+      "cpuFuel": 2771803410
+    },
+    {
+      "mode": "wrong-name",
+      "stock": "TLS peer rejected",
+      "signed": "TLS peer rejected",
+      "cpuFuel": 1256620885
+    }
+  ]
+}
