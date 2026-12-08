@@ -7,6 +7,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.application_dependencies import LOCK, MANIFEST, capture, prepare
 from tools.application_dependency_store import DependencyError
@@ -17,7 +18,6 @@ from tools.typescript_guest.project import create, validate
 
 
 class NpmDependencies(unittest.TestCase):
-    @unittest.skipIf(os.name == 'nt', 'POSIX Node distribution layout')
     def test_materialized_npm_launcher_keeps_its_package_relative_import(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -27,9 +27,17 @@ class NpmDependencies(unittest.TestCase):
             cli.parent.mkdir(parents=True)
             cli.write_bytes(b"require('../lib/cli.js')\n")
             launcher.write_bytes(cli.read_bytes())
-            self.assertEqual(npm_entrypoint(launcher), cli)
-            launcher.write_bytes(b"other command\n")
-            self.assertEqual(npm_entrypoint(launcher), launcher)
+            with patch('tools.typescript_application_dependencies.os') as platform:
+                platform.name = 'posix'
+                self.assertEqual(npm_entrypoint(launcher), cli)
+                launcher.write_bytes(b"other command\n")
+                self.assertEqual(npm_entrypoint(launcher), launcher)
+
+                platform.name = 'nt'
+                windows_cli = root / 'node_modules/npm/bin/npm-cli.js'
+                windows_cli.parent.mkdir(parents=True)
+                windows_cli.write_bytes(cli.read_bytes())
+                self.assertEqual(npm_entrypoint(root / 'npm.cmd'), windows_cli)
 
     def test_lock_only_optional_rows_cannot_satisfy_required_or_peer_edges(self):
         for kind in ('dependencies', 'devDependencies', 'peerDependencies'):
