@@ -29,7 +29,7 @@ TMPDIR="$PWD/uml-tmp" ./linux kunit.filter_glob=lsf-stream-lifetime \
   kunit.enable=1 mem=1G console=tty kunit_shutdown=halt
 ```
 
-All nine cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
+All ten cases and their enclosing suite report `ok` in the kernel's KTAP output. The archive includes the kernel configuration, boot log, license and overlay used for the build.
 
 ## Run the prebuilt Q35 kernel
 
