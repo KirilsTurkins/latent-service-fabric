@@ -1,0 +1,97 @@
+"""Read the encrypted peer results produced alongside the installed socket programmes."""
+from tools.sdk_network_cases import by_case, digest, require, zero
+
+
+def client(name, component, exchanges, refusals):
+    return {'client': name, 'componentDigest': digest(component), 'exchanges': exchanges,
+            'verifiedRefusals': refusals}
+
+
+def standard(reports, path, stock, name, accepted):
+    record = reports.read(path)
+    expected = [*accepted, 'TLS peer rejected']
+    require(record[stock] == record['signedComponent'] == expected, 'stock and signed TLS outcomes differ')
+    return client(name, record['component'], {'direct': ['TLSv1.3'], 'starttls': ['TLSv1.2']}, ['wrong-hostname'])
+
+
+def smtp_upgrade(signed, stock, versions, refusals):
+    for case, protocol in versions.items():
+        row, original = signed[case], stock[case]
+        peer = row['peer']
+        require(peer == original['peer'] and peer['contacts'] == 1 and peer['upgradeRequested'] is True
+                and peer['negotiatedTls'] == protocol and peer['authenticatedGreeting'] is True
+                and peer['dataCommitted'] is True and peer['messageBytes'] > 0 and peer['replyAfterCommit'] is True
+                and list(row['value'][0]) == ['ok'], 'SMTP upgrade did not deliver on the requested TLS version')
+    for case in refusals:
+        row, original = signed[case], stock[case]
+        require(row['peer'] == original['peer'] and row['peer']['upgradeRequested'] is True
+                and row['peer']['authenticatedGreeting'] is False and row['peer']['dataCommitted'] is False
+                and list(row['value'][0]) == ['err'], 'rejected SMTP peer accepted application data')
+
+
+def c(reports):
+    record = reports.read('c-libcurl-guest-https/qualification.json')
+    node = record.get('starttlsNode')
+    if node is None:
+        return []
+    versions = {'starttls12': 'TLSv1.2', 'starttls13': 'TLSv1.3'}
+    refusals = {'starttls-wrong-root': 'wrong-root', 'starttls-wrong-pin': 'wrong-pin'}
+    relevant = set(versions) | set(refusals)
+    rows = by_case(record['cases'])
+    require(record['status'] == 'passed' and node['cleanShutdown'] is True and relevant <= set(node['cases'])
+            and all(zero(rows[k]['streamOwnersAfter']) and zero(rows[k]['quarantinedConnectionsAfter']) for k in relevant),
+            'libcurl STARTTLS owner retirement')
+    smtp_upgrade(rows, by_case(record['nativeStarttlsReference']['cases']), versions, refusals)
+    return [client('libcurl', node['component']['sha256'], {'starttls': list(versions.values())}, list(refusals.values()))]
+
+
+def rust(reports):
+    clients = []
+    versions = {'tls12': 'TLSv1.2', 'tls13': 'TLSv1.3'}
+    for variant in ('first', 'renamed'):
+        record = reports.read('rust-wasi-starttls/' + variant + '/result.json')
+        signed = record['signed']
+        rows = by_case(signed['cases'])
+        require(signed['status'] == 'passed' and signed['cleanShutdown'] is True
+                and all(zero(row['finalOwners']) and zero(row['quarantined']) for row in rows.values()),
+                'lettre STARTTLS owner retirement')
+        smtp_upgrade(rows, by_case(record['stock']['cases']), versions, ['wrong-name'])
+        clients.append(client('lettre', signed['component']['sha256'], {'starttls': list(versions.values())},
+                              ['wrong-hostname']))
+    return clients
+
+
+def go(reports):
+    clients = []
+    for variant in ('original', 'renamed'):
+        record = reports.read('outside/' + variant + '-signed/result.json')
+        stock = by_case(reports.read('outside/' + variant + '-stock.json')['cases'])
+        rows = by_case(record['cases'])
+        require(record['cleanShutdown'] is True and zero(record['streamOwners']) and zero(record['quarantinedConnections']),
+                'Go SMTP owner retirement')
+        for label in ('delivery-accepted', 'delivery-fresh'):
+            peer = rows[label]['peerSession']
+            require(peer == stock[label]['peerSession'] and peer['transport'] == 'tcp' and peer['upgraded'] is True
+                    and peer['version'] == 'TLSv1.3' and peer['acknowledged'] is True and peer['committedBytes'] > 0,
+                    'Go SMTP upgrade did not deliver over TLS')
+        clients.append(client('go-smtp', record['componentDigest'], {'starttls': ['TLSv1.3']}, []))
+    return clients
+
+
+def observations(language, reports):
+    published = {'c': ('c-libcurl-guest-https/qualification.json', c),
+                 'rust': ('rust-wasi-starttls/first/result.json', rust),
+                 'go': ('outside/original-stock.json', go)}
+    if language in published:
+        path, read = published[language]
+        return read(reports) if path in reports.members else []
+    echo = ['TLSv1.3:pong', 'TLSv1.2:pong']
+    rows = {
+        'java': [('java-guest-tls/node/result.json', 'stockJdk', 'SSLSocket', echo)],
+        'typescript': [('tls/node/result.json', 'stockNode', 'node:tls', echo)],
+        'dotnet': [('dotnet-guest-tls/node/result.json', 'stockDotnet', 'SslStream', echo),
+                   ('dotnet-mailkit-tls/node/result.json', 'stockMailKit', 'MailKit',
+                    ['accepted queued sdk-1', 'accepted queued sdk-1'])],
+    }
+    return [standard(reports, path, stock, name, accepted)
+            for path, stock, name, accepted in rows[language] if path in reports.members]

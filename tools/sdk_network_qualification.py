@@ -16,7 +16,7 @@ if __package__ in ('', None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.application_dependencies import MAX_LOCK
-from tools import sdk_network_cases as cases
+from tools import sdk_network_cases as cases, sdk_network_tls
 from tools.build_process import run_bounded_result
 from tools.rust_capsule_project import decode_json
 
@@ -81,6 +81,17 @@ class Reports:
             cases.require(row.filename not in self.members, 'duplicate artifact member')
             self.members[row.filename] = row
 
+    def read_programme(self, directory, entry):
+        # Uploading an additional product moves the original output under its
+        # directory in Actions' archive. Preserve each actual member path in
+        # the report and reject competing copies of the programme.
+        nested = directory + '/' + entry
+        cases.require((entry in self.members) != (nested in self.members),
+                      'missing or ambiguous programme root for ' + directory)
+        if entry in self.members:
+            return self.read
+        return lambda name, *args: self.read(directory + '/' + name, *args)
+
     def read(self, name, expected_digest=None):
         row = self.members.get(name)
         limit = MAX_LOCK if name.endswith('/application-dependencies.json') else MAX_MEMBER
@@ -137,16 +148,18 @@ def inspect_run(run, commit):
                   'artifact size or digest differs from GitHub')
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         reports = Reports(archive)
-        observations = {}
+        observations, encrypted = {}, {}
         for reader in readers:
-            variants = reader(reports.read)
+            read = reports.read_programme('java-standard-socket', 'node/mail/result.json') if reader is cases.java else reports.read
+            variants = reader(read)
             if len(variants) > 1:
                 cases.require(len({v['coordinate'] for v in variants}) == len(variants),
                               'outside library coordinates did not vary')
             observations[reader.__name__] = variants
+            encrypted[reader.__name__] = sdk_network_tls.observations(reader.__name__, reports)
     return {**programme, 'status': 'passed', 'checkout': commit, 'jobLogDigest': sha(log),
             'artifact': artifact['id'], 'archiveDigest': artifact['digest'],
-            'members': reports.read_digests, 'languages': observations}
+            'members': reports.read_digests, 'languages': observations, 'guestTls': encrypted}
 
 
 def collect(commit, run_ids):

@@ -29,6 +29,14 @@ Each source resolution records the elapsed nanoseconds of the original resolver 
 
 The TypeScript interval covers the ordinary CLI resolution entry point. Java includes any bounded acquisition retry performed by its published Maven fixture. Other languages time their maintained resolver directly. Lock review, compilation and the signed calls run separately.
 
+The `guestTls` section names each encrypted client and the digest of its signed component.
+It reports direct TLS and STARTTLS independently, with the versions observed by the peer.
+C and Rust use the published SMTP clients, Go uses two outside module coordinates,
+and .NET reports both SslStream and MailKit. Java and TypeScript report their standard
+TLS sockets. Certificate refusals appear only when that programme checked them.
+An older upload without the TLS result has an empty list. The report retains the original
+artifact paths for both the single-product and combined Java uploads.
+
 The report counts installed client variants and how many supplied each measurement in `costCoverage`.
 
 Each measured client runs on an owned Linux node. The same process ID, start time and executable digest identify the node before, during and after a client call. Each sample records its monotonic start and finish, process-group RSS and high-water RSS, and the root process’s proportional, private and shared resident bytes when the kernel supplies them. The connected sample carries the provider’s observed connection and wait counts. The C, Rust and MailKit peers hold their original reply. The Go controller pauses its original peer while the guest waits. Java reports the ordinary Angus direct-read case, and the npm client also supplies its cold baseline. Older samples without process identity have a null residency result. These process-wide values include the engine, allocator and node infrastructure. The guest’s invocation budget and peak memory are reported separately.
