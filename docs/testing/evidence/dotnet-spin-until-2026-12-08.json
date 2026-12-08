@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-08",
+  "runtimeProfile": "dotnet-managed-tcp-v1",
+  "component": {
+    "digest": "sha256:b8d0bc1485d2b91b77958054df447560dcdf530360132562210e168e1261ee9f",
+    "bytes": 8091906
+  },
+  "privateCoreLib": {
+    "original": "sha256:29e4bd3f70bfb0e0ea00fb2511e28ee9832b56caf9ddb5cd60906fe3bcaad735",
+    "derived": "sha256:eefe7e0de622319a1a6e626cc4f7f20a9310e42ab0ecf26cc9ffb944f01330fc",
+    "patch": "latent.dotnet.managed-accepted-work.v18",
+    "generatedHelpers": 120,
+    "unchangedOriginalMethods": 44696
+  },
+  "stockReference": {
+    "spin-worker": "queued worker published",
+    "spin-nested": "nested queued workers published",
+    "spin-conditions": "zero timeout, deadline and original predicate exception"
+  },
+  "signed": [
+    {
+      "case": "spin-worker",
+      "value": [
+        {
+          "ok": "queued worker published"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52291957,
+      "peakGuestBytes": 62710270,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.08030449500000714
+      }
+    },
+    {
+      "case": "spin-nested",
+      "value": [
+        {
+          "ok": "nested queued workers published"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52338117,
+      "peakGuestBytes": 62710286,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.08817895699999667
+      }
+    },
+    {
+      "case": "spin-conditions",
+      "value": [
+        {
+          "ok": "zero timeout, deadline and original predicate exception"
+        }
+      ],
+      "commands": [],
+      "outboundRequests": 1,
+      "cpuFuel": 52368996,
+      "peakGuestBytes": 62224942,
+      "streamOwnersAfter": "0",
+      "quarantinedAfter": "0",
+      "peer": {
+        "request": "OTF",
+        "reply": "GPA",
+        "elapsedSeconds": 0.31342247799997836
+      }
+    }
+  ],
+  "invocations": 15,
+  "missingGrant": "permission-denied",
+  "revokedGrant": "permission-denied",
+  "cleanShutdown": true
+}

@@ -304,10 +304,21 @@ LAZY_TABLE_REWRITE_RECEIPT = {**FAULT_HOLDER_REWRITE_RECEIPT,
     'tableAllocation': 'first-admitted-producer-under-original-native-reservation'}
 
 
+SPIN_REWRITE_RECEIPT = {**LAZY_TABLE_REWRITE_RECEIPT,
+    'patch': 'latent.dotnet.managed-accepted-work.v18',
+    'copiedRegistryMethods': 74,
+    'spinUntil': 'completed-predicate-published-user-work-original-timeout-and-context',
+    'modifiedOriginalMethods': {**LAZY_TABLE_REWRITE_RECEIPT['modifiedOriginalMethods'],
+        'System.Boolean System.Threading.SpinWait::SpinUntil(System.Func`1<System.Boolean>,System.Int32)':
+            '1f5acea711d2e7480b736f6e0bcdb3e2157f244a21158f7fc6111c7cdc0b4213'}}
+
+
 def validate_rewrite(value: dict) -> None:
     if type(value) is not dict:
         raise ValueError('dotnet-managed-work-rewrite-receipt')
-    expected_receipt = (LAZY_TABLE_REWRITE_RECEIPT
+    expected_receipt = (SPIN_REWRITE_RECEIPT
+        if value.get('patch') == SPIN_REWRITE_RECEIPT['patch']
+        else LAZY_TABLE_REWRITE_RECEIPT
         if value.get('patch') == LAZY_TABLE_REWRITE_RECEIPT['patch']
         else FAULT_HOLDER_REWRITE_RECEIPT
         if value.get('patch') == FAULT_HOLDER_REWRITE_RECEIPT['patch']

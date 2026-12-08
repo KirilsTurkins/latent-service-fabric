@@ -208,7 +208,7 @@ internal sealed class ManagedWorkCopy
                 methodNames.Add(method.FullName, result);
             }
         }
-        Need(methods.Count is >= 24 and <= 73 && fields.Count is >= 24 and <= 64);
+        Need(methods.Count is >= 24 and <= 74 && fields.Count is >= 24 and <= 64);
         foreach (var (original, copied) in methods)
         {
             if (!original.HasBody)

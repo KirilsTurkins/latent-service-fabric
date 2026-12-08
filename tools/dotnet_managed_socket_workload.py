@@ -56,13 +56,19 @@ SEMAPHORE_WAITS = {
     'semaphore-cancel': 'cancelled with original token, independent caller received one permit',
 }
 
+SPIN_WAITS = {
+    'spin-worker': 'queued worker published',
+    'spin-nested': 'nested queued workers published',
+    'spin-conditions': 'zero timeout, deadline and original predicate exception',
+}
+
 ASYNC_CANCELLATION = {
     'cancel-async-reentrant': 'reentrant, callbacks=LNUF, caller=caller',
     'cancel-async-errors': 'two original errors, callbacks=LNUF, caller=caller',
     'cancel-async-linked': 'linked, callbacks=LNUF, caller=caller',
 }
 MODES = ('constructor', 'rearm', 'context', 'periodic-cancel', 'periodic-coalesce', 'wait-timeout', 'wait-cancel',
-         *ASYNC_CANCELLATION, *HEAP_CAPTURES, *EVENT_WAITS, *SEMAPHORE_WAITS)
+         *ASYNC_CANCELLATION, *HEAP_CAPTURES, *EVENT_WAITS, *SEMAPHORE_WAITS, *SPIN_WAITS)
 COMPLETED = 'one cancellation callback on the original connection'
 CONTEXT = 'tasks=A/B/empty, callbacks=B/A, caller=root'
 
@@ -80,7 +86,7 @@ def observe_peer(listener, mode):
         marker = b'Q' if mode in ASYNC_CANCELLATION else b'T'
         require(connection.recv(1) == marker, 'managed-socket-callback')
         elapsed = time.monotonic() - started
-        if mode not in ASYNC_CANCELLATION and mode != 'semaphore-handoff':
+        if mode not in ASYNC_CANCELLATION and mode not in ('semaphore-handoff', 'spin-worker', 'spin-nested'):
             require(0.15 <= elapsed < 8, 'managed-socket-finite-cancellation')
         connection.sendall(b'P')
         require(connection.recv(1) == b'F', 'managed-socket-task-resumed')
@@ -122,7 +128,7 @@ def reference(dotnet, binary, name, exchange):
                         'periodic-coalesce': 'coalesced ticks and disposed pending waiter',
                         'wait-timeout': 'one wait timed out, original reply received',
                         'wait-cancel': 'one wait cancelled, original reply received',
-                        **MESSAGES, **ASYNC_CANCELLATION, **HEAP_CAPTURES, **EVENT_WAITS, **SEMAPHORE_WAITS}.get(mode, COMPLETED)
+                        **MESSAGES, **ASYNC_CANCELLATION, **HEAP_CAPTURES, **EVENT_WAITS, **SEMAPHORE_WAITS, **SPIN_WAITS}.get(mode, COMPLETED)
             require(result == expected,
                     'managed-socket-stock-' + mode)
             cases[mode] = {'result': result, 'commands' if smtp else 'observation': observed.result(timeout=12)}

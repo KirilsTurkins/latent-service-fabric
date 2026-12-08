@@ -742,6 +742,31 @@ internal sealed class ManagedWorkHooks
         changed.Add(callback);
     }
 
+    private void SpinUntilHook()
+    {
+        var spin = Type("System.Threading.SpinWait");
+        var method = spin.Methods.Single(candidate => candidate.Name == "SpinUntil" && candidate.Parameters.Count == 2
+            && candidate.Parameters[1].ParameterType.MetadataType == MetadataType.Int32);
+        var code = method.Body.Instructions;
+        var step = code.Single(instruction => instruction.Operand is MethodReference call
+            && call.DeclaringType == spin && call.Name == "SpinOnce");
+        var predicate = code.Single(instruction => instruction.OpCode == OpCodes.Callvirt
+            && instruction.Operand is MethodReference call && call.Name == "Invoke");
+        var elapsed = code.Single(instruction => instruction.OpCode == OpCodes.Conv_I8).Previous;
+        var receiver = step.Previous;
+        // Reuse the original timeout comparison and predicate branch. Each
+        // actual dispatch is a yield even if the private SpinWait count is low.
+        Need(method.IsStatic && method.Body.ExceptionHandlers.Count == 0 && receiver.OpCode == OpCodes.Ldloca_S
+            && receiver.Previous.OpCode == OpCodes.Ret && step.Next.OpCode == OpCodes.Ldarg_1
+            && predicate.Previous.OpCode == OpCodes.Ldarg_0 && elapsed.OpCode == OpCodes.Ldarg_1);
+        var originalSpin = Instruction.Create(OpCodes.Nop);
+        Before(method, receiver, Instruction.Create(OpCodes.Call, Hook("SpinUntilTurn")),
+            Instruction.Create(OpCodes.Brfalse, originalSpin), Instruction.Create(OpCodes.Ldarg_1),
+            Instruction.Create(OpCodes.Ldc_I4_M1), Instruction.Create(OpCodes.Beq, predicate.Previous),
+            Instruction.Create(OpCodes.Br, elapsed), originalSpin);
+        changed.Add(method);
+    }
+
     private void BridgeBindings()
     {
         var task = Type("System.Threading.Tasks.Task");
@@ -803,7 +828,7 @@ internal sealed class ManagedWorkHooks
 
     internal (MethodDefinition[] Changed, MethodDefinition[] Added) Install(IReadOnlyDictionary<string, string> originalBodies)
     {
-        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings();
+        CapturedContext(); TaskHooks(); QueueHooks(); ProducerBindings(); TimerHooks(originalBodies); BridgeBindings(); SpinUntilHook();
         foreach (var method in changed) Widen(method);
         return (changed.ToArray(), added.ToArray());
     }
