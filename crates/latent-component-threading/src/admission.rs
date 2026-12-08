@@ -15,6 +15,14 @@ const OWNER: u64 = 24;
 const RESULT: u64 = 32;
 const STARTED: u64 = 34;
 
+// Exact empty Wasm custom section at the end of the derived core. The marker
+// selects which fixed body to recompute. It cannot authorize any guest bytes.
+const FALLIBLE_START_SECTION: &[u8] = b"\x00\x22\x21lsf-rust-fallible-thread-start-v1";
+
+pub(super) fn returns_start_error(core: &[u8]) -> bool {
+    core.ends_with(FALLIBLE_START_SECTION)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdmissionReceipt {
     pub original_digest: [u8; 32],
@@ -33,6 +41,7 @@ pub(super) struct Admission {
     pub(super) admit: u32,
     pub(super) function: u32,
     ty: u32,
+    fallible: bool,
 }
 
 pub(super) fn verify_linked_core(input: &[u8]) -> Result<Admission, &'static str> {
@@ -41,6 +50,7 @@ pub(super) fn verify_linked_core(input: &[u8]) -> Result<Admission, &'static str
         .function
         .checked_sub(1)
         .ok_or("rust-child-admission-fixed-body-missing")?;
+    admission.fallible = returns_start_error(input);
     verify(input, admission)?;
     Ok(admission)
 }
@@ -106,6 +116,7 @@ fn inspect(input: &[u8]) -> Result<Admission, &'static str> {
         admit: admit.ok_or("rust-child-admission-native-import-missing")?,
         function: base.imported_functions + base.function_count,
         ty: new_type.ok_or("rust-child-admission-creation-import-missing")?,
+        fallible: false,
     })
 }
 
@@ -161,7 +172,26 @@ impl Admission {
             .instruction(&Instruction::Call(self.admit));
         body.instruction(&Instruction::LocalGet(1))
             .instruction(&Instruction::I32Load8U(memory(RESULT, 0)));
-        reject(&mut body);
+        if self.fallible {
+            // The authenticated std caller reads the original WIT result from
+            // this Context before consuming any returned canonical index.
+            body.instruction(&Instruction::If(BlockType::Empty))
+                .instruction(&Instruction::LocalGet(1))
+                .instruction(&Instruction::I32Load8U(memory(RESULT, 0)))
+                .instruction(&Instruction::I32Const(1))
+                .instruction(&Instruction::I32Ne);
+            reject(&mut body);
+            body.instruction(&Instruction::LocalGet(1))
+                .instruction(&Instruction::I32Load8U(memory(RESULT + 1, 0)))
+                .instruction(&Instruction::I32Const(6))
+                .instruction(&Instruction::I32GtU);
+            reject(&mut body);
+            body.instruction(&Instruction::I32Const(-1))
+                .instruction(&Instruction::Return)
+                .instruction(&Instruction::End);
+        } else {
+            reject(&mut body);
+        }
         body.instruction(&Instruction::LocalGet(1))
             .instruction(&Instruction::I32Const(1))
             .instruction(&Instruction::I32Store8(memory(STARTED, 0)));
@@ -342,7 +372,7 @@ pub fn transform_owned_thread_admission(
     input: &[u8],
     expected_preimage: [u8; 32],
 ) -> Result<(Vec<u8>, AdmissionReceipt), &'static str> {
-    transform(input, expected_preimage, false)
+    transform(input, expected_preimage, false, false)
 }
 
 // Only the authenticated original-object derivation may retain the historical
@@ -351,19 +381,29 @@ pub(super) fn transform_derived_thread_admission(
     input: &[u8],
     expected_preimage: [u8; 32],
 ) -> Result<(Vec<u8>, AdmissionReceipt), &'static str> {
-    transform(input, expected_preimage, true)
+    transform(input, expected_preimage, true, false)
+}
+
+#[cfg(rust_worker_u64_catalogue)]
+pub(super) fn transform_fallible_thread_admission(
+    input: &[u8],
+    expected_preimage: [u8; 32],
+) -> Result<(Vec<u8>, AdmissionReceipt), &'static str> {
+    transform(input, expected_preimage, false, true)
 }
 
 fn transform(
     input: &[u8],
     expected_preimage: [u8; 32],
     derived_names: bool,
+    fallible: bool,
 ) -> Result<(Vec<u8>, AdmissionReceipt), &'static str> {
     let original_digest = Sha256::digest(input).into();
     if original_digest != expected_preimage {
         return Err("rust-stack-input-preimage-mismatch");
     }
-    let admission = inspect(input)?;
+    let mut admission = inspect(input)?;
+    admission.fallible = fallible;
     let mut rewrite = RewriteAdmission {
         plan: admission,
         references: 0,
@@ -373,7 +413,10 @@ fn transform(
     rewrite
         .parse_core_module(&mut module, Parser::new(0), input)
         .map_err(|_| "rust-child-admission-reencode-failed")?;
-    let output = module.finish();
+    let mut output = module.finish();
+    if fallible {
+        output.extend_from_slice(FALLIBLE_START_SECTION);
+    }
     if output.len() > MAX_BYTES {
         return Err("rust-stack-derived-module-byte-limit");
     }

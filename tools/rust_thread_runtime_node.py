@@ -180,7 +180,9 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
     if contended_probes:
         cases += tuple((kind, kind + '-sibling-progress', 0, result) for kind, result in contended_probes.items())
     if parked_capacity:
-        cases += (('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
+        cases += (('sequential-starts', 'sequential-bounded-starts', 0, 'sequential-starts-refusal'),
+                  ('sequential-starts', 'sequential-fresh-starts', 0, 'sequential-starts-refusal'),
+                  ('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
                   ('park-held', 'park-held', 0, parked_capacity['park-held']),
                   ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
     if scoped_result is not None:
@@ -192,6 +194,12 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
 def matches_invocation(row, code, result):
     if row['exitCode'] != code:
         return False
+    if code == 0 and result == 'sequential-starts-refusal':
+        values = row['decoded']
+        if not isinstance(values, list) or len(values) != 1 or not isinstance(values[0], dict):
+            return False
+        observed = re.fullmatch(r'joined=([1-9][0-9]*), refused=WouldBlock, retry=WouldBlock', values[0].get('ok', ''))
+        return observed is not None and 0 < int(observed[1]) < LIMITS['nativeOwners']
     if code == 4:
         response = row['response']
         error = response.get('error') or {}
@@ -279,6 +287,8 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                     record['programme'][-1]['guestTrapKind'] = result
             parked = {row['argument']: row['peakMemoryBytes'] for row in record['programme'] if 'peakMemoryBytes' in row}
             if parked:
+                starts = [row['typedResult'] for row in record['programme'] if row['argument'] == 'sequential-starts']
+                require(len(starts) == 2 and starts[0] == starts[1], 'rust-fresh-store-restores-native-starts')
                 require(parked['park-held'] > max(parked['park-empty'], parked['park-fresh']),
                         'rust-parked-capture-charged-to-original-memory')
             delete_all(client, [target['name']])

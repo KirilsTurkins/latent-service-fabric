@@ -22,6 +22,10 @@ fn main() {
         println!("{kind}: child-owned guard released");
         return;
     }
+    if argument.as_deref() == Some("sequential-starts") {
+        println!("{}", application_dependency::sequential_worker_starts());
+        return;
+    }
     if argument.as_deref() == Some("scoped") {
         println!("{}", application_dependency::scoped_workers());
         return;

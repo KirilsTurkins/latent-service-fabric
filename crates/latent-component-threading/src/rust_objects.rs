@@ -2099,7 +2099,16 @@ pub fn derive_source_core(
     public: &str,
     post: &str,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
-    derive_source_core_with_limits(input, public, post, NORMAL_LIMITS, true)
+    derive_source_core_for_admission(input, public, post, true)
+}
+
+pub(super) fn derive_source_core_for_admission(
+    input: &[u8],
+    public: &str,
+    post: &str,
+    fallible: bool,
+) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
+    derive_source_core_with_limits(input, public, post, NORMAL_LIMITS, true, fallible)
 }
 
 // Source proof for the separately authenticated uncomposed HTTP preview only.
@@ -2116,8 +2125,16 @@ pub(super) fn derive_combined_preview_core(
     input: &[u8],
     public: &str,
     post: &str,
+    fallible: bool,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
-    derive_source_core_with_limits(input, public, post, COMBINED_PREVIEW_LIMITS, false)
+    derive_source_core_with_limits(
+        input,
+        public,
+        post,
+        COMBINED_PREVIEW_LIMITS,
+        false,
+        fallible,
+    )
 }
 
 fn derive_source_core_with_limits(
@@ -2126,6 +2143,7 @@ fn derive_source_core_with_limits(
     post: &str,
     limits: SourceLimits,
     adapt_wit: bool,
+    fallible: bool,
 ) -> Result<(Vec<u8>, RustSourceDerivationReceipt), &'static str> {
     use sha2::{Digest, Sha256};
     let proof = verify_with_limits(input, limits)?;
@@ -2185,9 +2203,15 @@ fn derive_source_core_with_limits(
     {
         return Err("rust-source-derived-reservation-drift");
     }
-    let (derived, _) = if cfg!(rust_worker_u64_catalogue) {
-        super::transform_owned_thread_admission(&rooted, root.derived_digest)?
+    #[cfg(rust_worker_u64_catalogue)]
+    let (derived, _) = if fallible && matches!(proof.bindings, OriginalBindings::GuardProgress(_)) {
+        super::admission::transform_fallible_thread_admission(&rooted, root.derived_digest)?
     } else {
+        super::transform_owned_thread_admission(&rooted, root.derived_digest)?
+    };
+    #[cfg(not(rust_worker_u64_catalogue))]
+    let (derived, _) = {
+        let _ = fallible;
         super::admission::transform_derived_thread_admission(&rooted, root.derived_digest)?
     };
     let derived = if adapt_wit {

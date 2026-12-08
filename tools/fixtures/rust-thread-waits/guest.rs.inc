@@ -2,6 +2,9 @@
         application_dependency::worker_owned_probe(&name);
         return Ok(format!("{name}: child-owned guard released"));
     }
+    if name == "sequential-starts" {
+        return Ok(application_dependency::sequential_worker_starts());
+    }
     if name == "pools" {
         let first = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
         let second = futures_executor::ThreadPool::new().map_err(|e| e.to_string())?;
