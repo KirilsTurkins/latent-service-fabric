@@ -87,6 +87,7 @@ jobs:
             ${{ runner.temp }}/rust-worker-http/http-compiler-stderr.txt
             ${{ runner.temp }}/rust-worker-http/application-build/BUILD-COMPLETE.json
             ${{ runner.temp }}/rust-worker-http/application-build/BUILD-FAILED.json
+            ${{ runner.temp }}/rust-worker-http/application-build/logs/*-rust-thread-http-routing.stderr.txt
             ${{ runner.temp }}/rust-worker-http/application-build/rust-thread-component.json
             ${{ runner.temp }}/rust-worker-http/application-build/rust-http-composition.json
             ${{ runner.temp }}/rust-worker-http/node/witness.json

@@ -22,8 +22,20 @@ mod current {
         digest: [u8; 32],
     }
 
-    // Current Cargo builds remap both workspace and registry source paths.
+    // The dependency-updated SDK builds the 0.2.12 HTTP adapter with 12 more
+    // bytes in its core. Its WIT and application child routing stay the same.
     const OUTER: Shell = Shell {
+        offset: 339228,
+        kind: 4,
+        bytes: 361614,
+        digest: [
+            0xf0, 0x89, 0x8b, 0x0a, 0xaa, 0x44, 0x49, 0x4f, 0x9f, 0x36, 0xcc, 0x7f, 0xa5, 0xcb,
+            0x8c, 0x0f, 0xf1, 0x60, 0xc9, 0xa3, 0x19, 0xe9, 0x47, 0x16, 0x6d, 0xc1, 0xcd, 0x29,
+            0x0b, 0xb2, 0x25, 0x6d,
+        ],
+    };
+    // Preserve packages built with the previous remapped Cargo adapter.
+    const PREVIOUS_OUTER: Shell = Shell {
         offset: 339216,
         kind: 4,
         bytes: 361602,
@@ -100,7 +112,9 @@ mod current {
     /// The caller reserves verification work before entering this operation.
     pub fn verify(wrapped: &[u8]) -> Result<RustComponentRoutingReceipt, &'static str> {
         let (component, delta) = rust_original_delta::split_unverified(wrapped)?;
-        let application = child(component, &OUTER).or_else(|_| child(component, &LEGACY_OUTER))?;
+        let application = child(component, &OUTER)
+            .or_else(|_| child(component, &PREVIOUS_OUTER))
+            .or_else(|_| child(component, &LEGACY_OUTER))?;
         let (main, guard_shell) = match child(application, &APPLICATION) {
             Ok(main) => (main, false),
             Err(_) => (child(application, &GUARD_APPLICATION)?, true),
