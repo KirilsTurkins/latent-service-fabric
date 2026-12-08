@@ -14,6 +14,7 @@ mod tests {
                 admit: 2,
                 function: 4,
                 ty: 0,
+                fallible: false,
             },
             references: 0,
             derived_names: true,
