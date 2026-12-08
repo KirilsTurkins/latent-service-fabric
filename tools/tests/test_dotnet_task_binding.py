@@ -34,7 +34,7 @@ class TaskRuntimeFinalBindingTests(unittest.TestCase):
         current = current_port()
         before = copy.deepcopy(current)
         require_current_task_wait_binding(current, require_monitor=True)
-        from tools.dotnet_guest.managed_work import LAZY_TABLE_REWRITE_RECEIPT, SPIN_REWRITE_RECEIPT, THREAD_LOCAL_REWRITE_RECEIPT
+        from tools.dotnet_guest.managed_work import LAZY_TABLE_REWRITE_RECEIPT, SPIN_REWRITE_RECEIPT, THREAD_LOCAL_REWRITE_RECEIPT, ACQUIRE_REWRITE_RECEIPT
         lazy = dict(current, managedAcceptedWork=copy.deepcopy(LAZY_TABLE_REWRITE_RECEIPT), generatedHelperCount=119)
         require_current_task_wait_binding(lazy, require_monitor=True)
         with self.assertRaises((ValueError, WorkflowError)):
@@ -51,6 +51,12 @@ class TaskRuntimeFinalBindingTests(unittest.TestCase):
         for field in ('generatedHelperCount', 'unchangedOriginalMethods'):
             with self.subTest(field=field), self.assertRaises((ValueError, WorkflowError)):
                 require_current_task_wait_binding({**local, field: spin[field]}, require_monitor=True)
+        polling = dict(local, managedAcceptedWork=copy.deepcopy(ACQUIRE_REWRITE_RECEIPT),
+                       generatedHelperCount=126, unchangedOriginalMethods=44687)
+        require_current_task_wait_binding(polling, require_monitor=True)
+        for field in ('generatedHelperCount', 'unchangedOriginalMethods'):
+            with self.subTest(field=field), self.assertRaises((ValueError, WorkflowError)):
+                require_current_task_wait_binding({**polling, field: local[field]}, require_monitor=True)
         previous = copy.deepcopy(current)
         previous.update(aggregateTaskWait=copy.deepcopy(aggregate_task_wait.WAIT_ANY_CLEANUP_EXPECTED),
                         generatedHelperCount=116, unchangedOriginalMethods=44702)

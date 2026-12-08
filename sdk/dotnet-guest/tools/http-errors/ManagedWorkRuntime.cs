@@ -1394,6 +1394,16 @@ public static partial class ManagedWorkRuntime
         return true;
     }
 
+    private static uint emptySemaphoreReads;
+
+    // Only the completed public volatile read of a zero count enters here.
+    // The pinned CoreLib has no internal callers of that getter.
+    public static void EmptySemaphoreRead()
+    {
+        if (queued is not null && (unchecked(++emptySemaphoreReads) & 63) == 0)
+            SpinUntilTurn();
+    }
+
     public static void EnsureJoinReady()
     {
         if (!installed && reserve is not null)

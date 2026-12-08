@@ -67,6 +67,18 @@ def acquire(feed, packages):
         (feed / name).write_bytes(raw)
 
 
+def pack_polling_library(compiler, work, feed, fixture, config):
+    directory = fresh(work / 'polling-library')
+    project = directory / 'Example.WorkSignals.csproj'
+    project.write_bytes(read_file(fixture / project.name))
+    (directory / 'WorkSignals.cs').write_bytes(read_file(fixture / 'WorkSignals.cs'))
+    compiler.run('pack-polling-library', compiler.dotnet, 'pack', project, '-c', 'Release', '-o', feed,
+                 '-p:RestoreConfigFile=' + str(config), '-p:RestorePackagesPath=' + str(work / 'packages'),
+                 '-nodeReuse:false')
+    package = read_file(feed / 'Example.WorkSignals.1.0.0.nupkg')
+    return {'digest': digest(package), 'size': len(package)}
+
+
 def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution_output=None):
     app = create(work / 'project', 'greeting', runtime_profile=runtime_profile, guest_host_name=NAME)
     managed = runtime_profile == MANAGED_SOCKET_PROFILE
@@ -90,6 +102,7 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     compiler = Compiler(tools, cmds, app / 'vendor/lsf', offline=True, captured=True)
     (stock / 'NuGet.Config').write_text('<configuration><packageSources><clear/><add key="reviewed" value=' +
                                          quoteattr(str(feed)) + '/></packageSources></configuration>')
+    polling = pack_polling_library(compiler, work, feed, managed_fixture / 'polling', stock / 'NuGet.Config') if managed else None
     for source in sources:
         (stock / source.name).write_bytes(read_file(source))
     if managed:
@@ -104,22 +117,29 @@ def prepare(work, tools, packages, *, runtime_profile=SOCKET_PROFILE, resolution
     (stock / 'Reference.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
         '<TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><UseAppHost>false</UseAppHost><Nullable>enable</Nullable>'
         '<UseSharedCompilation>false</UseSharedCompilation><NuGetAudit>false</NuGetAudit></PropertyGroup>'
-        '<ItemGroup><PackageReference Include="MailKit" Version="[5.0.0]"/></ItemGroup></Project>')
+        '<ItemGroup><PackageReference Include="MailKit" Version="[5.0.0]"/>' +
+        ('<PackageReference Include="Example.WorkSignals" Version="[1.0.0]"/>' if managed else '') +
+        '</ItemGroup></Project>')
     compiler.run('stock-published-mailkit', compiler.dotnet, 'build', stock / 'Reference.csproj', '-c', 'Release',
                  '-p:RestoreConfigFile=' + str(stock / 'NuGet.Config'), '-p:RestorePackagesPath=' + str(work / 'packages'),
                  '-nodeReuse:false')
     compiler.check_unchanged()
-    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output)
+    captured = capture_mailkit(app, feed, tools, compiler.dotnet, work / 'mailkit-candidate.json', resolution_output, polling=polling)
     return app, compiler.dotnet, stock / 'bin/Release/net10.0/Reference.dll', captured
 
 
-def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None):
+def capture_mailkit(app, feed, tools, dotnet, candidate, resolution_output=None, *, polling=None):
     dotnet_dependency_authoring.edit(app, 'add', identity='MailKit', version='5.0.0')
+    expected = {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]} for name in ('mailkit', 'mimekit.core')}
+    patterns = set(PACKAGES)
+    if polling is not None:
+        dotnet_dependency_authoring.edit(app, 'add', identity='Example.WorkSignals', version='1.0.0')
+        expected['example.worksignals'] = polling
+        patterns.add('example.worksignals')
     lock, elapsed = timed_resolve(resolve, app, candidate, dotnet=dotnet, tools=tools, policy={'sources': [
-        {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(PACKAGES)}]})
+        {'name': 'released-packages', 'path': str(feed), 'patterns': sorted(patterns)}]})
     captured = {row['metadata']['package']: row['original'] for row in lock['artifacts']}
-    require(captured == {name: {'digest': PACKAGES[name][1], 'size': PACKAGES[name][2]}
-                         for name in ('mailkit', 'mimekit.core')} and not lock['transformations'], 'mailkit-immutable-closure')
+    require(captured == expected and not lock['transformations'], 'mailkit-immutable-closure')
     dotnet_dependency_authoring.review(app, candidate, digest(read_file(candidate)))
     require(dotnet_dependency_authoring.status(app)['status'] == 'verified', 'mailkit-reviewed-capture')
     if resolution_output is not None:
