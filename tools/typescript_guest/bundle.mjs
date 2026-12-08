@@ -63,6 +63,9 @@ const cryptoBackend = cryptoBuiltin(resolve(dirname(esbuildPath), '../..'),
   await readFile(new URL('./node_crypto.mjs', import.meta.url), 'utf8'),
   JSON.parse(await readFile(new URL('./crypto-sources.json', import.meta.url), 'utf8')),
   configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1', standardEntropy);
+const zlibNamespace = 'lsf-owned-node-zlib';
+const zlibEngine = 'lsf-internal:zlib-engine';
+const zlibOriginal = '45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d';
 const standardConsole = configuration.standardConsoleProfile === 'lsf-console-strict-v1';
 if (configuration.standardConsoleProfile !== undefined && (!standardConsole ||
     !imports.has('latent:log/log@0.1.0') || !parserPath)) {
@@ -155,6 +158,14 @@ const options = {
       }
       if (standardTls && (args.path === 'tls' || args.path === 'node:tls'))
         return {path: 'node:tls', namespace: 'lsf-owned-node-tls', sideEffects: false};
+      if (configuration.runtimeProfile === 'spidermonkey-activation-promises-clocks-imports-v1' &&
+          (args.path === 'zlib' || args.path === 'node:zlib'))
+        return {path: 'node:zlib', namespace: zlibNamespace, sideEffects: false};
+      if (args.path === zlibEngine) {
+        if (args.namespace !== zlibNamespace || args.importer !== 'node:zlib')
+          return {errors: [{text: 'compiler-private-zlib-engine'}]};
+        return {path: zlibEngine, namespace: zlibNamespace, sideEffects: false};
+      }
       const ownedCrypto = cryptoBackend.resolve(args);
       if (ownedCrypto) return ownedCrypto;
       const ownedUrl = urlBackend.resolve(args);
@@ -178,6 +189,15 @@ const options = {
         return { errors: [{ text: 'only captured relative modules and declared WIT imports are supported' }] };
       }
       return undefined;
+    });
+    builder.onLoad({filter: /.*/, namespace: zlibNamespace}, async args => {
+      if (args.path === 'node:zlib')
+        return {contents: await readFile(new URL('./node_zlib.mjs', import.meta.url)), loader: 'js'};
+      if (args.path !== zlibEngine) throw new Error('typescript-zlib-module');
+      const engine = await readFile(new URL('./pako-3.0.3.mjs', import.meta.url));
+      if (createHash('sha256').update(engine).digest('hex') !== zlibOriginal)
+        throw new Error('typescript-zlib-upstream-source-drift');
+      return {contents: engine, loader: 'js'};
     });
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-crypto' }, args => cryptoBackend.load(args));
     builder.onLoad({ filter: /.*/, namespace: 'lsf-owned-node-url' }, args => urlBackend.load(args));
@@ -236,6 +256,7 @@ for (const name of Object.keys(result.metafile.inputs)) {
   }
   if (standardTls && name === 'lsf-owned-node-tls:node:tls') continue;
   if (name === 'lsf-owned-node-path:node:path') continue;
+  if (name === zlibNamespace + ':node:zlib' || name === zlibNamespace + ':' + zlibEngine) continue;
   if (streamBackend.owns(name) || urlBackend.owns(name) || cryptoBackend.owns(name)) continue;
   if (name === 'lsf-owned-node-net:node:net') continue; // Compiler-owned recipe input.
   if (name === 'lsf-owned-buffer-global:' + BUFFER_GLOBAL_PRIVATE) continue;
@@ -323,6 +344,7 @@ await writeFile(output + '.inputs.json', JSON.stringify({
   ...streamBackend.observation(),
   ...urlBackend.observation(),
   ...cryptoBackend.observation(result.metafile),
+  ...(Object.hasOwn(result.metafile.inputs, zlibNamespace + ':node:zlib') ? {standardZlibSource: zlibOriginal} : {}),
   ...(Object.hasOwn(result.metafile.inputs, 'lsf-owned-node-path:node:path') ? {
     standardPathProfile: 'lsf-node-posix-lexical-v1',
     standardPathSourceDigest: 'sha256:' + createHash('sha256').update(pathSource).digest('hex'),

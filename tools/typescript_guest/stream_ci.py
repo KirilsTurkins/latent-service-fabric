@@ -10,6 +10,8 @@ SOCKET_PATHS = (
     'tools/typescript_guest/stream_ci.py',
     'tools/typescript_guest/node_net*.mjs', 'tools/typescript_guest/node_tls.mjs',
     'tools/typescript_guest/tls_profile.py', 'tools/qualify_typescript_guest_tls.py',
+    'tools/typescript_guest/node_zlib.mjs', 'tools/typescript_guest/pako-*.mjs', 'tools/typescript_guest/zlib_profile.py',
+    'sdk/typescript-guest/runtime/zlib.d.ts', 'sdk/typescript-guest/runtime/node-zlib-notices.txt',
     'tools/typescript_guest/node_crypto.mjs', 'tools/typescript_guest/crypto*', 'sdk/typescript-guest/runtime/crypto.d.ts',
     'tools/typescript_guest/node_url.mjs', 'tools/typescript_guest/node_querystring.mjs',
     'tools/typescript_guest/url_*.mjs', 'tools/typescript_guest/url_profile.py',

@@ -139,3 +139,9 @@ all selected resources in twelve fresh processes; these controls do not qualify 
 an emitted component. Native capture, offline components and signed execution remain
 pending until its retained hosted `latent.npm.private-dependencies.qualification.v1` receipt passes.
 This finite campaign does not close generator, watch/recovery or the full #685 acceptance by itself.
+
+## Node compression streams
+
+The activation runtime supports gzip, zlib-wrapped DEFLATE and raw DEFLATE through `node:zlib`. The synchronous APIs accept a string, an ArrayBuffer or a view. The streaming factories return byte transforms and support ordinary stream backpressure. `createUnzip` recognizes gzip and zlib headers. Gzip decoding accepts consecutive members across write boundaries and verifies their checksums.
+
+Each codec accepts up to 1 MiB of input and output. Use `maxOutputLength` to lower the output limit. The compiled guest runs the captured Pako 3.0.3 engine entirely in its existing memory and fuel budget. The signed Nodemailer workload checks split compressed input, invalid trailers, truncation and output limits. [Stock and signed compression results](../testing/evidence/typescript-nodemailer-compressed-mime-2026-12-08.json) [Pako source](https://github.com/nodeca/pako/tree/d0101a9cf08e5260d962e47d1a095f530231e61d)
