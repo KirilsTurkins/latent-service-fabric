@@ -331,7 +331,8 @@ async fn stalled_tls_handshake_uses_original_deadline_and_physical_owner() {
 async fn tls_rotation_preserves_pending_original_owner_until_peer_socket_retires() {
     use crate::StreamLifecycle;
     let peer = Peer::new().await;
-    let configuration = peer.config();
+    let mut configuration = peer.config();
+    let next = Peer::new().await;
     let fixture = Fixture::for_tls_accounting(configuration.clone());
     let lifecycle =
         StreamLifecycle::from_installed_for_qualification("streams", fixture.provider.clone())
@@ -354,6 +355,12 @@ async fn tls_rotation_preserves_pending_original_owner_until_peer_socket_retires
     acknowledged.await.unwrap();
     let pending = stream.read(4096, None).unwrap();
     assert_eq!(lifecycle.status().unwrap().usage.pending_operations, 1);
+    std::fs::copy(&next.root.file, &peer.root.file).unwrap();
+    let stale = lifecycle.rotate_tls_for_accounting_reference(1, 2, configuration.clone());
+    assert_eq!(stale.err().unwrap().code, StreamErrorCode::TlsFailed);
+    assert_eq!(lifecycle.reference().unwrap().configuration_epoch(), 1);
+    assert_eq!(lifecycle.status().unwrap().usage.pending_operations, 1);
+    configuration.destinations[0].tls.as_mut().unwrap().roots[0].sha256 = next.root.sha256;
     let replacement = lifecycle
         .rotate_tls_for_accounting_reference(1, 2, configuration)
         .unwrap();
@@ -373,6 +380,49 @@ async fn tls_rotation_preserves_pending_original_owner_until_peer_socket_retires
     drop(session);
     drop(replacement);
     drop(lifecycle);
+    fixture.clean().await;
+    drop(fixture);
+    control.assert_native_settled();
+}
+
+#[tokio::test]
+async fn rotated_host_tls_root_authenticates_the_new_peer_on_the_same_endpoint() {
+    let peer = Peer::new().await;
+    let next = Peer::new().await;
+    let mut configuration = peer.config();
+    let fixture = Fixture::for_tls_accounting(configuration.clone());
+    let lifecycle = crate::StreamLifecycle::from_installed_for_qualification(
+        "streams",
+        fixture.provider.clone(),
+    )
+    .unwrap();
+    std::fs::copy(&next.root.file, &peer.root.file).unwrap();
+    configuration.destinations[0].tls.as_mut().unwrap().roots[0].sha256 = next.root.sha256;
+    let reference = lifecycle
+        .rotate_tls_for_accounting_reference(1, 2, configuration)
+        .unwrap();
+    let (session, control, activation_request) = fixture.replacement_session(&reference);
+    let server = tokio::spawn(async move {
+        let (new_socket, _) = peer.listener.accept().await.unwrap();
+        let mut tls = next.acceptor.accept(new_socket).await.unwrap();
+        let mut byte = [0];
+        tls.read_exact(&mut byte).await.unwrap();
+        assert_eq!(&byte, b"2");
+        drop(tls);
+        let (old_socket, _) = peer.listener.accept().await.unwrap();
+        assert!(peer.acceptor.accept(old_socket).await.is_err());
+    });
+    let stream = lifecycle
+        .start(&session, request(&fixture))
+        .unwrap()
+        .await
+        .unwrap();
+    assert_eq!(stream.write(b"2".to_vec(), None).unwrap().await.unwrap(), 1);
+    stream.close().await.unwrap();
+    let old = lifecycle.start(&session, request(&fixture)).unwrap().await;
+    assert_eq!(old.err().unwrap().code, StreamErrorCode::TlsFailed);
+    server.await.unwrap();
+    drop((session, activation_request, reference, lifecycle));
     fixture.clean().await;
     drop(fixture);
     control.assert_native_settled();
