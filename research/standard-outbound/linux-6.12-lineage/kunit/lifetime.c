@@ -2,6 +2,7 @@
 #include <kunit/test.h>
 #include <linux/completion.h>
 #include <linux/net.h>
+#include <linux/unaligned.h>
 #ifdef CONFIG_LSF_STREAM_LIFETIME_Q35_KUNIT_TEST
 #include <linux/delay.h>
 #include <linux/etherdevice.h>
@@ -17,6 +18,7 @@
 #include <net/lsf_stream_lifetime_kunit.h>
 #include <net/sock.h>
 #include <net/tcp.h>
+#include <net/udp.h>
 
 /* Boot tests run serially. Only the selected socket and its registered
  * allocations enter the table. The hooks also run from softirq/RCU context. */
@@ -1013,6 +1015,119 @@ static void fragment_page_outlives_packet_clones(struct kunit *test)
     shared_fragment_page(test, true);
 }
 
+static struct socket *udp_loopback_socket(struct kunit *test, struct sockaddr_in *address)
+{
+    struct socket *socket;
+    int err;
+
+    err = sock_create_kern(&init_net, AF_INET, SOCK_DGRAM, IPPROTO_UDP, &socket);
+    if (err || kunit_add_action_or_reset(test, release_socket, socket))
+        return NULL;
+    socket->sk->sk_rcvtimeo = 2 * HZ;
+    *address = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    if (kernel_bind(socket, (struct sockaddr *)address, sizeof(*address)) ||
+        kernel_getsockname(socket, (struct sockaddr *)address) != sizeof(*address))
+        return NULL;
+    return socket;
+}
+
+static void dns_reply_outlives_resolver_socket(struct kunit *test)
+{
+    /* A lookup for lookup.sdk.test with EDNS(0) and a 1232-byte UDP limit. */
+    static const u8 query[] = {
+        0x4c, 0x53, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 1,
+        6, 'l','o','o','k','u','p', 3, 's','d','k', 4, 't','e','s','t', 0,
+        0, 1, 0, 1, 0, 0, 41, 0x04, 0xd0, 0, 0, 0, 0, 0, 0,
+    };
+    static const u8 answer[] = {
+        0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 1,
+    };
+    enum { reply_bytes = 1232, opt_bytes = 11 };
+    const size_t question_end = sizeof(query) - opt_bytes;
+    const size_t opt_at = question_end + sizeof(answer);
+    const size_t padding = reply_bytes - opt_at - opt_bytes - 4;
+    struct sockaddr_in client_addr, server_addr;
+    struct lsf_token root, header, head;
+    struct socket *client, *server;
+    struct sk_buff *skb;
+    struct counts held;
+    struct msghdr message = {};
+    struct kvec data;
+    u8 *reply, *received;
+    int err;
+
+    KUNIT_ASSERT_TRUE(test, begin_owner(12));
+    rtnl_lock();
+    err = dev_change_flags(init_net.loopback_dev, init_net.loopback_dev->flags | IFF_UP, NULL);
+    rtnl_unlock();
+    KUNIT_ASSERT_EQ(test, err, 0);
+    server = udp_loopback_socket(test, &server_addr);
+    KUNIT_ASSERT_NOT_NULL(test, server);
+    KUNIT_ASSERT_TRUE(test, reserve(lsf_empty_token(), LSF_SOCKET, 8192, &root));
+    client = udp_loopback_socket(test, &client_addr);
+    KUNIT_ASSERT_NOT_NULL(test, client);
+    KUNIT_ASSERT_LE(test, kmem_cache_size(client->sk->sk_prot->slab), root.bytes);
+    KUNIT_ASSERT_TRUE(test, track(&root, client->sk, sock_gen_cookie(client->sk)));
+    KUNIT_ASSERT_EQ(test, kernel_connect(client, (struct sockaddr *)&server_addr, sizeof(server_addr), 0), 0);
+    KUNIT_ASSERT_EQ(test, kernel_connect(server, (struct sockaddr *)&client_addr, sizeof(client_addr), 0), 0);
+
+    reply = kunit_kzalloc(test, reply_bytes, GFP_KERNEL);
+    received = kunit_kmalloc(test, reply_bytes, GFP_KERNEL);
+    KUNIT_ASSERT_NOT_NULL(test, reply);
+    KUNIT_ASSERT_NOT_NULL(test, received);
+    data = (struct kvec){ (void *)query, sizeof(query) };
+    KUNIT_ASSERT_EQ(test, kernel_sendmsg(client, &message, &data, 1, sizeof(query)), (int)sizeof(query));
+    data = (struct kvec){ received, reply_bytes };
+    KUNIT_ASSERT_EQ(test, kernel_recvmsg(server, &message, &data, 1, reply_bytes, 0), (int)sizeof(query));
+    KUNIT_ASSERT_MEMEQ(test, received, query, sizeof(query));
+
+    memcpy(reply, received, question_end);
+    reply[2] = 0x81;
+    reply[3] = 0x80;
+    reply[7] = 1;
+    memcpy(reply + question_end, answer, sizeof(answer));
+    memcpy(reply + opt_at, query + question_end, opt_bytes);
+    put_unaligned_be16(padding + 4, reply + opt_at + 9);  /* OPT RDLEN */
+    put_unaligned_be16(12, reply + opt_at + opt_bytes);  /* EDNS Padding */
+    put_unaligned_be16(padding, reply + opt_at + opt_bytes + 2);
+
+    KUNIT_ASSERT_TRUE(test, reserve(root, LSF_SKB_HEADER, 1024, &header));
+    KUNIT_ASSERT_TRUE(test, reserve(root, LSF_SKB_HEAD, 4096, &head));
+    data = (struct kvec){ reply, reply_bytes };
+    KUNIT_ASSERT_EQ(test, kernel_sendmsg(server, &message, &data, 1, reply_bytes), reply_bytes);
+    skb = skb_recv_udp(client->sk, MSG_PEEK, &err);
+    KUNIT_ASSERT_NOT_NULL(test, skb);
+    /* Preserve an independent reference before balancing the UDP peek. */
+    skb_get(skb);
+    skb_consume_udp(client->sk, skb, 0);
+    KUNIT_ASSERT_EQ(test, kunit_add_action_or_reset(test, release_skb_ref, skb), 0);
+    KUNIT_ASSERT_EQ(test, (unsigned int)skb->fclone, (unsigned int)SKB_FCLONE_UNAVAILABLE);
+    KUNIT_ASSERT_FALSE(test, skb->head_frag);
+    KUNIT_ASSERT_LE(test, kmem_cache_size(net_hotdata.skbuff_cache), header.bytes);
+    KUNIT_ASSERT_LE(test, ksize(skb->head), head.bytes);
+    KUNIT_ASSERT_TRUE(test, track(&header, skb, 0));
+    KUNIT_ASSERT_TRUE(test, track(&head, skb->head, 0));
+
+    data = (struct kvec){ received, reply_bytes };
+    KUNIT_ASSERT_EQ(test, kernel_recvmsg(client, &message, &data, 1, reply_bytes, 0), reply_bytes);
+    KUNIT_ASSERT_MEMEQ(test, received, reply, reply_bytes);
+    KUNIT_ASSERT_TRUE(test, begin_drain());
+    kunit_release_action(test, release_socket, client);
+    rcu_barrier();
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.frees, 1U);
+    KUNIT_EXPECT_EQ(test, held.live, 2U);
+    KUNIT_EXPECT_EQ(test, held.bytes, header.bytes + head.bytes);
+    KUNIT_EXPECT_FALSE(test, held.drained);
+
+    kunit_release_action(test, release_skb_ref, skb);
+    KUNIT_ASSERT_NE(test, wait_for_completion_timeout(&drained, 2 * HZ), 0UL);
+    held = snapshot();
+    KUNIT_EXPECT_EQ(test, held.frees, 3U);
+    KUNIT_EXPECT_EQ(test, held.bytes, 0ULL);
+    KUNIT_EXPECT_TRUE(test, held.drained);
+}
+
 static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(socket_and_packet_final_frees),
     KUNIT_CASE(last_clone_releases_shared_head_and_pair),
@@ -1027,6 +1142,7 @@ static struct kunit_case lifetime_cases[] = {
     KUNIT_CASE(napi_cache_retains_header_until_slab_bulk_free),
     KUNIT_CASE(fragment_page_outlives_receive_cache),
     KUNIT_CASE(fragment_page_outlives_packet_clones),
+    KUNIT_CASE(dns_reply_outlives_resolver_socket),
     {}
 };
 
