@@ -36,6 +36,13 @@ and let the worker acquire it. The standalone node retired all eleven
 invocations and returned its cell to service.
 [Contended probe results](evidence/rust-contended-probes-2026-12-08.json)
 
+A worker kept a 2,097,152-byte vector across a channel rendezvous and read it
+after its sibling released it. The stock and signed programs returned the same
+capacity and checksum. The original activation recorded a 5,689,238-byte peak for the
+empty vector, 7,851,911 bytes for the retained vector, and 5,689,238 bytes in
+a fresh invocation. Each call returned the execution cell to service.
+[Parked capture measurements](evidence/rust-parked-capture-2026-12-08.json)
+
 The compiler's original core, derived public core, normal encoder output and
 wrapped component each have a digest in `rust-thread-component.json`. The
 native contracts tool validates the original executor graph and the actual

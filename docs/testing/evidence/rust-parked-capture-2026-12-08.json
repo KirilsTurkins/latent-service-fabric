@@ -1,0 +1,53 @@
+{
+  "status": "passed",
+  "sysroot": "sha256:cdacac11e0ca22a74336291ba525ebf3211e003f34ac097085d24151b130c048",
+  "project": "outside-timed-workers",
+  "compiledComponent": {
+    "formatVersion": 1,
+    "profile": "rust-standard-owned-thread-v1",
+    "sourceDigest": "sha256:4ee64553488cf1bfd3f7c363506a79208c977eb15f3822b1b56b164dc68151b5",
+    "originalCoreDigest": "sha256:157fabaa34389970d5222c54622eec9b8a290c7a5c8e2965ba3003d5e1b618dd",
+    "derivedCoreDigest": "sha256:608f059d181a1c1a8e5e98ad9e8490f9ce6c1a398c95f8f0b12a3dc2ddc8f2f1",
+    "normalComponentDigest": "sha256:c498ade362dc48fd6448398918401f48cf40d2888779184b07d29d79c90ec4bc",
+    "componentDigest": "sha256:9b5e982fc4008f8ad5e0aab2331a581c5da1b953626fbac38d34a8cc9828386b",
+    "authority": "none"
+  },
+  "outsideCrate": {
+    "package": "timed-workers-afc2b3cef0db8ca0",
+    "version": "1.0.0",
+    "artifact": "timed-workers-afc2b3cef0db8ca0/1.0.0/b4078f0da9dfb2b5",
+    "original": {
+      "digest": "sha256:72b40f57e504cc971785424503ddeb2eb276b500fff10af7101ad987abaa7ae3",
+      "size": 234
+    },
+    "source": "sha256:b5c81cb577160b7635505f8c92df541039bbdf1a64afa7478d6c70756efaad13"
+  },
+  "signedCalls": 14,
+  "retiredCalls": 14,
+  "captureBytes": 2097152,
+  "peakGrowthBytes": 2162673,
+  "freshMinusBaselineBytes": 0,
+  "measurements": [
+    {
+      "workload": "park-empty",
+      "stockRust": "length=0, capacity=0, checksum=0",
+      "signed": "length=0, capacity=0, checksum=0",
+      "peakMemoryBytes": 5689238,
+      "cellAvailableAfter": true
+    },
+    {
+      "workload": "park-held",
+      "stockRust": "length=2097152, capacity=2097152, checksum=188762880",
+      "signed": "length=2097152, capacity=2097152, checksum=188762880",
+      "peakMemoryBytes": 7851911,
+      "cellAvailableAfter": true
+    },
+    {
+      "workload": "park-fresh",
+      "stockRust": "length=0, capacity=0, checksum=0",
+      "signed": "length=0, capacity=0, checksum=0",
+      "peakMemoryBytes": 5689238,
+      "cellAvailableAfter": true
+    }
+  ]
+}

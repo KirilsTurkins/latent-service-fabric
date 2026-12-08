@@ -49,6 +49,14 @@ def library_reference(work: Path, output: Path, rustc: Path, captured: dict, pro
             require(value == f'{kind}: owner released after 128 or more busy probes', 'rust-contended-probe-reference')
             probes[kind] = value
         record['contendedProbes'] = probes
+        parked = {}
+        for kind, size in (('park-empty', 0), ('park-held', 2 * 1024 * 1024)):
+            value = commands.run('native-' + kind, binary, kind).decode().strip()
+            pages = size // 4096
+            checksum = (size - pages) * 0x5a + sum(index % 256 for index in range(pages))
+            require(value == f'length={size}, capacity={size}, checksum={checksum}', 'rust-parked-capacity-reference')
+            parked[kind] = value
+        record['parkedCapacity'] = parked
     return record
 
 
@@ -102,8 +110,9 @@ def qualify(output: Path, rust_bin: Path, cargo_target: Path, *, project_kind='o
             scoped = native_reference.get('scopedWorkerResult') if native_reference else None
             node = run_normal(package, tools, output / 'node', pool_result=expected, scoped_result=scoped,
                               guard_progress=native_reference.get('guardProgress') if native_reference else None,
-                              contended_probes=native_reference.get('contendedProbes') if native_reference else None)
-            require(node['status'] == 'passed' and len(node['programme']) == (11 if scoped else 5),
+                              contended_probes=native_reference.get('contendedProbes') if native_reference else None,
+                              parked_capacity=native_reference.get('parkedCapacity') if native_reference else None)
+            require(node['status'] == 'passed' and len(node['programme']) == (14 if scoped else 5),
                     'rust-normal-authoring-signed-cases')
             record = {'formatVersion': 1, 'status': 'passed', 'host': native, 'sysroot': prepared['identity'],
                 'project': name, 'expectedPoolResult': expected,

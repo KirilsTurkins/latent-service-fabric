@@ -151,7 +151,8 @@ def run(artifact: Path, native: dict, output: Path, *, origin=RETAINED):
 
 def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
                scoped_result: str | None = None, guard_progress: str | None = None,
-               contended_probes: dict | None = None, runtime_limits=None, programme=CASES):
+               contended_probes: dict | None = None, parked_capacity: dict | None = None,
+               runtime_limits=None, programme=CASES):
     """Exercise an assembled SDK package under the same signed retirement controls."""
     output = fresh(output)
     component = file_identity(artifact / 'component.wasm', 2 * 1024 * 1024)
@@ -178,6 +179,10 @@ def run_normal(artifact: Path, native: dict, output: Path, *, pool_result: str,
         cases += (('guard-progress', 'guard-release-sibling-progress', 0, guard_progress),)
     if contended_probes:
         cases += tuple((kind, kind + '-sibling-progress', 0, result) for kind, result in contended_probes.items())
+    if parked_capacity:
+        cases += (('park-empty', 'park-empty', 0, parked_capacity['park-empty']),
+                  ('park-held', 'park-held', 0, parked_capacity['park-held']),
+                  ('park-fresh', 'park-fresh', 0, parked_capacity['park-empty']))
     if scoped_result is not None:
         cases += (('scoped', 'scoped-borrowed-workers', 0, scoped_result),
                   ('scoped', 'scoped-borrowed-workers-fresh', 0, scoped_result))
@@ -268,8 +273,14 @@ def _execute(artifact, native, output, component, projection, service, cases, *,
                 write_json(output / ('retirement-' + activation + '.json'), retirement)
                 record['programme'].append({'activation': activation, 'argument': argument,
                     'typedResult': row['decoded'], 'physicalRetirementObserved': True})
+                if argument in ('park-empty', 'park-held', 'park-fresh'):
+                    record['programme'][-1]['peakMemoryBytes'] = integer(consumption['peakMemoryBytes'])
                 if code == 4:
                     record['programme'][-1]['guestTrapKind'] = result
+            parked = {row['argument']: row['peakMemoryBytes'] for row in record['programme'] if 'peakMemoryBytes' in row}
+            if parked:
+                require(parked['park-held'] > max(parked['park-empty'], parked['park-fresh']),
+                        'rust-parked-capture-charged-to-original-memory')
             delete_all(client, [target['name']])
             record['afterDeletes'] = sample(client, probe, 'rust-thread-after-deletes', 0)
             stop(client, node)

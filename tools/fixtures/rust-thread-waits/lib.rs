@@ -173,3 +173,25 @@ pub fn contended_probe(kind: &str) -> String {
     }
     format!("{kind}: owner released after {REQUIRED_MISSES} or more busy probes")
 }
+
+/// Retain a caller-sized Vec on a scoped worker until the caller observes its
+/// capacity. The zero-capacity channels provide the two rendezvous points.
+pub fn parked_capacity(bytes: usize) -> String {
+    thread::scope(|scope| {
+        let (ready, observe) = mpsc::sync_channel(0);
+        let (release, parked) = mpsc::sync_channel(0);
+        let worker = scope.spawn(move || {
+            let mut payload = vec![0x5a_u8; bytes];
+            for index in (0..payload.len()).step_by(4096) {
+                payload[index] = (index / 4096) as u8;
+            }
+            ready.send(payload.capacity()).unwrap();
+            parked.recv().unwrap();
+            payload.into_iter().map(u64::from).sum::<u64>()
+        });
+        let capacity = observe.recv().unwrap();
+        release.send(()).unwrap();
+        let checksum = worker.join().unwrap();
+        format!("length={bytes}, capacity={capacity}, checksum={checksum}")
+    })
+}
