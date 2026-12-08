@@ -1,0 +1,35 @@
+{
+  "profile": "rust-standard-owned-thread-v1",
+  "outsideCrate": {
+    "package": "timed-workers-bd0cddc2b1cc7426",
+    "version": "1.0.0",
+    "artifact": "timed-workers-bd0cddc2b1cc7426/1.0.0/bf443b4de589a111",
+    "original": {
+      "digest": "sha256:6c2956d8329be7515b57576a88875cbea51a341e40aea3ae15e21c9976f9d915",
+      "size": 234
+    },
+    "source": "sha256:1d557ea037d5d986c2484f3a884103abf1ed3e19944702e6758a21f8badb7ca6"
+  },
+  "targetSysroot": "sha256:cdacac11e0ca22a74336291ba525ebf3211e003f34ac097085d24151b130c048",
+  "core": "sha256:c0ae723c1abaeac95906ee49c1a7a1037b0bbffd9bc3fbe1b9ec64b1f2012659",
+  "component": "sha256:c79bff997e317b2e0755111e109660f035053e56fa8f0e62185d983a4fc82e13",
+  "cases": [
+    {
+      "argument": "child-mutex",
+      "stockAndSigned": "child-mutex: child-owned guard released",
+      "physicallyRetired": true
+    },
+    {
+      "argument": "child-write",
+      "stockAndSigned": "child-write: child-owned guard released",
+      "physicallyRetired": true
+    },
+    {
+      "argument": "child-read",
+      "stockAndSigned": "child-read: child-owned guard released",
+      "physicallyRetired": true
+    }
+  ],
+  "totalSignedCalls": 17,
+  "retiredCalls": 17
+}

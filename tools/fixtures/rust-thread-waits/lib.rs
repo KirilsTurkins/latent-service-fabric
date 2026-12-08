@@ -195,3 +195,55 @@ pub fn parked_capacity(bytes: usize) -> String {
         format!("length={bytes}, capacity={capacity}, checksum={checksum}")
     })
 }
+
+pub fn worker_owned_probe(kind: &str) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Mutex, RwLock, TryLockError, TryLockResult, mpsc};
+
+    const REQUIRED_MISSES: usize = 128;
+
+    fn poll<G>(misses: &AtomicUsize, mut probe: impl FnMut() -> TryLockResult<G>) {
+        for _ in 0..1_000_000 {
+            match probe() {
+                Ok(_) => {
+                    assert!(misses.load(Ordering::Acquire) >= REQUIRED_MISSES);
+                    return;
+                }
+                Err(TryLockError::WouldBlock) => { misses.fetch_add(1, Ordering::Release); }
+                Err(TryLockError::Poisoned(_)) => panic!("unexpected poisoned probe"),
+            }
+        }
+        panic!("try-lock did not give the guard owner a turn");
+    }
+
+    let mutex = Mutex::new(());
+    let rwlock = RwLock::new(());
+    let misses = AtomicUsize::new(0);
+    let (ready, receive) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let signal = || {
+            // The owner retains its guard until the other thread observed real
+            // contention. Use ordinary guard releases to let the observer run.
+            ready.send(()).unwrap();
+            let turn = Mutex::new(());
+            for _ in 0..1_000_000 {
+                if misses.load(Ordering::Acquire) >= REQUIRED_MISSES { return; }
+                drop(turn.lock().unwrap());
+            }
+            panic!("guard owner did not observe failed probes");
+        };
+        let (mutex, rwlock) = (&mutex, &rwlock);
+        let worker = scope.spawn(move || match kind {
+            "child-mutex" => { let _guard = mutex.lock().unwrap(); signal(); }
+            "child-write" => { let _guard = rwlock.write().unwrap(); signal(); }
+            _ => { let _guard = rwlock.read().unwrap(); signal(); }
+        });
+        receive.recv().unwrap();
+        match kind {
+            "child-mutex" => poll(&misses, || mutex.try_lock()),
+            "child-write" => poll(&misses, || rwlock.try_read()),
+            _ => poll(&misses, || rwlock.try_write()),
+        }
+        worker.join().unwrap();
+    });
+}
