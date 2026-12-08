@@ -1,0 +1,25 @@
+{
+  "release": "node-inspect-extracted@3.3.6",
+  "upstream": "https://github.com/hildjj/node-inspect-extracted",
+  "commit": "8f87130c795868e43d21f1e8e7d49be5fe410261",
+  "npmIntegrity": "sha512-F4Wf4hTydqpJjxMhRDkSxOK74WB/ELW9CxRYGXiIn4uBDyMSb/APUunVONojANSI/ecQEqbqVx9PLE8bv8Lh0g==",
+  "esbuild": "0.28.2",
+  "originalSha256": {
+    "src/buffer.js": "d4acf75748ddbc0723b585b67278b2ffb4c245771c08fe100c2bfb49d758a5b2",
+    "src/inspect.js": "945f34933d38ceb0c2330cb084fbb530050f418b834e90b0f7f35f7ad0b11c27",
+    "src/internal/assert.js": "06cf709ff8b84a05d9095fe07ef0331ceccd281314b87a95be9d83ee6604c709",
+    "src/internal/bootstrap/realm.js": "3603f48d6d9dcc12d134af1fe344db410ceb349a54da5fadc30639e7649d8cf2",
+    "src/internal/constants.js": "904ab87eb1e34eca5274b9c3d38a13c59daf7123c63a07c72d66acffc86574e5",
+    "src/internal/errors.js": "748b2cc3fb245a140c5cba2d375f1c76924365450a64099db4896993da7bb371",
+    "src/internal/url.js": "dd6cb60c42531a46a9a1ed858677cb3a1ce49fa5de8c08557cd3e7cc93045d7a",
+    "src/internal/util.js": "06d254ca4fdc53415ed9a5e9e545ec8952c640e544419b68e440371941a2b4e5",
+    "src/internal/util/types.js": "0df8498bb609890a3904ba213fc2a14661c41eda0ed959f43da40023b90cc18c",
+    "src/internal/validators.js": "35a08deba43908ece798ba04f32adb3c759c6c206c1764d4b302c68c5ccf6f78",
+    "src/path.js": "3ba412f6f48fceefaab013794b4727904f08b9eb40132fdcc6e86fe56c4d7b6c",
+    "src/primordials.js": "d8d79bfb3cabfa35301ce45f8a005f9f51bd09050683e9a07e0516e6d9685be7",
+    "src/proxy.js": "2f28161bdecfb678c45c615002c22dbabac57761b84a6db73f22c8a81881094e",
+    "src/url.js": "aed2d9f8fd9c206e5dd27adc9e0076244a2bcd070227926bbffa3ff78da8ecd8",
+    "src/util.js": "5fb39f819a9b130b43b1e5cca74fce3b6ca5c18837b8024529df44e46006a766",
+    "LICENSE": "3cf2eb6516e8b3ddc7b0df3fc5fa5d3cc0ff453df77ad1d0876280075c557eb4"
+  }
+}

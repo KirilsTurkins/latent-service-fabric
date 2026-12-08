@@ -7,9 +7,12 @@ import subprocess
 
 SOCKET_PATHS = (
     '.github/workflows/typescript-guest.yml',
-    'tools/typescript_guest/stream_ci.py',
+    'tools/typescript_guest/stream_ci.py', 'tools/typescript_guest/optional_builtin_imports.mjs',
     'tools/typescript_guest/node_net*.mjs', 'tools/typescript_guest/node_tls.mjs',
     'tools/typescript_guest/tls_profile.py', 'tools/qualify_typescript_guest_tls.py',
+    'tools/typescript_guest/node-inspect-*.mjs', 'tools/typescript_guest/util_profile.py',
+    'sdk/typescript-guest/ports/node-inspect-extracted/**', 'sdk/typescript-guest/runtime/util.d.ts',
+    'sdk/typescript-guest/runtime/node-util-notices.txt',
     'tools/typescript_guest/node_fs.mjs', 'tools/typescript_guest/fs_profile.py', 'sdk/typescript-guest/runtime/fs.d.ts',
     'tools/typescript_guest/node_zlib.mjs', 'tools/typescript_guest/pako-*.mjs', 'tools/typescript_guest/zlib_profile.py',
     'sdk/typescript-guest/runtime/zlib.d.ts', 'sdk/typescript-guest/runtime/node-zlib-notices.txt',
